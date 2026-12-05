@@ -38,7 +38,7 @@ While playing, press **1**, **2**, or **3** to select the primary, secondary, or
 
 Press **T** or **/** to open commands. Type a prefix, use the arrow keys to choose a suggestion, and press **Tab** to fill it in. **Enter** runs the command and **Esc** returns to play. Commands affect your current player.
 
-- `/give primary_ammo 30`, `/give secondary_ammo 12`, and `/give grenade 2` place supplies in inventory until it is full. Ammo commands use the caliber assigned to the corresponding weapon slot.
+- `/give <item_id> <amount>` accepts all inventory items, including weapons, ammunition, attachments, clothing, grenades and vehicle parts. Examples include `/give compact_pistol 1`, `/give patrol_vest 1`, and `/give spark_plug 2`. Type `/give ` to browse the item IDs. Grants respect available grid space and weapon ownership. The shortcuts `primary_ammo` and `secondary_ammo` select the caliber for that weapon slot.
 - `/fly true` enables flight with WASD, Space to rise, and Ctrl to descend. Hold Shift while flying forward for a 4× speed boost. Use `/fly false` to return to walking.
 
 ## Development

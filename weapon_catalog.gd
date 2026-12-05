@@ -87,6 +87,14 @@ static func weapon(id: StringName) -> Dictionary:
 	}
 
 
+static func item_ids() -> PackedStringArray:
+	var ids := PackedStringArray(["grenade"])
+	for catalog in [WEAPONS, AMMO, PARTS, Outfits.ITEMS, VehicleParts.PARTS]:
+		ids.append_array(PackedStringArray(catalog.keys()))
+	ids.sort()
+	return ids
+
+
 static func item(id: StringName) -> Dictionary:
 	if WEAPONS.has(id):
 		return {"name": WEAPONS[id][TITLE], "stack": 1, "size": Vector2i(3 if WEAPONS[id][STYLE] in [&"belt", &"mounted", &"launcher", &"flamethrower"] else 2, 1)}

@@ -1,6 +1,7 @@
 extends PanelContainer
 
-const ITEMS := ["primary_ammo", "secondary_ammo", "grenade"]
+const Catalog := preload("res://weapon_catalog.gd")
+const AMMO_ALIASES := ["primary_ammo", "secondary_ammo"]
 const USAGE := "/give <item> <amount>  ·  /fly <true|false>"
 @onready var entry: LineEdit = $Fields/Entry
 @onready var hint: Label = $Fields/Hint
@@ -8,9 +9,12 @@ const USAGE := "/give <item> <amount>  ·  /fly <true|false>"
 var player
 var choices := PackedStringArray()
 var selected := 0
+var give_choices := Catalog.item_ids()
 
 
 func _ready() -> void:
+	give_choices.append_array(PackedStringArray(AMMO_ALIASES))
+	give_choices.sort()
 	entry.text_changed.connect(_suggest)
 	entry.text_submitted.connect(_submit)
 
@@ -35,7 +39,7 @@ func _suggest(value: String) -> void:
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
-			"/give": candidates = PackedStringArray(ITEMS)
+			"/give": candidates = give_choices
 			"/fly": candidates = PackedStringArray(["true", "false"])
 			_: candidates.clear()
 	choices.clear()
@@ -71,18 +75,20 @@ func _submit(value: String) -> void:
 		player.velocity = Vector3.ZERO
 		result = "Flugmodus: " + words[1]
 	elif words.size() == 3 and words[0] == "/give":
-		if not words[1] in ITEMS:
-			result = "Items: " + ", ".join(ITEMS)
+		if not give_choices.has(words[1]):
+			result = "Unbekanntes Item. /give eingeben und mit Tab ergänzen."
 		elif not words[2].is_valid_int() or words[2].length() > 7 or words[2].to_int() < 1:
 			result = "Menge: positive ganze Zahl (max. 9999999)"
 		else:
 			var amount := words[2].to_int()
-			if words[1] == "grenade":
-				amount = player.gear.take_loot(&"grenade", amount)
-			else:
-				var slot := 0 if words[1] == "primary_ammo" else 1
-				amount = player.gear.take_loot(player.gear.ammo_for_slot(slot), amount)
-			result = "+%d %s" % [amount, words[1]]
+			var item := StringName(words[1])
+			if words[1] in AMMO_ALIASES:
+				item = player.gear.ammo_for_slot(AMMO_ALIASES.find(words[1]))
+			var quantity := mini(amount, 1) if Catalog.WEAPONS.has(item) else amount
+			var accepted: int = player.gear.take_loot(item, quantity)
+			result = "+%d %s" % [accepted, item]
+			if accepted < amount:
+				result += " (angefordert: %d)" % amount
 	var lines := history.text.split("\n", false)
 	lines.append(value.strip_edges() + "   →   " + result)
 	history.text = "\n".join(lines.slice(maxi(0, lines.size() - 3)))

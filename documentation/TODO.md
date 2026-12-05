@@ -56,6 +56,7 @@
 - [x] Beleuchtete, individuell eingerichtete Erdgeschosse in Wohnungen und Geschäften
 
 - [ ] NPCs hinzufügen
+- [ ] Alarmanlagen für Überfallziele hinzufügen
 - [ ] Tag-Nacht-Zyklus hinzufügen
 
 - [x] Escape drücken für Menü Einstellung
