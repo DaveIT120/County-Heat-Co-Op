@@ -14,13 +14,13 @@ Press **Esc** for the main menu. Under **Einstellungen → Tastenbelegung**, sel
 
 In third person, **B** cycles through the centered view above the head, right shoulder and left shoulder. The mouse turns the head up to 80° in either direction before the body follows. Movement starts immediately relative to the camera, with the body turning toward the new direction as the character moves.
 
-Hold **Shift** to sprint. The three weapon benches to the right of spawn hold 21 firearms, with caliber-specific ammunition and compatible parts on the supply benches beside them. Look at an item and press **E** to take it, or press **I** to equip, stow, or return weapons from your six-slot inventory. Use **left mouse** to shoot, **right mouse** to aim, **R** to reload, **F** to inspect, **G** to customize, and **H** to stow or draw. The heavy machine gun fires from its marked mount at the range.
+Hold **Shift** to sprint. At spawn, look at the red button on the table marked **SHOOTING RANGE** and press **E**. The range has all 21 firearms, caliber-specific ammunition, and universal attachments. Use **E** on an item to take it, or **I** to equip, stow, or return weapons from your six-slot inventory. Use **left mouse** to shoot, **right mouse** to aim, **R** to reload, **F** to inspect, **G** to customize, and **H** to stow or draw. The heavy machine gun fires from its marked mount.
 
 Every sight, magazine, and barrel part fits every gun. Put a sniper scope on a pistol, a drum on a revolver, or a suppressor on a machine gun. The suppressed police SMG comes with its suppressor installed and you can remove or swap it. Drum magazines hold the most rounds and reload more slowly. Quick-change magazines preserve capacity and speed up reloads.
 
-Nearby shots leave visible tracers and show an amber direction cue for the player under fire. Try your loadout on the dummy beside the steel plates to see its hit count and the bullet holes.
+Nearby shots leave visible tracers and show an amber direction cue for the player under fire. The range has 15 dummies in three rows, each with a hit counter, plus three steel plates. Use the red **RETURN TO SPAWN** button near the range entrance when you're done.
 
-The sedan is parked on the opposite side of the road from the armory. Look at the driver's door and press **E** to enter. From the seat, look at the ignition, light switch or radio and press **E** to use that control. Use **WASD** to drive and **X** to brake. Stop and look at the inside door handle to exit.
+The sedan is parked to the left of the spawn road. Look at the driver's door and press **E** to enter. From the seat, look at the ignition, light switch or radio and press **E** to use that control. Use **WASD** to drive and **X** to brake. Stop and look at the inside door handle to exit.
 
 Press **Tab** to open the co-op menu. One player selects **Hosten**. The second player enters the host's Hamachi IPv4 address and selects **Beitreten**. The host listens on UDP port 7000. For two copies on the same PC, enter `127.0.0.1` in the second copy.
 

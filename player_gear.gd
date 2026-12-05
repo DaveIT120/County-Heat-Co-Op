@@ -111,6 +111,11 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 func _interact() -> void:
 	if _focus == &"":
 		return
+	if not site.travel_label(_focus).is_empty():
+		if site.use_travel_button(_focus, player):
+			_play_sound(&"confirm")
+			_fire_pressed = false
+		return
 	if site.is_loot(_focus) and player.car_pose < 0.03:
 		site.take(_focus, self)
 	else:
@@ -124,7 +129,7 @@ func _context_label() -> String:
 		return _message
 	if _focus == &"":
 		return ""
-	var description := ""
+	var description: String = site.travel_label(_focus)
 	if site.is_loot(_focus):
 		description = "Take %s" % site.loot_label(_focus)
 	else:

@@ -146,6 +146,17 @@ func _head_yaw() -> float:
 	return clampf(angle_difference(rotation.y, _view_yaw), -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT)
 
 
+func teleport_on_foot(destination: Vector3) -> void:
+	global_position = destination
+	velocity = Vector3.ZERO
+	running = false
+	rotation.y = 0.0
+	_view_yaw = rotation.y
+	camera.rotation.x = spawn_pitch
+	_sync_cameras()
+	_sync_time = SYNC_INTERVAL
+
+
 func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
 		var blend := 1.0 - exp(-18.0 * delta)

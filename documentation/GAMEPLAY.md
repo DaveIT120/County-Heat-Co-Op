@@ -30,7 +30,7 @@ Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` re
 
 `weapon_catalog.gd` defines weapon profiles, universal part slots, named calibers, and caliber-specific stack limits. `field_inventory.gd` enforces six slots per player. Each equipped weapon still consumes one slot. Installed parts live on that weapon and free their bag slot. Removing a part returns it to inventory or places it at the player's feet if the bag is full. Swapping to a smaller magazine also returns excess loaded rounds.
 
-`field_site.gd` places three weapon benches, two supply benches, the sedan, steel plates, and a reactive training dummy near spawn. Universal parts are stocked on the supply benches, one item per interaction. Register new loot through `_add_loot` with an item ID, starting quantity, world model and gaze collider. Pickups belong to each player for the current session, so both co-op players can collect starting gear. Inventory, attachments and first-pickup history reset when a session is restarted.
+`field_site.gd` places the sedan and the shooting-range teleport table near spawn. The range contains three weapon benches and two supply benches. The red buttons at spawn and the range move only the player who activates them and preserve their loadout. Universal parts are stocked on the supply benches, one item per interaction. Register new loot through `_add_loot` with an item ID, starting quantity, world model and gaze collider. Pickups belong to each player for the current session, so both co-op players can collect starting gear. Inventory, attachments and first-pickup history reset when a session is restarted.
 
 ## Arsenal and ammunition
 
@@ -73,7 +73,7 @@ Use the County Pistol as the reference for a new firearm:
 
 ## Shooting feedback and range targets
 
-The host resolves shot paths and shares their endpoints with the other peer. The tracer travels along the resolved path and stops at cover. Shots striking geometry leave up to 128 surface marks per session. Marks on the sedan, steel plates or dummy follow that object. The dummy reacts and counts pellet or bullet hits.
+The range has 15 dummies arranged at three distances, three steel plates, and a backstop. The host resolves shot paths and shares their endpoints with the other peer. The tracer travels along the resolved path and stops at cover. Shots striking geometry leave up to 128 surface marks per session. Marks on the sedan, steel plates, or dummies follow that object. The host tracks and synchronizes a separate pellet and bullet hit count for each dummy.
 
 A nearby unobstructed shot triggers an amber HUD arc pointing toward the shooter, including shots from behind the camera. Cover cuts off the warning path and the shooter is excluded. Damage feedback uses the existing red arc. The prototype does not include combat NPCs or friendly fire.
 

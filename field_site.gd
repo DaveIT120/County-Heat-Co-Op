@@ -9,6 +9,10 @@ const Tracer := preload("res://shot_tracer.gd")
 const IMPACT_SHADER := preload("res://bullet_hole.gdshader")
 const MAX_HOLES := 128
 const NEAR_DISTANCE := 1.45
+const RANGE_CENTER := Vector2(548.0, -575.0)
+const RANGE_SIZE := Vector2(41.0, 52.0)
+const ENTER_RANGE := &"enter_shooting_range"
+const LEAVE_RANGE := &"leave_shooting_range"
 
 var car: Car
 var _loot: Dictionary = {}
@@ -18,9 +22,12 @@ var _last_shot: Dictionary = {}
 var _dropped_count := 0
 var _holes: Array[MeshInstance3D] = []
 var _mount: Vector3
-var _dummy_id := -1
-var _dummy_hits := 0
-var _dummy_label: Label3D
+var _dummy_labels: Dictionary = {}
+var _dummy_hits := PackedInt32Array()
+var _range_floor := 0.0
+var _travel_buttons: Dictionary = {}
+var _town_arrival: Vector3
+var _range_arrival: Vector3
 var _hole_mesh: QuadMesh
 var _hole_surface: ShaderMaterial
 
@@ -30,12 +37,9 @@ func _ready() -> void:
 	car.name = "CountySedan"
 	car.position = Vector3(-5.1, _ground(-5.1, 5.2) + 0.06, 5.2)
 	add_child(car)
-	_build_table()
-	for index in range(3):
-		var x := 17.8 + index * 2.5
-		var z := -7.5 - index * 2.5
-		_build_target(Vector3(x, _ground(x, z), z), index)
-	_build_dummy(Vector3(20.8, _ground(20.8, -5.8), -5.8))
+	_build_spawn_button()
+	_build_range()
+	_dummy_hits.resize(_targets.size())
 	_hole_mesh = QuadMesh.new()
 	_hole_mesh.size = Vector2(0.075, 0.075)
 	_hole_surface = ShaderMaterial.new()
@@ -47,15 +51,97 @@ func _ground(x: float, z: float) -> float:
 	return landscape._ground_y(x, z) if landscape else 0.0
 
 
-func _build_table() -> void:
+func _build_spawn_button() -> void:
+	var table_x := 1.85
+	var table_z := 3.80
+	var table := _bench(Vector3(table_x, _ground(table_x, table_z), table_z), 1.48, 0.86)
+	table.name = "ShootingRangeTeleportTable"
+	_red_button(table, Vector3(0, 0.91, 0.05), ENTER_RANGE)
+	_post_sign(self, Vector3(table_x, _ground(table_x, table_z - 0.63), table_z - 0.63), "SHOOTING RANGE", 3.15)
+	_town_arrival = Vector3(table_x, _ground(table_x, table_z + 2.14), table_z + 2.14)
+
+
+func _range_position(x: float, z: float, y := 0.0) -> Vector3:
+	return Vector3(RANGE_CENTER.x + x, _range_floor + y, RANGE_CENTER.y + z)
+
+
+func _build_range() -> void:
+	for x in [-RANGE_SIZE.x * 0.5, 0.0, RANGE_SIZE.x * 0.5]:
+		for z in [-RANGE_SIZE.y * 0.5, 0.0, RANGE_SIZE.y * 0.5]:
+			_range_floor = maxf(_range_floor, _ground(RANGE_CENTER.x + x, RANGE_CENTER.y + z))
+	_range_floor += 0.10
+	var deck := StaticBody3D.new()
+	deck.name = "ShootingRange"
+	add_child(deck)
+	deck.position = _range_position(0, 0)
+	var surface := Props.material("#4b5350")
+	var trim := Props.material("#333e3c")
+	var backstop := Props.material("#746856")
+	var lines := Props.material("#b6a777")
+	var deck_size := Vector3(RANGE_SIZE.x, 0.44, RANGE_SIZE.y)
+	Props.solid_box(deck, deck_size, Vector3(0, -0.22, 0))
+	Props.box(deck, deck_size, Vector3(0, -0.22, 0), surface)
+	_range_wall(deck, Vector3(40.0, 4.0, 1.1), Vector3(0, 2.0, -24.8), backstop)
+	_range_wall(deck, Vector3(0.65, 1.66, 34.0), Vector3(-19.7, 0.83, -7.7), trim)
+	_range_wall(deck, Vector3(0.65, 1.66, 34.0), Vector3(19.7, 0.83, -7.7), trim)
+	Props.box(deck, Vector3(33.0, 0.014, 0.12), Vector3(0, 0.008, -2.0), lines)
+	for lane in range(5):
+		var x := (lane - 2) * 5.4
+		Props.box(deck, Vector3(0.085, 0.012, 2.0), Vector3(x - 2.7, 0.008, -0.94), lines)
+		for row in range(3):
+			var z := -8.0 - row * 6.4
+			var stagger := (row - 1) * 1.66
+			_build_dummy(_range_position(x + stagger, z))
+	for index in range(3):
+		_build_target(_range_position(13.9 + index * 1.85, -8.2 - index * 4.0), _targets.size())
+
+	_post_sign(deck, Vector3(-0.9, 0, 16.4), "SHOOTING RANGE", 4.10)
+	_post_sign(deck, Vector3(-10.7, 0, 14.43), "RETURN TO SPAWN", 2.90)
+	var return_station := StaticBody3D.new()
+	return_station.name = "ReturnStation"
+	deck.add_child(return_station)
+	return_station.position = Vector3(-10.7, 0, 15.0)
+	Props.solid_box(return_station, Vector3(0.60, 0.92, 0.58), Vector3(0, 0.46, 0))
+	Props.box(return_station, Vector3(0.60, 0.92, 0.58), Vector3(0, 0.46, 0), trim)
+	_red_button(return_station, Vector3(0, 0.92, 0.02), LEAVE_RANGE)
+	_range_arrival = _range_position(-6.3, 19.7)
+	_build_armory()
+
+
+func _range_wall(deck: StaticBody3D, size: Vector3, at: Vector3, material: Material) -> void:
+	Props.solid_box(deck, size, at)
+	Props.box(deck, size, at, material)
+
+
+func _post_sign(parent: Node3D, at: Vector3, title: String, width: float) -> void:
+	var sign := Props.pivot(parent, at)
+	var frame := Props.material("#2c3532")
+	for side in [-1.0, 1.0]:
+		Props.box(sign, Vector3(0.09, 2.24, 0.10), Vector3(side * (width * 0.5 - 0.16), 1.12, 0), frame)
+	Props.box(sign, Vector3(width, 0.54, 0.11), Vector3(0, 2.06, 0), frame)
+	var text := _sign(sign, Vector3(0, 2.06, 0.063), title)
+	text.font_size = 66
+	text.pixel_size = 0.0050
+	text.modulate = Color("#ffde99")
+
+
+func _red_button(parent: Node3D, at: Vector3, action: StringName) -> void:
+	var button := Props.pivot(parent, at)
+	var dark := Props.material("#343d3a")
+	var cap := Props.material("#d52c27")
+	cap.emission_enabled = true
+	cap.emission = Color("#f84735")
+	cap.emission_energy_multiplier = 0.32
+	Props.cylinder(button, 0.23, 0.067, Vector3(0, 0.035, 0), dark)
+	Props.cylinder(button, 0.163, 0.082, Vector3(0, 0.094, 0), cap)
+	_travel_buttons[action] = Props.area(button, Vector3(0.49, 0.22, 0.49), Vector3(0, 0.12, 0), action)
+
+
+func _build_armory() -> void:
 	var mat := Props.material("#283731")
-	var sign := Props.pivot(self, Vector3(9.62, _ground(9.62, 8.3), 8.3))
-	Props.box(sign, Vector3(0.10, 1.49, 0.12), Vector3(0, 0.75, 0), mat)
-	Props.box(sign, Vector3(0.88, 0.31, 0.075), Vector3(0, 1.42, 0), mat)
-	_sign(sign, Vector3(0, 1.42, 0.047), "ARMORY  →")
 	var rows: Array[StaticBody3D] = []
 	for row in range(3):
-		rows.append(_bench(14.05, 5.6 - row * 2.7, 8.0, 1.16))
+		rows.append(_bench(_range_position(-6.75, 11.6 - row * 2.7), 8.0, 1.16))
 	var guns := Catalog.WEAPONS.keys()
 	for index in range(guns.size()):
 		var id: StringName = guns[index]
@@ -82,7 +168,7 @@ func _build_table() -> void:
 
 	var supplies: Array = Catalog.AMMO.keys() + Catalog.PARTS.keys()
 	for row in range(2):
-		var table := _bench(21.20, 5.6 - row * 2.7, 6.0, 0.87)
+		var table := _bench(_range_position(0.50, 11.6 - row * 2.7), 6.0, 0.87)
 		for column in range(11):
 			var index := row * 11 + column
 			if index >= supplies.size():
@@ -100,9 +186,9 @@ func _build_table() -> void:
 			_add_loot(table, pack, id, id, quantity, pack.position + Vector3(0, 0.06, 0), Vector3(0.46, 0.25, 0.40))
 
 
-func _bench(x: float, z: float, width: float, depth: float) -> StaticBody3D:
+func _bench(at: Vector3, width: float, depth: float) -> StaticBody3D:
 	var table := StaticBody3D.new()
-	table.position = Vector3(x, _ground(x, z), z)
+	table.position = at
 	add_child(table)
 	Props.solid_box(table, Vector3(width, 0.90, depth), Vector3(0, 0.45, 0))
 	Props.box(table, Vector3(width, 0.11, depth), Vector3(0, 0.845, 0), Props.material("#66523e"))
@@ -144,7 +230,8 @@ func reset_session() -> void:
 		if is_instance_valid(hole):
 			hole.queue_free()
 	_holes.clear()
-	_sync_dummy_hits(0)
+	_dummy_hits.fill(0)
+	_sync_dummy_hits(_dummy_hits)
 
 
 func sync_peer(peer: int) -> void:
@@ -155,6 +242,27 @@ func sync_peer(peer: int) -> void:
 
 func is_loot(action: StringName) -> bool:
 	return _loot.has(action)
+
+
+func travel_label(action: StringName) -> String:
+	if action == ENTER_RANGE:
+		return "Enter shooting range"
+	if action == LEAVE_RANGE:
+		return "Return to spawn"
+	return ""
+
+
+func use_travel_button(action: StringName, player: CharacterBody3D) -> bool:
+	var button: Area3D = _travel_buttons.get(action)
+	if button == null:
+		return false
+	var eye := player.global_position + Vector3.UP * 0.66
+	if player.car_pose > 0.03 or eye.distance_to(button.global_position) > 3.2:
+		return false
+	var arrival := _range_arrival if action == ENTER_RANGE else _town_arrival
+	arrival.x += -0.72 if player.get_multiplayer_authority() == 1 else 0.72
+	player.teleport_on_foot(arrival + Vector3.UP * 0.96)
+	return true
 
 
 func loot_label(action: StringName) -> String:
@@ -277,9 +385,13 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			_incoming_fire(from)
 		else:
 			_incoming_fire.rpc_id(victim, from)
-	var dummy_hits := targets.count(_dummy_id)
-	if dummy_hits > 0:
-		_sync_dummy_hits(_dummy_hits + dummy_hits)
+	var dummy_hit := false
+	for index in targets:
+		if _dummy_labels.has(index):
+			_dummy_hits[index] += 1
+			dummy_hit = true
+	if dummy_hit:
+		_sync_dummy_hits(_dummy_hits)
 		if not multiplayer.get_peers().is_empty():
 			_sync_dummy_hits.rpc(_dummy_hits)
 	var quiet: bool = suppressed and &"suppressor" in Catalog.choices(weapon, &"barrel")
@@ -314,9 +426,11 @@ func _incoming_fire(from: Vector3) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _sync_dummy_hits(total: int) -> void:
-	_dummy_hits = total
-	_dummy_label.text = "PRACTICE DUMMY\nHITS %d" % total
+func _sync_dummy_hits(totals: PackedInt32Array) -> void:
+	_dummy_hits = totals
+	for index in _dummy_labels:
+		var label: Label3D = _dummy_labels[index]
+		label.text = "DUMMY %02d\nHITS %d" % [index + 1, _dummy_hits[index]]
 
 
 @rpc("authority", "call_remote", "unreliable")
@@ -384,15 +498,17 @@ func _build_dummy(at: Vector3) -> void:
 	var dummy := StaticBody3D.new()
 	stand.add_child(dummy)
 	dummy.position.y = 0.72
-	_dummy_id = _targets.size()
-	dummy.set_meta("target_index", _dummy_id)
+	var index := _targets.size()
+	dummy.set_meta("target_index", index)
 	var canvas := Props.material("#e1a650")
 	for panel in [[Vector3(0.58, 0.59, 0.18), Vector3(0, 0.37, 0)], [Vector3(0.30, 0.28, 0.17), Vector3(0, 0.84, 0)]]:
 		Props.box(dummy, panel[0], panel[1], canvas)
 		Props.solid_box(dummy, panel[0], panel[1])
 	var bullseye := Props.cylinder(dummy, 0.126, 0.012, Vector3(0, 0.44, 0.096), Props.material("#5c3c36"))
 	bullseye.rotation.x = PI * 0.5
-	_dummy_label = _sign(stand, Vector3(0, 1.94, 0.04), "PRACTICE DUMMY\nHITS 0")
+	var label := _sign(stand, Vector3(0, 1.97, 0.04), "DUMMY %02d\nHITS 0" % (index + 1))
+	label.pixel_size = 0.0026
+	_dummy_labels[index] = label
 	_targets.append(dummy)
 
 
@@ -402,6 +518,7 @@ func _react_to_hit(index: int) -> void:
 		previous.kill()
 	var effect := create_tween().set_trans(Tween.TRANS_SINE)
 	_target_tweens[index] = effect
-	effect.tween_property(_targets[index], "rotation:x", -0.22 if index == _dummy_id else -1.33, 0.16)
-	effect.tween_interval(0.1 if index == _dummy_id else 0.7)
+	var is_dummy := _dummy_labels.has(index)
+	effect.tween_property(_targets[index], "rotation:x", -0.22 if is_dummy else -1.33, 0.16)
+	effect.tween_interval(0.1 if is_dummy else 0.7)
 	effect.tween_property(_targets[index], "rotation:x", 0.0, 0.33)

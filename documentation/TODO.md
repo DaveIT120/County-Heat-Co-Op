@@ -16,11 +16,13 @@
 
 - [x] Trommel- und Schnellwechselmagazine sowie 2×- und Scharfschützenvisiere
 
-- [x] Große Waffen- und Munitionstische am Startbereich
+- [x] Waffen- und Munitionstische am separaten Schießstand
 
 - [x] Sichtbare Geschossspuren und Richtungsanzeige bei Beschuss
 
-- [x] Übungspuppe mit Trefferzähler und sichtbaren Einschusslöchern
+- [x] 15 Übungspuppen mit Trefferzählern und sichtbaren Einschusslöchern
+
+- [x] Roter Teleportknopf am Spawn mit Schießstand-Schild und Rückkehrknopf
 
 - [x] Pistole mit Aufnahme-, Nachlade- und Inspektionsanimation
 
