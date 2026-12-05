@@ -10,6 +10,8 @@
 
 - [ ] Treibstofftanks inspizieren
 
+- [ ] Waffen ins Spiel einbauen
+
 ### Wenn Zeit bleibt
 
 - [ ] Strahlungsabschirmungen inspizieren
