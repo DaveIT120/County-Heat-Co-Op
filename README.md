@@ -8,7 +8,7 @@ On Windows, double-click **Start Game.bat**. If prompted, select your Godot 4 ex
 
 Import `project.godot` in Godot 4.3 or later and press F6 with `world.tscn` open, or F5 to run the project.
 
-Move with WASD, look with the mouse, and jump with Space. Escape releases the mouse and left-click captures it again. Falling off the platform returns you to the start.
+Move with WASD, look with the mouse, and jump with Space. Escape releases the mouse and left-click captures it again. Both players spawn on the central meadow of a 4,096 × 4,096 metre county. Follow the winding dirt trail north or south, or head into the pine woods to explore the hills and clearings. Falling off the map returns you to spawn.
 
 Press Tab to open the co-op menu. One player selects **Hosten**. The second player enters the host's Hamachi IPv4 address and selects **Beitreten**. The host listens on UDP port 7000. For two copies on the same PC, enter `127.0.0.1` in the second copy.
 

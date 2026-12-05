@@ -12,7 +12,7 @@
 
 - [ ] Third Person + Keybindings
 
-- [ ] Karte vergrößern
+- [x] Karte vergrößern
 
 - [ ] Erste Gebäude hinzufügen
 
