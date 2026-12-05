@@ -9,6 +9,7 @@ var _phase := 0.0
 var _breath := 0.0
 var _walk_weight := 0.0
 var _air_weight := 0.0
+var _turn_weight := 0.0
 
 
 func build(jacket_color: Color) -> void:
@@ -47,18 +48,20 @@ func build(jacket_color: Color) -> void:
 		_shins.append(shin)
 
 
-func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float) -> void:
+func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float) -> void:
 	var speed := planar_motion.length()
 	_walk_weight = move_toward(_walk_weight, clampf(speed / 5.0, 0.0, 1.0), delta * 6.0)
 	_air_weight = move_toward(_air_weight, 0.0 if grounded else 1.0, delta * 8.0)
-	var stride_direction := -1.0 if planar_motion.y > 0.1 else 1.0
-	_phase = fposmod(_phase + delta * speed * 1.65 * stride_direction, TAU)
-	var stride := sin(_phase) * _walk_weight * (1.0 - _air_weight)
+	_turn_weight = move_toward(_turn_weight, clampf(absf(turn_rate) / 5.0, 0.0, 1.0), delta * 9.0)
+	var cycle_speed := maxf(speed * 1.65, _turn_weight * 10.0)
+	_phase = fposmod(_phase + delta * cycle_speed, TAU)
+	var stride := sin(_phase) * maxf(_walk_weight, _turn_weight * 0.27) * (1.0 - _air_weight)
 	_breath = fposmod(_breath + delta * 2.4, TAU)
 	var breathing := sin(_breath) * 0.007 * (1.0 - _walk_weight) * (1.0 - _air_weight)
 	_hips.position.y = -0.02 + absf(stride) * 0.045 + breathing
 	_hips.rotation.z = planar_motion.x * -0.025
 	_head.rotation.x = clampf(pitch, -0.65, 0.65)
+	_head.rotation.y = move_toward(_head.rotation.y, head_yaw, delta * 13.0)
 
 	for index in range(_arms.size()):
 		var side := 1.0 if index == 0 else -1.0
