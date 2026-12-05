@@ -78,6 +78,8 @@ func build(kind: String, footprint: Vector2, variation: int, apron: float) -> vo
 		add_child(sign_label)
 		_furnish(kind,w,d,front,accent)
 	_batch()
+	preload("res://city_interior.gd").new().furnish(self,kind,w,d,h,variation)
+	_batch(85.0)
 
 
 func _upper_storeys(kind: String, w: float, d: float, base: float, variation: int, wall: String, accent: String) -> void:
@@ -153,7 +155,7 @@ func _furnish(kind: String, w: float, d: float, front: float, accent: String) ->
 				_box(Vector3(w*0.27,0.8,n*2.0-2),Vector3(w*0.22,1.6,0.8),accent,true)
 
 
-func _batch() -> void:
+func _batch(draw_distance := 0.0) -> void:
 	if cube == null:
 		cube = BoxMesh.new()
 		paint = StandardMaterial3D.new()
@@ -169,6 +171,7 @@ func _batch() -> void:
 		batch.set_instance_color(i,colors[i])
 	var exterior := MultiMeshInstance3D.new()
 	exterior.multimesh = batch
+	exterior.visibility_range_end = draw_distance
 	add_child(exterior)
 	pieces.clear()
 	colors.clear()

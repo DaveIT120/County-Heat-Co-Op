@@ -49,6 +49,8 @@
 - [x] Cheat-Chat mit Autovervollständigung, /give und /fly
 
 - [x] Wohnviertel, Villen, Cafés, Polizeiwachen, Juweliere, Bank und Tankstellen entlang der Straßen
+- [x] Straßenlaternen, Ampelkreuzungen, Zebrastreifen und Sitzbänke
+- [x] Beleuchtete, individuell eingerichtete Erdgeschosse in Wohnungen und Geschäften
 
 - [ ] NPCs hinzufügen
 

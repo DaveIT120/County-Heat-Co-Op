@@ -19,6 +19,10 @@ func _ready() -> void:
 	city.name = "City"
 	add_child(city)
 	city.build(self, roads)
+	var streets := preload("res://city_street_furniture.gd").new()
+	streets.name = "StreetFurniture"
+	add_child(streets)
+	streets.build(roads)
 	_build_ground()
 	_grow_woodland()
 

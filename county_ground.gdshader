@@ -21,7 +21,14 @@ void fragment() {
 	vec2 joints = abs(mod(p, 2.4) - 1.2);
 	float joint = 1.0 - smoothstep(0.015, 0.05 + length(fwidth(p)), min(joints.x, joints.y));
 	ground = mix(ground, vec3(0.53, 0.51, 0.47) - 0.07 * joint, road.b * min(1.0, road.g * 2.0));
+	vec2 uv = (p + vec2(2048.5)) / 4096.0;
+	float curb = max(max(texture(road_atlas, uv+vec2(0.00024,0)).r, texture(road_atlas, uv-vec2(0.00024,0)).r),
+		max(texture(road_atlas, uv+vec2(0,0.00024)).r, texture(road_atlas, uv-vec2(0,0.00024)).r));
+	ground = mix(ground, vec3(0.65,0.63,0.57), curb * road.b * road.g);
 	ground = mix(ground, vec3(0.065, 0.074, 0.079) + grain, smoothstep(0.05, 0.95, road.r));
 	ALBEDO = mix(ground, vec3(0.75, 0.62, 0.32), smoothstep(0.5, 0.95, road.g));
+	float paint = road.r * road.b;
+	float aa = clamp(fwidth(paint), 0.035, 0.45);
+	ALBEDO = mix(ALBEDO, vec3(0.69,0.68,0.61), smoothstep(0.5-aa,0.5+aa,paint));
 	ROUGHNESS = 1.0;
 }

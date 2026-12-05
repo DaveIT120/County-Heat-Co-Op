@@ -18,6 +18,7 @@ const SITES := {
 
 var atlas := Image.create(HALF * 2, HALF * 2, false, Image.FORMAT_RGB8)
 var frontages: Array[Dictionary] = []
+var signal_junctions: Array[Dictionary] = []
 const CITY_BOUNDS := Rect2(-690,-490,1380,980)
 
 
@@ -59,6 +60,11 @@ func _city_streets() -> void:
 		var avenue := []
 		for col in xs.size():
 			avenue.append(_junction(xs[col], zs[row]))
+			if row in [2,5,8] and col in [2,7,10]:
+				var centre := _junction(xs[col],zs[row])
+				var east := _junction(xs[col]-2,zs[row]).direction_to(_junction(xs[col]+2,zs[row]))
+				var south := _junction(xs[col],zs[row]-2).direction_to(_junction(xs[col],zs[row]+2))
+				signal_junctions.append({"centre":centre,"east":east,"south":south})
 		streets.append(avenue)
 		widths.append(8 if row in [2,5,8] else 5)
 	for col in xs.size():
