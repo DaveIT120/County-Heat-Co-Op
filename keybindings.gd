@@ -9,6 +9,7 @@ const ACTIONS := {
 	&"move_right": ["Rechts", KEY_D],
 	&"jump": ["Springen", KEY_SPACE],
 	&"toggle_camera": ["Perspektive wechseln", KEY_V],
+	&"cycle_camera_view": ["Third-Person-Ansicht wechseln", KEY_B],
 	&"select_primary": ["Primärslot", KEY_1],
 	&"select_secondary": ["Sekundärslot", KEY_2],
 	&"select_throwable": ["Wurfobjekt-Slot", KEY_3],
@@ -39,14 +40,30 @@ func load_bindings() -> void:
 	# Save files represent the whole layout. Validate together so that swaps
 	# between two default keys are restored in either action order.
 	var layout := {}
-	for action in editable_actions():
-		var binding: InputEvent = pending.get(action, InputMap.action_get_events(action)[0])
+	for binding in pending.values():
 		var key := signature(binding)
 		if key in layout:
 			return
-		layout[key] = action
+		layout[key] = true
+	for action in editable_actions():
+		if pending.has(action):
+			continue
+		var binding := InputMap.action_get_events(action)[0]
+		if layout.has(signature(binding)):
+			binding = _unused_letter(layout)
+		pending[action] = binding
+		layout[signature(binding)] = true
 	for action in pending:
 		set_binding(action, pending[action])
+
+
+func _unused_letter(layout: Dictionary) -> InputEventKey:
+	var binding := InputEventKey.new()
+	for code in range(KEY_A, KEY_Z + 1):
+		binding.physical_keycode = code
+		if not layout.has(signature(binding)):
+			return binding
+	return binding
 
 
 func save_bindings() -> Error:
