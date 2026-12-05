@@ -39,6 +39,8 @@
 - [x] Inventar mit begrenzten Plätzen und Waffenaufsätzen
 
 - [x] Fahrbarer County Sedan mit Türanimation und bedienbarem Cockpit
+- [x] Geländeabhängige Karosserieneigung, Einzelradfederung und Traktion am Hang
+- [x] Würfelkopf mit Gesicht und Haaren, Blockhände und sichtbare Armgelenke beim Gehen, Sprinten und Halten von Waffen
 
 - [x] Third Person + Keybindings
 

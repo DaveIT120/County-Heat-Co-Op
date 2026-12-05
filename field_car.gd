@@ -6,6 +6,9 @@ const DOOR_TIME := 0.88
 const STATIONS := ["RADIO OFF", "88.4 · MEADOW FM", "97.1 · NIGHT DRIVE"]
 const MAX_SPEED := 22.0
 const REVERSE_SPEED := 6.0
+const GRAVITY := 16.0
+const WHEEL_HEIGHT := 0.35
+const TRACTION_LIMIT := deg_to_rad(38.0)
 
 var driver_id := 0
 var engine_on := false
@@ -19,6 +22,12 @@ var _door_time := 0.0
 var _network_tick := 0.0
 var _remote_transform: Transform3D
 var _initial_transform: Transform3D
+var _heading := 0.0
+var _ground_normal := Vector3.UP
+var _contact_count := 0
+var _suspension := Vector4.ZERO
+var _suspension_target := Vector4.ZERO
+var _side_speed := 0.0
 var _driver_door: Node3D
 var _steering: Node3D
 var _driver_hands: Node3D
@@ -35,8 +44,10 @@ var _latch: AudioStreamPlayer3D
 
 func _ready() -> void:
 	floor_snap_length = 0.45
+	floor_max_angle = deg_to_rad(58.0)
 	_initial_transform = global_transform
 	_remote_transform = global_transform
+	_heading = horizontal_heading()
 	_build()
 	_refresh_dashboard()
 
@@ -75,7 +86,7 @@ func _build() -> void:
 		seatback.rotation.x = -0.15
 		Props.box(self, Vector3(0.25, 0.17, 0.15), Vector3(side * 0.44, 1.30, 0.42), vinyl)
 		for z in [-1.25, 1.24]:
-			var wheel := Props.pivot(self, Vector3(side * 0.88, 0.35, z))
+			var wheel := Props.pivot(self, Vector3(side * 0.88, WHEEL_HEIGHT, z))
 			var tire := Props.cylinder(wheel, 0.34, 0.23, Vector3.ZERO, rubber)
 			tire.rotation.z = PI * 0.5
 			var hub := Props.cylinder(wheel, 0.182, 0.24, Vector3.ZERO, steel)
@@ -169,6 +180,11 @@ func driver_position() -> Vector3:
 	return to_global(Vector3(-0.43, 0.69, 0.13))
 
 
+func horizontal_heading() -> float:
+	var back := global_basis.z
+	return atan2(back.x, back.z)
+
+
 func door_position() -> Vector3:
 	return to_global(Vector3(-1.06, 0.75, 0.15))
 
@@ -240,13 +256,19 @@ func reset_session() -> void:
 	_door_time = 0.0
 	global_transform = _initial_transform
 	_remote_transform = _initial_transform
+	_heading = horizontal_heading()
+	_ground_normal = Vector3.UP
+	_contact_count = 0
+	_suspension = Vector4.ZERO
+	_suspension_target = Vector4.ZERO
+	_side_speed = 0.0
 	_refresh_dashboard()
 
 
 func sync_peer(peer: int) -> void:
 	if multiplayer.is_server():
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time)
-		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x)
+		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target)
 
 
 func submit_controls(control: Vector3) -> void:
@@ -279,13 +301,16 @@ func _physics_process(delta: float) -> void:
 			_network_tick += delta
 			if _network_tick >= 0.05:
 				_network_tick = 0.0
-				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x)
+				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x, _suspension_target)
 	else:
 		global_transform = global_transform.interpolate_with(_remote_transform, 1.0 - exp(-14.0 * delta))
 
 	var opening := sin(PI * _door_time / DOOR_TIME) * 1.12
 	_driver_door.rotation.y = -opening
-	for wheel in _wheels:
+	_suspension = _suspension.lerp(_suspension_target, 1.0 - exp(-14.0 * delta))
+	for index in _wheels.size():
+		var wheel := _wheels[index]
+		wheel.position.y = WHEEL_HEIGHT + _suspension[index]
 		wheel.rotation.x -= speed * delta / 0.34
 		if wheel.position.z < 0.0:
 			wheel.rotation.y = _controls.x * -0.29
@@ -299,25 +324,72 @@ func _physics_process(delta: float) -> void:
 
 func _drive(delta: float) -> void:
 	_control_age += delta
-	var active := engine_on and driver_id != 0 and _door_time <= 0.0 and _control_age < 0.35
+	_sample_ground()
+	var grounded := _contact_count >= 2 or is_on_floor()
+	var normal := _ground_normal if grounded else Vector3.UP
+	var angle := normal.angle_to(Vector3.UP)
+	var grip := lerpf(1.0, 0.25, smoothstep(deg_to_rad(16.0), TRACTION_LIMIT, angle))
+	var driver_controls := driver_id != 0 and _door_time <= 0.0 and _control_age < 0.35
+	var active := engine_on and driver_controls
 	var throttle := _controls.y if active else 0.0
-	var service_brake := active and _controls.z > 0.5
+	var service_brake := driver_controls and _controls.z > 0.5
 	brake_lights = service_brake or (absf(speed) > 0.5 and throttle * speed < 0)
-	var target := (MAX_SPEED if throttle >= 0 else REVERSE_SPEED) * throttle
-	var accel := 17.0 if brake_lights else 7.0 if active and not is_zero_approx(throttle) else 4.4
-	speed = move_toward(speed, 0.0 if service_brake else target, accel * delta)
-	if active and absf(speed) > 0.15:
-		rotate_y(-_controls.x * signf(speed) * minf(absf(speed) * 0.8, 1.65) * delta)
-	velocity.x = -global_basis.z.x * speed
-	velocity.z = -global_basis.z.z * speed
-	velocity.y -= 16.0 * delta
+	if grounded and driver_controls and absf(speed) > 0.15:
+		_heading -= _controls.x * signf(speed) * minf(absf(speed) * 0.8, 1.65) * grip * delta
+	var facing := Vector3.FORWARD.rotated(Vector3.UP, _heading)
+	var forward_on_ground := facing.slide(normal).normalized()
+	var right_on_ground := forward_on_ground.cross(normal).normalized()
+	var slope_pull := (Vector3.DOWN * GRAVITY).slide(normal)
+	if grounded:
+		var parked := driver_id == 0 and absf(speed) < 0.65 and angle < TRACTION_LIMIT
+		if service_brake or parked:
+			speed = move_toward(speed, 0.0, (20.0 if service_brake else 10.0) * delta)
+			_side_speed = move_toward(_side_speed, 0.0, 12.0 * delta)
+		else:
+			var target := (MAX_SPEED if throttle >= 0 else REVERSE_SPEED) * throttle
+			var accel := 9.5 * grip if not is_zero_approx(throttle) else 4.2
+			speed = move_toward(speed, target, accel * delta)
+			speed = clampf(speed + slope_pull.dot(forward_on_ground) * delta, -REVERSE_SPEED * 1.35, MAX_SPEED * 1.15)
+			_side_speed = lerpf(_side_speed, slope_pull.dot(right_on_ground) * (1.0 - grip) * 0.75, 1.0 - exp(-5.0 * delta))
+		var travel := forward_on_ground * speed + right_on_ground * _side_speed
+		velocity.x = travel.x
+		velocity.z = travel.z
+
+	var chassis_up := global_basis.y.lerp(normal, 1.0 - exp(-8.0 * delta)).normalized()
+	global_basis = Basis.looking_at(facing.slide(chassis_up).normalized(), chassis_up)
+	velocity.y -= GRAVITY * delta
 	move_and_slide()
 	if is_on_wall():
 		speed *= 0.40
+		_side_speed *= 0.40
 	if global_position.y < -15.0:
 		global_transform = _initial_transform
+		_heading = horizontal_heading()
 		speed = 0.0
 		velocity = Vector3.ZERO
+		_side_speed = 0.0
+
+
+func _sample_ground() -> void:
+	_contact_count = 0
+	var normal_sum := Vector3.ZERO
+	var ignored: Array[RID] = [get_rid()]
+	var space := get_world_3d().direct_space_state
+	for index in _wheels.size():
+		var wheel := _wheels[index]
+		var contact := to_global(Vector3(wheel.position.x, 0.0, wheel.position.z))
+		var query := PhysicsRayQueryParameters3D.create(contact + Vector3.UP * 0.76, contact - Vector3.UP * 0.39, collision_mask, ignored)
+		var hit := space.intersect_ray(query)
+		if hit.is_empty() or hit.normal.y < 0.30:
+			_suspension_target[index] = -0.17
+			continue
+		_contact_count += 1
+		normal_sum += hit.normal
+		_suspension_target[index] = clampf(hit.position.y - contact.y, -0.17, 0.16)
+	if _contact_count > 0 and not normal_sum.is_zero_approx():
+		_ground_normal = normal_sum.normalized()
+	else:
+		_ground_normal = get_floor_normal() if is_on_floor() else Vector3.UP
 
 
 func _publish_state() -> void:
@@ -338,13 +410,14 @@ func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, d
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steering: float) -> void:
+func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steering: float, spring: Vector4) -> void:
 	_remote_transform = pose
 	if global_position.distance_squared_to(pose.origin) > 64.0:
 		global_transform = pose
 	speed = speed_value
 	brake_lights = braking
 	_controls.x = steering
+	_suspension_target = spring
 
 
 func _refresh_dashboard() -> void:

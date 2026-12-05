@@ -23,9 +23,9 @@ Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` re
 
 `player.gd` owns the local camera and movement. Input is relative to camera yaw and moves the character immediately while the body turns smoothly. Head yaw is independent up to 80° per side. The three third-person presets share a collision-aware spring arm. Walk speed is 6 m/s and sprint speed is 9.5 m/s. Holding Sprint applies to movement on the ground and in the air; the animation distinguishes grounded strides from airborne poses.
 
-`crew_model.gd` builds the world avatar. It blends walk and run cadence using measured speed, keeps the stride phase through turns, and layers in look direction, takeoff, seated posture, and weapon gestures. The authoritative player's motion samples carry head and body direction, planar velocity, seat blend and weapon action. Remote players interpolate those values.
+`crew_model.gd` builds the block avatar with a square face, default hair and rectangular hands. Upper arms and forearms swing through the walking stride. Sprinting bends the elbows and drives the arms farther. The same stride blends with aiming, weapon actions, takeoff and seated poses. Remote players interpolate head and body direction, planar velocity, seat blend and weapon action.
 
-`first_person_rig.gd` draws hands and held gear in a transparent 3D viewport. Empty hands sway in opposite phases with the current gait. Weapon actions animate the gun, hands, slide or magazine in the same rig. In customization, the background shader runs below the rig and the menu renders above it. Closing customization restores the camera the player was previously using.
+`first_person_rig.gd` draws upper arms, forearms, hands and held gear in a transparent 3D viewport. The forearms follow the hands through walking, sprinting, and weapon animations. Sprinting changes the arm stride and lowers the weapon. In customization, the background shader runs below the rig and the menu renders above it. Closing customization restores the camera the player was previously using.
 
 ## Inventory and loot
 
@@ -93,6 +93,8 @@ A nearby unobstructed shot triggers an amber HUD arc pointing toward the shooter
 `field_car.gd` is the County Sedan reference. Place vehicle geometry and collision near ground level, then author a driver door pivot, a seated camera point, and entry, exit and dashboard targets. The shared interaction action runs from the crosshair and verifies the hit is within reach. Point at the ignition, lights, radio or inside handle and use **E**. The first-person cabin has lit instruments, animated steering and hands, engine audio, two music loops and an off position.
 
 The driver follows a curved route through the swinging door on entry and exit, blending the player's seated pose throughout. The host owns the vehicle transform, validates driver ownership and seat availability, and accepts driving input only from the current driver. Vehicle state and steering effects update for the other peer. The driver must stop before getting out, and leaving the session releases the seat. The prototype sedan has one usable driver seat.
+
+The sedan uses arcade vehicle physics. Four ground probes drive wheel travel and align the chassis to the terrain. A grade affects traction and acceleration. The car can slide on steep ground, and the service brake holds it on an incline. The host sends the chassis pose and suspension travel to the other peer.
 
 ## World, HUD, and multiplayer
 

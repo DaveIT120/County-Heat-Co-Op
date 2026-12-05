@@ -10,7 +10,7 @@ const Models := preload("res://weapon_models.gd")
 const Items := preload("res://item_models.gd")
 const Clothes := preload("res://wearable_models.gd")
 const BLUR := preload("res://customize_blur.gdshader")
-const READY := Vector3(0.205, -0.23, -0.68)
+const READY := Vector3(0.145, -0.195, -0.68)
 const CENTER := Vector3(0.035, -0.105, -0.72)
 
 var action: StringName
@@ -22,6 +22,9 @@ var _geometry: Node3D
 var _carried: Node3D
 var _carried_id: StringName
 var _sleeve: StandardMaterial3D
+var _upper_arms: Array[MeshInstance3D] = []
+var _forearms: Array[MeshInstance3D] = []
+var _cuffs: Array[MeshInstance3D] = []
 var _left: Node3D
 var _right: Node3D
 var _parts: Dictionary
@@ -30,6 +33,7 @@ var _letterbox: Array[ColorRect] = []
 var _timeline: Tween
 var _phase := 0.0
 var _motion := 0.0
+var _running := 0.0
 var _pistol_held := false
 var _customizing := false
 var _recoil := 0.0
@@ -104,14 +108,33 @@ func _ready() -> void:
 func _hand(side: float) -> Node3D:
 	var hand := Props.pivot(_rig, Vector3(side * 0.19, -0.30, -0.59))
 	var skin := Props.material("#c98e69")
-	var arm := Props.ellipsoid(hand, Vector3(0.045, 0.043, 0.143), Vector3(0, -0.073, 0.108), skin)
-	arm.rotation.x = -0.35
-	var cuff := Props.ellipsoid(hand, Vector3(0.060, 0.056, 0.074), Vector3(0, -0.114, 0.205), _sleeve)
-	cuff.rotation.x = -0.35
-	Props.ellipsoid(hand, Vector3(0.049, 0.041, 0.057), Vector3.ZERO, skin)
-	for index in range(4):
-		Props.ellipsoid(hand, Vector3(0.010, 0.014, 0.027), Vector3(-0.03 + index * 0.019, 0.011, -0.046), skin)
+	Props.box(hand, Vector3(0.087, 0.074, 0.097), Vector3.ZERO, skin)
+	_upper_arms.append(Props.box(_rig, Vector3(0.088, 0.083, 1.0), Vector3.ZERO, skin))
+	_forearms.append(Props.box(_rig, Vector3(0.077, 0.070, 1.0), Vector3.ZERO, skin))
+	_cuffs.append(Props.box(_rig, Vector3(0.108, 0.098, 1.0), Vector3.ZERO, _sleeve))
 	return hand
+
+
+func _connect_arms(bend: float) -> void:
+	var hands := [_left, _right]
+	for index in hands.size():
+		var side := -1.0 if index == 0 else 1.0
+		var hand: Node3D = hands[index]
+		var shoulder := Vector3(side * 0.285, -0.31, -0.345)
+		var wrist := hand.position + hand.basis.z * 0.038
+		var axis := (wrist - shoulder).normalized()
+		var bend_direction := Vector3(side * 0.84, -0.75, 0.10).slide(axis).normalized()
+		var elbow := shoulder.lerp(wrist, 0.46) + bend_direction * bend
+		_segment(_upper_arms[index], shoulder, elbow)
+		_segment(_forearms[index], elbow, wrist)
+		_segment(_cuffs[index], shoulder, shoulder.lerp(elbow, 0.62))
+
+
+func _segment(segment: MeshInstance3D, start: Vector3, end: Vector3) -> void:
+	var axis := end - start
+	var up := Vector3.RIGHT if absf(axis.normalized().y) > 0.97 else Vector3.UP
+	segment.position = (start + end) * 0.5
+	segment.basis = Basis.looking_at(axis, up) * Basis.from_scale(Vector3(1, 1, axis.length() + 0.024))
 
 
 func set_equipped(equipped: bool) -> void:
@@ -179,13 +202,14 @@ func set_customizing(active: bool) -> void:
 		_reset_weapon_pose()
 
 
-func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool) -> void:
+func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false) -> void:
 	_surface.visible = visible_view
-	var target := clampf(planar_speed / 9.5, 0.0, 1.0) if grounded and not _customizing else 0.0
+	var target := clampf(planar_speed / 6.0, 0.0, 1.0) if grounded and not _customizing else 0.0
 	_motion = lerpf(_motion, target, 1.0 - exp(-10.0 * delta))
-	_phase = fposmod(_phase + delta * (5.0 + planar_speed * 0.95), TAU)
-	_rig.position.y = cos(_phase * 2.0) * _motion * 0.018
-	_rig.rotation.z = sin(_phase) * _motion * 0.028
+	_running = move_toward(_running, 1.0 if sprinting and target > 0.0 else 0.0, delta * 6.5)
+	_phase = fposmod(_phase + delta * (4.5 + planar_speed * 0.56 + _running * 3.8), TAU)
+	_rig.position.y = cos(_phase * 2.0) * _motion * lerpf(0.009, 0.023, _running)
+	_rig.rotation.z = sin(_phase) * _motion * lerpf(0.012, 0.036, _running)
 	if not _pistol_held:
 		if _carried_id != &"":
 			_carried.position = Vector3(0.105, -0.23, -0.69 + sin(_phase) * _motion * 0.029)
@@ -193,11 +217,17 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			_left.position = _carried.position + Vector3(-0.13, -0.065, 0.055)
 			_right.rotation = Vector3(0.12, -0.18, 0.17)
 			_left.rotation = Vector3(0.12, 0.20, -0.18)
+			_connect_arms(0.119)
 			return
-		_left.position = Vector3(-0.19, -0.30 + sin(_phase) * _motion * 0.030, -0.59 + sin(_phase) * _motion * 0.058)
-		_right.position = Vector3(0.19, -0.30 - sin(_phase) * _motion * 0.030, -0.59 - sin(_phase) * _motion * 0.058)
-		_left.rotation.x = -sin(_phase) * _motion * 0.30
-		_right.rotation.x = sin(_phase) * _motion * 0.30
+		var stride := sin(_phase) * _motion
+		var lift := stride * lerpf(0.033, 0.087, _running)
+		var reach := stride * lerpf(0.058, 0.137, _running)
+		var height := lerpf(-0.31, -0.226, _running)
+		_left.position = Vector3(-0.20, height + lift, -0.60 - reach)
+		_right.position = Vector3(0.20, height - lift, -0.60 + reach)
+		_left.rotation = Vector3(-stride * 0.29, -0.07, -0.15 * _running)
+		_right.rotation = Vector3(stride * 0.29, 0.07, 0.15 * _running)
+		_connect_arms(lerpf(0.072, 0.18, _running))
 		return
 	_recoil = move_toward(_recoil, 0.0, delta * 7.5)
 	_flash.visible = _recoil > 0.79
@@ -208,17 +238,18 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	if _style == &"pump":
 		_parts.front.position.z = _front_rest.z + sin((1.0 - _recoil) * PI) * 0.085
 	if action == &"" and not _customizing:
-		_weapon.position = READY + Vector3(0, _motion * -0.055, _recoil * 0.065)
-		_weapon.rotation.x = _recoil * 0.21 - _motion * 0.20
+		_weapon.position = READY + Vector3(sin(_phase) * _motion * 0.017, -0.079 * _running, _recoil * 0.065 + _running * 0.071)
+		_weapon.rotation = Vector3(_recoil * 0.21 - _running * 0.38, _running * 0.18, -_running * 0.27)
 	_right.rotation = _weapon.rotation
 	_left.rotation = _weapon.rotation
-	_right.position = _weapon.position + _weapon.basis * Vector3(0.01, -0.067, 0.024)
-	var hand_rest := Vector3(-0.055, -0.049, -0.067 if _style in [&"pistol", &"revolver"] else -0.36)
+	_right.position = _weapon.position + _weapon.basis * Vector3(0.012, -0.067, 0.021)
+	var hand_rest := Vector3(-0.060, -0.047, -0.079 if _style in [&"pistol", &"revolver"] else -0.32)
 	var reload_offset: Vector3 = _parts.magazine.position - _mag_rest
 	if action == &"reload" and _magazine_part != &"":
 		hand_rest = _feed_rest + Vector3(-0.07, -0.10, 0.04)
 		reload_offset = _parts.feed_mount.position - _feed_rest
 	_left.position = _weapon.position + _weapon.basis * (hand_rest + reload_offset)
+	_connect_arms(lerpf(0.105, 0.146, _running))
 
 
 func kick() -> void:

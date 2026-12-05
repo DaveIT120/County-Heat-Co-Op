@@ -108,7 +108,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 		_fire()
 	_take_pressed = false
 	_fire_pressed = false
-	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded)
+	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded, player.running)
 	_prompt.visible = player.input_enabled and not customizing
 	_prompt.text = _context_label()
 

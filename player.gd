@@ -114,7 +114,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _look(relative: Vector2) -> void:
 	_view_yaw = wrapf(_view_yaw - relative.x * MOUSE_SENSITIVITY, -PI, PI)
 	if car_pose > 0.03 and field_site:
-		var heading: float = field_site.car.rotation.y
+		var heading: float = field_site.car.horizontal_heading()
 		_view_yaw = heading + clampf(angle_difference(heading, _view_yaw), -2.05, 2.05)
 	camera.rotation.x = clampf(camera.rotation.x - relative.y * MOUSE_SENSITIVITY, -MAX_PITCH, MAX_PITCH)
 	_sync_cameras()
@@ -274,6 +274,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 func _ride(delta: float, car: Car) -> void:
 	var driving := car.driver_id == multiplayer.get_unique_id()
 	var previous_yaw := rotation.y
+	var car_heading := car.horizontal_heading()
 	if driving != _seat_engaged:
 		_seat_engaged = driving
 		_seat_elapsed = 0.0
@@ -281,7 +282,7 @@ func _ride(delta: float, car: Car) -> void:
 		if driving:
 			_seat_was_third = third_person
 			_set_third_person(false)
-			_car_yaw = car.rotation.y
+			_car_yaw = car_heading
 			$Collision.disabled = true
 	_seat_elapsed = minf(_seat_elapsed + delta / Car.DOOR_TIME, 1.0)
 	var blend := smoothstep(0.0, 1.0, _seat_elapsed)
@@ -294,11 +295,11 @@ func _ride(delta: float, car: Car) -> void:
 	else:
 		global_position = endpoint
 	car_pose = blend if driving else 1.0 - blend
-	rotation.y = lerp_angle(rotation.y, car.rotation.y, 1.0 - exp(-10.0 * delta))
-	_view_yaw += angle_difference(_car_yaw, car.rotation.y)
-	_car_yaw = car.rotation.y
+	rotation.y = lerp_angle(rotation.y, car_heading, 1.0 - exp(-10.0 * delta))
+	_view_yaw += angle_difference(_car_yaw, car_heading)
+	_car_yaw = car_heading
 	if driving and _seat_elapsed < 1.0:
-		_view_yaw = lerp_angle(_view_yaw, car.rotation.y, 1.0 - exp(-7.0 * delta))
+		_view_yaw = lerp_angle(_view_yaw, car_heading, 1.0 - exp(-7.0 * delta))
 		camera.rotation.x = lerpf(camera.rotation.x, spawn_pitch, 1.0 - exp(-6.0 * delta))
 	if driving:
 		var control := Vector3.ZERO
