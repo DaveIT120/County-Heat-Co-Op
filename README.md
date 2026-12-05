@@ -18,6 +18,14 @@ The host wears amber and the guest wears teal. Each player sees the other player
 
 While playing, press **1**, **2**, or **3** to select the primary, secondary, or throwable slot. In a debug build, **F4** previews a 10-point hit from the right. Turn while the red arc is visible to see it track the source.
 
+### Cheat chat
+
+Press **T** or **/** to open commands. Type a prefix, use the arrow keys to choose a suggestion, and press **Tab** to fill it in. **Enter** runs the command and **Esc** returns to play. Commands affect your current player.
+
+- `/give primary_ammo 30`, `/give secondary_ammo 12`, or `/give grenade 2` adds to the corresponding HUD count.
+- `/fly true` enables flight with WASD, Space to rise, and Ctrl to descend. Use `/fly false` to return to walking.
+
 ## Development
+
 
 Use the [shared workflow](documentation/AGENTS.md) for every update. Keep other project Markdown files in `documentation/`.

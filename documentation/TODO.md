@@ -14,6 +14,8 @@
 
 - [x] Karte vergrößern
 
+- [x] Cheat-Chat mit Autovervollständigung, /give und /fly
+
 - [ ] Erste Gebäude hinzufügen
 
 - [ ] NPCs hinzufügen

@@ -9,6 +9,7 @@ const PlayerHUD := preload("res://hud.gd")
 
 var jacket_color := Color("#ce833c")
 var health := 100
+var flying := false
 var hud: PlayerHUD
 var input_enabled := true
 var _sync_time := 0.0
@@ -108,7 +109,13 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 	var direction := transform.basis * Vector3(axes.x, 0, axes.y)
 	velocity.x = direction.x * SPEED
 	velocity.z = direction.z * SPEED
-	velocity.y -= gravity * delta
+	if flying:
+		var lift := 0.0
+		if input_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			lift = Input.get_action_strength("jump") - float(Input.is_physical_key_pressed(KEY_CTRL))
+		velocity = (direction + Vector3.UP * lift).limit_length() * 45.0
+	else:
+		velocity.y -= gravity * delta
 	move_and_slide()
 
 	if global_position.y < -8.0:

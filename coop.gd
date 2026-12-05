@@ -6,6 +6,7 @@ const PLAYER := preload("res://player.tscn")
 @onready var players: Node3D = $Players
 @onready var spawner: MultiplayerSpawner = $PlayerSpawner
 @onready var menu: Control = $Interface/Menu
+@onready var chat := $Interface/CheatChat
 @onready var address: LineEdit = $Interface/Menu/Fields/Address
 @onready var status: Label = $Interface/Menu/Fields/Status
 @onready var host_button: Button = $Interface/Menu/Fields/Actions/Host
@@ -29,12 +30,29 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.physical_keycode == KEY_TAB and event.pressed and not event.echo:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if chat.visible:
+		if event.keycode == KEY_ESCAPE:
+			_show_menu(false)
+		elif not chat.handle_key(event.keycode):
+			return
+		get_viewport().set_input_as_handled()
+	elif not menu.visible and (event.physical_keycode == KEY_T or event.unicode == 47):
+		var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
+		if local_player:
+			local_player.set("input_enabled", false)
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			chat.open_for(local_player)
+			get_viewport().set_input_as_handled()
+	elif event.physical_keycode == KEY_TAB:
 		_show_menu(not menu.visible)
 		get_viewport().set_input_as_handled()
 
 
 func _show_menu(visible_menu: bool) -> void:
+	chat.hide()
+	chat.player = null
 	menu.visible = visible_menu
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if visible_menu else Input.MOUSE_MODE_CAPTURED
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))

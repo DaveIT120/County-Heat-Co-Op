@@ -1,8 +1,9 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://coop.gd" id="1"]
 
 [ext_resource type="Script" path="res://county_landscape.gd" id="2"]
+[ext_resource type="Script" path="res://cheat_chat.gd" id="3"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial"]
 sky_top_color = Color(0.27, 0.49, 0.66, 1)
@@ -46,7 +47,7 @@ offset_top = 12.0
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
-text = "Tab  Koop-Menü"
+text = "Tab  Koop-Menü     T  Befehle"
 mouse_filter = 2
 
 [node name="Menu" type="PanelContainer" parent="Interface"]
@@ -89,3 +90,25 @@ text = "Weiterspielen"
 [node name="Status" type="Label" parent="Interface/Menu/Fields"]
 layout_mode = 2
 autowrap_mode = 2
+
+[node name="CheatChat" type="PanelContainer" parent="Interface"]
+visible = false
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_right = 460.0
+offset_top = -270.0
+offset_bottom = -110.0
+script = ExtResource("3")
+
+[node name="Fields" type="VBoxContainer" parent="Interface/CheatChat"]
+
+[node name="History" type="Label" parent="Interface/CheatChat/Fields"]
+size_flags_vertical = 3
+clip_text = true
+
+[node name="Hint" type="Label" parent="Interface/CheatChat/Fields"]
+
+[node name="Entry" type="LineEdit" parent="Interface/CheatChat/Fields"]
+max_length = 96
+keep_editing_on_text_submit = true
