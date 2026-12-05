@@ -11,3 +11,9 @@
 - [ ] Waffen ins Spiel einbauen
 
 - [ ] Third Person
+
+- [ ] Karte vergrößern
+
+- [ ] Erste Gebäude hinzufügen
+
+- [ ] NPCs hinzufügen
