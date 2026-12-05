@@ -1,5 +1,7 @@
 extends Control
 
+const Bindings := preload("res://keybindings.gd")
+
 const PANEL := Color("#12191eef")
 const TEXT := Color("#f3f2e9")
 const MUTED := Color("#acb9bb")
@@ -66,7 +68,10 @@ func _draw() -> void:
 		draw_rect(Rect2(pos, Vector2(102, 60)), PANEL)
 		if i == active_slot:
 			draw_rect(Rect2(pos, Vector2(102, 3)), ACCENT)
-		_label(pos + Vector2(8, 24), "%d  %s" % [i + 1, SLOT_NAMES[i]], 13, ACCENT if i == active_slot else MUTED)
+		_label(pos + Vector2(8, 24), SLOT_NAMES[i], 13, ACCENT if i == active_slot else MUTED)
+		var shortcut := Bindings.display_name(Bindings.SLOT_ACTIONS[i])
+		if shortcut.length() <= 3:
+			_label(pos + Vector2(76, 24), shortcut, 13, MUTED, 24)
 		_label(pos + Vector2(8, 47), item_names[i], 15, TEXT, 86)
 	var detail := "Wurfobjekte  × %d" % throwables
 	if active_slot < 2:

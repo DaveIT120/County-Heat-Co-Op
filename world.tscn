@@ -1,9 +1,10 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://coop.gd" id="1"]
 
 [ext_resource type="Script" path="res://county_landscape.gd" id="2"]
-[ext_resource type="Script" path="res://cheat_chat.gd" id="3"]
+[ext_resource type="Script" path="res://binding_menu.gd" id="3"]
+[ext_resource type="Script" path="res://cheat_chat.gd" id="4"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial"]
 sky_top_color = Color(0.27, 0.49, 0.66, 1)
@@ -47,10 +48,10 @@ offset_top = 12.0
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
-text = "Tab  Koop-Menü     T  Befehle"
 mouse_filter = 2
 
 [node name="Menu" type="PanelContainer" parent="Interface"]
+visible = false
 offset_left = 18.0
 offset_top = 44.0
 offset_right = 418.0
@@ -91,6 +92,108 @@ text = "Weiterspielen"
 layout_mode = 2
 autowrap_mode = 2
 
+[node name="Pause" type="PanelContainer" parent="Interface"]
+visible = false
+offset_left = 18.0
+offset_top = 44.0
+offset_right = 298.0
+
+[node name="Fields" type="VBoxContainer" parent="Interface/Pause"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Interface/Pause/Fields"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Hauptmenü"
+
+[node name="Resume" type="Button" parent="Interface/Pause/Fields"]
+layout_mode = 2
+text = "Weiterspielen"
+
+[node name="Coop" type="Button" parent="Interface/Pause/Fields"]
+layout_mode = 2
+text = "Koop-Sitzung"
+
+[node name="Settings" type="Button" parent="Interface/Pause/Fields"]
+layout_mode = 2
+text = "Einstellungen"
+
+[node name="Quit" type="Button" parent="Interface/Pause/Fields"]
+layout_mode = 2
+text = "Spiel beenden"
+
+[node name="Settings" type="PanelContainer" parent="Interface"]
+visible = false
+offset_left = 18.0
+offset_top = 44.0
+offset_right = 298.0
+
+[node name="Fields" type="VBoxContainer" parent="Interface/Settings"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Interface/Settings/Fields"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Einstellungen"
+
+[node name="Keybindings" type="Button" parent="Interface/Settings/Fields"]
+layout_mode = 2
+text = "Tastenbelegung"
+
+[node name="Back" type="Button" parent="Interface/Settings/Fields"]
+layout_mode = 2
+text = "Zurück"
+
+[node name="Bindings" type="PanelContainer" parent="Interface"]
+visible = false
+offset_left = 18.0
+offset_top = 18.0
+offset_right = 478.0
+anchor_bottom = 1.0
+offset_bottom = -18.0
+script = ExtResource("3")
+
+[node name="Fields" type="VBoxContainer" parent="Interface/Bindings"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Interface/Bindings/Fields"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Tastenbelegung"
+
+[node name="Scroll" type="ScrollContainer" parent="Interface/Bindings/Fields"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Rows" type="VBoxContainer" parent="Interface/Bindings/Fields/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Message" type="Label" parent="Interface/Bindings/Fields"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Actions" type="HBoxContainer" parent="Interface/Bindings/Fields"]
+layout_mode = 2
+
+[node name="Back" type="Button" parent="Interface/Bindings/Fields/Actions"]
+layout_mode = 2
+text = "Zurück"
+
+[node name="Reset" type="Button" parent="Interface/Bindings/Fields/Actions"]
+layout_mode = 2
+text = "Standard wiederherstellen"
+
+[node name="Cancel" type="Button" parent="Interface/Bindings/Fields/Actions"]
+visible = false
+layout_mode = 2
+text = "Abbrechen"
+
 [node name="CheatChat" type="PanelContainer" parent="Interface"]
 visible = false
 anchor_top = 1.0
@@ -99,7 +202,7 @@ offset_left = 18.0
 offset_right = 460.0
 offset_top = -270.0
 offset_bottom = -110.0
-script = ExtResource("3")
+script = ExtResource("4")
 
 [node name="Fields" type="VBoxContainer" parent="Interface/CheatChat"]
 

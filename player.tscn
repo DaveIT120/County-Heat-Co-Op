@@ -1,4 +1,4 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://player.gd" id="1"]
 [ext_resource type="Script" path="res://crew_model.gd" id="2"]
@@ -6,6 +6,9 @@
 [sub_resource type="CapsuleShape3D" id="PlayerShape"]
 radius = 0.35
 height = 1.8
+
+[sub_resource type="SphereShape3D" id="CameraProbe"]
+radius = 0.18
 
 [node name="Player" type="CharacterBody3D"]
 collision_layer = 0
@@ -17,6 +20,15 @@ shape = SubResource("PlayerShape")
 [node name="Camera3D" type="Camera3D" parent="."]
 position = Vector3(0, 0.7, 0)
 rotation_degrees = Vector3(-8, 0, 0)
+
+[node name="CameraArm" type="SpringArm3D" parent="."]
+position = Vector3(0, 0.62, 0)
+shape = SubResource("CameraProbe")
+spring_length = 3.4
+margin = 0.12
+
+[node name="ThirdPersonCamera" type="Camera3D" parent="CameraArm"]
+position = Vector3(0, 0, 3.4)
 
 [node name="CrewModel" type="Node3D" parent="."]
 script = ExtResource("2")

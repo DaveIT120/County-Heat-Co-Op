@@ -2,17 +2,19 @@
 
 A private two-player PvE heist game for co-op play over Hamachi.
 
-## Play the first-person prototype
+## Play the prototype
 
 On Windows, double-click **Start Game.bat**. If prompted, select your Godot 4 executable. Set the optional `GODOT_EXE` environment variable to its full path to remember a custom installation.
 
 Import `project.godot` in Godot 4.3 or later and press F6 with `world.tscn` open, or F5 to run the project.
 
-Move with WASD, look with the mouse, and jump with Space. Escape releases the mouse and left-click captures it again. Both players spawn on the central meadow of a 4,096 × 4,096 metre county. Follow the winding dirt trail north or south, or head into the pine woods to explore the hills and clearings. Falling off the map returns you to spawn.
+Move with WASD, look with the mouse, and jump with Space. Press **V** to switch between first and third person. Both players spawn on the central meadow of a 4,096 × 4,096 metre county. Follow the winding dirt trail north or south, or head into the pine woods to explore the hills and clearings. Falling off the map returns you to spawn.
 
-Press Tab to open the co-op menu. One player selects **Hosten**. The second player enters the host's Hamachi IPv4 address and selects **Beitreten**. The host listens on UDP port 7000. For two copies on the same PC, enter `127.0.0.1` in the second copy.
+Press **Esc** for the main menu. Under **Einstellungen → Tastenbelegung**, select an action and press a new keyboard key or mouse button. Changes are saved for this player. **Standard wiederherstellen** restores the default layout.
 
-The host wears amber and the guest wears teal. Each player sees the other player's movement, jump and look direction from their own first-person camera.
+Press **Tab** to open the co-op menu. One player selects **Hosten**. The second player enters the host's Hamachi IPv4 address and selects **Beitreten**. The host listens on UDP port 7000. For two copies on the same PC, enter `127.0.0.1` in the second copy.
+
+The host wears amber and the guest wears teal. Each player sees the other player's movement, jump and look direction from either camera mode.
 
 ### Player HUD controls
 

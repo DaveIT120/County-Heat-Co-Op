@@ -1,0 +1,146 @@
+extends RefCounted
+
+const SAVE_PATH := "user://keybindings.cfg"
+const SLOT_ACTIONS := [&"select_primary", &"select_secondary", &"select_throwable"]
+const ACTIONS := {
+	&"move_forward": ["Vorwärts", KEY_W],
+	&"move_back": ["Rückwärts", KEY_S],
+	&"move_left": ["Links", KEY_A],
+	&"move_right": ["Rechts", KEY_D],
+	&"jump": ["Springen", KEY_SPACE],
+	&"toggle_camera": ["Perspektive wechseln", KEY_V],
+	&"select_primary": ["Primärslot", KEY_1],
+	&"select_secondary": ["Sekundärslot", KEY_2],
+	&"select_throwable": ["Wurfobjekt-Slot", KEY_3],
+	&"pause_menu": ["Hauptmenü", KEY_ESCAPE],
+	&"coop_menu": ["Koop-Menü", KEY_TAB],
+	&"command_chat": ["Befehlschat", KEY_T],
+	&"command_chat_alt": ["Befehlschat (zweite Taste)", KEY_SLASH],
+	&"fly_down": ["Sinken im Flugmodus", KEY_CTRL],
+	&"preview_damage": ["Trefferfeedback testen", KEY_F4],
+}
+
+
+func load_bindings() -> void:
+	apply_defaults()
+	var config := ConfigFile.new()
+	if config.load(SAVE_PATH) != OK:
+		return
+	var pending := {}
+	for action in editable_actions():
+		if not config.has_section_key("bindings", action):
+			continue
+		var saved: Variant = config.get_value("bindings", action)
+		if saved is InputEventKey or saved is InputEventMouseButton:
+			var clean := normalize(saved)
+			if clean != null:
+				pending[action] = clean
+	# Save files represent the whole layout. Validate together so that swaps
+	# between two default keys are restored in either action order.
+	var layout := {}
+	for action in editable_actions():
+		var binding: InputEvent = pending.get(action, InputMap.action_get_events(action)[0])
+		var key := signature(binding)
+		if key in layout:
+			return
+		layout[key] = action
+	for action in pending:
+		set_binding(action, pending[action])
+
+
+func save_bindings() -> Error:
+	var config := ConfigFile.new()
+	for action in editable_actions():
+		config.set_value("bindings", action, InputMap.action_get_events(action)[0])
+	return config.save(SAVE_PATH)
+
+
+func apply_defaults() -> void:
+	for action in editable_actions():
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		var binding := InputEventKey.new()
+		if action == &"command_chat_alt":
+			binding.keycode = KEY_SLASH
+		else:
+			binding.physical_keycode = ACTIONS[action][1]
+		set_binding(action, binding)
+
+
+static func editable_actions() -> Array[StringName]:
+	var actions: Array[StringName] = []
+	for action in ACTIONS:
+		if action != &"preview_damage" or OS.is_debug_build():
+			actions.append(action)
+	return actions
+
+
+static func normalize(event: InputEvent) -> InputEvent:
+	if event is InputEventKey:
+		if event.physical_keycode == 0:
+			var logical := InputEventKey.new()
+			logical.keycode = event.keycode
+			return logical if logical.keycode != 0 else null
+		var binding := InputEventKey.new()
+		binding.physical_keycode = event.physical_keycode
+		return binding
+	if event is InputEventMouseButton and event.button_index in [
+		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2,
+	]:
+		var binding := InputEventMouseButton.new()
+		binding.button_index = event.button_index
+		return binding
+	return null
+
+
+static func signature(event: InputEvent) -> String:
+	if event is InputEventKey:
+		return "key:%s" % (event.physical_keycode if event.physical_keycode != 0 else event.keycode)
+	return "mouse:%s" % event.button_index
+
+
+static func opens_command_chat(event: InputEvent) -> bool:
+	if event.is_action_pressed("command_chat") or event.is_action_pressed("command_chat_alt"):
+		return true
+	# A slash typed with Shift on international layouts may only arrive as Unicode.
+	if event is InputEventKey and event.pressed and not event.echo and event.unicode == 47:
+		var alternate := InputMap.action_get_events(&"command_chat_alt")[0]
+		return alternate is InputEventKey and alternate.keycode == KEY_SLASH and alternate.physical_keycode == 0
+	return false
+
+
+static func conflict_for(action: StringName, event: InputEvent) -> StringName:
+	for other in editable_actions():
+		if other != action and signature(InputMap.action_get_events(other)[0]) == signature(event):
+			return other
+	return &""
+
+
+static func set_binding(action: StringName, event: InputEvent) -> void:
+	Input.action_release(action)
+	InputMap.action_erase_events(action)
+	InputMap.action_add_event(action, event)
+
+
+static func display_name(action: StringName) -> String:
+	if not InputMap.has_action(action):
+		return ""
+	var events := InputMap.action_get_events(action)
+	if events.is_empty():
+		return ""
+	var event := events[0]
+	if event is InputEventKey:
+		if event.physical_keycode == 0:
+			return OS.get_keycode_string(event.keycode)
+		if DisplayServer.get_name() == "headless":
+			return OS.get_keycode_string(event.physical_keycode)
+		var current_layout := DisplayServer.keyboard_get_keycode_from_physical(event.physical_keycode)
+		return OS.get_keycode_string(current_layout if current_layout != 0 else event.physical_keycode)
+	var mouse_names := {
+		MOUSE_BUTTON_LEFT: "Linke Maustaste",
+		MOUSE_BUTTON_RIGHT: "Rechte Maustaste",
+		MOUSE_BUTTON_MIDDLE: "Mittlere Maustaste",
+		MOUSE_BUTTON_XBUTTON1: "Maustaste 4",
+		MOUSE_BUTTON_XBUTTON2: "Maustaste 5",
+	}
+	return mouse_names.get(event.button_index, event.as_text())

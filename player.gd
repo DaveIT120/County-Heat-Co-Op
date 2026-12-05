@@ -6,12 +6,14 @@ const MOUSE_SENSITIVITY := 0.0025
 const MAX_PITCH := deg_to_rad(85.0)
 const SYNC_INTERVAL := 0.05
 const PlayerHUD := preload("res://hud.gd")
+const Bindings := preload("res://keybindings.gd")
 
 var jacket_color := Color("#ce833c")
 var health := 100
 var flying := false
 var hud: PlayerHUD
 var input_enabled := true
+var third_person := false
 var _sync_time := 0.0
 var _remote_position: Vector3
 var _remote_yaw := 0.0
@@ -20,6 +22,8 @@ var _remote_motion := Vector2.ZERO
 var _remote_grounded := true
 
 @onready var camera: Camera3D = $Camera3D
+@onready var camera_arm: SpringArm3D = $CameraArm
+@onready var third_person_camera: Camera3D = $CameraArm/ThirdPersonCamera
 @onready var model: Node3D = $CrewModel
 @onready var spawn_transform := global_transform
 @onready var spawn_pitch := camera.rotation.x
@@ -31,6 +35,8 @@ func _ready() -> void:
 	_remote_yaw = rotation.y
 	model.build(jacket_color)
 	if is_multiplayer_authority():
+		camera_arm.add_excluded_object(get_rid())
+		_sync_camera_pitch()
 		camera.make_current()
 		model.hide()
 		var layer := CanvasLayer.new()
@@ -41,24 +47,39 @@ func _ready() -> void:
 		layer.add_child(hud)
 	else:
 		$Collision.disabled = true
+		camera_arm.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_multiplayer_authority() or not input_enabled:
+	if not is_multiplayer_authority() or not input_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		if event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_3:
-			hud.active_slot = event.physical_keycode - KEY_1
+	if event.is_action_pressed("toggle_camera"):
+		_set_third_person(not third_person)
+		return
+	for slot in Bindings.SLOT_ACTIONS.size():
+		if event.is_action_pressed(Bindings.SLOT_ACTIONS[slot]):
+			hud.active_slot = slot
 			hud.queue_redraw()
-		elif event.physical_keycode == KEY_F4 and OS.is_debug_build():
-			apply_damage(10, global_position + global_basis.x * 5.0)
-	if event.is_action_pressed("ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			return
+	if OS.is_debug_build() and event.is_action_pressed("preview_damage"):
+		apply_damage(10, global_position + global_basis.x * 5.0)
+	elif event is InputEventMouseMotion:
 		rotate_y(-event.relative.x * MOUSE_SENSITIVITY)
 		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * MOUSE_SENSITIVITY, -MAX_PITCH, MAX_PITCH)
+		_sync_camera_pitch()
+
+
+func _set_third_person(enabled: bool) -> void:
+	third_person = enabled
+	if enabled:
+		third_person_camera.make_current()
+	else:
+		camera.make_current()
+	model.visible = third_person and camera_arm.get_hit_length() > 0.85
+
+
+func _sync_camera_pitch() -> void:
+	camera_arm.rotation.x = clampf(camera.rotation.x, deg_to_rad(-65.0), deg_to_rad(50.0))
 
 
 func _physics_process(delta: float) -> void:
@@ -112,7 +133,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 	if flying:
 		var lift := 0.0
 		if input_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			lift = Input.get_action_strength("jump") - float(Input.is_physical_key_pressed(KEY_CTRL))
+			lift = Input.get_action_strength("jump") - Input.get_action_strength("fly_down")
 		velocity = (direction + Vector3.UP * lift).limit_length() * 45.0
 	else:
 		velocity.y -= gravity * delta
@@ -124,8 +145,13 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 		hud.health = health
 		hud.queue_redraw()
 		camera.rotation.x = spawn_pitch
+		_sync_camera_pitch()
 		velocity = Vector3.ZERO
 		axes = Vector2.ZERO
+
+	if third_person:
+		model.visible = camera_arm.get_hit_length() > 0.85
+		model.animate(delta, axes * SPEED, is_on_floor(), camera.rotation.x)
 
 	if multiplayer.get_peers().is_empty():
 		return

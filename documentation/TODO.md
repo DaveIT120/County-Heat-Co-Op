@@ -10,7 +10,7 @@
 
 - [ ] Waffen ins Spiel einbauen
 
-- [ ] Third Person + Keybindings
+- [x] Third Person + Keybindings
 
 - [x] Karte vergrößern
 
@@ -20,4 +20,4 @@
 
 - [ ] NPCs hinzufügen
 
-- [ ] Escape drücken für Menü Einstellung
+- [x] Escape drücken für Menü Einstellung

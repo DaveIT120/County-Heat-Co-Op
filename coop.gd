@@ -2,6 +2,10 @@ extends Node3D
 
 const PORT := 7000
 const PLAYER := preload("res://player.tscn")
+const Bindings := preload("res://keybindings.gd")
+
+var _active_panel: Control
+var _coop_from_pause := false
 
 @onready var players: Node3D = $Players
 @onready var spawner: MultiplayerSpawner = $PlayerSpawner
@@ -12,6 +16,10 @@ const PLAYER := preload("res://player.tscn")
 @onready var host_button: Button = $Interface/Menu/Fields/Actions/Host
 @onready var join_button: Button = $Interface/Menu/Fields/Actions/Join
 @onready var leave_button: Button = $Interface/Menu/Fields/Actions/Leave
+@onready var pause_menu: Control = $Interface/Pause
+@onready var settings_menu: Control = $Interface/Settings
+@onready var binding_menu: Control = $Interface/Bindings
+@onready var hint: Label = $Interface/Hint
 
 
 func _ready() -> void:
@@ -25,46 +33,98 @@ func _ready() -> void:
 	join_button.pressed.connect(_join)
 	leave_button.pressed.connect(_leave)
 	$Interface/Menu/Fields/Actions/Resume.pressed.connect(_show_menu.bind(false))
+	$Interface/Pause/Fields/Resume.pressed.connect(_show_panel.bind(null))
+	$Interface/Pause/Fields/Settings.pressed.connect(_show_panel.bind(settings_menu))
+	$Interface/Pause/Fields/Coop.pressed.connect(_open_coop_from_pause)
+	$Interface/Pause/Fields/Quit.pressed.connect(get_tree().quit)
+	$Interface/Settings/Fields/Keybindings.pressed.connect(_show_panel.bind(binding_menu))
+	$Interface/Settings/Fields/Back.pressed.connect(_show_panel.bind(pause_menu))
+	binding_menu.back_requested.connect(_show_panel.bind(settings_menu))
+	binding_menu.bindings_changed.connect(_refresh_hint)
 	_start_solo("Lokales Spiel")
 	_show_menu(false)
+	_refresh_hint()
 
 
 func _input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo:
+	if _active_panel == binding_menu and binding_menu.is_listening():
+		if binding_menu.capture(event):
+			get_viewport().set_input_as_handled()
 		return
 	if chat.visible:
-		if event.keycode == KEY_ESCAPE:
-			_show_menu(false)
-		elif not chat.handle_key(event.keycode):
+		if event.is_action_pressed("pause_menu"):
+			_show_panel(null)
+		elif not (event is InputEventKey and event.pressed and not event.echo and chat.handle_key(event.keycode)):
 			return
 		get_viewport().set_input_as_handled()
-	elif not menu.visible and (event.physical_keycode == KEY_T or event.unicode == 47):
+		return
+	if event.is_action_pressed("pause_menu"):
+		if _active_panel == binding_menu:
+			_show_panel(settings_menu)
+		elif _active_panel == settings_menu:
+			_show_panel(pause_menu)
+		elif _active_panel == menu and _coop_from_pause:
+			_show_panel(pause_menu)
+		else:
+			_show_panel(null if _active_panel == pause_menu else pause_menu)
+		get_viewport().set_input_as_handled()
+	elif (_active_panel == null or _active_panel == menu) and event.is_action_pressed("coop_menu"):
+		if _active_panel == null:
+			_show_menu(true)
+		else:
+			_show_panel(pause_menu if _coop_from_pause else null)
+		get_viewport().set_input_as_handled()
+	elif _active_panel == null and Bindings.opens_command_chat(event):
 		var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 		if local_player:
-			local_player.set("input_enabled", false)
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			_show_panel(chat)
 			chat.open_for(local_player)
 			get_viewport().set_input_as_handled()
-	elif event.physical_keycode == KEY_TAB:
-		_show_menu(not menu.visible)
-		get_viewport().set_input_as_handled()
 
 
 func _show_menu(visible_menu: bool) -> void:
-	chat.hide()
-	chat.player = null
-	menu.visible = visible_menu
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if visible_menu else Input.MOUSE_MODE_CAPTURED
+	_coop_from_pause = false
+	_show_panel(menu if visible_menu else null)
+
+
+func _open_coop_from_pause() -> void:
+	_coop_from_pause = true
+	_show_panel(menu)
+
+
+func _show_panel(panel: Control) -> void:
+	_active_panel = panel
+	menu.visible = panel == menu
+	pause_menu.visible = panel == pause_menu
+	settings_menu.visible = panel == settings_menu
+	binding_menu.visible = panel == binding_menu
+	if panel != chat:
+		chat.hide()
+		chat.player = null
+	hint.visible = panel == null
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if panel == null else Input.MOUSE_MODE_VISIBLE
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player:
-		local_player.set("input_enabled", not visible_menu)
+		local_player.set("input_enabled", panel == null)
+
+
+func _refresh_hint() -> void:
+	hint.text = "%s  Menü     %s  Koop     %s  Perspektive     %s  Befehle" % [
+		Bindings.display_name(&"pause_menu"),
+		Bindings.display_name(&"coop_menu"),
+		Bindings.display_name(&"toggle_camera"),
+		Bindings.display_name(&"command_chat"),
+	]
+	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if local_player and local_player.get("hud"):
+		local_player.hud.queue_redraw()
 
 
 func _make_player(peer_id: int) -> Node:
 	var player := PLAYER.instantiate()
 	player.name = str(peer_id)
 	player.set_multiplayer_authority(peer_id)
-	player.set("input_enabled", not menu.visible)
+	player.set("input_enabled", _active_panel == null)
 	player.position = Vector3(-1.5 if peer_id == 1 else 1.5, 1, 8)
 	if peer_id != 1:
 		player.set("jacket_color", Color("#44a6ae"))
