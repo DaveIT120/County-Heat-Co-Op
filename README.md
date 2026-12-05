@@ -8,7 +8,7 @@ On Windows, double-click **Start Game.bat**. If prompted, select your Godot 4 ex
 
 Import `project.godot` in Godot 4.3 or later and press F6 with `world.tscn` open, or F5 to run the project.
 
-Move with WASD, look with the mouse, and jump with Space. Press **V** to switch between first and third person. Both players spawn in the central street grid of a 4,096 × 4,096 metre county. The city has 48 level building sites. Each site has a named placement marker under Landscape/BuildingLots with a 72 × 56 metre footprint. Beyond the perimeter streets, the dirt trail continues into the pine woods. Falling off the map returns you to spawn.
+Move with WASD, look with the mouse, and jump with Space. Press **V** to switch between first and third person. The 4,096 × 4,096 metre county has winding highways, narrower side roads, hillside switchbacks and six reserved building sites. Head north from spawn to pass beneath the east–west viaduct. Follow its ramps to travel across the upper deck. Falling off the map returns you to spawn.
 
 Press **Esc** for the main menu. Under **Einstellungen → Tastenbelegung**, select an action and press a new keyboard key or mouse button. Changes are saved for this player. **Standard wiederherstellen** restores the default layout.
 
