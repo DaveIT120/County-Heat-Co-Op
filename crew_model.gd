@@ -113,9 +113,7 @@ func _show_weapon(weapon: StringName, kit: int) -> void:
 		_held_parts = Models.build(_geometry, weapon)
 		_weapon_id = weapon
 	_kit = kit
-	var sight := &"scope" if (kit & 128) else &"dot" if (kit & 16) else &""
-	var barrel := &"suppressor" if (kit & 256) else &"choke" if (kit & 512) else &"brake" if (kit & 64) else &""
-	Models.show_parts(_held_parts, {&"sight": sight, &"barrel": barrel, &"magazine": &"extended" if (kit & 32) else &""})
+	Models.show_parts(_held_parts, Catalog.decode_parts(kit >> 4))
 
 
 func _pivot(parent: Node3D, placement: Vector3) -> Node3D:

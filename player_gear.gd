@@ -95,7 +95,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	var aim := equipped and available and not driving and Input.is_action_pressed("aim_weapon")
 	if aim != _aiming:
 		_aiming = aim
-		var target := (43.0 if attachments.get(&"sight") == &"scope" else 61.0) if aim else 75.0
+		var target := Catalog.aim_fov(attachments.get(&"sight", &"")) if aim else 75.0
 		if not locked():
 			_zoom(target, 0.18)
 		player.third_person_camera.fov = target
@@ -126,7 +126,7 @@ func _context_label() -> String:
 		return ""
 	var description := ""
 	if site.is_loot(_focus):
-		description = "Take %s" % site.loot_label(_focus, self)
+		description = "Take %s" % site.loot_label(_focus)
 	else:
 		match _focus:
 			&"enter_car": description = "Open driver's door" if site.car.driver_id == 0 else "Driver's seat occupied"
@@ -222,8 +222,10 @@ func _fire() -> void:
 		return
 	loaded -= 1
 	var accuracy: float = spec.spread
-	if attachments.sight != &"":
-		accuracy *= 0.66 if attachments.sight == &"scope" else 0.76
+	match attachments.sight:
+		&"dot": accuracy *= 0.82
+		&"compact_scope": accuracy *= 0.73
+		&"scope": accuracy *= 0.64
 	if _aiming:
 		accuracy *= 0.70
 	if attachments.barrel == &"choke":
@@ -330,7 +332,7 @@ func change_part(slot: StringName, next: StringName = &"") -> String:
 		return ""
 	if next != &"":
 		if next not in Catalog.choices(weapon_id, slot) or inventory.remove(next, 1) != 1:
-			return "Take a compatible part from the supply table."
+			return "Take this part from the supply table."
 	attachments[slot] = next
 	var dropped := false
 	if previous != &"":

@@ -75,27 +75,45 @@ static func build(root: Node3D, id: StringName) -> Dictionary:
 		if style == &"bullpup":
 			mag_at.z = 0.075
 		var magazine := Props.pivot(root, mag_at)
+		var stock_feed := Props.pivot(magazine, Vector3.ZERO)
 		if style in Catalog.BOX_PROFILES:
 			var belt := style in [&"belt", &"mounted"]
 			var mag_size := Vector3(0.092, 0.110, 0.16) if belt else Vector3(0.054, 0.133, 0.086)
-			var box := Props.box(magazine, mag_size, Vector3(0, -0.055, 0), dark)
+			var box := Props.box(stock_feed, mag_size, Vector3(0, -0.055, 0), dark)
 			box.rotation.x = -0.23 if id == &"full_rifle" else -0.04
 			if belt:
 				for index in range(6):
-					_tube(magazine, 0.006, 0.063, Vector3(-0.02 - 0.009 * index, 0.044, -0.015), Props.material("#ab8b50"))
+					_tube(stock_feed, 0.006, 0.063, Vector3(-0.02 - 0.009 * index, 0.044, -0.015), Props.material("#ab8b50"))
 			elif id == &"bullpup_smg":
 				box.hide()
-				Props.box(magazine, Vector3(0.077, 0.038, 0.32), Vector3(0, 0.15, -0.16), dark)
+				Props.box(stock_feed, Vector3(0.077, 0.038, 0.32), Vector3(0, 0.15, -0.16), dark)
 		if style == &"mounted":
 			for side in [-1, 1]:
 				var foot := Props.box(root, Vector3(0.037, 0.26, 0.048), Vector3(side * 0.11, -0.11, -0.42), dark)
 				foot.rotation.z = side * 0.49
-		result = {"slide": slide, "magazine": magazine, "front": front}
+		result = {"slide": slide, "magazine": magazine, "stock_feed": stock_feed, "front": front}
 		top = 0.108
 
-	# All parts share a slot API while each model chooses its mount locations.
-	if not result.has("extended"):
-		result.extended = Props.box(result.magazine, Vector3(0.052, 0.047, 0.062), Vector3(0, -0.128, 0), steel)
+	# Attachments fit a shared game socket. Internal feeds keep their stock animation.
+	var feed_mount: Node3D = result.magazine
+	if style not in Catalog.BOX_PROFILES:
+		var mount_offset := Vector3(0, -0.046, -0.065 if style == &"revolver" else -0.19)
+		feed_mount = Props.pivot(root, mount_offset)
+		result.extended = Props.box(feed_mount, Vector3(0.054, 0.135, 0.073), Vector3(0, -0.051, 0), steel)
+	elif not result.has("extended"):
+		result.extended = Props.box(feed_mount, Vector3(0.052, 0.047, 0.062), Vector3(0, -0.128, 0), steel)
+	result.feed_mount = feed_mount
+	var drum := Props.pivot(feed_mount, Vector3(0, -0.078, 0.02))
+	_tube(drum, 0.086, 0.071, Vector3.ZERO, dark)
+	_tube(drum, 0.063, 0.076, Vector3.ZERO, steel)
+	_tube(drum, 0.022, 0.081, Vector3.ZERO, dark)
+	Props.box(drum, Vector3(0.051, 0.081, 0.063), Vector3(0, 0.072, -0.019), steel)
+	result.drum = drum
+	var quick := Props.pivot(feed_mount, Vector3.ZERO)
+	Props.box(quick, Vector3(0.055, 0.115, 0.071), Vector3(0, -0.047, 0), dark)
+	Props.box(quick, Vector3(0.064, 0.025, 0.082), Vector3(0, -0.108, 0), Props.material("#ab7951", 0.25))
+	Props.box(quick, Vector3(0.035, 0.023, 0.044), Vector3(0, -0.127, 0.007), steel)
+	result.quick_mag = quick
 	if not result.has("sight"):
 		var reflex := Props.pivot(root, Vector3(0, top, -0.12))
 		Props.box(reflex, Vector3(0.045, 0.012, 0.041), Vector3.ZERO, dark)
@@ -103,20 +121,39 @@ static func build(root: Node3D, id: StringName) -> Dictionary:
 			Props.box(reflex, Vector3(0.006, 0.033, 0.037), Vector3(side * 0.020, 0.014, 0), dark)
 		Props.box(reflex, Vector3(0.046, 0.006, 0.037), Vector3(0, 0.031, 0), steel)
 		result.sight = reflex
+	var barrel_root: Node3D = result.get("front", result.slide if style == &"pistol" else root)
+	var muzzle_y := 0.042 if style == &"pistol" else 0.045 if style == &"revolver" else 0.064
+	var barrel_at := Vector3(0, muzzle_y, muzzle) - (barrel_root.position if barrel_root != root else Vector3.ZERO)
 	if not result.has("barrel"):
-		result.barrel = Props.box(root, Vector3(0.046, 0.047, 0.068), Vector3(0, 0.064, muzzle - 0.021), dark)
-	result.scope = _tube(root, 0.033, 0.213, Vector3(0, top + 0.040, -0.14), dark)
-	result.suppressor = _tube(root, 0.030, 0.20, Vector3(0, 0.047 if style == &"pistol" else 0.064, muzzle - 0.092), dark)
-	result.choke = _tube(root, 0.021, 0.047, Vector3(0, 0.064, muzzle - 0.016), steel)
-	result.muzzle = Vector3(0, 0.064, muzzle - 0.027)
+		result.barrel = Props.box(barrel_root, Vector3(0.046, 0.047, 0.068), barrel_at - Vector3.BACK * 0.021, dark)
+	var scope := Props.pivot(root, Vector3(0, top + 0.048, -0.13))
+	_tube(scope, 0.025, 0.232, Vector3.ZERO, dark)
+	_tube(scope, 0.037, 0.071, Vector3(0, 0, -0.106), steel)
+	_tube(scope, 0.029, 0.055, Vector3(0, 0, 0.101), dark)
+	Props.box(scope, Vector3(0.044, 0.032, 0.116), Vector3(0, -0.026, 0), dark)
+	result.scope = scope
+	var compact := Props.pivot(root, Vector3(0, top + 0.032, -0.105))
+	_tube(compact, 0.026, 0.120, Vector3.ZERO, dark)
+	_tube(compact, 0.030, 0.027, Vector3(0, 0, -0.052), steel)
+	Props.box(compact, Vector3(0.043, 0.023, 0.074), Vector3(0, -0.021, 0), dark)
+	result.compact_scope = compact
+	result.suppressor = _tube(barrel_root, 0.030, 0.20, barrel_at - Vector3.BACK * 0.092, dark)
+	result.choke = _tube(barrel_root, 0.021, 0.047, barrel_at - Vector3.BACK * 0.016, steel)
+	result.muzzle = Vector3(0, muzzle_y, muzzle - 0.027)
 	show_parts(result, Catalog.factory_parts(id))
 	return result
 
 
 static func show_parts(model: Dictionary, parts: Dictionary) -> void:
 	model.sight.visible = parts.get(&"sight") == &"dot"
+	model.compact_scope.visible = parts.get(&"sight") == &"compact_scope"
 	model.scope.visible = parts.get(&"sight") == &"scope"
-	model.extended.visible = not String(parts.get(&"magazine", &"")).is_empty()
+	var magazine: StringName = parts.get(&"magazine", &"")
+	model.extended.visible = magazine == &"extended"
+	model.drum.visible = magazine == &"drum"
+	model.quick_mag.visible = magazine == &"quick_mag"
+	if model.has("stock_feed"):
+		model.stock_feed.visible = magazine not in [&"drum", &"quick_mag"]
 	model.barrel.visible = parts.get(&"barrel") == &"brake"
 	model.suppressor.visible = parts.get(&"barrel") == &"suppressor"
 	model.choke.visible = parts.get(&"barrel") == &"choke"

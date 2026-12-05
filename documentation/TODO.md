@@ -12,6 +12,10 @@
 
 - [x] Vorgefertigter Schalldämpfer als abnehmbarer Laufaufsatz
 
+- [x] Alle Visier-, Magazin- und Laufaufsätze passen an alle 21 Waffen
+
+- [x] Trommel- und Schnellwechselmagazine sowie 2×- und Scharfschützenvisiere
+
 - [x] Große Waffen- und Munitionstische am Startbereich
 
 - [x] Sichtbare Geschossspuren und Richtungsanzeige bei Beschuss

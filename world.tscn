@@ -50,9 +50,11 @@ layer = 5
 
 [node name="FieldMenu" type="PanelContainer" parent="Interface"]
 visible = false
+anchor_bottom = 1.0
 offset_left = 22.0
 offset_top = 54.0
 offset_right = 370.0
+offset_bottom = -26.0
 script = ExtResource("6")
 
 [node name="Hint" type="Label" parent="Interface"]

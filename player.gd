@@ -15,6 +15,7 @@ const CAMERA_OFFSETS := [
 const SYNC_INTERVAL := 0.05
 const PlayerHUD := preload("res://hud.gd")
 const Bindings := preload("res://keybindings.gd")
+const Catalog := preload("res://weapon_catalog.gd")
 const Gear := preload("res://player_gear.gd")
 const Car := preload("res://field_car.gd")
 
@@ -245,19 +246,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		&"pickup": kit |= 2
 		&"reload": kit |= 4
 		&"inspect": kit |= 8
-	var parts := gear.attachments
-	if parts.get(&"sight") == &"dot":
-		kit |= 16
-	if not String(parts.get(&"magazine", &"")).is_empty():
-		kit |= 32
-	if parts.get(&"barrel") == &"brake":
-		kit |= 64
-	if parts.get(&"sight") == &"scope":
-		kit |= 128
-	if parts.get(&"barrel") == &"suppressor":
-		kit |= 256
-	if parts.get(&"barrel") == &"choke":
-		kit |= 512
+	kit |= Catalog.encode_parts(gear.attachments) << 4
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id)
 	if multiplayer.get_peers().is_empty():
 		return

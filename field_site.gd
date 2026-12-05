@@ -16,7 +16,6 @@ var _targets: Array[Node3D] = []
 var _target_tweens: Dictionary = {}
 var _last_shot: Dictionary = {}
 var _dropped_count := 0
-var _mag_claimed: Dictionary = {}
 var _holes: Array[MeshInstance3D] = []
 var _mount: Vector3
 var _dummy_id := -1
@@ -82,24 +81,23 @@ func _build_table() -> void:
 		_add_loot(table, holder, id, id, 1, Vector3(x, 1.025, 0.03), Vector3(0.99, 0.25, 0.99))
 
 	var supplies: Array = Catalog.AMMO.keys() + Catalog.PARTS.keys()
-	supplies.append(&"magazine_case")
 	for row in range(2):
 		var table := _bench(21.20, 5.6 - row * 2.7, 6.0, 0.87)
-		for column in range(10):
-			var index := row * 10 + column
+		for column in range(11):
+			var index := row * 11 + column
 			if index >= supplies.size():
 				break
 			var id: StringName = supplies[index]
-			var x := (column - 4.5) * 0.58
+			var x := (column - 5.0) * 0.51
 			var ammo := Catalog.AMMO.has(id)
 			var data := Catalog.item(id)
 			var pack := Props.pivot(table, Vector3(x, 0.973, 0.02))
 			Props.box(pack, Vector3(0.39, 0.12, 0.28), Vector3.ZERO, Props.material("#a48652" if ammo else "#6b7b76"))
 			Props.box(pack, Vector3(0.20, 0.004, 0.12), Vector3(0, 0.062, 0), mat)
-			var title: String = Catalog.AMMO[id][0] if ammo else "Gun-specific\nmagazines" if id == &"magazine_case" else data.name
+			var title: String = Catalog.AMMO[id][0] if ammo else data.name
 			_sign(table, Vector3(x, 0.956, 0.402), title)
-			var quantity: int = data.stack * 2 if ammo else 1
-			_add_loot(table, pack, id, id, quantity, pack.position + Vector3(0, 0.06, 0), Vector3(0.48, 0.25, 0.40))
+			var quantity: int = data.stack * 2 if ammo else 3
+			_add_loot(table, pack, id, id, quantity, pack.position + Vector3(0, 0.06, 0), Vector3(0.46, 0.25, 0.40))
 
 
 func _bench(x: float, z: float, width: float, depth: float) -> StaticBody3D:
@@ -134,7 +132,6 @@ func _add_loot(table: Node3D, model: Node3D, action: StringName, item: StringNam
 func reset_session() -> void:
 	car.reset_session()
 	_last_shot.clear()
-	_mag_claimed.clear()
 	for action in _loot.keys():
 		var entry: Dictionary = _loot[action]
 		if String(action).begins_with("dropped_"):
@@ -160,28 +157,16 @@ func is_loot(action: StringName) -> bool:
 	return _loot.has(action)
 
 
-func loot_label(action: StringName, gear: Node) -> String:
-	var item: StringName = _loot[action].item
-	if item == &"magazine_case":
-		var magazine := Catalog.magazine_for(gear.weapon_id)
-		return "a magazine for the equipped gun" if magazine.is_empty() else Catalog.item(magazine).name
-	return Catalog.item(item).name
+func loot_label(action: StringName) -> String:
+	return Catalog.item(_loot[action].item).name
 
 
 func take(action: StringName, gear: Node) -> void:
 	if not _loot.has(action) or int(_loot[action].quantity) <= 0:
 		return
-	if action == &"magazine_case":
-		var magazine := Catalog.magazine_for(gear.weapon_id)
-		if not gear.equipped or magazine.is_empty():
-			gear.notice("Equip a compatible firearm first")
-		elif _mag_claimed.has(magazine):
-			gear.notice("You already collected this magazine")
-		elif gear.take_loot(magazine, 1) == 1:
-			_mag_claimed[magazine] = true
-		return
 	var entry: Dictionary = _loot[action]
-	entry.quantity -= gear.take_loot(entry.item, entry.quantity)
+	var quantity: int = 1 if Catalog.PARTS.has(entry.item) else entry.quantity
+	entry.quantity -= gear.take_loot(entry.item, quantity)
 	if entry.quantity == 0:
 		_set_loot_visible(entry, false)
 		if String(action).begins_with("dropped_"):

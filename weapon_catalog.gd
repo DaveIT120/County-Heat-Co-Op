@@ -43,14 +43,26 @@ const AMMO := {
 
 const PARTS := {
 	&"dot": "Reflex sight",
-	&"scope": "Hunting scope",
-	&"extended": "County Pistol extended magazine",
+	&"compact_scope": "2× compact scope",
+	&"scope": "Sniper scope",
+	&"extended": "Extended magazine",
+	&"drum": "Drum magazine",
+	&"quick_mag": "Quick-change magazine",
 	&"brake": "Compensator",
 	&"suppressor": "Suppressor",
 	&"choke": "Tight choke",
 }
 
 const SLOT_NAMES := {&"sight": "Sight", &"magazine": "Magazine", &"barrel": "Barrel"}
+const SLOT_ORDER := [&"sight", &"magazine", &"barrel"]
+const SLOT_PARTS := {
+	&"sight": [&"dot", &"compact_scope", &"scope"],
+	&"magazine": [&"extended", &"drum", &"quick_mag"],
+	&"barrel": [&"brake", &"suppressor", &"choke"],
+}
+# The three slot indices use three bits each. Zero means the stock configuration.
+const PART_INDEX_BITS := 3
+const PART_INDEX_MASK := (1 << PART_INDEX_BITS) - 1
 const BOX_PROFILES := [&"pistol", &"smg", &"bullpup", &"carbine", &"rifle", &"belt", &"mounted"]
 
 
@@ -72,12 +84,6 @@ static func weapon(id: StringName) -> Dictionary:
 	}
 
 
-static func magazine_for(id: StringName) -> StringName:
-	if not WEAPONS.has(id) or WEAPONS[id][STYLE] not in BOX_PROFILES:
-		return &""
-	return &"extended" if id == &"pistol" else StringName(String(id) + "_mag")
-
-
 static func item(id: StringName) -> Dictionary:
 	if WEAPONS.has(id):
 		return {"name": WEAPONS[id][TITLE], "stack": 1}
@@ -85,35 +91,13 @@ static func item(id: StringName) -> Dictionary:
 		return {"name": AMMO[id][0] + " ammunition", "stack": AMMO[id][1]}
 	if PARTS.has(id):
 		return {"name": PARTS[id], "stack": 1}
-	if String(id).ends_with("_mag"):
-		var gun := StringName(String(id).trim_suffix("_mag"))
-		if magazine_for(gun) == id:
-			var label := "Extended belt box" if WEAPONS[gun][STYLE] in [&"belt", &"mounted"] else "Extended magazine"
-			return {"name": "%s · %s" % [WEAPONS[gun][TITLE], label], "stack": 1}
 	if id == &"grenade":
 		return {"name": "Grenade", "stack": 3}
 	return {}
 
 
 static func choices(id: StringName, slot: StringName) -> Array:
-	var style: StringName = weapon(id).style
-	match slot:
-		&"magazine":
-			var part := magazine_for(id)
-			return [] if part.is_empty() else [part]
-		&"sight":
-			if style in [&"bolt", &"lever"]:
-				return [&"scope"]
-			if style in [&"carbine", &"rifle", &"bullpup"]:
-				return [&"dot", &"scope"]
-			if style not in [&"revolver", &"break", &"mounted"]:
-				return [&"dot"]
-		&"barrel":
-			if style in [&"pump", &"tube"]:
-				return [&"choke"]
-			if style in [&"pistol", &"smg", &"carbine", &"rifle", &"bullpup", &"bolt"]:
-				return [&"suppressor", &"brake"]
-	return []
+	return SLOT_PARTS.get(slot, []) if WEAPONS.has(id) else []
 
 
 static func factory_parts(id: StringName) -> Dictionary:
@@ -126,4 +110,43 @@ static func factory_parts(id: StringName) -> Dictionary:
 
 static func capacity(id: StringName, magazine: StringName) -> int:
 	var standard: int = weapon(id).capacity
-	return standard if magazine.is_empty() else standard + maxi(4, roundi(standard * 0.5))
+	if magazine == &"drum":
+		return standard + maxi(8, standard)
+	if magazine == &"extended":
+		return standard + maxi(4, roundi(standard * 0.5))
+	return standard
+
+
+static func reload_duration(id: StringName, magazine: StringName) -> float:
+	var standard: float = weapon(id).reload
+	if magazine == &"drum":
+		return standard * 1.32
+	if magazine == &"quick_mag":
+		return standard * 0.72
+	return standard
+
+
+static func aim_fov(sight: StringName) -> float:
+	match sight:
+		&"scope": return 36.0
+		&"compact_scope": return 49.0
+		&"dot": return 60.0
+	return 64.0
+
+
+static func encode_parts(parts: Dictionary) -> int:
+	var packed := 0
+	for index in SLOT_ORDER.size():
+		var slot: StringName = SLOT_ORDER[index]
+		var part_index: int = SLOT_PARTS[slot].find(parts.get(slot, &"")) + 1
+		packed |= part_index << (index * PART_INDEX_BITS)
+	return packed
+
+
+static func decode_parts(packed: int) -> Dictionary:
+	var parts := {}
+	for index in SLOT_ORDER.size():
+		var slot: StringName = SLOT_ORDER[index]
+		var part_index := ((packed >> (index * PART_INDEX_BITS)) & PART_INDEX_MASK) - 1
+		parts[slot] = SLOT_PARTS[slot][part_index] if part_index >= 0 and part_index < SLOT_PARTS[slot].size() else &""
+	return parts

@@ -7,6 +7,7 @@ const Catalog := preload("res://weapon_catalog.gd")
 
 var gear: Node
 var customizing := false
+var _title: Label
 var _content: VBoxContainer
 var _error: Label
 
@@ -23,9 +24,25 @@ func _ready() -> void:
 	for edge in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + edge, 15)
 	add_child(margin)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 8)
+	margin.add_child(layout)
+	_title = _label(layout, "", 24)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	layout.add_child(scroll)
 	_content = VBoxContainer.new()
 	_content.add_theme_constant_override("separation", 7)
-	margin.add_child(_content)
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_content)
+	_error = _label(layout, "", 13)
+	_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var back := Button.new()
+	back.text = "Done"
+	back.pressed.connect(func(): close_requested.emit())
+	layout.add_child(back)
 
 
 func open(next_gear: Node, weapon_mode: bool) -> void:
@@ -48,7 +65,8 @@ func _populate() -> void:
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
-	_label(_content, "Weapon customization" if customizing else "Field inventory", 24)
+	_title.text = "Weapon customization" if customizing else "Field inventory"
+	_error.text = ""
 	if customizing:
 		var spec := Catalog.weapon(gear.weapon_id)
 		_label(_content, "%s   ·   %d / %d" % [spec.name, gear.loaded, gear.magazine_capacity()], 14)
@@ -59,11 +77,6 @@ func _populate() -> void:
 		_label(_content, "%d / %d slots used" % [gear.inventory.slots.size(), Inventory.CAPACITY], 14)
 		for index in range(Inventory.CAPACITY):
 			_inventory_row(index)
-	_error = _label(_content, "", 13)
-	var back := Button.new()
-	back.text = "Done"
-	back.pressed.connect(func(): close_requested.emit())
-	_content.add_child(back)
 
 
 func _inventory_row(index: int) -> void:
@@ -115,9 +128,24 @@ func _part(id: StringName) -> void:
 		var button := Button.new()
 		var available: bool = gear.inventory.count(choice) > 0
 		button.text = ("Install " if available else "Missing: ") + Catalog.item(choice).name
+		button.tooltip_text = _effect_text(choice)
 		button.disabled = not available
 		button.pressed.connect(_change_part.bind(id, choice))
 		row.add_child(button)
+
+
+func _effect_text(part: StringName) -> String:
+	match part:
+		&"dot": return "A clear sight picture and modest spread reduction."
+		&"compact_scope": return "Mid-range zoom with tighter spread."
+		&"scope": return "Strong zoom with the tightest spread."
+		&"extended": return "More rounds before reloading."
+		&"drum": return "Highest capacity, with a slower reload."
+		&"quick_mag": return "Stock capacity, with faster reloads."
+		&"brake": return "Less muzzle kick."
+		&"suppressor": return "Quieter shots and a shorter audible range."
+		&"choke": return "A narrower shot spread."
+	return ""
 
 
 func _change_part(id: StringName, part: StringName) -> void:

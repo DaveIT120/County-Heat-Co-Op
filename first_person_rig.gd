@@ -31,6 +31,8 @@ var _recoil := 0.0
 var _weapon_id: StringName
 var _style: StringName = &"pistol"
 var _mag_rest: Vector3
+var _feed_rest: Vector3
+var _magazine_part: StringName
 var _slide_rest: Vector3
 var _front_rest: Vector3
 var _reload_time := 1.10
@@ -124,6 +126,8 @@ func set_weapon(id: StringName) -> void:
 	_parts = Models.build(_geometry, id)
 	_flash.position = _parts.muzzle
 	_mag_rest = _parts.magazine.position
+	_feed_rest = _parts.feed_mount.position
+	_magazine_part = &""
 	_slide_rest = _parts.slide.position
 	if _parts.has("front"):
 		_front_rest = _parts.front.position
@@ -132,7 +136,12 @@ func set_weapon(id: StringName) -> void:
 
 func set_parts(parts: Dictionary) -> void:
 	Models.show_parts(_parts, parts)
-	_flash.position.z = _parts.muzzle.z - (0.17 if parts.get(&"barrel") == &"suppressor" else 0.0)
+	_magazine_part = parts.get(&"magazine", &"")
+	_reload_time = Catalog.reload_duration(_weapon_id, _magazine_part)
+	var muzzle: Vector3 = _parts.muzzle
+	if parts.get(&"barrel") == &"suppressor":
+		muzzle.z -= 0.17
+	_flash.position = _geometry.transform * muzzle
 
 
 func set_customizing(active: bool) -> void:
@@ -174,6 +183,9 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_right.position = _weapon.position + _weapon.basis * Vector3(0.01, -0.067, 0.024)
 	var hand_rest := Vector3(-0.055, -0.049, -0.067 if _style in [&"pistol", &"revolver"] else -0.36)
 	var reload_offset: Vector3 = _parts.magazine.position - _mag_rest
+	if action == &"reload" and _magazine_part != &"":
+		hand_rest = _feed_rest + Vector3(-0.07, -0.10, 0.04)
+		reload_offset = _parts.feed_mount.position - _feed_rest
 	_left.position = _weapon.position + _weapon.basis * (hand_rest + reload_offset)
 
 
@@ -210,7 +222,12 @@ func play_action(next: StringName) -> void:
 
 func _reload_motion() -> void:
 	var duration := _reload_time - 0.50
-	if _style == &"revolver":
+	if _magazine_part != &"":
+		var removed := _feed_rest + Vector3(-0.055 if _magazine_part == &"drum" else -0.025, -0.17, 0.02)
+		_timeline.tween_property(_parts.feed_mount, "position", removed, duration * 0.44)
+		_timeline.tween_callback(animation_cue.emit.bind(action))
+		_timeline.tween_property(_parts.feed_mount, "position", _feed_rest, duration * 0.56)
+	elif _style == &"revolver":
 		_timeline.tween_property(_parts.magazine, "position:x", _mag_rest.x - 0.062, duration * 0.30)
 		_timeline.tween_property(_parts.magazine, "rotation:z", PI * 0.55, duration * 0.30)
 		_timeline.tween_callback(animation_cue.emit.bind(action))
@@ -239,6 +256,7 @@ func _reset_weapon_pose() -> void:
 	_weapon.rotation = Vector3.ZERO
 	_parts.magazine.position = _mag_rest
 	_parts.magazine.rotation = Vector3.ZERO
+	_parts.feed_mount.position = _feed_rest
 	_parts.slide.position = _slide_rest
 	if _parts.has("front"):
 		_parts.front.position = _front_rest

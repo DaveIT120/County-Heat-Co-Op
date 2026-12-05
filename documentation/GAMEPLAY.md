@@ -28,9 +28,9 @@ Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` re
 
 ## Inventory and loot
 
-`weapon_catalog.gd` defines weapon profiles, compatible parts, named calibers, and caliber-specific stack limits. `field_inventory.gd` enforces six slots per player. Each equipped weapon still consumes one slot. Installed parts live on that weapon and free their bag slot. Removing a part returns it to inventory or places it at the player's feet if the bag is full. Removing an extended magazine also returns excess loaded rounds.
+`weapon_catalog.gd` defines weapon profiles, universal part slots, named calibers, and caliber-specific stack limits. `field_inventory.gd` enforces six slots per player. Each equipped weapon still consumes one slot. Installed parts live on that weapon and free their bag slot. Removing a part returns it to inventory or places it at the player's feet if the bag is full. Swapping to a smaller magazine also returns excess loaded rounds.
 
-`field_site.gd` places three weapon benches, two supply benches, the sedan, steel plates, and a reactive training dummy near spawn. The weapon-specific magazine case gives one compatible extended magazine per gun. Register new loot through `_add_loot` with an item ID, starting quantity, world model and gaze collider. Pickups belong to each player for the current session, so both co-op players can collect starting gear. Inventory, attachments and first-pickup history reset when a session is restarted.
+`field_site.gd` places three weapon benches, two supply benches, the sedan, steel plates, and a reactive training dummy near spawn. Universal parts are stocked on the supply benches, one item per interaction. Register new loot through `_add_loot` with an item ID, starting quantity, world model and gaze collider. Pickups belong to each player for the current session, so both co-op players can collect starting gear. Inventory, attachments and first-pickup history reset when a session is restarted.
 
 ## Arsenal and ammunition
 
@@ -49,7 +49,17 @@ Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` re
 | .308 Winchester | Bolt-Action Hunting Rifle |
 | .50 BMG | Heavy Machine Gun |
 
-These are game profiles. Weapon timing and handling are gameplay tuning, and each gun's extended magazine or belt box is specific to that gun. The heavy machine gun requires a stationary firing position at its range mount.
+These are game profiles. Weapon timing and handling are gameplay tuning. Universal magazine parts change capacity and reload time while the gun continues to use its original caliber. The heavy machine gun requires a stationary firing position at its range mount.
+
+## Universal attachments
+
+| Slot | Available on every firearm |
+|---|---|
+| Sight | Reflex sight, 2× compact scope, sniper scope |
+| Magazine | Extended magazine, drum magazine, quick-change magazine |
+| Barrel | Compensator, suppressor, tight choke |
+
+Each gun has one part per slot. The suppressor changes the muzzle model, shot sound and audible range. A compensator reduces recoil and a tight choke narrows spread. The extended magazine trades the stock capacity for more rounds. The drum carries the most rounds with a slower reload. The quick-change magazine keeps stock capacity and reloads faster. Sight choice sets the zoom and spread while aiming. These part combinations are game rules.
 
 ## Weapon template
 
@@ -58,7 +68,7 @@ Use the County Pistol as the reference for a new firearm:
 1. Define the firearm profile and ammunition in `weapon_catalog.gd`. Reuse or extend `weapon_models.gd` for the world model and first-person rig. `pistol_spec.gd` is the County Pistol geometry reference. Give movable parts their own pivots and add mount offsets for new model families.
 2. Register a pickup model and interaction area in the level. Extend the gear controller to dispatch the new item ID. Store first-acquisition state per weapon ID. The first successful pickup must equip the gun and **force the pickup cinematic**, even from third person. It temporarily takes over first-person framing and locks movement and weapon input. Restore the previous camera and input when the sequence finishes.
 3. Give the gun an inspect animation, a reload animation and shot feedback. Animate the magazine and support hand during reload, or use the appropriate cylinder, break-action, internal loading or belt-box animation. Transfer only matching ammunition from inventory once when reload finishes. Use the shared `FieldSite.fire` path for host-side collision and feedback.
-4. Define supported parts and factory-installed parts by slot. Suppressors always occupy the **barrel** slot. The MP5SD-inspired Suppressed Police SMG ships with one installed. Removing it changes the model and restores the normal shot sound and audible range. A compensator, suppressor, or choke cannot share the same barrel slot. Sight and magazine choices follow the gun's profile. Customize in a forced first-person presentation with the world blurred and the held model drawn above the blur.
+4. Define any factory-installed parts and provide the universal sight, magazine, and barrel mounts. The MP5SD-inspired Suppressed Police SMG ships with a removable suppressor in the barrel slot. All other guns can install the same suppressor, sights, and magazine parts. Update the first-person model, third-person model, and replicated part state together. Customize in a forced first-person presentation with the world blurred and the held model drawn above the blur.
 5. Test first pickup from both camera modes, repeated equip without replaying pickup, a partially used and empty magazine, no reserve ammo, a full backpack, part removal with excess rounds, and closing inspection or customization. In co-op, verify the other player sees the relevant action.
 
 ## Shooting feedback and range targets

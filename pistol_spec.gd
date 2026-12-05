@@ -33,7 +33,7 @@ static func build(root: Node3D) -> Dictionary:
 	muzzle.rotation.x = PI * 0.5
 
 	var mag := Props.pivot(root, Vector3(0, -0.105, 0.015))
-	Props.box(mag, Vector3(0.053, 0.024, 0.063), Vector3.ZERO, dark)
+	var stock_feed := Props.box(mag, Vector3(0.053, 0.024, 0.063), Vector3.ZERO, dark)
 	var extended_mag := Props.box(mag, Vector3(0.050, 0.044, 0.059), Vector3(0, -0.022, 0), steel)
 	extended_mag.hide()
 	var sight := Props.pivot(slide, Vector3(0, 0.072, -0.035))
@@ -48,4 +48,4 @@ static func build(root: Node3D) -> Dictionary:
 		for index in range(3):
 			Props.box(brake, Vector3(0.002, 0.011, 0.008), Vector3(side * 0.028, 0.006, index * 0.013 - 0.013), steel)
 	brake.hide()
-	return {"slide": slide, "magazine": mag, "extended": extended_mag, "sight": sight, "barrel": brake}
+	return {"slide": slide, "magazine": mag, "stock_feed": stock_feed, "extended": extended_mag, "sight": sight, "barrel": brake}
