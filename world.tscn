@@ -1,6 +1,6 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=7 format=3]
 
-[ext_resource type="Script" path="res://player.gd" id="1"]
+[ext_resource type="Script" path="res://coop.gd" id="1"]
 
 [sub_resource type="Gradient" id="FloorColors"]
 interpolation_mode = 1
@@ -24,11 +24,8 @@ size = Vector3(48, 1, 48)
 [sub_resource type="BoxShape3D" id="PlatformShape"]
 size = Vector3(48, 1, 48)
 
-[sub_resource type="CapsuleShape3D" id="PlayerShape"]
-radius = 0.35
-height = 1.8
-
 [node name="World" type="Node3D"]
+script = ExtResource("1")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-60, -35, 0)
@@ -43,14 +40,60 @@ mesh = SubResource("PlatformMesh")
 [node name="Collision" type="CollisionShape3D" parent="Platform"]
 shape = SubResource("PlatformShape")
 
-[node name="Player" type="CharacterBody3D" parent="."]
-position = Vector3(0, 1, 8)
-script = ExtResource("1")
+[node name="Players" type="Node3D" parent="."]
 
-[node name="Collision" type="CollisionShape3D" parent="Player"]
-shape = SubResource("PlayerShape")
+[node name="PlayerSpawner" type="MultiplayerSpawner" parent="."]
+spawn_path = NodePath("../Players")
+spawn_limit = 2
 
-[node name="Camera3D" type="Camera3D" parent="Player"]
-position = Vector3(0, 0.7, 0)
-rotation_degrees = Vector3(-8, 0, 0)
-current = true
+[node name="Interface" type="CanvasLayer" parent="."]
+
+[node name="Hint" type="Label" parent="Interface"]
+offset_left = 18.0
+offset_top = 12.0
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+text = "Tab  Koop-Menü"
+mouse_filter = 2
+
+[node name="Menu" type="PanelContainer" parent="Interface"]
+offset_left = 18.0
+offset_top = 44.0
+offset_right = 418.0
+
+[node name="Fields" type="VBoxContainer" parent="Interface/Menu"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Interface/Menu/Fields"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Koop-Sitzung"
+
+[node name="Address" type="LineEdit" parent="Interface/Menu/Fields"]
+layout_mode = 2
+placeholder_text = "IP-Adresse des Hosts"
+
+[node name="Actions" type="HBoxContainer" parent="Interface/Menu/Fields"]
+layout_mode = 2
+
+[node name="Host" type="Button" parent="Interface/Menu/Fields/Actions"]
+layout_mode = 2
+text = "Hosten"
+
+[node name="Join" type="Button" parent="Interface/Menu/Fields/Actions"]
+layout_mode = 2
+text = "Beitreten"
+
+[node name="Leave" type="Button" parent="Interface/Menu/Fields/Actions"]
+layout_mode = 2
+text = "Verlassen"
+
+[node name="Resume" type="Button" parent="Interface/Menu/Fields/Actions"]
+layout_mode = 2
+text = "Weiterspielen"
+
+[node name="Status" type="Label" parent="Interface/Menu/Fields"]
+layout_mode = 2
+autowrap_mode = 2

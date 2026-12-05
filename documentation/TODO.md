@@ -4,7 +4,7 @@
 
 ### Wichtigste Aufgaben
 
-- [ ] Playermodel
+- [x] Playermodel
 
 - [ ] UI/UX
 

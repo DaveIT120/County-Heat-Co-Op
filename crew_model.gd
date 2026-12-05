@@ -1,0 +1,91 @@
+extends Node3D
+
+var _hips: Node3D
+var _head: Node3D
+var _arms: Array[Node3D] = []
+var _thighs: Array[Node3D] = []
+var _shins: Array[Node3D] = []
+var _phase := 0.0
+var _breath := 0.0
+var _walk_weight := 0.0
+var _air_weight := 0.0
+
+
+func build(jacket_color: Color) -> void:
+	var jacket := _material(jacket_color)
+	var pants := _material(Color("#252b32"))
+	var leather := _material(Color("#181d23"))
+	var vest := _material(jacket_color.darkened(0.42))
+	var trim := _material(jacket_color.lightened(0.53))
+
+	_hips = _pivot(self, Vector3(0, -0.02, 0))
+	_box(_hips, Vector3(0.34, 0.19, 0.24), Vector3(0, -0.012, 0), pants)
+	_box(_hips, Vector3(0.44, 0.39, 0.27), Vector3(0, 0.23, 0), jacket)
+	_box(_hips, Vector3(0.28, 0.26, 0.07), Vector3(0, 0.21, -0.15), vest)
+	_box(_hips, Vector3(0.12, 0.035, 0.015), Vector3(0, 0.28, -0.192), trim)
+	_box(_hips, Vector3(0.29, 0.31, 0.13), Vector3(0, 0.20, 0.18), vest)
+	_box(_hips, Vector3(0.23, 0.025, 0.018), Vector3(0, 0.29, 0.25), trim)
+
+	_head = _pivot(_hips, Vector3(0, 0.45, 0))
+	_box(_head, Vector3(0.245, 0.28, 0.23), Vector3(0, 0.145, 0), leather)
+	_box(_head, Vector3(0.21, 0.075, 0.04), Vector3(0, 0.17, -0.124), vest)
+	_box(_head, Vector3(0.17, 0.025, 0.014), Vector3(0, 0.181, -0.151), trim)
+
+	for side in [-1.0, 1.0]:
+		var arm := _pivot(_hips, Vector3(side * 0.275, 0.35, 0))
+		arm.rotation.z = side * 0.08
+		_box(arm, Vector3(0.13, 0.41, 0.145), Vector3(0, -0.19, 0), jacket)
+		_box(arm, Vector3(0.115, 0.10, 0.13), Vector3(0, -0.43, 0), leather)
+		_arms.append(arm)
+
+		var thigh := _pivot(_hips, Vector3(side * 0.09, -0.09, 0))
+		_box(thigh, Vector3(0.15, 0.35, 0.19), Vector3(0, -0.17, 0), pants)
+		var shin := _pivot(thigh, Vector3(0, -0.34, 0))
+		_box(shin, Vector3(0.125, 0.31, 0.16), Vector3(0, -0.145, 0), pants)
+		_box(shin, Vector3(0.15, 0.13, 0.25), Vector3(0, -0.36, -0.05), leather)
+		_thighs.append(thigh)
+		_shins.append(shin)
+
+
+func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float) -> void:
+	var speed := planar_motion.length()
+	_walk_weight = move_toward(_walk_weight, clampf(speed / 5.0, 0.0, 1.0), delta * 6.0)
+	_air_weight = move_toward(_air_weight, 0.0 if grounded else 1.0, delta * 8.0)
+	var stride_direction := -1.0 if planar_motion.y > 0.1 else 1.0
+	_phase = fposmod(_phase + delta * speed * 1.65 * stride_direction, TAU)
+	var stride := sin(_phase) * _walk_weight * (1.0 - _air_weight)
+	_breath = fposmod(_breath + delta * 2.4, TAU)
+	var breathing := sin(_breath) * 0.007 * (1.0 - _walk_weight) * (1.0 - _air_weight)
+	_hips.position.y = -0.02 + absf(stride) * 0.045 + breathing
+	_hips.rotation.z = planar_motion.x * -0.025
+	_head.rotation.x = clampf(pitch, -0.65, 0.65)
+
+	for index in range(_arms.size()):
+		var side := 1.0 if index == 0 else -1.0
+		_arms[index].rotation.x = -stride * side * 0.58 - _air_weight * 0.35
+		_thighs[index].rotation.x = stride * side * 0.54 + _air_weight * 0.30
+		_shins[index].rotation.x = -maxf(0.0, -stride * side) * 0.62 - _air_weight * 0.60
+
+
+func _pivot(parent: Node3D, placement: Vector3) -> Node3D:
+	var joint := Node3D.new()
+	parent.add_child(joint)
+	joint.position = placement
+	return joint
+
+
+func _box(parent: Node3D, size: Vector3, placement: Vector3, surface: Material) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = surface
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	parent.add_child(piece)
+	piece.position = placement
+
+
+func _material(color: Color) -> StandardMaterial3D:
+	var surface := StandardMaterial3D.new()
+	surface.albedo_color = color
+	surface.roughness = 0.85
+	return surface
