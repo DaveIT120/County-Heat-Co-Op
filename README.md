@@ -14,9 +14,11 @@ Press **Esc** for the main menu. Under **Einstellungen → Tastenbelegung**, sel
 
 In third person, **B** cycles through the centered view above the head, right shoulder and left shoulder. The mouse turns the head up to 80° in either direction before the body follows. Movement starts immediately relative to the camera, with the body turning toward the new direction as the character moves.
 
-Hold **Shift** to sprint. The supply table just ahead of spawn has a pistol, ammunition and three optional parts. Look at an item and press **E** to take it, or press **I** to manage your six inventory slots. With the pistol equipped, use **left mouse** to shoot, **R** to reload, **F** to inspect, **G** to customize, and **H** to stow or draw it. The steel plates beyond the table react to hits.
+Hold **Shift** to sprint. The three weapon benches to the right of spawn hold 21 firearms, with caliber-specific ammunition and compatible parts on the supply benches beside them. Look at an item and press **E** to take it, or press **I** to equip, stow, or return weapons from your six-slot inventory. Use **left mouse** to shoot, **right mouse** to aim, **R** to reload, **F** to inspect, **G** to customize, and **H** to stow or draw. The heavy machine gun fires from its marked mount at the range.
 
-The sedan is parked left of the supply table. Look at the driver's door and press **E** to enter. From the seat, look at the ignition, light switch or radio and press **E** to use that control. Use **WASD** to drive and **X** to brake. Stop and look at the inside door handle to exit.
+The suppressed police SMG comes with a removable barrel suppressor. Nearby shots leave visible tracers and show an amber direction cue for the player under fire. Try your loadout on the dummy beside the steel plates to see its hit count and the bullet holes.
+
+The sedan is parked on the opposite side of the road from the armory. Look at the driver's door and press **E** to enter. From the seat, look at the ignition, light switch or radio and press **E** to use that control. Use **WASD** to drive and **X** to brake. Stop and look at the inside door handle to exit.
 
 Press **Tab** to open the co-op menu. One player selects **Hosten**. The second player enters the host's Hamachi IPv4 address and selects **Beitreten**. The host listens on UDP port 7000. For two copies on the same PC, enter `127.0.0.1` in the second copy.
 
@@ -24,13 +26,13 @@ The host wears amber and the guest wears teal. Each player sees the other player
 
 ### Player HUD controls
 
-While playing, press **1**, **2**, or **3** to select the primary, secondary, or throwable slot. The pistol equips from slot **2**. In a debug build, **F4** previews a 10-point hit from the right. Turn while the red arc is visible to see it track the source.
+While playing, press **1**, **2**, or **3** to select the primary, secondary, or throwable slot. The ammo counter displays the caliber of your selected firearm. In a debug build, **F4** previews a 10-point hit from the right. Turn while the red arc is visible to see it track the source.
 
 ### Cheat chat
 
 Press **T** or **/** to open commands. Type a prefix, use the arrow keys to choose a suggestion, and press **Tab** to fill it in. **Enter** runs the command and **Esc** returns to play. Commands affect your current player.
 
-- `/give secondary_ammo 12` and `/give grenade 2` place supplies in the inventory until it is full. `/give primary_ammo 30` updates the placeholder primary slot.
+- `/give primary_ammo 30`, `/give secondary_ammo 12`, and `/give grenade 2` place supplies in inventory until it is full. Ammo commands use the caliber assigned to the corresponding weapon slot.
 - `/fly true` enables flight with WASD, Space to rise, and Ctrl to descend. Hold Shift while flying forward for a 4× speed boost. Use `/fly false` to return to walking.
 
 ## Development

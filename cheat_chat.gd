@@ -79,10 +79,9 @@ func _submit(value: String) -> void:
 			var amount := words[2].to_int()
 			if words[1] == "grenade":
 				amount = player.gear.take_loot(&"grenade", amount)
-			elif words[1] == "secondary_ammo":
-				amount = player.gear.take_loot(&"rounds", amount)
 			else:
-				player.set_weapon_slot(0, player.hud.item_names[0], player.hud.magazine[0], mini(2147483647, player.hud.reserve[0] + amount))
+				var slot := 0 if words[1] == "primary_ammo" else 1
+				amount = player.gear.take_loot(player.gear.ammo_for_slot(slot), amount)
 			result = "+%d %s" % [amount, words[1]]
 	var lines := history.text.split("\n", false)
 	lines.append(value.strip_edges() + "   →   " + result)

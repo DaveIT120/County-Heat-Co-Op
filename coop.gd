@@ -238,7 +238,7 @@ func _server_disconnected() -> void:
 func _peer_connected(peer_id: int) -> void:
 	if multiplayer.is_server():
 		spawner.spawn(peer_id)
-		field_site.car.sync_peer(peer_id)
+		field_site.sync_peer(peer_id)
 		status.text = "Mitspieler verbunden."
 
 

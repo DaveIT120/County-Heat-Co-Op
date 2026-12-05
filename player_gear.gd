@@ -1,6 +1,7 @@
 extends Node
 
 const Inventory := preload("res://field_inventory.gd")
+const Catalog := preload("res://weapon_catalog.gd")
 const Pistol := preload("res://pistol_spec.gd")
 const Rig := preload("res://first_person_rig.gd")
 const Sounds := preload("res://field_audio.gd")
@@ -11,10 +12,20 @@ signal changed
 var player: CharacterBody3D
 var site: Node3D
 var inventory := Inventory.new()
-var attachments := {&"sight": false, &"magazine": false, &"barrel": false}
+var weapon_id: StringName
+var _weapons: Dictionary = {}
+var _assigned: Array[StringName] = [&"", &""]
+var attachments: Dictionary:
+	get:
+		return _weapons.get(weapon_id, {}).get("parts", {})
 var equipped := false
 var customizing := false
-var loaded := 0
+var loaded: int:
+	get:
+		return _weapons.get(weapon_id, {}).get("loaded", 0)
+	set(value):
+		if _weapons.has(weapon_id):
+			_weapons[weapon_id].loaded = value
 var rig: Rig
 var _seen: Dictionary = {}
 var _fire_delay := 0.0
@@ -27,6 +38,7 @@ var _camera_was_third := false
 var _fov: Tween
 var _audio: AudioStreamPlayer
 var _prompt: Label
+var _aiming := false
 
 
 func _ready() -> void:
@@ -78,7 +90,16 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_focus = site.looked_at(player) if available and site else &""
 	if _take_pressed and available:
 		_interact()
-	if _fire_pressed and available and not driving:
+	available = available and not busy()
+	var automatic: bool = equipped and Catalog.weapon(weapon_id).automatic
+	var aim := equipped and available and not driving and Input.is_action_pressed("aim_weapon")
+	if aim != _aiming:
+		_aiming = aim
+		var target := (43.0 if attachments.get(&"sight") == &"scope" else 61.0) if aim else 75.0
+		if not locked():
+			_zoom(target, 0.18)
+		player.third_person_camera.fov = target
+	if (_fire_pressed or (automatic and Input.is_action_pressed("fire"))) and available and not driving and equipped:
 		_fire()
 	_take_pressed = false
 	_fire_pressed = false
@@ -90,7 +111,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 func _interact() -> void:
 	if _focus == &"":
 		return
-	if Inventory.ITEMS.has(_focus) and player.car_pose < 0.03:
+	if site.is_loot(_focus) and player.car_pose < 0.03:
 		site.take(_focus, self)
 	else:
 		site.car.request_control(_focus)
@@ -98,14 +119,14 @@ func _interact() -> void:
 
 func _context_label() -> String:
 	if rig.action == &"pickup":
-		return "County Pistol"
+		return Catalog.weapon(weapon_id).name
 	if _message_time > 0:
 		return _message
 	if _focus == &"":
 		return ""
 	var description := ""
-	if Inventory.ITEMS.has(_focus):
-		description = "Take %s" % Inventory.ITEMS[_focus].name
+	if site.is_loot(_focus):
+		description = "Take %s" % site.loot_label(_focus, self)
 	else:
 		match _focus:
 			&"enter_car": description = "Open driver's door" if site.car.driver_id == 0 else "Driver's seat occupied"
@@ -124,20 +145,22 @@ func notice(message: String) -> void:
 
 
 func take_loot(item: StringName, quantity: int) -> int:
-	if item == &"pistol" and inventory.count(item) > 0:
+	var gun := Catalog.WEAPONS.has(item)
+	if gun and inventory.count(item) > 0:
 		return 0
 	var accepted := inventory.add(item, quantity)
 	if accepted == 0:
 		notice("Inventory full")
 		return 0
-	if item == &"pistol":
-		loaded = Pistol.DEFAULT_CAPACITY
-		set_equipped(true)
+	if gun:
+		if not _weapons.has(item):
+			_weapons[item] = {"loaded": Catalog.weapon(item).capacity, "parts": Catalog.factory_parts(item)}
+		equip_weapon(item)
 		if not _seen.has(item):
 			_seen[item] = true
 			_start_action(&"pickup")
 	else:
-		notice("%s  +%d" % [Inventory.ITEMS[item].name, accepted])
+		notice("%s  +%d" % [Catalog.item(item).name, accepted])
 	_refresh()
 	return accepted
 
@@ -151,17 +174,35 @@ func busy() -> bool:
 
 
 func set_equipped(value: bool) -> void:
-	if busy() or player.car_pose > 0.03 or (value and inventory.count(&"pistol") == 0):
+	if busy() or player.car_pose > 0.03:
+		return
+	if value:
+		equip_weapon(weapon_id)
 		return
 	equipped = value
-	rig.set_equipped(equipped)
-	if equipped:
-		player.hud.active_slot = 1
+	rig.set_equipped(false)
+	_refresh()
+
+
+func equip_weapon(id: StringName) -> void:
+	if busy() or player.car_pose > 0.03 or not _weapons.has(id) or inventory.count(id) == 0:
+		return
+	weapon_id = id
+	equipped = true
+	var index: int = Catalog.weapon(id).slot
+	_assigned[index] = id
+	player.hud.active_slot = index
+	rig.set_weapon(id)
+	rig.set_parts(attachments)
+	rig.set_equipped(true)
 	_refresh()
 
 
 func select_slot(index: int) -> void:
-	set_equipped(index == 1)
+	if index < _assigned.size() and _assigned[index] != &"":
+		equip_weapon(_assigned[index])
+	else:
+		set_equipped(false)
 	player.hud.active_slot = index
 	player.hud.queue_redraw()
 
@@ -169,24 +210,43 @@ func select_slot(index: int) -> void:
 func _fire() -> void:
 	if not equipped or _fire_delay > 0:
 		return
-	_fire_delay = 0.19
+	var spec := Catalog.weapon(weapon_id)
+	if spec.mounted and not site.can_fire_mount(player):
+		notice("Use the heavy gun from its mount")
+		_fire_delay = 0.35
+		return
+	_fire_delay = spec.interval
 	if loaded == 0:
 		_play_sound(&"latch")
 		notice("Magazine empty")
 		return
 	loaded -= 1
-	var accuracy := 0.009 if attachments.sight else 0.017
+	var accuracy: float = spec.spread
+	if attachments.sight != &"":
+		accuracy *= 0.66 if attachments.sight == &"scope" else 0.76
+	if _aiming:
+		accuracy *= 0.70
+	if attachments.barrel == &"choke":
+		accuracy *= 0.67
 	if player.running:
 		accuracy *= 1.8
 	rig.kick()
-	player.camera.rotation.x = minf(player.camera.rotation.x + (0.012 if attachments.barrel else 0.030), player.MAX_PITCH)
+	var kick := 0.012 if attachments.barrel == &"brake" else (0.047 if spec.pellets > 1 else 0.030)
+	player.camera.rotation.x = minf(player.camera.rotation.x + kick, player.MAX_PITCH)
 	player._sync_cameras()
-	site.fire(player, accuracy)
+	site.fire(player, accuracy, weapon_id, attachments.barrel == &"suppressor")
 	_refresh()
 
 
 func magazine_capacity() -> int:
-	return Pistol.EXTENDED_CAPACITY if attachments.magazine else Pistol.DEFAULT_CAPACITY
+	return Catalog.capacity(weapon_id, attachments.get(&"magazine", &""))
+
+
+func ammo_for_slot(slot: int) -> StringName:
+	var id := _assigned[slot]
+	if id != &"":
+		return Catalog.weapon(id).ammo
+	return &"ammo_556" if slot == 0 else &"rounds"
 
 
 func reload() -> void:
@@ -194,7 +254,7 @@ func reload() -> void:
 		return
 	if loaded >= magazine_capacity():
 		notice("Magazine is full")
-	elif inventory.count(&"rounds") == 0:
+	elif inventory.count(Catalog.weapon(weapon_id).ammo) == 0:
 		notice("No spare ammunition")
 	else:
 		_start_action(&"reload")
@@ -216,7 +276,7 @@ func _start_action(action: StringName) -> void:
 
 func _finish_action(action: StringName) -> void:
 	if action == &"reload":
-		loaded += inventory.remove(&"rounds", magazine_capacity() - loaded)
+		loaded += inventory.remove(Catalog.weapon(weapon_id).ammo, magazine_capacity() - loaded)
 		_refresh()
 	if action == &"pickup":
 		player.hud.show()
@@ -242,7 +302,7 @@ func _play_sound(id: StringName) -> void:
 
 func open_customization() -> bool:
 	if not equipped or busy() or player.car_pose > 0.03:
-		notice("Hold the pistol to customize it")
+		notice("Hold a weapon to customize it")
 		return false
 	_camera_was_third = player.third_person
 	player._set_third_person(false)
@@ -262,37 +322,61 @@ func close_customization(restore_camera := true) -> void:
 		player._set_third_person(_camera_was_third)
 
 
-func change_part(slot: StringName) -> String:
-	var item: StringName = Pistol.PARTS.get(slot, &"")
-	if item == &"" or not customizing:
+func change_part(slot: StringName, next: StringName = &"") -> String:
+	if not customizing or not attachments.has(slot):
 		return ""
-	if attachments[slot]:
-		var overflow := maxi(0, loaded - Pistol.DEFAULT_CAPACITY) if slot == &"magazine" else 0
-		var trial := Inventory.new()
-		trial.slots.assign(inventory.slots.duplicate(true))
-		if trial.add(item, 1) != 1 or (overflow > 0 and trial.add(&"rounds", overflow) != overflow):
-			return "Make room in your inventory first."
-		inventory.slots.assign(trial.slots)
+	var previous: StringName = attachments[slot]
+	if next == previous:
+		return ""
+	if next != &"":
+		if next not in Catalog.choices(weapon_id, slot) or inventory.remove(next, 1) != 1:
+			return "Take a compatible part from the supply table."
+	attachments[slot] = next
+	var dropped := false
+	if previous != &"":
+		dropped = _return_part_or_ammo(previous, 1)
+	var overflow := maxi(0, loaded - magazine_capacity())
+	if overflow > 0:
 		loaded -= overflow
-		attachments[slot] = false
-	elif inventory.remove(item, 1) == 1:
-		attachments[slot] = true
-	else:
-		return "Take this part from the table first."
+		dropped = _return_part_or_ammo(Catalog.weapon(weapon_id).ammo, overflow) or dropped
 	rig.set_parts(attachments)
 	_refresh()
-	return ""
+	return "Extra items placed at your feet." if dropped else ""
+
+
+func _return_part_or_ammo(item: StringName, quantity: int) -> bool:
+	var remaining := quantity - inventory.add(item, quantity)
+	if remaining > 0:
+		site.drop_item(player, item, remaining)
+	return remaining > 0
 
 
 func discard(index: int) -> void:
-	if index >= 0 and index < inventory.slots.size() and inventory.slots[index].item != &"pistol":
-		inventory.slots.remove_at(index)
-		_refresh()
+	if index < 0 or index >= inventory.slots.size():
+		return
+	var entry := inventory.slots[index]
+	if Catalog.WEAPONS.has(entry.item):
+		# The range keeps each gun available after it is returned.
+		site.return_weapon(entry.item)
+		if weapon_id == entry.item:
+			set_equipped(false)
+			weapon_id = &""
+		for slot in _assigned.size():
+			if _assigned[slot] == entry.item:
+				_assigned[slot] = &""
+	inventory.slots.remove_at(index)
+	_refresh()
 
 
 func _refresh() -> void:
-	if inventory.count(&"pistol") > 0:
-		player.set_weapon_slot(1, "County Pistol", loaded, inventory.count(&"rounds"))
+	for index in _assigned.size():
+		var id := _assigned[index]
+		if id == &"":
+			player.set_weapon_slot(index, "", 0, 0)
+			continue
+		var spec := Catalog.weapon(id)
+		var caliber: String = Catalog.AMMO[spec.ammo][0]
+		player.set_weapon_slot(index, spec.name, _weapons[id].loaded, inventory.count(spec.ammo), caliber)
 	var grenades := inventory.count(&"grenade")
 	player.set_throwables("Grenade", grenades)
 	changed.emit()

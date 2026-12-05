@@ -9,16 +9,20 @@ const ACCENT := Color("#ffc46b")
 const HIT := Color("#ff655b")
 const SLOT_NAMES := ["Primär", "Sekundär", "Wurfobjekt"]
 const HIT_DURATION := 1.1
+const INCOMING_DURATION := 1.15
 
 var health := 100
 var active_slot := 0
 var item_names := PackedStringArray(["Leer", "Leer", "Leer"])
 var magazine := PackedInt32Array([0, 0])
 var reserve := PackedInt32Array([0, 0])
+var calibers := PackedStringArray(["", ""])
 var throwables := 0
 var hit_time := 0.0
 var damage_amount := 0
 var hit_origin := Vector3.ZERO
+var incoming_time := 0.0
+var incoming_origin := Vector3.ZERO
 var player: Node3D
 var reticle_visible := false
 
@@ -35,16 +39,46 @@ func show_hit(amount: int, origin: Vector3) -> void:
 	queue_redraw()
 
 
+func show_incoming_fire(origin: Vector3) -> void:
+	incoming_origin = origin
+	incoming_time = INCOMING_DURATION
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if captured != reticle_visible or hit_time > 0.0:
+	if captured != reticle_visible or hit_time > 0.0 or incoming_time > 0.0:
 		reticle_visible = captured
 		hit_time = maxf(0.0, hit_time - delta)
+		incoming_time = maxf(0.0, incoming_time - delta)
 		queue_redraw()
 
 
 func _label(pos: Vector2, value: String, pixels: int, color: Color, width := -1.0) -> void:
 	draw_string(ThemeDB.fallback_font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, width, pixels, color)
+
+
+func _bearing(origin: Vector3) -> Vector2:
+	var view := get_viewport().get_camera_3d()
+	var forward := -view.global_basis.z if view else -player.global_basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var offset := origin - player.global_position
+	return Vector2(offset.dot(forward.cross(Vector3.UP)), -offset.dot(forward))
+
+
+func _draw_incoming(center: Vector2) -> void:
+	var bearing := _bearing(incoming_origin)
+	if bearing.length_squared() < 0.001:
+		return
+	var angle := bearing.angle()
+	var outward := bearing.normalized()
+	var side := outward.orthogonal()
+	var fade := minf(1.0, incoming_time * 2.8)
+	draw_arc(center, 95, angle - 0.235, angle + 0.235, 22, Color(PANEL, fade), 9, true)
+	draw_arc(center, 95, angle - 0.235, angle + 0.235, 22, Color(ACCENT, fade), 4, true)
+	var arrow := PackedVector2Array([center + outward * 113, center + outward * 103 + side * 6, center + outward * 103 - side * 6])
+	draw_colored_polygon(arrow, Color(ACCENT, fade))
 
 
 func _draw() -> void:
@@ -75,15 +109,17 @@ func _draw() -> void:
 		_label(pos + Vector2(8, 47), item_names[i], 15, TEXT, 86)
 	var detail := "Wurfobjekte  × %d" % throwables
 	if active_slot < 2:
-		detail = "Munition   %d / %d" % [magazine[active_slot], reserve[active_slot]]
-	draw_rect(Rect2(slots + Vector2(154, -31), Vector2(160, 28)), PANEL)
-	_label(slots + Vector2(164, -11), detail, 15, TEXT)
+		var title := calibers[active_slot] if not calibers[active_slot].is_empty() else "Munition"
+		detail = "%s  ·  %d / %d" % [title, magazine[active_slot], reserve[active_slot]]
+	draw_rect(Rect2(slots + Vector2(58, -31), Vector2(256, 28)), PANEL)
+	_label(slots + Vector2(68, -11), detail, 15, TEXT, 238)
 
+	if incoming_time > 0.0:
+		_draw_incoming(center)
 	if hit_time <= 0.0:
 		return
 	var fade := minf(1.0, hit_time * 2.5)
-	var local_source := player.to_local(hit_origin)
-	var bearing := Vector2(local_source.x, local_source.z)
+	var bearing := _bearing(hit_origin)
 	if bearing.length_squared() > 0.001:
 		var angle := bearing.angle()
 		draw_arc(center, 62, angle - 0.33, angle + 0.33, 22, Color(HIT, fade), 6, true)

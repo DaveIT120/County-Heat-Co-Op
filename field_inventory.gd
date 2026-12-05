@@ -1,14 +1,7 @@
 extends RefCounted
 
 const CAPACITY := 6
-const ITEMS := {
-	&"pistol": {"name": "County Pistol", "stack": 1},
-	&"rounds": {"name": "Pistol ammunition", "stack": 24},
-	&"dot": {"name": "Reflex sight", "stack": 1},
-	&"extended": {"name": "Extended magazine", "stack": 1},
-	&"brake": {"name": "Compensator", "stack": 1},
-	&"grenade": {"name": "Grenade", "stack": 3},
-}
+const Catalog := preload("res://weapon_catalog.gd")
 
 # Each occupied row consumes one space, including an equipped firearm.
 var slots: Array[Dictionary] = []
@@ -23,9 +16,10 @@ func count(item: StringName) -> int:
 
 
 func capacity_for(item: StringName) -> int:
-	if not ITEMS.has(item):
+	var spec := Catalog.item(item)
+	if spec.is_empty():
 		return 0
-	var stack: int = ITEMS[item].stack
+	var stack: int = spec.stack
 	var space := (CAPACITY - slots.size()) * stack
 	for slot in slots:
 		if slot.item == item:
@@ -37,7 +31,7 @@ func add(item: StringName, quantity: int) -> int:
 	var accepted := clampi(quantity, 0, capacity_for(item))
 	if accepted == 0:
 		return 0
-	var stack: int = ITEMS[item].stack
+	var stack: int = Catalog.item(item).stack
 	var remains := accepted
 	for slot in slots:
 		if slot.item == item:

@@ -32,6 +32,8 @@ static func track(id: StringName) -> AudioStreamWAV:
 				sample += 0.19 * sin(TAU * 59.0 * beat) * exp(-beat * 16.0) * minf(beat * 100.0, 1.0)
 			&"shot":
 				sample = (0.73 * rng.randf_range(-1, 1) + 0.23 * sin(TAU * 95.0 * t)) * exp(-t * 27.0)
+			&"suppressed_shot":
+				sample = (0.29 * rng.randf_range(-1, 1) + 0.43 * sin(TAU * 127.0 * t)) * exp(-t * 36.0)
 			&"latch":
 				sample = rng.randf_range(-0.45, 0.45) * exp(-t * 46.0) + 0.23 * sin(TAU * 112.0 * t) * exp(-t * 38.0)
 			_:

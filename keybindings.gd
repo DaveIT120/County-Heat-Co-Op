@@ -21,6 +21,7 @@ const ACTIONS := {
 	&"fly_boost": ["Sprinten / Flugschub", KEY_SHIFT],
 	&"interact": ["Benutzen / Aufheben", KEY_E],
 	&"fire": ["Schießen", MOUSE_BUTTON_LEFT, true],
+	&"aim_weapon": ["Waffe anlegen", MOUSE_BUTTON_RIGHT, true],
 	&"reload": ["Nachladen", KEY_R],
 	&"inspect_weapon": ["Waffe inspizieren", KEY_F],
 	&"customize_weapon": ["Waffe anpassen", KEY_G],

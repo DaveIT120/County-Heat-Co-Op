@@ -3,7 +3,7 @@ extends PanelContainer
 signal close_requested
 
 const Inventory := preload("res://field_inventory.gd")
-const Pistol := preload("res://pistol_spec.gd")
+const Catalog := preload("res://weapon_catalog.gd")
 
 var gear: Node
 var customizing := false
@@ -48,12 +48,13 @@ func _populate() -> void:
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
-	_label(_content, "Pistol customization" if customizing else "Field inventory", 24)
+	_label(_content, "Weapon customization" if customizing else "Field inventory", 24)
 	if customizing:
-		_label(_content, "COUNTY PISTOL   ·   %d / %d" % [gear.loaded, gear.magazine_capacity()], 14)
-		_part(&"sight", "Sight / visor", "Tighter shot spread")
-		_part(&"magazine", "Magazine type", "18 rounds instead of 12")
-		_part(&"barrel", "Barrel", "Reduced view kick")
+		var spec := Catalog.weapon(gear.weapon_id)
+		_label(_content, "%s   ·   %d / %d" % [spec.name, gear.loaded, gear.magazine_capacity()], 14)
+		_label(_content, Catalog.AMMO[spec.ammo][0], 13)
+		for slot in Catalog.SLOT_NAMES:
+			_part(slot)
 	else:
 		_label(_content, "%d / %d slots used" % [gear.inventory.slots.size(), Inventory.CAPACITY], 14)
 		for index in range(Inventory.CAPACITY):
@@ -74,33 +75,53 @@ func _inventory_row(index: int) -> void:
 		return
 	var data: Dictionary = gear.inventory.slots[index]
 	var item: StringName = data.item
-	var label := _label(row, "%s  ×%d" % [Inventory.ITEMS[item].name, data.quantity], 15)
+	var label := _label(row, "%s  ×%d" % [Catalog.item(item).name, data.quantity], 15)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var button := Button.new()
-	if item == &"pistol":
-		button.text = "Stow" if gear.equipped else "Equip"
-		button.pressed.connect(gear.set_equipped.bind(not gear.equipped))
+	if Catalog.WEAPONS.has(item):
+		if gear.equipped and gear.weapon_id == item:
+			button.text = "Stow"
+			button.pressed.connect(gear.set_equipped.bind(false))
+		else:
+			button.text = "Equip"
+			button.pressed.connect(gear.equip_weapon.bind(item))
+		var put_back := Button.new()
+		put_back.text = "Return"
+		put_back.pressed.connect(gear.discard.bind(index))
+		row.add_child(put_back)
 	else:
 		button.text = "Discard"
 		button.pressed.connect(gear.discard.bind(index))
 	row.add_child(button)
 
 
-func _part(id: StringName, title: String, description: String) -> void:
+func _part(id: StringName) -> void:
 	var row := VBoxContainer.new()
-	var item: StringName = Pistol.PARTS[id]
 	_content.add_child(row)
-	_label(row, title, 17)
-	var button := Button.new()
-	var installed: bool = gear.attachments[id]
-	button.text = ("Remove " if installed else "Install ") + Inventory.ITEMS[item].name
-	button.pressed.connect(_change_part.bind(id))
-	row.add_child(button)
-	_label(row, description, 13)
+	_label(row, Catalog.SLOT_NAMES[id], 17)
+	var installed: StringName = gear.attachments[id]
+	var options := Catalog.choices(gear.weapon_id, id)
+	if options.is_empty():
+		_label(row, "Fixed", 13)
+		return
+	if installed != &"":
+		var remove := Button.new()
+		remove.text = "Remove " + Catalog.item(installed).name
+		remove.pressed.connect(_change_part.bind(id, &""))
+		row.add_child(remove)
+	for choice in options:
+		if choice == installed:
+			continue
+		var button := Button.new()
+		var available: bool = gear.inventory.count(choice) > 0
+		button.text = ("Install " if available else "Missing: ") + Catalog.item(choice).name
+		button.disabled = not available
+		button.pressed.connect(_change_part.bind(id, choice))
+		row.add_child(button)
 
 
-func _change_part(id: StringName) -> void:
-	var message: String = gear.change_part(id)
+func _change_part(id: StringName, part: StringName) -> void:
+	var message: String = gear.change_part(id, part)
 	_error.text = message
 
 

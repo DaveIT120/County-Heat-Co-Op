@@ -5,6 +5,8 @@ signal animation_cue(action: StringName)
 
 const Props := preload("res://prop_mesh.gd")
 const Pistol := preload("res://pistol_spec.gd")
+const Catalog := preload("res://weapon_catalog.gd")
+const Models := preload("res://weapon_models.gd")
 const BLUR := preload("res://customize_blur.gdshader")
 const READY := Vector3(0.205, -0.23, -0.68)
 const CENTER := Vector3(0.035, -0.105, -0.72)
@@ -14,6 +16,7 @@ var _surface: SubViewportContainer
 var _blur: ColorRect
 var _rig: Node3D
 var _weapon: Node3D
+var _geometry: Node3D
 var _left: Node3D
 var _right: Node3D
 var _parts: Dictionary
@@ -25,6 +28,12 @@ var _motion := 0.0
 var _pistol_held := false
 var _customizing := false
 var _recoil := 0.0
+var _weapon_id: StringName
+var _style: StringName = &"pistol"
+var _mag_rest: Vector3
+var _slide_rest: Vector3
+var _front_rest: Vector3
+var _reload_time := 1.10
 
 
 func _ready() -> void:
@@ -66,11 +75,11 @@ func _ready() -> void:
 	_left = _hand(-1.0)
 	_right = _hand(1.0)
 	_weapon = Props.pivot(_rig, READY)
-	_parts = Pistol.build(_weapon)
 	var orange := Props.material("#ffc552")
 	orange.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flash = Props.box(_weapon, Vector3(0.075, 0.065, 0.11), Vector3(0, 0.042, -0.30), orange)
 	_flash.hide()
+	set_weapon(&"pistol")
 	for bounds in [Vector2(0, 0.076), Vector2(0.924, 1)]:
 		var bar := ColorRect.new()
 		bar.color = Color("#070b0e")
@@ -101,10 +110,29 @@ func set_equipped(equipped: bool) -> void:
 	_weapon.visible = equipped
 
 
+func set_weapon(id: StringName) -> void:
+	if id == _weapon_id:
+		return
+	_weapon_id = id
+	var spec := Catalog.weapon(id)
+	_style = spec.style
+	_reload_time = spec.reload
+	if is_instance_valid(_geometry):
+		_weapon.remove_child(_geometry)
+		_geometry.queue_free()
+	_geometry = Props.pivot(_weapon, Vector3.ZERO)
+	_parts = Models.build(_geometry, id)
+	_flash.position = _parts.muzzle
+	_mag_rest = _parts.magazine.position
+	_slide_rest = _parts.slide.position
+	if _parts.has("front"):
+		_front_rest = _parts.front.position
+	_reset_weapon_pose()
+
+
 func set_parts(parts: Dictionary) -> void:
-	_parts.sight.visible = parts.get(&"sight", false)
-	_parts.extended.visible = parts.get(&"magazine", false)
-	_parts.barrel.visible = parts.get(&"barrel", false)
+	Models.show_parts(_parts, parts)
+	_flash.position.z = _parts.muzzle.z - (0.17 if parts.get(&"barrel") == &"suppressor" else 0.0)
 
 
 func set_customizing(active: bool) -> void:
@@ -132,17 +160,21 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		return
 	_recoil = move_toward(_recoil, 0.0, delta * 7.5)
 	_flash.visible = _recoil > 0.79
-	_parts.slide.position.z = _recoil * 0.043
+	if _style == &"revolver":
+		_parts.magazine.rotation.z += _recoil * delta * 6.0
+	else:
+		_parts.slide.position.z = _slide_rest.z + _recoil * 0.043
+	if _style == &"pump":
+		_parts.front.position.z = _front_rest.z + sin((1.0 - _recoil) * PI) * 0.085
 	if action == &"" and not _customizing:
 		_weapon.position = READY + Vector3(0, _motion * -0.055, _recoil * 0.065)
 		_weapon.rotation.x = _recoil * 0.21 - _motion * 0.20
 	_right.rotation = _weapon.rotation
 	_left.rotation = _weapon.rotation
 	_right.position = _weapon.position + _weapon.basis * Vector3(0.01, -0.067, 0.024)
-	_left.position = _weapon.position + _weapon.basis * (
-		Vector3(-0.055, -0.14, 0.02) + _parts.magazine.position - Vector3(0, -0.105, 0.015)
-		if action == &"reload" else Vector3(-0.055, -0.049, -0.067)
-	)
+	var hand_rest := Vector3(-0.055, -0.049, -0.067 if _style in [&"pistol", &"revolver"] else -0.36)
+	var reload_offset: Vector3 = _parts.magazine.position - _mag_rest
+	_left.position = _weapon.position + _weapon.basis * (hand_rest + reload_offset)
 
 
 func kick() -> void:
@@ -167,15 +199,34 @@ func play_action(next: StringName) -> void:
 			_pose(READY, Vector3.ZERO, Pistol.PICKUP_TIME - 0.98)
 		&"reload":
 			_pose(READY + Vector3(-0.07, 0.055, 0.012), Vector3(13, -17, -23), 0.22)
-			_timeline.tween_property(_parts.magazine, "position:y", -0.27, 0.24)
-			_timeline.tween_callback(animation_cue.emit.bind(action))
-			_timeline.tween_property(_parts.magazine, "position:y", -0.105, 0.31)
-			_pose(READY, Vector3.ZERO, Pistol.RELOAD_TIME - 0.77)
+			_reload_motion()
+			_pose(READY, Vector3.ZERO, 0.28)
 		&"inspect":
 			_pose(CENTER, Vector3(9, -51, 15), 0.40)
 			_pose(CENTER, Vector3(17, 40, -26), 0.52)
 			_pose(READY, Vector3.ZERO, Pistol.INSPECT_TIME - 0.92)
 	_timeline.finished.connect(_finish_action.bind(next))
+
+
+func _reload_motion() -> void:
+	var duration := _reload_time - 0.50
+	if _style == &"revolver":
+		_timeline.tween_property(_parts.magazine, "position:x", _mag_rest.x - 0.062, duration * 0.30)
+		_timeline.tween_property(_parts.magazine, "rotation:z", PI * 0.55, duration * 0.30)
+		_timeline.tween_callback(animation_cue.emit.bind(action))
+		_timeline.tween_property(_parts.magazine, "position:x", _mag_rest.x, duration * 0.40)
+	elif _style == &"break":
+		_timeline.tween_property(_parts.front, "rotation:x", -0.78, duration * 0.44)
+		_timeline.tween_callback(animation_cue.emit.bind(action))
+		_timeline.tween_property(_parts.front, "rotation:x", 0.0, duration * 0.56)
+	elif _style in [&"pump", &"tube", &"lever", &"bolt"]:
+		_timeline.tween_property(_parts.magazine, "position:y", _mag_rest.y - 0.12, duration * 0.40)
+		_timeline.tween_callback(animation_cue.emit.bind(action))
+		_timeline.tween_property(_parts.magazine, "position:y", _mag_rest.y, duration * 0.60)
+	else:
+		_timeline.tween_property(_parts.magazine, "position:y", _mag_rest.y - 0.17, duration * 0.45)
+		_timeline.tween_callback(animation_cue.emit.bind(action))
+		_timeline.tween_property(_parts.magazine, "position:y", _mag_rest.y, duration * 0.55)
 
 
 func _pose(at: Vector3, angles: Vector3, duration: float) -> void:
@@ -186,7 +237,12 @@ func _pose(at: Vector3, angles: Vector3, duration: float) -> void:
 func _reset_weapon_pose() -> void:
 	_weapon.position = READY
 	_weapon.rotation = Vector3.ZERO
-	_parts.magazine.position = Vector3(0, -0.105, 0.015)
+	_parts.magazine.position = _mag_rest
+	_parts.magazine.rotation = Vector3.ZERO
+	_parts.slide.position = _slide_rest
+	if _parts.has("front"):
+		_parts.front.position = _front_rest
+		_parts.front.rotation = Vector3.ZERO
 	_left.rotation = Vector3.ZERO
 	_right.rotation = Vector3.ZERO
 

@@ -44,6 +44,7 @@ var _remote_pitch := 0.0
 var _remote_motion := Vector2.ZERO
 var _remote_grounded := true
 var _remote_kit := 0
+var _remote_weapon: StringName
 var _remote_seat := 0.0
 
 @onready var camera: Camera3D = $Camera3D
@@ -152,7 +153,7 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, _remote_yaw, blend)
 		var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
 		car_pose = lerpf(car_pose, _remote_seat, blend)
-		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose)
+		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon)
 		return
 
 	var car: Car = field_site.car if field_site else null
@@ -176,12 +177,13 @@ func apply_damage(amount: int, source_position: Vector3) -> void:
 	hud.show_hit(loss, source_position)
 
 
-func set_weapon_slot(slot: int, item_name: String, loaded: int, spare: int) -> void:
+func set_weapon_slot(slot: int, item_name: String, loaded: int, spare: int, caliber := "") -> void:
 	if hud == null or slot < 0 or slot > 1:
 		return
 	hud.item_names[slot] = item_name if not item_name.is_empty() else "Leer"
 	hud.magazine[slot] = maxi(0, loaded)
 	hud.reserve[slot] = maxi(0, spare)
+	hud.calibers[slot] = caliber
 	hud.queue_redraw()
 
 
@@ -243,19 +245,26 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		&"pickup": kit |= 2
 		&"reload": kit |= 4
 		&"inspect": kit |= 8
-	if gear.attachments.sight:
+	var parts := gear.attachments
+	if parts.get(&"sight") == &"dot":
 		kit |= 16
-	if gear.attachments.magazine:
+	if not String(parts.get(&"magazine", &"")).is_empty():
 		kit |= 32
-	if gear.attachments.barrel:
+	if parts.get(&"barrel") == &"brake":
 		kit |= 64
-	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose)
+	if parts.get(&"sight") == &"scope":
+		kit |= 128
+	if parts.get(&"barrel") == &"suppressor":
+		kit |= 256
+	if parts.get(&"barrel") == &"choke":
+		kit |= 512
+	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id)
 	if multiplayer.get_peers().is_empty():
 		return
 	_sync_time += delta
 	if _sync_time >= SYNC_INTERVAL:
 		_sync_time -= SYNC_INTERVAL
-		_receive_motion.rpc(global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit, car_pose)
+		_receive_motion.rpc(global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit, car_pose, gear.weapon_id)
 
 
 func _ride(delta: float, car: Car) -> void:
@@ -318,7 +327,7 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2, grounded: bool, kit: int, seat: float) -> void:
+func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2, grounded: bool, kit: int, seat: float, weapon: StringName) -> void:
 	_remote_position = placement
 	_remote_yaw = yaw
 	_remote_pitch = pitch
@@ -326,6 +335,7 @@ func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: flo
 	_remote_motion = motion
 	_remote_grounded = grounded
 	_remote_kit = kit
+	_remote_weapon = weapon
 	_remote_seat = clampf(seat, 0.0, 1.0)
 	if global_position.distance_squared_to(placement) > 16.0:
 		global_position = placement

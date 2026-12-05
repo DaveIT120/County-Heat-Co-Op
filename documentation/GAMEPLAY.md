@@ -13,7 +13,7 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 | Use the object under the crosshair | E |
 | Inventory, draw or stow pistol | I, H |
 | Primary, secondary and throwable HUD slots | 1, 2, 3 |
-| Fire, reload, inspect, customize | Left mouse, R, F, G |
+| Fire, aim, reload, inspect, customize | Left mouse, right mouse, R, F, G |
 | Drive, brake | WASD, X |
 
 Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` registers gameplay actions and saves them in `user://keybindings.cfg`. New actions must have a default, show up in the binding UI, and use `InputMap` rather than a hard-coded input event. New defaults that collide with an existing saved key receive a free key while the saved choice is preserved. Debug builds also expose the **F4** damage preview.
@@ -28,21 +28,44 @@ Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` re
 
 ## Inventory and loot
 
-`field_inventory.gd` defines item IDs, labels and stack sizes. Each player owns six slots. A pistol uses a slot even while equipped and ammunition stacks to 24. Installed parts are stored on the pistol and free their inventory slot. Removing a part returns it to inventory only when there is room. Removing an extended magazine also returns any excess loaded rounds instead of deleting them.
+`weapon_catalog.gd` defines weapon profiles, compatible parts, named calibers, and caliber-specific stack limits. `field_inventory.gd` enforces six slots per player. Each equipped weapon still consumes one slot. Installed parts live on that weapon and free their bag slot. Removing a part returns it to inventory or places it at the player's feet if the bag is full. Removing an extended magazine also returns excess loaded rounds.
 
-`field_site.gd` places the supply table, its loot, the sedan and the reactive targets near spawn. Register new loot through `_add_loot` with an item ID, starting quantity, world model and gaze collider. Pickups belong to each player for the current session, so both co-op players can collect their starting gear. Inventory, attachments and first-pickup history reset when a session is restarted.
+`field_site.gd` places three weapon benches, two supply benches, the sedan, steel plates, and a reactive training dummy near spawn. The weapon-specific magazine case gives one compatible extended magazine per gun. Register new loot through `_add_loot` with an item ID, starting quantity, world model and gaze collider. Pickups belong to each player for the current session, so both co-op players can collect starting gear. Inventory, attachments and first-pickup history reset when a session is restarted.
+
+## Arsenal and ammunition
+
+| Ammunition | Weapons |
+|---|---|
+| 9 mm | County Pistol, Compact 9, Police SMG, Suppressed Police SMG |
+| .45 ACP | Heavy Service .45, Compact Machine Pistol |
+| .357 Magnum | Double-Action Revolver |
+| .45 Colt | Frontier Revolver |
+| 5.7×28 mm | Bullpup SMG |
+| 12 gauge | Pump Shotgun, Semi-Auto Shotgun, Double-Barrel Shotgun |
+| 5.56×45 mm | Light Carbine, Bullpup Rifle, Light Machine Gun |
+| 7.62×39 mm | Full-Length Assault Rifle |
+| 7.62×51 mm | Battle Rifle, Semi-Auto Marksman Rifle |
+| .30-30 Winchester | Lever-Action Rifle |
+| .308 Winchester | Bolt-Action Hunting Rifle |
+| .50 BMG | Heavy Machine Gun |
+
+These are game profiles. Weapon timing and handling are gameplay tuning, and each gun's extended magazine or belt box is specific to that gun. The heavy machine gun requires a stationary firing position at its range mount.
 
 ## Weapon template
 
 Use the County Pistol as the reference for a new firearm:
 
-1. Define the gun and ammunition in the item catalog with stack limits. Add a specification like `pistol_spec.gd` for the asset, magazine capacity, supported slots, timings, range and balance. Give the world model and viewmodel a shared geometry source or matching mounts. The magazine and slide have separate pivots.
+1. Define the firearm profile and ammunition in `weapon_catalog.gd`. Reuse or extend `weapon_models.gd` for the world model and first-person rig. `pistol_spec.gd` is the County Pistol geometry reference. Give movable parts their own pivots and add mount offsets for new model families.
 2. Register a pickup model and interaction area in the level. Extend the gear controller to dispatch the new item ID. Store first-acquisition state per weapon ID. The first successful pickup must equip the gun and **force the pickup cinematic**, even from third person. It temporarily takes over first-person framing and locks movement and weapon input. Restore the previous camera and input when the sequence finishes.
-3. Give the gun an inspect animation, a reload animation and shot feedback. Animate the magazine and support hand during reload. Transfer rounds from the inventory exactly once, when reload finishes. Check reserve ammo, loaded ammo and the active action before firing or reloading. The existing hit path is used by the steel targets and has co-op hit feedback.
-4. Define supported parts and their install/removal rules. The pistol exposes a sight/visor, magazine and barrel. Its reflex sight tightens spread, extended magazine increases capacity from 12 to 18, and compensator reduces view kick. Customize in a forced first-person presentation with the world blurred and the held model drawn above the blur. Update visible meshes and gameplay state in the same change.
+3. Give the gun an inspect animation, a reload animation and shot feedback. Animate the magazine and support hand during reload, or use the appropriate cylinder, break-action, internal loading or belt-box animation. Transfer only matching ammunition from inventory once when reload finishes. Use the shared `FieldSite.fire` path for host-side collision and feedback.
+4. Define supported parts and factory-installed parts by slot. Suppressors always occupy the **barrel** slot. The MP5SD-inspired Suppressed Police SMG ships with one installed. Removing it changes the model and restores the normal shot sound and audible range. A compensator, suppressor, or choke cannot share the same barrel slot. Sight and magazine choices follow the gun's profile. Customize in a forced first-person presentation with the world blurred and the held model drawn above the blur.
 5. Test first pickup from both camera modes, repeated equip without replaying pickup, a partially used and empty magazine, no reserve ammo, a full backpack, part removal with excess rounds, and closing inspection or customization. In co-op, verify the other player sees the relevant action.
 
-The current pistol can shoot the steel plates. The prototype does not yet include combat NPCs or friendly fire.
+## Shooting feedback and range targets
+
+The host resolves shot paths and shares their endpoints with the other peer. The tracer travels along the resolved path and stops at cover. Shots striking geometry leave up to 128 surface marks per session. Marks on the sedan, steel plates or dummy follow that object. The dummy reacts and counts pellet or bullet hits.
+
+A nearby unobstructed shot triggers an amber HUD arc pointing toward the shooter, including shots from behind the camera. Cover cuts off the warning path and the shooter is excluded. Damage feedback uses the existing red arc. The prototype does not include combat NPCs or friendly fire.
 
 ## Vehicle template
 
@@ -53,7 +76,7 @@ The driver follows a curved route through the swinging door on entry and exit, b
 ## World, HUD, and multiplayer
 
 - `county_landscape.gd`, `county_ground.gdshader`, and `county_roads.gd` build the terrain, woods, roads and viaduct. Use the landscape ground-height sample to place new points of interest.
-- `hud.gd` tracks local health, the active slot, ammunition, throwables and directional hit feedback. Update it from gameplay state. Its values are presentation, except for the reserved primary slot still used by the cheat preview.
+- `hud.gd` tracks local health, the active slot, caliber, ammunition, throwables and directional hit feedback. Update it from gameplay state.
 - `coop.gd` manages host and guest, player spawning and menus. ENet uses UDP 7000. Use the host's Hamachi IPv4 address or `127.0.0.1` for two copies on one machine. Use the same build on both peers.
 - `cheat_chat.gd` supports local command completion, reserve supplies and flight. Do not treat the command editor as an inventory or multiplayer authority.
 - Verify features in the normal scene, then test both host and guest before publishing. See the [shared Git workflow](AGENTS.md).

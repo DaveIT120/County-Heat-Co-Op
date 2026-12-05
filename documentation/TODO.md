@@ -8,7 +8,15 @@
 
 - [x] Spieler-HUD: Gesundheit, Waffenslots, Munition, Wurfobjekte und Trefferfeedback
 
-- [ ] Waffen ins Spiel einbauen
+- [x] 20 weitere Waffen mit passenden Kalibern, Animationen und Aufsätzen
+
+- [x] Vorgefertigter Schalldämpfer als abnehmbarer Laufaufsatz
+
+- [x] Große Waffen- und Munitionstische am Startbereich
+
+- [x] Sichtbare Geschossspuren und Richtungsanzeige bei Beschuss
+
+- [x] Übungspuppe mit Trefferzähler und sichtbaren Einschusslöchern
 
 - [x] Pistole mit Aufnahme-, Nachlade- und Inspektionsanimation
 

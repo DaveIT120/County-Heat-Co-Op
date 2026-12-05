@@ -1,7 +1,8 @@
 extends Node3D
 
 const Props := preload("res://prop_mesh.gd")
-const Pistol := preload("res://pistol_spec.gd")
+const Models := preload("res://weapon_models.gd")
+const Catalog := preload("res://weapon_catalog.gd")
 
 var _hips: Node3D
 var _head: Node3D
@@ -18,6 +19,9 @@ var _run_weight := 0.0
 var _hold_weight := 0.0
 var _held_pistol: Node3D
 var _held_parts: Dictionary
+var _geometry: Node3D
+var _weapon_id: StringName
+var _kit := 0
 
 
 func build(jacket_color: Color) -> void:
@@ -57,11 +61,10 @@ func build(jacket_color: Color) -> void:
 
 	_held_pistol = Props.pivot(_arms[1], Vector3(0, -0.46, 0.02))
 	_held_pistol.rotation.x = -1.14
-	_held_parts = Pistol.build(_held_pistol)
 	_held_pistol.hide()
 
 
-func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0) -> void:
+func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"") -> void:
 	var speed := planar_motion.length()
 	# Blend the stride in body space while the movement direction leads the body.
 	var direction := planar_motion / speed if speed > 0.05 else Vector2.UP
@@ -71,10 +74,9 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_air_weight = move_toward(_air_weight, 0.0 if grounded else 1.0, delta * 8.0)
 	_turn_weight = move_toward(_turn_weight, clampf(absf(turn_rate) / 5.0, 0.0, 1.0), delta * 9.0)
 	_hold_weight = move_toward(_hold_weight, float((kit & 1) != 0), delta * 8.0)
-	_held_pistol.visible = _hold_weight > 0.08 and seat < 0.4
-	_held_parts.sight.visible = (kit & 16) != 0
-	_held_parts.extended.visible = (kit & 32) != 0
-	_held_parts.barrel.visible = (kit & 64) != 0
+	_held_pistol.visible = _hold_weight > 0.08 and seat < 0.4 and Catalog.WEAPONS.has(weapon)
+	if _held_pistol.visible and (_weapon_id != weapon or _kit != kit):
+		_show_weapon(weapon, kit)
 	var cycle_speed := maxf(speed * lerpf(1.65, 1.87, _run_weight), _turn_weight * 10.0)
 	_phase = fposmod(_phase + delta * cycle_speed, TAU)
 	var stride := sin(_phase) * maxf(_walk_weight, _turn_weight * 0.27) * (1.0 - _air_weight)
@@ -100,6 +102,20 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		_thighs[index].rotation.x = lerpf(forward_step * lerpf(0.54, 0.80, _run_weight) + _air_weight * 0.30, 1.48, seat)
 		_thighs[index].rotation.z = side_step * 0.24 * (1.0 - seat)
 		_shins[index].rotation.x = lerpf(-maxf(0.0, -step) * lerpf(0.62, 1.03, _run_weight) - _air_weight * 0.60, -1.57, seat)
+
+
+func _show_weapon(weapon: StringName, kit: int) -> void:
+	if _weapon_id != weapon:
+		if is_instance_valid(_geometry):
+			_held_pistol.remove_child(_geometry)
+			_geometry.queue_free()
+		_geometry = Props.pivot(_held_pistol, Vector3.ZERO)
+		_held_parts = Models.build(_geometry, weapon)
+		_weapon_id = weapon
+	_kit = kit
+	var sight := &"scope" if (kit & 128) else &"dot" if (kit & 16) else &""
+	var barrel := &"suppressor" if (kit & 256) else &"choke" if (kit & 512) else &"brake" if (kit & 64) else &""
+	Models.show_parts(_held_parts, {&"sight": sight, &"barrel": barrel, &"magazine": &"extended" if (kit & 32) else &""})
 
 
 func _pivot(parent: Node3D, placement: Vector3) -> Node3D:

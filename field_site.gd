@@ -2,14 +2,28 @@ extends Node3D
 
 const Props := preload("res://prop_mesh.gd")
 const Sounds := preload("res://field_audio.gd")
-const Pistol := preload("res://pistol_spec.gd")
 const Car := preload("res://field_car.gd")
+const Catalog := preload("res://weapon_catalog.gd")
+const Models := preload("res://weapon_models.gd")
+const Tracer := preload("res://shot_tracer.gd")
+const IMPACT_SHADER := preload("res://bullet_hole.gdshader")
+const MAX_HOLES := 128
+const NEAR_DISTANCE := 1.45
 
 var car: Car
 var _loot: Dictionary = {}
 var _targets: Array[Node3D] = []
 var _target_tweens: Dictionary = {}
 var _last_shot: Dictionary = {}
+var _dropped_count := 0
+var _mag_claimed: Dictionary = {}
+var _holes: Array[MeshInstance3D] = []
+var _mount: Vector3
+var _dummy_id := -1
+var _dummy_hits := 0
+var _dummy_label: Label3D
+var _hole_mesh: QuadMesh
+var _hole_surface: ShaderMaterial
 
 
 func _ready() -> void:
@@ -19,9 +33,14 @@ func _ready() -> void:
 	add_child(car)
 	_build_table()
 	for index in range(3):
-		var x := 2.8 + index * 2.5
-		var z := -5.5 - index * 2.5
+		var x := 17.8 + index * 2.5
+		var z := -7.5 - index * 2.5
 		_build_target(Vector3(x, _ground(x, z), z), index)
+	_build_dummy(Vector3(20.8, _ground(20.8, -5.8), -5.8))
+	_hole_mesh = QuadMesh.new()
+	_hole_mesh.size = Vector2(0.075, 0.075)
+	_hole_surface = ShaderMaterial.new()
+	_hole_surface.shader = IMPACT_SHADER
 
 
 func _ground(x: float, z: float) -> float:
@@ -30,53 +49,165 @@ func _ground(x: float, z: float) -> float:
 
 
 func _build_table() -> void:
+	var mat := Props.material("#283731")
+	var sign := Props.pivot(self, Vector3(9.62, _ground(9.62, 8.3), 8.3))
+	Props.box(sign, Vector3(0.10, 1.49, 0.12), Vector3(0, 0.75, 0), mat)
+	Props.box(sign, Vector3(0.88, 0.31, 0.075), Vector3(0, 1.42, 0), mat)
+	_sign(sign, Vector3(0, 1.42, 0.047), "ARMORY  →")
+	var rows: Array[StaticBody3D] = []
+	for row in range(3):
+		rows.append(_bench(14.05, 5.6 - row * 2.7, 8.0, 1.16))
+	var guns := Catalog.WEAPONS.keys()
+	for index in range(guns.size()):
+		var id: StringName = guns[index]
+		var table := rows[index / 7]
+		var spec := Catalog.weapon(id)
+		var x := (index % 7 - 3) * 1.12
+		Props.box(table, Vector3(0.94, 0.018, 0.99), Vector3(x, 0.914, 0), mat)
+		var holder := Props.pivot(table, Vector3(x + 0.10, 0.962, 0.02))
+		if not spec.mounted:
+			holder.rotation = Vector3(0, -PI * 0.5, PI * 0.5)
+		else:
+			holder.position.y += 0.24
+			_mount = holder.global_position + Vector3(0, 0, 1.0)
+			var mount := Props.material("#414744", 0.45)
+			Props.box(table, Vector3(0.52, 0.055, 0.65), Vector3(x, 0.936, -0.07), mount)
+			Props.box(table, Vector3(0.22, 0.11, 0.25), Vector3(x, 1.014, -0.19), mount)
+		Models.build(holder, id)
+		var title := "%s\n%s" % [spec.name, Catalog.AMMO[spec.ammo][0]]
+		if spec.mounted:
+			title += "\nFIRE FROM MOUNT"
+		var label: Label3D = _sign(table, Vector3(x, 0.98, 0.54), title)
+		label.modulate = Color("#e1cc9a")
+		_add_loot(table, holder, id, id, 1, Vector3(x, 1.025, 0.03), Vector3(0.99, 0.25, 0.99))
+
+	var supplies: Array = Catalog.AMMO.keys() + Catalog.PARTS.keys()
+	supplies.append(&"magazine_case")
+	for row in range(2):
+		var table := _bench(21.20, 5.6 - row * 2.7, 6.0, 0.87)
+		for column in range(10):
+			var index := row * 10 + column
+			if index >= supplies.size():
+				break
+			var id: StringName = supplies[index]
+			var x := (column - 4.5) * 0.58
+			var ammo := Catalog.AMMO.has(id)
+			var data := Catalog.item(id)
+			var pack := Props.pivot(table, Vector3(x, 0.973, 0.02))
+			Props.box(pack, Vector3(0.39, 0.12, 0.28), Vector3.ZERO, Props.material("#a48652" if ammo else "#6b7b76"))
+			Props.box(pack, Vector3(0.20, 0.004, 0.12), Vector3(0, 0.062, 0), mat)
+			var title: String = Catalog.AMMO[id][0] if ammo else "Gun-specific\nmagazines" if id == &"magazine_case" else data.name
+			_sign(table, Vector3(x, 0.956, 0.402), title)
+			var quantity: int = data.stack * 2 if ammo else 1
+			_add_loot(table, pack, id, id, quantity, pack.position + Vector3(0, 0.06, 0), Vector3(0.48, 0.25, 0.40))
+
+
+func _bench(x: float, z: float, width: float, depth: float) -> StaticBody3D:
 	var table := StaticBody3D.new()
-	table.position = Vector3(0, _ground(0, 5.6), 5.6)
+	table.position = Vector3(x, _ground(x, z), z)
 	add_child(table)
-	var wood := Props.material("#66523e")
-	var trim := Props.material("#32352f")
-	var rubber := Props.material("#2c3535")
-	var amber := Props.material("#ad9257")
-	Props.solid_box(table, Vector3(2.40, 0.90, 0.83), Vector3(0, 0.45, 0))
-	Props.box(table, Vector3(2.40, 0.11, 0.83), Vector3(0, 0.845, 0), wood)
-	for x in [-1.03, 1.03]:
-		for z in [-0.29, 0.29]:
-			Props.box(table, Vector3(0.10, 0.80, 0.11), Vector3(x, 0.40, z), trim)
-	Props.box(table, Vector3(0.57, 0.018, 0.33), Vector3(-0.88, 0.91, 0.0), rubber)
-	var display_gun := Props.pivot(table, Vector3(-0.86, 0.96, 0.05))
-	display_gun.rotation.z = PI * 0.5
-	Pistol.build(display_gun)
-	_add_loot(table, display_gun, &"pistol", 1, Vector3(-0.86, 0.99, 0.025))
-
-	for entry in [[&"rounds", 36, -0.36, "#9d8050"], [&"dot", 1, 0.08, "#657e76"],
-			[&"extended", 1, 0.50, "#6a7074"], [&"brake", 1, 0.92, "#674e43"]]:
-		var item: StringName = entry[0]
-		var pack := Props.pivot(table, Vector3(float(entry[2]), 0.94, 0.02))
-		Props.box(pack, Vector3(0.24, 0.080, 0.23), Vector3.ZERO, Props.material(entry[3]))
-		Props.box(pack, Vector3(0.12, 0.003, 0.10), Vector3(0, 0.042, 0.012), amber)
-		_add_loot(table, pack, item, entry[1], pack.position + Vector3(0, 0.02, 0))
+	Props.solid_box(table, Vector3(width, 0.90, depth), Vector3(0, 0.45, 0))
+	Props.box(table, Vector3(width, 0.11, depth), Vector3(0, 0.845, 0), Props.material("#66523e"))
+	for side in [-1.0, 1.0]:
+		for leg in [-1.0, 1.0]:
+			Props.box(table, Vector3(0.11, 0.81, 0.11), Vector3(side * (width * 0.5 - 0.12), 0.40, leg * (depth * 0.5 - 0.10)), Props.material("#32352f"))
+	return table
 
 
-func _add_loot(table: Node3D, model: Node3D, item: StringName, quantity: int, at: Vector3) -> void:
-	var trigger := Props.area(table, Vector3(0.32, 0.18, 0.31), at, item)
-	_loot[item] = {"area": trigger, "visual": model, "quantity": quantity, "initial": quantity}
+func _sign(parent: Node3D, at: Vector3, title: String) -> Label3D:
+	var label := Label3D.new()
+	label.text = title
+	label.font_size = 27
+	label.pixel_size = 0.00155
+	label.outline_size = 6
+	label.modulate = Color("#f0e2c6")
+	parent.add_child(label)
+	label.position = at
+	return label
+
+
+func _add_loot(table: Node3D, model: Node3D, action: StringName, item: StringName, quantity: int, at: Vector3, size: Vector3) -> void:
+	var trigger := Props.area(table, size, at, action)
+	_loot[action] = {"item": item, "area": trigger, "visual": model, "quantity": quantity, "initial": quantity}
 
 
 func reset_session() -> void:
 	car.reset_session()
 	_last_shot.clear()
-	for entry in _loot.values():
+	_mag_claimed.clear()
+	for action in _loot.keys():
+		var entry: Dictionary = _loot[action]
+		if String(action).begins_with("dropped_"):
+			entry.visual.queue_free()
+			_loot.erase(action)
+			continue
 		entry.quantity = entry.initial
 		_set_loot_visible(entry, true)
+	for hole in _holes:
+		if is_instance_valid(hole):
+			hole.queue_free()
+	_holes.clear()
+	_sync_dummy_hits(0)
 
 
-func take(item: StringName, gear: Node) -> void:
-	if not _loot.has(item) or int(_loot[item].quantity) <= 0:
+func sync_peer(peer: int) -> void:
+	car.sync_peer(peer)
+	if multiplayer.is_server():
+		_sync_dummy_hits.rpc_id(peer, _dummy_hits)
+
+
+func is_loot(action: StringName) -> bool:
+	return _loot.has(action)
+
+
+func loot_label(action: StringName, gear: Node) -> String:
+	var item: StringName = _loot[action].item
+	if item == &"magazine_case":
+		var magazine := Catalog.magazine_for(gear.weapon_id)
+		return "a magazine for the equipped gun" if magazine.is_empty() else Catalog.item(magazine).name
+	return Catalog.item(item).name
+
+
+func take(action: StringName, gear: Node) -> void:
+	if not _loot.has(action) or int(_loot[action].quantity) <= 0:
 		return
-	var entry: Dictionary = _loot[item]
-	entry.quantity -= gear.take_loot(item, entry.quantity)
+	if action == &"magazine_case":
+		var magazine := Catalog.magazine_for(gear.weapon_id)
+		if not gear.equipped or magazine.is_empty():
+			gear.notice("Equip a compatible firearm first")
+		elif _mag_claimed.has(magazine):
+			gear.notice("You already collected this magazine")
+		elif gear.take_loot(magazine, 1) == 1:
+			_mag_claimed[magazine] = true
+		return
+	var entry: Dictionary = _loot[action]
+	entry.quantity -= gear.take_loot(entry.item, entry.quantity)
 	if entry.quantity == 0:
 		_set_loot_visible(entry, false)
+		if String(action).begins_with("dropped_"):
+			entry.visual.queue_free()
+			_loot.erase(action)
+
+
+func return_weapon(id: StringName) -> void:
+	if _loot.has(id):
+		_loot[id].quantity = 1
+		_set_loot_visible(_loot[id], true)
+
+
+func drop_item(player: Node3D, item: StringName, quantity: int) -> void:
+	_dropped_count += 1
+	var action := StringName("dropped_%d" % _dropped_count)
+	var at := player.global_position - player.global_basis.z * (0.65 + float(_dropped_count % 3) * 0.24)
+	var floor_hit := _ray(at + Vector3.UP * 0.25, at - Vector3.UP * 2.0)
+	var resting: Vector3 = floor_hit.get("position", at - Vector3.UP * 0.65)
+	var holder := Props.pivot(self, to_local(resting + Vector3.UP * 0.13))
+	Props.box(holder, Vector3(0.22, 0.20, 0.19), Vector3.ZERO, Props.material("#aa895a"))
+	_add_loot(holder, holder, action, item, quantity, Vector3.ZERO, Vector3(0.30, 0.26, 0.29))
+
+
+func can_fire_mount(player: CharacterBody3D) -> bool:
+	return player.global_position.distance_to(_mount) < 1.65 and player.velocity.length() < 0.9 and player.is_on_floor()
 
 
 func _set_loot_visible(entry: Dictionary, shown: bool) -> void:
@@ -101,19 +232,19 @@ func looked_at(player: CharacterBody3D) -> StringName:
 	return hit.collider.get_meta("interaction", &"")
 
 
-func fire(player: CharacterBody3D, accuracy: float) -> void:
+func fire(player: CharacterBody3D, accuracy: float, weapon: StringName, suppressed: bool) -> void:
 	var view := get_viewport().get_camera_3d()
-	var from := player.global_position + Vector3.UP * 0.64
-	var aim := view.global_position - view.global_basis.z * Pistol.RANGE
+	var from := player.global_position + Vector3.UP * 0.64 + view.global_basis.x * 0.12
+	var effective_range: float = Catalog.weapon(weapon).range
+	var aim := view.global_position - view.global_basis.z * effective_range
 	var view_hit := _ray(view.global_position, aim)
 	if not view_hit.is_empty():
 		aim = view_hit.position
 	var direction := (aim - from).normalized()
-	direction = (direction + view.global_basis.x * randf_range(-accuracy, accuracy) + view.global_basis.y * randf_range(-accuracy, accuracy)).normalized()
 	if multiplayer.is_server():
-		_resolve_shot(multiplayer.get_unique_id(), from, direction)
+		_resolve_shot(multiplayer.get_unique_id(), from, direction, weapon, accuracy, suppressed)
 	else:
-		_request_shot.rpc_id(1, from, direction)
+		_request_shot.rpc_id(1, from, direction, weapon, accuracy, suppressed)
 
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
@@ -121,46 +252,127 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _request_shot(from: Vector3, direction: Vector3) -> void:
+func _request_shot(from: Vector3, direction: Vector3, weapon: StringName, accuracy: float, suppressed: bool) -> void:
 	if multiplayer.is_server():
-		_resolve_shot(multiplayer.get_remote_sender_id(), from, direction)
+		_resolve_shot(multiplayer.get_remote_sender_id(), from, direction, weapon, accuracy, suppressed)
 
 
-func _resolve_shot(peer: int, from: Vector3, direction: Vector3) -> void:
-	var shooter := get_parent().get_node_or_null("Players/%d" % peer) as Node3D
-	if shooter == null or not from.is_finite() or not direction.is_finite():
+func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringName = &"pistol", accuracy := 0.0, suppressed := false) -> void:
+	var shooter := get_parent().get_node_or_null("Players/%d" % peer) as CharacterBody3D
+	if shooter == null or not from.is_finite() or not direction.is_finite() or not is_finite(accuracy) or not Catalog.WEAPONS.has(weapon):
 		return
 	if shooter.global_position.distance_to(from) > 4.0 or not is_equal_approx(direction.length(), 1.0):
 		return
+	var spec := Catalog.weapon(weapon)
+	if spec.mounted and not can_fire_mount(shooter):
+		return
 	var now := Time.get_ticks_msec()
-	if now - int(_last_shot.get(peer, -1000)) < 120:
+	if now - int(_last_shot.get(peer, -1000)) < int(spec.interval * 800.0):
 		return
 	_last_shot[peer] = now
-	var hit := _ray(from, from + direction * Pistol.RANGE)
-	var target_id := -1
-	if not hit.is_empty():
-		target_id = hit.collider.get_meta("target_index", -1)
-	var impact: Vector3 = hit.get("position", from + direction * Pistol.RANGE)
-	_shot_effect(from, impact, target_id, not hit.is_empty())
+	var endpoints := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var targets := PackedInt32Array()
+	var threatened := {}
+	var right := direction.cross(Vector3.UP).normalized() if absf(direction.y) < 0.98 else Vector3.RIGHT
+	var up := right.cross(direction).normalized()
+	var spread := clampf(accuracy, 0.0, float(spec.spread) * 2.0)
+	for pellet in range(spec.pellets):
+		var ray_dir := (direction + right * randf_range(-spread, spread) + up * randf_range(-spread, spread)).normalized()
+		var far := from + ray_dir * float(spec.range)
+		var hit := _ray(from, far)
+		var impact: Vector3 = hit.get("position", far)
+		var collider: Node = hit.get("collider")
+		endpoints.append(impact)
+		normals.append(hit.get("normal", Vector3.ZERO))
+		targets.append(-2 if collider == car else int(collider.get_meta("target_index", -1)) if collider else -1)
+		_find_threatened_peers(peer, from, impact, threatened)
+	for victim in threatened:
+		if victim == multiplayer.get_unique_id():
+			_incoming_fire(from)
+		else:
+			_incoming_fire.rpc_id(victim, from)
+	var dummy_hits := targets.count(_dummy_id)
+	if dummy_hits > 0:
+		_sync_dummy_hits(_dummy_hits + dummy_hits)
+		if not multiplayer.get_peers().is_empty():
+			_sync_dummy_hits.rpc(_dummy_hits)
+	var quiet: bool = suppressed and &"suppressor" in Catalog.choices(weapon, &"barrel")
+	_shot_effect(from, endpoints, normals, targets, quiet)
 	if not multiplayer.get_peers().is_empty():
-		_shot_effect.rpc(from, impact, target_id, not hit.is_empty())
+		_shot_effect.rpc(from, endpoints, normals, targets, quiet)
+
+
+func _find_threatened_peers(shooter: int, from: Vector3, to: Vector3, alerted: Dictionary) -> void:
+	var travel := to - from
+	for target in get_parent().get_node("Players").get_children():
+		var peer := target.get_multiplayer_authority()
+		if peer == shooter or alerted.has(peer):
+			continue
+		var center: Vector3 = target.global_position
+		if travel.dot(center - from) <= 0.0:
+			continue
+		var points := Geometry3D.get_closest_points_between_segments(from, to, center - Vector3.UP * 0.48, center + Vector3.UP * 0.63)
+		if points[0].distance_squared_to(points[1]) > NEAR_DISTANCE * NEAR_DISTANCE:
+			continue
+		# Test from just before the nearest point to avoid warning players on the far side of cover.
+		var visible_point := points[0].move_toward(from, 0.10)
+		if visible_point.is_equal_approx(points[1]) or _ray(visible_point, points[1]).is_empty():
+			alerted[peer] = true
+
+
+@rpc("authority", "call_remote", "reliable")
+func _incoming_fire(from: Vector3) -> void:
+	var local_player := get_parent().get_node_or_null("Players/%d" % multiplayer.get_unique_id())
+	if local_player and local_player.get("hud"):
+		local_player.hud.show_incoming_fire(from)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_dummy_hits(total: int) -> void:
+	_dummy_hits = total
+	_dummy_label.text = "PRACTICE DUMMY\nHITS %d" % total
 
 
 @rpc("authority", "call_remote", "unreliable")
-func _shot_effect(from: Vector3, impact: Vector3, target_id: int, hit: bool) -> void:
+func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedVector3Array, targets: PackedInt32Array, quiet: bool) -> void:
 	var emitter := AudioStreamPlayer3D.new()
-	emitter.stream = Sounds.track(&"shot")
-	emitter.volume_db = -6
-	emitter.max_distance = 90
+	emitter.stream = Sounds.track(&"suppressed_shot" if quiet else &"shot")
+	emitter.volume_db = -12 if quiet else -6
+	emitter.max_distance = 28.0 if quiet else 90.0
 	add_child(emitter)
 	emitter.global_position = from
 	emitter.finished.connect(emitter.queue_free)
 	emitter.play()
-	if hit:
-		var spark := Props.box(self, Vector3(0.055, 0.055, 0.055), to_local(impact), Props.material("#f7b467"))
-		create_tween().tween_callback(spark.queue_free).set_delay(0.12)
-	if target_id >= 0 and target_id < _targets.size():
-		_react_to_hit(target_id)
+	for index in range(endpoints.size()):
+		var impact := endpoints[index]
+		if index < 3:
+			var glow := Tracer.new()
+			glow.from = from
+			glow.to = impact
+			add_child(glow)
+		var target_id := targets[index]
+		if not normals[index].is_zero_approx():
+			_add_bullet_hole(impact, normals[index], target_id)
+		if target_id >= 0 and target_id < _targets.size():
+			_react_to_hit(target_id)
+
+
+func _add_bullet_hole(impact: Vector3, normal: Vector3, target_id: int) -> void:
+	var parent: Node3D = self
+	if target_id == -2:
+		parent = car
+	elif target_id >= 0 and target_id < _targets.size():
+		parent = _targets[target_id]
+	var mark := Props.piece(parent, _hole_mesh, Vector3.ZERO, _hole_surface)
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var up := Vector3.RIGHT if absf(normal.y) > 0.95 else Vector3.UP
+	mark.global_transform = Transform3D(Basis.looking_at(-normal, up), impact + normal * 0.008)
+	_holes.append(mark)
+	if _holes.size() > MAX_HOLES:
+		var oldest: MeshInstance3D = _holes.pop_front()
+		if is_instance_valid(oldest):
+			oldest.queue_free()
 
 
 func _build_target(at: Vector3, index: int) -> void:
@@ -179,12 +391,32 @@ func _build_target(at: Vector3, index: int) -> void:
 	_targets.append(plate)
 
 
+func _build_dummy(at: Vector3) -> void:
+	var stand := Props.pivot(self, at)
+	var steel := Props.material("#383d40")
+	Props.box(stand, Vector3(0.64, 0.07, 0.50), Vector3(0, 0.035, 0), steel)
+	Props.box(stand, Vector3(0.10, 0.72, 0.14), Vector3(0, 0.39, 0), steel)
+	var dummy := StaticBody3D.new()
+	stand.add_child(dummy)
+	dummy.position.y = 0.72
+	_dummy_id = _targets.size()
+	dummy.set_meta("target_index", _dummy_id)
+	var canvas := Props.material("#e1a650")
+	for panel in [[Vector3(0.58, 0.59, 0.18), Vector3(0, 0.37, 0)], [Vector3(0.30, 0.28, 0.17), Vector3(0, 0.84, 0)]]:
+		Props.box(dummy, panel[0], panel[1], canvas)
+		Props.solid_box(dummy, panel[0], panel[1])
+	var bullseye := Props.cylinder(dummy, 0.126, 0.012, Vector3(0, 0.44, 0.096), Props.material("#5c3c36"))
+	bullseye.rotation.x = PI * 0.5
+	_dummy_label = _sign(stand, Vector3(0, 1.94, 0.04), "PRACTICE DUMMY\nHITS 0")
+	_targets.append(dummy)
+
+
 func _react_to_hit(index: int) -> void:
 	var previous: Tween = _target_tweens.get(index)
 	if previous:
 		previous.kill()
 	var effect := create_tween().set_trans(Tween.TRANS_SINE)
 	_target_tweens[index] = effect
-	effect.tween_property(_targets[index], "rotation:x", -1.33, 0.22)
-	effect.tween_interval(0.7)
+	effect.tween_property(_targets[index], "rotation:x", -0.22 if index == _dummy_id else -1.33, 0.16)
+	effect.tween_interval(0.1 if index == _dummy_id else 0.7)
 	effect.tween_property(_targets[index], "rotation:x", 0.0, 0.33)
