@@ -17,6 +17,7 @@ const ACTIONS := {
 	&"command_chat": ["Befehlschat", KEY_T],
 	&"command_chat_alt": ["Befehlschat (zweite Taste)", KEY_SLASH],
 	&"fly_down": ["Sinken im Flugmodus", KEY_CTRL],
+	&"fly_boost": ["Flugmodus: Vorwärtsschub", KEY_SHIFT],
 	&"preview_damage": ["Trefferfeedback testen", KEY_F4],
 }
 

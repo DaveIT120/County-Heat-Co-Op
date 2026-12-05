@@ -135,6 +135,8 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 		if input_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			lift = Input.get_action_strength("jump") - Input.get_action_strength("fly_down")
 		velocity = (direction + Vector3.UP * lift).limit_length() * 45.0
+		if axes.y < 0 and Input.is_action_pressed("fly_boost"):
+			velocity *= 4.0
 	else:
 		velocity.y -= gravity * delta
 	move_and_slide()

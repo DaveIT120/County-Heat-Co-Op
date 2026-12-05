@@ -1,7 +1,11 @@
 extends Node3D
 
 const HALF := 2048
-const BRIDGE_Z := -40
+# Bridge corridors include both ramp landings. The long axis is the travel direction.
+const CENTRAL := Rect2(-180, -51, 360, 22)
+const NORTHERN := Rect2(-508, -1618, 256, 16)
+const SOUTHERN := Rect2(1191, 836, 18, 288)
+const SPANS := [CENTRAL, NORTHERN, SOUTHERN]
 # Rectangles define the full footprint of each level construction site.
 const SITES := {
 	"WestQuarry": Rect2(-1080, -235, 85, 60),
@@ -25,14 +29,20 @@ func build() -> void:
 		lot.set_meta("footprint_metres", site.size)
 		add_child(lot)
 	# Trunk road and regional branches share explicit junctions.
-	_route([Vector2(-620,-2048), Vector2(-380,-1610), Vector2(260,-1230), Vector2(510,-620), Vector2(0,-400), Vector2(0,-40), Vector2(0,40), Vector2(-260,440), Vector2(-400,920), Vector2(210,1440), Vector2(520,2048)], 6)
-	_route([Vector2(-2048,430), Vector2(-1630,310), Vector2(-1410,-10), Vector2(-1040,-150), Vector2(-760,-350), Vector2(-440,-170), Vector2(-245,-40), Vector2(-180,-40)], 7)
-	_route([Vector2(180,-40), Vector2(250,-40), Vector2(460,110), Vector2(700,20), Vector2(970,210), Vector2(1400,540), Vector2(1710,380), Vector2(2048,580)], 7)
-	_route([Vector2(-1040,-150), Vector2(-860,190), Vector2(-810,410), Vector2(-590,530), Vector2(-260,440)], 4)
-	_route([Vector2(510,-620), Vector2(875,-890), Vector2(1320,-720), Vector2(1170,-510), Vector2(1380,-370), Vector2(1150,-250), Vector2(970,210)], 4)
-	_route([Vector2(-400,920), Vector2(-960,1130), Vector2(-1100,1510), Vector2(-1720,1770)], 3)
-	_route([Vector2(1400,540), Vector2(1200,980), Vector2(840,1220), Vector2(210,1440)], 5)
-	_build_viaduct()
+	_route([Vector2(-620,-2048), Vector2(-380,-1610), Vector2(260,-1230), Vector2(510,-620), Vector2(0,-400), Vector2(0,-40), Vector2(0,40), Vector2(-260,440), Vector2(-400,920), Vector2(210,1440), Vector2(520,2048)], 9)
+	_route([Vector2(-2048,430), Vector2(-1630,310), Vector2(-1410,-10), Vector2(-1040,-150), Vector2(-760,-350), Vector2(-440,-170), Vector2(-245,-40), Vector2(-180,-40)], 11)
+	_route([Vector2(180,-40), Vector2(250,-40), Vector2(460,110), Vector2(700,20), Vector2(970,210), Vector2(1400,540), Vector2(1710,380), Vector2(2048,580)], 11)
+	_route([Vector2(-1040,-150), Vector2(-860,190), Vector2(-810,410), Vector2(-590,530), Vector2(-260,440)], 7)
+	_route([Vector2(510,-620), Vector2(875,-890), Vector2(1320,-720), Vector2(1170,-510), Vector2(1380,-370), Vector2(1150,-250), Vector2(970,210)], 7)
+	_route([Vector2(-400,920), Vector2(-960,1130), Vector2(-1100,1510), Vector2(-1720,1770)], 5)
+	_route([Vector2(1400,540), Vector2(1200,980), Vector2(840,1220), Vector2(210,1440)], 8)
+	_route([Vector2(-2048,430), Vector2(-1770,-450), Vector2(-1580,-1060), Vector2(-860,-1480), Vector2(-575,-1610), Vector2(-508,-1610)], 8)
+	_route([Vector2(-252,-1610), Vector2(-170,-1610), Vector2(460,-1740), Vector2(780,-1380), Vector2(875,-890)], 8)
+	_route([Vector2(970,210), Vector2(1020,460), Vector2(1180,640), Vector2(1200,770), Vector2(1200,836)], 9)
+	_route([Vector2(1200,1124), Vector2(1200,1200), Vector2(1460,1580), Vector2(1010,1820), Vector2(520,2048)], 9)
+	_build_viaduct("CentralViaduct", CENTRAL, 10.5)
+	_build_viaduct("NorthPass", NORTHERN, 13.0)
+	_build_viaduct("SouthCrossing", SOUTHERN, 9.0)
 
 
 func _route(points: Array, radius: int) -> void:
@@ -60,8 +70,9 @@ func _stamp(center: Vector2i, radius: int, color: Color) -> void:
 
 
 func reserved(p: Vector2) -> bool:
-	if absf(p.x) < 190 and absf(p.y - BRIDGE_Z) < 14:
-		return true
+	for span: Rect2 in SPANS:
+		if span.grow(6.0).has_point(p):
+			return true
 	for offset in [Vector2i.ZERO, Vector2i(5,0), Vector2i(-5,0), Vector2i(0,5), Vector2i(0,-5)]:
 		var pixel := (Vector2i(p) + Vector2i.ONE * HALF + Vector2i(offset)).clamp(Vector2i.ZERO, Vector2i.ONE * (HALF * 2 - 1))
 		var c := atlas.get_pixelv(pixel)
@@ -70,25 +81,34 @@ func reserved(p: Vector2) -> bool:
 	return false
 
 
-func _build_viaduct() -> void:
+func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void:
+	var length := int(maxf(corridor.size.x, corridor.size.y))
+	var half_length := length / 2
+	var width := minf(corridor.size.x, corridor.size.y)
+	var bridge := Node3D.new()
+	bridge.name = bridge_name
+	bridge.position = Vector3(corridor.get_center().x, 0, corridor.get_center().y)
+	if corridor.size.y > corridor.size.x:
+		bridge.rotation.y = PI / 2
+	add_child(bridge)
 	var deck := SurfaceTool.new()
 	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for x in range(-180, 180, 4):
+	for x in range(-half_length, half_length, 4):
 		deck.set_color(Color("#434b50"))
-		var left := _deck_height(x)
-		var right := _deck_height(x + 4)
+		var left := _deck_height(x, half_length, height)
+		var right := _deck_height(x + 4, half_length, height)
 		# Box sections meet at shared edges, including through the ramp transitions.
-		var a := Vector3(x, left, BRIDGE_Z - 7)
-		var b := Vector3(x + 4, right, BRIDGE_Z - 7)
-		var c := a + Vector3.BACK * 14
-		var d := b + Vector3.BACK * 14
+		var a := Vector3(x, left, -width * 0.5)
+		var b := Vector3(x + 4, right, -width * 0.5)
+		var c := a + Vector3.BACK * width
+		var d := b + Vector3.BACK * width
 		var drop := Vector3.DOWN * 0.65
 		for vertex in [a,b,c, b,d,c, c+drop,b+drop,a+drop, c+drop,d+drop,b+drop, a+drop,b,a, a+drop,b+drop,b, c,d,c+drop, d,d+drop,c+drop]:
 			deck.add_vertex(vertex)
-		if abs(x) < 152:
+		if abs(x) < half_length * 0.85:
 			# Double-sided parapets give the elevated section a visible, solid edge.
 			deck.set_color(Color("#a2a094"))
-			for edge in [Vector3.ZERO, Vector3.BACK * 14]:
+			for edge in [Vector3.ZERO, Vector3.BACK * width]:
 				var start: Vector3 = a + edge
 				var end: Vector3 = b + edge
 				var rise := Vector3.UP * 0.9
@@ -101,20 +121,20 @@ func _build_viaduct() -> void:
 	var concrete := StandardMaterial3D.new()
 	concrete.vertex_color_use_as_albedo = true
 	surface.material_override = concrete
-	add_child(surface)
+	bridge.add_child(surface)
 	surface.create_trimesh_collision()
 	var pier := BoxMesh.new()
-	pier.size = Vector3(2.4, 10.1, 10)
+	pier.size = Vector3(2.4, height - 0.4, width - 3.0)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color("#89877e")
 	pier.material = material
-	for x in [-52, -22, 22, 52]:
+	for fraction in [-0.31, -0.21, 0.21, 0.31]:
 		var support := MeshInstance3D.new()
 		support.mesh = pier
-		support.position = Vector3(x, 5, BRIDGE_Z)
-		add_child(support)
+		support.position = Vector3(half_length * fraction, (height - 0.4) * 0.5, 0)
+		bridge.add_child(support)
 		support.create_trimesh_collision()
 
 
-func _deck_height(x: float) -> float:
-	return 0.035 + 10.5 * smoothstep(0, 110, 180 - absf(x))
+func _deck_height(x: float, half_length: float, height: float) -> float:
+	return 0.035 + height * smoothstep(0, half_length * 0.62, half_length - absf(x))

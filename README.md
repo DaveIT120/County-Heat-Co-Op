@@ -25,7 +25,7 @@ While playing, press **1**, **2**, or **3** to select the primary, secondary, or
 Press **T** or **/** to open commands. Type a prefix, use the arrow keys to choose a suggestion, and press **Tab** to fill it in. **Enter** runs the command and **Esc** returns to play. Commands affect your current player.
 
 - `/give primary_ammo 30`, `/give secondary_ammo 12`, or `/give grenade 2` adds to the corresponding HUD count.
-- `/fly true` enables flight with WASD, Space to rise, and Ctrl to descend. Use `/fly false` to return to walking.
+- `/fly true` enables flight with WASD, Space to rise, and Ctrl to descend. Hold Shift while flying forward for a 4× speed boost. Use `/fly false` to return to walking.
 
 ## Development
 

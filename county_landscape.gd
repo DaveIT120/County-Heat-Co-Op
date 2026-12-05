@@ -24,7 +24,9 @@ func _height(x: float, z: float) -> float:
 	for clearing: Vector2 in CLEARINGS:
 		distance_to_clearing = minf(distance_to_clearing, Vector2(x, z).distance_to(clearing))
 	var p := Vector2(x, z)
-	var distance_to_grade := (p - p.clamp(Vector2(-190, -52), Vector2(190, -28))).length()
+	var distance_to_grade := INF
+	for span: Rect2 in roads.SPANS:
+		distance_to_grade = minf(distance_to_grade, p.distance_to(p.clamp(span.position, span.end)))
 	for site: Rect2 in roads.SITES.values():
 		distance_to_grade = minf(distance_to_grade, p.distance_to(p.clamp(site.position, site.end)))
 	return (63.0 + 60.0 * hills.get_noise_2d(x, z)) * smoothstep(85.0, 450.0, distance_to_clearing) * smoothstep(48, 350, distance_to_grade)
