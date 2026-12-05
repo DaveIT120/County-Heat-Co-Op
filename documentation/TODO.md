@@ -6,7 +6,7 @@
 
 - [x] Playermodel
 
-- [ ] UI/UX
+- [x] Spieler-HUD: Gesundheit, Waffenslots, Munition, Wurfobjekte und Trefferfeedback
 
 - [ ] Waffen ins Spiel einbauen
 

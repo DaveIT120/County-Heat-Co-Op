@@ -14,6 +14,10 @@ Press Tab to open the co-op menu. One player selects **Hosten**. The second play
 
 The host wears amber and the guest wears teal. Each player sees the other player's movement, jump and look direction from their own first-person camera.
 
+### Player HUD controls
+
+While playing, press **1**, **2**, or **3** to select the primary, secondary, or throwable slot. In a debug build, **F4** previews a 10-point hit from the right. Turn while the red arc is visible to see it track the source.
+
 ## Development
 
 Use the [shared workflow](documentation/AGENTS.md) for every update. Keep other project Markdown files in `documentation/`.
