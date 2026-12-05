@@ -78,10 +78,11 @@ func _submit(value: String) -> void:
 		else:
 			var amount := words[2].to_int()
 			if words[1] == "grenade":
-				player.set_throwables("Granate", mini(2147483647, player.hud.throwables + amount))
+				amount = player.gear.take_loot(&"grenade", amount)
+			elif words[1] == "secondary_ammo":
+				amount = player.gear.take_loot(&"rounds", amount)
 			else:
-				var slot := 0 if words[1] == "primary_ammo" else 1
-				player.set_weapon_slot(slot, player.hud.item_names[slot], player.hud.magazine[slot], mini(2147483647, player.hud.reserve[slot] + amount))
+				player.set_weapon_slot(0, player.hud.item_names[0], player.hud.magazine[0], mini(2147483647, player.hud.reserve[0] + amount))
 			result = "+%d %s" % [amount, words[1]]
 	var lines := history.text.split("\n", false)
 	lines.append(value.strip_edges() + "   →   " + result)

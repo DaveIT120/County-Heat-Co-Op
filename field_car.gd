@@ -1,0 +1,365 @@
+extends CharacterBody3D
+
+const Props := preload("res://prop_mesh.gd")
+const Sounds := preload("res://field_audio.gd")
+const DOOR_TIME := 0.88
+const STATIONS := ["RADIO OFF", "88.4 · MEADOW FM", "97.1 · NIGHT DRIVE"]
+const MAX_SPEED := 22.0
+const REVERSE_SPEED := 6.0
+
+var driver_id := 0
+var engine_on := false
+var headlights_on := false
+var station := 0
+var speed := 0.0
+var brake_lights := false
+var _controls := Vector3.ZERO
+var _control_age := 1.0
+var _door_time := 0.0
+var _network_tick := 0.0
+var _remote_transform: Transform3D
+var _initial_transform: Transform3D
+var _driver_door: Node3D
+var _steering: Node3D
+var _driver_hands: Node3D
+var _display: Label3D
+var _instruments: Label3D
+var _wheels: Array[Node3D] = []
+var _headlamps: Array[SpotLight3D] = []
+var _head_skins: Array[StandardMaterial3D] = []
+var _tail_skins: Array[StandardMaterial3D] = []
+var _radio: AudioStreamPlayer3D
+var _engine: AudioStreamPlayer3D
+var _latch: AudioStreamPlayer3D
+
+
+func _ready() -> void:
+	floor_snap_length = 0.45
+	_initial_transform = global_transform
+	_remote_transform = global_transform
+	_build()
+	_refresh_dashboard()
+
+
+func _build() -> void:
+	var paint := Props.material("#466256", 0.40, 0.29)
+	var faded_paint := Props.material("#688473", 0.32, 0.42)
+	var rubber := Props.material("#202226")
+	var trim := Props.material("#232d30", 0.23)
+	var steel := Props.material("#92978d", 0.66, 0.36)
+	var vinyl := Props.material("#615b4d")
+	Props.solid_box(self, Vector3(1.70, 0.47, 3.65), Vector3(0, 0.47, 0))
+	Props.solid_box(self, Vector3(1.71, 0.14, 2.85), Vector3(0, 0.07, 0))
+	Props.box(self, Vector3(1.79, 0.37, 3.95), Vector3(0, 0.47, 0.0), paint)
+	Props.box(self, Vector3(1.76, 0.32, 1.25), Vector3(0, 0.77, -1.31), faded_paint)
+	Props.box(self, Vector3(1.72, 0.29, 1.08), Vector3(0, 0.75, 1.39), paint)
+	Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, -1.99), steel)
+	Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, 1.99), steel)
+	Props.box(self, Vector3(0.72, 0.23, 0.031), Vector3(0, 0.73, -1.949), trim)
+	for bar in range(5):
+		Props.box(self, Vector3(0.69, 0.013, 0.018), Vector3(0, 0.65 + bar * 0.04, -1.966), steel)
+	Props.box(self, Vector3(1.59, 0.095, 1.38), Vector3(0, 1.61, 0.037), faded_paint)
+	Props.box(self, Vector3(1.56, 0.13, 0.31), Vector3(0, 1.13, -0.65), trim)
+	Props.box(self, Vector3(1.58, 0.13, 0.27), Vector3(0, 1.11, 0.75), trim)
+	var glass := Props.material("#6eafbd36", 0.12, 0.16)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var windshield := Props.box(self, Vector3(1.44, 0.50, 0.017), Vector3(0, 1.37, -0.631), glass)
+	windshield.rotation.x = -0.33
+	Props.box(self, Vector3(1.43, 0.49, 0.02), Vector3(0, 1.38, 0.71), glass)
+	for side in [-1, 1]:
+		var pillar := Props.box(self, Vector3(0.073, 0.55, 0.073), Vector3(side * 0.758, 1.37, -0.625), paint)
+		pillar.rotation.x = -0.33
+		Props.box(self, Vector3(0.071, 0.55, 0.075), Vector3(side * 0.758, 1.37, 0.70), paint)
+		Props.box(self, Vector3(0.55, 0.15, 0.53), Vector3(side * 0.44, 0.77, 0.17), vinyl)
+		var seatback := Props.box(self, Vector3(0.54, 0.53, 0.15), Vector3(side * 0.44, 1.00, 0.39), vinyl)
+		seatback.rotation.x = -0.15
+		Props.box(self, Vector3(0.25, 0.17, 0.15), Vector3(side * 0.44, 1.30, 0.42), vinyl)
+		for z in [-1.25, 1.24]:
+			var wheel := Props.pivot(self, Vector3(side * 0.88, 0.35, z))
+			var tire := Props.cylinder(wheel, 0.34, 0.23, Vector3.ZERO, rubber)
+			tire.rotation.z = PI * 0.5
+			var hub := Props.cylinder(wheel, 0.182, 0.24, Vector3.ZERO, steel)
+			hub.rotation.z = PI * 0.5
+			_wheels.append(wheel)
+
+		var lamp := Props.material("#b6c4ac")
+		lamp.emission_enabled = true
+		lamp.emission = Color("#fff1c4")
+		_head_skins.append(lamp)
+		Props.box(self, Vector3(0.31, 0.19, 0.053), Vector3(side * 0.66, 0.76, -1.949), lamp)
+		var light := SpotLight3D.new()
+		light.position = Vector3(side * 0.65, 0.76, -2.01)
+		light.rotation_degrees.x = -6
+		light.light_color = Color("#fff1cd")
+		light.light_energy = 4.2
+		light.spot_range = 30.0
+		light.spot_angle = 33.0
+		add_child(light)
+		_headlamps.append(light)
+		var tail := Props.material("#743633")
+		tail.emission_enabled = true
+		tail.emission = Color("#f14828")
+		_tail_skins.append(tail)
+		Props.box(self, Vector3(0.30, 0.15, 0.053), Vector3(side * 0.66, 0.76, 1.949), tail)
+
+	_driver_door = Props.pivot(self, Vector3(-0.88, 0.83, -0.57))
+	Props.box(_driver_door, Vector3(0.09, 0.47, 1.14), Vector3(0, 0, 0.56), paint)
+	Props.box(_driver_door, Vector3(0.045, 0.055, 0.23), Vector3(-0.065, 0.12, 0.83), steel)
+	Props.box(_driver_door, Vector3(0.04, 0.06, 0.19), Vector3(0.067, 0.15, 0.49), steel)
+	Props.box(self, Vector3(0.09, 0.47, 1.15), Vector3(0.88, 0.83, 0), paint)
+	Props.area(_driver_door, Vector3(0.24, 0.55, 0.97), Vector3(-0.13, 0.06, 0.57), &"enter_car")
+	Props.area(_driver_door, Vector3(0.16, 0.19, 0.34), Vector3(0.12, 0.15, 0.49), &"exit_car")
+	_steering = Props.pivot(self, Vector3(-0.43, 1.17, -0.46))
+	var rim := TorusMesh.new()
+	rim.inner_radius = 0.127
+	rim.outer_radius = 0.168
+	rim.rings = 16
+	rim.ring_segments = 8
+	var steering_rim := Props.piece(_steering, rim, Vector3.ZERO, rubber)
+	steering_rim.rotation.x = PI * 0.5
+	Props.box(_steering, Vector3(0.26, 0.025, 0.035), Vector3.ZERO, steel)
+	Props.box(_steering, Vector3(0.085, 0.06, 0.041), Vector3.ZERO, trim)
+	_driver_hands = Props.pivot(_steering, Vector3.ZERO)
+	var glove := Props.material("#373b3a")
+	for side in [-1, 1]:
+		var hand := Props.box(_driver_hands, Vector3(0.067, 0.069, 0.083), Vector3(side * 0.13, 0.077, 0.016), glove)
+		hand.rotation.z = side * -0.5
+	_driver_hands.hide()
+	Props.box(self, Vector3(0.36, 0.14, 0.10), Vector3(0.06, 1.11, -0.487), trim)
+	_display = _dashboard_label(Vector3(0.06, 1.133, -0.426), 28)
+	for x in [-0.08, 0.19]:
+		var knob := Props.cylinder(self, 0.029, 0.029, Vector3(x, 1.069, -0.418), steel)
+		knob.rotation.x = PI * 0.5
+	Props.area(self, Vector3(0.36, 0.15, 0.15), Vector3(0.06, 1.11, -0.414), &"car_radio")
+	Props.box(self, Vector3(0.112, 0.085, 0.084), Vector3(-0.70, 1.074, -0.48), steel)
+	Props.area(self, Vector3(0.15, 0.15, 0.13), Vector3(-0.71, 1.074, -0.42), &"car_lights")
+	var ignition := Props.material("#b5793f")
+	Props.box(self, Vector3(0.076, 0.066, 0.079), Vector3(-0.19, 1.075, -0.463), ignition)
+	Props.area(self, Vector3(0.120, 0.13, 0.13), Vector3(-0.198, 1.075, -0.411), &"car_ignition")
+	_instruments = _dashboard_label(Vector3(-0.43, 1.263, -0.468), 26)
+	_radio = _source(Vector3(0.08, 1.09, -0.41), -17.0, 5.0)
+	_engine = _source(Vector3(0, 0.67, -1.21), -20.0, 16.0)
+	_engine.stream = Sounds.track(&"engine")
+	_latch = _source(Vector3(-0.73, 0.9, 0), -11.0, 9.0)
+	_latch.stream = Sounds.track(&"latch")
+
+
+func _dashboard_label(at: Vector3, pixels: int) -> Label3D:
+	var label := Label3D.new()
+	label.font_size = pixels
+	label.pixel_size = 0.00087
+	label.outline_size = 0
+	label.modulate = Color("#e6bc74")
+	add_child(label)
+	label.position = at
+	return label
+
+
+func _source(at: Vector3, level: float, distance_limit: float) -> AudioStreamPlayer3D:
+	var result := AudioStreamPlayer3D.new()
+	result.volume_db = level
+	result.max_distance = distance_limit
+	result.unit_size = 3.0
+	add_child(result)
+	result.position = at
+	return result
+
+
+func driver_position() -> Vector3:
+	return to_global(Vector3(-0.43, 0.69, 0.13))
+
+
+func door_position() -> Vector3:
+	return to_global(Vector3(-1.06, 0.75, 0.15))
+
+
+func exit_position() -> Vector3:
+	return to_global(Vector3(-1.66, 0.91, 0.12))
+
+
+func request_control(action: StringName) -> void:
+	if multiplayer.is_server():
+		_use_control(multiplayer.get_unique_id(), action)
+	else:
+		_request_control.rpc_id(1, action)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_control(action: StringName) -> void:
+	if multiplayer.is_server():
+		_use_control(multiplayer.get_remote_sender_id(), action)
+
+
+func _use_control(peer: int, action: StringName) -> void:
+	var player := get_parent().get_parent().get_node_or_null("Players/%d" % peer) as Node3D
+	if player == null:
+		return
+	if action == &"enter_car" and driver_id == 0 and absf(speed) < 0.6 and _door_time <= 0.0:
+		if player.global_position.distance_to(door_position()) <= 3.2:
+			_set_driver(peer)
+		return
+	if driver_id != peer or _door_time > 0.0:
+		return
+	match action:
+		&"exit_car":
+			if absf(speed) < 1.0:
+				_set_driver(0)
+		&"car_ignition":
+			engine_on = not engine_on
+		&"car_lights":
+			headlights_on = not headlights_on
+		&"car_radio":
+			station = (station + 1) % STATIONS.size()
+	_refresh_dashboard()
+	_publish_state()
+
+
+func _set_driver(peer: int) -> void:
+	driver_id = peer
+	_controls = Vector3.ZERO
+	_door_time = DOOR_TIME
+	_latch.play()
+	_publish_state()
+
+
+func release_peer(peer: int) -> void:
+	if multiplayer.is_server() and driver_id == peer:
+		_set_driver(0)
+
+
+func reset_session() -> void:
+	driver_id = 0
+	engine_on = false
+	headlights_on = false
+	brake_lights = false
+	station = 0
+	speed = 0.0
+	velocity = Vector3.ZERO
+	_controls = Vector3.ZERO
+	_control_age = 1.0
+	_door_time = 0.0
+	global_transform = _initial_transform
+	_remote_transform = _initial_transform
+	_refresh_dashboard()
+
+
+func sync_peer(peer: int) -> void:
+	if multiplayer.is_server():
+		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time)
+		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x)
+
+
+func submit_controls(control: Vector3) -> void:
+	if driver_id != multiplayer.get_unique_id():
+		return
+	if multiplayer.is_server():
+		_set_controls(control)
+	else:
+		_set_controls(control)
+		_receive_controls.rpc_id(1, control)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _receive_controls(control: Vector3) -> void:
+	if multiplayer.is_server() and multiplayer.get_remote_sender_id() == driver_id:
+		_set_controls(control)
+
+
+func _set_controls(control: Vector3) -> void:
+	if control.is_finite():
+		_controls = control.clamp(Vector3(-1, -1, 0), Vector3.ONE)
+		_control_age = 0.0
+
+
+func _physics_process(delta: float) -> void:
+	_door_time = maxf(0.0, _door_time - delta)
+	if multiplayer.is_server():
+		_drive(delta)
+		if not multiplayer.get_peers().is_empty():
+			_network_tick += delta
+			if _network_tick >= 0.05:
+				_network_tick = 0.0
+				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x)
+	else:
+		global_transform = global_transform.interpolate_with(_remote_transform, 1.0 - exp(-14.0 * delta))
+
+	var opening := sin(PI * _door_time / DOOR_TIME) * 1.12
+	_driver_door.rotation.y = -opening
+	for wheel in _wheels:
+		wheel.rotation.x -= speed * delta / 0.34
+		if wheel.position.z < 0.0:
+			wheel.rotation.y = _controls.x * -0.29
+	_steering.rotation.z = lerpf(_steering.rotation.z, _controls.x * -0.48, 1.0 - exp(-10.0 * delta))
+	_driver_hands.visible = driver_id != 0 and _door_time < 0.45
+	_instruments.text = "%02d km/h   %s" % [roundi(absf(speed) * 3.6), "RUN" if engine_on else "OFF"]
+	_engine.pitch_scale = 0.65 + absf(speed) * 0.047
+	for tail in _tail_skins:
+		tail.emission_energy_multiplier = 1.3 if brake_lights else 0.26 if headlights_on else 0.0
+
+
+func _drive(delta: float) -> void:
+	_control_age += delta
+	var active := engine_on and driver_id != 0 and _door_time <= 0.0 and _control_age < 0.35
+	var throttle := _controls.y if active else 0.0
+	var service_brake := active and _controls.z > 0.5
+	brake_lights = service_brake or (absf(speed) > 0.5 and throttle * speed < 0)
+	var target := (MAX_SPEED if throttle >= 0 else REVERSE_SPEED) * throttle
+	var accel := 17.0 if brake_lights else 7.0 if active and not is_zero_approx(throttle) else 4.4
+	speed = move_toward(speed, 0.0 if service_brake else target, accel * delta)
+	if active and absf(speed) > 0.15:
+		rotate_y(-_controls.x * signf(speed) * minf(absf(speed) * 0.8, 1.65) * delta)
+	velocity.x = -global_basis.z.x * speed
+	velocity.z = -global_basis.z.z * speed
+	velocity.y -= 16.0 * delta
+	move_and_slide()
+	if is_on_wall():
+		speed *= 0.40
+	if global_position.y < -15.0:
+		global_transform = _initial_transform
+		speed = 0.0
+		velocity = Vector3.ZERO
+
+
+func _publish_state() -> void:
+	if not multiplayer.get_peers().is_empty():
+		_receive_state.rpc(driver_id, engine_on, headlights_on, station, _door_time)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float) -> void:
+	if driver_id != peer:
+		_latch.play()
+	driver_id = peer
+	engine_on = running
+	headlights_on = lamps
+	station = radio_station
+	_door_time = door_timer
+	_refresh_dashboard()
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steering: float) -> void:
+	_remote_transform = pose
+	if global_position.distance_squared_to(pose.origin) > 64.0:
+		global_transform = pose
+	speed = speed_value
+	brake_lights = braking
+	_controls.x = steering
+
+
+func _refresh_dashboard() -> void:
+	_display.text = STATIONS[station]
+	if engine_on and not _engine.playing:
+		_engine.play()
+	elif not engine_on:
+		_engine.stop()
+	var frequency := &"radio_a" if station == 1 else &"radio_b"
+	if station == 0:
+		_radio.stop()
+	elif _radio.stream != Sounds.track(frequency) or not _radio.playing:
+		_radio.stream = Sounds.track(frequency)
+		_radio.play()
+	for lamp in _headlamps:
+		lamp.visible = headlights_on
+	for skin in _head_skins:
+		skin.emission_energy_multiplier = 1.4 if headlights_on else 0.0

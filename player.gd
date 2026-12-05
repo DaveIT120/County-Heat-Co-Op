@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const SPEED := 6.0
+const RUN_SPEED := 9.5
 const JUMP_SPEED := 5.0
 const MOUSE_SENSITIVITY := 0.0025
 const MAX_PITCH := deg_to_rad(85.0)
@@ -14,6 +15,8 @@ const CAMERA_OFFSETS := [
 const SYNC_INTERVAL := 0.05
 const PlayerHUD := preload("res://hud.gd")
 const Bindings := preload("res://keybindings.gd")
+const Gear := preload("res://player_gear.gd")
+const Car := preload("res://field_car.gd")
 
 var jacket_color := Color("#ce833c")
 var health := 100
@@ -21,6 +24,15 @@ var flying := false
 var hud: PlayerHUD
 var input_enabled := true
 var third_person := false
+var field_site: Node3D
+var gear: Gear
+var running := false
+var car_pose := 0.0
+var _seat_engaged := false
+var _seat_elapsed := 0.0
+var _seat_origin: Vector3
+var _seat_was_third := false
+var _car_yaw := 0.0
 var _camera_view := 0
 var _camera_offset: Vector3 = CAMERA_OFFSETS[0]
 var _view_yaw := 0.0
@@ -31,6 +43,8 @@ var _remote_head_yaw := 0.0
 var _remote_pitch := 0.0
 var _remote_motion := Vector2.ZERO
 var _remote_grounded := true
+var _remote_kit := 0
+var _remote_seat := 0.0
 
 @onready var camera: Camera3D = $Camera3D
 @onready var camera_arm: SpringArm3D = $CameraArm
@@ -52,11 +66,15 @@ func _ready() -> void:
 		camera.make_current()
 		model.hide()
 		var layer := CanvasLayer.new()
-		layer.layer = 0
+		layer.layer = 3
 		add_child(layer)
 		hud = PlayerHUD.new()
 		hud.player = self
 		layer.add_child(hud)
+		gear = Gear.new()
+		gear.player = self
+		gear.site = field_site
+		add_child(gear)
 	else:
 		$Collision.disabled = true
 		camera_arm.process_mode = Node.PROCESS_MODE_DISABLED
@@ -64,6 +82,14 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority() or not input_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if gear.locked():
+		return
+	if gear.handle_input(event):
+		return
+	if car_pose > 0.03 and not event is InputEventMouseMotion:
+		return
+	if gear.busy() and not event is InputEventMouseMotion:
 		return
 	if event.is_action_pressed("toggle_camera"):
 		_set_third_person(not third_person)
@@ -73,8 +99,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	for slot in Bindings.SLOT_ACTIONS.size():
 		if event.is_action_pressed(Bindings.SLOT_ACTIONS[slot]):
-			hud.active_slot = slot
-			hud.queue_redraw()
+			gear.select_slot(slot)
 			return
 	if OS.is_debug_build() and event.is_action_pressed("preview_damage"):
 		apply_damage(10, global_position + global_basis.x * 5.0)
@@ -84,6 +109,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _look(relative: Vector2) -> void:
 	_view_yaw = wrapf(_view_yaw - relative.x * MOUSE_SENSITIVITY, -PI, PI)
+	if car_pose > 0.03 and field_site:
+		var heading: float = field_site.car.rotation.y
+		_view_yaw = heading + clampf(angle_difference(heading, _view_yaw), -2.05, 2.05)
 	camera.rotation.x = clampf(camera.rotation.x - relative.y * MOUSE_SENSITIVITY, -MAX_PITCH, MAX_PITCH)
 	_sync_cameras()
 
@@ -123,12 +151,17 @@ func _physics_process(delta: float) -> void:
 		var previous_yaw := rotation.y
 		rotation.y = lerp_angle(rotation.y, _remote_yaw, blend)
 		var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
-		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate)
+		car_pose = lerpf(car_pose, _remote_seat, blend)
+		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose)
 		return
 
+	var car: Car = field_site.car if field_site else null
+	if car and (car.driver_id == multiplayer.get_unique_id() or car_pose > 0.0 or _seat_engaged):
+		_ride(delta, car)
+		return
 	var axes := Vector2.ZERO
 	var jump := false
-	if input_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if input_enabled and not gear.locked() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		axes = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		jump = Input.is_action_just_pressed("jump")
 	_move_local(delta, axes, jump)
@@ -165,8 +198,10 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 		velocity.y = JUMP_SPEED
 	var previous_yaw := rotation.y
 	var direction := _turn_and_move(delta, axes)
-	velocity.x = direction.x * SPEED
-	velocity.z = direction.z * SPEED
+	running = not flying and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
+	var movement_speed := RUN_SPEED if running else SPEED
+	velocity.x = direction.x * movement_speed
+	velocity.z = direction.z * movement_speed
 	if flying:
 		var lift := 0.0
 		if input_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -198,14 +233,73 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 	var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
 	if third_person:
 		model.visible = camera_arm.get_hit_length() > 0.85
-	model.animate(delta, planar_motion, is_on_floor(), camera.rotation.x, _head_yaw(), turn_rate)
+	_render_and_sync(delta, planar_motion, is_on_floor(), turn_rate)
 
+
+func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn_rate: float) -> void:
+	gear.update_gear(delta, planar_motion.length(), grounded)
+	var kit := int(gear.equipped and car_pose < 0.03)
+	match gear.rig.action:
+		&"pickup": kit |= 2
+		&"reload": kit |= 4
+		&"inspect": kit |= 8
+	if gear.attachments.sight:
+		kit |= 16
+	if gear.attachments.magazine:
+		kit |= 32
+	if gear.attachments.barrel:
+		kit |= 64
+	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose)
 	if multiplayer.get_peers().is_empty():
 		return
 	_sync_time += delta
 	if _sync_time >= SYNC_INTERVAL:
 		_sync_time -= SYNC_INTERVAL
-		_receive_motion.rpc(global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, is_on_floor())
+		_receive_motion.rpc(global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit, car_pose)
+
+
+func _ride(delta: float, car: Car) -> void:
+	var driving := car.driver_id == multiplayer.get_unique_id()
+	var previous_yaw := rotation.y
+	if driving != _seat_engaged:
+		_seat_engaged = driving
+		_seat_elapsed = 0.0
+		_seat_origin = global_position
+		if driving:
+			_seat_was_third = third_person
+			_set_third_person(false)
+			_car_yaw = car.rotation.y
+			$Collision.disabled = true
+	_seat_elapsed = minf(_seat_elapsed + delta / Car.DOOR_TIME, 1.0)
+	var blend := smoothstep(0.0, 1.0, _seat_elapsed)
+	var endpoint := car.driver_position() if driving else car.exit_position()
+	if _seat_elapsed < 1.0:
+		var waypoint := car.door_position()
+		var entering_door := _seat_origin.lerp(waypoint, blend)
+		var leaving_door := waypoint.lerp(endpoint, blend)
+		global_position = entering_door.lerp(leaving_door, blend)
+	else:
+		global_position = endpoint
+	car_pose = blend if driving else 1.0 - blend
+	rotation.y = lerp_angle(rotation.y, car.rotation.y, 1.0 - exp(-10.0 * delta))
+	_view_yaw += angle_difference(_car_yaw, car.rotation.y)
+	_car_yaw = car.rotation.y
+	if driving and _seat_elapsed < 1.0:
+		_view_yaw = lerp_angle(_view_yaw, car.rotation.y, 1.0 - exp(-7.0 * delta))
+		camera.rotation.x = lerpf(camera.rotation.x, spawn_pitch, 1.0 - exp(-6.0 * delta))
+	if driving:
+		var control := Vector3.ZERO
+		if input_enabled and _seat_elapsed >= 1.0:
+			var axes := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+			control = Vector3(axes.x, -axes.y, Input.get_action_strength("vehicle_brake"))
+		car.submit_controls(control)
+	elif _seat_elapsed >= 1.0:
+		$Collision.disabled = false
+		_set_third_person(_seat_was_third)
+	running = false
+	velocity = Vector3.ZERO
+	_sync_cameras()
+	_render_and_sync(delta, Vector2.ZERO, true, angle_difference(previous_yaw, rotation.y) / delta)
 
 
 func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
@@ -224,13 +318,15 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2, grounded: bool) -> void:
+func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2, grounded: bool, kit: int, seat: float) -> void:
 	_remote_position = placement
 	_remote_yaw = yaw
 	_remote_pitch = pitch
 	_remote_head_yaw = clampf(head_yaw, -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT)
 	_remote_motion = motion
 	_remote_grounded = grounded
+	_remote_kit = kit
+	_remote_seat = clampf(seat, 0.0, 1.0)
 	if global_position.distance_squared_to(placement) > 16.0:
 		global_position = placement
 		rotation.y = yaw

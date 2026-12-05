@@ -20,6 +20,8 @@ var _coop_from_pause := false
 @onready var settings_menu: Control = $Interface/Settings
 @onready var binding_menu: Control = $Interface/Bindings
 @onready var hint: Label = $Interface/Hint
+@onready var field_site: Node3D = $FieldSite
+@onready var field_menu: Control = $Interface/FieldMenu
 
 
 func _ready() -> void:
@@ -41,12 +43,17 @@ func _ready() -> void:
 	$Interface/Settings/Fields/Back.pressed.connect(_show_panel.bind(pause_menu))
 	binding_menu.back_requested.connect(_show_panel.bind(settings_menu))
 	binding_menu.bindings_changed.connect(_refresh_hint)
+	field_menu.close_requested.connect(_show_panel.bind(null))
 	_start_solo("Lokales Spiel")
 	_show_menu(false)
 	_refresh_hint()
 
 
 func _input(event: InputEvent) -> void:
+	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
+	var local_gear: Node = local_player.get("gear") if local_player else null
+	if local_gear and local_gear.locked():
+		return
 	if _active_panel == binding_menu and binding_menu.is_listening():
 		if binding_menu.capture(event):
 			get_viewport().set_input_as_handled()
@@ -58,6 +65,23 @@ func _input(event: InputEvent) -> void:
 			return
 		get_viewport().set_input_as_handled()
 		return
+	if _active_panel == field_menu:
+		if event.is_action_pressed("pause_menu") or event.is_action_pressed("customize_weapon" if field_menu.customizing else "field_inventory"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
+	if _active_panel == null and local_gear and not local_gear.busy():
+		if event.is_action_pressed("field_inventory"):
+			field_menu.open(local_gear, false)
+			_show_panel(field_menu)
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("customize_weapon"):
+			if local_gear.open_customization():
+				field_menu.open(local_gear, true)
+				_show_panel(field_menu)
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("pause_menu"):
 		if _active_panel == binding_menu:
 			_show_panel(settings_menu)
@@ -75,7 +99,6 @@ func _input(event: InputEvent) -> void:
 			_show_panel(pause_menu if _coop_from_pause else null)
 		get_viewport().set_input_as_handled()
 	elif _active_panel == null and Bindings.opens_command_chat(event):
-		var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 		if local_player:
 			_show_panel(chat)
 			chat.open_for(local_player)
@@ -93,11 +116,14 @@ func _open_coop_from_pause() -> void:
 
 
 func _show_panel(panel: Control) -> void:
+	if _active_panel == field_menu and panel != field_menu:
+		field_menu.close()
 	_active_panel = panel
 	menu.visible = panel == menu
 	pause_menu.visible = panel == pause_menu
 	settings_menu.visible = panel == settings_menu
 	binding_menu.visible = panel == binding_menu
+	field_menu.visible = panel == field_menu
 	if panel != chat:
 		chat.hide()
 		chat.player = null
@@ -109,11 +135,11 @@ func _show_panel(panel: Control) -> void:
 
 
 func _refresh_hint() -> void:
-	hint.text = "%s  Menü     %s  Koop     %s  Perspektive     %s  Befehle" % [
+	hint.text = "%s  Menü     %s  Koop     %s  Perspektive     %s  Inventar" % [
 		Bindings.display_name(&"pause_menu"),
 		Bindings.display_name(&"coop_menu"),
 		Bindings.display_name(&"toggle_camera"),
-		Bindings.display_name(&"command_chat"),
+		Bindings.display_name(&"field_inventory"),
 	]
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player and local_player.get("hud"):
@@ -125,6 +151,7 @@ func _make_player(peer_id: int) -> Node:
 	player.name = str(peer_id)
 	player.set_multiplayer_authority(peer_id)
 	player.set("input_enabled", _active_panel == null)
+	player.set("field_site", field_site)
 	player.position = Vector3(-1.5 if peer_id == 1 else 1.5, 1, 8)
 	if peer_id != 1:
 		player.set("jacket_color", Color("#44a6ae"))
@@ -132,6 +159,8 @@ func _make_player(peer_id: int) -> Node:
 
 
 func _clear_players() -> void:
+	if _active_panel == field_menu:
+		_show_panel(null)
 	for player in players.get_children():
 		players.remove_child(player)
 		player.queue_free()
@@ -147,6 +176,7 @@ func _set_session_active(active: bool) -> void:
 func _start_solo(message: String) -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_clear_players()
+	field_site.reset_session()
 	players.add_child(_make_player(1))
 	_set_session_active(false)
 	status.text = message
@@ -159,6 +189,7 @@ func _host() -> void:
 		status.text = "Host konnte UDP-Port %s nicht öffnen (%s)." % [PORT, error_string(result)]
 		return
 	_clear_players()
+	field_site.reset_session()
 	multiplayer.multiplayer_peer = peer
 	spawner.spawn(1)
 	_set_session_active(true)
@@ -177,6 +208,7 @@ func _join() -> void:
 		status.text = "Verbindung konnte nicht gestartet werden (%s)." % error_string(result)
 		return
 	_clear_players()
+	field_site.reset_session()
 	multiplayer.multiplayer_peer = peer
 	_set_session_active(true)
 	status.text = "Verbinde mit %s …" % target
@@ -206,11 +238,13 @@ func _server_disconnected() -> void:
 func _peer_connected(peer_id: int) -> void:
 	if multiplayer.is_server():
 		spawner.spawn(peer_id)
+		field_site.car.sync_peer(peer_id)
 		status.text = "Mitspieler verbunden."
 
 
 func _peer_disconnected(peer_id: int) -> void:
 	if multiplayer.is_server():
+		field_site.car.release_peer(peer_id)
 		var player := players.get_node_or_null(str(peer_id))
 		if player:
 			players.remove_child(player)

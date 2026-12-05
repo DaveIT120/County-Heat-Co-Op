@@ -10,6 +10,14 @@
 
 - [ ] Waffen ins Spiel einbauen
 
+- [x] Pistole mit Aufnahme-, Nachlade- und Inspektionsanimation
+
+- [x] Sprint und sichtbare Hände in First Person
+
+- [x] Inventar mit begrenzten Plätzen und Waffenaufsätzen
+
+- [x] Fahrbarer County Sedan mit Türanimation und bedienbarem Cockpit
+
 - [x] Third Person + Keybindings
 
 - [x] Karte vergrößern

@@ -1,0 +1,67 @@
+extends RefCounted
+
+
+static func material(color: String, metal := 0.0, roughness := 0.75) -> StandardMaterial3D:
+	var surface := StandardMaterial3D.new()
+	surface.albedo_color = Color(color)
+	surface.metallic = metal
+	surface.roughness = roughness
+	return surface
+
+
+static func box(parent: Node3D, size: Vector3, at: Vector3, surface: Material) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	return piece(parent, mesh, at, surface)
+
+
+static func cylinder(parent: Node3D, radius: float, length: float, at: Vector3, surface: Material) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = length
+	mesh.radial_segments = 12
+	mesh.rings = 0
+	return piece(parent, mesh, at, surface)
+
+
+static func piece(parent: Node3D, mesh: Mesh, at: Vector3, surface: Material) -> MeshInstance3D:
+	var result := MeshInstance3D.new()
+	result.mesh = mesh
+	result.material_override = surface
+	parent.add_child(result)
+	result.position = at
+	return result
+
+
+static func pivot(parent: Node, at: Vector3) -> Node3D:
+	var result := Node3D.new()
+	parent.add_child(result)
+	result.position = at
+	return result
+
+
+static func area(parent: Node3D, size: Vector3, at: Vector3, action: StringName) -> Area3D:
+	var result := Area3D.new()
+	result.collision_layer = 2
+	result.collision_mask = 0
+	result.monitoring = false
+	result.monitorable = false
+	result.set_meta("interaction", action)
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	result.add_child(collider)
+	parent.add_child(result)
+	result.position = at
+	return result
+
+
+static func solid_box(body: CollisionObject3D, size: Vector3, at: Vector3) -> void:
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	body.add_child(collider)
+	collider.position = at

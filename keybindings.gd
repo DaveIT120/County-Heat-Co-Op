@@ -18,7 +18,15 @@ const ACTIONS := {
 	&"command_chat": ["Befehlschat", KEY_T],
 	&"command_chat_alt": ["Befehlschat (zweite Taste)", KEY_SLASH],
 	&"fly_down": ["Sinken im Flugmodus", KEY_CTRL],
-	&"fly_boost": ["Flugmodus: Vorwärtsschub", KEY_SHIFT],
+	&"fly_boost": ["Sprinten / Flugschub", KEY_SHIFT],
+	&"interact": ["Benutzen / Aufheben", KEY_E],
+	&"fire": ["Schießen", MOUSE_BUTTON_LEFT, true],
+	&"reload": ["Nachladen", KEY_R],
+	&"inspect_weapon": ["Waffe inspizieren", KEY_F],
+	&"customize_weapon": ["Waffe anpassen", KEY_G],
+	&"field_inventory": ["Inventar", KEY_I],
+	&"holster": ["Waffe ziehen / wegstecken", KEY_H],
+	&"vehicle_brake": ["Fahrzeugbremse", KEY_X],
 	&"preview_damage": ["Trefferfeedback testen", KEY_F4],
 }
 
@@ -77,6 +85,11 @@ func apply_defaults() -> void:
 	for action in editable_actions():
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
+		if ACTIONS[action].size() == 3:
+			var mouse := InputEventMouseButton.new()
+			mouse.button_index = ACTIONS[action][1]
+			set_binding(action, mouse)
+			continue
 		var binding := InputEventKey.new()
 		if action == &"command_chat_alt":
 			binding.keycode = KEY_SLASH

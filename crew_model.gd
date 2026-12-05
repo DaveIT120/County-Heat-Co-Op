@@ -1,5 +1,8 @@
 extends Node3D
 
+const Props := preload("res://prop_mesh.gd")
+const Pistol := preload("res://pistol_spec.gd")
+
 var _hips: Node3D
 var _head: Node3D
 var _arms: Array[Node3D] = []
@@ -11,6 +14,10 @@ var _walk_weight := 0.0
 var _air_weight := 0.0
 var _turn_weight := 0.0
 var _step_direction := Vector2.UP
+var _run_weight := 0.0
+var _hold_weight := 0.0
+var _held_pistol: Node3D
+var _held_parts: Dictionary
 
 
 func build(jacket_color: Color) -> void:
@@ -48,22 +55,34 @@ func build(jacket_color: Color) -> void:
 		_thighs.append(thigh)
 		_shins.append(shin)
 
+	_held_pistol = Props.pivot(_arms[1], Vector3(0, -0.46, 0.02))
+	_held_pistol.rotation.x = -1.14
+	_held_parts = Pistol.build(_held_pistol)
+	_held_pistol.hide()
 
-func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float) -> void:
+
+func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0) -> void:
 	var speed := planar_motion.length()
 	# Blend the stride in body space while the movement direction leads the body.
 	var direction := planar_motion / speed if speed > 0.05 else Vector2.UP
 	_step_direction = _step_direction.lerp(direction, 1.0 - exp(-16.0 * delta))
 	_walk_weight = move_toward(_walk_weight, clampf(speed / 5.0, 0.0, 1.0), delta * 6.0)
+	_run_weight = move_toward(_run_weight, smoothstep(6.1, 9.5, speed), delta * 6.8)
 	_air_weight = move_toward(_air_weight, 0.0 if grounded else 1.0, delta * 8.0)
 	_turn_weight = move_toward(_turn_weight, clampf(absf(turn_rate) / 5.0, 0.0, 1.0), delta * 9.0)
-	var cycle_speed := maxf(speed * 1.65, _turn_weight * 10.0)
+	_hold_weight = move_toward(_hold_weight, float((kit & 1) != 0), delta * 8.0)
+	_held_pistol.visible = _hold_weight > 0.08 and seat < 0.4
+	_held_parts.sight.visible = (kit & 16) != 0
+	_held_parts.extended.visible = (kit & 32) != 0
+	_held_parts.barrel.visible = (kit & 64) != 0
+	var cycle_speed := maxf(speed * lerpf(1.65, 1.87, _run_weight), _turn_weight * 10.0)
 	_phase = fposmod(_phase + delta * cycle_speed, TAU)
 	var stride := sin(_phase) * maxf(_walk_weight, _turn_weight * 0.27) * (1.0 - _air_weight)
 	_breath = fposmod(_breath + delta * 2.4, TAU)
 	var breathing := sin(_breath) * 0.007 * (1.0 - _walk_weight) * (1.0 - _air_weight)
 	_hips.position.y = -0.02 + absf(stride) * 0.045 + breathing
 	_hips.rotation.z = -_step_direction.x * _walk_weight * 0.13
+	_hips.rotation.x = _run_weight * -0.14 * (1.0 - seat)
 	_head.rotation.x = clampf(pitch, -0.65, 0.65)
 	_head.rotation.y = move_toward(_head.rotation.y, head_yaw, delta * 13.0)
 
@@ -72,11 +91,15 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		var step := stride * side
 		var forward_step := -step * _step_direction.y
 		var side_step := step * _step_direction.x
-		_arms[index].rotation.x = -forward_step * 0.58 - _air_weight * 0.35
-		_arms[index].rotation.z = -side * 0.08 - side_step * 0.14
-		_thighs[index].rotation.x = forward_step * 0.54 + _air_weight * 0.30
-		_thighs[index].rotation.z = side_step * 0.24
-		_shins[index].rotation.x = -maxf(0.0, -step) * 0.62 - _air_weight * 0.60
+		var swing := -forward_step * lerpf(0.58, 0.86, _run_weight) - _air_weight * 0.35
+		var aim := 1.14 + pitch * 0.30
+		if (kit & 14) != 0:
+			aim += 0.24 if (kit & 4) == 0 else -0.28
+		_arms[index].rotation.x = lerpf(lerpf(swing, aim, _hold_weight), 0.95, seat)
+		_arms[index].rotation.z = -side * 0.08 - side_step * 0.14 * (1.0 - seat)
+		_thighs[index].rotation.x = lerpf(forward_step * lerpf(0.54, 0.80, _run_weight) + _air_weight * 0.30, 1.48, seat)
+		_thighs[index].rotation.z = side_step * 0.24 * (1.0 - seat)
+		_shins[index].rotation.x = lerpf(-maxf(0.0, -step) * lerpf(0.62, 1.03, _run_weight) - _air_weight * 0.60, -1.57, seat)
 
 
 func _pivot(parent: Node3D, placement: Vector3) -> Node3D:

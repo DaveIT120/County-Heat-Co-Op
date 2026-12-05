@@ -1,10 +1,12 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://coop.gd" id="1"]
 
 [ext_resource type="Script" path="res://county_landscape.gd" id="2"]
 [ext_resource type="Script" path="res://binding_menu.gd" id="3"]
 [ext_resource type="Script" path="res://cheat_chat.gd" id="4"]
+[ext_resource type="Script" path="res://field_site.gd" id="5"]
+[ext_resource type="Script" path="res://field_menu.gd" id="6"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial"]
 sky_top_color = Color(0.27, 0.49, 0.66, 1)
@@ -34,6 +36,9 @@ environment = SubResource("Environment")
 [node name="Landscape" type="Node3D" parent="."]
 script = ExtResource("2")
 
+[node name="FieldSite" type="Node3D" parent="."]
+script = ExtResource("5")
+
 [node name="Players" type="Node3D" parent="."]
 
 [node name="PlayerSpawner" type="MultiplayerSpawner" parent="."]
@@ -41,6 +46,14 @@ spawn_path = NodePath("../Players")
 spawn_limit = 2
 
 [node name="Interface" type="CanvasLayer" parent="."]
+layer = 5
+
+[node name="FieldMenu" type="PanelContainer" parent="Interface"]
+visible = false
+offset_left = 22.0
+offset_top = 54.0
+offset_right = 370.0
+script = ExtResource("6")
 
 [node name="Hint" type="Label" parent="Interface"]
 offset_left = 18.0
