@@ -6,7 +6,6 @@ const MOUSE_SENSITIVITY := 0.0025
 const MAX_PITCH := deg_to_rad(85.0)
 const HEAD_YAW_LIMIT := deg_to_rad(80.0)
 const BODY_TURN_SPEED := deg_to_rad(390.0)
-const WALK_START_ANGLE := deg_to_rad(18.0)
 const CAMERA_OFFSETS := [
 	Vector3(0, 0.66, 3.75),
 	Vector3(0.85, 0.22, 3.3),
@@ -178,6 +177,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 	else:
 		velocity.y -= gravity * delta
 	move_and_slide()
+	var traveled_velocity := get_real_velocity()
 
 	if global_position.y < -8.0:
 		global_transform = spawn_transform
@@ -187,12 +187,13 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 		camera.rotation.x = spawn_pitch
 		_view_yaw = rotation.y
 		velocity = Vector3.ZERO
+		traveled_velocity = Vector3.ZERO
 		previous_yaw = rotation.y
 
 	if third_person:
 		_camera_offset = _camera_offset.lerp(CAMERA_OFFSETS[_camera_view], 1.0 - exp(-12.0 * delta))
 	_sync_cameras()
-	var body_velocity := transform.basis.inverse() * velocity
+	var body_velocity := transform.basis.inverse() * traveled_velocity
 	var planar_motion := Vector2(body_velocity.x, body_velocity.z)
 	var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
 	if third_person:
@@ -216,10 +217,10 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 
 	var desired := Basis(Vector3.UP, _view_yaw) * Vector3(axes.x, 0.0, axes.y)
 	var heading := atan2(-desired.x, -desired.z)
-	rotation.y = rotate_toward(rotation.y, heading, turn_step)
-	var remaining := absf(angle_difference(rotation.y, heading))
-	var alignment := 1.0 - clampf(remaining / WALK_START_ANGLE, 0.0, 1.0)
-	return -transform.basis.z * axes.length() * alignment
+	var turn_error := absf(angle_difference(rotation.y, heading))
+	var eased_step := turn_error * (1.0 - exp(-18.0 * delta))
+	rotation.y = rotate_toward(rotation.y, heading, minf(turn_step, eased_step))
+	return desired
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")

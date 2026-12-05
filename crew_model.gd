@@ -10,6 +10,7 @@ var _breath := 0.0
 var _walk_weight := 0.0
 var _air_weight := 0.0
 var _turn_weight := 0.0
+var _step_direction := Vector2.UP
 
 
 func build(jacket_color: Color) -> void:
@@ -50,6 +51,9 @@ func build(jacket_color: Color) -> void:
 
 func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float) -> void:
 	var speed := planar_motion.length()
+	# Blend the stride in body space while the movement direction leads the body.
+	var direction := planar_motion / speed if speed > 0.05 else Vector2.UP
+	_step_direction = _step_direction.lerp(direction, 1.0 - exp(-16.0 * delta))
 	_walk_weight = move_toward(_walk_weight, clampf(speed / 5.0, 0.0, 1.0), delta * 6.0)
 	_air_weight = move_toward(_air_weight, 0.0 if grounded else 1.0, delta * 8.0)
 	_turn_weight = move_toward(_turn_weight, clampf(absf(turn_rate) / 5.0, 0.0, 1.0), delta * 9.0)
@@ -59,15 +63,20 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_breath = fposmod(_breath + delta * 2.4, TAU)
 	var breathing := sin(_breath) * 0.007 * (1.0 - _walk_weight) * (1.0 - _air_weight)
 	_hips.position.y = -0.02 + absf(stride) * 0.045 + breathing
-	_hips.rotation.z = planar_motion.x * -0.025
+	_hips.rotation.z = -_step_direction.x * _walk_weight * 0.13
 	_head.rotation.x = clampf(pitch, -0.65, 0.65)
 	_head.rotation.y = move_toward(_head.rotation.y, head_yaw, delta * 13.0)
 
 	for index in range(_arms.size()):
 		var side := 1.0 if index == 0 else -1.0
-		_arms[index].rotation.x = -stride * side * 0.58 - _air_weight * 0.35
-		_thighs[index].rotation.x = stride * side * 0.54 + _air_weight * 0.30
-		_shins[index].rotation.x = -maxf(0.0, -stride * side) * 0.62 - _air_weight * 0.60
+		var step := stride * side
+		var forward_step := -step * _step_direction.y
+		var side_step := step * _step_direction.x
+		_arms[index].rotation.x = -forward_step * 0.58 - _air_weight * 0.35
+		_arms[index].rotation.z = -side * 0.08 - side_step * 0.14
+		_thighs[index].rotation.x = forward_step * 0.54 + _air_weight * 0.30
+		_thighs[index].rotation.z = side_step * 0.24
+		_shins[index].rotation.x = -maxf(0.0, -step) * 0.62 - _air_weight * 0.60
 
 
 func _pivot(parent: Node3D, placement: Vector3) -> Node3D:
