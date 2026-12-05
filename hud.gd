@@ -20,6 +20,8 @@ var calibers := PackedStringArray(["", ""])
 var throwables := 0
 var hit_time := 0.0
 var damage_amount := 0
+var armor_blocked := 0
+var vest_label := ""
 var hit_origin := Vector3.ZERO
 var incoming_time := 0.0
 var incoming_origin := Vector3.ZERO
@@ -32,8 +34,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-func show_hit(amount: int, origin: Vector3) -> void:
+func show_hit(amount: int, origin: Vector3, blocked := 0) -> void:
 	damage_amount = amount
+	armor_blocked = blocked
 	hit_origin = origin
 	hit_time = HIT_DURATION
 	queue_redraw()
@@ -95,6 +98,9 @@ func _draw() -> void:
 	_label(hp + Vector2(125, 22), str(health), 18, TEXT)
 	draw_rect(Rect2(hp + Vector2(12, 35), Vector2(150, 9)), Color("#404b50"))
 	draw_rect(Rect2(hp + Vector2(12, 35), Vector2(1.5 * health, 9)), HIT if health <= 30 else Color("#81dcaf"))
+	if not vest_label.is_empty():
+		draw_rect(Rect2(hp + Vector2(0, -28), Vector2(174, 24)), PANEL)
+		_label(hp + Vector2(12, -11), vest_label, 13, ACCENT, 150)
 
 	var slots := Vector2(area.x - 332, area.y - 78)
 	for i in SLOT_NAMES.size():
@@ -125,3 +131,5 @@ func _draw() -> void:
 		draw_arc(center, 62, angle - 0.33, angle + 0.33, 22, Color(HIT, fade), 6, true)
 	draw_rect(Rect2(Vector2.ZERO, area), Color(HIT, 0.22 * maxf(0, (hit_time - 0.75) / 0.35)))
 	_label(center + Vector2(-16, 95), "−%d" % damage_amount, 20, Color(HIT, fade))
+	if armor_blocked > 0:
+		_label(center + Vector2(-58, 117), "Weste −%d Schaden" % armor_blocked, 14, Color(ACCENT, fade))

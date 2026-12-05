@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Outfits := preload("res://outfit_catalog.gd")
+
 # These are gameplay profiles. Times, spread and damage are tuning values.
 enum { TITLE, STYLE, AMMO_ID, CAPACITY, INTERVAL, SPREAD, AUTO }
 const WEAPONS := {
@@ -93,6 +95,8 @@ static func item(id: StringName) -> Dictionary:
 		return {"name": PARTS[id], "stack": 1}
 	if id == &"grenade":
 		return {"name": "Grenade", "stack": 3}
+	if Outfits.ITEMS.has(id):
+		return {"name": Outfits.item(id).name, "stack": 1}
 	return {}
 
 

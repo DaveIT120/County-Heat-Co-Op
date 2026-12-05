@@ -4,10 +4,14 @@ signal close_requested
 
 const Inventory := preload("res://field_inventory.gd")
 const Catalog := preload("res://weapon_catalog.gd")
+const Outfits := preload("res://outfit_catalog.gd")
+const Icon := preload("res://inventory_icon.gd")
 
 var gear: Node
 var customizing := false
+var wardrobe := false
 var _title: Label
+var _tabs: HBoxContainer
 var _content: VBoxContainer
 var _error: Label
 
@@ -28,6 +32,10 @@ func _ready() -> void:
 	layout.add_theme_constant_override("separation", 8)
 	margin.add_child(layout)
 	_title = _label(layout, "", 24)
+	_tabs = HBoxContainer.new()
+	layout.add_child(_tabs)
+	_button(_tabs, "Inventar", show_wardrobe.bind(false))
+	_button(_tabs, "Kleidung & Ausrüstung", show_wardrobe.bind(true))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -45,9 +53,10 @@ func _ready() -> void:
 	layout.add_child(back)
 
 
-func open(next_gear: Node, weapon_mode: bool) -> void:
+func open(next_gear: Node, weapon_mode: bool, clothing_mode := false) -> void:
 	gear = next_gear
 	customizing = weapon_mode
+	wardrobe = clothing_mode
 	gear.changed.connect(_populate)
 	_populate()
 
@@ -59,13 +68,22 @@ func close() -> void:
 		gear.close_customization()
 	gear = null
 	customizing = false
+	wardrobe = false
+
+
+func show_wardrobe(value: bool) -> void:
+	wardrobe = value
+	_populate()
 
 
 func _populate() -> void:
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
-	_title.text = "Weapon customization" if customizing else "Field inventory"
+	_tabs.visible = not customizing
+	_tabs.get_child(0).disabled = not wardrobe
+	_tabs.get_child(1).disabled = wardrobe
+	_title.text = "Weapon customization" if customizing else "Kleidung & Ausrüstung" if wardrobe else "Field inventory"
 	_error.text = ""
 	if customizing:
 		var spec := Catalog.weapon(gear.weapon_id)
@@ -73,6 +91,8 @@ func _populate() -> void:
 		_label(_content, Catalog.AMMO[spec.ammo][0], 13)
 		for slot in Catalog.SLOT_NAMES:
 			_part(slot)
+	elif wardrobe:
+		_outfit_rows()
 	else:
 		_label(_content, "%d / %d slots used" % [gear.inventory.slots.size(), Inventory.CAPACITY], 14)
 		for index in range(Inventory.CAPACITY):
@@ -88,8 +108,10 @@ func _inventory_row(index: int) -> void:
 		return
 	var data: Dictionary = gear.inventory.slots[index]
 	var item: StringName = data.item
-	var label := _label(row, "%s  ×%d" % [Catalog.item(item).name, data.quantity], 15)
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_add_icon(row, item)
+	var name: String = Catalog.AMMO[item][0] if Catalog.AMMO.has(item) else Catalog.item(item).name
+	var label := _label(row, "%s  ×%d" % [name, data.quantity], 15)
+	_expand_label(label)
 	var button := Button.new()
 	if Catalog.WEAPONS.has(item):
 		if gear.equipped and gear.weapon_id == item:
@@ -103,9 +125,69 @@ func _inventory_row(index: int) -> void:
 		put_back.pressed.connect(gear.discard.bind(index))
 		row.add_child(put_back)
 	else:
-		button.text = "Discard"
+		button.text = "Ablegen"
 		button.pressed.connect(gear.discard.bind(index))
+		var stored: StringName = &"" if gear.held_item == item else item
+		_button(row, "Hand" if stored != &"" else "Weg", gear.hold_item.bind(stored))
 	row.add_child(button)
+
+
+func _outfit_rows() -> void:
+	for slot in Outfits.SLOTS:
+		_label(_content, Outfits.SLOTS[slot], 17)
+		var item: StringName = gear.outfit[slot]
+		if item != &"":
+			var equipped := HBoxContainer.new()
+			_content.add_child(equipped)
+			_add_icon(equipped, item)
+			_expand_label(_label(equipped, Outfits.item(item).name, 15))
+			_button(equipped, "Ausziehen", gear.remove_outfit_item.bind(slot))
+		else:
+			_label(_content, "T-Shirt" if slot == &"shirt" else "Leer", 14)
+		for entry in gear.inventory.slots:
+			if Outfits.item(entry.item).get("slot") != slot:
+				continue
+			var row := HBoxContainer.new()
+			_content.add_child(row)
+			_add_icon(row, entry.item)
+			_expand_label(_label(row, Outfits.item(entry.item).name, 15))
+			_button(row, "Anziehen", gear.wear.bind(entry.item))
+	var vest: StringName = gear.outfit[&"vest"]
+	if vest != &"":
+		var data := Outfits.item(vest)
+		_label(_content, "Schutz der getragenen Weste", 16)
+		for index in Outfits.AMMO_GROUPS.size():
+			_label(_content, "%s  ·  %d%%" % [Outfits.AMMO_GROUPS[index], roundi(data.protection[index] * 100.0)], 14)
+		_label(_content, "Bewegungstempo  ·  %d%%" % roundi(data.speed * 100.0), 14)
+	if OS.is_debug_build():
+		_label(_content, "Testkaliber für F4", 14)
+		var select := OptionButton.new()
+		var calibers := Catalog.AMMO.keys()
+		for index in calibers.size():
+			select.add_item(Catalog.AMMO[calibers[index]][0])
+			if calibers[index] == gear.test_caliber:
+				select.select(index)
+		select.item_selected.connect(func(index: int): gear.test_caliber = calibers[index])
+		_content.add_child(select)
+
+
+func _add_icon(row: Container, item: StringName) -> void:
+	var icon := Icon.new()
+	icon.item = item
+	row.add_child(icon)
+
+
+func _expand_label(label: Label) -> void:
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.tooltip_text = label.text
+
+
+func _button(parent: Container, caption: String, on_press: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.pressed.connect(on_press)
+	parent.add_child(button)
 
 
 func _part(id: StringName) -> void:

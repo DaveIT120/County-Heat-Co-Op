@@ -66,13 +66,20 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _active_panel == field_menu:
+		if not field_menu.customizing and event.is_action_pressed("wardrobe"):
+			if field_menu.wardrobe:
+				_show_panel(null)
+			else:
+				field_menu.show_wardrobe(true)
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed("pause_menu") or event.is_action_pressed("customize_weapon" if field_menu.customizing else "field_inventory"):
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == null and local_gear and not local_gear.busy():
-		if event.is_action_pressed("field_inventory"):
-			field_menu.open(local_gear, false)
+		if event.is_action_pressed("field_inventory") or event.is_action_pressed("wardrobe"):
+			field_menu.open(local_gear, false, event.is_action_pressed("wardrobe"))
 			_show_panel(field_menu)
 			get_viewport().set_input_as_handled()
 			return
@@ -135,11 +142,12 @@ func _show_panel(panel: Control) -> void:
 
 
 func _refresh_hint() -> void:
-	hint.text = "%s  Menü     %s  Koop     %s  Perspektive     %s  Inventar" % [
+	hint.text = "%s  Menü     %s  Koop     %s  Perspektive     %s  Inventar     %s  Kleidung" % [
 		Bindings.display_name(&"pause_menu"),
 		Bindings.display_name(&"coop_menu"),
 		Bindings.display_name(&"toggle_camera"),
 		Bindings.display_name(&"field_inventory"),
+		Bindings.display_name(&"wardrobe"),
 	]
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player and local_player.get("hud"):

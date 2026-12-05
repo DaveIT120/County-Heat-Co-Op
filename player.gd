@@ -16,6 +16,7 @@ const SYNC_INTERVAL := 0.05
 const PlayerHUD := preload("res://hud.gd")
 const Bindings := preload("res://keybindings.gd")
 const Catalog := preload("res://weapon_catalog.gd")
+const Outfits := preload("res://outfit_catalog.gd")
 const Gear := preload("res://player_gear.gd")
 const Car := preload("res://field_car.gd")
 
@@ -47,6 +48,7 @@ var _remote_grounded := true
 var _remote_kit := 0
 var _remote_weapon: StringName
 var _remote_seat := 0.0
+var _remote_outfit := -1
 
 @onready var camera: Camera3D = $Camera3D
 @onready var camera_arm: SpringArm3D = $CameraArm
@@ -104,7 +106,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			gear.select_slot(slot)
 			return
 	if OS.is_debug_build() and event.is_action_pressed("preview_damage"):
-		apply_damage(10, global_position + global_basis.x * 5.0)
+		apply_damage(10, global_position + global_basis.x * 5.0, gear.test_caliber)
 	elif event is InputEventMouseMotion:
 		_look(event.relative)
 
@@ -180,13 +182,14 @@ func _physics_process(delta: float) -> void:
 	_move_local(delta, axes, jump)
 
 
-func apply_damage(amount: int, source_position: Vector3) -> void:
+func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &"") -> void:
 	if not is_multiplayer_authority() or amount <= 0 or health == 0:
 		return
-	var loss := mini(health, amount)
+	var protected := roundi(float(amount) * Outfits.protection(gear.outfit[&"vest"], caliber))
+	var loss := mini(health, amount - protected)
 	health -= loss
 	hud.health = health
-	hud.show_hit(loss, source_position)
+	hud.show_hit(loss, source_position, protected)
 
 
 func set_weapon_slot(slot: int, item_name: String, loaded: int, spare: int, caliber := "") -> void:
@@ -213,7 +216,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 	var previous_yaw := rotation.y
 	var direction := _turn_and_move(delta, axes)
 	running = not flying and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
-	var movement_speed := RUN_SPEED if running else SPEED
+	var movement_speed := (RUN_SPEED if running else SPEED) * Outfits.movement_multiplier(gear.outfit[&"vest"])
 	velocity.x = direction.x * movement_speed
 	velocity.z = direction.z * movement_speed
 	if flying:
@@ -264,7 +267,8 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	_sync_time += delta
 	if _sync_time >= SYNC_INTERVAL:
 		_sync_time -= SYNC_INTERVAL
-		_receive_motion.rpc(global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit, car_pose, gear.weapon_id)
+		_receive_motion.rpc(global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
+			car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item)
 
 
 func _ride(delta: float, car: Car) -> void:
@@ -327,7 +331,8 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2, grounded: bool, kit: int, seat: float, weapon: StringName) -> void:
+func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2,
+		grounded: bool, kit: int, seat: float, weapon: StringName, outfit: int, carried: StringName) -> void:
 	_remote_position = placement
 	_remote_yaw = yaw
 	_remote_pitch = pitch
@@ -337,6 +342,10 @@ func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: flo
 	_remote_kit = kit
 	_remote_weapon = weapon
 	_remote_seat = clampf(seat, 0.0, 1.0)
+	if _remote_outfit != outfit:
+		_remote_outfit = outfit
+		model.set_outfit(Outfits.decode(outfit))
+	model.set_carried_item(carried)
 	if global_position.distance_squared_to(placement) > 16.0:
 		global_position = placement
 		rotation.y = yaw

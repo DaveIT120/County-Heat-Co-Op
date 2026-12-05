@@ -12,6 +12,7 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 | Main menu, co-op menu, command chat | Esc, Tab, T or / |
 | Use the object under the crosshair | E |
 | Inventory, draw or stow pistol | I, H |
+| Clothing and equipment | O |
 | Primary, secondary and throwable HUD slots | 1, 2, 3 |
 | Fire, aim, reload, inspect, customize | Left mouse, right mouse, R, F, G |
 | Drive, brake | WASD, X |
@@ -31,6 +32,16 @@ Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` re
 `weapon_catalog.gd` defines weapon profiles, universal part slots, named calibers, and caliber-specific stack limits. `field_inventory.gd` enforces six slots per player. Each equipped weapon still consumes one slot. Installed parts live on that weapon and free their bag slot. Removing a part returns it to inventory or places it at the player's feet if the bag is full. Swapping to a smaller magazine also returns excess loaded rounds.
 
 `field_site.gd` places the sedan and the shooting-range teleport table near spawn. The range contains three weapon benches and two supply benches. The red buttons at spawn and the range move only the player who activates them and preserve their loadout. Universal parts are stocked on the supply benches, one item per interaction. Register new loot through `_add_loot` with an item ID, starting quantity, world model and gaze collider. Pickups belong to each player for the current session, so both co-op players can collect starting gear. Inventory, attachments and first-pickup history reset when a session is restarted.
+
+## Clothing, equipment, and item presentation
+
+`crew_model.gd` builds the civilian with a modeled face, T-shirt, jeans, and sneakers. Clothing adds a shirt, eyewear, and vest slot. The wardrobe opens with **O** or the inventory tab. Equipped clothing lives in its clothing slot. Unequipping puts it back in the inventory or drops a pickup if the bag is full. Coop snapshots carry the outfit and the item held in the hand.
+
+Use `outfit_catalog.gd` for wardrobe items and game protection values. The light vest favors handgun ammo and mobility, the patrol vest offers more shotgun protection, and the heavy vest favors rifle protection at a movement cost. Protection is applied by `player.apply_damage` when the caller provides a caliber. The debug **F4** hit uses the caliber selected in the wardrobe. Ordinary co-op shots continue to use the incoming-fire cue without friendly-fire damage.
+
+Use `item_models.gd` for the shared pickup and hand geometry, and `wearable_models.gd` for meshes that attach to the player. Ammo, clothing, and attachments use distinct meshes on their tables and when held. The inventory includes silhouettes for weapons and ammo. The **Hand** action draws a supply item, and **Ablegen** spawns it at the player's feet.
+
+The static `police_officer.tscn` is a reusable County Police model. Its exported primary and sidearm use weapon catalog IDs. The initial figure has a light carbine, holstered County Pistol, uniform, and patrol vest. It uses an idle pose without gameplay AI.
 
 ## Arsenal and ammunition
 

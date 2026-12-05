@@ -5,6 +5,9 @@ const Sounds := preload("res://field_audio.gd")
 const Car := preload("res://field_car.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Models := preload("res://weapon_models.gd")
+const Items := preload("res://item_models.gd")
+const Outfits := preload("res://outfit_catalog.gd")
+const PoliceOfficer := preload("res://police_officer.tscn")
 const Tracer := preload("res://shot_tracer.gd")
 const IMPACT_SHADER := preload("res://bullet_hole.gdshader")
 const MAX_HOLES := 128
@@ -38,6 +41,10 @@ func _ready() -> void:
 	car.position = Vector3(-5.1, _ground(-5.1, 5.2) + 0.06, 5.2)
 	add_child(car)
 	_build_spawn_button()
+	var officer := PoliceOfficer.instantiate() as StaticBody3D
+	officer.position = Vector3(4.65, _ground(4.65, 3.8), 3.8)
+	officer.rotation.y = PI
+	add_child(officer)
 	_build_range()
 	_dummy_hits.resize(_targets.size())
 	_hole_mesh = QuadMesh.new()
@@ -106,6 +113,7 @@ func _build_range() -> void:
 	_red_button(return_station, Vector3(0, 0.92, 0.02), LEAVE_RANGE)
 	_range_arrival = _range_position(-6.3, 19.7)
 	_build_armory()
+	_build_clothing_table()
 
 
 func _range_wall(deck: StaticBody3D, size: Vector3, at: Vector3, material: Material) -> void:
@@ -177,13 +185,25 @@ func _build_armory() -> void:
 			var x := (column - 5.0) * 0.51
 			var ammo := Catalog.AMMO.has(id)
 			var data := Catalog.item(id)
-			var pack := Props.pivot(table, Vector3(x, 0.973, 0.02))
-			Props.box(pack, Vector3(0.39, 0.12, 0.28), Vector3.ZERO, Props.material("#a48652" if ammo else "#6b7b76"))
-			Props.box(pack, Vector3(0.20, 0.004, 0.12), Vector3(0, 0.062, 0), mat)
+			var pack := Props.pivot(table, Vector3(x, 0.979, 0.02))
+			Items.build(pack, id)
 			var title: String = Catalog.AMMO[id][0] if ammo else data.name
 			_sign(table, Vector3(x, 0.956, 0.402), title)
 			var quantity: int = data.stack * 2 if ammo else 3
 			_add_loot(table, pack, id, id, quantity, pack.position + Vector3(0, 0.06, 0), Vector3(0.46, 0.25, 0.40))
+
+
+func _build_clothing_table() -> void:
+	var table := _bench(_range_position(7.7, 11.6), 4.26, 0.92)
+	table.name = "ClothingTable"
+	var stock := Outfits.ITEMS.keys()
+	for index in stock.size():
+		var id: StringName = stock[index]
+		var x := (index - 2) * 0.77
+		var model := Props.pivot(table, Vector3(x, 0.967, -0.04))
+		Items.build(model, id)
+		_sign(table, Vector3(x, 0.96, 0.39), Outfits.item(id).name)
+		_add_loot(table, model, id, id, 1, Vector3(x, 1.05, 0), Vector3(0.66, 0.30, 0.62))
 
 
 func _bench(at: Vector3, width: float, depth: float) -> StaticBody3D:
@@ -295,7 +315,8 @@ func drop_item(player: Node3D, item: StringName, quantity: int) -> void:
 	var floor_hit := _ray(at + Vector3.UP * 0.25, at - Vector3.UP * 2.0)
 	var resting: Vector3 = floor_hit.get("position", at - Vector3.UP * 0.65)
 	var holder := Props.pivot(self, to_local(resting + Vector3.UP * 0.13))
-	Props.box(holder, Vector3(0.22, 0.20, 0.19), Vector3.ZERO, Props.material("#aa895a"))
+	var model := Props.pivot(holder, Vector3.ZERO)
+	Items.build(model, item)
 	_add_loot(holder, holder, action, item, quantity, Vector3.ZERO, Vector3(0.30, 0.26, 0.29))
 
 

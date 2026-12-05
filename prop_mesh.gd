@@ -25,6 +25,29 @@ static func cylinder(parent: Node3D, radius: float, length: float, at: Vector3, 
 	return piece(parent, mesh, at, surface)
 
 
+static func ellipsoid(parent: Node3D, radii: Vector3, at: Vector3, surface: Material) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 12
+	mesh.rings = 7
+	var result := piece(parent, mesh, at, surface)
+	result.scale = radii
+	return result
+
+
+static func taper(parent: Node3D, top: float, bottom: float, height: float, depth: float, at: Vector3, surface: Material) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = top
+	mesh.bottom_radius = bottom
+	mesh.height = height
+	mesh.radial_segments = 12
+	mesh.rings = 0
+	var result := piece(parent, mesh, at, surface)
+	result.scale.z = depth
+	return result
+
+
 static func piece(parent: Node3D, mesh: Mesh, at: Vector3, surface: Material) -> MeshInstance3D:
 	var result := MeshInstance3D.new()
 	result.mesh = mesh

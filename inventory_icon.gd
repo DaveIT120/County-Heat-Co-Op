@@ -1,0 +1,84 @@
+extends Control
+
+const Catalog := preload("res://weapon_catalog.gd")
+const Outfits := preload("res://outfit_catalog.gd")
+const INK := Color("#252e32")
+const STEEL := Color("#9eb2b4")
+const DARK := Color("#697f82")
+const BRASS := Color("#dbb773")
+
+var item: StringName
+
+
+func _ready() -> void:
+	custom_minimum_size = Vector2(49, 32)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _draw() -> void:
+	draw_rect(Rect2(1, 2, 45, 28), Color("#1a272a"))
+	if Catalog.WEAPONS.has(item):
+		_gun(Catalog.weapon(item).style)
+	elif Catalog.AMMO.has(item):
+		_ammo()
+	else:
+		match Outfits.item(item).get("slot"):
+			&"shirt": _shirt(Color("#53ad99"))
+			&"vest": _shirt(Color(Outfits.item(item).color).lightened(0.35))
+			&"eyewear":
+				draw_rect(Rect2(9, 12, 12, 8), DARK)
+				draw_rect(Rect2(26, 12, 12, 8), DARK)
+				draw_line(Vector2(20, 14), Vector2(27, 14), STEEL, 2.0)
+			_:
+				if item == &"grenade":
+					draw_circle(Vector2(23, 18), 7, DARK)
+					draw_rect(Rect2(21, 8, 6, 5), STEEL)
+				else:
+					draw_rect(Rect2(11, 12, 25, 9), DARK)
+					draw_rect(Rect2(13, 9, 21, 4), STEEL)
+
+
+func _gun(style: StringName) -> void:
+	if style in [&"pistol", &"revolver"]:
+		draw_rect(Rect2(10, 9, 21, 6), STEEL)
+		draw_colored_polygon(PackedVector2Array([Vector2(12, 14), Vector2(23, 14), Vector2(19, 25), Vector2(12, 25)]), DARK)
+		if style == &"revolver":
+			draw_rect(Rect2(30, 10, 7, 3), STEEL)
+			draw_circle(Vector2(23, 15), 4, DARK)
+		else:
+			draw_rect(Rect2(21, 16, 5, 1.5), STEEL)
+		return
+	var compact := style in [&"smg", &"bullpup"]
+	draw_rect(Rect2(7, 12, 30 if compact else 32, 5), STEEL)
+	draw_rect(Rect2(5, 14, 11, 5), DARK)
+	draw_rect(Rect2(19, 16, 4, 7), DARK)
+	draw_rect(Rect2(36, 12, 6, 2.5), STEEL)
+	if style in [&"smg", &"bullpup", &"carbine", &"rifle", &"belt", &"mounted"]:
+		draw_rect(Rect2(25 if style != &"bullpup" else 12, 16, 6, 7), DARK)
+	if style in [&"bolt", &"lever"]:
+		draw_rect(Rect2(18, 8, 11, 3), DARK)
+	if style in [&"belt", &"mounted"]:
+		draw_line(Vector2(29, 17), Vector2(34, 24), DARK, 2.5)
+
+
+func _ammo() -> void:
+	var shell := item == &"ammo_12g"
+	var rifle := item not in [&"rounds", &"ammo_45acp", &"ammo_357", &"ammo_45colt", &"ammo_57", &"ammo_12g"]
+	var color := Color("#be5947") if shell else BRASS
+	draw_rect(Rect2(8, 16, 31, 8), DARK)
+	for index in range(3):
+		var x := 13.0 + index * 10
+		var top := 7.0 if rifle else 11.0
+		draw_rect(Rect2(x - 2, top + 2, 4, 15 - top), color)
+		if not shell:
+			draw_colored_polygon(PackedVector2Array([Vector2(x - 2, top + 3), Vector2(x, top - 1), Vector2(x + 2, top + 3)]), BRASS.lightened(0.25))
+		draw_rect(Rect2(x - 2, 16, 4, 2), BRASS)
+	draw_line(Vector2(9, 23), Vector2(38, 23), INK, 1.0)
+
+
+func _shirt(color: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(15, 8), Vector2(20, 7), Vector2(23, 10), Vector2(27, 7), Vector2(32, 8),
+		Vector2(38, 14), Vector2(32, 17), Vector2(30, 14), Vector2(30, 25), Vector2(16, 25),
+		Vector2(16, 14), Vector2(13, 17), Vector2(8, 14),
+	]), color)

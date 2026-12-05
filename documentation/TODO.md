@@ -6,6 +6,14 @@
 
 - [x] Playermodel
 
+- [x] Ziviles Modell mit Gesicht, sichtbarer Haut, Jeans und T-Shirt
+
+- [x] Polizist als ausgerüstete Spielfigur ohne KI
+
+- [x] Kleidungsmenü, Hawaii-Hemd, Sonnenbrille und drei Schutzwesten
+
+- [x] Modelle für aufhebbare und getragene Gegenstände sowie Waffen- und Munitions-Icons
+
 - [x] Spieler-HUD: Gesundheit, Waffenslots, Munition, Wurfobjekte und Trefferfeedback
 
 - [x] 20 weitere Waffen mit passenden Kalibern, Animationen und Aufsätzen

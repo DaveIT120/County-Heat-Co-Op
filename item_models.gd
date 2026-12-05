@@ -1,0 +1,76 @@
+extends RefCounted
+
+const Props := preload("res://prop_mesh.gd")
+const Catalog := preload("res://weapon_catalog.gd")
+const Clothes := preload("res://wearable_models.gd")
+const Outfits := preload("res://outfit_catalog.gd")
+const Weapons := preload("res://weapon_models.gd")
+
+
+static func build(root: Node3D, id: StringName, held := false) -> void:
+	if Catalog.AMMO.has(id):
+		_ammo(root, id)
+	elif id == &"hawaiian_shirt":
+		_shirt(root, held)
+	elif id == &"sunglasses":
+		if not held:
+			root.rotation.x = PI * 0.5
+		Clothes.glasses(root)
+	elif Outfits.item(id).get("slot") == &"vest":
+		var folded := Props.pivot(root, Vector3.ZERO)
+		folded.scale = Vector3.ONE * (0.66 if held else 0.72)
+		folded.rotation.x = PI * 0.5 if not held else -0.10
+		folded.position.y = -0.106 if held else 0.0
+		Clothes.vest(folded, id)
+	elif Catalog.PARTS.has(id):
+		_attachment(root, id)
+	elif id == &"grenade":
+		var body := Props.material("#626752", 0.23)
+		Props.ellipsoid(root, Vector3(0.055, 0.068, 0.055), Vector3.ZERO, body)
+		Props.box(root, Vector3(0.042, 0.023, 0.041), Vector3(0, 0.060, 0), Props.material("#343737"))
+	elif Catalog.WEAPONS.has(id):
+		Weapons.build(root, id)
+
+
+static func _ammo(root: Node3D, id: StringName) -> void:
+	var shell := id == &"ammo_12g"
+	var precision := id in [&"ammo_308", &"ammo_76251", &"ammo_50"]
+	var wrap := Props.material("#a74937" if shell else "#677865" if precision else "#a28655")
+	var strip := Props.material("#e3ce9c")
+	var lid := Props.material("#404641")
+	var size := Vector3(0.31, 0.130, 0.205)
+	Props.box(root, size, Vector3.ZERO, wrap)
+	Props.box(root, Vector3(0.32, 0.027, 0.211), Vector3(0, 0.065, 0), lid)
+	Props.box(root, Vector3(0.27, 0.061, 0.005), Vector3(0, -0.012, 0.104), strip)
+	var label := Label3D.new()
+	label.text = Catalog.AMMO[id][0]
+	label.font_size = 34
+	label.pixel_size = 0.00106
+	label.modulate = Color("#342a23")
+	label.outline_size = 0
+	root.add_child(label)
+	label.position = Vector3(0, -0.012, 0.109)
+	for index in range(3):
+		var display := Props.cylinder(root, 0.012 if shell else 0.009, 0.079, Vector3(-0.063 + index * 0.058, 0.086, -0.013), wrap if shell else strip)
+		display.rotation.x = PI * 0.5
+
+
+static func _shirt(root: Node3D, held: bool) -> void:
+	var panel := Props.pivot(root, Vector3(0, -0.113, 0) if held else Vector3.ZERO)
+	panel.scale = Vector3.ONE * 0.78
+	panel.rotation.x = 0 if held else PI * 0.5
+	Props.box(panel, Vector3(0.32, 0.28, 0.092), Vector3(0, 0.165, 0), Props.material(Clothes.HAWAII))
+	Clothes.floral_print(panel, 0.047)
+	Props.box(panel, Vector3(0.050, 0.24, 0.01), Vector3(0, 0.169, -0.047), Props.material("#81a68a"))
+
+
+static func _attachment(root: Node3D, id: StringName) -> void:
+	var metal := Props.material("#465255", 0.54)
+	var dark := Props.material("#272e33")
+	if id in Catalog.SLOT_PARTS[&"barrel"] or id in [&"scope", &"compact_scope", &"drum"]:
+		var ring := Props.cylinder(root, 0.073 if id == &"drum" else 0.030, 0.062 if id == &"drum" else 0.19 if id in [&"scope", &"suppressor"] else 0.10, Vector3.ZERO, dark)
+		ring.rotation.z = PI * 0.5
+		Props.box(root, Vector3(0.046, 0.027, 0.061), Vector3(0, -0.031, 0.014), metal)
+	else:
+		Props.box(root, Vector3(0.16, 0.076, 0.09), Vector3.ZERO, dark)
+		Props.box(root, Vector3(0.14, 0.015, 0.08), Vector3(0, 0.041, 0), metal)

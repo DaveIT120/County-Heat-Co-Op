@@ -2,6 +2,7 @@ extends Node
 
 const Inventory := preload("res://field_inventory.gd")
 const Catalog := preload("res://weapon_catalog.gd")
+const Outfits := preload("res://outfit_catalog.gd")
 const Pistol := preload("res://pistol_spec.gd")
 const Rig := preload("res://first_person_rig.gd")
 const Sounds := preload("res://field_audio.gd")
@@ -12,6 +13,9 @@ signal changed
 var player: CharacterBody3D
 var site: Node3D
 var inventory := Inventory.new()
+var outfit := {&"shirt": &"", &"eyewear": &"", &"vest": &""}
+var held_item: StringName
+var test_caliber := &"rounds"
 var weapon_id: StringName
 var _weapons: Dictionary = {}
 var _assigned: Array[StringName] = [&"", &""]
@@ -44,6 +48,7 @@ var _aiming := false
 func _ready() -> void:
 	rig = Rig.new()
 	add_child(rig)
+	rig.set_shirt(outfit, player.jacket_color)
 	rig.action_finished.connect(_finish_action)
 	rig.animation_cue.connect(_animation_sound)
 	_audio = AudioStreamPlayer.new()
@@ -166,6 +171,8 @@ func take_loot(item: StringName, quantity: int) -> int:
 			_start_action(&"pickup")
 	else:
 		notice("%s  +%d" % [Catalog.item(item).name, accepted])
+		if not equipped and not busy() and player.car_pose < 0.03:
+			_set_carried_item(item)
 	_refresh()
 	return accepted
 
@@ -193,6 +200,7 @@ func equip_weapon(id: StringName) -> void:
 	if busy() or player.car_pose > 0.03 or not _weapons.has(id) or inventory.count(id) == 0:
 		return
 	weapon_id = id
+	_set_carried_item(&"")
 	equipped = true
 	var index: int = Catalog.weapon(id).slot
 	_assigned[index] = id
@@ -200,6 +208,50 @@ func equip_weapon(id: StringName) -> void:
 	rig.set_weapon(id)
 	rig.set_parts(attachments)
 	rig.set_equipped(true)
+	_refresh()
+
+
+func hold_item(item: StringName) -> void:
+	if busy() or player.car_pose > 0.03 or Catalog.WEAPONS.has(item):
+		return
+	if item != &"" and inventory.count(item) == 0:
+		return
+	equipped = false
+	rig.set_equipped(false)
+	_set_carried_item(item)
+	_refresh()
+
+
+func _set_carried_item(item: StringName) -> void:
+	held_item = item
+	rig.set_carried_item(item)
+	player.model.set_carried_item(item)
+
+
+func wear(item: StringName) -> void:
+	var slot: StringName = Outfits.item(item).get("slot", &"")
+	if slot == &"" or outfit[slot] == item or inventory.remove(item, 1) != 1:
+		return
+	var previous: StringName = outfit[slot]
+	outfit[slot] = item
+	if previous != &"":
+		_return_part_or_ammo(previous, 1)
+	_outfit_changed()
+
+
+func remove_outfit_item(slot: StringName) -> void:
+	var previous: StringName = outfit.get(slot, &"")
+	if previous == &"":
+		return
+	outfit[slot] = &""
+	_return_part_or_ammo(previous, 1)
+	_outfit_changed()
+
+
+func _outfit_changed() -> void:
+	player.model.set_outfit(outfit)
+	rig.set_shirt(outfit, player.jacket_color)
+	player.hud.vest_label = Outfits.item(outfit[&"vest"]).get("name", "")
 	_refresh()
 
 
@@ -371,11 +423,15 @@ func discard(index: int) -> void:
 		for slot in _assigned.size():
 			if _assigned[slot] == entry.item:
 				_assigned[slot] = &""
+	else:
+		site.drop_item(player, entry.item, entry.quantity)
 	inventory.slots.remove_at(index)
 	_refresh()
 
 
 func _refresh() -> void:
+	if held_item != &"" and inventory.count(held_item) == 0:
+		_set_carried_item(&"")
 	for index in _assigned.size():
 		var id := _assigned[index]
 		if id == &"":

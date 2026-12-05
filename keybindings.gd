@@ -26,6 +26,7 @@ const ACTIONS := {
 	&"inspect_weapon": ["Waffe inspizieren", KEY_F],
 	&"customize_weapon": ["Waffe anpassen", KEY_G],
 	&"field_inventory": ["Inventar", KEY_I],
+	&"wardrobe": ["Kleidung und Ausrüstung", KEY_O],
 	&"holster": ["Waffe ziehen / wegstecken", KEY_H],
 	&"vehicle_brake": ["Fahrzeugbremse", KEY_X],
 	&"preview_damage": ["Trefferfeedback testen", KEY_F4],

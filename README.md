@@ -18,6 +18,8 @@ Hold **Shift** to sprint. At spawn, look at the red button on the table marked *
 
 Every sight, magazine, and barrel part fits every gun. Put a sniper scope on a pistol, a drum on a revolver, or a suppressor on a machine gun. The suppressed police SMG comes with its suppressor installed and you can remove or swap it. Drum magazines hold the most rounds and reload more slowly. Quick-change magazines preserve capacity and speed up reloads.
 
+The clothing table at the range stocks a Hawaiian shirt, sunglasses, and three protective vests. Press **O** for **Kleidung & Ausrüstung** to dress your character and compare protection by ammo type. The **Inventar** tab shows weapon and ammo icons. Use **Hand** to hold a supply item or **Ablegen** to drop it at your feet.
+
 Nearby shots leave visible tracers and show an amber direction cue for the player under fire. The range has 15 dummies in three rows, each with a hit counter, plus three steel plates. Use the red **RETURN TO SPAWN** button near the range entrance when you're done.
 
 The sedan is parked to the left of the spawn road. Look at the driver's door and press **E** to enter. From the seat, look at the ignition, light switch or radio and press **E** to use that control. Use **WASD** to drive and **X** to brake. Stop and look at the inside door handle to exit.
@@ -28,7 +30,7 @@ The host wears amber and the guest wears teal. Each player sees the other player
 
 ### Player HUD controls
 
-While playing, press **1**, **2**, or **3** to select the primary, secondary, or throwable slot. The ammo counter displays the caliber of your selected firearm. In a debug build, **F4** previews a 10-point hit from the right. Turn while the red arc is visible to see it track the source.
+While playing, press **1**, **2**, or **3** to select the primary, secondary, or throwable slot. The ammo counter displays the caliber of your selected firearm. In a debug build, choose a test caliber in the clothing menu, close it, and press **F4** to see how much of a 10-point hit the equipped vest absorbs. The stationary County Police officer is by the spawn table.
 
 ### Cheat chat
 

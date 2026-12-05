@@ -7,6 +7,8 @@ const Props := preload("res://prop_mesh.gd")
 const Pistol := preload("res://pistol_spec.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Models := preload("res://weapon_models.gd")
+const Items := preload("res://item_models.gd")
+const Clothes := preload("res://wearable_models.gd")
 const BLUR := preload("res://customize_blur.gdshader")
 const READY := Vector3(0.205, -0.23, -0.68)
 const CENTER := Vector3(0.035, -0.105, -0.72)
@@ -17,6 +19,9 @@ var _blur: ColorRect
 var _rig: Node3D
 var _weapon: Node3D
 var _geometry: Node3D
+var _carried: Node3D
+var _carried_id: StringName
+var _sleeve: StandardMaterial3D
 var _left: Node3D
 var _right: Node3D
 var _parts: Dictionary
@@ -74,6 +79,7 @@ func _ready() -> void:
 	key.light_energy = 1.1
 	viewport.add_child(key)
 	_rig = Props.pivot(viewport, Vector3.ZERO)
+	_sleeve = Props.material("#ce833c")
 	_left = _hand(-1.0)
 	_right = _hand(1.0)
 	_weapon = Props.pivot(_rig, READY)
@@ -97,19 +103,38 @@ func _ready() -> void:
 
 func _hand(side: float) -> Node3D:
 	var hand := Props.pivot(_rig, Vector3(side * 0.19, -0.30, -0.59))
-	var glove := Props.material("#33373a")
-	var sleeve := Props.material("#786b49")
-	var arm := Props.box(hand, Vector3(0.081, 0.081, 0.25), Vector3(0, -0.068, 0.115), sleeve)
+	var skin := Props.material("#c98e69")
+	var arm := Props.ellipsoid(hand, Vector3(0.045, 0.043, 0.143), Vector3(0, -0.073, 0.108), skin)
 	arm.rotation.x = -0.35
-	Props.box(hand, Vector3(0.095, 0.087, 0.112), Vector3.ZERO, glove)
+	var cuff := Props.ellipsoid(hand, Vector3(0.060, 0.056, 0.074), Vector3(0, -0.114, 0.205), _sleeve)
+	cuff.rotation.x = -0.35
+	Props.ellipsoid(hand, Vector3(0.049, 0.041, 0.057), Vector3.ZERO, skin)
 	for index in range(4):
-		Props.box(hand, Vector3(0.017, 0.022, 0.030), Vector3(-0.03 + index * 0.019, 0.011, -0.063), glove)
+		Props.ellipsoid(hand, Vector3(0.010, 0.014, 0.027), Vector3(-0.03 + index * 0.019, 0.011, -0.046), skin)
 	return hand
 
 
 func set_equipped(equipped: bool) -> void:
 	_pistol_held = equipped
 	_weapon.visible = equipped
+
+
+func set_shirt(outfit: Dictionary, plain_color: Color) -> void:
+	_sleeve.albedo_color = Color(Clothes.HAWAII) if outfit.get(&"shirt") == &"hawaiian_shirt" else plain_color
+
+
+func set_carried_item(item: StringName) -> void:
+	if item == _carried_id:
+		return
+	if is_instance_valid(_carried):
+		_rig.remove_child(_carried)
+		_carried.queue_free()
+		_carried = null
+	_carried_id = item
+	if item != &"":
+		_carried = Props.pivot(_rig, Vector3(0.11, -0.23, -0.69))
+		_carried.rotation_degrees = Vector3(8, -15, 2)
+		Items.build(_carried, item, true)
 
 
 func set_weapon(id: StringName) -> void:
@@ -162,6 +187,13 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_rig.position.y = cos(_phase * 2.0) * _motion * 0.018
 	_rig.rotation.z = sin(_phase) * _motion * 0.028
 	if not _pistol_held:
+		if _carried_id != &"":
+			_carried.position = Vector3(0.105, -0.23, -0.69 + sin(_phase) * _motion * 0.029)
+			_right.position = _carried.position + Vector3(0.083, -0.059, 0.042)
+			_left.position = _carried.position + Vector3(-0.13, -0.065, 0.055)
+			_right.rotation = Vector3(0.12, -0.18, 0.17)
+			_left.rotation = Vector3(0.12, 0.20, -0.18)
+			return
 		_left.position = Vector3(-0.19, -0.30 + sin(_phase) * _motion * 0.030, -0.59 + sin(_phase) * _motion * 0.058)
 		_right.position = Vector3(0.19, -0.30 - sin(_phase) * _motion * 0.030, -0.59 - sin(_phase) * _motion * 0.058)
 		_left.rotation.x = -sin(_phase) * _motion * 0.30
