@@ -17,6 +17,7 @@ const SITES := {
 }
 
 var atlas := Image.create(HALF * 2, HALF * 2, false, Image.FORMAT_RGB8)
+var frontages: Array[Dictionary] = []
 
 
 func build() -> void:
@@ -54,6 +55,12 @@ func _route(points: Array, radius: int) -> void:
 		var tangent := before.direction_to(after)
 		curve.add_point(points[i], -tangent * before.distance_to(points[i]) / 3, tangent * after.distance_to(points[i]) / 3)
 	var samples := curve.get_baked_points()
+	var distance := 18.0
+	while distance < curve.get_baked_length() - 15.0:
+		var point := curve.sample_baked(distance)
+		var tangent := curve.sample_baked(distance - 2).direction_to(curve.sample_baked(distance + 2))
+		frontages.append({"point": point, "normal": tangent.orthogonal(), "radius": radius})
+		distance += 34.0 + 5.0 * sin(distance * 0.19)
 	for point in samples:
 		_stamp(Vector2i(point.round()) + Vector2i.ONE * HALF, radius, Color.RED)
 	if radius >= 5:

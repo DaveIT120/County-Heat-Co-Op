@@ -41,6 +41,8 @@ Press **T** or **/** to open commands. Type a prefix, use the arrow keys to choo
 
 ## Development
 
+The town centre around spawn has walk-in shops and a County Trust bank. Follow the county roads to find residential neighborhoods, villas, Copper Cup cafés, Opal & Ore jewelers, police stations, fuel stops, markets, and a garage. Storefront entrances face their road.
+
 
 Use the [shared workflow](documentation/AGENTS.md) for every update. Keep other project Markdown files in `documentation/`.
 

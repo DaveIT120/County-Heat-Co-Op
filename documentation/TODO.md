@@ -46,7 +46,7 @@
 
 - [x] Cheat-Chat mit Autovervollständigung, /give und /fly
 
-- [ ] Erste Gebäude hinzufügen
+- [x] Wohnviertel, Villen, Cafés, Polizeiwachen, Juweliere, Bank und Tankstellen entlang der Straßen
 
 - [ ] NPCs hinzufügen
 

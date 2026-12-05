@@ -15,6 +15,10 @@ func _ready() -> void:
 	roads.name = "CountyRoads"
 	add_child(roads)
 	roads.build()
+	var city := preload("res://county_city.gd").new()
+	city.name = "City"
+	add_child(city)
+	city.build(self, roads)
 	_build_ground()
 	_grow_woodland()
 
@@ -25,6 +29,8 @@ func _height(x: float, z: float) -> float:
 		distance_to_clearing = minf(distance_to_clearing, Vector2(x, z).distance_to(clearing))
 	var p := Vector2(x, z)
 	var distance_to_grade := INF
+	# A level town centre leaves walkable shop entrances on both sides of the trunk road.
+	distance_to_grade = p.distance_to(p.clamp(Vector2(-270,-310), Vector2(280,210)))
 	for span: Rect2 in roads.SPANS:
 		distance_to_grade = minf(distance_to_grade, p.distance_to(p.clamp(span.position, span.end)))
 	for site: Rect2 in roads.SITES.values():
