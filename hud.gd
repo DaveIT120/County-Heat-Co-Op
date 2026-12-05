@@ -18,27 +18,27 @@ var hit_time := 0.0
 var damage_amount := 0
 var hit_origin := Vector3.ZERO
 var player: Node3D
+var reticle_visible := false
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	set_process(false)
 
 
 func show_hit(amount: int, origin: Vector3) -> void:
 	damage_amount = amount
 	hit_origin = origin
 	hit_time = HIT_DURATION
-	set_process(true)
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
-	hit_time = maxf(0.0, hit_time - delta)
-	queue_redraw()
-	if hit_time == 0.0:
-		set_process(false)
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if captured != reticle_visible or hit_time > 0.0:
+		reticle_visible = captured
+		hit_time = maxf(0.0, hit_time - delta)
+		queue_redraw()
 
 
 func _label(pos: Vector2, value: String, pixels: int, color: Color, width := -1.0) -> void:
@@ -49,6 +49,10 @@ func _draw() -> void:
 	var scale_factor := clampf(minf(size.x / 800.0, size.y / 450.0), 0.4, 1.25)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_factor)
 	var area := size / scale_factor
+	var center := area * 0.5
+	if reticle_visible:
+		draw_circle(center, 3.0, PANEL)
+		draw_circle(center, 1.6, TEXT)
 	var hp := Vector2(18, area.y - 78)
 	draw_rect(Rect2(hp, Vector2(174, 60)), PANEL)
 	_label(hp + Vector2(12, 21), "GESUNDHEIT", 12, MUTED)
@@ -73,7 +77,6 @@ func _draw() -> void:
 	if hit_time <= 0.0:
 		return
 	var fade := minf(1.0, hit_time * 2.5)
-	var center := area * 0.5
 	var local_source := player.to_local(hit_origin)
 	var bearing := Vector2(local_source.x, local_source.z)
 	if bearing.length_squared() > 0.001:
