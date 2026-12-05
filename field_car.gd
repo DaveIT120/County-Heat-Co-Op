@@ -2,6 +2,8 @@ extends CharacterBody3D
 
 const Props := preload("res://prop_mesh.gd")
 const Sounds := preload("res://field_audio.gd")
+const Items := preload("res://item_models.gd")
+const VehicleParts := preload("res://vehicle_parts.gd")
 const DOOR_TIME := 0.88
 const STATIONS := ["RADIO OFF", "88.4 · MEADOW FM", "97.1 · NIGHT DRIVE"]
 const MAX_SPEED := 22.0
@@ -9,6 +11,7 @@ const REVERSE_SPEED := 6.0
 const GRAVITY := 16.0
 const WHEEL_HEIGHT := 0.35
 const TRACTION_LIMIT := deg_to_rad(38.0)
+const STEP_HEIGHT := 0.30
 
 var driver_id := 0
 var engine_on := false
@@ -16,6 +19,9 @@ var headlights_on := false
 var station := 0
 var speed := 0.0
 var brake_lights := false
+var hood_open := false
+var fuel := 100.0
+var condition := Vector4(100, 100, 100, 100) # Body, engine, ignition, fuel line.
 var _controls := Vector3.ZERO
 var _control_age := 1.0
 var _door_time := 0.0
@@ -28,6 +34,10 @@ var _contact_count := 0
 var _suspension := Vector4.ZERO
 var _suspension_target := Vector4.ZERO
 var _side_speed := 0.0
+var _rebound_time := 0.0
+var _hood: Node3D
+var _condition_display: Label3D
+var _service_pending: StringName
 var _driver_door: Node3D
 var _steering: Node3D
 var _driver_hands: Node3D
@@ -62,7 +72,21 @@ func _build() -> void:
 	Props.solid_box(self, Vector3(1.70, 0.47, 3.65), Vector3(0, 0.47, 0))
 	Props.solid_box(self, Vector3(1.71, 0.14, 2.85), Vector3(0, 0.07, 0))
 	Props.box(self, Vector3(1.79, 0.37, 3.95), Vector3(0, 0.47, 0.0), paint)
-	Props.box(self, Vector3(1.76, 0.32, 1.25), Vector3(0, 0.77, -1.31), faded_paint)
+	_hood = Props.pivot(self, Vector3(0, 0.86, -0.69))
+	Props.box(_hood, Vector3(1.76, 0.06, 1.25), Vector3(0, 0, -0.62), faded_paint)
+	var engine := Props.pivot(self, Vector3(0.0, 0.62, -1.26))
+	engine.scale = Vector3.ONE * 1.4
+	Items.build(engine, &"engine_block")
+	var hose := Props.pivot(self, Vector3(-0.49, 0.73, -1.37))
+	Items.build(hose, &"fuel_line")
+	var spark := Props.pivot(self, Vector3(0.47, 0.73, -1.29))
+	Items.build(spark, &"spark_plug")
+	Props.area(self, Vector3(1.32, 0.32, 1.0), Vector3(0, 0.97, -1.38), &"car_hood")
+	_condition_display = _dashboard_label(Vector3(0, 2.19, -1.48), 32)
+	_condition_display.pixel_size = 0.0030
+	_condition_display.outline_size = 5
+	_condition_display.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_condition_display.visible = false
 	Props.box(self, Vector3(1.72, 0.29, 1.08), Vector3(0, 0.75, 1.39), paint)
 	Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, -1.99), steel)
 	Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, 1.99), steel)
@@ -214,6 +238,14 @@ func _use_control(peer: int, action: StringName) -> void:
 		if player.global_position.distance_to(door_position()) <= 3.2:
 			_set_driver(peer)
 		return
+	if action == &"car_hood" and _can_service(player):
+		hood_open = not hood_open
+		if hood_open and engine_on:
+			engine_on = false
+			_refresh_dashboard()
+			_publish_state()
+		_publish_condition()
+		return
 	if driver_id != peer or _door_time > 0.0:
 		return
 	match action:
@@ -221,13 +253,94 @@ func _use_control(peer: int, action: StringName) -> void:
 			if absf(speed) < 1.0:
 				_set_driver(0)
 		&"car_ignition":
-			engine_on = not engine_on
+			engine_on = not engine_on and not hood_open and _can_run()
 		&"car_lights":
 			headlights_on = not headlights_on
 		&"car_radio":
 			station = (station + 1) % STATIONS.size()
 	_refresh_dashboard()
 	_publish_state()
+
+
+func request_service(item: StringName) -> String:
+	var player := _peer_player(multiplayer.get_unique_id())
+	var error := _service_error(player, item)
+	if not error.is_empty():
+		return error
+	if _service_pending != &"" or not player.gear.reserve_vehicle_part(item):
+		return "Teil ist gerade nicht verfügbar."
+	_service_pending = item
+	if multiplayer.is_server():
+		_apply_service(item)
+		_finish_service(item, "")
+	else:
+		_request_service.rpc_id(1, item)
+	return ""
+
+
+func _peer_player(peer: int) -> CharacterBody3D:
+	return get_parent().get_parent().get_node_or_null("Players/%d" % peer) as CharacterBody3D
+
+
+func _can_service(player: Node3D) -> bool:
+	return player != null and driver_id == 0 and absf(speed) < 0.6 and player.global_position.distance_to(to_global(Vector3(0, 0.5, -1.7))) < 3.1
+
+
+func _service_error(player: Node3D, item: StringName) -> String:
+	var part := VehicleParts.item(item)
+	if part.is_empty() or not hood_open or not _can_service(player):
+		return "Am abgestellten Auto zuerst die Motorhaube öffnen."
+	if _service_value(part.system) >= 99.95:
+		return "Dieses Bauteil braucht gerade keine Wartung."
+	return ""
+
+
+func _service_value(system: StringName) -> float:
+	match system:
+		&"body": return condition.x
+		&"engine": return condition.y
+		&"ignition": return condition.z
+		&"line": return condition.w
+	return fuel
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_service(item: StringName) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	var error := _service_error(_peer_player(peer), item)
+	if error.is_empty():
+		_apply_service(item)
+	_finish_service.rpc_id(peer, item, error)
+
+
+func _apply_service(item: StringName) -> void:
+	var part := VehicleParts.item(item)
+	var restored := minf(100.0, _service_value(part.system) + part.service)
+	match part.system:
+		&"body": condition.x = restored
+		&"engine": condition.y = restored
+		&"ignition": condition.z = restored
+		&"line": condition.w = restored
+		&"fuel": fuel = restored
+	_publish_condition()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _finish_service(item: StringName, error: String) -> void:
+	if item != _service_pending:
+		return
+	_service_pending = &""
+	var player := _peer_player(multiplayer.get_unique_id())
+	if player != null:
+		player.gear.finish_vehicle_service(item, error)
+
+
+func _can_run() -> bool:
+	return condition.x > 0.0 and condition.y > 0.0 and condition.z > 0.0 and condition.w > 0.0 and fuel > 0.0
+
+
+func condition_text() -> String:
+	return "Karosserie %d%%  ·  Motor %d%%\nZündung %d%%  ·  Leitung %d%%  ·  Tank %d%%" % [ceilf(condition.x), ceilf(condition.y), ceilf(condition.z), ceilf(condition.w), ceilf(fuel)]
 
 
 func _set_driver(peer: int) -> void:
@@ -262,13 +375,19 @@ func reset_session() -> void:
 	_suspension = Vector4.ZERO
 	_suspension_target = Vector4.ZERO
 	_side_speed = 0.0
+	_rebound_time = 0.0
+	hood_open = false
+	condition = Vector4(100, 100, 100, 100)
+	fuel = 100.0
+	_service_pending = &""
 	_refresh_dashboard()
 
 
 func sync_peer(peer: int) -> void:
 	if multiplayer.is_server():
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time)
-		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target)
+		_receive_condition.rpc_id(peer, condition, fuel, hood_open)
+		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
 
 
 func submit_controls(control: Vector3) -> void:
@@ -301,12 +420,16 @@ func _physics_process(delta: float) -> void:
 			_network_tick += delta
 			if _network_tick >= 0.05:
 				_network_tick = 0.0
-				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x, _suspension_target)
+				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
 	else:
 		global_transform = global_transform.interpolate_with(_remote_transform, 1.0 - exp(-14.0 * delta))
 
 	var opening := sin(PI * _door_time / DOOR_TIME) * 1.12
 	_driver_door.rotation.y = -opening
+	_hood.rotation.x = lerpf(_hood.rotation.x, 0.86 if hood_open else 0.0, 1.0 - exp(-10.0 * delta))
+	_condition_display.visible = hood_open
+	if hood_open:
+		_condition_display.text = condition_text()
 	_suspension = _suspension.lerp(_suspension_target, 1.0 - exp(-14.0 * delta))
 	for index in _wheels.size():
 		var wheel := _wheels[index]
@@ -316,7 +439,7 @@ func _physics_process(delta: float) -> void:
 			wheel.rotation.y = _controls.x * -0.29
 	_steering.rotation.z = lerpf(_steering.rotation.z, _controls.x * -0.48, 1.0 - exp(-10.0 * delta))
 	_driver_hands.visible = driver_id != 0 and _door_time < 0.45
-	_instruments.text = "%02d km/h   %s" % [roundi(absf(speed) * 3.6), "RUN" if engine_on else "OFF"]
+	_instruments.text = "%02d km/h   %s\nKAR %d%%  TANK %d%%" % [roundi(absf(speed) * 3.6), "RUN" if engine_on else "OFF", ceilf(condition.x), ceilf(fuel)]
 	_engine.pitch_scale = 0.65 + absf(speed) * 0.047
 	for tail in _tail_skins:
 		tail.emission_energy_multiplier = 1.3 if brake_lights else 0.26 if headlights_on else 0.0
@@ -324,6 +447,7 @@ func _physics_process(delta: float) -> void:
 
 func _drive(delta: float) -> void:
 	_control_age += delta
+	_rebound_time = maxf(0.0, _rebound_time - delta)
 	_sample_ground()
 	var grounded := _contact_count >= 2 or is_on_floor()
 	var normal := _ground_normal if grounded else Vector3.UP
@@ -332,6 +456,11 @@ func _drive(delta: float) -> void:
 	var driver_controls := driver_id != 0 and _door_time <= 0.0 and _control_age < 0.35
 	var active := engine_on and driver_controls
 	var throttle := _controls.y if active else 0.0
+	if engine_on:
+		fuel = maxf(0.0, fuel - (0.045 + absf(throttle) * 0.44 + (1.0 - condition.w / 100.0) * 0.22) * delta)
+		if not _can_run():
+			_stop_engine()
+			throttle = 0.0
 	var service_brake := driver_controls and _controls.z > 0.5
 	brake_lights = service_brake or (absf(speed) > 0.5 and throttle * speed < 0)
 	if grounded and driver_controls and absf(speed) > 0.15:
@@ -345,8 +474,9 @@ func _drive(delta: float) -> void:
 		if service_brake or parked:
 			speed = move_toward(speed, 0.0, (20.0 if service_brake else 10.0) * delta)
 			_side_speed = move_toward(_side_speed, 0.0, 12.0 * delta)
-		else:
-			var target := (MAX_SPEED if throttle >= 0 else REVERSE_SPEED) * throttle
+		elif _rebound_time <= 0.0:
+			var power := lerpf(0.32, 1.0, minf(condition.y, condition.z) / 100.0)
+			var target := (MAX_SPEED if throttle >= 0 else REVERSE_SPEED) * throttle * power
 			var accel := 9.5 * grip if not is_zero_approx(throttle) else 4.2
 			speed = move_toward(speed, target, accel * delta)
 			speed = clampf(speed + slope_pull.dot(forward_on_ground) * delta, -REVERSE_SPEED * 1.35, MAX_SPEED * 1.15)
@@ -357,17 +487,86 @@ func _drive(delta: float) -> void:
 
 	var chassis_up := global_basis.y.lerp(normal, 1.0 - exp(-8.0 * delta)).normalized()
 	global_basis = Basis.looking_at(facing.slide(chassis_up).normalized(), chassis_up)
+	if grounded and _rebound_time <= 0.0:
+		_step_over_low_obstacle(Vector3(velocity.x, 0, velocity.z) * delta)
 	velocity.y -= GRAVITY * delta
+	var incoming := velocity
 	move_and_slide()
-	if is_on_wall():
-		speed *= 0.40
-		_side_speed *= 0.40
+	_resolve_impacts(incoming, forward_on_ground, right_on_ground)
 	if global_position.y < -15.0:
 		global_transform = _initial_transform
 		_heading = horizontal_heading()
 		speed = 0.0
 		velocity = Vector3.ZERO
 		_side_speed = 0.0
+
+
+func _step_over_low_obstacle(motion: Vector3) -> void:
+	if motion.length_squared() < 0.000004:
+		return
+	var hit := KinematicCollision3D.new()
+	if not test_move(global_transform, motion, hit) or hit.get_normal().y > 0.4:
+		return
+	var collider: Object = hit.get_collider()
+	if collider != null and (collider.has_method("knock_down") or collider.has_meta("saplings")):
+		return
+	var raised := global_transform
+	var lift := Vector3.UP * STEP_HEIGHT
+	if test_move(raised, lift):
+		return
+	raised.origin += lift
+	if test_move(raised, motion):
+		return
+	raised.origin += motion
+	var landing := KinematicCollision3D.new()
+	if test_move(raised, -lift * 1.15, landing) and landing.get_normal().y > 0.60:
+		var rise := STEP_HEIGHT + landing.get_travel().y
+		if rise > 0.012:
+			global_position.y += rise + 0.005
+
+
+func _resolve_impacts(incoming: Vector3, forward: Vector3, right: Vector3) -> void:
+	for index in get_slide_collision_count():
+		var hit := get_slide_collision(index)
+		if hit.get_normal().y > cos(floor_max_angle):
+			continue
+		var normal := Vector3(hit.get_normal().x, 0, hit.get_normal().z).normalized()
+		var approach := -incoming.dot(normal)
+		if approach <= 0.12:
+			continue
+		var direction := Vector3(incoming.x, 0, incoming.z).normalized()
+		if approach >= 1.8 and get_parent().knock_vehicle_obstacle(hit, direction):
+			speed *= 0.85
+			condition.x = maxf(0.0, condition.x - approach * 0.22)
+			if not _can_run():
+				_stop_engine()
+			_publish_condition()
+			return
+		var lateral := Vector3(incoming.x, 0, incoming.z)
+		var bounce := lateral.slide(normal) * 0.67 + normal * approach * (0.31 if approach >= 1.1 else 0.03)
+		speed = bounce.dot(forward)
+		_side_speed = bounce.dot(right)
+		_rebound_time = 0.24 if approach >= 1.1 else 0.035
+		if approach >= 2.7:
+			_damage(approach, maxf(0.0, forward.dot(-normal)))
+		return
+
+
+func _damage(impact: float, front: float) -> void:
+	condition.x = maxf(0.0, condition.x - (impact - 2.0) * (1.5 + impact * 0.16))
+	condition.y = maxf(0.0, condition.y - maxf(0.0, impact - 4.0) * 4.5 * front)
+	condition.z = maxf(0.0, condition.z - maxf(0.0, impact - 6.0) * 7.0 * front)
+	condition.w = maxf(0.0, condition.w - maxf(0.0, impact - 4.0) * (3.3 - front * 1.2))
+	if not _can_run():
+		_stop_engine()
+	_publish_condition()
+
+
+func _stop_engine() -> void:
+	if engine_on:
+		engine_on = false
+		_refresh_dashboard()
+		_publish_state()
 
 
 func _sample_ground() -> void:
@@ -397,6 +596,18 @@ func _publish_state() -> void:
 		_receive_state.rpc(driver_id, engine_on, headlights_on, station, _door_time)
 
 
+func _publish_condition() -> void:
+	if not multiplayer.get_peers().is_empty():
+		_receive_condition.rpc(condition, fuel, hood_open)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_condition(parts: Vector4, fuel_value: float, opened: bool) -> void:
+	condition = parts
+	fuel = fuel_value
+	hood_open = opened
+
+
 @rpc("authority", "call_remote", "reliable")
 func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float) -> void:
 	if driver_id != peer:
@@ -410,7 +621,7 @@ func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, d
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steering: float, spring: Vector4) -> void:
+func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steering: float, spring: Vector4, fuel_value: float) -> void:
 	_remote_transform = pose
 	if global_position.distance_squared_to(pose.origin) > 64.0:
 		global_transform = pose
@@ -418,6 +629,7 @@ func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steer
 	brake_lights = braking
 	_controls.x = steering
 	_suspension_target = spring
+	fuel = fuel_value
 
 
 func _refresh_dashboard() -> void:

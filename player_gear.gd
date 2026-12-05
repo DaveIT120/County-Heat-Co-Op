@@ -7,6 +7,7 @@ const Pistol := preload("res://pistol_spec.gd")
 const Rig := preload("res://first_person_rig.gd")
 const Sounds := preload("res://field_audio.gd")
 const Bindings := preload("res://keybindings.gd")
+const VehicleParts := preload("res://vehicle_parts.gd")
 
 signal changed
 
@@ -123,6 +124,10 @@ func _interact() -> void:
 		return
 	if site.is_loot(_focus) and player.car_pose < 0.03:
 		site.take(_focus, self)
+	elif _focus == &"car_hood" and site.car.hood_open and VehicleParts.PARTS.has(held_item):
+		var error := request_vehicle_service(held_item)
+		if not error.is_empty():
+			notice(error)
 	else:
 		site.car.request_control(_focus)
 
@@ -141,9 +146,24 @@ func _context_label() -> String:
 		match _focus:
 			&"enter_car": description = "Open driver's door" if site.car.driver_id == 0 else "Driver's seat occupied"
 			&"exit_car": description = "Step out" if absf(site.car.speed) < 1.0 else "Stop the car to step out"
-			&"car_ignition": description = "Stop engine" if site.car.engine_on else "Start engine"
+			&"car_ignition":
+				if site.car.engine_on:
+					description = "Motor abstellen"
+				elif site.car.hood_open:
+					return "Motorhaube schließen, um den Motor zu starten."
+				elif not site.car._can_run():
+					return "Motor startet nicht. Zustand unter der Motorhaube prüfen."
+				else:
+					description = "Motor starten"
 			&"car_lights": description = "Switch headlights off" if site.car.headlights_on else "Switch headlights on"
 			&"car_radio": description = "Next radio station"
+			&"car_hood":
+				if not site.car.hood_open:
+					description = "Motorhaube öffnen"
+				elif VehicleParts.PARTS.has(held_item):
+					description = "Teil am Auto nutzen"
+				else:
+					description = "Motorhaube schließen"
 	if description.is_empty():
 		return ""
 	return "[%s]   %s" % [Bindings.display_name(&"interact"), description]
@@ -152,6 +172,26 @@ func _context_label() -> String:
 func notice(message: String) -> void:
 	_message = message
 	_message_time = 1.7
+
+
+func request_vehicle_service(item: StringName) -> String:
+	return site.car.request_service(item)
+
+
+func reserve_vehicle_part(item: StringName) -> bool:
+	if inventory.remove(item, 1) != 1:
+		return false
+	_refresh()
+	return true
+
+
+func finish_vehicle_service(item: StringName, error: String) -> void:
+	if error.is_empty():
+		notice("Benutzt: " + VehicleParts.item(item).name)
+	else:
+		_return_part_or_ammo(item, 1)
+		notice(error)
+	_refresh()
 
 
 func take_loot(item: StringName, quantity: int) -> int:

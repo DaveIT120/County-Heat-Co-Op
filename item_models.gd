@@ -5,6 +5,7 @@ const Catalog := preload("res://weapon_catalog.gd")
 const Clothes := preload("res://wearable_models.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const Weapons := preload("res://weapon_models.gd")
+const VehicleParts := preload("res://vehicle_parts.gd")
 
 
 static func build(root: Node3D, id: StringName, held := false) -> void:
@@ -24,12 +25,56 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		Clothes.vest(folded, id)
 	elif Catalog.PARTS.has(id):
 		_attachment(root, id)
+	elif VehicleParts.PARTS.has(id):
+		_vehicle_part(root, id, held)
 	elif id == &"grenade":
 		var body := Props.material("#626752", 0.23)
 		Props.ellipsoid(root, Vector3(0.055, 0.068, 0.055), Vector3.ZERO, body)
 		Props.box(root, Vector3(0.042, 0.023, 0.041), Vector3(0, 0.060, 0), Props.material("#343737"))
 	elif Catalog.WEAPONS.has(id):
 		Weapons.build(root, id)
+
+
+static func _vehicle_part(root: Node3D, id: StringName, held: bool) -> void:
+	var metal := Props.material("#858f8b", 0.62)
+	var dark := Props.material("#333f41", 0.22)
+	match id:
+		&"fuel_can":
+			var red := Props.material("#ab4133", 0.35)
+			Props.box(root, Vector3(0.26, 0.34, 0.14), Vector3.UP * 0.10, red)
+			Props.box(root, Vector3(0.12, 0.025, 0.035), Vector3(0.01, 0.31, 0), red)
+			for x in [-0.054, 0.069]:
+				Props.box(root, Vector3(0.019, 0.055, 0.033), Vector3(x, 0.284, 0), red)
+			Props.cylinder(root, 0.032, 0.035, Vector3(-0.08, 0.285, 0), dark)
+		&"engine_block":
+			Props.box(root, Vector3(0.36, 0.20, 0.32), Vector3(0, 0.055, 0), dark)
+			for x in [-0.13, 0.13]:
+				Props.box(root, Vector3(0.11, 0.085, 0.30), Vector3(x, 0.18, 0), metal)
+			for x in [-0.12, 0, 0.11]:
+				var pulley := Props.cylinder(root, 0.045, 0.028, Vector3(x, 0.075, -0.171), metal)
+				pulley.rotation.x = PI * 0.5
+		&"fuel_line":
+			var pipe := Props.cylinder(root, 0.019, 0.30, Vector3.ZERO, metal)
+			pipe.rotation.z = PI * 0.5
+			for x in [-0.14, 0.14]:
+				Props.cylinder(root, 0.026, 0.07, Vector3(x, 0.025, 0), dark)
+		&"spark_plug":
+			var axle := Props.cylinder(root, 0.023, 0.15, Vector3.ZERO, metal)
+			var ceramic := Props.cylinder(root, 0.025, 0.083, Vector3(0, 0.02, 0), Props.material("#eee3cd"))
+			if not held:
+				axle.rotation.x = PI * 0.5
+				ceramic.rotation.x = PI * 0.5
+				ceramic.position = Vector3(0, 0, 0.02)
+		&"drive_belt":
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.054
+			ring.outer_radius = 0.075
+			Props.piece(root, ring, Vector3.ZERO, dark)
+		_:
+			for x in [-0.057, 0.041]:
+				var bolt := Props.cylinder(root, 0.018, 0.11, Vector3(x, 0, 0), metal)
+				bolt.rotation.x = PI * 0.5
+				Props.box(root, Vector3(0.049, 0.049, 0.026), Vector3(x, 0, 0.058), dark)
 
 
 static func _ammo(root: Node3D, id: StringName) -> void:

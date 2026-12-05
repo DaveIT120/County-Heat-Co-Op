@@ -6,6 +6,7 @@ const TILE := 256
 const CLEARINGS := [Vector2.ZERO, Vector2(510, -620), Vector2(-810, 410), Vector2(1200, 980)]
 var hills := FastNoiseLite.new()
 var roads := preload("res://county_roads.gd").new()
+var _fallen_saplings: Dictionary = {}
 
 
 func _ready() -> void:
@@ -105,22 +106,38 @@ func _grow_woodland() -> void:
 	for z in range(-HALF_WIDTH, HALF_WIDTH, TILE):
 		for x in range(-HALF_WIDTH, HALF_WIDTH, TILE):
 			var grove := StaticBody3D.new()
+			grove.name = "Grove_%d_%d" % [x, z]
 			grove.position = Vector3(x, 0, z)
 			var stems: Array[Transform3D] = []
 			var boughs: Array[Transform3D] = []
 			var tops: Array[Transform3D] = []
+			var saplings := StaticBody3D.new()
+			saplings.name = "Saplings"
+			saplings.set_meta("saplings", true)
+			var sapling_poses: Array[Array] = []
 			for attempt in 34:
 				var point := Vector2(x + rng.randf_range(4, TILE - 4), z + rng.randf_range(4, TILE - 4))
 				var trail_x := 42 * sin(point.y * 0.005) + 10 * sin(point.y * 0.019)
 				if absf(point.x - trail_x) < 8 or _in_clearing(point) or roads.reserved(point):
 					continue
 				var s := rng.randf_range(0.78, 1.65)
+				var small := s < 1.02
+				if small:
+					s *= 0.45
 				var basis := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * s)
 				var base := Vector3(point.x - x, _ground_y(point.x, point.y), point.y - z)
 				var stem := Transform3D(basis, base + Vector3.UP * 1.95 * s)
+				var bough := Transform3D(basis, base + Vector3.UP * 5.6 * s)
+				var top := Transform3D(basis, base + Vector3.UP * 8.0 * s)
+				if small:
+					var owner_id := saplings.create_shape_owner(saplings)
+					saplings.shape_owner_set_transform(owner_id, stem)
+					saplings.shape_owner_add_shape(owner_id, bark_collision)
+					sapling_poses.append([base, stem, bough, top])
+					continue
 				stems.append(stem)
-				boughs.append(Transform3D(basis, base + Vector3.UP * 5.6 * s))
-				tops.append(Transform3D(basis, base + Vector3.UP * 8.0 * s))
+				boughs.append(bough)
+				tops.append(top)
 				var owner_id := grove.create_shape_owner(grove)
 				grove.shape_owner_set_transform(owner_id, stem)
 				grove.shape_owner_add_shape(owner_id, bark_collision)
@@ -128,6 +145,62 @@ func _grow_woodland() -> void:
 			_batch(grove, trunk, stems)
 			_batch(grove, branches, boughs)
 			_batch(grove, crown, tops)
+			if sapling_poses.is_empty():
+				saplings.free()
+				continue
+			grove.add_child(saplings)
+			saplings.set_meta("poses", sapling_poses)
+			for index in range(3):
+				var transforms: Array[Transform3D] = []
+				for poses in sapling_poses:
+					transforms.append(poses[index + 1])
+				_batch(saplings, [trunk, branches, crown][index], transforms)
+
+
+func fell_sapling(path: NodePath, owner_id: int, direction: Vector3, animated := true) -> bool:
+	var key := "%s:%d" % [path, owner_id]
+	if _fallen_saplings.has(key):
+		return false
+	var body := get_node_or_null(path) as StaticBody3D
+	if body == null or not body.has_meta("saplings"):
+		return false
+	var poses: Array = body.get_meta("poses")
+	if owner_id < 0 or owner_id >= poses.size():
+		return false
+	var axis := Vector3.UP.cross(direction).normalized()
+	var tween: Tween
+	body.call_deferred("shape_owner_set_disabled", owner_id, true)
+	if animated:
+		tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_method(_tilt_sapling.bind(body, owner_id, axis), 0.0, deg_to_rad(83.0), 0.44)
+	else:
+		_tilt_sapling(deg_to_rad(83.0), body, owner_id, axis)
+	_fallen_saplings[key] = {"path": path, "owner": owner_id, "direction": direction, "tween": tween}
+	return true
+
+
+func _tilt_sapling(angle: float, body: StaticBody3D, index: int, axis: Vector3) -> void:
+	var poses: Array = body.get_meta("poses")[index]
+	var base: Vector3 = poses[0]
+	var turn := Basis(axis, angle)
+	for part in range(3):
+		var mesh := body.get_child(part) as MultiMeshInstance3D
+		var original: Transform3D = poses[part + 1]
+		mesh.multimesh.set_instance_transform(index, Transform3D(turn * original.basis, base + turn * (original.origin - base)))
+
+
+func fallen_saplings() -> Array:
+	return _fallen_saplings.values()
+
+
+func reset_saplings() -> void:
+	for record in _fallen_saplings.values():
+		if record.tween != null:
+			record.tween.kill()
+		var body := get_node(record.path) as StaticBody3D
+		body.call_deferred("shape_owner_set_disabled", record.owner, false)
+		_tilt_sapling(0.0, body, record.owner, Vector3.RIGHT)
+	_fallen_saplings.clear()
 
 
 func _in_clearing(point: Vector2) -> bool:

@@ -40,6 +40,9 @@
 
 - [x] Fahrbarer County Sedan mit Türanimation und bedienbarem Cockpit
 - [x] Geländeabhängige Karosserieneigung, Einzelradfederung und Traktion am Hang
+- [x] Überfahrbare Bordsteine, umfahrbare Jungbäume und NPCs, Rückstoß und Fahrzeugschäden bei Kollisionen
+- [x] Fahrzeugwartung mit Motor, Zündung, Kraftstoffleitung, Tank und aufhebbaren Ersatzteilen
+- [x] 6×4-Rasterinventar mit drehbaren und verschiebbaren Items unterschiedlicher Größe
 - [x] Würfelkopf mit Gesicht und Haaren, Blockhände und sichtbare Armgelenke beim Gehen, Sprinten und Halten von Waffen
 
 - [x] Third Person + Keybindings

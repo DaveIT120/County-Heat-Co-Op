@@ -1,0 +1,99 @@
+extends Control
+
+signal selected(index: int)
+signal moved
+
+const Inventory := preload("res://field_inventory.gd")
+const Catalog := preload("res://weapon_catalog.gd")
+const Icon := preload("res://inventory_icon.gd")
+const CELL := 47
+
+var inventory: Inventory
+var active := -1
+var _pressed := -1
+var _anchor := Vector2i.ZERO
+var _drag_cell := Vector2i.ZERO
+var _dragging := false
+
+
+func _ready() -> void:
+	custom_minimum_size = CELL * Vector2(Inventory.WIDTH, Inventory.HEIGHT)
+	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for index in inventory.slots.size():
+		var data := inventory.slots[index]
+		var tile := Control.new()
+		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tile.clip_contents = true
+		tile.position = Vector2(data.cell) * CELL + Vector2.ONE * 2.0
+		tile.size = Vector2(data.size) * CELL - Vector2.ONE * 4.0
+		add_child(tile)
+		var icon := Icon.new()
+		icon.item = data.item
+		icon.custom_minimum_size = Vector2.ZERO
+		icon.position = (tile.size - Vector2(47, 32)) * 0.5
+		if data.size.y > data.size.x:
+			icon.pivot_offset = Vector2(23.5, 16)
+			icon.rotation = PI * 0.5
+		tile.add_child(icon)
+		if data.quantity > 1:
+			var badge := Label.new()
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			badge.text = str(data.quantity)
+			badge.add_theme_font_size_override("font_size", 11)
+			badge.add_theme_color_override("font_outline_color", Color("#151d20"))
+			badge.add_theme_constant_override("outline_size", 4)
+			badge.position = Vector2(tile.size.x - 22.0, tile.size.y - 17.0)
+			badge.size.x = 19.0
+			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			tile.add_child(badge)
+
+
+func _draw() -> void:
+	for row in Inventory.HEIGHT:
+		for column in Inventory.WIDTH:
+			var cell := Rect2(Vector2(column, row) * CELL + Vector2.ONE, Vector2.ONE * (CELL - 2))
+			draw_rect(cell, Color("#222f35"))
+			draw_rect(cell, Color("#3d4d52"), false)
+	for index in inventory.slots.size():
+		var data := inventory.slots[index]
+		var tile := Rect2(Vector2(data.cell) * CELL, Vector2(data.size) * CELL).grow(-2.0)
+		var color := Color("#405459") if Catalog.WEAPONS.has(data.item) else Color("#34464b")
+		draw_rect(tile, color)
+		draw_rect(tile, Color("#efc78d") if active == index else Color("#6a8083"), false, 2.0)
+	if _dragging:
+		var slot := inventory.slots[_pressed]
+		var target := Rect2(Vector2(_drag_cell) * CELL, Vector2(slot.size) * CELL).grow(-2.0)
+		var valid := inventory.can_place(_pressed, _drag_cell, false)
+		draw_rect(target, Color("#a3e6bf") if valid else Color("#ee9183"), false, 3.0)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var cell := _cell_at(event.position)
+		if event.pressed:
+			_pressed = inventory.index_at(cell)
+			if _pressed >= 0:
+				_anchor = cell - inventory.slots[_pressed].cell
+		elif _pressed >= 0:
+			active = _pressed
+			var changed := _dragging and inventory.move_slot(active, cell - _anchor)
+			_pressed = -1
+			_dragging = false
+			selected.emit(active)
+			if changed:
+				moved.emit()
+			queue_redraw()
+		accept_event()
+	elif event is InputEventMouseMotion and _pressed >= 0:
+		_drag_cell = _cell_at(event.position) - _anchor
+		_dragging = _drag_cell != inventory.slots[_pressed].cell
+		queue_redraw()
+
+
+func _get_tooltip(at: Vector2) -> String:
+	var index := inventory.index_at(_cell_at(at))
+	return Catalog.item(inventory.slots[index].item).name if index >= 0 else ""
+
+
+func _cell_at(at: Vector2) -> Vector2i:
+	return Vector2i((at / CELL).floor())

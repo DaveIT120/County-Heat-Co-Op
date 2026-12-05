@@ -14,7 +14,7 @@ Press **Esc** for the main menu. Under **Einstellungen → Tastenbelegung**, sel
 
 In third person, **B** cycles through the centered view above the head, right shoulder and left shoulder. The mouse turns the head up to 80° in either direction before the body follows. Movement starts immediately relative to the camera, with the body turning toward the new direction as the character moves.
 
-Hold **Shift** to sprint. At spawn, look at the red button on the table marked **SHOOTING RANGE** and press **E**. The range has all 21 firearms, caliber-specific ammunition, and universal attachments. Use **E** on an item to take it, or **I** to equip, stow, or return weapons from your six-slot inventory. Use **left mouse** to shoot, **right mouse** to aim, **R** to reload, **F** to inspect, **G** to customize, and **H** to stow or draw. The heavy machine gun fires from its marked mount.
+Hold **Shift** to sprint. At spawn, look at the red button on the table marked **SHOOTING RANGE** and press **E**. The range has all 21 firearms, caliber-specific ammunition, and universal attachments. Use **E** to pick up items and **I** to open your 6×4 inventory. Drag items to rearrange them, and select an item to rotate it or use its actions. Use **left mouse** to shoot, **right mouse** to aim, **R** to reload, **F** to inspect, **G** to customize, and **H** to stow or draw. The heavy machine gun fires from its marked mount.
 
 Every sight, magazine, and barrel part fits every gun. Put a sniper scope on a pistol, a drum on a revolver, or a suppressor on a machine gun. The suppressed police SMG comes with its suppressor installed and you can remove or swap it. Drum magazines hold the most rounds and reload more slowly. Quick-change magazines preserve capacity and speed up reloads.
 
@@ -23,6 +23,8 @@ The clothing table at the range stocks a Hawaiian shirt, sunglasses, and three p
 Nearby shots leave visible tracers and show an amber direction cue for the player under fire. The range has 15 dummies in three rows, each with a hit counter, plus three steel plates. Use the red **RETURN TO SPAWN** button near the range entrance when you're done.
 
 The sedan is parked to the left of the spawn road. Look at the driver's door and press **E** to enter. From the seat, look at the ignition, light switch or radio and press **E** to use that control. Use **WASD** to drive and **X** to brake. Stop and look at the inside door handle to exit.
+
+Hard impacts damage the sedan. The **WERKSTATT** pallet next to it supplies spares and fuel. Open the hood with **E**, select a part in the inventory, and choose **Am Auto nutzen**. Close the hood before starting the engine.
 
 Press **Tab** to open the co-op menu. One player selects **Hosten**. The second player enters the host's Hamachi IPv4 address and selects **Beitreten**. The host listens on UDP port 7000. For two copies on the same PC, enter `127.0.0.1` in the second copy.
 

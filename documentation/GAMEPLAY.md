@@ -29,7 +29,7 @@ Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` re
 
 ## Inventory and loot
 
-`weapon_catalog.gd` defines weapon profiles, universal part slots, named calibers, and caliber-specific stack limits. `field_inventory.gd` enforces six slots per player. Each equipped weapon still consumes one slot. Installed parts live on that weapon and free their bag slot. Removing a part returns it to inventory or places it at the player's feet if the bag is full. Swapping to a smaller magazine also returns excess loaded rounds.
+`weapon_catalog.gd` defines profiles, attachment slots, caliber stacks and item footprints. `field_inventory.gd` gives each player a 6×4 case. Items auto-place into free cells and can be dragged or rotated in the case. Pistols and rifles occupy 2×1 cells, heavy weapons 3×1, fuel lines and engine blocks 2×1, fuel cans 2×2, and ordinary items 1×1 per stack. Equipped weapons occupy their normal space. Installed weapon parts free their cells. Removed parts and excess rounds return to the case, or drop at the player's feet when they do not fit.
 
 `field_site.gd` places the sedan and the shooting-range teleport table near spawn. The range contains three weapon benches and two supply benches. The red buttons at spawn and the range move only the player who activates them and preserve their loadout. Universal parts are stocked on the supply benches, one item per interaction. Register new loot through `_add_loot` with an item ID, starting quantity, world model and gaze collider. Pickups belong to each player for the current session, so both co-op players can collect starting gear. Inventory, attachments and first-pickup history reset when a session is restarted.
 
@@ -95,6 +95,10 @@ A nearby unobstructed shot triggers an amber HUD arc pointing toward the shooter
 The driver follows a curved route through the swinging door on entry and exit, blending the player's seated pose throughout. The host owns the vehicle transform, validates driver ownership and seat availability, and accepts driving input only from the current driver. Vehicle state and steering effects update for the other peer. The driver must stop before getting out, and leaving the session releases the seat. The prototype sedan has one usable driver seat.
 
 The sedan uses arcade vehicle physics. Four ground probes drive wheel travel and align the chassis to the terrain. A grade affects traction and acceleration. The car can slide on steep ground, and the service brake holds it on an incline. The host sends the chassis pose and suspension travel to the other peer.
+
+The sedan can step over low obstacles when the chassis has clearance. A hard wall impact sends it back along the collision normal and reduces vehicle condition. Saplings and the police mannequin can be knocked down. Their poses are shared with the other peer and reset when a session starts.
+
+The dashboard displays body and fuel levels. Open the hood with **E** on a stationary, unoccupied car to inspect the body, engine, ignition, fuel line and tank. Take components from the **WERKSTATT** pallet next to the spawn car. While standing at the open hood, use a selected part via **Am Auto nutzen** in the inventory or hold it and press **E** on the hood. Close the hood before starting the engine. `vehicle_parts.gd` defines the component, repair amount, stack size and grid footprint for each replacement. The host validates the service location and updates the shared car. Each installed part consumes one unit from the player's inventory.
 
 ## World, HUD, and multiplayer
 

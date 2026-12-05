@@ -6,6 +6,8 @@ const Inventory := preload("res://field_inventory.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const Icon := preload("res://inventory_icon.gd")
+const Grid := preload("res://inventory_grid.gd")
+const VehicleParts := preload("res://vehicle_parts.gd")
 
 var gear: Node
 var customizing := false
@@ -14,6 +16,8 @@ var _title: Label
 var _tabs: HBoxContainer
 var _content: VBoxContainer
 var _error: Label
+var _selection := -1
+var _details: VBoxContainer
 
 
 func _ready() -> void:
@@ -48,7 +52,7 @@ func _ready() -> void:
 	_error = _label(layout, "", 13)
 	_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var back := Button.new()
-	back.text = "Done"
+	back.text = "Schließen"
 	back.pressed.connect(func(): close_requested.emit())
 	layout.add_child(back)
 
@@ -57,6 +61,7 @@ func open(next_gear: Node, weapon_mode: bool, clothing_mode := false) -> void:
 	gear = next_gear
 	customizing = weapon_mode
 	wardrobe = clothing_mode
+	_selection = -1
 	gear.changed.connect(_populate)
 	_populate()
 
@@ -83,7 +88,7 @@ func _populate() -> void:
 	_tabs.visible = not customizing
 	_tabs.get_child(0).disabled = not wardrobe
 	_tabs.get_child(1).disabled = wardrobe
-	_title.text = "Weapon customization" if customizing else "Kleidung & Ausrüstung" if wardrobe else "Field inventory"
+	_title.text = "Weapon customization" if customizing else "Kleidung & Ausrüstung" if wardrobe else "Inventar"
 	_error.text = ""
 	if customizing:
 		var spec := Catalog.weapon(gear.weapon_id)
@@ -94,42 +99,64 @@ func _populate() -> void:
 	elif wardrobe:
 		_outfit_rows()
 	else:
-		_label(_content, "%d / %d slots used" % [gear.inventory.slots.size(), Inventory.CAPACITY], 14)
-		for index in range(Inventory.CAPACITY):
-			_inventory_row(index)
+		_label(_content, "%d / %d Felder belegt" % [gear.inventory.used_cells(), Inventory.CAPACITY], 14)
+		var grid := Grid.new()
+		grid.inventory = gear.inventory
+		grid.active = _selection
+		grid.selected.connect(_select_item)
+		grid.moved.connect(_populate)
+		_content.add_child(grid)
+		_details = VBoxContainer.new()
+		_content.add_child(_details)
+		_select_item(_selection)
 
 
-func _inventory_row(index: int) -> void:
-	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = 31
-	_content.add_child(row)
-	if index >= gear.inventory.slots.size():
-		_label(row, "Empty slot", 15)
+func _select_item(index: int) -> void:
+	_selection = index
+	for child in _details.get_children():
+		_details.remove_child(child)
+		child.queue_free()
+	if index < 0 or index >= gear.inventory.slots.size():
+		_label(_details, "Item anklicken oder im Raster verschieben.", 13)
 		return
 	var data: Dictionary = gear.inventory.slots[index]
 	var item: StringName = data.item
-	_add_icon(row, item)
-	var name: String = Catalog.AMMO[item][0] if Catalog.AMMO.has(item) else Catalog.item(item).name
-	var label := _label(row, "%s  ×%d" % [name, data.quantity], 15)
-	_expand_label(label)
-	var button := Button.new()
+	var name: String = Catalog.item(item).name
+	_label(_details, "%s  ×%d" % [name, data.quantity], 14)
+	var row := HBoxContainer.new()
+	_details.add_child(row)
 	if Catalog.WEAPONS.has(item):
 		if gear.equipped and gear.weapon_id == item:
-			button.text = "Stow"
-			button.pressed.connect(gear.set_equipped.bind(false))
+			_button(row, "Wegstecken", gear.set_equipped.bind(false))
 		else:
-			button.text = "Equip"
-			button.pressed.connect(gear.equip_weapon.bind(item))
-		var put_back := Button.new()
-		put_back.text = "Return"
-		put_back.pressed.connect(gear.discard.bind(index))
-		row.add_child(put_back)
+			_button(row, "Ausrüsten", gear.equip_weapon.bind(item))
+		_button(row, "Zurückgeben", _discard_selected)
 	else:
-		button.text = "Ablegen"
-		button.pressed.connect(gear.discard.bind(index))
 		var stored: StringName = &"" if gear.held_item == item else item
 		_button(row, "Hand" if stored != &"" else "Weg", gear.hold_item.bind(stored))
-	row.add_child(button)
+		_button(row, "Ablegen", _discard_selected)
+		if VehicleParts.PARTS.has(item):
+			_button(row, "Am Auto nutzen", _use_vehicle_part.bind(item))
+	if data.size.x != data.size.y:
+		_button(row, "Drehen", _rotate_selected)
+
+
+func _discard_selected() -> void:
+	var index := _selection
+	_selection = -1
+	gear.discard(index)
+
+
+func _rotate_selected() -> void:
+	var data: Dictionary = gear.inventory.slots[_selection]
+	if gear.inventory.move_slot(_selection, data.cell, true):
+		_populate()
+	else:
+		_error.text = "Hier fehlt Platz zum Drehen."
+
+
+func _use_vehicle_part(item: StringName) -> void:
+	_error.text = gear.request_vehicle_service(item)
 
 
 func _outfit_rows() -> void:

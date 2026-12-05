@@ -2,6 +2,7 @@ extends Control
 
 const Catalog := preload("res://weapon_catalog.gd")
 const Outfits := preload("res://outfit_catalog.gd")
+const VehicleParts := preload("res://vehicle_parts.gd")
 const INK := Color("#252e32")
 const STEEL := Color("#9eb2b4")
 const DARK := Color("#697f82")
@@ -11,7 +12,8 @@ var item: StringName
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(49, 32)
+	if size == Vector2.ZERO and get_parent() is Container:
+		custom_minimum_size = Vector2(49, 32)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
@@ -21,6 +23,8 @@ func _draw() -> void:
 		_gun(Catalog.weapon(item).style)
 	elif Catalog.AMMO.has(item):
 		_ammo()
+	elif VehicleParts.PARTS.has(item):
+		_vehicle_part()
 	else:
 		match Outfits.item(item).get("slot"):
 			&"shirt": _shirt(Color("#53ad99"))
@@ -36,6 +40,29 @@ func _draw() -> void:
 				else:
 					draw_rect(Rect2(11, 12, 25, 9), DARK)
 					draw_rect(Rect2(13, 9, 21, 4), STEEL)
+
+
+func _vehicle_part() -> void:
+	match item:
+		&"fuel_can":
+			draw_rect(Rect2(14, 10, 22, 16), Color("#b66255"))
+			draw_rect(Rect2(20, 6, 12, 4), BRASS, false, 2)
+			draw_line(Vector2(19, 13), Vector2(31, 23), INK, 2)
+		&"engine_block":
+			draw_rect(Rect2(8, 11, 29, 13), DARK)
+			for index in range(3):
+				draw_rect(Rect2(11 + index * 8, 8, 5, 10), STEEL)
+		&"fuel_line":
+			draw_polyline(PackedVector2Array([Vector2(7, 23), Vector2(16, 23), Vector2(16, 11), Vector2(38, 11)]), STEEL, 4)
+		&"drive_belt":
+			draw_arc(Vector2(23, 16), 9, 0, TAU, 15, DARK, 4)
+		&"spark_plug":
+			draw_line(Vector2(14, 23), Vector2(34, 9), STEEL, 5)
+			draw_line(Vector2(19, 20), Vector2(26, 15), Color("#e8e3d2"), 7)
+		_:
+			draw_circle(Vector2(17, 15), 6, STEEL)
+			draw_circle(Vector2(17, 15), 2.5, INK)
+			draw_line(Vector2(23, 23), Vector2(35, 10), DARK, 4)
 
 
 func _gun(style: StringName) -> void:

@@ -8,6 +8,7 @@ const Models := preload("res://weapon_models.gd")
 const Items := preload("res://item_models.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const PoliceOfficer := preload("res://police_officer.tscn")
+const VehicleParts := preload("res://vehicle_parts.gd")
 const Tracer := preload("res://shot_tracer.gd")
 const IMPACT_SHADER := preload("res://bullet_hole.gdshader")
 const MAX_HOLES := 128
@@ -18,6 +19,8 @@ const ENTER_RANGE := &"enter_shooting_range"
 const LEAVE_RANGE := &"leave_shooting_range"
 
 var car: Car
+var _officer: StaticBody3D
+@onready var _landscape: Node3D = get_parent().get_node("Landscape")
 var _loot: Dictionary = {}
 var _targets: Array[Node3D] = []
 var _target_tweens: Dictionary = {}
@@ -40,11 +43,12 @@ func _ready() -> void:
 	car.name = "CountySedan"
 	car.position = Vector3(-5.1, _ground(-5.1, 5.2) + 0.06, 5.2)
 	add_child(car)
+	_build_service_loot()
 	_build_spawn_button()
-	var officer := PoliceOfficer.instantiate() as StaticBody3D
-	officer.position = Vector3(4.65, _ground(4.65, 3.8), 3.8)
-	officer.rotation.y = PI
-	add_child(officer)
+	_officer = PoliceOfficer.instantiate() as StaticBody3D
+	_officer.position = Vector3(4.65, _ground(4.65, 3.8), 3.8)
+	_officer.rotation.y = PI
+	add_child(_officer)
 	_build_range()
 	_dummy_hits.resize(_targets.size())
 	_hole_mesh = QuadMesh.new()
@@ -56,6 +60,22 @@ func _ready() -> void:
 func _ground(x: float, z: float) -> float:
 	var landscape := get_parent().get_node_or_null("Landscape")
 	return landscape._ground_y(x, z) if landscape else 0.0
+
+
+func _build_service_loot() -> void:
+	var center := Vector3(-8.1, _ground(-8.1, 4.1), 4.1)
+	var stand := Props.pivot(self, center)
+	stand.name = "VehicleSupplies"
+	Props.box(stand, Vector3(1.7, 0.16, 1.0), Vector3(0, 0.08, 0), Props.material("#665441"))
+	var index := 0
+	for item in VehicleParts.PARTS:
+		var at := Vector3(-0.56 + float(index % 3) * 0.56, 0.23, -0.27 + float(index / 3) * 0.53)
+		var model := Props.pivot(stand, at)
+		Items.build(model, item)
+		var quantity := int(VehicleParts.item(item).stack)
+		_add_loot(stand, model, item, item, quantity, at + Vector3.UP * 0.08, Vector3(0.45, 0.43, 0.44))
+		index += 1
+	_post_sign(stand, Vector3(0, 0, -0.63), "WERKSTATT", 2.45)
 
 
 func _build_spawn_button() -> void:
@@ -237,6 +257,8 @@ func _add_loot(table: Node3D, model: Node3D, action: StringName, item: StringNam
 
 func reset_session() -> void:
 	car.reset_session()
+	_landscape.reset_saplings()
+	_officer.reset_pose()
 	_last_shot.clear()
 	for action in _loot.keys():
 		var entry: Dictionary = _loot[action]
@@ -258,6 +280,36 @@ func sync_peer(peer: int) -> void:
 	car.sync_peer(peer)
 	if multiplayer.is_server():
 		_sync_dummy_hits.rpc_id(peer, _dummy_hits)
+		for record in _landscape.fallen_saplings():
+			_fall_sapling.rpc_id(peer, record.path, record.owner, record.direction, false)
+		if not _officer.fallen_direction.is_zero_approx():
+			_fall_officer.rpc_id(peer, _officer.fallen_direction, false)
+
+
+func knock_vehicle_obstacle(hit: KinematicCollision3D, direction: Vector3) -> bool:
+	var collider: Object = hit.get_collider()
+	if collider == _officer and _officer.knock_down(direction):
+		if not multiplayer.get_peers().is_empty():
+			_fall_officer.rpc(direction, true)
+		return true
+	if collider is StaticBody3D and collider.has_meta("saplings"):
+		var path := _landscape.get_path_to(collider)
+		var owner: int = collider.shape_find_owner(hit.get_collider_shape_index())
+		if _landscape.fell_sapling(path, owner, direction):
+			if not multiplayer.get_peers().is_empty():
+				_fall_sapling.rpc(path, owner, direction, true)
+			return true
+	return false
+
+
+@rpc("authority", "call_remote", "reliable")
+func _fall_sapling(path: NodePath, owner: int, direction: Vector3, animated: bool) -> void:
+	_landscape.fell_sapling(path, owner, direction, animated)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _fall_officer(direction: Vector3, animated: bool) -> void:
+	_officer.knock_down(direction, animated)
 
 
 func is_loot(action: StringName) -> bool:
