@@ -6,4 +6,8 @@
 
 - [ ] Playermodel
 
+- [ ] UI/UX
+
 - [ ] Waffen ins Spiel einbauen
+
+- [ ] Third Person
