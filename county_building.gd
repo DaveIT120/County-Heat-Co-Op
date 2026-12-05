@@ -13,6 +13,8 @@ var pieces: Array[Transform3D] = []
 var colors: Array[Color] = []
 static var cube: BoxMesh
 static var paint: StandardMaterial3D
+static var glazing: StandardMaterial3D
+var panes: Array[Transform3D] = []
 
 
 func _box(p: Vector3, size: Vector3, tint: String, solid := false) -> void:
@@ -43,14 +45,21 @@ func build(kind: String, footprint: Vector2, variation: int, apron: float) -> vo
 		_box(Vector3(side*w/2,h/2,0), Vector3(0.26,h,d), wall,true)
 		var wing := w/2 - 1.2
 		var mid: float = side * (1.2 + wing/2)
-		_box(Vector3(mid,h/2,front),Vector3(wing,h,0.26),wall,true)
-		_box(Vector3(mid,1.9,front+0.15),Vector3(wing*0.78,1.55,0.08),DARK)
-		_box(Vector3(mid,1.9,front+0.21),Vector3(wing*0.75,1.41,0.06),GLASS)
-		_box(Vector3(mid,1.9,front+0.26),Vector3(0.10,1.45,0.06),TRIM)
+		_box(Vector3(mid,0.5,front),Vector3(wing,1.0,0.26),wall,true)
+		_box(Vector3(mid,(h+2.6)/2,front),Vector3(wing,h-2.6,0.26),wall,true)
+		for end in [-1,1]:
+			_box(Vector3(mid+end*wing*0.445,1.8,front),Vector3(wing*0.11,1.6,0.26),wall,true)
+		var pane_size := Vector3(wing*0.78,1.6,0.08)
+		var pane_pos := Vector3(mid,1.8,front)
+		_solid(Transform3D(Basis.IDENTITY,pane_pos),pane_size)
+		panes.append(Transform3D(Basis.IDENTITY.scaled(pane_size),pane_pos))
+		_box(pane_pos,Vector3(0.09,1.6,0.15),TRIM)
 		_box(Vector3(side*(w/2+0.14),1.9,0),Vector3(0.1,1.4,d*0.45),GLASS)
 	_box(Vector3(0,(h+2.7)/2,front),Vector3(2.4,h-2.7,0.26),wall,true)
-	_box(Vector3(0,h+0.12,0),Vector3(w+0.6,0.24,d+0.7),accent,true)
-	if urban:
+	var multilevel := urban or kind == "villa"
+	if not multilevel:
+		_box(Vector3(0,h+0.12,0),Vector3(w+0.6,0.24,d+0.7),accent,true)
+	if multilevel:
 		_upper_storeys(kind,w,d,h,variation,wall,accent)
 	elif kind == "house":
 		var roof := CSGPolygon3D.new()
@@ -62,10 +71,7 @@ func build(kind: String, footprint: Vector2, variation: int, apron: float) -> vo
 		roof.material = roof_material
 		add_child(roof)
 		_box(Vector3(w*0.23,h+1.6,-d*0.2),Vector3(0.8,2.9,0.85),"#936957")
-	elif kind == "villa":
-		_box(Vector3(-2,h+1.55,-1),Vector3(w*0.60,3.0,d*0.65),TRIM,true)
-		_box(Vector3(-2,h+1.75,-1+d*0.33),Vector3(w*0.44,1.4,0.12),GLASS)
-		_box(Vector3(-2,h+3.1,-1),Vector3(w*0.64,0.25,d*0.7),DARK)
+
 	else:
 		_box(Vector3(0,h-0.55,front+0.24),Vector3(w-0.3,1.0,0.38),accent)
 		var sign_label := Label3D.new()
@@ -78,47 +84,143 @@ func build(kind: String, footprint: Vector2, variation: int, apron: float) -> vo
 		add_child(sign_label)
 		_furnish(kind,w,d,front,accent)
 	_batch()
-	preload("res://city_interior.gd").new().furnish(self,kind,w,d,h,variation)
-	_batch(85.0)
+	if not panes.is_empty():
+		if glazing == null:
+			glazing = StandardMaterial3D.new()
+			glazing.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			glazing.albedo_color = Color(0.52,0.70,0.75,0.19)
+			glazing.roughness = 0.18
+		var glass := MultiMesh.new()
+		glass.transform_format = MultiMesh.TRANSFORM_3D
+		glass.mesh = cube
+		glass.instance_count = panes.size()
+		for i in panes.size():
+			glass.set_instance_transform(i,panes[i])
+		var windows := MultiMeshInstance3D.new()
+		windows.multimesh = glass
+		windows.material_override = glazing
+		windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(windows)
+		panes.clear()
+	var ground_room = self
+	var room_width := w
+	if multilevel:
+		ground_room = _room_shell(-STAIR_WIDTH/2,0)
+		room_width -= STAIR_WIDTH
+	preload("res://city_interior.gd").new().furnish(ground_room,kind,room_width,d,h,variation)
+	ground_room._batch(85.0)
+
+
+const STAIR_WIDTH := 2.15
+const RUN := 7.0
+const STOREY := 3.35
+var storeys := 0
+var base_height := 0.0
+var room_size := Vector2.ZERO
+var interior_seed := 0
+var loaded_rooms := {}
+
+
+func _room_shell(x: float, y: float):
+	var room = get_script().new()
+	room.position = Vector3(x,y,0)
+	add_child(room)
+	return room
 
 
 func _upper_storeys(kind: String, w: float, d: float, base: float, variation: int, wall: String, accent: String) -> void:
-	var levels := 1 + variation % 2
+	storeys = 1 + variation % 2
 	if kind == "apartment":
-		levels = 3 + variation % 4
+		storeys = 3 + variation % 4
 	elif kind == "office":
-		levels = 6 + variation % 9
+		storeys = 6 + variation % 9
 		wall = ["#6d7f85","#515e68","#958e80"][variation % 3]
-	var height := levels * 3.1
-	_box(Vector3(0,base+height/2+0.25,0),Vector3(w,height,d),wall,true)
-	for floor_index in levels:
-		var y := base + floor_index*3.1 + 1.8
+	elif kind == "villa":
+		storeys = 1
+	base_height = base
+	room_size = Vector2(w,d)
+	interior_seed = variation
+	var lane := (w-STAIR_WIDTH)/2
+	for level in storeys:
+		var y := base + level*STOREY
+		var lower := 0.08 if level == 0 else y-STOREY
+		_stairs(lane,lower,y)
+		# Two landings and an uninterrupted return aisle flank the stair opening.
+		_box(Vector3(-STAIR_WIDTH/2,y-0.09,0),Vector3(w-STAIR_WIDTH,0.18,d),TRIM,true)
+		var landing := (d-RUN)/2
 		for side in [-1,1]:
-			if kind == "office":
-				_box(Vector3(0,y,side*(d/2+0.05)),Vector3(w-0.8,1.95,0.12),GLASS)
-				_box(Vector3(side*(w/2+0.05),y,0),Vector3(0.12,1.95,d-0.8),GLASS)
-			else:
-				for bay in 4:
-					var x := w*((bay+0.5)/4.0-0.5)
-					var glass := "#afaa87" if (variation+bay+floor_index)%7==0 else GLASS
-					_box(Vector3(x,y,side*(d/2+0.05)),Vector3(w*0.15,1.6,0.14),glass)
-				_box(Vector3(side*(w/2+0.05),y,0),Vector3(0.13,1.5,d*0.55),GLASS)
-		if kind == "apartment" and floor_index%2==0:
-			_box(Vector3(-w*0.24,y-0.84,d/2+0.55),Vector3(w*0.42,0.24,1.15),TRIM)
-	var top := base+height+0.32
-	_box(Vector3(0,top,0),Vector3(w+0.55,0.30,d+0.55),accent)
-	if kind == "office":
-		for bay in 5:
-			var x := w*(bay/4.0-0.5)
-			_box(Vector3(x,base+height/2,d/2+0.15),Vector3(0.23,height,0.22),TRIM)
-		_box(Vector3(0,top+1.55,-d*0.13),Vector3(w*0.64,3.1,d*0.48),wall,true)
-	else:
-		_box(Vector3(w*0.28,top+0.6,-d*0.2),Vector3(2.4,1.2,1.8),DARK)
+			_box(Vector3(lane,y-0.09,side*(RUN+landing)/2),Vector3(STAIR_WIDTH,0.18,landing),TRIM,true)
+			_box(Vector3(side*w/2,y+STOREY/2,0),Vector3(0.20,STOREY,d),wall,true)
+			_window_wall(w,side*d/2,y,wall)
+		_box(Vector3(w/2-STAIR_WIDTH,y+0.48,0),Vector3(0.11,0.96,RUN),accent,true)
+	var top := base+storeys*STOREY
+	_box(Vector3(0,top,0),Vector3(w+0.55,0.24,d+0.55),accent,true)
+	_box(Vector3(w*0.24,top+0.7,-d*0.2),Vector3(2.4,1.3,1.8),DARK,true)
+
 	# Building-mounted canopy and pavement fixtures make entrances legible from the street.
 	_box(Vector3(0,3.15,d/2+0.85),Vector3(4.0,0.20,1.9),accent)
 	if variation%4==0:
 		_box(Vector3(-w*0.39,2.4,d/2+2.25),Vector3(0.13,4.8,0.13),DARK,true)
 		_box(Vector3(-w*0.39,4.85,d/2+2.25),Vector3(0.75,0.22,0.60),"#ffe6b5")
+
+
+func _window_wall(w: float, z: float, y: float, wall: String) -> void:
+	_box(Vector3(0,y+0.47,z),Vector3(w,0.94,0.22),wall,true)
+	_box(Vector3(0,y+2.94,z),Vector3(w,0.82,0.22),wall,true)
+	var window_size := Vector3(w,1.59,0.09)
+	var pose := Transform3D(Basis.IDENTITY, Vector3(0,y+1.735,z))
+	_solid(pose,window_size)
+	panes.append(Transform3D(Basis.IDENTITY.scaled(window_size),pose.origin))
+	for n in 6:
+		_box(Vector3((n/5.0-0.5)*w,y+1.735,z),Vector3(0.17,1.59,0.27),DARK)
+
+
+func _solid(pose: Transform3D, size: Vector3) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var owner_id := create_shape_owner(self)
+	shape_owner_set_transform(owner_id,pose)
+	shape_owner_add_shape(owner_id,shape)
+
+
+func _stairs(x: float, bottom: float, top: float) -> void:
+	var rise := top-bottom
+	var steps := ceili(rise/0.18)
+	for i in steps:
+		var step_top := bottom+(i+1)*rise/steps
+		_box(Vector3(x,step_top-0.085,RUN*(0.5-(i+0.5)/steps)),Vector3(STAIR_WIDTH,0.17,RUN/steps+0.015),"#aa9279")
+	# A continuous walking surface avoids snagging a capsule on individual risers.
+	var slope := Basis(Vector3.RIGHT,atan2(rise,RUN))
+	var middle := Vector3(x,(bottom+top)/2,0)
+	_solid(Transform3D(slope,middle-slope.y*0.08),Vector3(STAIR_WIDTH,0.16,Vector2(RUN,rise).length()))
+	var rail := Vector3(x+STAIR_WIDTH*0.43,(bottom+top)/2+0.87,0)
+	pieces.append(Transform3D(slope * Basis.IDENTITY.scaled(Vector3(0.075,0.085,Vector2(RUN,rise).length())),rail))
+	colors.append(Color(DARK))
+	for i in 5:
+		var t := i/4.0
+		_box(Vector3(rail.x,lerpf(bottom,top,t)+0.43,RUN*(0.5-t)),Vector3(0.05,0.86,0.05),DARK)
+
+
+func update_rooms(visitors: PackedVector3Array) -> void:
+	var wanted := {}
+	for visitor in visitors:
+		var p := to_local(visitor)
+		if absf(p.x)>room_size.x/2+12 or absf(p.z)>room_size.y/2+12:
+			continue
+		var nearest := clampi(floori((p.y-base_height)/STOREY),0,storeys-1)
+		for index in range(maxi(0,nearest-1),mini(storeys,nearest+2)):
+			wanted[index] = true
+			if loaded_rooms.has(index):
+				continue
+			var room = _room_shell(-STAIR_WIDTH/2,base_height+index*STOREY)
+			var kind: String = get_meta("kind")
+			preload("res://city_interior.gd").new().furnish(room,kind,room_size.x-STAIR_WIDTH,room_size.y,STOREY,interior_seed+37*(index+1))
+			room._batch()
+			loaded_rooms[index] = room
+	for index in loaded_rooms.keys():
+		if not wanted.has(index):
+			loaded_rooms[index].queue_free()
+			loaded_rooms.erase(index)
 
 
 func _furnish(kind: String, w: float, d: float, front: float, accent: String) -> void:

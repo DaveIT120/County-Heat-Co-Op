@@ -12,6 +12,8 @@ const SIZE := {"house": Vector2(10,9), "villa": Vector2(17,12), "cafe": Vector2(
 	"fuel": Vector2(15,9), "garage": Vector2(16,12), "market": Vector2(18,12),
 	"apartment": Vector2(17,19), "office": Vector2(20,23), "terrace": Vector2(14,14)}
 var occupied: Array[Rect2] = []
+var multilevel_buildings: Array[Node3D] = []
+var room_timer := 0.0
 
 
 func build(land, roads) -> void:
@@ -60,6 +62,21 @@ func build(land, roads) -> void:
 				roads.atlas.fill_rect(Rect2i(lot.position.floor() + Vector2.ONE * roads.HALF, lot.size.ceil()), Color.BLUE)
 				count += 1
 	_build_blocks(roads,rng)
+	for building in get_children():
+		if building.storeys > 0:
+			multilevel_buildings.append(building)
+
+
+func _physics_process(delta: float) -> void:
+	room_timer -= delta
+	if room_timer > 0:
+		return
+	room_timer = 0.25
+	var visitors := PackedVector3Array()
+	for player in get_node("../../Players").get_children():
+		visitors.append(player.global_position)
+	for building in multilevel_buildings:
+		building.update_rooms(visitors)
 
 
 func _build_high_street(roads) -> void:

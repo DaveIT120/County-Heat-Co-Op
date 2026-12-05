@@ -41,6 +41,8 @@ Press **T** or **/** to open commands. Type a prefix, use the arrow keys to choo
 
 ## Development
 
+The stairway along the side wall leads upstairs in apartments, offices, terraced homes and villas. Each landing opens onto a furnished floor. Upper rooms load around nearby players as they climb.
+
 The city around spawn has 22 connected local streets and avenues, with sidewalks, walk-in shops, County Trust banks, and office towers. Mid-rise apartment blocks transition into lower terraced neighborhoods toward the western and southern edges. Follow the county roads to find residential neighborhoods, villas, Copper Cup cafés, Opal & Ore jewelers, police stations, fuel stops, markets, and a garage. Storefront entrances face their road.
 
 

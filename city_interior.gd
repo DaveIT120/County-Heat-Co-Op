@@ -8,6 +8,9 @@ var room
 var wood: String
 var cloth: String
 var seed_value: int
+static var floor_finishes := {}
+static var fabrics := {}
+static var soft_mesh: SphereMesh
 
 
 func furnish(building, kind: String, w: float, d: float, h: float, seed_number: int) -> void:
@@ -17,8 +20,19 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 	cloth = FABRIC[(seed_number / 3) % FABRIC.size()]
 	var mirror := -1 if seed_number % 2 else 1
 	var x := w * 0.26 * mirror
-	var z := d * 0.22 * (-1 if seed_number % 4 < 2 else 1)
-	box(Vector3(0,0.088,0), Vector3(w-0.32,0.012,d-0.32), wood)
+	var z := d * (0.18 if seed_number % 4 < 2 else 0.26)
+	if not floor_finishes.has(wood):
+		var finish := ShaderMaterial.new()
+		finish.shader = preload("res://interior_floor.gdshader")
+		finish.set_shader_parameter("timber",Color(wood))
+		floor_finishes[wood] = finish
+	var flooring := MeshInstance3D.new()
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(w-0.32,d-0.32)
+	flooring.mesh = floor_mesh
+	flooring.material_override = floor_finishes[wood]
+	flooring.position.y = 0.092
+	room.add_child(flooring)
 	# Flush ceiling fixture and a framed print on the inside of the rear wall.
 	box(Vector3(0,h-0.12,0), Vector3(1.35,0.18,0.8), INK)
 	box(Vector3(0,h-0.22,0), Vector3(1.17,0.04,0.65), "#ffebad")
@@ -31,26 +45,22 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 	ceiling_light.distance_fade_begin = 14
 	ceiling_light.distance_fade_length = 8
 	room.add_child(ceiling_light)
-	box(Vector3(x,2.1,-d/2+0.18), Vector3(1.66,1.04,0.10), INK)
-	box(Vector3(x,2.1,-d/2+0.24), Vector3(1.49,0.87,0.03), cloth)
-	box(Vector3(x+0.24,2.22,-d/2+0.27), Vector3(0.52,0.23,0.03), LINEN)
+	# Hang artwork on the solid left wall, clear of the street-facing glass.
+	box(Vector3(-w/2+0.17,2.35,z), Vector3(0.10,1.04,1.66), INK)
+	box(Vector3(-w/2+0.23,2.35,z), Vector3(0.03,0.87,1.49), cloth)
+	box(Vector3(-w/2+0.26,2.47,z+0.24), Vector3(0.03,0.23,0.52), LINEN)
 	if kind in ["house","villa","terrace","apartment"]:
-		# Staggered board joints give the floors a readable scale from first person.
-		for plank in range(1, ceili(w / 0.5)):
-			var px := -w/2 + plank*0.5
-			box(Vector3(px,0.096,0),Vector3(0.012,0.004,d-0.34),"#674f41")
-			var joint := fposmod(plank*1.7 + seed_number,3.8) - 1.9
-			box(Vector3(px-0.24,0.096,joint),Vector3(0.47,0.004,0.014),"#674f41")
 		for side in [-1,1]:
-			var wx: float = side*(w/2-0.18)
-			box(Vector3(wx,1.9,0),Vector3(0.08,1.44,d*0.45),LINEN)
-			box(Vector3(wx-side*0.05,1.9,0),Vector3(0.04,1.31,d*0.42),"#94b7bb")
-			box(Vector3(wx-side*0.09,1.9,0),Vector3(0.08,1.36,0.09),wood)
-			box(Vector3(wx-side*0.12,1.15,0),Vector3(0.27,0.10,d*0.46),wood)
-			for end in [-1,1]:
-				box(Vector3(wx-side*0.14,1.9,end*d*0.20),Vector3(0.13,1.68,d*0.07),cloth)
-		bedroom(Vector3(x,0,-z), w)
-		kitchen(Vector3(-x,0,-z))
+			box(Vector3(side*(w/2-0.16),0.17,0),Vector3(0.08,0.16,d-0.28),LINEN)
+		box(Vector3(0,0.17,-d/2+0.16),Vector3(w-0.3,0.16,0.08),LINEN)
+		bedroom(Vector3(x,0,-d/2+1.9), w)
+		kitchen(Vector3(-x,0,-d/2+0.80))
+		if w >= 11:
+			_washroom(Vector3(0,0,-d/2+1.55))
+			var fridge := Vector3(-x-signf(x)*1.90,0,-d/2+0.85)
+			box(fridge+Vector3.UP*1.04,Vector3(0.82,1.9,0.82),"#b9bfba",true)
+			box(fridge+Vector3(0,1.52,0.42),Vector3(0.79,0.035,0.025),INK)
+			box(fridge+Vector3(-0.31,1.04,0.45),Vector3(0.035,0.38,0.05),INK)
 		lounge(Vector3(-x,0,z))
 		var pot := Vector3(-mirror*(w/2-0.70),0,d/2-0.7)
 		box(pot+Vector3.UP*0.36,Vector3(0.52,0.52,0.52),wood,true)
@@ -70,6 +80,11 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 				study(Vector3(w*0.28,0,0))
 				lounge(Vector3(-w*0.27,0,d*0.27))
 				bookcase(Vector3(w*0.26,0,-d*0.34))
+				if kind == "office":
+					for aisle in [-1,1]:
+						study(Vector3(aisle*w*0.22,0,-d*0.20))
+					dining(Vector3(-w*0.31,0,-d*0.37))
+					box(Vector3(-w*0.18,1.12,-d*0.37),Vector3(0.10,2.1,3.8),"#adbcb9",true)
 			"cafe":
 				dining(Vector3(-w*0.27,0,d*0.17))
 				dining(Vector3(w*0.27,0,d*0.17))
@@ -100,14 +115,54 @@ func box(p: Vector3, dims: Vector3, color: String, solid := false) -> void:
 	room._box(p,dims,color,solid)
 
 
+func cushion(p: Vector3, dims: Vector3, tint: String) -> void:
+	if soft_mesh == null:
+		soft_mesh = SphereMesh.new()
+		soft_mesh.radial_segments = 12
+		soft_mesh.rings = 6
+	if not fabrics.has(tint):
+		var fabric := StandardMaterial3D.new()
+		fabric.albedo_color = Color(tint)
+		fabric.roughness = 0.94
+		fabrics[tint] = fabric
+	var piece := MeshInstance3D.new()
+	piece.mesh = soft_mesh
+	piece.material_override = fabrics[tint]
+	piece.position = p
+	piece.scale = dims
+	piece.visibility_range_end = 32
+	room.add_child(piece)
+
+
+func _washroom(p: Vector3) -> void:
+	# Front opening has a full metre of clearance between the jamb and vanity.
+	box(p+Vector3.UP*0.112,Vector3(2.35,0.025,2.65),"#a7b3ae")
+	box(p+Vector3(0,1.27,-1.30),Vector3(2.35,2.38,0.11),"#d8d8ca",true)
+	for side in [-1,1]:
+		box(p+Vector3(side*1.16,1.27,0),Vector3(0.11,2.38,2.7),"#d8d8ca",true)
+	box(p+Vector3(0.77,1.27,1.30),Vector3(0.86,2.38,0.11),"#d8d8ca",true)
+	box(p+Vector3(-0.59,0.45,-0.73),Vector3(0.60,0.65,0.81),LINEN,true)
+	box(p+Vector3(-0.59,0.82,-1.03),Vector3(0.62,0.45,0.26),LINEN)
+	box(p+Vector3(0.62,0.56,-0.74),Vector3(0.8,0.88,0.62),wood,true)
+	box(p+Vector3(0.62,1.04,-0.74),Vector3(0.87,0.12,0.67),LINEN)
+	box(p+Vector3(0.62,1.11,-0.74),Vector3(0.50,0.025,0.36),"#909d99")
+	box(p+Vector3(0.62,1.65,-1.18),Vector3(0.74,0.8,0.05),"#b8cacf")
+
+
 func bedroom(p: Vector3, width: float) -> void:
 	box(p+Vector3.UP*0.33,Vector3(1.72,0.47,2.45),wood,true)
 	box(p+Vector3.UP*0.65,Vector3(1.69,0.23,2.38),LINEN)
 	box(p+Vector3(0,0.79,0.34),Vector3(1.71,0.09,1.55),cloth)
 	for s in [-1,1]:
-		box(p+Vector3(s*0.41,0.83,-0.79),Vector3(0.70,0.16,0.48),LINEN)
-	# Partial divider shelters the bed while leaving the central aisle open.
-	box(p+Vector3(0,1.32,-1.45),Vector3(minf(width*0.34,4.2),2.48,0.15),"#c9b99b",true)
+		cushion(p+Vector3(s*0.41,0.84,-0.79),Vector3(0.73,0.20,0.53),LINEN)
+	# Padded headboard against the rear wall, with a bedside light and a side partition.
+	var nightstand := p+Vector3(1.25,0,0)
+	box(nightstand+Vector3(0,0.41,-0.75),Vector3(0.56,0.64,0.48),wood,true)
+	box(nightstand+Vector3(0,0.89,-0.75),Vector3(0.07,0.36,0.07),INK)
+	box(nightstand+Vector3(0,1.13,-0.75),Vector3(0.34,0.29,0.31),LINEN)
+	var side := signf(p.x)
+	box(p+Vector3(-side*1.36,1.21,-0.42),Vector3(0.12,2.25,2.5), "#d8ccba",true)
+	box(p+Vector3(0,0.81,-1.28),Vector3(minf(width*0.34,2.0),1.38,0.15),"#c9b99b",true)
 
 
 func kitchen(p: Vector3) -> void:
@@ -131,17 +186,22 @@ func lounge(p: Vector3) -> void:
 	box(p+Vector3(0,0.92,-0.92),Vector3(2.36,0.58,0.25),cloth)
 	for s in [-1,1]:
 		box(p+Vector3(s*1.06,0.78,-0.48),Vector3(0.22,0.39,0.86),cloth)
-		box(p+Vector3(s*0.52,0.84,-0.69),Vector3(0.49,0.26,0.24),LINEN)
-	box(p+Vector3(0,0.33,0.78),Vector3(1.22,0.42,0.58),wood,true)
+		cushion(p+Vector3(s*0.52,0.88,-0.69),Vector3(0.58,0.37,0.28),LINEN)
+		box(p+Vector3(s*0.47,0.27,0.78),Vector3(0.09,0.35,0.40),INK,true)
+	box(p+Vector3(0,0.49,0.78),Vector3(1.22,0.10,0.58),wood,true)
 	box(p+Vector3(0.24,0.56,0.8),Vector3(0.28,0.05,0.21),LINEN)
 
 
 func study(p: Vector3) -> void:
-	box(p+Vector3.UP*0.51,Vector3(1.7,0.8,0.75),wood,true)
+	box(p+Vector3.UP*0.86,Vector3(1.7,0.10,0.75),wood,true)
+	for leg in [-1,1]:
+		box(p+Vector3(leg*0.70,0.45,0),Vector3(0.09,0.74,0.60),INK,true)
 	box(p+Vector3(0,1.13,-0.16),Vector3(0.14,0.46,0.12),INK)
 	box(p+Vector3(0,1.40,-0.16),Vector3(0.98,0.55,0.09),INK)
 	box(p+Vector3(0,1.4,-0.10),Vector3(0.86,0.43,0.025),"#72949c")
-	box(p+Vector3(0,0.43,0.98),Vector3(0.62,0.6,0.62),cloth,true)
+	box(p+Vector3(0,0.32,0.98),Vector3(0.13,0.41,0.13),INK,true)
+	box(p+Vector3(0,0.52,0.98),Vector3(0.60,0.12,0.56),cloth,true)
+	box(p+Vector3(0,0.83,1.22),Vector3(0.56,0.53,0.09),cloth)
 
 
 func dining(p: Vector3) -> void:

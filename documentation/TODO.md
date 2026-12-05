@@ -53,5 +53,6 @@
 - [x] Beleuchtete, individuell eingerichtete Erdgeschosse in Wohnungen und Geschäften
 
 - [ ] NPCs hinzufügen
+- [ ] Tag-Nacht-Zyklus hinzufügen
 
 - [x] Escape drücken für Menü Einstellung
