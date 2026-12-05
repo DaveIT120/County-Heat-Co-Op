@@ -4,18 +4,6 @@
 
 ### Wichtigste Aufgaben
 
-- [ ] Antriebstest ausführen
-
-- [ ] Kursberechnungen verifizieren
-
-- [ ] Treibstofftanks inspizieren
+- [ ] Playermodel
 
 - [ ] Waffen ins Spiel einbauen
-
-### Wenn Zeit bleibt
-
-- [ ] Strahlungsabschirmungen inspizieren
-
-- [ ] Kommunikationssysteme testen
-
-- [ ] Statusbericht schreiben
