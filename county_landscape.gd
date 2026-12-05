@@ -30,7 +30,7 @@ func _height(x: float, z: float) -> float:
 	var p := Vector2(x, z)
 	var distance_to_grade := INF
 	# A level town centre leaves walkable shop entrances on both sides of the trunk road.
-	distance_to_grade = p.distance_to(p.clamp(Vector2(-270,-310), Vector2(280,210)))
+	distance_to_grade = p.distance_to(p.clamp(roads.CITY_BOUNDS.position, roads.CITY_BOUNDS.end))
 	for span: Rect2 in roads.SPANS:
 		distance_to_grade = minf(distance_to_grade, p.distance_to(p.clamp(span.position, span.end)))
 	for site: Rect2 in roads.SITES.values():

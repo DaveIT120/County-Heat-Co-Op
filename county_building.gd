@@ -31,7 +31,8 @@ func build(kind: String, footprint: Vector2, variation: int, apron: float) -> vo
 	var w := footprint.x
 	var d := footprint.y
 	var front := d * 0.5
-	var home := kind == "house" or kind == "villa"
+	var urban := kind in ["office","apartment","terrace"]
+	var home := kind in ["house","villa"] or urban
 	var h := 3.5 if kind == "house" else 4.8
 	var wall: String = WALLS[variation % WALLS.size()] if home else "#dfd4bd"
 	var accent: String = ROOFS[variation % ROOFS.size()] if home else ACCENTS[kind]
@@ -49,7 +50,9 @@ func build(kind: String, footprint: Vector2, variation: int, apron: float) -> vo
 		_box(Vector3(side*(w/2+0.14),1.9,0),Vector3(0.1,1.4,d*0.45),GLASS)
 	_box(Vector3(0,(h+2.7)/2,front),Vector3(2.4,h-2.7,0.26),wall,true)
 	_box(Vector3(0,h+0.12,0),Vector3(w+0.6,0.24,d+0.7),accent,true)
-	if kind == "house":
+	if urban:
+		_upper_storeys(kind,w,d,h,variation,wall,accent)
+	elif kind == "house":
 		var roof := CSGPolygon3D.new()
 		roof.polygon = PackedVector2Array([Vector2(-w/2-0.6,0),Vector2(w/2+0.6,0),Vector2(0,2.4)])
 		roof.depth = d+1.0
@@ -75,6 +78,45 @@ func build(kind: String, footprint: Vector2, variation: int, apron: float) -> vo
 		add_child(sign_label)
 		_furnish(kind,w,d,front,accent)
 	_batch()
+
+
+func _upper_storeys(kind: String, w: float, d: float, base: float, variation: int, wall: String, accent: String) -> void:
+	var levels := 1 + variation % 2
+	if kind == "apartment":
+		levels = 3 + variation % 4
+	elif kind == "office":
+		levels = 6 + variation % 9
+		wall = ["#6d7f85","#515e68","#958e80"][variation % 3]
+	var height := levels * 3.1
+	_box(Vector3(0,base+height/2+0.25,0),Vector3(w,height,d),wall,true)
+	for floor_index in levels:
+		var y := base + floor_index*3.1 + 1.8
+		for side in [-1,1]:
+			if kind == "office":
+				_box(Vector3(0,y,side*(d/2+0.05)),Vector3(w-0.8,1.95,0.12),GLASS)
+				_box(Vector3(side*(w/2+0.05),y,0),Vector3(0.12,1.95,d-0.8),GLASS)
+			else:
+				for bay in 4:
+					var x := w*((bay+0.5)/4.0-0.5)
+					var glass := "#afaa87" if (variation+bay+floor_index)%7==0 else GLASS
+					_box(Vector3(x,y,side*(d/2+0.05)),Vector3(w*0.15,1.6,0.14),glass)
+				_box(Vector3(side*(w/2+0.05),y,0),Vector3(0.13,1.5,d*0.55),GLASS)
+		if kind == "apartment" and floor_index%2==0:
+			_box(Vector3(-w*0.24,y-0.84,d/2+0.55),Vector3(w*0.42,0.24,1.15),TRIM)
+	var top := base+height+0.32
+	_box(Vector3(0,top,0),Vector3(w+0.55,0.30,d+0.55),accent)
+	if kind == "office":
+		for bay in 5:
+			var x := w*(bay/4.0-0.5)
+			_box(Vector3(x,base+height/2,d/2+0.15),Vector3(0.23,height,0.22),TRIM)
+		_box(Vector3(0,top+1.55,-d*0.13),Vector3(w*0.64,3.1,d*0.48),wall,true)
+	else:
+		_box(Vector3(w*0.28,top+0.6,-d*0.2),Vector3(2.4,1.2,1.8),DARK)
+	# Building-mounted canopy and pavement fixtures make entrances legible from the street.
+	_box(Vector3(0,3.15,d/2+0.85),Vector3(4.0,0.20,1.9),accent)
+	if variation%4==0:
+		_box(Vector3(-w*0.39,2.4,d/2+2.25),Vector3(0.13,4.8,0.13),DARK,true)
+		_box(Vector3(-w*0.39,4.85,d/2+2.25),Vector3(0.75,0.22,0.60),"#ffe6b5")
 
 
 func _furnish(kind: String, w: float, d: float, front: float, accent: String) -> void:

@@ -9,17 +9,21 @@ const LANDMARKS := [
 ]
 const SIZE := {"house": Vector2(10,9), "villa": Vector2(17,12), "cafe": Vector2(13,10),
 	"jeweler": Vector2(14,11), "bank": Vector2(21,15), "police": Vector2(20,14),
-	"fuel": Vector2(15,9), "garage": Vector2(16,12), "market": Vector2(18,12)}
+	"fuel": Vector2(15,9), "garage": Vector2(16,12), "market": Vector2(18,12),
+	"apartment": Vector2(17,19), "office": Vector2(20,23), "terrace": Vector2(14,14)}
 var occupied: Array[Rect2] = []
 
 
 func build(land, roads) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 92315
+	_build_high_street(roads)
 	for district in CENTRES.size():
 		var centre: Vector2 = CENTRES[district]
 		var nearby: Array[Dictionary] = []
 		for frontage in roads.frontages:
+			if frontage.urban:
+				continue
 			if centre.distance_to(frontage.point) < (385.0 if district == 0 else 205.0):
 				nearby.append(frontage)
 		nearby.sort_custom(func(a,b): return centre.distance_squared_to(a.point) < centre.distance_squared_to(b.point))
@@ -55,9 +59,82 @@ func build(land, roads) -> void:
 				occupied.append(lot)
 				roads.atlas.fill_rect(Rect2i(lot.position.floor() + Vector2.ONE * roads.HALF, lot.size.ceil()), Color.BLUE)
 				count += 1
+	_build_blocks(roads,rng)
+
+
+func _build_high_street(roads) -> void:
+	# Frontages on the original trunk road continue through the spawn neighborhood.
+	# Read its actual centreline between junctions so the façades follow the bend.
+	var uses := ["office","cafe","apartment","bank","terrace","jeweler","market"]
+	for n in range(-14, 10):
+		var z := float(n * 23)
+		var closest := INF
+		var street: Dictionary
+		for candidate in roads.frontages:
+			if candidate.urban or candidate.radius != 9 or absf(candidate.point.x) > 160:
+				continue
+			var distance := absf(candidate.point.y - z)
+			if distance < closest:
+				closest = distance
+				street = candidate
+		if closest > 25:
+			continue
+		var normal: Vector2 = street.normal
+		var tangent := normal.orthogonal()
+		if absf(tangent.y) < 0.6:
+			continue
+		var edge: Vector2 = street.point + tangent * ((z - street.point.y)/tangent.y)
+		for side in [-1,1]:
+			var face: Vector2 = normal * side
+			var kind: String = uses[posmod(n + side*2, uses.size())]
+			var dims: Vector2 = SIZE[kind]
+			var center := edge - face*(17 + dims.y/2)
+			var half := (face.orthogonal().abs()*(dims.x+1.5) + face.abs()*(dims.y+4.0))*0.5
+			var lot := Rect2(center+face*1.5-half, half*2)
+			if not _available(lot,roads):
+				continue
+			_place(kind,center,face,dims,absi(43*n + 17*side),lot,roads)
+
+
+func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, variation: int, lot: Rect2, roads) -> void:
+	var building := Building.new()
+	building.name = "%s_%04d" % [kind, occupied.size()]
+	building.position = Vector3(pos.x,0,pos.y)
+	building.rotation.y = atan2(facing.x,facing.y)
+	add_child(building)
+	building.build(kind,size_xz,variation,3.0)
+	occupied.append(lot)
+	roads.atlas.fill_rect(Rect2i(lot.position.floor()+Vector2.ONE*roads.HALF,lot.size.ceil()),Color.BLUE)
+
+
+func _build_blocks(roads, rng: RandomNumberGenerator) -> void:
+	for frontage in roads.frontages:
+		if not frontage.urban:
+			continue
+		for side in [-1,1]:
+			var facing: Vector2 = frontage.normal * side
+			var p: Vector2 = frontage.point
+			var kind := "apartment"
+			var roll := rng.randf()
+			if p.abs().x < 270 and p.abs().y < 230:
+				kind = "office" if roll < 0.50 else "apartment"
+			elif p.x < -290 or p.y > 270:
+				kind = "terrace" if roll < 0.72 else "apartment"
+			if roll > 0.88:
+				kind = ["cafe","market","garage"][rng.randi_range(0,2)]
+			var size_xz: Vector2 = SIZE[kind]
+			var apron := 3.0
+			var pos := p - facing * (float(frontage.radius) + 8.5 + size_xz.y/2)
+			var half := (facing.orthogonal().abs() * (size_xz.x+1.5) + facing.abs() * (size_xz.y+apron+1)) * 0.5
+			var lot := Rect2(pos + facing * apron/2 - half, 2*half)
+			if not _available(lot, roads):
+				continue
+			_place(kind,pos,facing,size_xz,rng.randi_range(0,999),lot,roads)
 
 
 func _available(lot: Rect2, roads) -> bool:
+	if lot.intersects(Rect2(-10,-5,22,22)):
+		return false
 	var field := preload("res://field_site.gd")
 	if lot.intersects(Rect2(field.RANGE_CENTER - field.RANGE_SIZE / 2, field.RANGE_SIZE).grow(5)):
 		return false

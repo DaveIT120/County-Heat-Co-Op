@@ -8,7 +8,7 @@ On Windows, double-click **Start Game.bat**. If prompted, select your Godot 4 ex
 
 Import `project.godot` in Godot 4.3 or later and press F6 with `world.tscn` open, or F5 to run the project.
 
-Move with WASD, look with the mouse, and jump with Space. Press **V** to switch between first and third person. The 4,096 × 4,096 metre county has winding highways, narrower side roads, hillside switchbacks and six reserved building sites. Head north from spawn to pass beneath the east–west viaduct. Follow its ramps to travel across the upper deck. Falling off the map returns you to spawn.
+Move with WASD, look with the mouse, and jump with Space. Press **V** to switch between first and third person. The 4,096 × 4,096 metre county has winding highways, narrower side roads, hillside switchbacks and a connected downtown street network. Head north from spawn to pass beneath the east–west viaduct. Follow its ramps to travel across the upper deck. Falling off the map returns you to spawn.
 
 Press **Esc** for the main menu. Under **Einstellungen → Tastenbelegung**, select an action and press a new keyboard key or mouse button. Changes are saved for this player. **Standard wiederherstellen** restores the default layout.
 
@@ -41,7 +41,7 @@ Press **T** or **/** to open commands. Type a prefix, use the arrow keys to choo
 
 ## Development
 
-The town centre around spawn has walk-in shops and a County Trust bank. Follow the county roads to find residential neighborhoods, villas, Copper Cup cafés, Opal & Ore jewelers, police stations, fuel stops, markets, and a garage. Storefront entrances face their road.
+The city around spawn has 22 connected local streets and avenues, with sidewalks, walk-in shops, County Trust banks, and office towers. Mid-rise apartment blocks transition into lower terraced neighborhoods toward the western and southern edges. Follow the county roads to find residential neighborhoods, villas, Copper Cup cafés, Opal & Ore jewelers, police stations, fuel stops, markets, and a garage. Storefront entrances face their road.
 
 
 Use the [shared workflow](documentation/AGENTS.md) for every update. Keep other project Markdown files in `documentation/`.

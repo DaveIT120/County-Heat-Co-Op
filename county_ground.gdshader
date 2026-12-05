@@ -18,6 +18,9 @@ void fragment() {
 	vec3 road = texture(road_atlas, (p + vec2(2048.5)) / 4096.0).rgb;
 	float grain = sin(p.x * 2.3) * cos(p.y * 1.7) * 0.009 / (1.0 + length(fwidth(p)));
 	ground = mix(ground, vec3(0.35, 0.32, 0.24) + variation * 0.025, road.b);
+	vec2 joints = abs(mod(p, 2.4) - 1.2);
+	float joint = 1.0 - smoothstep(0.015, 0.05 + length(fwidth(p)), min(joints.x, joints.y));
+	ground = mix(ground, vec3(0.53, 0.51, 0.47) - 0.07 * joint, road.b * min(1.0, road.g * 2.0));
 	ground = mix(ground, vec3(0.065, 0.074, 0.079) + grain, smoothstep(0.05, 0.95, road.r));
 	ALBEDO = mix(ground, vec3(0.75, 0.62, 0.32), smoothstep(0.5, 0.95, road.g));
 	ROUGHNESS = 1.0;

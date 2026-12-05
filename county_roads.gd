@@ -18,9 +18,11 @@ const SITES := {
 
 var atlas := Image.create(HALF * 2, HALF * 2, false, Image.FORMAT_RGB8)
 var frontages: Array[Dictionary] = []
+const CITY_BOUNDS := Rect2(-690,-490,1380,980)
 
 
 func build() -> void:
+	_city_streets()
 	for site_name in SITES:
 		var site: Rect2 = SITES[site_name]
 		atlas.fill_rect(Rect2i(site.position + Vector2.ONE * HALF, site.size), Color.BLUE)
@@ -46,7 +48,36 @@ func build() -> void:
 	_build_viaduct("SouthCrossing", SOUTHERN, 9.0)
 
 
-func _route(points: Array, radius: int) -> void:
+func _city_streets() -> void:
+	# All streets interpolate the same junctions. Unequal block depths and shifts
+	# in the riverward end of the plan give the avenues distinct sight lines.
+	var xs := [-610,-478,-370,-235,-140,-65,64,151,257,392,510,612]
+	var zs := [-411,-315,-206,-125,-65,34,117,220,320,416]
+	var streets: Array[Array] = []
+	var widths: Array[int] = []
+	for row in zs.size():
+		var avenue := []
+		for col in xs.size():
+			avenue.append(_junction(xs[col], zs[row]))
+		streets.append(avenue)
+		widths.append(8 if row in [2,5,8] else 5)
+	for col in xs.size():
+		var lane := []
+		for row in zs.size():
+			lane.append(_junction(xs[col], zs[row]))
+		streets.append(lane)
+		widths.append(7 if col in [2,7,10] else 5)
+	for i in streets.size():
+		_route(streets[i], widths[i], true, true)
+	for i in streets.size():
+		_route(streets[i], widths[i], true)
+
+
+func _junction(x: float, z: float) -> Vector2:
+	return Vector2(x + 27*sin(z/160.0 + x/310.0), z + 36*sin(x/180.0 + z/270.0))
+
+
+func _route(points: Array, radius: int, urban := false, sidewalks_only := false) -> void:
 	var curve := Curve2D.new()
 	curve.bake_interval = 2.0
 	for i in points.size():
@@ -55,12 +86,16 @@ func _route(points: Array, radius: int) -> void:
 		var tangent := before.direction_to(after)
 		curve.add_point(points[i], -tangent * before.distance_to(points[i]) / 3, tangent * after.distance_to(points[i]) / 3)
 	var samples := curve.get_baked_points()
+	if sidewalks_only:
+		for point in samples:
+			_stamp(Vector2i(point.round()) + Vector2i.ONE * HALF, radius + 4, Color(0,0.5,1))
+		return
 	var distance := 18.0
 	while distance < curve.get_baked_length() - 15.0:
 		var point := curve.sample_baked(distance)
 		var tangent := curve.sample_baked(distance - 2).direction_to(curve.sample_baked(distance + 2))
-		frontages.append({"point": point, "normal": tangent.orthogonal(), "radius": radius})
-		distance += 34.0 + 5.0 * sin(distance * 0.19)
+		frontages.append({"point": point, "normal": tangent.orthogonal(), "radius": radius, "urban": urban})
+		distance += 23.0 if urban else 34.0 + 5.0 * sin(distance * 0.19)
 	for point in samples:
 		_stamp(Vector2i(point.round()) + Vector2i.ONE * HALF, radius, Color.RED)
 	if radius >= 5:
