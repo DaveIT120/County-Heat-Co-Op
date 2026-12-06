@@ -68,3 +68,11 @@
 - [x] Escape drücken für Menü Einstellung
 
 - [ ] bei 0% karosserie beim auto soll das auto explodieren (bei 10% karosserie fängt das auto an zu brennen und verliert langsam bis 0% seine karosserie)
+
+- [ ] Parks und Pools hinzufügen
+- [ ] Bestimmte Gebäude wie Polizeiwache, Bank etc. besser erkennbar machen
+- [ ] Mehr Gehwege
+- [ ] Haus Interior mehr polishen
+- [ ] Collectibles in Gebäuden (Cash, Wertsachen)
+- [ ] Bürgersteig richtig verbinden
+- [ ] Brücke fixen
