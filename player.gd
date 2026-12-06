@@ -26,6 +26,11 @@ const Car := preload("res://field_car.gd")
 
 var jacket_color := Color("#ce833c")
 var health := 100
+var _respawn_after := 0.0
+const BODY_REGIONS := {&"head":"Kopf",&"torso":"Rumpf",&"left_arm":"Linker Arm",&"right_arm":"Rechter Arm",&"left_leg":"Linkes Bein",&"right_leg":"Rechtes Bein"}
+var body_health := {}
+var _pool: Node3D
+var _water_check := 0.0
 var flying := false
 var hud: PlayerHUD
 var input_enabled := true
@@ -34,6 +39,7 @@ var field_site: Node3D
 var gear: Gear
 var running := false
 var car_pose := 0.0
+var vehicle: Car
 var _seat_engaged := false
 var _seat_elapsed := 0.0
 var _seat_origin: Vector3
@@ -85,6 +91,8 @@ var _remote_car_look := 0.0
 
 
 func _ready() -> void:
+	_reset_body_health()
+	collision_mask |= 16
 	_remote_position = global_position
 	_remote_yaw = rotation.y
 	_view_yaw = rotation.y
@@ -111,7 +119,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_multiplayer_authority() or not input_enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not is_multiplayer_authority() or not input_enabled or health <= 0 or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	if gear.locked():
 		return
@@ -139,8 +147,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _look(relative: Vector2) -> void:
 	var sensitivity := MOUSE_SENSITIVITY * gear.aim_look_scale()
-	if car_pose > 0.03 and field_site:
-		var heading: float = field_site.car.horizontal_heading()
+	if car_pose > 0.03 and is_instance_valid(vehicle):
+		var heading: float = vehicle.horizontal_heading()
 		_car_look_yaw = clampf(_car_look_yaw - relative.x * sensitivity, -PI, PI)
 		_view_yaw = heading + _car_look_yaw
 	else:
@@ -237,10 +245,20 @@ func _physics_process(delta: float) -> void:
 		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge,
 			_remote_fists, _remote_service, _remote_service_item, _posture, _car_look_yaw)
 		return
+	if health <= 0:
+		_respawn_after -= delta
+		if _respawn_after > 0.0:
+			return
+		health = 100
+		_reset_body_health()
+		hud.health = 100
+		hud.queue_redraw()
+		teleport_on_foot(spawn_transform.origin)
 
-	var car: Car = field_site.car if field_site else null
-	if car and (car.driver_id == multiplayer.get_unique_id() or car_pose > 0.0 or _seat_engaged):
-		_ride(delta, car)
+	if field_site and (not is_instance_valid(vehicle) or vehicle.driver_id != multiplayer.get_unique_id() and car_pose <= 0.0 and not _seat_engaged):
+		vehicle = field_site.driven_car(multiplayer.get_unique_id())
+	if is_instance_valid(vehicle) and (vehicle.driver_id == multiplayer.get_unique_id() or car_pose > 0.0 or _seat_engaged):
+		_ride(delta, vehicle)
 		return
 	var axes := Vector2.ZERO
 	var jump := false
@@ -254,14 +272,24 @@ func _physics_process(delta: float) -> void:
 	_move_local(delta, axes, jump, crouch_pressed, slide_pressed)
 
 
-func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &"") -> void:
+func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &"", region: StringName = &"torso") -> void:
 	if not is_multiplayer_authority() or amount <= 0 or health == 0:
 		return
-	var protected := roundi(float(amount) * Outfits.protection(gear.outfit[&"vest"], caliber))
+	var protected := roundi(float(amount) * Outfits.protection(gear.outfit[&"vest"], caliber)) if region == &"torso" else 0
 	var loss := mini(health, amount - protected)
 	health -= loss
+	body_health[region] = maxi(0, int(body_health.get(region,100))-loss)
+	if health == 0:
+		_respawn_after = 3.5
+		if is_instance_valid(vehicle):
+			vehicle.request_control(&"incapacitated")
 	hud.health = health
 	hud.show_hit(loss, source_position, protected)
+
+
+func _reset_body_health() -> void:
+	for region in BODY_REGIONS:
+		body_health[region] = 100
 
 
 func set_weapon_slot(slot: int, item_name: String, loaded: int, spare: int, caliber := "") -> void:
@@ -290,6 +318,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	_shot_facing_time = maxf(0.0, _shot_facing_time - delta)
 	var previous_yaw := rotation.y
 	var direction := _turn_and_move(delta, axes)
+	var swimming := _water_surface(delta)
 	var sprinting := not flying and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
 	_update_posture(delta, direction, crouch_pressed, slide_pressed, sprinting)
 	if jump and is_on_floor() and not _crouched:
@@ -307,9 +336,22 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		velocity = (direction + Vector3.UP * lift).limit_length() * 45.0
 		if axes.y < 0 and Input.is_action_pressed("fly_boost"):
 			velocity *= 4.0
+	elif swimming:
+		velocity.x = direction.x*3.0
+		velocity.z = direction.z*3.0
+		var lift := Input.get_action_strength("jump") - Input.get_action_strength("fly_down") if input_enabled else 0.0
+		var float_height: float = _pool.global_position.y + _pool.surface + 0.38
+		var buoyancy := clampf((float_height-global_position.y)*5.0,-0.5,2.4)
+		velocity.y = move_toward(velocity.y,buoyancy+lift*3.7,delta*24.0)
 	else:
 		velocity.y -= gravity * delta
+	var impact_speed := -velocity.y
+	var airborne := not is_on_floor()
 	move_and_slide()
+	if airborne and is_on_floor() and not flying and not swimming and impact_speed > 9.5:
+		var damage := roundi(pow(impact_speed - 9.5, 1.37) * 2.2)
+		apply_damage(damage / 2,global_position, &"", &"left_leg")
+		apply_damage(damage - damage / 2,global_position, &"", &"right_leg")
 	if is_on_wall():
 		_slide_remaining = 0.0
 	var traveled_velocity := get_real_velocity()
@@ -317,6 +359,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	if global_position.y < -8.0:
 		global_transform = spawn_transform
 		health = 100
+		_reset_body_health()
 		hud.health = health
 		hud.queue_redraw()
 		camera.rotation.x = spawn_pitch
@@ -335,6 +378,19 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	if third_person:
 		model.visible = camera_arm.get_hit_length() > 0.85
 	_render_and_sync(delta, planar_motion, is_on_floor(), turn_rate)
+
+
+func _water_surface(delta: float) -> bool:
+	_water_check -= delta
+	if not is_instance_valid(_pool) or not _pool.overlaps(global_position):
+		_pool = null
+		if _water_check <= 0.0:
+			_water_check = 0.10
+			for water in get_tree().get_nodes_in_group("swimming_pool"):
+				if water.overlaps(global_position):
+					_pool = water
+					break
+	return is_instance_valid(_pool) and global_position.y < _pool.global_position.y + _pool.surface + 0.63
 
 
 func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, slide_pressed: bool, sprinting: bool) -> void:

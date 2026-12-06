@@ -12,23 +12,24 @@ func reset() -> void:
 
 func interact(action: StringName,gear) -> void:
 	var has_key: bool = gear.inventory.count(&"safe_key") > 0
+	var has_pick: bool = gear.inventory.count(&"lockpick") > 0
 	var fixture = get_tree().get_first_node_in_group(action)
 	if fixture == null:
 		return
-	if fixture.kind == "safe" and not has_key and not states.has(action):
-		gear.notice("Locked. Search closets for a safe key.")
+	if fixture.kind == "safe" and not has_key and not has_pick and not states.has(action):
+		gear.notice("Locked. Find a safe key or lockpick.")
 		return
 	if multiplayer.is_server():
-		use(multiplayer.get_unique_id(),action,has_key)
+		use(multiplayer.get_unique_id(),action,has_key,has_pick)
 	else:
-		request.rpc_id(1,action,has_key)
+		request.rpc_id(1,action,has_key,has_pick)
 
 @rpc("any_peer","call_remote","reliable")
-func request(action: StringName, has_key: bool) -> void:
+func request(action: StringName, has_key: bool, has_pick := false) -> void:
 	if multiplayer.is_server():
-		use(multiplayer.get_remote_sender_id(),action,has_key)
+		use(multiplayer.get_remote_sender_id(),action,has_key,has_pick)
 
-func use(peer: int,action: StringName,has_key: bool) -> void:
+func use(peer: int,action: StringName,has_key: bool,has_pick := false) -> void:
 	var actor = get_parent()._pickup_player(peer)
 	var prop = get_tree().get_first_node_in_group(action)
 	if actor == null or prop == null or not str(action).begins_with("interior_"):
@@ -36,10 +37,23 @@ func use(peer: int,action: StringName,has_key: bool) -> void:
 	if actor.global_position.distance_to(prop.global_position) > 4.5:
 		return
 	if prop.kind == "safe" and not states.has(action) and not has_key:
-		return
+		if not has_pick:
+			return
+		if peer == multiplayer.get_unique_id():
+			_consume_pick()
+		else:
+			_consume_pick.rpc_id(peer)
 	activate(prop)
 	if prop.kind != "door":
 		get_parent().get_parent().population.report_suspicion(actor.global_position, peer)
+
+
+@rpc("authority","call_remote","reliable")
+func _consume_pick() -> void:
+	var player = get_parent()._pickup_player(multiplayer.get_unique_id())
+	if player:
+		player.gear.inventory.remove(&"lockpick",1)
+		player.gear._refresh()
 
 func activate(prop) -> void:
 	var previous: int = states.get(prop.action,0)

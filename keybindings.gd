@@ -1,7 +1,7 @@
 extends RefCounted
 
 const SAVE_PATH := "user://keybindings.cfg"
-const SLOT_ACTIONS := [&"select_primary", &"select_secondary", &"select_throwable"]
+const SLOT_ACTIONS := [&"select_primary", &"select_secondary", &"select_throwable", &"select_melee", &"select_fists"]
 const ACTIONS := {
 	&"move_forward": ["Vorwärts", KEY_W],
 	&"move_back": ["Rückwärts", KEY_S],
@@ -13,6 +13,8 @@ const ACTIONS := {
 	&"select_primary": ["Primärslot", KEY_1],
 	&"select_secondary": ["Sekundärslot", KEY_2],
 	&"select_throwable": ["Wurfobjekt-Slot", KEY_3],
+	&"select_melee": ["Nahkampfwaffe", KEY_4],
+	&"select_fists": ["Fäuste", KEY_5],
 	&"pause_menu": ["Hauptmenü", KEY_ESCAPE],
 	&"coop_menu": ["Koop-Menü", KEY_TAB],
 	&"command_chat": ["Befehlschat", KEY_T],

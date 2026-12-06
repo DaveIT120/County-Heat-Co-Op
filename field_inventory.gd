@@ -29,11 +29,11 @@ func capacity_for(item: StringName) -> int:
 	var spec := Catalog.item(item)
 	if spec.is_empty():
 		return 0
-	var stack: int = spec.stack
+	var stack: int = spec.stack if Catalog.AMMO.has(item) or item == &"lockpick" else 1
 	var space := 0
 	for slot in slots:
 		if slot.item == item:
-			space += stack - slot.quantity
+			space += maxi(0, stack - int(slot.quantity))
 	var occupied := _occupied()
 	var size: Vector2i = spec.get("size", Vector2i.ONE)
 	while true:
@@ -49,11 +49,11 @@ func add(item: StringName, quantity: int) -> int:
 	var spec := Catalog.item(item)
 	if spec.is_empty() or quantity <= 0:
 		return 0
-	var stack: int = spec.stack
+	var stack: int = spec.stack if Catalog.AMMO.has(item) or item == &"lockpick" else 1
 	var remains := quantity
 	for slot in slots:
 		if slot.item == item:
-			var placed := mini(remains, stack - int(slot.quantity))
+			var placed := mini(remains, maxi(0, stack - int(slot.quantity)))
 			slot.quantity += placed
 			remains -= placed
 	var size: Vector2i = spec.get("size", Vector2i.ONE)

@@ -15,6 +15,7 @@ func build(parent: Node3D, centre: Vector2, serial: int) -> void:
 	var body := StaticBody3D.new()
 	var kind: String = ["FountainSquare","BasketballCourt","PondGarden"][serial%3]
 	body.name = "%s_%02d" % [kind,serial]
+	body.set_meta("kind","park")
 	body.position = Vector3(centre.x,0,centre.y)
 	parent.add_child(body)
 	match kind:

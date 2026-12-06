@@ -57,6 +57,7 @@ var fists := MeleeInput.new()
 var service_pose := Vector2(-1, 0)
 var service_item: StringName
 var service_wheel := -1
+var service_car: Node
 var deploying := false
 var deployment_heading := 0.0
 var deployment_time := 0.0
@@ -93,7 +94,7 @@ func _ready() -> void:
 func handle_input(event: InputEvent) -> bool:
 	if _can_use_fists() and fists.input(event, self):
 		return true
-	if not carrying_cargo() and held_item != &"" and event.is_action(&"aim_weapon"):
+	if held_item != &"" and event.is_action(&"aim_weapon"):
 		if event.is_action_pressed(&"aim_weapon") and not busy() and player.car_pose < 0.03:
 			throw_charge = 0.0
 			_throw_released = false
@@ -137,7 +138,7 @@ func _automatic_fire() -> bool:
 
 
 func _can_use_fists() -> bool:
-	return not equipped and held_item == &"" and player.car_pose < 0.03 and not busy() and not customizing
+	return not equipped and (held_item == &"" or held_item in Catalog.Valuables.MELEE) and player.car_pose < 0.03 and not busy() and not customizing
 
 
 func current_zoom() -> int:
@@ -255,7 +256,7 @@ func _update_throw(delta: float, available: bool) -> void:
 	if throw_charge < 0.0:
 		return
 	var index := held_slot()
-	if not available or index < 0:
+	if not available or (index < 0 and not carrying_cargo()):
 		_cancel_throw()
 	elif _throw_released:
 		var charge := throw_charge
@@ -263,7 +264,12 @@ func _update_throw(delta: float, available: bool) -> void:
 		var view := player.get_viewport().get_camera_3d()
 		var forward: Vector3 = -view.global_basis.z if view != null else -player.global_basis.z
 		if site.drop_item(player, held_item, 1, {}, forward, charge):
-			inventory.remove_from_slot(index, 1)
+			if index < 0:
+				_set_carried_item(&"")
+			else:
+				inventory.remove_from_slot(index, 1)
+				if not inventory.slots.has(_held_stack):
+					_set_carried_item(&"")
 			_refresh()
 	elif Input.is_action_pressed("aim_weapon"):
 		throw_charge = minf(1.0, throw_charge + delta / THROW_CHARGE_TIME)
@@ -277,14 +283,17 @@ func _cancel_throw() -> void:
 
 
 func _interact() -> void:
+	if _focus == &"parking_lift" or _focus == &"" and player.car_pose > 0.88 and is_instance_valid(player.vehicle) and site.nearby_lift(player.vehicle.global_position) != null:
+		site.use_lift(player)
+		return
 	if _focus == &"":
 		return
 	if _focus == &"car_trunk":
-		if site.car.trunk.accessible(player):
-			site.get_parent().open_trunk(self)
+		if site.focused_car.trunk.accessible(player):
+			site.get_parent().open_trunk(self,site.focused_car)
 		return
-	if _focus == &"car_glovebox" and site.car.glovebox.accessible(player):
-		site.get_parent().open_glovebox(self)
+	if _focus == &"car_glovebox" and site.focused_car.glovebox.accessible(player):
+		site.get_parent().open_glovebox(self,site.focused_car)
 		return
 	if carrying_cargo():
 		notice("Set down the cargo or store it in the trunk.")
@@ -299,7 +308,7 @@ func _interact() -> void:
 		return
 	var tire_selected := VehicleParts.base_id(held_item) == &"tires"
 	var wheel_focused := String(_focus).begins_with("car_wheel_")
-	var hood_focused: bool = _focus == &"car_hood" and site.car.hood_open
+	var hood_focused: bool = _focus == &"car_hood" and site.focused_car.hood_open
 	if site.is_loot(_focus) and player.car_pose < 0.03:
 		site.take(_focus, self)
 	elif (wheel_focused and tire_selected) or (hood_focused and VehicleParts.is_part(held_item) and not tire_selected):
@@ -308,7 +317,7 @@ func _interact() -> void:
 		if not error.is_empty():
 			notice(error)
 	else:
-		site.car.request_control(_focus)
+		site.focused_car.request_control(_focus)
 
 
 func _context_label() -> String:
@@ -316,9 +325,11 @@ func _context_label() -> String:
 		return Catalog.weapon(weapon_id).name
 	if _message_time > 0:
 		return _message
+	if _focus == &"parking_lift" or _focus == &"" and player.car_pose > 0.88 and is_instance_valid(player.vehicle) and site.nearby_lift(player.vehicle.global_position) != null:
+		return "[%s] Parkaufzug" % Bindings.display_name(&"interact")
 	if _focus == &"car_trunk":
 		return "[%s] Open trunk" % Bindings.display_name(&"interact")
-	if _focus == &"car_glovebox" and site.car.glovebox.accessible(player):
+	if _focus == &"car_glovebox" and site.focused_car.glovebox.accessible(player):
 		return "[%s] Handschuhfach öffnen" % Bindings.display_name(&"interact")
 	if carrying_cargo():
 		return "%s   ·   [%s] Set down" % [Catalog.item(held_item).name,Bindings.display_name(&"customize_weapon")]
@@ -333,23 +344,23 @@ func _context_label() -> String:
 	else:
 		match _focus:
 			&"enter_car":
-				if site.car.wrecked:
+				if site.focused_car.wrecked:
 					return "Fahrzeug ausgebrannt."
-				description = "Open driver's door" if site.car.driver_id == 0 else "Driver's seat occupied"
-			&"exit_car": description = "Step out" if absf(site.car.speed) < 1.0 else "Stop the car to step out"
+				description = "Pull driver out" if is_instance_valid(site.focused_car.traffic_driver) else "Open driver's door" if site.focused_car.driver_id == 0 else "Driver's seat occupied"
+			&"exit_car": description = "Step out" if absf(site.focused_car.speed) < 1.0 else "Stop the car to step out"
 			&"car_ignition":
-				if site.car.engine_on:
+				if site.focused_car.engine_on:
 					description = "Motor abstellen"
-				elif site.car.hood_open:
+				elif site.focused_car.hood_open:
 					return "Motorhaube schließen, um den Motor zu starten."
-				elif not site.car._can_run():
+				elif not site.focused_car._can_run():
 					return "Motor startet nicht. Zustand unter der Motorhaube prüfen."
 				else:
 					description = "Motor starten"
-			&"car_lights": description = "Switch headlights off" if site.car.headlights_on else "Switch headlights on"
+			&"car_lights": description = "Switch headlights off" if site.focused_car.headlights_on else "Switch headlights on"
 			&"car_radio": description = "Next radio station"
 			&"car_hood":
-				if not site.car.hood_open:
+				if not site.focused_car.hood_open:
 					description = "Motorhaube öffnen"
 				elif VehicleParts.is_part(held_item):
 					description = "Teil am Auto nutzen"
@@ -371,14 +382,15 @@ func request_vehicle_service(item: StringName, wheel := -1) -> String:
 	if carrying_cargo() or inventory.count(item) <= 0 or busy() or customizing or service_item != &"":
 		return "Teil ist gerade nicht verfügbar."
 	if VehicleParts.base_id(item) == &"tires" and wheel < 0:
-		wheel = site.car.nearest_wheel(player.global_position)
-	var error: String = site.car.preview_service(item, wheel)
+		wheel = site.focused_car.nearest_wheel(player.global_position)
+	var error: String = site.focused_car.preview_service(item, wheel)
 	if not error.is_empty():
 		return error
 	service_item = item
 	service_wheel = wheel
+	service_car = site.focused_car
 	service_pose = Vector2(0, VehicleParts.motion_style(item))
-	player.face_service(site.car.service_target(item, player.global_position, wheel))
+	player.face_service(site.focused_car.service_target(item, player.global_position, wheel))
 	site.get_parent().open_service_dialog(self, item)
 	return ""
 
@@ -417,6 +429,9 @@ func pickup_capacity(item: StringName) -> int:
 
 func drop_cargo() -> void:
 	if carrying_cargo() and site.drop_item(player,held_item,1):
+		var index := held_slot()
+		if index >= 0:
+			inventory.remove_from_slot(index,1)
 		_set_carried_item(&"")
 		_refresh()
 
@@ -562,10 +577,24 @@ func _outfit_changed() -> void:
 
 
 func select_slot(index: int) -> void:
+	if busy() or player.car_pose > 0.03 or customizing:
+		return
+	if carrying_cargo() and held_slot() < 0 and inventory.add(held_item,1) == 0:
+		drop_cargo()
+		if carrying_cargo():
+			return
+	_set_carried_item(&"")
 	if index < _assigned.size() and _assigned[index] != &"":
 		equip_weapon(_assigned[index])
 	else:
 		set_equipped(false)
+		if index == 2:
+			hold_item(&"grenade")
+		elif index == 3:
+			for item in Catalog.Valuables.MELEE:
+				if inventory.count(item) > 0:
+					hold_item(item)
+					break
 	player.hud.active_slot = index
 	player.hud.queue_redraw()
 
@@ -748,5 +777,10 @@ func _refresh() -> void:
 		var caliber: String = Catalog.AMMO[spec.ammo][0]
 		player.set_weapon_slot(index, spec.name, _weapons[id].loaded, inventory.count(spec.ammo), caliber)
 	var grenades := inventory.count(&"grenade")
+	player.hud.item_names[3] = "Leer"
+	for item in Catalog.Valuables.MELEE:
+		if inventory.count(item) > 0:
+			player.hud.item_names[3] = Catalog.item(item).name
+			break
 	player.set_throwables("Grenade", grenades)
 	changed.emit()

@@ -18,7 +18,7 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 | Use the object under the crosshair | E |
 | Inventory, draw or stow pistol | I, H |
 | Clothing and equipment | O |
-| Primary, secondary and throwable HUD slots | 1, 2, 3 |
+| Primary, secondary, throwable, melee weapon and fists | 1, 2, 3, 4, 5 |
 | Fire, aim, reload, inspect, customize | Left mouse, right mouse, R, F, G |
 | Hold a selected inventory item | Double right-click |
 | Drop a selected inventory stack | G in the inventory |
@@ -26,6 +26,7 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 | Quick punch / heavy punch with empty hands | Click / hold left mouse |
 | Block or parry with empty hands | Hold right mouse / raise guard just before impact |
 | Drive, brake | WASD, X |
+| Swim, rise and dive | WASD, Space, Ctrl |
 
 Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` registers gameplay actions and saves them in `user://keybindings.cfg`. New actions must have a default, show up in the binding UI, and use `InputMap` rather than a hard-coded input event. New defaults that collide with an existing saved key receive a free key while the saved choice is preserved. Debug builds also expose the **F4** damage preview.
 
@@ -149,7 +150,11 @@ Take standard parts from the **WERKSTATT** pallet next to the spawn car and high
 
 Parking garages are marked **P** on the county map. The three garages have three, five, and seven decks connected by ramps. The tallest buildings are offices or hotels. Hotels marked **H** have guest rooms and a rooftop spa reached by the main stairs. Most houses have a garage with a car and a door into the house. Residential interiors include a bedroom, bathroom, kitchen and living area. Gardens and some lots have pools.
 
-Use **E** to search closets for reusable safe keys, unlock safes, unhook paintings, or break vases. Collect the revealed items with **E**. Vases also break when struck or shot. Cash and watches fit in the backpack. Paintings, briefcases, and mantel clocks occupy both hands. Use **G** to set them down.
+Use **E** to search closets for reusable safe keys, use a lockpick, unlock safes, unhook paintings, or break vases. Collect revealed items with **E**. Rarity-colored beams mark valuables on the ground. Vases and windows break when struck or shot. Hitting a window with bare fists costs 5 HP. Slot 4 equips an available knife or brass knuckles.
+
+Only ammunition and lockpicks stack. Paintings, briefcases, and mantel clocks occupy both hands and can be dropped with **G** or thrown by holding and releasing right mouse. They travel less far than a small item. Pressing a numbered slot puts away the held item when it fits. Heavy cargo goes on the ground if the bag is full.
+
+The inventory and outfit menus show the character and the condition of six body regions. A hard landing injures the legs. The player returns to spawn after dying.
 
 At the rear of a stopped County Sedan, press **E** to open its shared 6×4 trunk. Store hand-carried cargo with the button, or click a backpack stack to deposit it. Click a trunk stack to unload it behind the sedan, where either player can pick it up. Loot and trunk contents last for the current session.
 
@@ -159,6 +164,10 @@ The HUD shows the county day and time. One real second advances one in-game minu
 
 Near a property, the HUD shows its name and difficulty from 0.1 to 10. Press **L** there or point at a property on the expanded map and press **L** to view its ground-floor loot pool. Houses use the resident's name. Difficulty affects the loot containers and how far a witness can notice suspicious activity. Every two in-game days, a new layout, furniture and loot are generated from the property seed and the current two-day period. A building waits until players have left before changing.
 
-Each residence has a seeded owner and a daily schedule. Residents can sleep, use the bathroom, go to work, shop, walk to parks and drive to parking garages. Some schedules include a nighttime bathroom or grocery visit. Nearby residents are simulated from the current schedule. Drivers keep right, indicate turns and yield to crossing pedestrians. Pedestrians follow sidewalks and wait for their own signal.
+Each residence has a seeded owner and a daily schedule. Residents can sleep, use the bathroom, go to work, shop, walk to parks and drive to parking garages. Some schedules include a nighttime bathroom or grocery visit. Nearby residents use the player model and its walking and idle poses. Buildings and other actors block their movement and knockback.
 
-When an awake resident sees a player fire, strike or take loot from a fixture, the host checks for an unobstructed view and dispatches a patrol from the closest police station. After a short delay, the patrol drives to the report with a positional siren. An officer gets out on arrival.
+Drivers keep right, indicate turns, and yield to crossing pedestrians. Destinations reserve a free parking bay before residents leave. Public lots and garages share the same reservation system. Traffic cars use the County Sedan's controls, storage, and damage system. Use **E** at a stopped or slow car's driver door to take it, ejecting its driver if occupied.
+
+Police and ambulance units patrol periodically. Collisions, fights, injuries and witness reports can dispatch a response with positional sirens. Officers investigate and can fire at a hostile suspect they can see. Medics treat living casualties and interrupt fights. Residents and officers can die.
+
+Parking lifts marked **P ↓ / P ↑** connect large buildings' entrances and underground decks. Use **E** on a pad on foot or while stopped in a car. Balconies have usable doors and rails. Pools use transparent water and have steps. As the sun sets, building lights, neon signs and street lamps turn on.

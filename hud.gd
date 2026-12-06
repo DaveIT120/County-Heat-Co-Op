@@ -7,13 +7,13 @@ const TEXT := Color("#f3f2e9")
 const MUTED := Color("#acb9bb")
 const ACCENT := Color("#ffc46b")
 const HIT := Color("#ff655b")
-const SLOT_NAMES := ["Primär", "Sekundär", "Wurfobjekt"]
+const SLOT_NAMES := ["Primär", "Sekundär", "Wurfobjekt", "Nahkampf", "Fäuste"]
 const HIT_DURATION := 1.1
 const INCOMING_DURATION := 1.15
 
 var health := 100
 var active_slot := 0
-var item_names := PackedStringArray(["Leer", "Leer", "Leer"])
+var item_names := PackedStringArray(["Leer", "Leer", "Leer", "Leer", "Bereit"])
 var magazine := PackedInt32Array([0, 0])
 var reserve := PackedInt32Array([0, 0])
 var calibers := PackedStringArray(["", ""])
@@ -36,14 +36,16 @@ var _marker_kind: StringName
 var county_time := ""
 var property_label := ""
 var property_difficulty := ""
+var county_visible := true
 
 
-func update_county(time: String, property_name: String, difficulty: String) -> void:
-	if time == county_time and property_name == property_label and difficulty == property_difficulty:
+func update_county(time: String, property_name: String, difficulty: String, show_county := true) -> void:
+	if time == county_time and property_name == property_label and difficulty == property_difficulty and county_visible == show_county:
 		return
 	county_time = time
 	property_label = property_name
 	property_difficulty = difficulty
+	county_visible = show_county
 	queue_redraw()
 
 
@@ -141,10 +143,10 @@ func _draw() -> void:
 		_draw_marker(center)
 	if _scope_only:
 		return
-	if not county_time.is_empty():
+	if county_visible and not county_time.is_empty():
 		draw_rect(Rect2(Vector2(18,34),Vector2(120,26)), PANEL)
 		_label(Vector2(28,52),county_time,14,ACCENT,107)
-	if not property_label.is_empty():
+	if county_visible and not property_label.is_empty():
 		draw_rect(Rect2(Vector2(18,65),Vector2(300,45)), PANEL)
 		_label(Vector2(28,83),property_label,14,TEXT,280)
 		_label(Vector2(28,102),"%s  ·  [%s] Beutepool" % [property_difficulty,Bindings.display_name(&"property_info")],12,MUTED,280)
@@ -164,23 +166,25 @@ func _draw() -> void:
 		draw_rect(Rect2(hp + Vector2(0, -28), Vector2(174, 24)), PANEL)
 		_label(hp + Vector2(12, -11), vest_label, 13, ACCENT, 150)
 
-	var slots := Vector2(area.x - 332, area.y - 78)
+	var slots := Vector2(area.x - 544, area.y - 78)
 	for i in SLOT_NAMES.size():
 		var pos := slots + Vector2(i * 106, 0)
 		draw_rect(Rect2(pos, Vector2(102, 60)), PANEL)
 		if i == active_slot:
 			draw_rect(Rect2(pos, Vector2(102, 3)), ACCENT)
-		_label(pos + Vector2(8, 24), SLOT_NAMES[i], 13, ACCENT if i == active_slot else MUTED)
+		_label(pos + Vector2(8, 24), SLOT_NAMES[i], 12, ACCENT if i == active_slot else MUTED,74)
 		var shortcut := Bindings.display_name(Bindings.SLOT_ACTIONS[i])
 		if shortcut.length() <= 3:
-			_label(pos + Vector2(76, 24), shortcut, 13, MUTED, 24)
+			_label(pos + Vector2(84, 24), shortcut, 12, MUTED, 16)
 		_label(pos + Vector2(8, 47), item_names[i], 15, TEXT, 86)
 	var detail := "Wurfobjekte  × %d" % throwables
+	if active_slot >= 3:
+		detail = item_names[active_slot]
 	if active_slot < 2:
 		var title := calibers[active_slot] if not calibers[active_slot].is_empty() else "Munition"
 		detail = "%s  ·  %d / %d" % [title, magazine[active_slot], reserve[active_slot]]
-	draw_rect(Rect2(slots + Vector2(58, -31), Vector2(256, 28)), PANEL)
-	_label(slots + Vector2(68, -11), detail, 15, TEXT, 238)
+	draw_rect(Rect2(slots + Vector2(270, -31), Vector2(256, 28)), PANEL)
+	_label(slots + Vector2(280, -11), detail, 15, TEXT, 238)
 
 	if incoming_time > 0.0:
 		_draw_incoming(center)

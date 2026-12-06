@@ -3,6 +3,7 @@ const Fixture := preload("res://city_fixture.gd")
 
 
 const REACH := 2.15
+const Valuables := preload("res://city_valuables.gd")
 const PARRY_MS := 185
 var _guards: Dictionary = {}
 var _next_strike: Dictionary = {}
@@ -60,7 +61,10 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 	_next_strike[peer] = now + (520 if heavy else 290)
 	var from := player.global_position + Vector3.UP * 0.44
 	var to := from + direction * REACH
-	var hit: Dictionary = site._ray(from, to)
+	var held: StringName = player.gear.held_item if is_instance_valid(player.gear) else player.model._carried_id
+	var using_tool := held in Valuables.MELEE
+	var excluded: Array[RID] = [player.get_rid()]
+	var hit: Dictionary = site._shot_ray(from,to,excluded)
 	var stop: Vector3 = hit.get("position", to)
 	var target := _nearby_peer(peer, from, stop)
 	var population = site.get_parent().population
@@ -73,13 +77,25 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 		return
 	var collider: Node = hit.collider
 	var index: int = collider.get_meta("target_index", -1)
-	if collider is Fixture and collider.kind == "vase":
+	if collider is StaticBody3D and collider.is_in_group("county_window"):
+		site.break_window(collider)
+		if not using_tool:
+			_feedback(peer,5,from,&"glass")
+		site.hit_feedback(peer,&"melee")
+	elif collider.is_in_group("county_actor"):
+		var damage := (22 if heavy else 10) + (11 if using_tool else 0)
+		if collider.suffer(damage,from,peer,3.8 if heavy else 2.4):
+			site.hit_feedback(peer,&"melee")
+			if population != null:
+				population.actor_hurt(collider,peer)
+	elif collider is Fixture and collider.kind == "vase":
 		site.interiors.activate(collider)
 	elif index >= 0:
 		site.count_target_hits(PackedInt32Array([index]))
 		site.hit_feedback(peer, &"melee")
 	elif collider == site._officer:
-		if heavy:
+		collider.health = maxi(0,int(collider.health)-(23 if heavy else 10)-(12 if using_tool else 0))
+		if collider.health == 0:
 			var flat := Vector3(direction.x, 0, direction.z).normalized()
 			if not flat.is_zero_approx():
 				site.knock_officer(flat)
@@ -134,7 +150,7 @@ func _receive_feedback(damage: int, from: Vector3, kind: StringName) -> void:
 	var player: CharacterBody3D = site._pickup_player(multiplayer.get_unique_id())
 	if player == null:
 		return
-	player.apply_damage(damage, from)
+	player.apply_damage(damage, from, &"", &"right_arm" if kind == &"glass" else &"torso")
 	if kind == &"parried":
 		player.gear.fists.stagger()
 	if kind != &"":

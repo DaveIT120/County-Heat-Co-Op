@@ -7,6 +7,7 @@ const Props := preload("res://prop_mesh.gd")
 @export var sidearm: StringName = &"pistol"
 var model: Crew
 var fallen_direction := Vector3.ZERO
+var health := 100
 var _upright: Basis
 var _fall: Tween
 
@@ -56,6 +57,7 @@ func reset_pose() -> void:
 	basis = _upright
 	set_deferred("collision_layer", 1)
 	set_process(true)
+	health = 100
 
 
 func _tilt(angle: float, axis: Vector3) -> void:

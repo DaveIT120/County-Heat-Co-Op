@@ -274,7 +274,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 			_thighs[1].rotation.x = 0.95
 			_shins[0].rotation.x = -1.33
 			_shins[1].rotation.x = -1.39
-	elif not _held_pistol.visible and not _carry_anchor.visible and seat < 0.04 and (absf(fists.y) > 0.003 or fists.z > 0.003):
+	elif not _held_pistol.visible and (not _carry_anchor.visible or _carried_id in Catalog.Valuables.MELEE) and seat < 0.04 and (absf(fists.y) > 0.003 or fists.z > 0.003):
 		_pose_fists(fists)
 	if _carry_anchor.visible and charge >= 0.0:
 		var draw_back := lerpf(0.25, 1.0, charge)

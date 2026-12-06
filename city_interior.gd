@@ -44,6 +44,9 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 	ceiling_light.distance_fade_enabled = true
 	ceiling_light.distance_fade_begin = 14
 	ceiling_light.distance_fade_length = 8
+	ceiling_light.add_to_group("county_night_light")
+	var clock = room.get_tree().get_first_node_in_group("county_clock")
+	ceiling_light.visible = clock != null and clock.night
 	room.add_child(ceiling_light)
 	# Hang artwork on the solid left wall, clear of the street-facing glass.
 	_fixture("painting",Vector3(-w/2+0.23,1.93,z),PI/2)

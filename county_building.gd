@@ -64,7 +64,13 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 			_box(Vector3(side*w/2,(h+2.25)/2,door_z), Vector3(0.26,h-2.25,1.24),wall,true)
 			add_door(self, Vector3(side*w/2,0.08,door_z), PI/2, 1.23, 2.16)
 		else:
-			_box(Vector3(side*w/2,h/2,0), Vector3(0.26,h,d), wall,true)
+			var wall_x: float = side*w/2
+			var span := d*0.43
+			_box(Vector3(wall_x,0.61,0),Vector3(0.26,1.22,d),wall,true)
+			_box(Vector3(wall_x,(h+2.52)/2,0),Vector3(0.26,h-2.52,d),wall,true)
+			for end in [-1,1]:
+				_box(Vector3(wall_x,1.87,end*(d+span)*0.25),Vector3(0.26,1.3,(d-span)/2),wall,true)
+			panes.append(Transform3D(Basis(Vector3.UP,PI/2)*Basis.from_scale(Vector3(span,1.3,0.09)),Vector3(wall_x,1.87,0)))
 		var wing := w/2 - 1.2
 		var mid: float = side * (1.2 + wing/2)
 		_box(Vector3(mid,0.5,front),Vector3(wing,1.0,0.26),wall,true)
@@ -73,10 +79,8 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 			_box(Vector3(mid+end*wing*0.445,1.8,front),Vector3(wing*0.11,1.6,0.26),wall,true)
 		var pane_size := Vector3(wing*0.78,1.6,0.08)
 		var pane_pos := Vector3(mid,1.8,front)
-		_solid(Transform3D(Basis.IDENTITY,pane_pos),pane_size)
 		panes.append(Transform3D(Basis.IDENTITY.scaled(pane_size),pane_pos))
 		_box(pane_pos,Vector3(0.09,1.6,0.15),TRIM)
-		_box(Vector3(side*(w/2+0.14),1.9,0),Vector3(0.1,1.4,d*0.45),GLASS)
 	_box(Vector3(0,(h+2.7)/2,front),Vector3(2.4,h-2.7,0.26),wall,true)
 	if garage_side != 0:
 		_home_garage(w,front,apron,wall,accent)
@@ -87,6 +91,8 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		_box(Vector3(0,h+0.12,0),Vector3(w+0.6,0.24,d+0.7),accent,true)
 	if multilevel:
 		_upper_storeys(kind,w,d,h,variation,wall,accent)
+		if kind in ["office","hotel"] or w >= 16 and kind == "apartment":
+			_underground_parking(w,d)
 		if kind == "hotel":
 			var sign_label := Label3D.new()
 			sign_label.text = "COUNTY GRAND HOTEL"
@@ -95,6 +101,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 			sign_label.position = Vector3(0, 3.55, front+0.29)
 			sign_label.visibility_range_end = 210
 			add_child(sign_label)
+			_neon(sign_label)
 	elif kind == "house":
 		var roof := CSGPolygon3D.new()
 		roof.polygon = PackedVector2Array([Vector2(-w/2-0.6,0),Vector2(w/2+0.6,0),Vector2(0,2.4)])
@@ -116,6 +123,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		sign_label.position = Vector3(0,h-0.55,front+0.45)
 		sign_label.visibility_range_end = 210
 		add_child(sign_label)
+		_neon(sign_label)
 		_furnish(kind,w,d,front,accent)
 		_street_sign(kind,w,front,h,accent)
 	_batch()
@@ -125,17 +133,21 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 			glazing.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			glazing.albedo_color = Color(0.52,0.70,0.75,0.19)
 			glazing.roughness = 0.18
-		var glass := MultiMesh.new()
-		glass.transform_format = MultiMesh.TRANSFORM_3D
-		glass.mesh = cube
-		glass.instance_count = panes.size()
-		for i in panes.size():
-			glass.set_instance_transform(i,panes[i])
-		var windows := MultiMeshInstance3D.new()
-		windows.multimesh = glass
-		windows.material_override = glazing
-		windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var windows := Node3D.new()
+		windows.name = "Windows"
 		add_child(windows)
+		for i in panes.size():
+			var body := StaticBody3D.new()
+			body.name = "Window%d" % i
+			body.position = panes[i].origin
+			body.basis = panes[i].basis.orthonormalized()
+			body.add_to_group("county_window")
+			windows.add_child(body)
+			var size := panes[i].basis.get_scale()
+			var glass := preload("res://prop_mesh.gd").piece(body,cube,Vector3.ZERO,glazing)
+			glass.scale = size
+			glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			preload("res://prop_mesh.gd").solid_box(body,size,Vector3.ZERO)
 		panes.clear()
 	ground_height = h
 	_build_ground_room()
@@ -148,6 +160,26 @@ func add_door(parent: Node3D, at: Vector3, yaw: float, width: float, height: flo
 	parent.add_child(door)
 	door.build_door(width, height, epoch)
 	return door
+
+
+func _neon(sign_label: Label3D) -> void:
+	var glowing := sign_label.duplicate() as Label3D
+	glowing.position.z += 0.035
+	glowing.modulate = Color("#ffc9fc")
+	glowing.no_depth_test = false
+	glowing.hide()
+	glowing.add_to_group("county_night_light")
+	add_child(glowing)
+	var light := OmniLight3D.new()
+	light.position = sign_label.position + Vector3(0,-0.45,0.52)
+	light.light_color = Color("#f0a3ff")
+	light.light_energy = 1.1
+	light.omni_range = 7.0
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 45.0
+	light.visible = false
+	light.add_to_group("county_night_light")
+	add_child(light)
 
 
 func layout_seed() -> int:
@@ -211,23 +243,27 @@ func _home_garage(w: float,front: float,apron: float,wall: String,roof: String) 
 	for slat in 6:
 		_box(Vector3(x,2.73,front-0.25-slat*0.19),Vector3(4.65,0.1,0.16),"#85918f")
 	parked_car = preload("res://citizen_car.gd").new()
+	parked_car.name = "HouseSedan"
+	parked_car.position = Vector3(x,0.10,front-3.42)
+	parked_car.rotation.y = PI
 	add_child(parked_car)
 	parked_car.build(int(profile.seed))
-	parked_car.position = Vector3(x,0.10,front-3.42)
 
 
 func _garden(w: float, front: float, variation: int) -> void:
-	_box(Vector3(0,0.05,-front-1.6),Vector3(w-1.0,0.10,3.2),"#829251")
+	_box(Vector3(0,0.05,-front-3.1),Vector3(w-1.0,0.10,6.2),"#829251")
 	for side in [-1,1]:
-		_box(Vector3(side*(w/2-0.8),0.30,-front-1.70),Vector3(0.55,0.55,2.8),"#567647",true)
-		_box(Vector3(side*(w/2-1.25),0.10,-front-1.55),Vector3(0.35,0.08,2.4),"#98664a")
+		_box(Vector3(side*(w/2-0.8),0.30,-front-3.10),Vector3(0.55,0.55,5.7),"#567647",true)
+		_box(Vector3(side*(w/2-1.25),0.10,-front-3.05),Vector3(0.35,0.08,5.3),"#98664a")
 	if variation%3 != 0:
-		_pool(Vector3(0,0.14,-front-1.7), Vector2(w*0.42, 2.35))
+		_pool(Vector3(-0.75,0.10,-front-3.15), Vector2(w*0.48, 4.65))
 
 
 func _pool(at: Vector3, dims: Vector2) -> void:
-	_box(at, Vector3(dims.x+0.3,0.21,dims.y+0.3),"#e0d6c4",true)
-	_box(at+Vector3.UP*0.12, Vector3(dims.x,0.04,dims.y),"#599fae")
+	var pool := preload("res://swimming_pool.gd").new()
+	pool.position = at
+	add_child(pool)
+	pool.build(dims)
 
 
 # Blade signs face traffic in both directions along the street.
@@ -325,7 +361,8 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 		for side in [-1,1]:
 			_box(Vector3(lane,y-0.09,side*(RUN+landing)/2),Vector3(STAIR_WIDTH,0.18,landing),TRIM,true)
 			_box(Vector3(side*w/2,y+STOREY/2,0),Vector3(0.20,STOREY,d),wall,true)
-			_window_wall(w,side*d/2,y,wall)
+			var balcony: bool = side == 1 and (kind in ["villa","terrace","apartment"] or kind == "hotel" and level%3 == 0)
+			_window_wall(w,side*d/2,y,wall,balcony)
 		_box(Vector3(w/2-STAIR_WIDTH,y+0.48,0),Vector3(0.11,0.96,RUN),accent,true)
 	var top := base+storeys*STOREY
 	if storeys >= 30 and kind != "hotel":
@@ -357,15 +394,65 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 		_box(Vector3(-w*0.39,4.85,d/2+2.25),Vector3(0.75,0.22,0.60),"#ffe6b5")
 
 
-func _window_wall(w: float, z: float, y: float, wall: String) -> void:
-	_box(Vector3(0,y+0.47,z),Vector3(w,0.94,0.22),wall,true)
+func _window_wall(w: float, z: float, y: float, wall: String, balcony := false) -> void:
+	var opening := 1.27 if balcony else 0.0
+	for side in [-1,1]:
+		var width := (w-opening)*0.5
+		var x: float = side*(opening+width)*0.5
+		_box(Vector3(x,y+0.47,z),Vector3(width,0.94,0.22),wall,true)
+		var window_size := Vector3(width,1.59,0.09)
+		panes.append(Transform3D(Basis.IDENTITY.scaled(window_size),Vector3(x,y+1.735,z)))
 	_box(Vector3(0,y+2.94,z),Vector3(w,0.82,0.22),wall,true)
-	var window_size := Vector3(w,1.59,0.09)
-	var pose := Transform3D(Basis.IDENTITY, Vector3(0,y+1.735,z))
-	_solid(pose,window_size)
-	panes.append(Transform3D(Basis.IDENTITY.scaled(window_size),pose.origin))
 	for n in 6:
 		_box(Vector3((n/5.0-0.5)*w,y+1.735,z),Vector3(0.17,1.59,0.27),DARK)
+	if balcony:
+		add_door(self,Vector3(0,y,z),0,1.25,2.24)
+		_box(Vector3(0,y+2.39,z),Vector3(1.27,0.29,0.22),wall,true)
+		var length := minf(6.4,w*0.52)
+		_box(Vector3(0,y-0.095,z+1.0),Vector3(length,0.19,2.20),TRIM,true)
+		_box(Vector3(0,y+0.53,z+2.06),Vector3(length,1.03,0.10),GLASS,true)
+		for side in [-1,1]:
+			_box(Vector3(side*length/2,y+0.53,z+1.0),Vector3(0.12,1.03,2.10),TRIM,true)
+
+
+func _underground_parking(w: float, d: float) -> void:
+	const FLOOR := -5.3
+	var props := preload("res://prop_mesh.gd")
+	_box(Vector3(0,FLOOR-0.17,0),Vector3(w,0.32,d),"#555d63",true)
+	_box(Vector3(0,FLOOR+4.0,0),Vector3(w,0.23,d),"#777d7e",true)
+	for side in [-1,1]:
+		_box(Vector3(side*w/2,FLOOR+2,0),Vector3(0.3,4,d),"#a19e92",true)
+		_box(Vector3(0,FLOOR+2,side*d/2),Vector3(w,4,0.29),"#a19e92",true)
+		for stall in 5:
+			_box(Vector3(side*(w/2-2.7),FLOOR+0.022,(stall-2)*3.1),Vector3(5,0.025,0.09),"#efe7c3")
+	var x := w*0.27
+	var street := Vector3(x,0.10,d/2+2.2)
+	var underground := Vector3(0,FLOOR+0.08,d*0.30)
+	_lift(props,street,underground,"P ↓")
+	_lift(props,underground,street,"P ↑")
+	var lobby := Vector3(-w*0.24,0.12,d*0.23)
+	_lift(props,lobby,underground,"P ↓")
+	var light := OmniLight3D.new()
+	light.position = Vector3(0,FLOOR+3.45,0)
+	light.light_energy = 2.3
+	light.omni_range = w*0.82
+	light.light_color = Color("#e0eef4")
+	add_child(light)
+
+
+func _lift(props: GDScript, at: Vector3, destination: Vector3, title: String) -> void:
+	var visual: Node3D = props.pivot(self,at)
+	props.box(visual,Vector3(2.5,0.065,3.8),Vector3.ZERO,props.material("#41647a"))
+	var sign_label := Label3D.new()
+	sign_label.text = title
+	sign_label.font_size = 63
+	sign_label.pixel_size = 0.011
+	sign_label.position = Vector3(0,1.7,-1.7)
+	visual.add_child(sign_label)
+	var area: Area3D = props.area(visual,Vector3(2.6,1.4,4.0),Vector3.UP*0.65,&"parking_lift")
+	area.set_meta("destination",destination)
+	area.set_meta("source",at)
+	area.add_to_group("parking_lift")
 
 
 func _solid(pose: Transform3D, size: Vector3) -> void:

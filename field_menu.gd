@@ -10,6 +10,7 @@ const Grid := preload("res://inventory_grid.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
 const Bindings := preload("res://keybindings.gd")
 const VehicleOverview := preload("res://vehicle_overview.gd")
+const PlayerOverview := preload("res://player_overview.gd")
 
 var trunk: Node
 var gear: Node
@@ -62,7 +63,7 @@ func _ready() -> void:
 
 func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: Node = null) -> void:
 	trunk = storage
-	offset_right = minf(826, get_viewport_rect().size.x - 20) if trunk else 370
+	offset_right = minf(826, get_viewport_rect().size.x - 20) if not weapon_mode or trunk else 370
 	if trunk:
 		trunk.changed.connect(_populate)
 	gear = next_gear
@@ -124,9 +125,17 @@ func _populate() -> void:
 		for slot in Catalog.SLOT_NAMES:
 			_part(slot)
 	elif wardrobe:
+		var preview := PlayerOverview.new()
+		preview.gear = gear
+		_content.add_child(preview)
 		_outfit_rows()
 	else:
-		_label(_content, "%d / %d Felder belegt" % [gear.inventory.used_cells(), Inventory.CAPACITY], 14)
+		var columns: BoxContainer = HBoxContainer.new() if get_viewport_rect().size.x >= 715 else VBoxContainer.new()
+		columns.add_theme_constant_override("separation",18)
+		_content.add_child(columns)
+		var supplies := VBoxContainer.new()
+		columns.add_child(supplies)
+		_label(supplies, "%d / %d Felder belegt" % [gear.inventory.used_cells(), Inventory.CAPACITY], 14)
 		var grid := Grid.new()
 		grid.inventory = gear.inventory
 		grid.drop_boundary = self
@@ -135,10 +144,20 @@ func _populate() -> void:
 		grid.moved.connect(_populate)
 		grid.held.connect(gear.hold_slot)
 		grid.dropped.connect(_drop_slot)
-		_content.add_child(grid)
+		supplies.add_child(grid)
 		_details = VBoxContainer.new()
-		_content.add_child(_details)
+		supplies.add_child(_details)
 		_select_item(_selection)
+		var profile := VBoxContainer.new()
+		profile.size_flags_horizontal = SIZE_EXPAND_FILL
+		columns.add_child(profile)
+		var preview := PlayerOverview.new()
+		preview.gear = gear
+		profile.add_child(preview)
+		for slot in Outfits.SLOTS:
+			var equipped: StringName = gear.outfit[slot]
+			var title: String = Outfits.item(equipped).name if equipped != &"" else "T-Shirt" if slot == &"shirt" else "Leer"
+			_label(profile,"%s · %s" % [Outfits.SLOTS[slot],title],14)
 
 
 func _storage_grid(parent: Container, title: String,source: Inventory,from_trunk: bool) -> void:

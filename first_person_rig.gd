@@ -293,11 +293,15 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			_right.rotation = Vector3(0.12, -0.18, 0.17)
 			_left.rotation = Vector3(0.12, 0.20, -0.18)
 			if Catalog.Valuables.bulky(_carried_id):
-				_carried.position = Vector3(0,-0.27,-0.73)
+				_carried.position = Vector3(0,-0.27,-0.73) + Vector3(0,0.12,0.20)*maxf(0.0,throw_charge)
 				_carried.rotation = Vector3.ZERO
 				var grip := 0.39 if _carried_id == &"painting" else 0.25
 				_right.position = _carried.position + Vector3(grip,-0.08,0.05)
 				_left.position = _carried.position + Vector3(-grip,-0.08,0.05)
+			elif _carried_id in Catalog.Valuables.MELEE:
+				_pose_fists(Vector3(1.0,fists.y,fists.z))
+				_carried.position = _right.position + Vector3(-0.02,0.05,-0.065)
+				_carried.rotation = _right.rotation
 			elif throw_charge >= 0.0:
 				var draw_back := lerpf(0.16, 1.0, throw_charge)
 				var pull := Vector3(0.21, 0.20, 0.22) * draw_back

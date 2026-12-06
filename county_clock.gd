@@ -9,13 +9,18 @@ var _sync := 0.0
 var _render := 0.0
 var sunlight: DirectionalLight3D
 var atmosphere: Environment
+var night := false
+var _sky: ShaderMaterial
 
 
 func _ready() -> void:
 	sunlight = get_parent().get_node("Sun")
 	atmosphere = get_parent().get_node("Environment").environment.duplicate()
 	atmosphere.sky = atmosphere.sky.duplicate()
-	atmosphere.sky.sky_material = atmosphere.sky.sky_material.duplicate()
+	_sky = ShaderMaterial.new()
+	_sky.shader = preload("res://county_sky.gdshader")
+	atmosphere.sky.sky_material = _sky
+	sunlight.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	get_parent().get_node("Environment").environment = atmosphere
 	_render_sky()
 
@@ -75,15 +80,24 @@ func _render_sky() -> void:
 	var altitude := sin(angle)
 	var daylight := smoothstep(-0.15, 0.30, altitude)
 	var twilight := (1.0 - smoothstep(0.0, 0.42, absf(altitude))) * 0.85
-	var sky := atmosphere.sky.sky_material as ProceduralSkyMaterial
 	var horizon := Color("#121f38").lerp(Color("#becdd0"), daylight).lerp(Color("#c37860"), twilight)
-	sky.sky_top_color = Color("#091121").lerp(Color("#5487b4"), daylight)
-	sky.sky_horizon_color = horizon
-	sky.ground_horizon_color = horizon
+	_sky.set_shader_parameter("sky_top",Color("#091121").lerp(Color("#5487b4"),daylight))
+	_sky.set_shader_parameter("horizon",horizon)
+	_sky.set_shader_parameter("daylight",daylight)
+	var azimuth := angle + 0.6
+	var source := Vector3(sin(azimuth)*cos(asin(altitude)),altitude,cos(azimuth)*cos(asin(altitude)))
+	_sky.set_shader_parameter("sun_direction",source)
+	_sky.set_shader_parameter("sun_visibility",smoothstep(-0.02,0.12,altitude))
 	atmosphere.fog_light_color = horizon
 	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	atmosphere.ambient_light_color = Color("#5d75a5").lerp(Color("#e6eced"), daylight)
 	atmosphere.ambient_light_energy = lerpf(0.30, 0.47, daylight)
 	sunlight.light_color = Color.WHITE.lerp(Color("#ffac75"), twilight)
 	sunlight.light_energy = daylight * smoothstep(-0.03, 0.26, altitude) * 0.85
-	sunlight.rotation = Vector3(-maxf(0.06, absf(asin(altitude))), angle + 0.6, 0)
+	if altitude > 0.0:
+		sunlight.look_at(sunlight.global_position-source,Vector3.FORWARD if altitude > 0.98 else Vector3.UP)
+	var next_night := altitude < 0.06
+	if next_night != night:
+		night = next_night
+		for light in get_tree().get_nodes_in_group("county_night_light"):
+			light.visible = night

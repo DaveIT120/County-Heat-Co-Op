@@ -1,11 +1,15 @@
 extends RefCounted
 
 const Props := preload("res://prop_mesh.gd")
+const MELEE := [&"knife", &"brass_knuckles"]
 # Display name, stack, trunk footprint, rarity, description.
 const ITEMS := {
 	&"safe_key":["Safe key",1,Vector2i.ONE,2,"Opens keyed safes around the county."],
-	&"cash_bundle":["Cash bundle",20,Vector2i.ONE,2,"A banded stack of banknotes."],
-	&"gold_watch":["Gold watch",4,Vector2i.ONE,3,"A collectible gold wristwatch."],
+	&"cash_bundle":["Cash bundle",1,Vector2i.ONE,2,"A banded stack of banknotes."],
+	&"gold_watch":["Gold watch",1,Vector2i.ONE,3,"A collectible gold wristwatch."],
+	&"lockpick":["Lockpick",8,Vector2i.ONE,2,"A small lockpick."],
+	&"knife":["Knife",1,Vector2i.ONE,2,"A melee weapon for slot 4."],
+	&"brass_knuckles":["Brass knuckles",1,Vector2i.ONE,2,"A melee weapon for slot 4."],
 	&"painting":["Framed painting",1,Vector2i(3,2),3,"Carry with both hands or store in a trunk."],
 	&"briefcase":["Cash briefcase",1,Vector2i(2,2),3,"A heavy case of cash. Requires both hands."],
 	&"antique_clock":["Mantel clock",1,Vector2i(2,2),3,"A heavy collectible clock. Requires both hands."]
@@ -18,6 +22,16 @@ static func model(root: Node3D,id: StringName) -> void:
 	var brass := Props.material("#cfa65b",0.55)
 	var dark := Props.material("#392e2b")
 	match id:
+		&"lockpick":
+			Props.box(root,Vector3(0.125,0.015,0.017),Vector3.ZERO,brass)
+			Props.box(root,Vector3(0.08,0.006,0.008),Vector3.RIGHT*0.095,dark)
+		&"knife":
+			Props.box(root,Vector3(0.038,0.035,0.115),Vector3.ZERO,dark)
+			Props.box(root,Vector3(0.027,0.011,0.145),Vector3.FORWARD*0.12,Props.material("#9da9ad",0.7))
+		&"brass_knuckles":
+			Props.box(root,Vector3(0.117,0.025,0.038),Vector3.ZERO,brass)
+			for i in 4:
+				Props.box(root,Vector3(0.016,0.027,0.045),Vector3(-0.049+i*0.032,0,-0.025),brass)
 		&"painting":
 			Props.box(root,Vector3(0.86,0.58,0.055),Vector3.ZERO,brass)
 			Props.box(root,Vector3(0.79,0.51,0.065),Vector3.ZERO,Props.material("#82abb2"))

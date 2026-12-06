@@ -40,6 +40,8 @@ static func track(id: StringName) -> AudioStreamWAV:
 				sample = rng.randf_range(-0.74, 0.74) * exp(-t * 11.0) + 0.54 * sin(TAU * (54.0 - 20.0 * t) * t) * exp(-t * 5.2)
 			&"latch":
 				sample = rng.randf_range(-0.45, 0.45) * exp(-t * 46.0) + 0.23 * sin(TAU * 112.0 * t) * exp(-t * 38.0)
+			&"glass":
+				sample = (0.32*rng.randf_range(-1,1) + 0.12*sin(TAU*2733.0*t)*(1.0+sin(TAU*23.0*t))) * exp(-t*18.0)
 			_:
 				sample = 0.42 * sin(TAU * 930.0 * t) * exp(-t * 32.0)
 		data.encode_s16(index * 2, roundi(clampf(sample, -1.0, 1.0) * 32767))

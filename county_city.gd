@@ -25,6 +25,7 @@ func build(land, roads) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 92315
 	_reserve_parking(roads)
+	_reserve_parking_lots(roads)
 	for target: Vector2 in [Vector2(-410,-185),Vector2(12,75),Vector2(425,195)]:
 		_district_frontage(roads,target,"police")
 	for target: Vector2 in [Vector2(-460,220),Vector2(125,-330),Vector2(435,-100)]:
@@ -57,7 +58,7 @@ func build(land, roads) -> void:
 				var lot := Rect2(center + face * apron * 0.5 - half, half * 2).grow(2.0)
 				var garage_side := 0
 				if kind in ["house","villa"]:
-					lot = lot.merge(Rect2(lot.position-face*3.2,lot.size))
+					lot = lot.merge(Rect2(lot.position-face*6.2,lot.size))
 					if _house_count % 10 != 9:
 						garage_side = _garage_side(lot, face, roads)
 						if garage_side == 0:
@@ -160,6 +161,36 @@ func _fill_public_spaces(roads) -> void:
 				occupied.append(lot)
 				roads.public_lots.append(lot)
 				serial += 1
+				break
+
+
+func _reserve_parking_lots(roads) -> void:
+	var targets := [Vector2(-440,-90),Vector2(-300,140),Vector2(350,-170),Vector2(490,120),Vector2(-180,-300),Vector2(140,310),Vector2(12,104)]
+	for index in targets.size():
+		var target: Vector2 = targets[index]
+		var candidates: Array = roads.frontages.filter(func(f): return f.urban)
+		candidates.sort_custom(func(a,b): return target.distance_squared_to(a.point) < target.distance_squared_to(b.point))
+		var placed := false
+		for street in candidates:
+			for side in [-1,1]:
+				var facing: Vector2 = street.normal*side
+				var center: Vector2 = street.point-facing*(street.radius+19.5)
+				var half := facing.abs()*12.1+facing.orthogonal().abs()*13.8
+				var lot := Rect2(center+facing*0.8-half,2.0*half)
+				if not _available(lot,roads):
+					continue
+				var parking := preload("res://city_parking_lot.gd").new()
+				parking.name = "SurfaceParking%d" % index
+				parking.position = Vector3(center.x,0,center.y)
+				parking.rotation.y = atan2(facing.x,facing.y)
+				add_child(parking)
+				parking.build_lot(index+1)
+				occupied.append(lot)
+				roads.public_lots.append(lot)
+				_register(parking,"parking")
+				placed = true
+				break
+			if placed:
 				break
 
 
@@ -290,7 +321,7 @@ func _place_frontage(kind: String, center: Vector2, facing: Vector2, dims: Vecto
 		var candidate := Rect2(lot.position + offset, lot.size)
 		var garage_side := 0
 		if kind == "terrace":
-			candidate = candidate.merge(Rect2(candidate.position-facing*3.2,candidate.size))
+			candidate = candidate.merge(Rect2(candidate.position-facing*6.2,candidate.size))
 			if _house_count % 10 != 9:
 				garage_side = _garage_side(candidate,facing,roads)
 				if garage_side == 0:

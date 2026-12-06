@@ -56,7 +56,7 @@ func request_store(item: StringName,quantity: int,state: Dictionary) -> void:
 		_store(multiplayer.get_remote_sender_id(),item,quantity,state)
 
 func _store(peer: int,item: StringName,quantity: int,state: Dictionary) -> void:
-	var site = get_parent().get_parent()
+	var site = get_parent().world_site()
 	var player = site._pickup_player(peer)
 	var spec := Catalog.item(item)
 	if player == null or spec.is_empty() or quantity < 1 or quantity > int(spec.stack):
@@ -84,7 +84,7 @@ func _fits(item: StringName, quantity: int) -> bool:
 
 @rpc("authority", "call_remote", "reliable")
 func _return_small_stack(item: StringName, quantity: int) -> void:
-	var player = get_parent().get_parent()._pickup_player(multiplayer.get_unique_id())
+	var player = get_parent().world_site()._pickup_player(multiplayer.get_unique_id())
 	if player != null:
 		player.gear._return_part_or_ammo(item, quantity)
 		player.gear._refresh()
@@ -102,7 +102,7 @@ func request_unload(cell: Vector2i,expected_revision: int) -> void:
 
 func _unload(peer: int,cell: Vector2i,expected_revision: int) -> void:
 	var car = get_parent()
-	var site = car.get_parent()
+	var site = car.world_site()
 	if not accessible(site._pickup_player(peer)) or revision != expected_revision:
 		return
 	var index := inventory.index_at(cell)
@@ -133,7 +133,7 @@ func _store_in_bag(player: Node, item: StringName, quantity: int, cell: Vector2i
 
 @rpc("authority", "call_remote", "reliable")
 func _offer(item: StringName, quantity: int) -> void:
-	var player = get_parent().get_parent()._pickup_player(multiplayer.get_unique_id())
+	var player = get_parent().world_site()._pickup_player(multiplayer.get_unique_id())
 	var amount: int = player.gear.inventory.add(item, quantity) if accessible(player) else 0
 	if amount > 0:
 		player.gear._refresh()

@@ -98,9 +98,16 @@
 - [x] Rechtsverkehr, Blinker, Parkhaus- und Einkaufsfahrten sowie Fußgängerampeln
 - [x] Augenzeugen und Polizeistreife mit Anfahrt und Sirene
 - [x] Bürohochhäuser und Luxushotel mit Dachspa
-- [ ] Untergrund Parkgaragen bei Wolkenkratzern und Großen Gebäuden
-- [ ] Balkons bei Häusern
+- [x] Tiefgaragen mit Parkaufzügen in Bürogebäuden, Hotels und großen Wohnhäusern
+- [x] Begehbare Balkone mit Türen und Geländern
 - [ ] Parkplätze vor Polizeiwache
-- [ ] Generelle Parkplätze
-- [ ] Solider Rand bei Bürgersteig
+- [x] Öffentliche Parkplätze und reservierte Stellplätze für NPC-Fahrten
+- [x] Sichtbare Bordsteine und Betonflächen auf Bürgersteigen
 - [ ] Sees rausnehmen
+- [x] Physische NPC-Kollision, Reaktionen und Animationen mit Spielermodellen
+- [x] Nutzbare NPC-Autos mit Fahrzeugsystem, Schäden und Fahrerübernahme
+- [x] Polizeistreifen und Rettungswagen mit Einsätzen bei Unfällen, Verletzungen und Kämpfen
+- [x] Sonne, Nachtbeleuchtung, größere Gärten und schwimmbare Pools
+- [x] Fallschaden, Körperteilgesundheit und Spielervorschau im Inventar
+- [x] Beutestrahlen, Sammlerstücke mit Bodenkollision und Stapeln für Munition und Dietriche
+- [x] Fünf Ausrüstungsslots, zerbrechliche Fenster und Wurf großer Gegenstände

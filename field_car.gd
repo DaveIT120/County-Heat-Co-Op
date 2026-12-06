@@ -42,6 +42,10 @@ var _durability := 0.0
 var _burn_sync := 0.0
 var _damage_fx: DamageEffect
 var _paint: StandardMaterial3D
+var body_color := Color("#466256")
+var traffic_mode := false
+var traffic_driver: Node3D
+var player_owned := false
 var _controls := Vector3.ZERO
 var _control_age := 1.0
 var _door_time := 0.0
@@ -74,6 +78,7 @@ var _blast_audio: AudioStreamPlayer3D
 
 
 func _ready() -> void:
+	add_to_group("county_vehicle")
 	trunk.name = "Trunk"
 	add_child(trunk)
 	glovebox.name = "Glovebox"
@@ -94,9 +99,9 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	var paint := Props.material("#466256", 0.40, 0.29)
+	var paint := Props.material(body_color.to_html(), 0.40, 0.29)
 	_paint = paint
-	var faded_paint := Props.material("#688473", 0.32, 0.42)
+	var faded_paint := Props.material(body_color.lightened(0.13).to_html(), 0.32, 0.42)
 	var rubber := Props.material("#202226")
 	var trim := Props.material("#232d30", 0.23)
 	var steel := Props.material("#92978d", 0.66, 0.36)
@@ -295,11 +300,18 @@ func _request_control(action: StringName) -> void:
 
 
 func _use_control(peer: int, action: StringName) -> void:
-	var player := get_parent().get_parent().get_node_or_null("Players/%d" % peer) as Node3D
+	var player := _peer_player(peer)
 	if player == null:
 		return
-	if action == &"enter_car" and not wrecked and driver_id == 0 and absf(speed) < 0.6 and _door_time <= 0.0:
-		if player.global_position.distance_to(door_position()) <= 3.2:
+	if action == &"enter_car" and not wrecked and driver_id == 0 and _door_time <= 0.0:
+		var occupied := is_instance_valid(traffic_driver)
+		if absf(speed) <= (3.2 if occupied else 0.8) and player.global_position.distance_to(door_position()) <= 3.2:
+			if occupied:
+				var population = world_site().get_parent().population
+				population.eject_driver(self,peer)
+			player_owned = traffic_mode
+			traffic_mode = false
+			_traffic_end()
 			_set_driver(peer)
 		return
 	if action == &"car_hood" and _can_service(player):
@@ -309,6 +321,9 @@ func _use_control(peer: int, action: StringName) -> void:
 			_refresh_dashboard()
 			_publish_state()
 		_publish_condition()
+		return
+	if action == &"incapacitated" and driver_id == peer:
+		_set_driver(0)
 		return
 	if driver_id != peer or _door_time > 0.0:
 		return
@@ -367,7 +382,20 @@ func nearest_wheel(from: Vector3) -> int:
 
 
 func _peer_player(peer: int) -> CharacterBody3D:
-	return get_parent().get_parent().get_node_or_null("Players/%d" % peer) as CharacterBody3D
+	var site := world_site()
+	return site._pickup_player(peer) if site else null
+
+
+func world_site() -> Node:
+	return get_tree().get_first_node_in_group("county_field_site")
+
+
+func _traffic_end() -> void:
+	traffic_driver = null
+	speed = 0.0
+	velocity = Vector3.ZERO
+	_heading = horizontal_heading()
+	_remote_transform = global_transform
 
 
 func _can_service(player: Node3D) -> bool:
@@ -478,6 +506,8 @@ func reset_session() -> void:
 	trunk.snapshot([],0)
 	glovebox.snapshot([],0)
 	driver_id = 0
+	traffic_driver = null
+	player_owned = false
 	engine_on = false
 	headlights_on = false
 	brake_lights = false
@@ -545,15 +575,18 @@ func _set_controls(control: Vector3) -> void:
 
 func _physics_process(delta: float) -> void:
 	_door_time = maxf(0.0, _door_time - delta)
+	if traffic_mode and driver_id == 0 and not is_instance_valid(traffic_driver) and not burning:
+		return
 	if multiplayer.is_server():
 		_update_damage_state(delta)
-		_drive(delta)
-		if not multiplayer.get_peers().is_empty():
+		if not traffic_mode or driver_id != 0:
+			_drive(delta)
+		if (not traffic_mode or driver_id != 0) and not multiplayer.get_peers().is_empty():
 			_network_tick += delta
 			if _network_tick >= 0.05:
 				_network_tick = 0.0
 				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
-	else:
+	elif not traffic_mode or driver_id != 0:
 		global_transform = global_transform.interpolate_with(_remote_transform, 1.0 - exp(-14.0 * delta))
 
 	var opening := sin(PI * _door_time / DOOR_TIME) * 1.12
@@ -679,7 +712,11 @@ func _resolve_impacts(incoming: Vector3, forward: Vector3, right: Vector3) -> vo
 		if approach <= 0.12:
 			continue
 		var direction := Vector3(incoming.x, 0, incoming.z).normalized()
-		if approach >= 1.8 and get_parent().knock_vehicle_obstacle(hit, direction):
+		var other = hit.get_collider()
+		if approach >= 3.6 and other is CharacterBody3D and other.is_in_group("county_vehicle"):
+			other._damage(approach * 0.67,0.2)
+			world_site().get_parent().population.traffic_collision(self,other,approach)
+		if approach >= 1.8 and world_site().knock_vehicle_obstacle(hit, direction):
 			speed *= 0.85
 			condition.x = maxf(0.0, condition.x - approach * 0.22)
 			if not _can_run():
@@ -806,7 +843,7 @@ func _play_blast() -> void:
 
 func _refresh_damage_effect() -> void:
 	_damage_fx.set_state(burning, wrecked)
-	_paint.albedo_color = Color("#292d2f") if wrecked else Color("#466256")
+	_paint.albedo_color = Color("#292d2f") if wrecked else body_color
 
 
 func _stop_engine() -> void:
@@ -865,6 +902,10 @@ func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: 
 
 @rpc("authority", "call_remote", "reliable")
 func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float) -> void:
+	if peer != 0 and traffic_mode:
+		player_owned = true
+		traffic_mode = false
+		_traffic_end()
 	if driver_id != peer:
 		_latch.play()
 	driver_id = peer

@@ -1,34 +1,38 @@
-extends Node3D
+extends CharacterBody3D
 
-const Props := preload("res://prop_mesh.gd")
-const SHIRTS := ["#667a71","#9b5b51","#637d99","#a4895e","#545968","#986f93"]
+const Crew := preload("res://crew_model.gd")
+const ACTOR_LAYER := 16
+const PALETTE := ["#667a71","#9b5b51","#637d99","#a4895e","#545968","#986f93"]
 var body: Node3D
-var limbs: Array[Node3D] = []
 var nameplate: Label3D
-var stride := 0.0
 var profile: Dictionary
+var health := 100
+var uniform := false
+var armed := false
+var idle_time := 0.0
+var reaction := 0.0
+var knock := Vector3.ZERO
+var last_attacker := 0
+var strike := 0.0
 
 
 func build(identity: Dictionary, police := false) -> void:
 	profile = identity
-	body = Props.pivot(self,Vector3.ZERO)
-	var skin := Props.material("#ca8d64" if int(identity.seed)%3 else "#89583c")
-	var fabric := Props.material("#364777" if police else SHIRTS[int(identity.seed)%SHIRTS.size()])
-	var jeans := Props.material("#333f53")
-	var hair := Props.material("#40382f")
-	Props.box(body,Vector3(0.43,0.55,0.26),Vector3.UP*1.14,fabric)
-	Props.box(body,Vector3(0.26,0.27,0.24),Vector3.UP*1.55,skin)
-	Props.box(body,Vector3(0.272,0.10,0.249),Vector3.UP*1.70,hair)
-	for side in [-1,1]:
-		var leg := Props.pivot(body,Vector3(side*0.107,0.90,0))
-		Props.box(leg,Vector3(0.19,0.75,0.20),Vector3.DOWN*0.38,jeans)
-		Props.box(leg,Vector3(0.20,0.12,0.29),Vector3(0,-0.79,-0.045),hair)
-		limbs.append(leg)
-		var arm := Props.pivot(body,Vector3(side*0.275,1.34,0))
-		Props.box(arm,Vector3(0.135,0.25,0.16),Vector3.DOWN*0.11,fabric)
-		Props.box(arm,Vector3(0.115,0.32,0.14),Vector3.DOWN*0.36,skin)
-		limbs.append(arm)
-		Props.box(body,Vector3(0.046,0.033,0.01),Vector3(side*0.055,1.58,-0.124),hair)
+	uniform = police
+	collision_layer = ACTOR_LAYER
+	collision_mask = 1 | ACTOR_LAYER
+	add_to_group("county_actor")
+	var capsule := CapsuleShape3D.new()
+	capsule.height = 1.68
+	capsule.radius = 0.28
+	var collider := CollisionShape3D.new()
+	collider.shape = capsule
+	collider.position.y = 0.84
+	add_child(collider)
+	body = Crew.new()
+	body.position.y = 0.84
+	add_child(body)
+	body.build(Color("#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()]),police)
 	nameplate = Label3D.new()
 	nameplate.position.y = 1.99
 	nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -39,18 +43,67 @@ func build(identity: Dictionary, police := false) -> void:
 	add_child(nameplate)
 
 
+func occupy_vehicle(inside: bool) -> void:
+	visible = not inside
+	collision_layer = 0 if inside or health == 0 else ACTOR_LAYER
+
+
+func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
+	if health <= 0 or not visible:
+		return false
+	health = maxi(0,health-amount)
+	last_attacker = attacker
+	reaction = 0.63
+	var direction := global_position - from
+	direction.y = 0.0
+	knock = direction.normalized() * shove
+	if health == 0:
+		collision_layer = 0
+		nameplate.hide()
+	var population := get_parent()
+	if population.has_method("publish_actor"):
+		population.publish_actor(self)
+	return true
+
+
+func walk_to(destination: Vector3, speed: float, delta: float) -> Vector3:
+	var before := global_position
+	if health > 0 and visible:
+		if reaction > 0.34:
+			return Vector3.ZERO
+		var target := before.move_toward(destination, speed*delta)
+		var motion := target-before
+		var hit := move_and_collide(motion)
+		if hit and absf(hit.get_normal().y) < 0.7:
+			var slide := hit.get_remainder().slide(hit.get_normal())
+			var lift := Vector3.UP*0.27
+			var space := Transform3D(global_basis,global_position+lift)
+			if destination.y >= before.y-0.18 and not test_move(global_transform,lift) and not test_move(space,hit.get_remainder()):
+				move_and_collide(lift)
+				move_and_collide(hit.get_remainder())
+			else:
+				move_and_collide(slide)
+	return global_position-before
+
+
 func pose(delta: float, movement: Vector3, activity: String, resting: bool) -> void:
-	var walking := movement.length_squared() > 0.00005
-	if walking:
+	idle_time += delta
+	reaction = maxf(0.0,reaction-delta)
+	strike = maxf(0.0,strike-delta)
+	if knock.length_squared() > 0.01 and visible:
+		move_and_collide(knock*delta)
+		knock = knock.move_toward(Vector3.ZERO,delta*8.0)
+	if movement.length_squared() > 0.00005:
 		var heading := atan2(-movement.x,-movement.z)
 		rotation.y = lerp_angle(rotation.y,heading,1.0-exp(-10.0*delta))
-		stride += delta*9.5
-	for index in limbs.size():
-		var sign_value := 1.0 if index in [0,3] else -1.0
-		var step := sin(stride)*0.43*sign_value if walking else 0.0
-		limbs[index].rotation.x = lerpf(limbs[index].rotation.x,step,1.0-exp(-14.0*delta))
-	body.rotation.x = lerpf(body.rotation.x,-PI/2.0 if resting else 0.0,1.0-exp(-7.0*delta))
-	body.position.y = 0.08 if resting else 0.0
+	var look := sin(idle_time*0.63)*0.46 if movement.length_squared() < 0.00005 and not armed else 0.0
+	look += reaction*0.38
+	var local_motion := global_basis.inverse() * movement / maxf(delta,0.001)
+	var kit := (1 | preload("res://weapon_catalog.gd").AIM_KIT) if armed and health > 0 else 0
+	body.animate(delta,Vector2(local_motion.x,local_motion.z),true,look*0.22,look,0.0,kit,0.0,&"pistol",0.0,-1.0,Vector3(1.0,strike*2.7,0.0))
+	var laying := resting or health == 0
+	body.rotation.x = lerpf(body.rotation.x,-PI/2.0 if laying else 0.0,1.0-exp(-7.0*delta))
+	body.position.y = 0.19 if laying else 0.84
 	var caption := "%s\n%s · %s" % [profile.owner,profile.description,activity]
 	if nameplate.text != caption:
 		nameplate.text = caption

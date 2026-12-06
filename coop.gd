@@ -42,6 +42,7 @@ func _ready() -> void:
 	city = $Landscape.get_node("City")
 	clock = CountyClock.new()
 	clock.name = "CountyClock"
+	clock.add_to_group("county_clock")
 	add_child(clock)
 	$Landscape/StreetFurniture.clock = clock
 	population = Population.new()
@@ -105,7 +106,7 @@ func _process(delta: float) -> void:
 	var building: Node3D = city.nearest_building(player.global_position,12.0)
 	var title: String = building.profile.title if building else ""
 	var difficulty: String = "Schwierigkeit %.1f / 10" % building.profile.difficulty if building else ""
-	player.hud.update_county(clock.label(),title,difficulty)
+	player.hud.update_county(clock.label(),title,difficulty,_active_panel == null)
 
 
 func _create_property_panel() -> void:
@@ -184,6 +185,12 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == field_menu:
+		if local_gear and not field_menu.customizing:
+			for slot in Bindings.SLOT_ACTIONS.size():
+				if event.is_action_pressed(Bindings.SLOT_ACTIONS[slot]):
+					local_gear.select_slot(slot)
+					get_viewport().set_input_as_handled()
+					return
 		if field_menu.trunk:
 			if event.is_action_pressed("pause_menu") or event.is_action_pressed("field_inventory"):
 				_show_panel(null)
@@ -214,8 +221,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("field_inventory") or event.is_action_pressed("wardrobe"):
-			if event.is_action_pressed("field_inventory") and field_site.car.glovebox.accessible(local_player):
-				open_glovebox(local_gear)
+			var vehicle = local_player.get("vehicle")
+			if event.is_action_pressed("field_inventory") and is_instance_valid(vehicle) and vehicle.glovebox.accessible(local_player):
+				open_glovebox(local_gear,vehicle)
 			else:
 				field_menu.open(local_gear, false, event.is_action_pressed("wardrobe"))
 			_show_panel(field_menu)
@@ -293,13 +301,15 @@ func set_scope_only(active: bool) -> void:
 	minimap.visible = _active_panel == null and not active
 
 
-func open_trunk(gear: Node) -> void:
-	field_menu.open(gear,false,false,field_site.car.trunk)
+func open_trunk(gear: Node, vehicle: Node = null) -> void:
+	var selected: Node = vehicle if is_instance_valid(vehicle) else field_site.car
+	field_menu.open(gear,false,false,selected.trunk)
 	_show_panel(field_menu)
 
 
-func open_glovebox(gear: Node) -> void:
-	field_menu.open(gear, false, false, field_site.car.glovebox)
+func open_glovebox(gear: Node, vehicle: Node = null) -> void:
+	var selected: Node = vehicle if is_instance_valid(vehicle) else field_site.car
+	field_menu.open(gear, false, false, selected.glovebox)
 	_show_panel(field_menu)
 
 
@@ -311,9 +321,10 @@ func open_service_dialog(gear: Node, item: StringName) -> void:
 func _finish_service_dialog(item: StringName) -> void:
 	var gear := service_dialog.gear
 	var wheel: int = gear.service_wheel if is_instance_valid(gear) else -1
+	var vehicle: Node = gear.service_car if is_instance_valid(gear) else null
 	_show_panel(null)
-	if is_instance_valid(gear):
-		var error: String = field_site.car.request_service(item, wheel)
+	if is_instance_valid(gear) and is_instance_valid(vehicle):
+		var error: String = vehicle.request_service(item, wheel)
 		if not error.is_empty():
 			gear.notice(error)
 
@@ -437,7 +448,8 @@ func _peer_connected(peer_id: int) -> void:
 
 func _peer_disconnected(peer_id: int) -> void:
 	if multiplayer.is_server():
-		field_site.car.release_peer(peer_id)
+		for vehicle in get_tree().get_nodes_in_group("county_vehicle"):
+			vehicle.release_peer(peer_id)
 		field_site.release_pickup_claims(peer_id)
 		var player := players.get_node_or_null(str(peer_id))
 		if player:

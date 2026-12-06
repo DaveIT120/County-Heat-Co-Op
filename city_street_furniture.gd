@@ -76,6 +76,17 @@ func build(roads) -> void:
 		Props.taper(post,0.075,0.12,3.8,1,Vector3.UP*2.1,iron)
 		Props.taper(post,0.31,0.18,0.62,1,Vector3.UP*4.29,glass)
 		Props.taper(post,0.07,0.4,0.23,1,Vector3.UP*4.71,iron)
+		var street_light := OmniLight3D.new()
+		street_light.position.y = 4.12
+		street_light.light_color = Color("#ffdba8")
+		street_light.light_energy = 1.55
+		street_light.omni_range = 14.0
+		street_light.distance_fade_enabled = true
+		street_light.distance_fade_begin = 65
+		street_light.distance_fade_length = 25
+		street_light.visible = false
+		street_light.add_to_group("county_night_light")
+		post.add_child(street_light)
 		var bench_axis := (-normal).orthogonal()
 		if serial%12 == 0 and _on_sidewalk(foot+bench_axis*1.0,roads) and _on_sidewalk(foot+bench_axis*2.6,roads):
 			var pos := Vector3(1.8,0,0)
@@ -118,6 +129,7 @@ func _crosswalk(p: Vector2, along: Vector2, radius: int, roads) -> void:
 
 
 func _process(_delta: float) -> void:
+	glass.emission_enabled = is_instance_valid(clock) and clock.night
 	var tick: float = clock.signal_phase() if is_instance_valid(clock) else 0.0
 	var next := 0 if tick < 9.0 else 1 if tick < 11.0 else 3 if tick < 20.0 else 4 if tick < 22.0 else 6 if tick < 28.0 else 7
 	if next == phase:

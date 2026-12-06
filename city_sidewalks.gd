@@ -6,8 +6,11 @@ const STEP := 2
 const TILE := 64
 const HEIGHT := 0.22
 
-func build(land: Node3D, roads, material: Material) -> void:
+func build(land: Node3D, roads, material: ShaderMaterial) -> void:
 	var mask: Image = roads.atlas
+	var concrete := ShaderMaterial.new()
+	concrete.shader = preload("res://sidewalk_concrete.gdshader")
+	concrete.set_shader_parameter("road_atlas",material.get_shader_parameter("road_atlas"))
 	for z in range(-512,512,TILE):
 		for x in range(-704,704,TILE):
 			var heights := PackedFloat32Array()
@@ -45,6 +48,6 @@ func build(land: Node3D, roads, material: Material) -> void:
 			var surface := MeshInstance3D.new()
 			surface.name = "Sidewalk_%d_%d" % [x,z]
 			surface.mesh = mesh.commit()
-			surface.material_override = material
+			surface.material_override = concrete
 			land.add_child(surface)
 			surface.create_trimesh_collision()
