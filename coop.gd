@@ -127,7 +127,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("field_inventory") or event.is_action_pressed("wardrobe"):
-			field_menu.open(local_gear, false, event.is_action_pressed("wardrobe"))
+			if event.is_action_pressed("field_inventory") and field_site.car.glovebox.accessible(local_player):
+				open_glovebox(local_gear)
+			else:
+				field_menu.open(local_gear, false, event.is_action_pressed("wardrobe"))
 			_show_panel(field_menu)
 			get_viewport().set_input_as_handled()
 			return
@@ -206,6 +209,11 @@ func open_trunk(gear: Node) -> void:
 	_show_panel(field_menu)
 
 
+func open_glovebox(gear: Node) -> void:
+	field_menu.open(gear, false, false, field_site.car.glovebox)
+	_show_panel(field_menu)
+
+
 func open_service_dialog(gear: Node, item: StringName) -> void:
 	service_dialog.begin(gear, item)
 	_show_panel(service_dialog)
@@ -213,9 +221,10 @@ func open_service_dialog(gear: Node, item: StringName) -> void:
 
 func _finish_service_dialog(item: StringName) -> void:
 	var gear := service_dialog.gear
+	var wheel: int = gear.service_wheel if is_instance_valid(gear) else -1
 	_show_panel(null)
 	if is_instance_valid(gear):
-		var error: String = field_site.car.request_service(item)
+		var error: String = field_site.car.request_service(item, wheel)
 		if not error.is_empty():
 			gear.notice(error)
 

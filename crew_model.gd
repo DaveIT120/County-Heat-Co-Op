@@ -1,6 +1,8 @@
 extends Node3D
 
 const Props := preload("res://prop_mesh.gd")
+const Debris := preload("res://weapon_debris.gd")
+const Swap := preload("res://reload_swap.gd")
 const Models := preload("res://weapon_models.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Outfits := preload("res://outfit_catalog.gd")
@@ -31,6 +33,8 @@ var _weapon_style: StringName
 var _mag_rest: Vector3
 var _feed_rest: Vector3
 var _slide_rest: Vector3
+var _new_clip: Node3D
+var _clip_released := false
 var _kit := 0
 var _plain_color: Color
 var _shirt_material: StandardMaterial3D
@@ -248,6 +252,9 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		_carry_model.global_transform = Transform3D(_hips.global_basis,(left+right)*0.5-_hips.global_basis.z*0.06)
 	if _held_pistol.visible:
 		_pose_weapon_action(kit, progress)
+	else:
+		_clear_new_clip()
+		_clip_released = false
 	if servicing:
 		var work := sin(service.x * TAU * (3.0 + service.y * 0.18))
 		_hips.rotation.x = -0.36
@@ -294,6 +301,8 @@ func _pose_fists(fists: Vector3) -> void:
 		var windup := minf(0.0, swing)
 		_arms[index].rotation = _arms[index].rotation.lerp(Vector3(0.58 + extension * 0.81 + windup * 0.56, -side * extension * 0.24, -side * (0.32 + extension * 0.22)), weight)
 		_forearms[index].rotation.x = lerpf(_forearms[index].rotation.x, 1.31 + fists.z * 0.35 - extension * 0.79, weight)
+		if fists.z > 0.0:
+			_reach_hand(index, Vector3(side * 0.14, 0.595 + side * 0.028, -0.21), fists.z)
 	_hips.rotation.y = -fists.x * fists.y * 0.18
 
 
@@ -302,6 +311,11 @@ func _pose_weapon_action(kit: int, progress: float) -> void:
 	var feed: Node3D = _held_parts.feed_mount
 	var slide: Node3D = _held_parts.slide
 	var front: Node3D = _held_parts.get("front")
+	feed.show()
+	var swapping: bool = (kit & 4) != 0 and (_weapon_style in Catalog.BOX_PROFILES or Catalog.decode_parts(kit >> 4).magazine != &"")
+	if not swapping:
+		_clear_new_clip()
+		_clip_released = false
 	chamber.position = _mag_rest
 	chamber.rotation = Vector3.ZERO
 	feed.position = _feed_rest
@@ -321,9 +335,9 @@ func _pose_weapon_action(kit: int, progress: float) -> void:
 		right.rotation.x -= lift * 0.30
 		elbow.rotation.x += lift * 0.56
 		_held_pistol.rotation += Vector3(lift * 0.25, -lift * 0.19, -lift * 0.48)
-		if _weapon_style in Catalog.BOX_PROFILES or Catalog.decode_parts(kit >> 4).magazine != &"":
-			feed.position += Vector3(-0.053, -0.17, 0.031) * exchange
-			touch = feed.position + Vector3(-0.032, -0.05, 0.014)
+		if swapping:
+			_pose_feed_swap(feed, progress, lift)
+			return
 		elif _weapon_style == &"revolver":
 			chamber.position.x -= 0.065 * exchange
 			chamber.rotation.z = PI * 0.45 * exchange
@@ -339,12 +353,45 @@ func _pose_weapon_action(kit: int, progress: float) -> void:
 		right.rotation.x += lift * 0.10
 		elbow.rotation.x += lift * 0.27
 		_held_pistol.rotation += Vector3(0.24, roll * 0.48, roll) * lift
-	_reach_left_hand(_torso.to_local(_geometry.to_global(touch)), lift)
+	_reach_hand(0, _torso.to_local(_geometry.to_global(touch)), lift)
 
 
-func _reach_left_hand(target: Vector3, weight: float) -> void:
-	var arm := _arms[0]
-	var forearm := _forearms[0]
+func _pose_feed_swap(feed: Node3D, progress: float, lift: float) -> void:
+	feed.position = _feed_rest + Vector3(-0.042, -0.13, 0.024) * Swap.pull(progress) if progress < Swap.INSERT else _feed_rest
+	if progress >= Swap.RELEASE and not _clip_released:
+		_clip_released = true
+		if is_visible_in_tree():
+			var pose := feed.global_transform
+			Debris.spawn(get_parent().get_parent().get_parent(), feed.duplicate(), pose, -global_basis.x * 0.65 + Vector3.DOWN * 0.78,
+				Vector3(6, 3, 5), Vector3(0.08, 0.15, 0.09), 3.2, "DiscardedMagazine")
+	feed.visible = progress < Swap.RELEASE or progress >= Swap.INSERT
+	var pocket := Vector3(-0.23, -0.063, 0.035)
+	var feed_pose := _torso.global_transform.affine_inverse() * _geometry.global_transform
+	var socket: Vector3 = feed_pose * (_feed_rest + Vector3(0, -0.018, 0))
+	var touch: Vector3 = feed_pose * (feed.position + Vector3(-0.034, -0.035, 0.014))
+	if progress < Swap.DRAW:
+		touch = touch.lerp(pocket, Swap.pocket(progress))
+	elif progress < Swap.INSERT:
+		if not is_instance_valid(_new_clip):
+			_new_clip = Swap.new_magazine(feed, _torso)
+		_new_clip.position = socket.lerp(pocket, Swap.pocket(progress))
+		_new_clip.basis = feed_pose.basis
+		touch = _new_clip.position + Vector3(-0.027, -0.029, 0.014)
+	else:
+		_clear_new_clip()
+	_reach_hand(0, touch, lift)
+
+
+func _clear_new_clip() -> void:
+	if is_instance_valid(_new_clip):
+		_new_clip.hide()
+		_new_clip.queue_free()
+		_new_clip = null
+
+
+func _reach_hand(index: int, target: Vector3, weight: float) -> void:
+	var arm := _arms[index]
+	var forearm := _forearms[index]
 	var shoulder := arm.position
 	var ray := target - shoulder
 	var inward := ray.normalized()
@@ -354,7 +401,7 @@ func _reach_left_hand(target: Vector3, weight: float) -> void:
 	var lower_length := 0.226
 	var distance := clampf(ray.length(), 0.06, upper_length + lower_length - 0.005)
 	var projection := (upper_length * upper_length - lower_length * lower_length + distance * distance) / (2.0 * distance)
-	var out := Vector3(-1, -0.45, 0.15).slide(inward).normalized()
+	var out := Vector3(-1 if index == 0 else 1, -0.45, 0.15).slide(inward).normalized()
 	var elbow := shoulder + inward * projection + out * sqrt(maxf(0.0, upper_length * upper_length - projection * projection))
 	var shoulder_pose := _arm_basis(elbow - shoulder)
 	var forearm_pose := _arm_basis(shoulder + inward * distance - elbow)
@@ -372,6 +419,12 @@ func _arm_basis(toward: Vector3) -> Basis:
 func muzzle_position(fallback: Vector3, weapon: StringName, suppressed: bool) -> Vector3:
 	if _held_pistol.visible and weapon == _weapon_id and is_instance_valid(_geometry):
 		return _geometry.to_global(Models.muzzle_offset(_held_parts, suppressed))
+	return fallback
+
+
+func ejection_position(fallback: Vector3, weapon: StringName) -> Vector3:
+	if _held_pistol.visible and weapon == _weapon_id and is_instance_valid(_geometry):
+		return _geometry.to_global(Vector3(0.039, 0.069, -0.095))
 	return fallback
 
 

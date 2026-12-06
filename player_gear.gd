@@ -56,6 +56,7 @@ var _throw_released := false
 var fists := MeleeInput.new()
 var service_pose := Vector2(-1, 0)
 var service_item: StringName
+var service_wheel := -1
 
 
 func _ready() -> void:
@@ -236,6 +237,9 @@ func _interact() -> void:
 		if site.car.trunk.accessible(player):
 			site.get_parent().open_trunk(self)
 		return
+	if _focus == &"car_glovebox" and site.car.glovebox.accessible(player):
+		site.get_parent().open_glovebox(self)
+		return
 	if carrying_cargo():
 		notice("Set down the cargo or store it in the trunk.")
 		return
@@ -247,10 +251,14 @@ func _interact() -> void:
 			_play_sound(&"confirm")
 			_fire_pressed = false
 		return
+	var tire_selected := VehicleParts.base_id(held_item) == &"tires"
+	var wheel_focused := String(_focus).begins_with("car_wheel_")
+	var hood_focused: bool = _focus == &"car_hood" and site.car.hood_open
 	if site.is_loot(_focus) and player.car_pose < 0.03:
 		site.take(_focus, self)
-	elif (_focus == &"car_hood" and site.car.hood_open or _focus == &"car_wheel") and VehicleParts.is_part(held_item):
-		var error := request_vehicle_service(held_item)
+	elif (wheel_focused and tire_selected) or (hood_focused and VehicleParts.is_part(held_item) and not tire_selected):
+		var wheel := int(String(_focus).get_slice("_", 2)) if wheel_focused else -1
+		var error := request_vehicle_service(held_item, wheel)
 		if not error.is_empty():
 			notice(error)
 	else:
@@ -264,6 +272,8 @@ func _context_label() -> String:
 		return _message
 	if _focus == &"car_trunk":
 		return "[%s] Open trunk" % Bindings.display_name(&"interact")
+	if _focus == &"car_glovebox" and site.car.glovebox.accessible(player):
+		return "[%s] Handschuhfach öffnen" % Bindings.display_name(&"interact")
 	if carrying_cargo():
 		return "%s   ·   [%s] Set down" % [Catalog.item(held_item).name,Bindings.display_name(&"customize_weapon")]
 	if str(_focus).begins_with("interior_"):
@@ -299,7 +309,8 @@ func _context_label() -> String:
 					description = "Teil am Auto nutzen"
 				else:
 					description = "Motorhaube schließen"
-			&"car_wheel": description = "Reifen wechseln" if VehicleParts.base_id(held_item) == &"tires" else ""
+		if String(_focus).begins_with("car_wheel_") and VehicleParts.base_id(held_item) == &"tires":
+			description = "Reifen wechseln"
 	if description.is_empty():
 		return ""
 	return "[%s]   %s" % [Bindings.display_name(&"interact"), description]
@@ -310,15 +321,18 @@ func notice(message: String) -> void:
 	_message_time = 1.7
 
 
-func request_vehicle_service(item: StringName) -> String:
+func request_vehicle_service(item: StringName, wheel := -1) -> String:
 	if carrying_cargo() or inventory.count(item) <= 0 or busy() or customizing or service_item != &"":
 		return "Teil ist gerade nicht verfügbar."
-	var error: String = site.car.preview_service(item)
+	if VehicleParts.base_id(item) == &"tires" and wheel < 0:
+		wheel = site.car.nearest_wheel(player.global_position)
+	var error: String = site.car.preview_service(item, wheel)
 	if not error.is_empty():
 		return error
 	service_item = item
+	service_wheel = wheel
 	service_pose = Vector2(0, VehicleParts.motion_style(item))
-	player.face_service(site.car.service_target(item, player.global_position))
+	player.face_service(site.car.service_target(item, player.global_position, wheel))
 	site.get_parent().open_service_dialog(self, item)
 	return ""
 
@@ -326,6 +340,7 @@ func request_vehicle_service(item: StringName) -> String:
 func end_service_pose() -> void:
 	service_pose = Vector2(-1, 0)
 	service_item = &""
+	service_wheel = -1
 
 
 func reserve_vehicle_part(item: StringName) -> bool:

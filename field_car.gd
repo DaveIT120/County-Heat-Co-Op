@@ -5,6 +5,8 @@ const Sounds := preload("res://field_audio.gd")
 const Items := preload("res://item_models.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
 const DamageEffect := preload("res://car_damage_effect.gd")
+const Wheel := preload("res://car_wheel.gd")
+const WHEEL_NAMES := ["Vorne links", "Hinten links", "Vorne rechts", "Hinten rechts"]
 const DOOR_TIME := 0.88
 const STATIONS := ["RADIO OFF", "88.4 · MEADOW FM", "97.1 · NIGHT DRIVE"]
 const MAX_SPEED := 22.0
@@ -15,6 +17,7 @@ const TRACTION_LIMIT := deg_to_rad(38.0)
 const STEP_HEIGHT := 0.30
 
 var trunk := preload("res://car_trunk.gd").new()
+var glovebox := preload("res://car_trunk.gd").new()
 var driver_id := 0
 var engine_on := false
 var headlights_on := false
@@ -24,7 +27,13 @@ var brake_lights := false
 var hood_open := false
 var fuel := 100.0
 var condition := Vector4(100, 100, 100, 100) # Body, engine, ignition, fuel line.
-var tire_health := 100.0
+var tire_health: float:
+	get:
+		var total := 0.0
+		for wheel in wheel_entities:
+			total += wheel.health
+		return total / 4.0
+var wheel_entities: Array[Wheel] = []
 var installed_parts := VehicleParts.DEFAULTS.duplicate()
 var burning := false
 var wrecked := false
@@ -67,6 +76,10 @@ var _blast_audio: AudioStreamPlayer3D
 func _ready() -> void:
 	trunk.name = "Trunk"
 	add_child(trunk)
+	glovebox.name = "Glovebox"
+	glovebox.cabin = true
+	add_child(glovebox)
+	Props.area(self, Vector3(0.57, 0.27, 0.25), Vector3(0.43, 0.98, -0.44), &"car_glovebox")
 	Props.area(self,Vector3(1.65,0.65,0.69),Vector3(0,0.83,1.8),&"car_trunk")
 	floor_snap_length = 0.45
 	floor_max_angle = deg_to_rad(58.0)
@@ -88,6 +101,8 @@ func _build() -> void:
 	var trim := Props.material("#232d30", 0.23)
 	var steel := Props.material("#92978d", 0.66, 0.36)
 	var vinyl := Props.material("#615b4d")
+	Props.box(self, Vector3(0.52, 0.19, 0.028), Vector3(0.43, 0.98, -0.425), trim)
+	Props.box(self, Vector3(0.12, 0.023, 0.022), Vector3(0.43, 1.025, -0.40), steel)
 	Props.solid_box(self, Vector3(1.70, 0.47, 3.65), Vector3(0, 0.47, 0))
 	Props.solid_box(self, Vector3(1.71, 0.14, 2.85), Vector3(0, 0.07, 0))
 	Props.box(self, Vector3(1.79, 0.37, 3.95), Vector3(0, 0.47, 0.0), paint)
@@ -146,7 +161,23 @@ func _build() -> void:
 			var hub := Props.cylinder(wheel, 0.182, 0.24, Vector3.ZERO, steel)
 			hub.rotation.z = PI * 0.5
 			_wheels.append(wheel)
-			Props.area(self, Vector3(0.20, 0.51, 0.51), Vector3(side * 1.01, WHEEL_HEIGHT, z), &"car_wheel")
+			var target := Wheel.new()
+			target.index = wheel_entities.size()
+			target.name = "Wheel%d" % target.index
+			target.collision_layer = Wheel.SHOT_LAYER
+			target.collision_mask = 0
+			target.rubber = tire
+			add_child(target)
+			target.position = wheel.position
+			var shape := CollisionShape3D.new()
+			var contact := CylinderShape3D.new()
+			contact.radius = 0.34
+			contact.height = 0.25
+			shape.shape = contact
+			target.add_child(shape)
+			shape.rotation.z = PI * 0.5
+			wheel_entities.append(target)
+			Props.area(target, Vector3(0.38, 0.58, 0.58), Vector3(side * 0.13, 0, 0), StringName("car_wheel_%d" % target.index))
 
 		var lamp := Props.material("#b6c4ac")
 		lamp.emission_enabled = true
@@ -295,31 +326,44 @@ func _use_control(peer: int, action: StringName) -> void:
 	_publish_state()
 
 
-func request_service(item: StringName) -> String:
+func request_service(item: StringName, wheel := -1) -> String:
 	var player := _peer_player(multiplayer.get_unique_id())
-	var error := _service_error(player, item)
+	if wheel < 0 and player != null and VehicleParts.base_id(item) == &"tires":
+		wheel = nearest_wheel(player.global_position)
+	var error := _service_error(player, item, wheel)
 	if not error.is_empty():
 		return error
 	if _service_pending != &"" or not player.gear.reserve_vehicle_part(item):
 		return "Teil ist gerade nicht verfügbar."
 	_service_pending = item
 	if multiplayer.is_server():
-		_apply_service(item)
+		_apply_service(item, wheel)
 		_finish_service(item, "")
 	else:
-		_request_service.rpc_id(1, item)
+		_request_service.rpc_id(1, item, wheel)
 	return ""
 
 
-func preview_service(item: StringName) -> String:
-	return _service_error(_peer_player(multiplayer.get_unique_id()), item)
+func preview_service(item: StringName, wheel := -1) -> String:
+	return _service_error(_peer_player(multiplayer.get_unique_id()), item, wheel)
 
 
-func service_target(item: StringName, from: Vector3) -> Vector3:
+func service_target(item: StringName, from: Vector3, wheel := -1) -> Vector3:
 	if VehicleParts.base_id(item) == &"tires":
-		var nearby := to_local(from)
-		return to_global(Vector3(0.98 * signf(nearby.x), 0.38, -1.25 if nearby.z < 0.0 else 1.24))
+		var index := wheel if wheel >= 0 and wheel < wheel_entities.size() else nearest_wheel(from)
+		return wheel_entities[index].global_position
 	return to_global(Vector3(0, 0.86, -1.5))
+
+
+func nearest_wheel(from: Vector3) -> int:
+	var best := 0
+	var distance := INF
+	for wheel in wheel_entities:
+		var candidate := wheel.global_position.distance_squared_to(from)
+		if candidate < distance:
+			distance = candidate
+			best = wheel.index
+	return best
 
 
 func _peer_player(peer: int) -> CharacterBody3D:
@@ -330,15 +374,20 @@ func _can_service(player: Node3D) -> bool:
 	return player != null and driver_id == 0 and absf(speed) < 0.6 and player.global_position.distance_to(to_global(Vector3(0, 0.5, -1.7))) < 3.1
 
 
-func _service_error(player: Node3D, item: StringName) -> String:
+func _service_error(player: Node3D, item: StringName, wheel := -1) -> String:
 	var part := VehicleParts.item(item)
 	if wrecked:
 		return "Das Fahrzeug ist ausgebrannt."
 	if part.is_empty() or player == null:
 		return "Das Bauteil passt hier nicht."
 	if part.system == &"tires":
-		if driver_id != 0 or absf(speed) >= 0.6 or player.global_position.distance_to(service_target(item, player.global_position)) > 2.8:
+		if wheel < 0:
+			wheel = nearest_wheel(player.global_position)
+		if wheel >= wheel_entities.size() or driver_id != 0 or absf(speed) >= 0.6 or player.global_position.distance_to(wheel_entities[wheel].global_position) > 2.1:
 			return "Stell dich an ein Rad des abgestellten Autos."
+		if wheel_entities[wheel].health >= 99.95 and int(part.rarity) <= VehicleParts.level_of(wheel_entities[wheel].part):
+			return "Dieser Reifen braucht gerade keine Wartung."
+		return ""
 	elif not hood_open or not _can_service(player):
 		return "Am abgestellten Auto zuerst die Motorhaube öffnen."
 	var current: Dictionary = VehicleParts.item(installed_parts.get(part.system, &""))
@@ -358,16 +407,25 @@ func _service_value(system: StringName) -> float:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _request_service(item: StringName) -> void:
+func _request_service(item: StringName, wheel: int) -> void:
 	var peer := multiplayer.get_remote_sender_id()
-	var error := _service_error(_peer_player(peer), item)
+	var player := _peer_player(peer)
+	if wheel < 0 and player != null and VehicleParts.base_id(item) == &"tires":
+		wheel = nearest_wheel(player.global_position)
+	var error := _service_error(player, item, wheel)
 	if error.is_empty():
-		_apply_service(item)
+		_apply_service(item, wheel)
 	_finish_service.rpc_id(peer, item, error)
 
 
-func _apply_service(item: StringName) -> void:
+func _apply_service(item: StringName, wheel := -1) -> void:
 	var part := VehicleParts.item(item)
+	if part.system == &"tires":
+		wheel_entities[wheel].part = item
+		wheel_entities[wheel].set_health(100.0)
+		_update_part_bonuses()
+		_publish_condition()
+		return
 	var restored := minf(100.0, _service_value(part.system) + part.service)
 	match part.system:
 		&"body": condition.x = restored
@@ -375,7 +433,6 @@ func _apply_service(item: StringName) -> void:
 		&"ignition": condition.z = restored
 		&"line": condition.w = restored
 		&"fuel": fuel = restored
-		&"tires": tire_health = restored
 	if part.system != &"fuel":
 		installed_parts[part.system] = item
 		_update_part_bonuses()
@@ -412,12 +469,14 @@ func _set_driver(peer: int) -> void:
 
 
 func release_peer(peer: int) -> void:
+	glovebox.release(peer)
 	if multiplayer.is_server() and driver_id == peer:
 		_set_driver(0)
 
 
 func reset_session() -> void:
 	trunk.snapshot([],0)
+	glovebox.snapshot([],0)
 	driver_id = 0
 	engine_on = false
 	headlights_on = false
@@ -439,7 +498,9 @@ func reset_session() -> void:
 	_rebound_time = 0.0
 	hood_open = false
 	condition = Vector4(100, 100, 100, 100)
-	tire_health = 100.0
+	for wheel in wheel_entities:
+		wheel.part = &"tires"
+		wheel.set_health(100.0)
 	installed_parts = VehicleParts.DEFAULTS.duplicate()
 	_update_part_bonuses()
 	burning = false
@@ -454,9 +515,10 @@ func reset_session() -> void:
 func sync_peer(peer: int) -> void:
 	if multiplayer.is_server():
 		trunk.snapshot.rpc_id(peer,trunk.inventory.slots,trunk.revision)
+		glovebox.snapshot.rpc_id(peer,glovebox.inventory.slots,glovebox.revision)
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time)
-		_receive_condition.rpc_id(peer, condition, fuel, hood_open, tire_health, installed_parts, burning, wrecked)
-		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel, tire_health)
+		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked)
+		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
 
 
 func submit_controls(control: Vector3) -> void:
@@ -490,7 +552,7 @@ func _physics_process(delta: float) -> void:
 			_network_tick += delta
 			if _network_tick >= 0.05:
 				_network_tick = 0.0
-				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel, tire_health)
+				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
 	else:
 		global_transform = global_transform.interpolate_with(_remote_transform, 1.0 - exp(-14.0 * delta))
 
@@ -505,6 +567,7 @@ func _physics_process(delta: float) -> void:
 	for index in _wheels.size():
 		var wheel := _wheels[index]
 		wheel.position.y = WHEEL_HEIGHT + _suspension[index]
+		wheel_entities[index].position = wheel.position
 		wheel.rotation.x -= speed * delta / 0.34
 		if wheel.position.z < 0.0:
 			wheel.rotation.y = _controls.x * -0.29
@@ -552,10 +615,12 @@ func _drive(delta: float) -> void:
 			var slide := -_controls.x * speed * (0.36 + _drift_bonus * 0.29)
 			_side_speed = lerpf(_side_speed, slide, 1.0 - exp(-6.0 * delta))
 			speed = move_toward(speed, 0.0, lerpf(4.2, 2.5, clampf(_drift_bonus * 2.0, 0, 1)) * delta)
-			tire_health = maxf(0.0, tire_health - delta * (0.42 - _durability * 0.30))
+			for wheel in wheel_entities:
+				wheel.set_health(wheel.health - delta * (0.42 - _durability * 0.30))
 		elif _rebound_time <= 0.0:
 			var power := lerpf(0.32, 1.0, minf(condition.y, condition.z) / 100.0)
-			var target := (MAX_SPEED if throttle >= 0 else REVERSE_SPEED) * throttle * power
+			var tire_speed := lerpf(0.47, 1.0, tire_health / 100.0)
+			var target := (MAX_SPEED if throttle >= 0 else REVERSE_SPEED) * throttle * power * tire_speed
 			var accel := 9.5 * grip if not is_zero_approx(throttle) else 4.2
 			speed = move_toward(speed, target, accel * delta)
 			speed = clampf(speed + slope_pull.dot(forward_on_ground) * delta, -REVERSE_SPEED * 1.35, MAX_SPEED * 1.15)
@@ -639,7 +704,8 @@ func _damage(impact: float, front: float) -> void:
 	condition.y = maxf(0.0, condition.y - maxf(0.0, impact - 4.0) * 2.3 * front * resistance)
 	condition.z = maxf(0.0, condition.z - maxf(0.0, impact - 6.0) * 3.4 * front * resistance)
 	condition.w = maxf(0.0, condition.w - maxf(0.0, impact - 4.0) * (1.6 - front * 0.53) * resistance)
-	tire_health = maxf(0.0, tire_health - maxf(0.0, impact - 3.0) * 0.63 * resistance)
+	for wheel in wheel_entities:
+		wheel.set_health(wheel.health - maxf(0.0, impact - 3.0) * 0.63 * resistance)
 	if not _can_run():
 		_stop_engine()
 	_publish_condition()
@@ -652,6 +718,40 @@ func _update_part_bonuses() -> void:
 		var part := VehicleParts.item(id)
 		_drift_bonus += part.get("drift", 0.0)
 		_durability += part.get("durability", 0.0)
+	for wheel in wheel_entities:
+		var part := VehicleParts.item(wheel.part)
+		_drift_bonus += float(part.drift) * 0.25
+		_durability += float(part.durability) * 0.25
+
+
+func _wheel_health() -> Vector4:
+	var values := Vector4.ZERO
+	for wheel in wheel_entities:
+		values[wheel.index] = wheel.health
+	return values
+
+
+func _wheel_parts() -> Array[StringName]:
+	var values: Array[StringName] = []
+	for wheel in wheel_entities:
+		values.append(wheel.part)
+	return values
+
+
+func receive_bullet_damage(body_hits: int, wheels: Array[int], weapon: StringName) -> void:
+	if not multiplayer.is_server() or wrecked:
+		return
+	var style: StringName = preload("res://weapon_catalog.gd").weapon(weapon).style
+	var pellet := style in [&"pump", &"tube", &"break"]
+	var resistance := 1.0 - clampf(_durability, 0.0, 0.59)
+	condition.x = maxf(0.0, condition.x - body_hits * (2.1 if pellet else 6.8) * resistance)
+	for index in wheels:
+		var wheel := wheel_entities[index]
+		var armor: float = VehicleParts.item(wheel.part).durability
+		wheel.set_health(wheel.health - (26.0 if pellet else 58.0) * (1.0 - armor))
+	if condition.x <= 10.0:
+		_update_damage_state(0.0)
+	_publish_condition()
 
 
 func _update_damage_state(delta: float) -> void:
@@ -745,16 +845,19 @@ func _publish_state() -> void:
 
 func _publish_condition() -> void:
 	if not multiplayer.get_peers().is_empty():
-		_receive_condition.rpc(condition, fuel, hood_open, tire_health, installed_parts, burning, wrecked)
+		_receive_condition.rpc(condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: float, upgrades: Dictionary, fire: bool, wreck: bool) -> void:
+func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: Vector4, tire_parts: Array, upgrades: Dictionary, fire: bool, wreck: bool) -> void:
 	condition = parts
 	fuel = fuel_value
 	hood_open = opened
-	tire_health = tires
+	for wheel in wheel_entities:
+		wheel.part = tire_parts[wheel.index]
+		wheel.set_health(tires[wheel.index])
 	installed_parts = upgrades
+	_update_part_bonuses()
 	burning = fire
 	wrecked = wreck
 	_refresh_damage_effect()
@@ -773,7 +876,7 @@ func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, d
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steering: float, spring: Vector4, fuel_value: float, tires: float) -> void:
+func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steering: float, spring: Vector4, fuel_value: float) -> void:
 	_remote_transform = pose
 	if global_position.distance_squared_to(pose.origin) > 64.0:
 		global_transform = pose
@@ -782,7 +885,6 @@ func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steer
 	_controls.x = steering
 	_suspension_target = spring
 	fuel = fuel_value
-	tire_health = tires
 
 
 func _refresh_dashboard() -> void:

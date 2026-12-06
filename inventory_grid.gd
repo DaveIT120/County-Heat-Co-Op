@@ -21,7 +21,7 @@ var _dragging := false
 
 
 func _ready() -> void:
-	custom_minimum_size = CELL * Vector2(Inventory.WIDTH, Inventory.HEIGHT)
+	custom_minimum_size = CELL * Vector2(inventory.width, inventory.height)
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for index in inventory.slots.size():
 		var data := inventory.slots[index]
@@ -53,8 +53,8 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	for row in Inventory.HEIGHT:
-		for column in Inventory.WIDTH:
+	for row in inventory.height:
+		for column in inventory.width:
 			var cell := Rect2(Vector2(column, row) * CELL + Vector2.ONE, Vector2.ONE * (CELL - 2))
 			draw_rect(cell, Color("#222f35"))
 			draw_rect(cell, Color("#3d4d52"), false)

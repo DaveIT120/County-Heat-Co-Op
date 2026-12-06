@@ -9,12 +9,12 @@ const PARTS := {
 	&"fuel_line": ["Kraftstoffleitung", 1, Vector2i(2, 1), &"line", 75.0, 0.04, 0.10, "Repariert die Kraftstoffversorgung und verringert Leistungsverluste."],
 	&"engine_block": ["Austauschmotor", 1, Vector2i(2, 1), &"engine", 100.0, 0.14, 0.12, "Ersetzt den Motor und verbessert die Leistungsreserven im Drift."],
 	&"fuel_can": ["Benzinkanister", 1, Vector2i(2, 2), &"fuel", 45.0, 0.0, 0.0, "Füllt den Tank. Höhere Stufen enthalten mehr Kraftstoff."],
-	&"tires": ["Reifensatz", 1, Vector2i(2, 1), &"tires", 58.0, 0.26, 0.15, "Ersetzt alle vier Reifen und verbessert Traktion und Driftkontrolle."],
+	&"tires": ["Ersatzreifen", 1, Vector2i(2, 1), &"tires", 100.0, 0.26, 0.15, "Ersetzt genau den ausgewählten Reifen. Höhere Stufen verbessern Drift und Haltbarkeit."],
 }
 
 const DEFAULTS := {
 	&"body": &"fasteners", &"ignition": &"spark_plug", &"engine": &"engine_block",
-	&"line": &"fuel_line", &"tires": &"tires",
+	&"line": &"fuel_line",
 }
 
 # Each row names the task and the input to complete it.
@@ -25,7 +25,7 @@ const JOBS := {
 	&"fuel_line": [["Leitung abkoppeln", &"tap"], ["Neue Leitung ausrichten", &"hold"], ["Anschluss verriegeln", &"timing"]],
 	&"engine_block": [["Motorhalter entriegeln", &"timing"], ["Alten Motor anheben", &"hold"], ["Austauschmotor einsetzen", &"timing"], ["Anschlüsse sichern", &"tap"]],
 	&"fuel_can": [["Tankverschluss öffnen", &"tap"], ["Kraftstoff einfüllen", &"hold"], ["Tankverschluss schließen", &"tap"]],
-	&"tires": [["Alte Radbolzen im Kreuzmuster lösen", &"cross"], ["Räder abnehmen", &"hold"], ["Neuen Satz ausrichten", &"timing"], ["Radbolzen im Kreuzmuster anziehen", &"cross"]],
+	&"tires": [["Alte Radbolzen im Kreuzmuster lösen", &"cross"], ["Rad abnehmen", &"hold"], ["Ersatzreifen ausrichten", &"timing"], ["Radbolzen im Kreuzmuster anziehen", &"cross"]],
 }
 
 

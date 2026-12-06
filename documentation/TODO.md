@@ -72,7 +72,7 @@
 - [x] Escape drücken für Menü Einstellung
 
 - [x] Fahrzeugbrand bei 10 % Karosserie, fortlaufender Schaden und Explosion bei 0 %
-- [x] Reifensätze und Fahrzeugteile der Stufen 1–5 mit Drift- und Haltbarkeitswerten
+- [x] Einzelreifen und Fahrzeugteile der Stufen 1–5 mit Drift- und Haltbarkeitswerten
 - [x] Fahrzeugspezifische Einbauschritte im Minispiel mit First- und Third-Person-Animationen
 
 - [x] Parks, Basketballplätze und Sees hinzufügen
@@ -88,3 +88,7 @@
 - [x] Rückbank mit freiem Schulterblick und synchronisierter Fahreranimation
 - [x] Animierte Fahrzeugteile-Vorschau bei Ausbau und Einbau
 - [x] Minimap und zoombare Gesamtkarte auf M
+- [x] Schussschaden an der Karosserie und vier einzeln platzende und austauschbare Reifen
+- [x] Fahrzeugvorschau mit Zustand, Level und Seltenheit im Fahrer- und Kofferrauminventar
+- [x] Handschuhfach mit drei Feldern für kleine Gegenstände
+- [x] Hohe Blockhaltung, Hülsenauswurf und sichtbarer Magazinwechsel in beiden Perspektiven

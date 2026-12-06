@@ -9,6 +9,7 @@ const Icon := preload("res://inventory_icon.gd")
 const Grid := preload("res://inventory_grid.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
 const Bindings := preload("res://keybindings.gd")
+const VehicleOverview := preload("res://vehicle_overview.gd")
 
 var trunk: Node
 var gear: Node
@@ -61,6 +62,7 @@ func _ready() -> void:
 
 func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: Node = null) -> void:
 	trunk = storage
+	offset_right = minf(826, get_viewport_rect().size.x - 20) if trunk else 370
 	if trunk:
 		trunk.changed.connect(_populate)
 	gear = next_gear
@@ -73,8 +75,10 @@ func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: N
 
 func close() -> void:
 	if trunk:
-		trunk.changed.disconnect(_populate)
+		if trunk.changed.is_connected(_populate):
+			trunk.changed.disconnect(_populate)
 		trunk = null
+	offset_right = 370
 	if is_instance_valid(gear) and gear.changed.is_connected(_populate):
 		gear.changed.disconnect(_populate)
 	if is_instance_valid(gear) and customizing:
@@ -100,11 +104,19 @@ func _populate() -> void:
 	_error.text = ""
 	if trunk:
 		_tabs.hide()
-		_title.text = "County Sedan · Trunk"
+		_title.text = "County Sedan · Handschuhfach" if trunk.cabin else "County Sedan · Kofferraum"
+		var columns: BoxContainer = HBoxContainer.new() if get_viewport_rect().size.x >= 715 else VBoxContainer.new()
+		columns.add_theme_constant_override("separation", 20)
+		_content.add_child(columns)
+		var storage := VBoxContainer.new()
+		columns.add_child(storage)
 		if gear.carrying_cargo():
-			_button(_content,"Store " + Catalog.item(gear.held_item).name,trunk.deposit.bind(gear,-1))
-		_storage_grid("Inventory · click a stack to store",gear.inventory,false)
-		_storage_grid("Trunk · click a stack to unload behind car",trunk.inventory,true)
+			_button(storage, "Verstauen " + Catalog.item(gear.held_item).name, trunk.deposit.bind(gear,-1))
+		_storage_grid(storage, "Inventar · Stapel zum Verstauen anklicken", gear.inventory, false)
+		_storage_grid(storage, "Handschuhfach · Anklicken zum Entnehmen" if trunk.cabin else "Kofferraum · Anklicken zum Ausladen", trunk.inventory, true)
+		var overview := VehicleOverview.new()
+		overview.car = trunk.get_parent()
+		columns.add_child(overview)
 	elif customizing:
 		var spec := Catalog.weapon(gear.weapon_id)
 		_label(_content, "%s   ·   %d / %d" % [spec.name, gear.loaded, gear.magazine_capacity()], 14)
@@ -129,10 +141,12 @@ func _populate() -> void:
 		_select_item(_selection)
 
 
-func _storage_grid(title: String,source: Inventory,from_trunk: bool) -> void:
-	_label(_content,title,14)
+func _storage_grid(parent: Container, title: String,source: Inventory,from_trunk: bool) -> void:
+	_label(parent,title,14)
 	var grid := Grid.new()
 	grid.inventory = Inventory.new()
+	grid.inventory.width = source.width
+	grid.inventory.height = source.height
 	grid.inventory.slots.assign(source.slots.duplicate(true))
 	grid.transfer_only = true
 	var version: int = trunk.revision
@@ -141,7 +155,7 @@ func _storage_grid(title: String,source: Inventory,from_trunk: bool) -> void:
 			trunk.unload(grid.inventory.slots[index].cell,version)
 		else:
 			trunk.deposit(gear,index))
-	_content.add_child(grid)
+	parent.add_child(grid)
 
 
 func _process(_delta: float) -> void:

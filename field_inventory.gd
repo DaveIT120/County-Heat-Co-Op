@@ -6,6 +6,8 @@ const CAPACITY := WIDTH * HEIGHT
 const Catalog := preload("res://weapon_catalog.gd")
 
 var slots: Array[Dictionary] = []
+var width := WIDTH
+var height := HEIGHT
 
 
 func count(item: StringName) -> int:
@@ -128,8 +130,8 @@ func _find_place(occupied: Dictionary, size: Vector2i) -> Rect2i:
 	if size.x != size.y:
 		orientations.append(Vector2i(size.y, size.x))
 	for footprint in orientations:
-		for row in HEIGHT:
-			for column in WIDTH:
+		for row in height:
+			for column in width:
 				var placement := Rect2i(Vector2i(column, row), footprint)
 				if _fits(occupied, placement):
 					return placement
@@ -137,7 +139,7 @@ func _find_place(occupied: Dictionary, size: Vector2i) -> Rect2i:
 
 
 func _fits(occupied: Dictionary, placement: Rect2i) -> bool:
-	if not Rect2i(0, 0, WIDTH, HEIGHT).encloses(placement):
+	if not Rect2i(0, 0, width, height).encloses(placement):
 		return false
 	for row in range(placement.position.y, placement.end.y):
 		for column in range(placement.position.x, placement.end.x):

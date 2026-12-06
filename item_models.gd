@@ -45,13 +45,12 @@ static func _vehicle_part(root: Node3D, id: StringName, held: bool) -> void:
 	var dark := Props.material("#333f41", 0.22)
 	match id:
 		&"tires":
-			for index in range(2):
-				var ring := TorusMesh.new()
-				ring.inner_radius = 0.092
-				ring.outer_radius = 0.156
-				var wheel := Props.piece(root, ring, Vector3(0, 0.028 + index * 0.067, 0), dark)
-				wheel.scale.y = 0.82
-			Props.cylinder(root, 0.089, 0.14, Vector3(0, 0.060, 0), metal)
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.092
+			ring.outer_radius = 0.156
+			var wheel := Props.piece(root, ring, Vector3(0, 0.037, 0), dark)
+			wheel.scale.y = 0.82
+			Props.cylinder(root, 0.094, 0.056, Vector3(0, 0.037, 0), metal)
 		&"fuel_can":
 			var red := Props.material("#ab4133", 0.35)
 			Props.box(root, Vector3(0.26, 0.34, 0.14), Vector3.UP * 0.10, red)

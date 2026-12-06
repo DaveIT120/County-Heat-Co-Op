@@ -6,6 +6,7 @@ signal cancelled
 const Catalog := preload("res://weapon_catalog.gd")
 const Parts := preload("res://vehicle_parts.gd")
 const PartPreview := preload("res://vehicle_part_preview.gd")
+const Car := preload("res://field_car.gd")
 const CROSS_ORDER := [0, 3, 1, 2]
 const LOW := 0.53
 const HIGH := 0.78
@@ -91,6 +92,8 @@ func begin(next_gear: Node, part: StringName) -> void:
 	tasks = spec.job
 	_system_index = Parts.motion_style(item)
 	_part.text = "%s  ·  %s" % [spec.name, Catalog.RARITY_NAMES[int(spec.rarity) - 1]]
+	if gear.service_wheel >= 0:
+		_part.text += "  ·  %s" % Car.WHEEL_NAMES[gear.service_wheel]
 	_part.add_theme_color_override("font_color", Catalog.rarity_color(spec.rarity))
 	_preview.show_part(item)
 	stage = 0

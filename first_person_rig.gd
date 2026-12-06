@@ -4,6 +4,8 @@ signal action_finished(action: StringName)
 signal animation_cue(action: StringName)
 
 const Props := preload("res://prop_mesh.gd")
+const Debris := preload("res://weapon_debris.gd")
+const Swap := preload("res://reload_swap.gd")
 const Pistol := preload("res://pistol_spec.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Models := preload("res://weapon_models.gd")
@@ -56,6 +58,8 @@ var _magazine_part: StringName
 var _slide_rest: Vector3
 var _front_rest: Vector3
 var _reload_time := 1.10
+var _new_clip: Node3D
+var _clip_released := false
 var _action_duration := 1.0
 
 
@@ -107,6 +111,9 @@ func _ready() -> void:
 	key.light_energy = 1.1
 	viewport.add_child(key)
 	_rig = Props.pivot(viewport, Vector3.ZERO)
+	var floor := StaticBody3D.new()
+	viewport.add_child(floor)
+	Props.solid_box(floor, Vector3(16, 0.16, 16), Vector3(0, -1.60, 0))
 	_sleeve = Props.material("#ce833c")
 	_left = _hand(-1.0)
 	_right = _hand(1.0)
@@ -335,10 +342,9 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_right.position = _weapon.position + _weapon.basis * (_geometry.transform * trigger_grip)
 	var hand_rest: Vector3 = Vector3(-0.060, -0.047, -0.079 if _style in [&"pistol", &"revolver"] else -0.32).lerp(_parts.support, _ads_weight)
 	var reload_offset: Vector3 = _parts.magazine.position - _mag_rest
-	if action == &"reload" and _magazine_part != &"":
-		hand_rest = _feed_rest + Vector3(-0.07, -0.10, 0.04)
-		reload_offset = _parts.feed_mount.position - _feed_rest
 	_left.position = _weapon.position + _weapon.basis * (_geometry.transform * (hand_rest + reload_offset))
+	if action == &"reload" and _uses_detachable_feed():
+		_pose_feed_swap(action_progress(), visible_view)
 	_connect_arms(lerpf(0.105, 0.146, _running))
 
 
@@ -368,13 +374,17 @@ func _pose_fists(fists: Vector3) -> void:
 		var reach := fists.y if side == signf(fists.x) else 0.0
 		var windup := minf(0.0, reach)
 		var push := maxf(0.0, reach)
-		var at := Vector3(side * (0.25 + push * -0.13 - windup * 0.13), -0.21 + fists.z * 0.11 + push * 0.07, -0.50 - push * 0.44 - windup * 0.21)
+		var at := Vector3(side * (0.25 + push * -0.13 - windup * 0.13), -0.21 + push * 0.07, -0.50 - push * 0.44 - windup * 0.21)
+		at = at.lerp(Vector3(side * 0.13, 0.018 + side * 0.022, -0.38), fists.z)
 		hand.position = hand.position.lerp(at, clampf(strength + 0.26, 0.0, 1.0))
-		hand.rotation = Vector3(-0.18 + windup, side * (0.10 + push * 0.32), side * (0.27 - push * 0.18))
+		hand.rotation = Vector3(-0.18 + windup - fists.z * 0.55, side * (0.10 + push * 0.32), side * (0.27 - push * 0.18 + fists.z * 0.42))
 
 
 func kick() -> void:
 	_recoil = 1.0
+	if _surface.visible:
+		var outlet := _geometry.global_transform.translated_local(Vector3(0.035, 0.069, -0.095))
+		Debris.casing(_rig.get_parent(), outlet, _style in [&"pump", &"tube", &"break"])
 
 
 func action_progress() -> float:
@@ -411,13 +421,48 @@ func play_action(next: StringName) -> void:
 	_timeline.finished.connect(_finish_action.bind(next))
 
 
+func _uses_detachable_feed() -> bool:
+	return _style in Catalog.BOX_PROFILES or _magazine_part != &""
+
+
+func _pose_feed_swap(progress: float, visible_view: bool) -> void:
+	var feed: Node3D = _parts.feed_mount
+	var pulled := _feed_rest + Vector3(-0.045, -0.14, 0.025) * Swap.pull(progress)
+	feed.position = pulled if progress < Swap.INSERT else _feed_rest
+	if progress >= Swap.RELEASE and not _clip_released:
+		_clip_released = true
+		if visible_view:
+			Debris.spawn(_rig.get_parent(), feed.duplicate(), feed.global_transform, Vector3(-0.42, -1.0, -0.31),
+				Vector3(6, 3, 5), Vector3(0.075, 0.14, 0.08), 3.2, "DiscardedMagazine")
+	feed.visible = progress < Swap.RELEASE or progress >= Swap.INSERT
+	var pocket := Vector3(-0.31, -0.78, -0.47)
+	var insertion: Vector3 = _weapon.transform * (_geometry.transform * (_feed_rest + Vector3(0, -0.018, 0)))
+	var pulling := _weapon.transform * (_geometry.transform * (pulled + Vector3(-0.055, -0.045, 0.014)))
+	if progress < Swap.DRAW:
+		_left.position = _left.position.lerp(pulling, smoothstep(0.03, 0.18, progress)).lerp(pocket, Swap.pocket(progress))
+	elif progress < Swap.INSERT:
+		if not is_instance_valid(_new_clip):
+			_new_clip = Swap.new_magazine(feed, _rig)
+		_new_clip.position = insertion.lerp(pocket, Swap.pocket(progress))
+		_new_clip.basis = _weapon.basis * _geometry.basis
+		_left.position = _new_clip.position + Vector3(-0.054, -0.045, 0.012)
+	else:
+		_clear_new_clip()
+
+
+func _clear_new_clip() -> void:
+	if is_instance_valid(_new_clip):
+		_new_clip.hide()
+		_new_clip.queue_free()
+		_new_clip = null
+
+
 func _reload_motion() -> void:
 	var duration := _reload_time - 0.50
-	if _magazine_part != &"":
-		var removed := _feed_rest + Vector3(-0.055 if _magazine_part == &"drum" else -0.025, -0.17, 0.02)
-		_timeline.tween_property(_parts.feed_mount, "position", removed, duration * 0.44)
+	if _uses_detachable_feed():
+		_timeline.tween_interval(duration * 0.76)
 		_timeline.tween_callback(animation_cue.emit.bind(action))
-		_timeline.tween_property(_parts.feed_mount, "position", _feed_rest, duration * 0.56)
+		_timeline.tween_interval(duration * 0.24)
 	elif _style == &"revolver":
 		_timeline.tween_property(_parts.magazine, "position:x", _mag_rest.x - 0.062, duration * 0.30)
 		_timeline.tween_property(_parts.magazine, "rotation:z", PI * 0.55, duration * 0.30)
@@ -443,6 +488,9 @@ func _pose(at: Vector3, angles: Vector3, duration: float) -> void:
 
 
 func _reset_weapon_pose() -> void:
+	_clear_new_clip()
+	_clip_released = false
+	_parts.feed_mount.show()
 	_weapon.position = READY
 	_weapon.rotation = Vector3.ZERO
 	_parts.magazine.position = _mag_rest
