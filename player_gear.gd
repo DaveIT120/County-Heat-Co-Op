@@ -87,7 +87,7 @@ func _ready() -> void:
 func handle_input(event: InputEvent) -> bool:
 	if _can_use_fists() and fists.input(event, self):
 		return true
-	if held_item != &"" and event.is_action(&"aim_weapon"):
+	if not carrying_cargo() and held_item != &"" and event.is_action(&"aim_weapon"):
 		if event.is_action_pressed(&"aim_weapon") and not busy() and player.car_pose < 0.03:
 			throw_charge = 0.0
 			_throw_released = false
@@ -232,6 +232,16 @@ func _cancel_throw() -> void:
 func _interact() -> void:
 	if _focus == &"":
 		return
+	if _focus == &"car_trunk":
+		if site.car.trunk.accessible(player):
+			site.get_parent().open_trunk(self)
+		return
+	if carrying_cargo():
+		notice("Set down the cargo or store it in the trunk.")
+		return
+	if str(_focus).begins_with("interior_"):
+		site.interiors.interact(_focus,self)
+		return
 	if not site.travel_label(_focus).is_empty():
 		if site.use_travel_button(_focus, player):
 			_play_sound(&"confirm")
@@ -252,6 +262,13 @@ func _context_label() -> String:
 		return Catalog.weapon(weapon_id).name
 	if _message_time > 0:
 		return _message
+	if _focus == &"car_trunk":
+		return "[%s] Open trunk" % Bindings.display_name(&"interact")
+	if carrying_cargo():
+		return "%s   ·   [%s] Set down" % [Catalog.item(held_item).name,Bindings.display_name(&"customize_weapon")]
+	if str(_focus).begins_with("interior_"):
+		var prop = get_tree().get_first_node_in_group(_focus)
+		return "[%s] %s" % [Bindings.display_name(&"interact"),prop.prompt()] if prop else ""
 	if _focus == &"":
 		return ""
 	var description: String = site.travel_label(_focus)
@@ -294,7 +311,7 @@ func notice(message: String) -> void:
 
 
 func request_vehicle_service(item: StringName) -> String:
-	if inventory.count(item) <= 0 or busy() or customizing or service_item != &"":
+	if carrying_cargo() or inventory.count(item) <= 0 or busy() or customizing or service_item != &"":
 		return "Teil ist gerade nicht verfügbar."
 	var error: String = site.car.preview_service(item)
 	if not error.is_empty():
@@ -327,7 +344,33 @@ func finish_vehicle_service(item: StringName, error: String) -> void:
 	_refresh()
 
 
+func carrying_cargo() -> bool:
+	return Catalog.Valuables.bulky(held_item)
+
+
+func pickup_capacity(item: StringName) -> int:
+	if carrying_cargo():
+		return 0
+	return 1 if Catalog.Valuables.bulky(item) else inventory.capacity_for(item)
+
+
+func drop_cargo() -> void:
+	if carrying_cargo() and site.drop_item(player,held_item,1):
+		_set_carried_item(&"")
+		_refresh()
+
+
 func take_loot(item: StringName, quantity: int, weapon_state := {}) -> int:
+	if carrying_cargo() or quantity <= 0:
+		return 0
+	if Catalog.Valuables.bulky(item):
+		if busy() or player.car_pose > 0.03:
+			return 0
+		equipped = false
+		rig.set_equipped(false)
+		_set_carried_item(item)
+		_refresh()
+		return 1
 	var gun := Catalog.WEAPONS.has(item)
 	if gun and inventory.count(item) > 0:
 		return 0
@@ -372,7 +415,7 @@ func set_equipped(value: bool) -> void:
 
 
 func equip_weapon(id: StringName) -> void:
-	if busy() or player.car_pose > 0.03 or not _weapons.has(id) or inventory.count(id) == 0:
+	if carrying_cargo() or busy() or player.car_pose > 0.03 or not _weapons.has(id) or inventory.count(id) == 0:
 		return
 	weapon_id = id
 	_set_carried_item(&"")
@@ -387,7 +430,7 @@ func equip_weapon(id: StringName) -> void:
 
 
 func hold_item(item: StringName) -> void:
-	if busy() or player.car_pose > 0.03:
+	if carrying_cargo() or busy() or player.car_pose > 0.03:
 		return
 	if item == &"":
 		_set_carried_item(&"")
@@ -400,7 +443,7 @@ func hold_item(item: StringName) -> void:
 
 
 func hold_slot(index: int) -> void:
-	if busy() or player.car_pose > 0.03 or index < 0 or index >= inventory.slots.size():
+	if carrying_cargo() or busy() or player.car_pose > 0.03 or index < 0 or index >= inventory.slots.size():
 		return
 	var stack := inventory.slots[index]
 	if Catalog.WEAPONS.has(stack.item):
@@ -616,6 +659,11 @@ func discard(index: int) -> void:
 	var entry := inventory.slots[index]
 	if not site.drop_item(player, entry.item, entry.quantity, _weapons.get(entry.item, {})):
 		return
+	remove_for_transfer(index)
+
+
+func remove_for_transfer(index: int) -> void:
+	var entry := inventory.slots[index]
 	if Catalog.WEAPONS.has(entry.item):
 		if weapon_id == entry.item:
 			equipped = false
@@ -630,7 +678,7 @@ func discard(index: int) -> void:
 
 
 func _refresh() -> void:
-	if held_item != &"" and held_slot() < 0:
+	if not carrying_cargo() and held_item != &"" and held_slot() < 0:
 		_set_carried_item(&"")
 	for index in _assigned.size():
 		var id := _assigned[index]

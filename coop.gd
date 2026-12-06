@@ -101,6 +101,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == field_menu:
+		if field_menu.trunk:
+			if event.is_action_pressed("pause_menu") or event.is_action_pressed("field_inventory"):
+				_show_panel(null)
+				get_viewport().set_input_as_handled()
+			return
 		if not field_menu.customizing and not field_menu.wardrobe and event.is_action_pressed("customize_weapon"):
 			field_menu.drop_selected()
 			get_viewport().set_input_as_handled()
@@ -127,7 +132,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("customize_weapon"):
-			if local_gear.open_customization():
+			if local_gear.carrying_cargo():
+				local_gear.drop_cargo()
+			elif local_gear.open_customization():
 				field_menu.open(local_gear, true)
 				_show_panel(field_menu)
 			get_viewport().set_input_as_handled()
@@ -192,6 +199,11 @@ func _show_panel(panel: Control) -> void:
 func set_scope_only(active: bool) -> void:
 	hint.visible = _active_panel == null and not active
 	minimap.visible = _active_panel == null and not active
+
+
+func open_trunk(gear: Node) -> void:
+	field_menu.open(gear,false,false,field_site.car.trunk)
+	_show_panel(field_menu)
 
 
 func open_service_dialog(gear: Node, item: StringName) -> void:

@@ -10,7 +10,9 @@ const Optics := preload("res://weapon_optics.gd")
 
 
 static func build(root: Node3D, id: StringName, held := false) -> void:
-	if Catalog.AMMO.has(id):
+	if Catalog.Valuables.ITEMS.has(id):
+		Catalog.Valuables.model(root,id)
+	elif Catalog.AMMO.has(id):
 		_ammo(root, id)
 	elif id == &"hawaiian_shirt":
 		_shirt(root, held)

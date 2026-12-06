@@ -13,12 +13,14 @@ const SIZE := {"house": Vector2(10,9), "villa": Vector2(17,12), "cafe": Vector2(
 	"apartment": Vector2(17,19), "office": Vector2(20,23), "terrace": Vector2(14,14)}
 var occupied: Array[Rect2] = []
 var multilevel_buildings: Array[Node3D] = []
+var residential_towers: Array[Vector2] = []
 var room_timer := 0.0
 
 
 func build(land, roads) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 92315
+	_reserve_parking(roads)
 	_build_high_street(roads)
 	for district in CENTRES.size():
 		var centre: Vector2 = CENTRES[district]
@@ -66,6 +68,33 @@ func build(land, roads) -> void:
 		if building.storeys > 0:
 			multilevel_buildings.append(building)
 	_fill_public_spaces(roads)
+
+
+func _reserve_parking(roads) -> void:
+	for target: Vector2 in [Vector2(-320,-190),Vector2(220,95),Vector2(-170,290)]:
+		var candidates: Array = roads.frontages.filter(func(f): return f.urban)
+		candidates.sort_custom(func(a,b): return target.distance_squared_to(a.point) < target.distance_squared_to(b.point))
+		var placed := false
+		for street in candidates:
+			for side in [-1,1]:
+				var face: Vector2 = street.normal * side
+				var center: Vector2 = street.point-face*(street.radius+29)
+				var extent := face.abs()*19 + face.orthogonal().abs()*22
+				var lot := Rect2(center-extent,extent*2).grow(2)
+				if not _available(lot,roads):
+					continue
+				var garage := preload("res://city_parking.gd").new()
+				garage.name = "Parking%d" % (occupied.size()+1)
+				garage.position = Vector3(center.x,0,center.y)
+				garage.rotation.y = atan2(face.x,face.y)
+				add_child(garage)
+				garage.build_garage(occupied.size()+1)
+				occupied.append(lot)
+				roads.public_lots.append(lot)
+				placed = true
+				break
+			if placed:
+				break
 
 
 func _fill_public_spaces(roads) -> void:
@@ -143,6 +172,10 @@ func _build_high_street(roads) -> void:
 
 func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, variation: int, lot: Rect2, roads) -> void:
 	var building := Building.new()
+	if kind == "apartment" and pos.length() < 350 and residential_towers.size() < 2:
+		if residential_towers.all(func(other): return pos.distance_squared_to(other) > 160*160):
+			building.tower_levels = 32 + residential_towers.size()*5
+			residential_towers.append(pos)
 	building.name = "%s_%04d" % [kind, occupied.size()]
 	building.position = Vector3(pos.x,0,pos.y)
 	building.rotation.y = atan2(facing.x,facing.y)

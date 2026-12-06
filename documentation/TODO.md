@@ -79,7 +79,7 @@
 - [x] Bestimmte Gebäude wie Polizeiwache, Bank etc. besser erkennbar machen
 - [x] Mehr Gehwege
 - [ ] Haus Interior mehr polishen
-- [ ] Collectibles in Gebäuden (Cash, Wertsachen)
+- [x] Collectibles in Gebäuden (Cash, Wertsachen)
 - [x] Bürgersteig richtig verbinden
 - [x] Brücke fixen
 - [x] Bürgersteig Erhöhung hinzufügen

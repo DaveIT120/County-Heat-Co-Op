@@ -46,9 +46,11 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 	ceiling_light.distance_fade_length = 8
 	room.add_child(ceiling_light)
 	# Hang artwork on the solid left wall, clear of the street-facing glass.
-	box(Vector3(-w/2+0.17,2.35,z), Vector3(0.10,1.04,1.66), INK)
-	box(Vector3(-w/2+0.23,2.35,z), Vector3(0.03,0.87,1.49), cloth)
-	box(Vector3(-w/2+0.26,2.47,z+0.24), Vector3(0.03,0.23,0.52), LINEN)
+	_fixture("painting",Vector3(-w/2+0.23,1.93,z),PI/2)
+	var fixture_type: String = ["closet","vase","safe"][seed_number%3]
+	if kind == "bank":
+		fixture_type = "safe"
+	_fixture(fixture_type,Vector3(w/2-0.68,0.10,d*0.34),-PI/2)
 	if kind in ["house","villa","terrace","apartment"]:
 		for side in [-1,1]:
 			box(Vector3(side*(w/2-0.16),0.17,0),Vector3(0.08,0.16,d-0.28),LINEN)
@@ -219,3 +221,10 @@ func bookcase(p: Vector3) -> void:
 		for i in 7:
 			var height := 0.23+0.07*((i+row+seed_value)%4)
 			box(p+Vector3(-0.78+i*0.25,0.24+row*0.58+height/2,0.24),Vector3(0.19,height,0.10),FABRIC[(seed_value+i+row)%FABRIC.size()])
+
+func _fixture(kind: String, at: Vector3, yaw: float) -> void:
+	var prop := preload("res://city_fixture.gd").new()
+	prop.position = at
+	prop.rotation.y = yaw
+	room.add_child(prop)
+	prop.build(kind,seed_value)

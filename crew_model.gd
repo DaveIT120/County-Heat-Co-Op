@@ -242,6 +242,10 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		var knee_step := -step if _step_direction.y > 0.15 else step
 		var knee := -maxf(0.0, -knee_step) * lerpf(0.62, 1.03, _run_weight) - _air_weight * 0.60
 		_shins[index].rotation.x = lerpf(lerpf(lerpf(knee, -1.84 + maxf(0.0, knee_step) * 0.26, crouch), -0.56 + side * 0.19, slide), -1.57, seat)
+	if _carry_anchor.visible and Catalog.Valuables.bulky(_carried_id):
+		var left := _forearms[1].to_global(Vector3(0,-0.23,0))
+		var right := _forearms[0].to_global(Vector3(0,-0.23,0))
+		_carry_model.global_transform = Transform3D(_hips.global_basis,(left+right)*0.5-_hips.global_basis.z*0.06)
 	if _held_pistol.visible:
 		_pose_weapon_action(kit, progress)
 	if servicing:

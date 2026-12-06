@@ -1,4 +1,6 @@
 extends Node3D
+const Fixture := preload("res://city_fixture.gd")
+
 
 const Props := preload("res://prop_mesh.gd")
 const Sounds := preload("res://field_audio.gd")
@@ -20,6 +22,7 @@ const RANGE_SIZE := Vector2(41.0, 52.0)
 const ENTER_RANGE := &"enter_shooting_range"
 const LEAVE_RANGE := &"leave_shooting_range"
 
+var interiors := preload("res://city_loot_state.gd").new()
 var car: Car
 var melee: Melee
 var _officer: StaticBody3D
@@ -48,6 +51,8 @@ var _hole_surface: ShaderMaterial
 
 
 func _ready() -> void:
+	interiors.name = "InteriorLoot"
+	add_child(interiors)
 	melee = Melee.new()
 	melee.name = "Melee"
 	melee.site = self
@@ -287,6 +292,7 @@ func _add_loot(table: Node3D, model: Node3D, action: StringName, item: StringNam
 
 
 func reset_session() -> void:
+	interiors.reset()
 	melee.reset()
 	car.reset_session()
 	_landscape.reset_saplings()
@@ -312,6 +318,7 @@ func reset_session() -> void:
 
 func sync_peer(peer: int) -> void:
 	car.sync_peer(peer)
+	interiors.snapshot.rpc_id(peer,interiors.states)
 	if multiplayer.is_server():
 		_sync_dummy_hits.rpc_id(peer, _dummy_hits)
 		for record in _landscape.fallen_saplings():
@@ -455,6 +462,15 @@ func _launch_pickup(player: CharacterBody3D, item: StringName, quantity: int, st
 		_receive_pickup.rpc(action, item, quantity, sanitized, pose)
 
 
+func spawn_collectible(item: StringName, quantity: int, state: Dictionary, at: Vector3) -> void:
+	_dropped_count += 1
+	var id := StringName("dropped_%d" % _dropped_count)
+	var pose := Transform3D(Basis.IDENTITY,at)
+	_receive_pickup(id,item,quantity,state,pose)
+	if not multiplayer.get_peers().is_empty():
+		_receive_pickup.rpc(id,item,quantity,state,pose)
+
+
 func _pickup_weapon_state(item: StringName, state: Dictionary) -> Dictionary:
 	if not Catalog.WEAPONS.has(item):
 		return {}
@@ -540,7 +556,7 @@ func _take_physical(action: StringName, gear: Node) -> void:
 	elif not _pending_pickups.has(action):
 		if Catalog.WEAPONS.has(body.item) and gear.inventory.count(body.item) > 0:
 			return
-		var requested: int = mini(body.quantity, gear.inventory.capacity_for(body.item))
+		var requested: int = mini(body.quantity, gear.pickup_capacity(body.item))
 		if requested <= 0:
 			gear.notice("Inventory full")
 			return
@@ -700,6 +716,8 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		var hit := _ray(from, far) if cover.is_empty() else cover
 		var impact: Vector3 = hit.get("position", far)
 		var collider: Node = hit.get("collider")
+		if collider is Fixture and collider.kind == "vase":
+			interiors.activate(collider)
 		endpoints.append(impact)
 		normals.append(hit.get("normal", Vector3.ZERO))
 		var target := -2 if collider == car else int(collider.get_meta("target_index", -1)) if collider else -1

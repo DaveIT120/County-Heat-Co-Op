@@ -10,6 +10,7 @@ const Catalog := preload("res://weapon_catalog.gd")
 const Icon := preload("res://inventory_icon.gd")
 const CELL := 47
 
+var transfer_only := false
 var inventory: Inventory
 var active := -1
 var drop_boundary: Control
@@ -75,6 +76,13 @@ func _draw() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if transfer_only:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			var index := inventory.index_at(_cell_at(event.position))
+			if index >= 0:
+				accept_event()
+				selected.emit(index)
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		if event.pressed and event.double_click:
 			var index := inventory.index_at(_cell_at(event.position))

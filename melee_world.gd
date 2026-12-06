@@ -1,4 +1,6 @@
 extends Node
+const Fixture := preload("res://city_fixture.gd")
+
 
 const REACH := 2.15
 const PARRY_MS := 185
@@ -68,7 +70,9 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 		return
 	var collider: Node = hit.collider
 	var index: int = collider.get_meta("target_index", -1)
-	if index >= 0:
+	if collider is Fixture and collider.kind == "vase":
+		site.interiors.activate(collider)
+	elif index >= 0:
 		site.count_target_hits(PackedInt32Array([index]))
 		site.hit_feedback(peer, &"melee")
 	elif collider == site._officer:

@@ -23,6 +23,26 @@ func _draw() -> void:
 		_gun(Catalog.weapon(item).style)
 	elif Catalog.AMMO.has(item):
 		_ammo()
+	elif Catalog.Valuables.ITEMS.has(item):
+		match item:
+			&"safe_key":
+				draw_circle(Vector2(15,16),5,BRASS)
+				draw_line(Vector2(18,16),Vector2(34,16),BRASS,3)
+				draw_line(Vector2(32,16),Vector2(32,21),BRASS,3)
+			&"cash_bundle":
+				draw_rect(Rect2(10,10,26,13),Color("#78a479"))
+				draw_rect(Rect2(21,10,5,13),Color("#e4d7ae"))
+			&"painting":
+				draw_rect(Rect2(8,6,31,21),BRASS)
+				draw_rect(Rect2(10,8,27,17),Color("#79a4ac"))
+				draw_rect(Rect2(10,19,27,6),Color("#446a60"))
+			&"briefcase":
+				draw_rect(Rect2(17,7,13,6),BRASS,false,2)
+				draw_rect(Rect2(8,12,31,14),Color("#875f45"))
+			_:
+				draw_rect(Rect2(19,5,9,23),DARK)
+				draw_circle(Vector2(23,16),8,BRASS)
+				draw_line(Vector2(23,10),Vector2(23,17),INK,2)
 	elif VehicleParts.is_part(item):
 		_vehicle_part()
 	else:

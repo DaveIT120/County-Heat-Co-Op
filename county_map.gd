@@ -84,6 +84,8 @@ func _draw_overlay() -> void:
 		_marker(chart, _xz(car.global_position), car_color, "")
 	_marker(chart, FIELD.RANGE_CENTER, Color("#f3a978"), "Schießstand" if expanded else "")
 	if expanded:
+		for garage in get_tree().get_nodes_in_group("parking_garages"):
+			_marker(chart,_xz(garage.global_position),Color("#8caaff"),"P")
 		for site in Roads.SITES.values():
 			_marker(chart, site.get_center(), Color("#9cb5b6"), "")
 		_text(Vector2(24, 31), "Landkreiskarte", 23, Ink)
@@ -121,8 +123,8 @@ func _text(at: Vector2, caption: String, font_size: int, color: Color) -> void:
 
 
 func _legend(left: float, top: float) -> void:
-	var labels := ["Du", "Mitspieler", "Sedan", "Schießstand"]
-	var colors := [Accent, Ally, Color("#8ee0ad"), Color("#f3a978")]
+	var labels := ["Du", "Mitspieler", "Sedan", "Schießstand", "Parkhaus"]
+	var colors := [Accent, Ally, Color("#8ee0ad"), Color("#f3a978"), Color("#8caaff")]
 	for index in labels.size():
 		var at := Vector2(left, top + index * 22)
 		_overlay.draw_circle(at - Vector2(0, 4), 3.5, colors[index])

@@ -1,0 +1,64 @@
+extends Node
+
+var states := {}
+
+func _ready() -> void:
+	add_to_group("city_loot_state")
+
+func reset() -> void:
+	for id in states:
+		_apply(id,0)
+	states.clear()
+
+func interact(action: StringName,gear) -> void:
+	var has_key: bool = gear.inventory.count(&"safe_key") > 0
+	var fixture = get_tree().get_first_node_in_group(action)
+	if fixture == null:
+		return
+	if fixture.kind == "safe" and not has_key and not states.has(action):
+		gear.notice("Locked. Search closets for a safe key.")
+		return
+	if multiplayer.is_server():
+		use(multiplayer.get_unique_id(),action,has_key)
+	else:
+		request.rpc_id(1,action,has_key)
+
+@rpc("any_peer","call_remote","reliable")
+func request(action: StringName, has_key: bool) -> void:
+	if multiplayer.is_server():
+		use(multiplayer.get_remote_sender_id(),action,has_key)
+
+func use(peer: int,action: StringName,has_key: bool) -> void:
+	var actor = get_parent()._pickup_player(peer)
+	var prop = get_tree().get_first_node_in_group(action)
+	if actor == null or prop == null or not str(action).begins_with("interior_"):
+		return
+	if actor.global_position.distance_to(prop.global_position) > 4.5:
+		return
+	if prop.kind == "safe" and not states.has(action) and not has_key:
+		return
+	activate(prop)
+
+func activate(prop) -> void:
+	var previous: int = states.get(prop.action,0)
+	if previous == 1 and not prop.door:
+		return
+	var value := 2 if previous == 1 else 1
+	_apply(prop.action,value)
+	if not multiplayer.get_peers().is_empty():
+		_apply.rpc(prop.action,value)
+	if previous == 0:
+		var at: Vector3 = prop.to_global(Vector3(0,0.5,0.85))
+		get_parent().spawn_collectible(prop.reward,1,{},at)
+
+@rpc("authority","call_remote","reliable")
+func _apply(action: StringName,value: int) -> void:
+	states[action] = value
+	var prop = get_tree().get_first_node_in_group(action)
+	if prop:
+		prop.apply(value)
+
+@rpc("authority","call_remote","reliable")
+func snapshot(entries: Dictionary) -> void:
+	for action in entries:
+		_apply(action,entries[action])

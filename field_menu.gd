@@ -10,6 +10,7 @@ const Grid := preload("res://inventory_grid.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
 const Bindings := preload("res://keybindings.gd")
 
+var trunk: Node
 var gear: Node
 var customizing := false
 var wardrobe := false
@@ -58,7 +59,10 @@ func _ready() -> void:
 	layout.add_child(back)
 
 
-func open(next_gear: Node, weapon_mode: bool, clothing_mode := false) -> void:
+func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: Node = null) -> void:
+	trunk = storage
+	if trunk:
+		trunk.changed.connect(_populate)
 	gear = next_gear
 	customizing = weapon_mode
 	wardrobe = clothing_mode
@@ -68,6 +72,9 @@ func open(next_gear: Node, weapon_mode: bool, clothing_mode := false) -> void:
 
 
 func close() -> void:
+	if trunk:
+		trunk.changed.disconnect(_populate)
+		trunk = null
 	if is_instance_valid(gear) and gear.changed.is_connected(_populate):
 		gear.changed.disconnect(_populate)
 	if is_instance_valid(gear) and customizing:
@@ -91,7 +98,14 @@ func _populate() -> void:
 	_tabs.get_child(1).disabled = wardrobe
 	_title.text = "Weapon customization" if customizing else "Kleidung & Ausrüstung" if wardrobe else "Inventar"
 	_error.text = ""
-	if customizing:
+	if trunk:
+		_tabs.hide()
+		_title.text = "County Sedan · Trunk"
+		if gear.carrying_cargo():
+			_button(_content,"Store " + Catalog.item(gear.held_item).name,trunk.deposit.bind(gear,-1))
+		_storage_grid("Inventory · click a stack to store",gear.inventory,false)
+		_storage_grid("Trunk · click a stack to unload behind car",trunk.inventory,true)
+	elif customizing:
 		var spec := Catalog.weapon(gear.weapon_id)
 		_label(_content, "%s   ·   %d / %d" % [spec.name, gear.loaded, gear.magazine_capacity()], 14)
 		_label(_content, Catalog.AMMO[spec.ammo][0], 13)
@@ -113,6 +127,26 @@ func _populate() -> void:
 		_details = VBoxContainer.new()
 		_content.add_child(_details)
 		_select_item(_selection)
+
+
+func _storage_grid(title: String,source: Inventory,from_trunk: bool) -> void:
+	_label(_content,title,14)
+	var grid := Grid.new()
+	grid.inventory = Inventory.new()
+	grid.inventory.slots.assign(source.slots.duplicate(true))
+	grid.transfer_only = true
+	var version: int = trunk.revision
+	grid.selected.connect(func(index):
+		if from_trunk:
+			trunk.unload(grid.inventory.slots[index].cell,version)
+		else:
+			trunk.deposit(gear,index))
+	_content.add_child(grid)
+
+
+func _process(_delta: float) -> void:
+	if visible and trunk and is_instance_valid(gear) and not trunk.accessible(gear.player):
+		close_requested.emit()
 
 
 func _select_item(index: int) -> void:

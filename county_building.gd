@@ -116,6 +116,7 @@ const STAIR_WIDTH := 2.15
 const RUN := 7.0
 const STOREY := 3.35
 var storeys := 0
+var tower_levels := 0
 var base_height := 0.0
 var room_size := Vector2.ZERO
 var interior_seed := 0
@@ -164,9 +165,11 @@ func _room_shell(x: float, y: float):
 func _upper_storeys(kind: String, w: float, d: float, base: float, variation: int, wall: String, accent: String) -> void:
 	storeys = 1 + variation % 2
 	if kind == "apartment":
-		storeys = 3 + variation % 4
+		storeys = maxi(tower_levels,3 + variation % 4)
 	elif kind == "office":
 		storeys = 6 + variation % 9
+		if variation % 4 == 0:
+			storeys = 30 + variation % 13
 		wall = ["#6d7f85","#515e68","#958e80"][variation % 3]
 	elif kind == "villa":
 		storeys = 1
@@ -187,6 +190,9 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 			_window_wall(w,side*d/2,y,wall)
 		_box(Vector3(w/2-STAIR_WIDTH,y+0.48,0),Vector3(0.11,0.96,RUN),accent,true)
 	var top := base+storeys*STOREY
+	if storeys >= 30:
+		_box(Vector3(0,top+0.85,0),Vector3(w*0.78,1.7,d*0.76),wall,true)
+		_box(Vector3(0,top+1.85,0),Vector3(w*0.58,0.65,d*0.55),accent,true)
 	_box(Vector3(0,top,0),Vector3(w+0.55,0.24,d+0.55),accent,true)
 	_box(Vector3(w*0.24,top+0.7,-d*0.2),Vector3(2.4,1.3,1.8),DARK,true)
 

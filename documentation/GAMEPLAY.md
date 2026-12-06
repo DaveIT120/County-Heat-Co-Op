@@ -136,3 +136,11 @@ Take standard parts from the **WERKSTATT** pallet next to the spawn car and high
 - `coop.gd` manages host and guest, player spawning and menus. ENet uses UDP 7000. Use the host's Hamachi IPv4 address or `127.0.0.1` for two copies on one machine. Use the same build on both peers.
 - `cheat_chat.gd` supports local command completion, reserve supplies and flight. Do not treat the command editor as an inventory or multiplayer authority.
 - Verify features in the normal scene, then test both host and guest before publishing. See the [shared Git workflow](AGENTS.md).
+
+## City loot and parking
+
+Parking garages are marked **P** on the county map. The open ramps connect four parking decks. The tallest apartment and office towers have stairs and furnished rooms up to the top floor.
+
+Use **E** to search closets for reusable safe keys, unlock safes, unhook paintings, or break vases. Collect the revealed items with **E**. Vases also break when struck or shot. Cash and watches fit in the backpack. Paintings, briefcases, and mantel clocks occupy both hands. Use **G** to set them down.
+
+At the rear of a stopped County Sedan, press **E** to open its shared 6×4 trunk. Store hand-carried cargo with the button, or click a backpack stack to deposit it. Click a trunk stack to unload it behind the sedan, where either player can pick it up. Loot and trunk contents last for the current session.

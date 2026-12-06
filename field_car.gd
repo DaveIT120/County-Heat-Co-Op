@@ -14,6 +14,7 @@ const WHEEL_HEIGHT := 0.35
 const TRACTION_LIMIT := deg_to_rad(38.0)
 const STEP_HEIGHT := 0.30
 
+var trunk := preload("res://car_trunk.gd").new()
 var driver_id := 0
 var engine_on := false
 var headlights_on := false
@@ -64,6 +65,9 @@ var _blast_audio: AudioStreamPlayer3D
 
 
 func _ready() -> void:
+	trunk.name = "Trunk"
+	add_child(trunk)
+	Props.area(self,Vector3(1.65,0.65,0.69),Vector3(0,0.83,1.8),&"car_trunk")
 	floor_snap_length = 0.45
 	floor_max_angle = deg_to_rad(58.0)
 	_initial_transform = global_transform
@@ -413,6 +417,7 @@ func release_peer(peer: int) -> void:
 
 
 func reset_session() -> void:
+	trunk.snapshot([],0)
 	driver_id = 0
 	engine_on = false
 	headlights_on = false
@@ -448,6 +453,7 @@ func reset_session() -> void:
 
 func sync_peer(peer: int) -> void:
 	if multiplayer.is_server():
+		trunk.snapshot.rpc_id(peer,trunk.inventory.slots,trunk.revision)
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time)
 		_receive_condition.rpc_id(peer, condition, fuel, hood_open, tire_health, installed_parts, burning, wrecked)
 		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel, tire_health)
