@@ -92,3 +92,9 @@
 - [x] Fahrzeugvorschau mit Zustand, Level und Seltenheit im Fahrer- und Kofferrauminventar
 - [x] Handschuhfach mit drei Feldern für kleine Gegenstände
 - [x] Hohe Blockhaltung, Hülsenauswurf und sichtbarer Magazinwechsel in beiden Perspektiven
+- [ ] Untergrund Parkgaragen bei Wolkenkratzern und Großen Gebäuden
+- [ ] Balkons bei Häusern
+- [ ] Parkplätze vor Polizeiwache
+- [ ] Generelle Parkplätze
+- [ ] Solider Rand bei Bürgersteig
+- [ ] Sees rausnehmen
