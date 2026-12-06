@@ -6,7 +6,7 @@ const GLASS := "#507982"
 const DARK := "#363d40"
 const TRIM := "#e9e3cf"
 const SIGNS := {"bank":"COUNTY TRUST", "police":"COUNTY POLICE", "jeweler":"OPAL & ORE",
-	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "market":"GREENWAY MARKET", "garage":"COUNTY MOTOR WORKS"}
+	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS"}
 const ACCENTS := {"bank":"#555d4e", "police":"#344d73", "jeweler":"#22645b", "fuel":"#d45739",
 	"cafe":"#a44337", "market":"#527549", "garage":"#445e66"}
 var pieces: Array[Transform3D] = []
@@ -56,6 +56,8 @@ func build(kind: String, footprint: Vector2, variation: int, apron: float) -> vo
 		_box(pane_pos,Vector3(0.09,1.6,0.15),TRIM)
 		_box(Vector3(side*(w/2+0.14),1.9,0),Vector3(0.1,1.4,d*0.45),GLASS)
 	_box(Vector3(0,(h+2.7)/2,front),Vector3(2.4,h-2.7,0.26),wall,true)
+	if garage_side != 0:
+		_home_garage(w,front,apron,wall,accent)
 	var multilevel := urban or kind == "villa"
 	if not multilevel:
 		_box(Vector3(0,h+0.12,0),Vector3(w+0.6,0.24,d+0.7),accent,true)
@@ -116,6 +118,7 @@ const STAIR_WIDTH := 2.15
 const RUN := 7.0
 const STOREY := 3.35
 var storeys := 0
+var garage_side := 0
 var tower_levels := 0
 var base_height := 0.0
 var room_size := Vector2.ZERO
@@ -123,9 +126,23 @@ var interior_seed := 0
 var loaded_rooms := {}
 
 
+func _home_garage(w: float,front: float,apron: float,wall: String,roof: String) -> void:
+	var x := garage_side*(w/2+2.55)
+	var depth := 6.6
+	var middle := front-depth/2
+	_box(Vector3(x,0.05,middle+apron/2),Vector3(5.1,0.1,depth+apron),"#a39c8b",true)
+	_box(Vector3(x,1.48,front-depth),Vector3(5.1,2.96,0.2),wall,true)
+	_box(Vector3(x+garage_side*2.44,1.48,middle),Vector3(0.22,2.96,depth),wall,true)
+	_box(Vector3(x,3.05,middle),Vector3(5.18,0.22,depth+0.25),roof,true)
+	_box(Vector3(x,2.77,front),Vector3(5.1,0.40,0.25),wall,true)
+	# Retracted roll-up door leaves the full parking bay accessible.
+	for slat in 6:
+		_box(Vector3(x,2.73,front-0.25-slat*0.19),Vector3(4.65,0.1,0.16),"#85918f")
+
+
 # Blade signs face traffic in both directions along the street.
 func _street_sign(kind: String, w: float, front: float, h: float, accent: String) -> void:
-	var titles := {"police":"POLICE","bank":"BANK","jeweler":"JEWELRY","fuel":"GAS","cafe":"CAFE","market":"MARKET","garage":"SERVICE"}
+	var titles := {"police":"POLICE","bank":"BANK","jeweler":"JEWELRY","fuel":"GAS","cafe":"CAFE","market":"GROCERY","garage":"SERVICE"}
 	var at := Vector3(w*0.36,h+0.9,front+0.8)
 	_box(at-Vector3.UP*0.95,Vector3(0.16,2.4,0.16),DARK)
 	_box(at,Vector3(0.28,1.35,3.8),accent)
@@ -200,8 +217,7 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 		storeys = maxi(tower_levels,3 + variation % 4)
 	elif kind == "office":
 		storeys = 6 + variation % 9
-		if variation % 4 == 0:
-			storeys = 30 + variation % 13
+		storeys = maxi(storeys,tower_levels)
 		wall = ["#6d7f85","#515e68","#958e80"][variation % 3]
 	elif kind == "villa":
 		storeys = 1
@@ -296,7 +312,8 @@ func update_rooms(visitors: PackedVector3Array) -> void:
 
 func _furnish(kind: String, w: float, d: float, front: float, accent: String) -> void:
 	# Keep the middle aisle open from curb to counter.
-	_box(Vector3(-w*0.22,0.58,-d*0.23),Vector3(w*0.34,1.16,1.05),accent,true)
+	if kind != "market":
+		_box(Vector3(-w*0.22,0.58,-d*0.23),Vector3(w*0.34,1.16,1.05),accent,true)
 	match kind:
 		"bank", "police":
 			_box(Vector3(0,3.28,front+1.5),Vector3(w+0.6,0.34,3.4),TRIM,true)
@@ -323,7 +340,7 @@ func _furnish(kind: String, w: float, d: float, front: float, accent: String) ->
 				_box(Vector3(side*4,2,front+7),Vector3(0.35,4,0.35),DARK,true)
 				_box(Vector3(side*4,1.0,front+6.2),Vector3(1.3,2,0.8),TRIM,true)
 				_box(Vector3(side*4,1.35,front+6.65),Vector3(0.90,0.45,0.12),DARK)
-		"garage", "market":
+		"garage":
 			for n in 3:
 				_box(Vector3(w*0.27,0.8,n*2.0-2),Vector3(w*0.22,1.6,0.8),accent,true)
 

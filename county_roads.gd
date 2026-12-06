@@ -5,7 +5,9 @@ const HALF := 2048
 const CENTRAL := Rect2(-112, -51, 224, 22)
 const NORTHERN := Rect2(-508, -1618, 256, 16)
 const SOUTHERN := Rect2(1191, 836, 18, 288)
-const SPANS := [CENTRAL, NORTHERN, SOUTHERN]
+const WEST_LINK := Rect2(-1020,111,280,18)
+const EAST_LINK := Rect2(768,151,280,18)
+const SPANS := [CENTRAL, NORTHERN, SOUTHERN, WEST_LINK, EAST_LINK]
 # Rectangles define the full footprint of each level construction site.
 const SITES := {
 	"WestQuarry": Rect2(-1080, -235, 85, 60),
@@ -46,6 +48,13 @@ func build() -> void:
 	_route([Vector2(-252,-1610), Vector2(-170,-1610), Vector2(460,-1740), Vector2(780,-1380), Vector2(875,-890)], 8)
 	_route([Vector2(970,210), Vector2(1020,460), Vector2(1180,640), Vector2(1200,770), Vector2(1200,836)], 9)
 	_route([Vector2(1200,1124), Vector2(1200,1200), Vector2(1460,1580), Vector2(1010,1820), Vector2(520,2048)], 9)
+	# Both bypasses cross an existing county road and connect back to the city grid.
+	_route([Vector2(-1410,-10),Vector2(-1190,100),Vector2(-1080,120),Vector2(-1020,120)],9)
+	_route([Vector2(-740,120),Vector2(-710,120),_junction(-610,117)],9)
+	_route([_junction(612,220),Vector2(714,160),Vector2(768,160)],9)
+	_route([Vector2(1048,160),Vector2(1120,160),Vector2(1250,20),Vector2(1150,-250)],9)
+	_build_viaduct("WestLink",WEST_LINK,10.5)
+	_build_viaduct("EastLink",EAST_LINK,11.0)
 	_build_viaduct("CentralViaduct", CENTRAL, 10.5)
 	_build_viaduct("NorthPass", NORTHERN, 13.0)
 	_build_viaduct("SouthCrossing", SOUTHERN, 9.0)
@@ -220,7 +229,7 @@ func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void
 	pier.material = material
 	for fraction in [-0.31, -0.21, 0.21, 0.31]:
 		var world_x: float = bridge.position.x + half_length * fraction
-		if corridor == CENTRAL and reserved_road_under_pier(world_x, bridge.position.z, width):
+		if corridor in [CENTRAL,WEST_LINK,EAST_LINK] and reserved_road_under_pier(world_x, bridge.position.z, width):
 			continue
 		var support := MeshInstance3D.new()
 		support.mesh = pier

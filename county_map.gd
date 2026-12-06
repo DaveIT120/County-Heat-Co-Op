@@ -19,7 +19,7 @@ const POIS := {
 	"fuel":["Tankstelle","T",Color("#f5a889")],
 	"parking":["Parkhaus","P",Color("#afb9ff")],
 	"cafe":["Café","C",Color("#dda6ae")],
-	"market":["Markt","M",Color("#b7db84")],
+	"market":["Supermarkt","M",Color("#b7db84")],
 	"garage":["Werkstatt","W",Color("#b3bfc4")]
 }
 var landmarks := {}

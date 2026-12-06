@@ -101,7 +101,9 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 				box(bench+Vector3(0,1.68,-0.41),Vector3(2.5,1.2,0.12),wood)
 				for tool in 5:
 					box(bench+Vector3(tool*0.32-0.7,1.78,-0.30),Vector3(0.10,0.4+0.04*tool,0.08),INK)
-			"market", "fuel":
+			"market":
+				_grocery(w,d)
+			"fuel":
 				bookcase(Vector3(-w*0.29,0,d*0.23))
 				box(Vector3(w*0.32,0.63,-d*0.33),Vector3(1.9,1.05,0.82),cloth,true)
 				box(Vector3(w*0.32,1.64,-d*0.33),Vector3(1.9,1.04,0.82),LINEN,true)
@@ -111,6 +113,25 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 					for i in 3:
 						box(Vector3(side*3.6+(i-1)*0.63,1.34,0),Vector3(0.35,0.09,0.29),INK)
 						box(Vector3(side*3.6+(i-1)*0.63,1.44,0),Vector3(0.15,0.13,0.15),"#edcb79")
+
+
+func _grocery(w: float,d: float) -> void:
+	var packages := ["#b84d39","#f1b859","#58865c","#7c9aa4","#dbcfaa"]
+	for aisle in [-1,1]:
+		var x := float(aisle)*w*0.24
+		var length := d*0.46
+		box(Vector3(x,0.88,0),Vector3(0.14,1.70,length),INK,true)
+		for tier in 3:
+			var y := 0.30+tier*0.51
+			box(Vector3(x,y,0),Vector3(1.05,0.09,length),LINEN,true)
+			for side in [-1,1]:
+				for n in 9:
+					var z := (n-4)*length/10
+					box(Vector3(x+side*0.29,y+0.20,z),Vector3(0.33,0.31,length/14),packages[posmod(n/2+tier+aisle,5)])
+	var checkout := Vector3(w*0.30,0,d*0.34)
+	box(checkout+Vector3.UP*0.56,Vector3(2.4,1.12,0.82),wood,true)
+	box(checkout+Vector3.UP*1.14,Vector3(2.5,0.10,0.90),INK)
+	box(checkout+Vector3(0.7,1.41,0),Vector3(0.50,0.44,0.15),"#536e71")
 
 
 func box(p: Vector3, dims: Vector3, color: String, solid := false) -> void:
