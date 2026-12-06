@@ -4,7 +4,9 @@ const PAINT := ["#58747c", "#875956", "#a4a59b", "#58654a", "#514f64", "#997953"
 var lamps: Array[MeshInstance3D] = []
 var roof_lights: Array[MeshInstance3D] = []
 var siren: AudioStreamPlayer3D
+var siren_on := false
 var emergency := ""
+static var siren_stream: AudioStreamWAV
 
 
 func _ready() -> void:
@@ -24,8 +26,10 @@ func build(serial: int, police := false, medical := false) -> void:
 	body_color = Color("#d9dedb" if police or medical else PAINT[posmod(serial,PAINT.size())])
 	_refresh_damage_effect()
 	if not police and not medical:
+		_build_distance_model(serial)
 		return
 	emergency = "medical" if medical else "police"
+	add_to_group("county_emergency_car")
 	var badge := Props.material("#b53e39" if medical else "#334a7b")
 	for side in [-1,1]:
 		Props.box(self,Vector3(0.024,0.17,2.25),Vector3(side*0.908,0.65,0),badge)
@@ -34,11 +38,31 @@ func build(serial: int, police := false, medical := false) -> void:
 		beacon.emission = beacon.albedo_color
 		roof_lights.append(Props.box(self,Vector3(0.35,0.15,0.30),Vector3(side*0.20,1.58,0.24),beacon))
 	siren = AudioStreamPlayer3D.new()
-	siren.stream = _siren_sample()
+	if siren_stream == null:
+		siren_stream = _siren_sample()
+	siren.stream = siren_stream
 	siren.max_distance = 215
 	siren.unit_size = 24
 	siren.volume_db = -12
 	add_child(siren)
+	_build_distance_model(serial)
+
+
+func _build_distance_model(serial: int) -> void:
+	_limit_detail(self)
+	var proxy := preload("res://sedan_proxy.gd").new()
+	proxy.build(serial)
+	proxy.visibility_range_begin = 79.0
+	proxy.visibility_range_end = 220.0
+	proxy.set_meta("vehicle_distance_model",true)
+	add_child(proxy)
+
+
+func _limit_detail(node: Node) -> void:
+	if node is GeometryInstance3D:
+		node.visibility_range_end = 79.0
+	for child in node.get_children():
+		_limit_detail(child)
 
 
 func blink(turn: int, seconds: float) -> void:
@@ -46,7 +70,7 @@ func blink(turn: int, seconds: float) -> void:
 	for index in lamps.size():
 		lamps[index].visible = lit and turn == (-1 if index < 2 else 1)
 	for index in roof_lights.size():
-		roof_lights[index].visible = siren.playing and lit == (index == 0)
+		roof_lights[index].visible = siren_on and lit == (index == 0)
 
 
 static func _siren_sample() -> AudioStreamWAV:

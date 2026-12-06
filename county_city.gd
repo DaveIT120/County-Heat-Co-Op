@@ -200,19 +200,31 @@ func _physics_process(delta: float) -> void:
 		return
 	room_timer = 0.25
 	var visitors := PackedVector3Array()
+	var population = get_parent().get_parent().population
 	for player in get_node("../../Players").get_children():
 		visitors.append(player.global_position)
+	if is_instance_valid(population):
+		for unit: Dictionary in population._dispatches:
+			for responder in unit.crew:
+				if is_instance_valid(responder) and responder.health>0 and not is_instance_valid(responder.seated_car):
+					visitors.append(responder.global_position)
+	for building in buildings:
+		building.stream_ground_room(visitors)
 	for building in multilevel_buildings:
 		building.update_rooms(visitors)
 	var clock = get_parent().get_parent().clock
 	if clock:
 		for i in mini(9,residences.size()):
-			residences[_layout_cursor].renew_layout(clock.layout_epoch(),visitors)
+			var residence := residences[_layout_cursor]
+			var crime = get_parent().get_parent().crime
+			if not crime or crime.remaining(residence) <= 0.0:
+				residence.renew_layout(clock.layout_epoch(),visitors)
 			_layout_cursor = (_layout_cursor+1)%residences.size()
 
 
 func _register(building: Node3D, kind: String) -> void:
 	buildings.append(building)
+	building.add_to_group("county_property")
 	if kind in preload("res://property_profile.gd").HOMES:
 		residences.append(building)
 	if kind in ["house","villa","terrace"]:
@@ -274,6 +286,15 @@ func _build_high_street(roads) -> void:
 
 func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, variation: int, lot: Rect2, roads, levels := 0, garage_side := 0) -> void:
 	var building := Building.new()
+	if kind in ["office","hotel","apartment"]:
+		var lateral := Vector2(facing.y,-facing.x)
+		for side in [1,-1]:
+			var extension: Vector2 = lateral*5.25*side
+			var extended := lot.merge(Rect2(lot.position+extension,lot.size))
+			if _available(extended,roads):
+				building.basement_side = side
+				lot = extended
+				break
 	if levels > 0:
 		building.tower_levels = levels
 	elif kind == "office" and office_towers < 4:

@@ -13,6 +13,57 @@ static var fabrics := {}
 static var soft_mesh: SphereMesh
 
 
+func furnish_upper(building, kind: String, left: float, partition: float, stair_edge: float,
+		spans: Array[Vector2], height: float, seed_number: int) -> Array[Node3D]:
+	room = building
+	seed_value = seed_number
+	wood = WOOD[seed_number % WOOD.size()]
+	cloth = FABRIC[int(seed_number / 3) % FABRIC.size()]
+	var doors: Array[Node3D] = []
+	var wall := "#dbd8cb"
+	var hall := (partition+stair_edge)/2
+	var first := spans.front().x as float
+	var last := spans.back().y as float
+	box(Vector3(hall,0.015,(first+last)/2),Vector3(stair_edge-partition,0.025,last-first-0.18),"#79898a")
+	var light := OmniLight3D.new()
+	light.position = Vector3(hall,height-0.38,0)
+	light.light_color = Color("#ffedcf")
+	light.light_energy = 1.1
+	light.omni_range = 9.0
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 14.0
+	light.add_to_group("county_night_light")
+	light.hide()
+	room.add_child(light)
+	for index in spans.size():
+		var span := spans[index]
+		var center := (span.x+span.y)/2
+		var opening := 1.64
+		var segment := (span.y-span.x-opening)/2
+		box(Vector3((left+partition)/2,0.013,center),Vector3(partition-left-0.1,0.021,span.y-span.x-0.10),wood)
+		for side in [-1,1]:
+			box(Vector3(partition,height/2,center+side*(opening+segment)/2),
+				Vector3(0.13,height,segment),wall,true)
+		box(Vector3(partition,(height+2.25)/2,center),Vector3(0.13,height-2.25,opening),wall,true)
+		doors.append(room.add_door(room,Vector3(partition,0.03,center),-PI/2,opening-0.025,2.24,room.get_meta("layout_epoch",0)))
+		if index>0:
+			box(Vector3((left+partition)/2,height/2,span.x),Vector3(partition-left,height,0.13),wall,true)
+		box(Vector3(hall,height-0.15,center),Vector3(0.46,0.09,1.3),"#fff0c1")
+		var furniture := Vector3(left+1.65,0,center-0.45)
+		if kind == "office":
+			if (seed_number+index)%3 == 0:
+				dining(furniture)
+			else:
+				study(furniture)
+		elif index == 0:
+			bedroom(furniture,partition-left)
+		else:
+			lounge(furniture)
+		if partition-left>5.5:
+			_fixture(["closet","vase","safe"][posmod(seed_number+index,3)],Vector3(left+0.65,0.06,span.y-0.65),PI/2)
+	return doors
+
+
 func furnish(building, kind: String, w: float, d: float, h: float, seed_number: int) -> void:
 	room = building
 	seed_value = seed_number
@@ -45,8 +96,7 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 	ceiling_light.distance_fade_begin = 14
 	ceiling_light.distance_fade_length = 8
 	ceiling_light.add_to_group("county_night_light")
-	var clock = room.get_tree().get_first_node_in_group("county_clock")
-	ceiling_light.visible = clock != null and clock.night
+	ceiling_light.visible = false
 	room.add_child(ceiling_light)
 	# Hang artwork on the solid left wall, clear of the street-facing glass.
 	_fixture("painting",Vector3(-w/2+0.23,1.93,z),PI/2)

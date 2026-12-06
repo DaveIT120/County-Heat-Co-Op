@@ -27,7 +27,6 @@ const LEAVE_RANGE := &"leave_shooting_range"
 var interiors := preload("res://city_loot_state.gd").new()
 var car: Car
 var focused_car: Car
-var focused_lift: Area3D
 var melee: Melee
 var _officer: StaticBody3D
 @onready var _landscape: Node3D = get_parent().get_node("Landscape")
@@ -304,7 +303,8 @@ func _add_loot(table: Node3D, model: Node3D, action: StringName, item: StringNam
 
 func reset_session() -> void:
 	for path in _broken_windows.keys():
-		_set_window(path,false)
+		for pane in _broken_windows[path].keys():
+			_set_window(path,pane,false)
 	_broken_windows.clear()
 	interiors.reset()
 	melee.reset()
@@ -333,7 +333,8 @@ func reset_session() -> void:
 
 func sync_peer(peer: int) -> void:
 	for path in _broken_windows:
-		_set_window.rpc_id(peer,path,true)
+		for pane in _broken_windows[path]:
+			_set_window.rpc_id(peer,path,pane,true)
 	car.sync_peer(peer)
 	interiors.snapshot.rpc_id(peer,interiors.states)
 	if multiplayer.is_server():
@@ -680,7 +681,6 @@ func _set_loot_visible(entry: Dictionary, shown: bool) -> void:
 
 func looked_at(player: CharacterBody3D) -> StringName:
 	focused_car = player.vehicle if is_instance_valid(player.vehicle) else car
-	focused_lift = null
 	var view := get_viewport().get_camera_3d()
 	if not view:
 		return &""
@@ -696,8 +696,6 @@ func looked_at(player: CharacterBody3D) -> StringName:
 		return &""
 	var focus: Node = hit.collider
 	var action: StringName = focus.get_meta("interaction", &"")
-	if action == &"parking_lift":
-		focused_lift = focus
 	while focus != null and focus != self:
 		if focus is Car:
 			focused_car = focus
@@ -706,61 +704,6 @@ func looked_at(player: CharacterBody3D) -> StringName:
 			break
 		focus = focus.get_parent()
 	return action
-
-
-func nearby_lift(from: Vector3) -> Area3D:
-	for lift in get_tree().get_nodes_in_group("parking_lift"):
-		if lift.global_position.distance_to(from) < 2.45:
-			return lift
-	return null
-
-
-func use_lift(player: CharacterBody3D) -> void:
-	var lift := focused_lift
-	if is_instance_valid(player.vehicle) and player.car_pose > 0.88:
-		lift = nearby_lift(player.vehicle.global_position)
-	if not is_instance_valid(lift):
-		return
-	var path := get_parent().get_path_to(lift)
-	if multiplayer.is_server():
-		_use_lift(player.get_multiplayer_authority(),path)
-	else:
-		_request_lift.rpc_id(1,path)
-
-
-@rpc("any_peer","call_remote","reliable")
-func _request_lift(path: NodePath) -> void:
-	if multiplayer.is_server():
-		_use_lift(multiplayer.get_remote_sender_id(),path)
-
-
-func _use_lift(peer: int, path: NodePath) -> void:
-	var lift := get_parent().get_node_or_null(path) as Area3D
-	var player := _pickup_player(peer)
-	if not lift or not lift.is_in_group("parking_lift") or not player:
-		return
-	if player.global_position.distance_to(lift.global_position) > 3.6:
-		return
-	var location: Vector3 = lift.get_parent().get_parent().to_global(lift.get_meta("destination"))
-	var vehicle := driven_car(peer)
-	if vehicle:
-		if absf(vehicle.speed) > 2.0:
-			return
-		vehicle.global_position = location+Vector3.UP*0.10
-		vehicle._traffic_end()
-	else:
-		var at := location+Vector3.UP*0.93
-		if peer == multiplayer.get_unique_id():
-			_step_off_lift(at)
-		else:
-			_step_off_lift.rpc_id(peer,at)
-
-
-@rpc("authority","call_remote","reliable")
-func _step_off_lift(at: Vector3) -> void:
-	var player := _pickup_player(multiplayer.get_unique_id())
-	if player:
-		player.teleport_on_foot(at)
 
 
 func driven_car(peer: int) -> Car:
@@ -805,34 +748,38 @@ func _shot_ray(from: Vector3, to: Vector3, exclude: Array[RID] = []) -> Dictiona
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
-func break_window(window: StaticBody3D) -> void:
+func break_window(window: StaticBody3D, shape_index: int) -> void:
 	if not multiplayer.is_server() or not window.is_in_group("county_window"):
 		return
 	var path := get_parent().get_path_to(window)
-	if _broken_windows.has(path):
+	var pane: int = window.index_from_shape(shape_index)
+	if pane < 0 or _broken_windows.get(path,{}).has(pane):
 		return
-	_set_window(path,true)
+	_set_window(path,pane,true)
 	if not multiplayer.get_peers().is_empty():
-		_set_window.rpc(path,true)
+		_set_window.rpc(path,pane,true)
 
 
 @rpc("authority","call_remote","reliable")
-func _set_window(path: NodePath, broken: bool) -> void:
+func _set_window(path: NodePath, pane: int, broken: bool) -> void:
 	var window := get_parent().get_node_or_null(path) as StaticBody3D
-	if window and window.is_in_group("county_window"):
-		window.visible = not broken
-		window.collision_layer = 0 if broken else 1
+	if window and window.is_in_group("county_window") and window.set_pane(pane,broken):
 		if broken:
-			_broken_windows[path] = true
+			if not _broken_windows.has(path):
+				_broken_windows[path] = {}
+			_broken_windows[path][pane] = true
 			var shards := AudioStreamPlayer3D.new()
 			shards.stream = Sounds.track(&"glass")
 			shards.max_distance = 31.0
 			add_child(shards)
-			shards.global_position = window.global_position
+			shards.global_position = window.pane_position(pane)
 			shards.finished.connect(shards.queue_free)
 			shards.play()
 		else:
-			_broken_windows.erase(path)
+			if _broken_windows.has(path):
+				_broken_windows[path].erase(pane)
+				if _broken_windows[path].is_empty():
+					_broken_windows.erase(path)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -849,6 +796,8 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		return
 	var spec := Catalog.weapon(weapon)
 	var heading := atan2(-direction.x, -direction.z)
+	if get_parent().crime and not get_parent().crime.can_fire(peer,shooter.global_position):
+		return
 	if spec.mounted and not can_fire_mount(shooter, heading):
 		return
 	var now := Time.get_ticks_msec()
@@ -880,16 +829,19 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		var impact: Vector3 = hit.get("position", far)
 		var collider: Node = hit.get("collider")
 		if collider is StaticBody3D and collider.is_in_group("county_window"):
-			break_window(collider)
+			break_window(collider,hit.shape)
 		if collider and collider.is_in_group("county_actor"):
 			var region := impact.y-float(collider.global_position.y)
 			var damage := 52 if region > 1.31 else 31 if region > 0.76 else 19
+			var health_before: int = collider.health
 			if collider.suffer(damage,from,peer,1.35):
 				confirmed = true
 				if population != null:
 					population.actor_hurt(collider,peer)
+				if health_before > 0 and collider.health==0 and get_parent().crime:
+					get_parent().crime.killed(peer,collider.uniform,impact)
 		if collider is Fixture and collider.kind == "vase":
-			interiors.activate(collider)
+			interiors.activate(collider,peer)
 		if collider == _officer and _officer != null:
 			_officer.health = maxi(0,_officer.health-31)
 			if _officer.health == 0:
@@ -934,13 +886,15 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, citizen: CharacterBody3D) -> void:
 	if not multiplayer.is_server():
 		return
-	var from: Vector3 = officer.body.muzzle_position(officer.global_position+Vector3.UP*1.35,&"pistol",false)
+	var from := officer.global_position+Vector3.UP*1.35
+	if is_instance_valid(officer.body):
+		from = officer.body.muzzle_position(from,officer.duty_weapon,false)
 	var excluded: Array[RID] = [officer.get_rid()]
 	var hit := _shot_ray(from,target,excluded)
 	var collider: Node = hit.get("collider")
 	var end: Vector3 = hit.get("position",target)
 	if collider is StaticBody3D and collider.is_in_group("county_window"):
-		break_window(collider)
+		break_window(collider,hit.shape)
 	elif collider and collider.is_in_group("county_actor"):
 		collider.suffer(24,from,0,1.25)
 	elif collider == null and player != null:

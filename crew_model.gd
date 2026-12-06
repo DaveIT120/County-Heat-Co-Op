@@ -12,6 +12,7 @@ const Items := preload("res://item_models.gd")
 var _hips: Node3D
 var _torso: Node3D
 var _head: Node3D
+var _mask: MeshInstance3D
 var _arms: Array[Node3D] = []
 var _forearms: Array[Node3D] = []
 var _thighs: Array[Node3D] = []
@@ -72,6 +73,8 @@ func build(jacket_color: Color, police := false) -> void:
 
 	_head = _pivot(_torso, Vector3(0, 0.45, 0))
 	_build_face(skin, police)
+	_mask = Props.box(_head,Vector3(0.246,0.091,0.086),Vector3(0,0.086,-0.099),Props.material("#25292d"))
+	_mask.hide()
 	_glasses = Props.pivot(_head, Vector3(0, 0.190, -0.111))
 	Clothes.glasses(_glasses)
 	_glasses.hide()
@@ -105,6 +108,10 @@ func build(jacket_color: Color, police := false) -> void:
 	_carry_anchor = Props.pivot(_forearms[1], Vector3(0, -0.235, -0.067))
 	_carry_anchor.rotation.x = -1.03
 	_service_anchor = _pivot(_forearms[1], Vector3(0, -0.23, -0.067))
+
+
+func set_masked(masked: bool) -> void:
+	_mask.visible = masked
 
 
 func _build_face(skin: Material, police: bool) -> void:

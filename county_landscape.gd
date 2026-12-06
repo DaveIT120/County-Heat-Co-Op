@@ -8,6 +8,7 @@ var hills := FastNoiseLite.new()
 var roads := preload("res://county_roads.gd").new()
 var road_texture: ImageTexture
 var _fallen_saplings: Dictionary = {}
+var _parking_cuts := {}
 
 
 func _ready() -> void:
@@ -48,15 +49,36 @@ func _build_ground() -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var stride := 2 * HALF_WIDTH / STEP + 1
+	var vertices := PackedVector3Array()
 	for row in stride:
 		for col in stride:
 			var x := col * STEP - HALF_WIDTH
 			var z := row * STEP - HALF_WIDTH
-			surface.add_vertex(Vector3(x, _height(x, z), z))
-			if row + 1 < stride and col + 1 < stride:
-				var i := row * stride + col
-				for index in [i, i + 1, i + stride, i + 1, i + stride + 1, i + stride]:
+			var point := Vector3(x,_height(x,z),z)
+			vertices.append(point)
+			surface.add_vertex(point)
+	var next := vertices.size()
+	for row in stride-1:
+		for col in stride-1:
+			var i := row * stride + col
+			var cuts: Array = _parking_cuts.get(Vector2i(col,row),[])
+			var index_order := [i,i+1,i+stride,i+1,i+stride+1,i+stride]
+			if cuts.is_empty():
+				for index in index_order:
 					surface.add_index(index)
+				continue
+			for triangle in [0,3]:
+				var polygon := PackedVector3Array()
+				for offset in 3:
+					polygon.append(vertices[index_order[triangle+offset]])
+				for piece in _cut_terrain(polygon,cuts):
+					for vertex in piece:
+						surface.add_vertex(vertex)
+					for j in range(1,piece.size()-1):
+						surface.add_index(next)
+						surface.add_index(next+j)
+						surface.add_index(next+j+1)
+					next += piece.size()
 	surface.generate_normals()
 	var ground := MeshInstance3D.new()
 	ground.name = "Ground"
@@ -69,6 +91,69 @@ func _build_ground() -> void:
 	preload("res://city_sidewalks.gd").new().build(self, roads, grass)
 	add_child(ground)
 	ground.create_trimesh_collision()
+
+
+func register_parking_cut(pose: Transform3D, opening: Rect2) -> void:
+	var along := Vector2(pose.basis.x.x,pose.basis.x.z)
+	var depth := Vector2(pose.basis.z.x,pose.basis.z.z)
+	var origin := Vector2(pose.origin.x,pose.origin.z)
+	var x := origin.dot(along)
+	var z := origin.dot(depth)
+	var cut := PackedVector3Array([
+		Vector3(along.x,along.y,x+opening.end.x),Vector3(-along.x,-along.y,-x-opening.position.x),
+		Vector3(depth.x,depth.y,z+opening.end.y),Vector3(-depth.x,-depth.y,-z-opening.position.y)])
+	var minimum := Vector2(INF,INF)
+	var maximum := Vector2(-INF,-INF)
+	for corner in [opening.position,opening.end,Vector2(opening.position.x,opening.end.y),Vector2(opening.end.x,opening.position.y)]:
+		var point: Vector2 = origin+along*corner.x+depth*corner.y
+		minimum = minimum.min(point)
+		maximum = maximum.max(point)
+	var low := Vector2i(((minimum+Vector2.ONE*HALF_WIDTH)/STEP).floor())
+	var high := Vector2i(((maximum+Vector2.ONE*HALF_WIDTH)/STEP).floor())
+	for row in range(low.y,high.y+1):
+		for col in range(low.x,high.x+1):
+			var cell := Vector2i(col,row)
+			if not _parking_cuts.has(cell):
+				_parking_cuts[cell] = []
+			_parking_cuts[cell].append(cut)
+
+
+func _cut_terrain(triangle: PackedVector3Array, cuts: Array) -> Array[PackedVector3Array]:
+	var pieces: Array[PackedVector3Array] = [triangle]
+	for cut in cuts:
+		var kept: Array[PackedVector3Array] = []
+		for piece in pieces:
+			var inside := piece
+			for plane in cut:
+				var outside := _halfplane(inside,-plane)
+				if outside.size() >= 3:
+					kept.append(outside)
+				inside = _halfplane(inside,plane)
+				if inside.size() < 3:
+					break
+		pieces = kept
+		if pieces.is_empty():
+			break
+	return pieces
+
+
+func _halfplane(points: PackedVector3Array, plane: Vector3) -> PackedVector3Array:
+	var result := PackedVector3Array()
+	var previous := points[-1]
+	var previous_distance := plane.x*previous.x+plane.y*previous.z-plane.z
+	for point in points:
+		var distance := plane.x*point.x+plane.y*point.z-plane.z
+		if (previous_distance < 0.0) != (distance < 0.0):
+			var boundary := previous.lerp(point,previous_distance/(previous_distance-distance))
+			if result.is_empty() or boundary.distance_squared_to(result[-1]) > 0.0000001:
+				result.append(boundary)
+		if distance <= 0.0 and (result.is_empty() or point.distance_squared_to(result[-1]) > 0.0000001):
+			result.append(point)
+		previous = point
+		previous_distance = distance
+	if result.size() >= 2 and result[0].distance_squared_to(result[-1]) < 0.0000001:
+		result.remove_at(result.size()-1)
+	return result
 
 
 # Sample the same two triangles as the collision mesh, including on steep hills.

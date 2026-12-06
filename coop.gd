@@ -7,6 +7,9 @@ const ServiceDialog := preload("res://vehicle_service_dialog.gd")
 const CountyMap := preload("res://county_map.gd")
 const CountyClock := preload("res://county_clock.gd")
 const Population := preload("res://county_population.gd")
+const CountyCrime := preload("res://county_crime.gd")
+const CountySecurity := preload("res://county_security.gd")
+const CountyLockDialog := preload("res://county_lock_dialog.gd")
 
 var _active_panel: Control
 var _coop_from_pause := false
@@ -15,6 +18,9 @@ var minimap: CountyMap
 var world_map: CountyMap
 var clock: CountyClock
 var population: Population
+var crime: CountyCrime
+var security: CountySecurity
+var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
 var _property_from_map := false
@@ -49,6 +55,17 @@ func _ready() -> void:
 	population.name = "CountyPopulation"
 	add_child(population)
 	population.build(self,$Landscape,city,clock)
+	crime = CountyCrime.new()
+	crime.name = "CountyCrime"
+	crime.world = self
+	add_child(crime)
+	security = CountySecurity.new()
+	security.name = "CountySecurity"
+	security.world = self
+	add_child(security)
+	lock_dialog = CountyLockDialog.new()
+	lock_dialog.security = security
+	$Interface.add_child(lock_dialog)
 	_create_property_panel()
 	service_dialog = ServiceDialog.new()
 	service_dialog.offset_left = 23.0
@@ -71,6 +88,9 @@ func _ready() -> void:
 	$Interface.add_child(world_map)
 	world_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	$Interface.move_child(property_panel,-1)
+	var fps_counter := preload("res://fps_counter.gd").new()
+	fps_counter.name = "FPSCounter"
+	$Interface.add_child(fps_counter)
 	spawner.spawn_function = _make_player
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
@@ -106,7 +126,9 @@ func _process(delta: float) -> void:
 	var building: Node3D = city.nearest_building(player.global_position,12.0)
 	var title: String = building.profile.title if building else ""
 	var difficulty: String = "Schwierigkeit %.1f / 10" % building.profile.difficulty if building else ""
-	player.hud.update_county(clock.label(),title,difficulty,_active_panel == null)
+	if building and crime.remaining(building)>0.0:
+		difficulty = crime.timer_text(building)
+	player.hud.update_county(clock.label(),title,difficulty,_active_panel == null,crime.viable(building))
 
 
 func _create_property_panel() -> void:
@@ -143,6 +165,8 @@ func _open_property(building: Node3D, from_map: bool) -> void:
 	_property_from_map = from_map
 	var info: Dictionary = building.profile
 	_property_text.text = "%s\nSchwierigkeit %.1f / 10\n\nBeutepool\n%s" % [info.title,info.difficulty,building.loot_pool()]
+	if crime.remaining(building)>0.0:
+		_property_text.text += "\n\n"+crime.timer_text(building)
 	_show_panel(property_panel)
 
 
@@ -153,6 +177,10 @@ func _close_property() -> void:
 func _input(event: InputEvent) -> void:
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	var local_gear: Node = local_player.get("gear") if local_player else null
+	if event.is_action_released("toggle_mask") or _active_panel == null and local_gear and not local_gear.busy() and event.is_action_pressed("toggle_mask"):
+		crime.send_mask_input(event.is_action_pressed("toggle_mask"))
+		get_viewport().set_input_as_handled()
+		return
 	if local_gear and local_gear.locked():
 		return
 	if _active_panel == binding_menu and binding_menu.is_listening():
@@ -169,6 +197,14 @@ func _input(event: InputEvent) -> void:
 	if _active_panel == service_dialog:
 		if event.is_action_pressed("pause_menu"):
 			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
+	if _active_panel == lock_dialog:
+		if event.is_action_pressed("pause_menu"):
+			security.cancel_lock()
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("jump"):
+			lock_dialog.press()
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == world_map:
@@ -282,6 +318,7 @@ func _show_panel(panel: Control) -> void:
 	binding_menu.visible = panel == binding_menu
 	field_menu.visible = panel == field_menu
 	service_dialog.visible = panel == service_dialog
+	lock_dialog.visible = panel == lock_dialog
 	world_map.visible = panel == world_map or panel == property_panel and _property_from_map
 	world_map.mouse_filter = Control.MOUSE_FILTER_STOP if panel == world_map else Control.MOUSE_FILTER_IGNORE
 	property_panel.visible = panel == property_panel
@@ -376,6 +413,8 @@ func _start_solo(message: String) -> void:
 	_clear_players()
 	field_site.reset_session()
 	population.reset_session()
+	crime.reset_session()
+	security.reset_session()
 	clock.sync_clock(CountyClock.START)
 	players.add_child(_make_player(1))
 	_set_session_active(false)
@@ -391,6 +430,8 @@ func _host() -> void:
 	_clear_players()
 	field_site.reset_session()
 	population.reset_session()
+	crime.reset_session()
+	security.reset_session()
 	clock.sync_clock(CountyClock.START)
 	multiplayer.multiplayer_peer = peer
 	spawner.spawn(1)
@@ -412,6 +453,8 @@ func _join() -> void:
 	_clear_players()
 	field_site.reset_session()
 	population.reset_session()
+	crime.reset_session()
+	security.reset_session()
 	multiplayer.multiplayer_peer = peer
 	_set_session_active(true)
 	status.text = "Verbinde mit %s …" % target
@@ -442,6 +485,7 @@ func _peer_connected(peer_id: int) -> void:
 	if multiplayer.is_server():
 		spawner.spawn(peer_id)
 		field_site.sync_peer(peer_id)
+		crime.sync_peer(peer_id)
 		clock.sync_clock.rpc_id(peer_id,clock.minutes)
 		status.text = "Mitspieler verbunden."
 

@@ -16,8 +16,13 @@ func interact(action: StringName,gear) -> void:
 	var fixture = get_tree().get_first_node_in_group(action)
 	if fixture == null:
 		return
-	if fixture.kind == "safe" and not has_key and not has_pick and not states.has(action):
-		gear.notice("Locked. Find a safe key or lockpick.")
+	var security = get_parent().get_parent().security
+	var crime = get_parent().get_parent().crime
+	if fixture.kind != "door" and fixture.reward != &"" and crime.viable(security.owner_of(fixture)) and not crime.masked(multiplayer.get_unique_id()):
+		gear.notice("Maske aufsetzen, um die Beute zu nehmen.")
+		return
+	if security and security.is_locked(fixture) and not (fixture.kind == "safe" and has_key):
+		security.begin_lock(action,gear)
 		return
 	if multiplayer.is_server():
 		use(multiplayer.get_unique_id(),action,has_key,has_pick)
@@ -29,23 +34,26 @@ func request(action: StringName, has_key: bool, has_pick := false) -> void:
 	if multiplayer.is_server():
 		use(multiplayer.get_remote_sender_id(),action,has_key,has_pick)
 
-func use(peer: int,action: StringName,has_key: bool,has_pick := false) -> void:
+func use(peer: int,action: StringName,has_key: bool,has_pick := false,solved := false) -> void:
 	var actor = get_parent()._pickup_player(peer)
 	var prop = get_tree().get_first_node_in_group(action)
 	if actor == null or prop == null or not str(action).begins_with("interior_"):
 		return
 	if actor.global_position.distance_to(prop.global_position) > 4.5:
 		return
-	if prop.kind == "safe" and not states.has(action) and not has_key:
+	var world := get_parent().get_parent()
+	if world.security and world.security.is_locked(prop) and not solved and not (prop.kind == "safe" and has_key):
+		return
+	if prop.kind == "safe" and not states.has(action) and not has_key and not solved:
 		if not has_pick:
 			return
 		if peer == multiplayer.get_unique_id():
 			_consume_pick()
 		else:
 			_consume_pick.rpc_id(peer)
-	activate(prop)
+	activate(prop,peer)
 	if prop.kind != "door":
-		get_parent().get_parent().population.report_suspicion(actor.global_position, peer)
+		get_parent().get_parent().population.report_suspicion(actor.global_position,peer,true)
 
 
 @rpc("authority","call_remote","reliable")
@@ -55,7 +63,11 @@ func _consume_pick() -> void:
 		player.gear.inventory.remove(&"lockpick",1)
 		player.gear._refresh()
 
-func activate(prop) -> void:
+func activate(prop, peer := 0) -> void:
+	var world := get_parent().get_parent()
+	if peer != 0 and prop.reward != &"" and world.crime and world.security:
+		if world.crime.viable(world.security.owner_of(prop)) and not world.crime.masked(peer):
+			return
 	var previous: int = states.get(prop.action,0)
 	if previous == 1 and not prop.door:
 		return
@@ -66,6 +78,8 @@ func activate(prop) -> void:
 	if previous == 0 and prop.reward != &"":
 		var at: Vector3 = prop.to_global(Vector3(0,0.5,0.85))
 		get_parent().spawn_collectible(prop.reward,1,{},at)
+		if peer!=0 and prop.reward not in [&"safe_key",&"lockpick"] and world.crime and world.security:
+			world.crime.mark_robbed(peer,world.security.owner_of(prop))
 
 @rpc("authority","call_remote","reliable")
 func _apply(action: StringName,value: int) -> void:

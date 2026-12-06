@@ -4,6 +4,7 @@ const RATE := 1.0
 const START := 480.0
 const DAY := 1440.0
 const TrafficCycle := 30.0
+const LOCAL_LIGHT_LIMIT := 22
 var minutes := START
 var _sync := 0.0
 var _render := 0.0
@@ -11,16 +12,21 @@ var sunlight: DirectionalLight3D
 var atmosphere: Environment
 var night := false
 var _sky: ShaderMaterial
+var _lighting_tick := 0.0
+var _active_lights: Array[Light3D] = []
 
 
 func _ready() -> void:
 	sunlight = get_parent().get_node("Sun")
 	atmosphere = get_parent().get_node("Environment").environment.duplicate()
 	atmosphere.sky = atmosphere.sky.duplicate()
+	atmosphere.sky.radiance_size = Sky.RADIANCE_SIZE_128
 	_sky = ShaderMaterial.new()
 	_sky.shader = preload("res://county_sky.gdshader")
 	atmosphere.sky.sky_material = _sky
 	sunlight.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sunlight.directional_shadow_max_distance = 74.0
 	get_parent().get_node("Environment").environment = atmosphere
 	_render_sky()
 
@@ -59,9 +65,13 @@ func cars_may_cross(east_west: bool) -> bool:
 func _process(delta: float) -> void:
 	minutes += delta * RATE
 	_render += delta
-	if _render >= 0.12:
+	if _render >= 0.30:
 		_render = 0.0
 		_render_sky()
+	_lighting_tick += delta
+	if _lighting_tick >= 0.45:
+		_lighting_tick = 0.0
+		_select_local_lights()
 	if multiplayer.is_server() and not multiplayer.get_peers().is_empty():
 		_sync += delta
 		if _sync > 2.0:
@@ -99,5 +109,35 @@ func _render_sky() -> void:
 	var next_night := altitude < 0.06
 	if next_night != night:
 		night = next_night
-		for light in get_tree().get_nodes_in_group("county_night_light"):
-			light.visible = night
+		for node in get_tree().get_nodes_in_group("county_night_light"):
+			if not node is Light3D:
+				node.visible = night
+		_select_local_lights()
+
+
+func _select_local_lights() -> void:
+	var view := get_viewport().get_camera_3d()
+	if view == null:
+		return
+	var candidates := []
+	if night:
+		for node in get_tree().get_nodes_in_group("county_night_light"):
+			if node is Light3D:
+				var distance := view.global_position.distance_squared_to(node.global_position)
+				if distance < 77.0*77.0:
+					candidates.append([distance,node])
+	if view.global_position.y < 0.45:
+		for node in get_tree().get_nodes_in_group("county_garage_light"):
+			var distance: float = view.global_position.distance_squared_to(node.global_position)
+			if distance < 31.0*31.0:
+				candidates.append([distance,node])
+	candidates.sort_custom(func(a,b): return a[0]<b[0])
+	var selected: Array[Light3D] = []
+	for candidate in candidates.slice(0,LOCAL_LIGHT_LIMIT):
+		var light: Light3D = candidate[1]
+		light.show()
+		selected.append(light)
+	for light in _active_lights:
+		if is_instance_valid(light) and not selected.has(light):
+			light.hide()
+	_active_lights = selected

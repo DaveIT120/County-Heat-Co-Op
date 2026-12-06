@@ -11,6 +11,7 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 | Toggle crouch / slide in the current movement direction | C / Ctrl |
 | Open or close the county map | M |
 | Show the nearby property's loot pool, or the property under the map cursor | L |
+| Put on or remove the mask | Hold N |
 | Aim through the sights | Hold right mouse |
 | Increase or decrease optic magnification while aiming | Mouse wheel up or down |
 | First / third person, shoulder view | V, B |
@@ -160,14 +161,24 @@ At the rear of a stopped County Sedan, press **E** to open its shared 6×4 trunk
 
 ## County clock, residents and traffic
 
-The HUD shows the county day and time. One real second advances one in-game minute. The host synchronizes the clock, which drives the sky, lighting, resident routines and intersection signals.
+The HUD shows the county day and time, and the FPS counter under the minimap shows the local frame rate. One real second advances one in-game minute. The host synchronizes the clock, which drives the sky, lighting, resident routines and intersection signals.
 
 Near a property, the HUD shows its name and difficulty from 0.1 to 10. Press **L** there or point at a property on the expanded map and press **L** to view its ground-floor loot pool. Houses use the resident's name. Difficulty affects the loot containers and how far a witness can notice suspicious activity. Every two in-game days, a new layout, furniture and loot are generated from the property seed and the current two-day period. A building waits until players have left before changing.
 
 Each residence has a seeded owner and a daily schedule. Residents can sleep, use the bathroom, go to work, shop, walk to parks and drive to parking garages. Some schedules include a nighttime bathroom or grocery visit. Nearby residents use the player model and its walking and idle poses. Buildings and other actors block their movement and knockback.
 
-Drivers keep right, indicate turns, and yield to crossing pedestrians. Destinations reserve a free parking bay before residents leave. Public lots and garages share the same reservation system. Traffic cars use the County Sedan's controls, storage, and damage system. Use **E** at a stopped or slow car's driver door to take it, ejecting its driver if occupied.
+Drivers keep right, indicate turns, and yield to crossing pedestrians. Destinations reserve a free parking bay before residents leave. Public lots and garages share the same reservation system. Traffic cars use the County Sedan's controls, storage, and damage system. Use **E** at a stopped or slow car's driver door to take it, ejecting its visible driver if occupied. Distant sedan models are replaced by full vehicles as players approach. The county runs up to 16 civilian actors, 12 full civilian sedans and 6 active civilian trips.
 
-Police and ambulance units patrol periodically. Collisions, fights, injuries and witness reports can dispatch a response with positional sirens. Officers investigate and can fire at a hostile suspect they can see. Medics treat living casualties and interrupt fights. Residents and officers can die.
+Police and ambulance units patrol periodically. Vehicles wait for a clear spawn position and up to five emergency vehicles can be active at once. A civilian fight or crash calls one police car, with an ambulance when needed. Witnessed robberies call one to three police cars with one or two officers each, depending on the property's difficulty. Only the nearest active siren is audible, even when several units have their lights on. Officers investigate and can fire at a hostile suspect they can see. Medics treat living casualties and interrupt fights. Residents and officers can die.
 
-Parking lifts marked **P ↓ / P ↑** connect large buildings' entrances and underground decks. Use **E** on a pad on foot or while stopped in a car. Balconies have usable doors and rails. Pools use transparent water and have steps. As the sun sets, building lights, neon signs and street lamps turn on.
+Follow the **P ↓** signs beside large buildings to reach underground parking. The driveway is separate from the ground floor and main stairs. Retaining walls enclose the lower deck, including the space below the ramp. Buildings have usable front and rear entrances. Upper floors have furnished rooms with doors opening onto a corridor that connects the stair landings. Balconies have usable doors and rails. Pools use transparent water and have steps. As the sun sets, nearby building lights, neon signs and street lamps turn on.
+
+## Masks, alarms and pursuit
+
+Hold **N** near a property until the mask meter fills. Firearms work while masked and at the shooting range. To take property loot, put the mask on first. Residents can start a short emergency call when they see suspicious activity. If the caller dies before the meter fills, that call does not alert the police. Cameras, lasers and police witnesses can also confirm an incident.
+
+Confirmed incidents start the wanted meter. Civilian and police deaths raise it to a maximum of five stars. Higher levels can dispatch additional patrols and SWAT. Officers search the last place they saw the suspect. On foot they follow the pavement, enter through the front or rear door and navigate room doors, corridors and stairs. They return to their car when they see the suspect escape by vehicle. Lose sight of the police before taking off the mask.
+
+Nearby floors load their staff, cameras and lasers according to property difficulty. Press **E** on a secured door or container, then time **Space** with the green band. Distant actors use simple models, while detailed character meshes load locally nearby.
+
+Robbed sites turn grey on the county map and remain empty for 48 in-game hours. Hover over the property or use **L** to see the countdown. Rooms and loot regenerate after the property is clear.

@@ -52,7 +52,7 @@ func _ready() -> void:
 
 
 func _copy_meshes(node: Node3D, pose: Transform3D) -> void:
-	if node is MeshInstance3D and node.mesh != null:
+	if node is MeshInstance3D and node.mesh != null and not node.has_meta("vehicle_distance_model"):
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = node.mesh
 		mesh.material_override = node.material_override

@@ -43,7 +43,7 @@ func start_edge(position: Vector2) -> Dictionary:
 			var dist := nearest.distance_squared_to(position)
 			if dist < best:
 				best = dist
-				result = {"segment": segment, "at": nearest, "direction": samples[i].direction_to(samples[i+1])}
+				result = {"segment": segment, "at": nearest, "direction": samples[i].direction_to(samples[i+1]), "index":i}
 	return result
 
 
@@ -58,9 +58,14 @@ func route(from: Vector2, to: Vector2) -> Array[Dictionary]:
 	if start.is_empty() or finish.is_empty():
 		return result
 	if start.segment == finish.segment:
-		var along: Vector2 = start.at.direction_to(finish.at)
-		_add_point(result,start.at+right(along)*2.65)
-		_add_point(result,finish.at+right(along)*2.65)
+		var curve: PackedVector2Array = start.segment.curve
+		var forward: bool = start.index<finish.index or (start.index==finish.index and start.direction.dot(finish.at-start.at)>=0.0)
+		var direction := 1 if forward else -1
+		_add_point(result,start.at+right(start.direction*direction)*2.65)
+		for i in range(start.index+1 if forward else start.index,finish.index+1 if forward else finish.index,direction):
+			var tangent := curve[i-1].direction_to(curve[i+1])*direction
+			_add_point(result,curve[i]+right(tangent)*2.65)
+		_add_point(result,finish.at+right(finish.direction*direction)*2.65)
 		return result
 	var path := _best_path(start,finish)
 	if path.is_empty():

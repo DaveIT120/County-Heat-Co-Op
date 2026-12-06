@@ -98,7 +98,7 @@
 - [x] Rechtsverkehr, Blinker, Parkhaus- und Einkaufsfahrten sowie Fußgängerampeln
 - [x] Augenzeugen und Polizeistreife mit Anfahrt und Sirene
 - [x] Bürohochhäuser und Luxushotel mit Dachspa
-- [x] Tiefgaragen mit Parkaufzügen in Bürogebäuden, Hotels und großen Wohnhäusern
+- [x] Befahrbare Tiefgaragen mit Rampen und Terrainöffnungen in großen Gebäuden
 - [x] Begehbare Balkone mit Türen und Geländern
 - [ ] Parkplätze vor Polizeiwache
 - [x] Öffentliche Parkplätze und reservierte Stellplätze für NPC-Fahrten
@@ -111,3 +111,12 @@
 - [x] Fallschaden, Körperteilgesundheit und Spielervorschau im Inventar
 - [x] Beutestrahlen, Sammlerstücke mit Bodenkollision und Stapeln für Munition und Dietriche
 - [x] Fünf Ausrüstungsslots, zerbrechliche Fenster und Wurf großer Gegenstände
+- [x] Begrenzte NPC-Flotte, sichtbare Fahrer, sichere Spawnpositionen und eine hörbare Sirene gleichzeitig
+- [x] Polizeiaufkommen nach Schwierigkeit bei gemeldeten Einbrüchen
+- [x] Seitliche Tiefgaragen mit freiem Erdgeschoss und Hauseingang
+- [x] Masken, Zeugen-Notrufe, fünf Fahndungsstufen und SWAT
+- [x] Verfolgung über Treppen sowie Aus- und Einsteigen in Streifenfahrzeuge
+- [x] Kameras, Laser, Schloss-Minispiel und gestaffelte Bewohner pro Etage
+- [x] Graue Karteneinträge und 48-Stunden-Timer für ausgeraubte Gebäude
+- [x] Polizeirouten über Bordsteine und Hintereingänge sowie durch Räume, Flure und Treppen
+- [x] Durchgehende Wände um Tiefgaragen und unter den Einfahrtsrampen

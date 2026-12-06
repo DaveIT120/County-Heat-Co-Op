@@ -71,6 +71,9 @@ func apply(value: int) -> void:
 		collision_layer = 0 if opened else 1
 
 func prompt() -> String:
+	var security = get_tree().get_first_node_in_group("county_security")
+	if security and security.is_locked(self):
+		return "Schloss öffnen"
 	match kind:
 		"door": return "Tür schließen" if opened else "Tür öffnen"
 		"painting": return "Unhook painting"

@@ -37,15 +37,31 @@ var county_time := ""
 var property_label := ""
 var property_difficulty := ""
 var county_visible := true
+var _masked := false
+var _wanted := 0
+var _mask_meter := -1.0
+var _report_meter := -1.0
+var _mask_available := false
 
 
-func update_county(time: String, property_name: String, difficulty: String, show_county := true) -> void:
-	if time == county_time and property_name == property_label and difficulty == property_difficulty and county_visible == show_county:
+func crime_display(masked: bool, stars: int, progress: float, report: float) -> void:
+	if _masked == masked and _wanted == stars and _mask_meter == progress and _report_meter == report:
+		return
+	_masked = masked
+	_wanted = stars
+	_mask_meter = progress
+	_report_meter = report
+	queue_redraw()
+
+
+func update_county(time: String, property_name: String, difficulty: String, show_county := true, mask_available := false) -> void:
+	if time == county_time and property_name == property_label and difficulty == property_difficulty and county_visible == show_county and _mask_available == mask_available:
 		return
 	county_time = time
 	property_label = property_name
 	property_difficulty = difficulty
 	county_visible = show_county
+	_mask_available = mask_available
 	queue_redraw()
 
 
@@ -147,9 +163,21 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(18,34),Vector2(120,26)), PANEL)
 		_label(Vector2(28,52),county_time,14,ACCENT,107)
 	if county_visible and not property_label.is_empty():
-		draw_rect(Rect2(Vector2(18,65),Vector2(300,45)), PANEL)
+		draw_rect(Rect2(Vector2(18,65),Vector2(330,45)), PANEL)
 		_label(Vector2(28,83),property_label,14,TEXT,280)
-		_label(Vector2(28,102),"%s  ·  [%s] Beutepool" % [property_difficulty,Bindings.display_name(&"property_info")],12,MUTED,280)
+		var actions := "[%s] Beute" % Bindings.display_name(&"property_info")
+		if _mask_available:
+			actions += "  ·  [%s] Maske" % Bindings.display_name(&"toggle_mask")
+		_label(Vector2(28,102),"%s  ·  %s" % [property_difficulty,actions],12,MUTED,311)
+	if county_visible and (_masked or _wanted>0):
+		var line := Vector2(area.x/2-76.0,48)
+		draw_rect(Rect2(line,Vector2(152,29)),PANEL)
+		for i in 5:
+			_label(line+Vector2(18+i*24,21),"★" if i<_wanted else "☆",19,ACCENT if i<_wanted else MUTED)
+	if _mask_meter >= 0.0:
+		_action_meter(center+Vector2(-87,64),"Maske abnehmen" if _masked else "Maske aufsetzen",_mask_meter,ACCENT)
+	if _report_meter >= 0.0:
+		_action_meter(center+Vector2(-87,97),"Notruf wird aufgebaut",_report_meter,HIT)
 	if _throw_charge >= 0.0:
 		var power_pos := center + Vector2(-60, 59)
 		draw_rect(Rect2(power_pos, Vector2(120, 26)), PANEL)
@@ -199,6 +227,13 @@ func _draw() -> void:
 	_label(center + Vector2(-16, 95), "−%d" % damage_amount, 20, Color(HIT, fade))
 	if armor_blocked > 0:
 		_label(center + Vector2(-58, 117), "Weste −%d Schaden" % armor_blocked, 14, Color(ACCENT, fade))
+
+
+func _action_meter(at: Vector2, title: String, progress: float, tint: Color) -> void:
+	draw_rect(Rect2(at,Vector2(174,27)),PANEL)
+	_label(at+Vector2(9,15),title,12,TEXT,156)
+	draw_rect(Rect2(at+Vector2(8,19),Vector2(158,4)),MUTED)
+	draw_rect(Rect2(at+Vector2(8,19),Vector2(158*progress,4)),tint)
 
 
 func _draw_marker(center: Vector2) -> void:

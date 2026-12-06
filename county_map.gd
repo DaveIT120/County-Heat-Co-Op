@@ -106,11 +106,16 @@ func _draw_overlay() -> void:
 	if expanded:
 		for site in Roads.SITES.values():
 			_marker(chart, site.get_center(), Color("#9cb5b6"), "")
+		for id in world.crime.robbed_until:
+			var abandoned := world.city.get_node_or_null(NodePath(id)) as Node3D
+			if abandoned and world.crime.remaining(abandoned)>0.0:
+				_marker(chart,_xz(abandoned.global_position),Color("#a3a8a6"),"")
 		_text(Vector2(24, 31), "Landkreiskarte", 23, Ink)
 		_text(Vector2(24, size.y - 16), "%s Schließen   ·   Mausrad Zoom   ·   Ziehen Verschieben   ·   %s Beutepool" % [Bindings.display_name(&"world_map"),Bindings.display_name(&"property_info")], 13, Ink)
 		var building := pointed_property()
 		if building:
-			_text(Vector2(24,55),"%s  ·  %.1f / 10" % [building.profile.title,building.profile.difficulty],14,Accent)
+			var status: String = world.crime.timer_text(building) if world.crime.remaining(building)>0.0 else "%.1f / 10" % building.profile.difficulty
+			_text(Vector2(24,55),"%s  ·  %s" % [building.profile.title,status],14,Color("#a3a8a6") if world.crime.remaining(building)>0.0 else Accent)
 		if size.x - chart.end.x > 146.0:
 			_legend(chart.end.x + 23.0, chart.position.y + 21.0)
 	if player != null:

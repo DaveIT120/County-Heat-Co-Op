@@ -78,7 +78,7 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 	var collider: Node = hit.collider
 	var index: int = collider.get_meta("target_index", -1)
 	if collider is StaticBody3D and collider.is_in_group("county_window"):
-		site.break_window(collider)
+		site.break_window(collider,hit.shape)
 		if not using_tool:
 			_feedback(peer,5,from,&"glass")
 		site.hit_feedback(peer,&"melee")
@@ -88,8 +88,10 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 			site.hit_feedback(peer,&"melee")
 			if population != null:
 				population.actor_hurt(collider,peer)
+			if collider.health==0 and site.get_parent().crime:
+				site.get_parent().crime.killed(peer,collider.uniform,collider.global_position)
 	elif collider is Fixture and collider.kind == "vase":
-		site.interiors.activate(collider)
+		site.interiors.activate(collider,peer)
 	elif index >= 0:
 		site.count_target_hits(PackedInt32Array([index]))
 		site.hit_feedback(peer, &"melee")

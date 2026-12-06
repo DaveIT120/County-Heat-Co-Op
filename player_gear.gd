@@ -283,9 +283,6 @@ func _cancel_throw() -> void:
 
 
 func _interact() -> void:
-	if _focus == &"parking_lift" or _focus == &"" and player.car_pose > 0.88 and is_instance_valid(player.vehicle) and site.nearby_lift(player.vehicle.global_position) != null:
-		site.use_lift(player)
-		return
 	if _focus == &"":
 		return
 	if _focus == &"car_trunk":
@@ -325,8 +322,6 @@ func _context_label() -> String:
 		return Catalog.weapon(weapon_id).name
 	if _message_time > 0:
 		return _message
-	if _focus == &"parking_lift" or _focus == &"" and player.car_pose > 0.88 and is_instance_valid(player.vehicle) and site.nearby_lift(player.vehicle.global_position) != null:
-		return "[%s] Parkaufzug" % Bindings.display_name(&"interact")
 	if _focus == &"car_trunk":
 		return "[%s] Open trunk" % Bindings.display_name(&"interact")
 	if _focus == &"car_glovebox" and site.focused_car.glovebox.accessible(player):
@@ -601,6 +596,10 @@ func select_slot(index: int) -> void:
 
 func _fire() -> void:
 	if not equipped or _fire_delay > 0:
+		return
+	if not site.get_parent().crime.can_fire(player.get_multiplayer_authority(),player.global_position):
+		_fire_delay = 0.32
+		notice("Maske aufsetzen oder Schießstand benutzen.")
 		return
 	var spec := Catalog.weapon(weapon_id)
 	if spec.mounted and (not deploying or deployment_time < 0.43):

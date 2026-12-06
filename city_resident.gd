@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const Crew := preload("res://crew_model.gd")
+const Proxy := preload("res://citizen_proxy.gd")
 const ACTOR_LAYER := 16
 const PALETTE := ["#667a71","#9b5b51","#637d99","#a4895e","#545968","#986f93"]
 var body: Node3D
@@ -14,6 +15,19 @@ var reaction := 0.0
 var knock := Vector3.ZERO
 var last_attacker := 0
 var strike := 0.0
+var seated_car: Node3D
+var seat_side := 0
+var next_response_action := 0.0
+var ejected := 0.0
+var call_progress := -1.0
+var navigation: Array[Dictionary] = []
+var nav_target := Vector3.INF
+var nav_retry := 0.0
+var duty_weapon: StringName = &"pistol"
+var resting := false
+var _proxy: MeshInstance3D
+var _jacket: Color
+var _detail_tick := 0.0
 
 
 func build(identity: Dictionary, police := false) -> void:
@@ -29,10 +43,10 @@ func build(identity: Dictionary, police := false) -> void:
 	collider.shape = capsule
 	collider.position.y = 0.84
 	add_child(collider)
-	body = Crew.new()
-	body.position.y = 0.84
-	add_child(body)
-	body.build(Color("#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()]),police)
+	_jacket = Color("#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
+	_proxy = Proxy.new()
+	add_child(_proxy)
+	_proxy.build(_jacket)
 	nameplate = Label3D.new()
 	nameplate.position.y = 1.99
 	nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -43,9 +57,41 @@ func build(identity: Dictionary, police := false) -> void:
 	add_child(nameplate)
 
 
-func occupy_vehicle(inside: bool) -> void:
-	visible = not inside
+func occupy_vehicle(inside: bool, car: Node3D = null, side := 0) -> void:
+	seated_car = car if inside else null
+	seat_side = side
+	visible = true
 	collision_layer = 0 if inside or health == 0 else ACTOR_LAYER
+	nameplate.visible = not inside and health > 0
+
+
+func pose_driver(delta: float) -> void:
+	if not is_instance_valid(seated_car):
+		return
+	global_transform = seated_car.global_transform
+	global_position = seated_car.driver_position()+seated_car.global_basis.x*(seat_side*0.84)-seated_car.global_basis.y*0.56
+	_select_detail(delta)
+	_proxy.scale.y = 0.75
+	if is_instance_valid(body) and body.visible:
+		body.position.y = 0.56
+		body.rotation.x = 0.0
+		body.animate(delta,Vector2.ZERO,true,0.0,0.0,0.0,0,1.0)
+
+
+func _select_detail(delta: float) -> void:
+	_detail_tick -= delta
+	if _detail_tick>0.0:
+		return
+	_detail_tick = 0.35
+	var camera := get_viewport().get_camera_3d()
+	var close := is_instance_valid(camera) and camera.global_position.distance_squared_to(global_position)<37.0*37.0
+	if close and not is_instance_valid(body):
+		body = Crew.new()
+		add_child(body)
+		body.build(_jacket,uniform)
+	if is_instance_valid(body):
+		body.visible = close
+	_proxy.visible = not close
 
 
 func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
@@ -74,11 +120,11 @@ func walk_to(destination: Vector3, speed: float, delta: float) -> Vector3:
 		var target := before.move_toward(destination, speed*delta)
 		var motion := target-before
 		var hit := move_and_collide(motion)
-		if hit and absf(hit.get_normal().y) < 0.7:
+		if hit:
 			var slide := hit.get_remainder().slide(hit.get_normal())
 			var lift := Vector3.UP*0.27
 			var space := Transform3D(global_basis,global_position+lift)
-			if destination.y >= before.y-0.18 and not test_move(global_transform,lift) and not test_move(space,hit.get_remainder()):
+			if absf(hit.get_normal().y)<0.7 and destination.y >= before.y-0.28 and not test_move(global_transform,lift) and not test_move(space,hit.get_remainder()):
 				move_and_collide(lift)
 				move_and_collide(hit.get_remainder())
 			else:
@@ -86,10 +132,13 @@ func walk_to(destination: Vector3, speed: float, delta: float) -> Vector3:
 	return global_position-before
 
 
-func pose(delta: float, movement: Vector3, activity: String, resting: bool) -> void:
+func pose(delta: float, movement: Vector3, activity: String, lying_down: bool) -> void:
+	_select_detail(delta)
+	resting = lying_down
 	idle_time += delta
 	reaction = maxf(0.0,reaction-delta)
 	strike = maxf(0.0,strike-delta)
+	ejected = maxf(0.0,ejected-delta*1.7)
 	if knock.length_squared() > 0.01 and visible:
 		move_and_collide(knock*delta)
 		knock = knock.move_toward(Vector3.ZERO,delta*8.0)
@@ -100,10 +149,17 @@ func pose(delta: float, movement: Vector3, activity: String, resting: bool) -> v
 	look += reaction*0.38
 	var local_motion := global_basis.inverse() * movement / maxf(delta,0.001)
 	var kit := (1 | preload("res://weapon_catalog.gd").AIM_KIT) if armed and health > 0 else 0
-	body.animate(delta,Vector2(local_motion.x,local_motion.z),true,look*0.22,look,0.0,kit,0.0,&"pistol",0.0,-1.0,Vector3(1.0,strike*2.7,0.0))
-	var laying := resting or health == 0
-	body.rotation.x = lerpf(body.rotation.x,-PI/2.0 if laying else 0.0,1.0-exp(-7.0*delta))
-	body.position.y = 0.19 if laying else 0.84
+	var laying := lying_down or health == 0
+	_proxy.scale.y = 1.0
+	_proxy.rotation.x = -PI/2.0 if laying else 0.0
+	if is_instance_valid(body) and body.visible:
+		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,look*0.22,look,0.0,kit,0.0,duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0))
+		body.rotation.x = lerpf(body.rotation.x,-PI/2.0 if laying else 0.0,1.0-exp(-7.0*delta))
+		body.rotation.z = ejected*0.9
+		body.position.y = 0.19 if laying else 0.84
 	var caption := "%s\n%s · %s" % [profile.owner,profile.description,activity]
+	if call_progress >= 0.0:
+		var blocks := clampi(floori(call_progress*8.0),0,8)
+		caption += "\nNotruf  "+"■".repeat(blocks)+"□".repeat(8-blocks)
 	if nameplate.text != caption:
 		nameplate.text = caption
