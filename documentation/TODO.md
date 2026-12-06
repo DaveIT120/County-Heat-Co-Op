@@ -82,3 +82,4 @@
 - [ ] Collectibles in Gebäuden (Cash, Wertsachen)
 - [ ] Bürgersteig richtig verbinden
 - [ ] Brücke fixen
+- [ ] Bürgersteig Erhöhung hinzufügen
