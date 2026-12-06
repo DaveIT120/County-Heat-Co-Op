@@ -32,6 +32,9 @@ var civilian_sidearm: StringName
 var _holster: Node3D
 var duty_weapon: StringName = &"pistol"
 var response_look := Vector3.INF
+var response_uniform := ""
+var defense_peer := 0
+var defense_until := 0.0
 var resting := false
 var _proxy: MeshInstance3D
 var _jacket: Color
@@ -42,6 +45,7 @@ func build(identity: Dictionary, police := false) -> void:
 	set_physics_process(false)
 	profile = identity
 	uniform = police
+	response_uniform = identity.get("uniform","")
 	civilian_sidearm = identity.get("sidearm",&"") if not police else &""
 	collision_layer = ACTOR_LAYER
 	collision_mask = 1 | ACTOR_LAYER
@@ -53,7 +57,7 @@ func build(identity: Dictionary, police := false) -> void:
 	collider.shape = capsule
 	collider.position.y = 0.84
 	add_child(collider)
-	_jacket = Color("#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
+	_jacket = Color("#566349" if response_uniform=="military" else "#303740" if response_uniform=="swat" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
 	_proxy = Proxy.new()
 	add_child(_proxy)
 	_proxy.build(_jacket)
@@ -79,7 +83,7 @@ func pose_driver(delta: float) -> void:
 	if not is_instance_valid(seated_car):
 		return
 	global_transform = seated_car.global_transform
-	global_position = seated_car.driver_position()+seated_car.global_basis.x*(seat_side*0.84)-seated_car.global_basis.y*0.56
+	global_position = seated_car.crew_seat_position(seat_side)-seated_car.global_basis.y*0.56
 	_select_detail(delta)
 	_proxy.scale.y = 0.75
 	if is_instance_valid(body) and body.visible:
@@ -108,7 +112,7 @@ func _select_detail(delta: float) -> void:
 	if close and not is_instance_valid(body):
 		body = Crew.new()
 		add_child(body)
-		body.build(_jacket,uniform)
+		body.build(_jacket,uniform,response_uniform)
 		if civilian_sidearm != &"":
 			_holster = body.holster_sidearm(civilian_sidearm)
 	if is_instance_valid(body):
@@ -220,6 +224,8 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool) -
 	_proxy.scale.y = 1.0
 	_proxy.rotation.x = -PI/2.0 if laying else 0.0
 	if is_instance_valid(body) and body.visible:
+		if is_instance_valid(_holster):
+			_holster.visible = health>0 and not armed
 		var gaze := _response_angles() if response_look.is_finite() else Vector2(look*0.22,look)
 		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,0.0,duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0))
 		body.rotation.x = lerpf(body.rotation.x,-PI/2.0 if laying else 0.0,1.0-exp(-7.0*delta))

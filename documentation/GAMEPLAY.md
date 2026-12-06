@@ -131,7 +131,7 @@ The sedan uses arcade vehicle physics. Four ground probes drive wheel travel and
 
 The sedan can step over low obstacles when the chassis has clearance. A hard wall impact sends it back along the collision normal and reduces vehicle condition. Saplings and the police mannequin can be knocked down. Their poses are shared with the other peer and reset when a session starts.
 
-The dashboard displays body and fuel levels. At 10% body condition the car catches fire and loses health until repaired or destroyed. At 0% the explosion ejects the driver and leaves a wreck for the session. Wall impacts still rebound and their damage scales with impact speed and installed part durability.
+The dashboard displays body and fuel levels. At 10% body condition the car catches fire and loses health until repaired or destroyed. At 0% the explosion ejects the driver. The wreck blocks the road for ten seconds and then despawns. Wall impacts still rebound and their damage scales with impact speed and installed part durability.
 
 Bullets damage the body or the individual tire they strike. Each wheel has its own shot collider, condition and installed part. A burst tire reduces grip and speed. Replace each damaged tire individually by selecting the wheel with **E** while holding a spare or by using the spare from your inventory beside that wheel.
 
@@ -169,7 +169,7 @@ Each residence has a seeded owner and a daily schedule. Residents can sleep, use
 
 Drivers keep right, indicate turns, and yield to crossing pedestrians. Destinations reserve a free parking bay before residents leave. Public lots and garages share the same reservation system. Traffic cars use the County Sedan's controls, storage, and damage system. Use **E** at a stopped or slow car's driver door to take it, ejecting its visible driver if occupied. Distant sedan models are replaced by full vehicles as players approach. The county runs up to 16 civilian actors, 12 full civilian sedans and 6 active civilian trips.
 
-Police and ambulance units patrol periodically. Vehicles wait for a clear spawn position and up to five emergency vehicles can be active at once. A civilian fight or crash calls one police car, with an ambulance when needed. Witnessed robberies call one to three police cars with one or two officers each, depending on the property's difficulty. Only the nearest active siren is audible, even when several units have their lights on. Officers investigate and can fire at a hostile suspect they can see. Medics treat living casualties and interrupt fights. Residents and officers can die.
+Police and ambulance units patrol periodically. Vehicles wait for a clear spawn position. A civilian fight or crash calls one police car, with an ambulance when needed. Only the nearest active siren is audible, even when several units have their lights on. Officers investigate and can fire at a hostile suspect they can see. Medics treat living casualties and interrupt fights. Residents and officers can die.
 
 Follow the **P ↓** signs beside large buildings to reach underground parking. The driveway is separate from the ground floor and main stairs. Retaining walls enclose the lower deck, including the space below the ramp. Buildings have usable front and rear entrances. Upper floors have furnished rooms with doors opening onto a corridor that connects the stair landings. Balconies have usable doors and rails. Pools use transparent water and have steps. As the sun sets, nearby building lights, neon signs and street lamps turn on.
 
@@ -177,7 +177,9 @@ Follow the **P ↓** signs beside large buildings to reach underground parking. 
 
 Hold **N** near a property until the mask meter fills. Firearms work while masked and at the shooting range. To take property loot, put the mask on first. Residents can start a short emergency call when they see suspicious activity. If the caller dies before the meter fills, that call does not alert the police. Cameras, lasers and police witnesses can also confirm an incident.
 
-Confirmed incidents start the wanted meter. Civilian and police deaths raise it to a maximum of five stars. Higher levels can dispatch additional patrols and SWAT. Officers search the last place they saw the suspect. On foot they follow the pavement, enter through the front or rear door and navigate room doors, corridors and stairs. They return to their car when they see the suspect escape by vehicle. Lose sight of the police before taking off the mask.
+Confirmed incidents start the wanted meter. Police replace lost units while any stars remain. One star sends two to five patrol cars depending on property difficulty. At three stars a police helicopter searches from above and uses a spotlight at night. At four stars a SWAT van deploys five officers. Five stars also brings a green military jeep and a four-person team in helmets and vests. One star expires every two real minutes. Armed civilian witnesses draw their sidearm when they see the suspect, and unarmed witnesses can still call the police.
+
+Officers use the last sighting and search nearby blocks when they lose sight of the suspect. They use doors, corridors, stairs and balconies on foot. They return to their patrol car when the suspect drives away or opens a large enough gap on foot.
 
 Officers finish the current flight of stairs before following a changed lead. When they regain sight, they close in on the suspect's floor. Police rounds can miss or hit cover. In a vehicle pursuit, a passenger can fire at an exposed tire while the driver follows the road. A blocked patrol car checks for room to reverse or turn, then replans from its new position.
 

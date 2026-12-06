@@ -6,6 +6,7 @@ var roof_lights: Array[MeshInstance3D] = []
 var siren: AudioStreamPlayer3D
 var siren_on := false
 var emergency := ""
+var response_model := ""
 static var siren_stream: AudioStreamWAV
 
 
@@ -22,8 +23,12 @@ func _ready() -> void:
 			lamps.append(lamp)
 
 
-func build(serial: int, police := false, medical := false) -> void:
+func build(serial: int, police := false, medical := false, variant := "") -> void:
 	body_color = Color("#d9dedb" if police or medical else PAINT[posmod(serial,PAINT.size())])
+	response_model = variant
+	if variant in ["swat","military"]:
+		body_color = Color("#293039" if variant=="swat" else "#586646")
+		_build_response_body(variant=="swat")
 	_refresh_damage_effect()
 	if not police and not medical:
 		_build_distance_model(serial)
@@ -36,7 +41,8 @@ func build(serial: int, police := false, medical := false) -> void:
 		var beacon := Props.material("#dc423a" if side < 0 and not medical else "#4276ef")
 		beacon.emission_enabled = true
 		beacon.emission = beacon.albedo_color
-		roof_lights.append(Props.box(self,Vector3(0.35,0.15,0.30),Vector3(side*0.20,1.58,0.24),beacon))
+		var beacon_height := 2.26 if variant=="swat" else 1.80 if variant=="military" else 1.58
+		roof_lights.append(Props.box(self,Vector3(0.35,0.15,0.30),Vector3(side*0.20,beacon_height,0.24),beacon))
 	siren = AudioStreamPlayer3D.new()
 	if siren_stream == null:
 		siren_stream = _siren_sample()
@@ -48,10 +54,40 @@ func build(serial: int, police := false, medical := false) -> void:
 	_build_distance_model(serial)
 
 
+func _build_response_body(van: bool) -> void:
+	var paint := Props.material(body_color.to_html())
+	var dark := Props.material("#282d2a")
+	var roof := 2.13 if van else 1.65
+	var sides := 1.05 if van else 0.97
+	var rear := 2.12 if van else 1.93
+	Props.solid_box(self,Vector3(2.0,0.58,4.0),Vector3(0,0.82,0.04))
+	Props.box(self,Vector3(sides*2,0.16,3.04),Vector3(0,roof,0.47),paint)
+	for side in [-1,1]:
+		Props.box(self,Vector3(0.13,0.58,3.08),Vector3(side*sides,0.91,0.48),paint)
+		for at in [-0.98,0.53,1.98]:
+			Props.box(self,Vector3(0.14,roof-1.11,0.12),Vector3(side*sides,(roof+1.11)*0.5,at),paint)
+		Props.box(self,Vector3(0.05,0.11,1.0),Vector3(side*(sides+0.07),0.66,-0.05),dark)
+	Props.box(self,Vector3(sides*2,0.50,0.12),Vector3(0,0.88,rear),paint)
+	Props.box(self,Vector3(sides*2+0.12,0.22,0.19),Vector3(0,0.43,rear+0.08),dark)
+	if van:
+		for side in [-1,1]:
+			Props.box(self,Vector3(0.74,0.61,0.13),Vector3(side*0.49,1.79,rear),paint)
+		var sign := Label3D.new()
+		sign.text = "SWAT"
+		sign.pixel_size = 0.0038
+		sign.position = Vector3(0,1.78,rear+0.09)
+		add_child(sign)
+	else:
+		Props.box(self,Vector3(1.86,0.29,1.10),Vector3(0,0.86,-1.34),paint)
+		Props.box(self,Vector3(1.74,0.35,0.16),Vector3(0,0.65,-2.05),dark)
+		var spare := Props.cylinder(self,0.31,0.22,Vector3(0,1.05,rear+0.14),dark)
+		spare.rotation.x = PI/2
+
+
 func _build_distance_model(serial: int) -> void:
 	_limit_detail(self)
 	var proxy := preload("res://sedan_proxy.gd").new()
-	proxy.build(serial)
+	proxy.build(serial,response_model)
 	proxy.visibility_range_begin = 79.0
 	proxy.visibility_range_end = 220.0
 	proxy.set_meta("vehicle_distance_model",true)

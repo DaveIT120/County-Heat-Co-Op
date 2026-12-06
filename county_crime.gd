@@ -3,7 +3,7 @@ extends Node
 const MASK_TIME := 1.15
 const CALL_TIME := 3.2
 const ABANDONED_FOR := 2880.0
-const SEARCH_TIME := 36.0
+const STAR_INTERVAL := 120.0
 
 var world: Node3D
 var states := {}
@@ -17,8 +17,8 @@ var _local_hud_tick := 0.0
 
 func _state(peer: int) -> Dictionary:
 	if not states.has(peer):
-		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"officers":0,"last_seen":-100.0,
-			"position":Vector3.INF,"next_dispatch":0.0}
+		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"last_seen":-100.0,
+			"position":Vector3.INF,"next_dispatch":0.0,"next_decay":0.0,"next_search":0.0}
 	return states[peer]
 
 
@@ -27,8 +27,7 @@ func masked(peer: int) -> bool:
 
 
 func wanted(peer: int) -> int:
-	var entry := _state(peer)
-	return entry.stars if entry.masked or entry.traffic else 0
+	return _state(peer).stars
 
 
 func last_position(peer: int) -> Vector3:
@@ -132,23 +131,26 @@ func pedestrian_hit(peer: int, at: Vector3) -> void:
 
 
 func killed(peer: int, was_police: bool, at: Vector3) -> void:
-	if not multiplayer.is_server() or not masked(peer):
+	if not multiplayer.is_server():
 		return
 	var state := _state(peer)
-	if was_police:
-		state.officers += 1
-	else:
+	if state.stars<=0:
+		return
+	var escalation := 1
+	if not was_police:
 		state.victims += 1
-	if state.stars > 0:
-		_confirm(peer,at if world.clock.seconds()-state.last_seen < 4.0 else state.position)
+		escalation = int(state.victims>=2)
+		state.victims %= 2
+	if escalation>0:
+		_confirm(peer,at if world.clock.seconds()-state.last_seen < 4.0 else state.position,escalation)
 
 
-func _confirm(peer: int, at: Vector3) -> void:
+func _confirm(peer: int, at: Vector3, escalation := 0) -> void:
 	var state := _state(peer)
 	if state.stars == 0:
 		state.victims = 0
-		state.officers = 0
-	var level := clampi(1+floori((state.victims+state.officers*2)/2.0),1,5)
+		state.next_decay = world.clock.seconds()+STAR_INTERVAL
+	var level := clampi(state.stars+escalation,1,5)
 	var changed := level != int(state.stars)
 	state.stars = level
 	spot(peer,at)
@@ -161,7 +163,7 @@ func _confirm(peer: int, at: Vector3) -> void:
 func _send_response(peer: int, state: Dictionary) -> void:
 	var now: float = world.clock.seconds()
 	if wanted(peer) > 0 and state.position.is_finite() and now >= float(state.next_dispatch):
-		state.next_dispatch = now+6.0
+		state.next_dispatch = now+2.0
 		world.population.ensure_pursuit(peer,state.stars,state.position)
 
 
@@ -236,7 +238,6 @@ func _tick_host() -> void:
 			var state := _state(peer)
 			if state.stars == 0:
 				state.victims = 0
-				state.officers = 0
 			if is_instance_valid(actor):
 				actor.call_progress = -1.0
 		elif now-call.start >= CALL_TIME:
@@ -249,13 +250,29 @@ func _tick_host() -> void:
 	for peer in states.keys():
 		var state: Dictionary = states[peer]
 		var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
-		if state.stars > 0 and (now-state.last_seen > SEARCH_TIME or player == null or player.health <= 0):
+		if state.stars<=0:
+			continue
+		var before := int(state.stars)
+		if player == null or player.health <= 0:
 			state.stars = 0
-			state.traffic = false
-			state.victims = 0
-			state.officers = 0
+		elif now>=float(state.next_decay):
+			var ticks := 1+floori((now-float(state.next_decay))/STAR_INTERVAL)
+			state.next_decay += ticks*STAR_INTERVAL
+			state.stars = maxi(0,before-ticks)
+		if state.stars!=before:
+			state.next_dispatch = 0.0
+			if state.stars==0:
+				state.traffic = false
+				state.victims = 0
 			_publish(peer)
-		elif state.stars > 0:
+		if state.stars>0:
+			if now-state.last_seen>10.0 and now>=float(state.next_search):
+				state.next_search = now+8.0
+				# Without sight, units get a search block rather than an exact aiming position.
+				var area := player.global_position.snapped(Vector3(38.0,12.0,38.0))
+				state.position = area
+				if not multiplayer.get_peers().is_empty():
+					_receive_lead.rpc(peer,area,state.last_seen)
 			_send_response(peer,state)
 	for id in robbed_until.keys():
 		if world.clock.minutes >= float(robbed_until[id]):

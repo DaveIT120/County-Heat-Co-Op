@@ -91,6 +91,12 @@ func update(visitors: PackedVector3Array, actors: Dictionary) -> void:
 		for visitor in visitors:
 			distance = minf(distance,visitor.distance_squared_to(pose.origin))
 		if is_instance_valid(car):
+			if car.despawned:
+				_retire(record,car)
+				continue
+			if car.wrecked:
+				occupied += 1
+				continue
 			if car.driver_id != 0 or car.burning or protected.has(car) or distance < UNLOAD_DISTANCE*UNLOAD_DISTANCE:
 				occupied += 1
 				if car.driver_id == 0 and not car.burning and not protected.has(car):

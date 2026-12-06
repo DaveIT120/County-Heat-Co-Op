@@ -52,10 +52,10 @@ var _service_model: Node3D
 var _service_id: StringName
 
 
-func build(jacket_color: Color, police := false) -> void:
+func build(jacket_color: Color, police := false, response_uniform := "") -> void:
 	_plain_color = jacket_color
 	_shirt_material = _material(jacket_color)
-	var pants := Props.material("#223347" if police else "#355880")
+	var pants := Props.material("#46533b" if response_uniform=="military" else "#252a30" if response_uniform=="swat" else "#223347" if police else "#355880")
 	var seam := Props.material("#36465a" if police else "#6984a0")
 	var leather := Props.material("#272727")
 	var sole := Props.material("#252622" if police else "#d2c8a9")
@@ -78,7 +78,11 @@ func build(jacket_color: Color, police := false) -> void:
 	_glasses = Props.pivot(_head, Vector3(0, 0.190, -0.111))
 	Clothes.glasses(_glasses)
 	_glasses.hide()
-	if police:
+	if response_uniform in ["swat","military"]:
+		var helmet := Props.material("#46523a" if response_uniform=="military" else "#24292e")
+		Props.ellipsoid(_head,Vector3(0.30,0.21,0.31),Vector3(0,0.244,0.008),helmet)
+		_set_tactical_vest(response_uniform=="military")
+	elif police:
 		_build_uniform()
 
 	for side in [-1.0, 1.0]:
@@ -112,6 +116,15 @@ func build(jacket_color: Color, police := false) -> void:
 
 func set_masked(masked: bool) -> void:
 	_mask.visible = masked
+
+
+func _set_tactical_vest(military: bool) -> void:
+	var armor := Props.material("#485641" if military else "#252b30")
+	var strap := Props.material("#30392d" if military else "#42474d")
+	Props.box(_vest_root,Vector3(0.39,0.31,0.295),Vector3(0,0.223,0),armor)
+	for side in [-1,1]:
+		Props.box(_vest_root,Vector3(0.065,0.39,0.037),Vector3(side*0.11,0.23,-0.148),strap)
+		Props.box(_vest_root,Vector3(0.096,0.105,0.067),Vector3(side*0.107,0.15,-0.17),strap)
 
 
 func _build_face(skin: Material, police: bool) -> void:

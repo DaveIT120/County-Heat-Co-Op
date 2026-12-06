@@ -5,16 +5,17 @@ static var meshes := {}
 static var material: StandardMaterial3D
 
 
-func build(serial: int) -> void:
-	var index := posmod(serial,PAINT.size())
+func build(serial: int, variant := "") -> void:
+	var index := PAINT.size() if variant=="swat" else PAINT.size()+1 if variant=="military" else posmod(serial,PAINT.size())
 	if not meshes.has(index):
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var paint := Color(PAINT[index])
+		var paint := Color("#293039" if variant=="swat" else "#586646" if variant=="military" else PAINT[index])
 		_box(surface,Vector3(1.75,0.45,3.98),Vector3(0,0.47,0),paint)
 		_box(surface,Vector3(1.66,0.18,1.31),Vector3(0,0.78,-1.23),paint.lightened(0.09))
-		_box(surface,Vector3(1.59,0.37,1.62),Vector3(0,1.01,0.22),Color("#354b50"))
-		_box(surface,Vector3(1.61,0.095,1.65),Vector3(0,1.24,0.22),paint)
+		var cabin := Vector3(1.93,1.25,2.95) if variant=="swat" else Vector3(1.78,0.67,2.5) if variant=="military" else Vector3(1.59,0.37,1.62)
+		_box(surface,cabin,Vector3(0,0.82+cabin.y/2,0.36),Color("#354b50"))
+		_box(surface,Vector3(cabin.x+0.03,0.095,cabin.z+0.035),Vector3(0,0.82+cabin.y,0.36),paint)
 		for side in [-1,1]:
 			for end in [-1,1]:
 				_box(surface,Vector3(0.24,0.54,0.57),Vector3(side*0.88,0.31,end*1.23),Color("#24272a"))

@@ -5,11 +5,12 @@ const Vehicle := preload("res://citizen_car.gd")
 const Property := preload("res://property_profile.gd")
 const GarageFleet := preload("res://county_garage_fleet.gd")
 const SpawnSpace := preload("res://vehicle_spawn_space.gd")
+const Helicopter := preload("res://county_police_helicopter.gd")
 const ACTIVITY := {"sleep":"Schläft","bath":"Im Bad","home":"Zu Hause","park":"Spaziert","market":"Kauft ein","parking":"Unterwegs","work":"Arbeitet","calling":"Ruft die Polizei"}
 const MAX_ACTIVE := 18
 const MAX_CIVILIAN_TRIPS := 6
-const MAX_EMERGENCY_UNITS := 5
-const MAX_PENDING_UNITS := 8
+const MAX_EMERGENCY_UNITS := 17
+const MAX_PENDING_UNITS := 24
 
 var world: Node3D
 var clock: Node
@@ -21,6 +22,7 @@ var _active := {}
 var _destinations := {"park": [], "market": [], "parking": [], "work": [], "police": []}
 var _refresh := 0.0
 var _dispatches: Array[Dictionary] = []
+var _air_units := {}
 var _pending_units: Array[Dictionary] = []
 var _dispatch_sequence := 0
 var _next_spawn_check := -1.0
@@ -83,6 +85,8 @@ func reset_session() -> void:
 	for data in _dispatches:
 		_free_unit(data)
 	_dispatches.clear()
+	for peer in _air_units.keys():
+		_remove_air(peer)
 	_pending_units.clear()
 	_next_spawn_check = -1.0
 	_incident_cooldown.clear()
@@ -140,6 +144,7 @@ func _physics_process(delta: float) -> void:
 		_update_resident(data,delta,crossing_people)
 	for data in _dispatches.duplicate():
 		_update_dispatch(data,delta,crossing_people)
+	_update_air(delta)
 	_update_sirens()
 	if multiplayer.is_server():
 		_pump_dispatches()
@@ -328,6 +333,8 @@ func _update_resident(data: Dictionary, delta: float, pedestrians: PackedVector2
 	if avatar.health <= 0:
 		avatar.pose(delta,Vector3.ZERO,"",false)
 		return
+	if react_with_sidearm(avatar,delta):
+		return
 	if is_instance_valid(data.car):
 		if data.car.player_owned or data.car.wrecked:
 			_exit_driver(data)
@@ -480,7 +487,9 @@ func _driver_side(car: Node3D) -> Vector3:
 
 
 func _response_door(car: Vehicle, seat: int) -> Vector3:
-	var at := _driver_side(car)+car.global_basis.z*seat*1.52
+	var location := car.to_local(car.crew_seat_position(seat))
+	var width := 1.86 if car.response_model=="swat" else 1.66
+	var at := car.to_global(Vector3(signf(location.x)*width,0.06,location.z))
 	return _walk_surface(at)
 
 
@@ -825,7 +834,7 @@ func _in_lane(from: Vector2, forward: Vector2, point: Vector2, length: float, ha
 
 
 func report_suspicion(at: Vector3, peer: int, _robbery := false) -> void:
-	if not multiplayer.is_server() or not is_instance_valid(world.crime) or not world.crime.masked(peer):
+	if not multiplayer.is_server() or not is_instance_valid(world.crime) or (not world.crime.masked(peer) and world.crime.wanted(peer)<=0):
 		return
 	var witness: Citizen
 	var best := INF
@@ -835,34 +844,144 @@ func report_suspicion(at: Vector3, peer: int, _robbery := false) -> void:
 		if not actor or actor.health <= 0 or is_instance_valid(actor.seated_car) or actor.resting or actor.call_progress >= 0.0:
 			continue
 		var distance := actor.global_position.distance_squared_to(at)
-		if distance > 36.0*36.0 or distance >= best or not _can_see(actor,eye_target):
+		if distance > 36.0*36.0 or not _can_see(actor,eye_target):
 			continue
 		if actor.uniform:
 			world.crime.evidence(peer,at,actor,true)
-			return
-		witness = actor
-		best = distance
+		elif actor.civilian_sidearm!=&"":
+			var path := get_path_to(actor)
+			var until: float = clock.seconds()+13.0
+			_receive_civilian_defense(path,peer,until)
+			if not multiplayer.get_peers().is_empty():
+				_receive_civilian_defense.rpc(path,peer,until)
+		elif distance<best:
+			witness = actor
+			best = distance
 	if witness:
 		world.crime.evidence(peer,at,witness)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_civilian_defense(path: NodePath, peer: int, until: float) -> void:
+	var actor := get_node_or_null(path) as Citizen
+	if actor:
+		actor.defense_peer = peer
+		actor.defense_until = until
+		actor.duty_weapon = actor.civilian_sidearm
+
+
+func react_with_sidearm(actor: Citizen, delta: float) -> bool:
+	if actor.defense_peer==0:
+		return false
+	var now: float = clock.seconds()
+	var suspect := world.players.get_node_or_null(str(actor.defense_peer)) as CharacterBody3D
+	if now>=actor.defense_until or not is_instance_valid(suspect) or suspect.health<=0 or is_instance_valid(actor.seated_car) or actor.health<=0:
+		actor.defense_peer = 0
+		actor.armed = false
+		actor.response_look = Vector3.INF
+		return false
+	var target := _suspect_sight(actor,suspect)
+	actor.response_look = target
+	actor.armed = target.is_finite() and actor.global_position.distance_squared_to(target)<28.0*28.0
+	if actor.armed and actor.impact_left<=0.0 and actor.reaction<0.25 and now>=actor.next_response_action and multiplayer.is_server():
+		actor.next_response_action = now+randf_range(1.0,1.55)
+		world.field_site.police_shot(actor,target,suspect)
+	actor.pose(delta,Vector3.ZERO,"Verteidigt sich",false)
+	return true
 
 
 func ensure_pursuit(peer: int, stars: int, at: Vector3) -> void:
 	var station := _nearest(_destinations.police,at)
 	if station == null:
 		return
-	var count := 0
-	var tactical := false
-	for unit in _pending_units+_dispatches:
-		if unit.peer == peer and unit.role in ["police","swat"]:
-			count += 1
-			tactical = tactical or unit.role == "swat"
-	var desired := [0,1,2,2,3,4][clampi(stars,0,5)] as int
-	var building: Node3D = city.nearest_building(at,1.8)
-	if stars>=2 and building and building.profile.difficulty >= 8.0:
-		desired = mini(4,desired+1)
+	if stars>=3 and not _air_units.has(peer):
+		var position := station.global_position+Vector3.UP*54.0
+		_spawn_air(peer,position)
+		if not multiplayer.get_peers().is_empty():
+			_spawn_air.rpc(peer,position)
+	var building: Node3D = city.nearest_building(at,9.0)
+	var difficulty: float = building.profile.difficulty if building and building.get("profile")!=null else 0.1
+	var patrols := clampi(2+floori(difficulty/2.5)+mini(stars-1,2),2,5)
+	var demand := {"police":patrols,"swat":int(stars>=4),"military":int(stars>=5)}
+	var assigned := {"police":0,"swat":0,"military":0}
+	for unit in _dispatches:
+		if unit.peer==peer and demand.has(unit.role) and _response_available(unit):
+			assigned[unit.role] += 1
+	for request in _pending_units.duplicate():
+		if request.peer!=peer or not demand.has(request.role):
+			continue
+		if assigned[request.role]>=demand[request.role]:
+			_pending_units.erase(request)
+		else:
+			assigned[request.role] += 1
+			request.at = at
 	var now: float = clock.seconds()
-	for i in range(count,desired):
-		_dispatch_unit(station,at,now+1.6+float(i-count)*2.1,"swat" if stars>=4 and (i>=2 or not tactical) else "police",peer,NodePath(),2)
+	var stagger := 0.0
+	for role in ["police","swat","military"]:
+		for i in range(assigned[role],demand[role]):
+			_dispatch_unit(station,at,now+0.65+stagger,role,peer,NodePath(),5 if role=="swat" else 4 if role=="military" else 2)
+			stagger += 0.55
+
+
+func _response_available(unit: Dictionary) -> bool:
+	return is_instance_valid(unit.car) and not unit.car.wrecked and not unit.car.player_owned and unit.crew.any(func(actor):
+		return is_instance_valid(actor) and actor.health>0)
+
+
+func _role_allowed(role: String, stars: int) -> bool:
+	return stars>0 and (role!="swat" or stars>=4) and (role!="military" or stars>=5)
+
+
+@rpc("authority","call_remote","reliable")
+func _spawn_air(peer: int, at: Vector3) -> void:
+	if _air_units.has(peer):
+		return
+	var pilot := Helicopter.new()
+	pilot.name = "AirResponse%d" % peer
+	add_child(pilot)
+	pilot.global_position = at
+	_air_units[peer] = pilot
+
+
+@rpc("authority","call_remote","reliable")
+func _remove_air(peer: int) -> void:
+	if _air_units.has(peer):
+		_air_units[peer].queue_free()
+		_air_units.erase(peer)
+
+
+func _update_air(delta: float) -> void:
+	var now: float = clock.seconds()
+	for peer in _air_units.keys():
+		if world.crime.wanted(peer)<3:
+			if multiplayer.is_server():
+				_remove_air(peer)
+				if not multiplayer.get_peers().is_empty():
+					_remove_air.rpc(peer)
+			continue
+		var pilot: Helicopter = _air_units[peer]
+		pilot.patrol(world.crime.last_position(peer),now,delta,clock.night)
+		if multiplayer.is_server() and now>=float(pilot.get_meta("next_sight",0.0)):
+			pilot.set_meta("next_sight",now+0.30)
+			var suspect := world.players.get_node_or_null(str(peer)) as Node3D
+			if suspect and pilot.sees(suspect.global_position+Vector3.UP*0.4):
+				world.crime.spot(peer,suspect.global_position)
+
+
+func sync_response(peer: int) -> void:
+	for suspect in _air_units:
+		_spawn_air.rpc_id(peer,suspect,_air_units[suspect].global_position)
+	for unit in _dispatches:
+		if not is_instance_valid(unit.car) or unit.car.despawned:
+			continue
+		var crew := []
+		for actor in unit.crew:
+			var seat: int = actor.seat_side if is_instance_valid(actor.seated_car) else -1
+			crew.append({"at":actor.global_position,"seat":seat,"health":actor.health})
+		var phase := {"arrival":unit.arrival,"returning":unit.returning,"chasing":unit.chasing,
+			"target":unit.target,"crew":crew,"wrecked":unit.car.wrecked}
+		dispatch.rpc_id(peer,unit.serial,unit.car.global_transform,unit.approach,unit.role,unit.peer,unit.subject,crew.size(),phase)
+		unit.car.sync_peer(peer)
 
 
 func _report_incident(at: Vector3, peer: int, medical: bool, subject := NodePath(), _robbery := false) -> void:
@@ -925,16 +1044,26 @@ func _pump_dispatches() -> void:
 	if _pending_units.is_empty() or now < _next_spawn_check:
 		return
 	_next_spawn_check = now+0.25
-	var count := get_tree().get_nodes_in_group("county_emergency_car").size()
+	var count := 0
+	var ambient := 0
+	for unit in _dispatches:
+		if _response_available(unit):
+			count += 1
+			ambient += int(unit.peer==0)
 	for request in _pending_units.duplicate():
-		if request.departure > now:
-			continue
-		if now-request.departure > 26.0:
+		if request.peer>0 and not _role_allowed(request.role,world.crime.wanted(request.peer)):
 			_pending_units.erase(request)
 			continue
-		if count >= MAX_EMERGENCY_UNITS:
+		if request.departure > now:
+			continue
+		if request.peer==0 and now-request.departure > 26.0:
+			_pending_units.erase(request)
+			continue
+		if count >= MAX_EMERGENCY_UNITS or (request.peer==0 and ambient>=3):
 			continue
 		var pose := _emergency_spawn_pose(request.station)
+		if not pose.origin.is_finite() and request.peer>0:
+			pose = _reinforcement_spawn_pose(request.at)
 		if not pose.origin.is_finite():
 			continue
 		_pending_units.erase(request)
@@ -943,6 +1072,28 @@ func _pump_dispatches() -> void:
 		if not multiplayer.get_peers().is_empty():
 			dispatch.rpc(_dispatch_sequence,pose,request.at,request.role,request.peer,request.subject,request.crew)
 		count += 1
+		ambient += int(request.peer==0)
+
+
+func _reinforcement_spawn_pose(at: Vector3) -> Transform3D:
+	var center := _xy(at)
+	for radius in [102.0,138.0,179.0]:
+		for i in 8:
+			var direction := Vector2.from_angle(i*TAU/8)
+			var edge: Dictionary = roads.travel.start_edge(center+direction*float(radius))
+			if edge.is_empty() or center.distance_squared_to(edge.at)<65.0*65.0:
+				continue
+			var forward: Vector2 = edge.direction
+			if forward.dot(center-edge.at)<0.0:
+				forward = -forward
+			var right := Vector2(-forward.y,forward.x)*2.65
+			var basis := Basis(Vector3.UP,atan2(-forward.x,-forward.y))
+			for back in [0.0,7.0]:
+				var road_point: Vector2 = edge.at+right-forward*float(back)
+				var pose := Transform3D(basis,_ground(road_point)+Vector3.UP*0.04)
+				if SpawnSpace.clear_at(self,pose,world.players):
+					return pose
+	return Transform3D(Basis.IDENTITY,Vector3.INF)
 
 
 func traffic_collision(first: Node3D, second: Node3D, momentum: float) -> void:
@@ -1091,7 +1242,9 @@ func _suspect_sight(officer: Citizen, suspect: CharacterBody3D, suspect_car: Nod
 
 
 @rpc("authority","call_remote","reliable")
-func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: int, subject: NodePath, count: int) -> void:
+func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: int, subject: NodePath, count: int, phase := {}) -> void:
+	if has_node("Response%d" % serial):
+		return
 	var building: Node3D = city.nearest_building(at,1.3)
 	var target := _entrance(building) if building else _ground(_xy(at))
 	var medical := role.ends_with("medical")
@@ -1099,17 +1252,15 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 	car.name = "Response%d" % serial
 	car.transform = global_transform.affine_inverse() * pose
 	add_child(car)
-	car.build(0,not medical,medical)
-	if role == "swat":
-		car.body_color = Color("#28323d")
-		car._refresh_damage_effect()
+	car.build(0,not medical,medical,role)
 	var crew: Array[Citizen] = []
 	for index in count:
 		var responder := Citizen.new()
 		responder.name = "%s_Crew%d" % [car.name,index]
 		add_child(responder)
-		responder.build({"owner":"County EMS" if medical else "County SWAT" if role=="swat" else "County Police",
-			"description":"Rettungsdienst" if medical else "Spezialeinheit" if role=="swat" else "Streife","seed":32+index},not medical)
+		responder.build({"owner":"County EMS" if medical else "County SWAT" if role=="swat" else "County Military" if role=="military" else "County Police",
+			"description":"Rettungsdienst" if medical else "Spezialeinheit" if role=="swat" else "Militär" if role=="military" else "Streife",
+			"seed":32+index,"uniform":role},not medical)
 		for teammate in crew:
 			responder.add_collision_exception_with(teammate)
 			teammate.add_collision_exception_with(responder)
@@ -1118,15 +1269,31 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 				if is_instance_valid(teammate):
 					responder.add_collision_exception_with(teammate)
 					teammate.add_collision_exception_with(responder)
-		responder.duty_weapon = &"light_carbine" if role=="swat" else &"pistol"
+		responder.duty_weapon = &"light_carbine" if role in ["swat","military"] else &"pistol"
 		responder.occupy_vehicle(true,car,index)
 		responder.pose_driver(0.0)
 		crew.append(responder)
 	car.traffic_driver = crew.front()
-	var data := {"car":car,"driving":[],"step":0,
+	var data := {"serial":serial,"car":car,"driving":[],"step":0,
 		"committed":false,"turn":0,"arrival":-1.0,"crew":crew,"target":target,"role":role,"peer":peer,"subject":subject,
 		"approach":at,"next_route":0.0,"returning":false,"chasing":false}
+	if not phase.is_empty():
+		data.arrival = phase.arrival
+		data.returning = phase.returning
+		data.chasing = phase.chasing
+		data.target = phase.target
+		car.wrecked = phase.wrecked
+		if data.arrival>=0.0:
+			car._traffic_end()
+		for i in crew.size():
+			var member: Dictionary = phase.crew[i]
+			var responder := crew[i]
+			responder.health = member.health
+			responder.occupy_vehicle(member.seat>=0,car,member.seat)
+			responder.global_position = member.at
 	_route_response_car(data,at,clock.seconds())
+	if data.arrival>=0.0:
+		data.response_stop = car.global_position
 	_dispatches.append(data)
 
 
@@ -1168,7 +1335,23 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 	var now: float = clock.seconds()
 	var car: Vehicle = data.car
 	var suspect := world.players.get_node_or_null(str(data.peer)) as CharacterBody3D
-	var wanted: bool = suspect != null and world.crime.wanted(data.peer)>0 and suspect.health>0
+	var stars: int = world.crime.wanted(data.peer) if data.peer>0 else 0
+	var wanted: bool = suspect != null and stars>0 and suspect.health>0
+	if car.despawned or (not car.wrecked and not data.crew.any(func(actor): return actor.health>0)):
+		_free_unit(data,car.player_owned and not car.despawned)
+		_dispatches.erase(data)
+		return
+	if data.peer>0 and (not wanted or not _role_allowed(data.role,stars)):
+		if not data.has("dismissed_at"):
+			data.dismissed_at = now
+		if now-float(data.dismissed_at)>10.0 and not car.wrecked:
+			_free_unit(data,car.player_owned)
+			_dispatches.erase(data)
+			return
+		wanted = false
+	else:
+		data.erase("dismissed_at")
+	var lead: Vector3 = world.crime.last_position(data.peer) if wanted else data.approach
 	var suspect_car: Node3D = world.field_site.driven_car(data.peer) if wanted else null
 	if suspect_car==car:
 		suspect_car = null
@@ -1193,7 +1376,6 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 		elif not suspect_car and data.chasing:
 			data.chasing = false
 			data.next_route = 0.0
-		var lead: Vector3 = world.crime.last_position(data.peer) if wanted else data.approach
 		var recovering := _recover_response(data,lead,now,delta)
 		var reroute_distance := 8.5 if data.chasing else 15.0
 		var bypass := false
@@ -1225,8 +1407,11 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 		_dispatches.erase(data)
 		return
 	car.blink(0,now)
+	var can_reboard := wanted and not car.wrecked and not car.player_owned
+	if can_reboard and not data.returning and _should_reboard(data,lead,now):
+		data.returning = true
 	if data.returning:
-		if suspect_car and wanted and not car.wrecked and not car.player_owned:
+		if can_reboard:
 			_board_pursuit(data,now,delta)
 			return
 		for index in data.crew.size():
@@ -1237,6 +1422,15 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 		data.returning = false
 	for index in data.crew.size():
 		_respond(data,data.crew[index],index,now,delta)
+
+
+func _should_reboard(data: Dictionary, lead: Vector3, now: float) -> bool:
+	if not lead.is_finite() or now-data.arrival<2.8 or _xy(data.approach).distance_squared_to(_xy(lead))<24.0*24.0:
+		return false
+	for officer in data.crew:
+		if officer.health>0 and _xy(officer.global_position).distance_squared_to(_xy(lead))<38.0*38.0:
+			return false
+	return true
 
 
 func _passenger_engagement(data: Dictionary, officer: Citizen, suspect_car: Node3D, now: float) -> void:
@@ -1399,6 +1593,7 @@ func _board_pursuit(data: Dictionary, now: float, delta: float) -> void:
 				var movement := _follow_building_route(officer,door,4.7,delta,now)
 				officer.pose(delta,movement,"Zum Streifenwagen",false)
 		if is_instance_valid(officer.seated_car):
+			officer.seat_side = seat
 			officer.pose_driver(delta)
 		seat += 1
 	if everyone and driver:
@@ -1495,7 +1690,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 		officer.pose(delta,Vector3.ZERO,"",false)
 		return
 	var subject := get_node_or_null(data.subject) as Citizen if not data.subject.is_empty() else null
-	var suspect := world.players.get_node_or_null(str(data.peer)) as CharacterBody3D if world.crime.wanted(data.peer)>0 else null
+	var suspect := world.players.get_node_or_null(str(data.peer)) as CharacterBody3D if not data.has("dismissed_at") and world.crime.wanted(data.peer)>0 else null
 	var target: Vector3 = data.target
 	target += data.car.global_basis.x*(index*1.55)
 	officer.armed = false
@@ -1508,7 +1703,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 				publish_actor(subject)
 			var subject_id := subject.get_instance_id()
 			_fights = _fights.filter(func(f): return subject_id not in [f.first,f.second])
-	if officer.health > 0 and data.role in ["police","swat"] and now-data.arrival > 1.25:
+	if officer.health > 0 and data.role in ["police","swat","military"] and now-data.arrival > 1.25:
 		var visible_point := Vector3.INF
 		var same_floor := true
 		if suspect and suspect.health > 0:

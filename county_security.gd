@@ -142,6 +142,8 @@ func _spawn_staff(id: String, data: Array) -> void:
 func _update_staff(delta: float) -> void:
 	var moment: float = world.clock.seconds()
 	for actor: Citizen in _staff.values():
+		if world.population.react_with_sidearm(actor,delta):
+			continue
 		var site: Node3D = actor.get_meta("staff_site")
 		var floor_index: int = actor.get_meta("staff_floor")
 		var duty := floori((moment+int(actor.profile.seed)%13)/13.0)

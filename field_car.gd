@@ -39,6 +39,8 @@ var wheel_entities: Array[Wheel] = []
 var installed_parts := VehicleParts.DEFAULTS.duplicate()
 var burning := false
 var wrecked := false
+var despawned := false
+var _wreck_serial := 0
 var _drift_bonus := 0.0
 var _durability := 0.0
 var _burn_sync := 0.0
@@ -276,6 +278,10 @@ func driver_position() -> Vector3:
 	return to_global(Vector3(-0.43, 0.69, 0.13))
 
 
+func crew_seat_position(index: int) -> Vector3:
+	return to_global(Vector3(-0.43 if index%2==0 else 0.43,0.69,0.13+float(index/2)*0.82))
+
+
 func horizontal_heading() -> float:
 	var back := global_basis.z
 	return atan2(back.x, back.z)
@@ -506,6 +512,12 @@ func release_peer(peer: int) -> void:
 
 
 func reset_session() -> void:
+	_wreck_serial += 1
+	despawned = false
+	process_mode = Node.PROCESS_MODE_INHERIT
+	show()
+	if not is_in_group("county_vehicle"):
+		add_to_group("county_vehicle")
 	trunk.snapshot([],0)
 	glovebox.snapshot([],0)
 	driver_id = 0
@@ -550,7 +562,7 @@ func sync_peer(peer: int) -> void:
 		trunk.snapshot.rpc_id(peer,trunk.inventory.slots,trunk.revision)
 		glovebox.snapshot.rpc_id(peer,glovebox.inventory.slots,glovebox.revision)
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time)
-		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked)
+		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned)
 		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
 
 
@@ -840,6 +852,22 @@ func _explode() -> void:
 	if not multiplayer.get_peers().is_empty():
 		_play_blast.rpc()
 	_publish_condition()
+	_retire_wreck(_wreck_serial)
+
+
+func _retire_wreck(serial: int) -> void:
+	await get_tree().create_timer(10.0).timeout
+	if serial==_wreck_serial and wrecked and not despawned:
+		_hide_wreck()
+		_publish_condition()
+
+
+func _hide_wreck() -> void:
+	despawned = true
+	hide()
+	if is_in_group("county_vehicle"):
+		remove_from_group("county_vehicle")
+	set_deferred("process_mode",Node.PROCESS_MODE_DISABLED)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -889,11 +917,11 @@ func _publish_state() -> void:
 
 func _publish_condition() -> void:
 	if not multiplayer.get_peers().is_empty():
-		_receive_condition.rpc(condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked)
+		_receive_condition.rpc(condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: Vector4, tire_parts: Array, upgrades: Dictionary, fire: bool, wreck: bool) -> void:
+func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: Vector4, tire_parts: Array, upgrades: Dictionary, fire: bool, wreck: bool, vanished := false) -> void:
 	condition = parts
 	fuel = fuel_value
 	hood_open = opened
@@ -905,6 +933,8 @@ func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: 
 	burning = fire
 	wrecked = wreck
 	_refresh_damage_effect()
+	if vanished and not despawned:
+		_hide_wreck()
 
 
 @rpc("authority", "call_remote", "reliable")

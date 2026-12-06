@@ -486,6 +486,7 @@ func _peer_connected(peer_id: int) -> void:
 		spawner.spawn(peer_id)
 		field_site.sync_peer(peer_id)
 		crime.sync_peer(peer_id)
+		population.sync_response(peer_id)
 		clock.sync_clock.rpc_id(peer_id,clock.minutes,clock.seconds())
 		status.text = "Mitspieler verbunden."
 
