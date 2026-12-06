@@ -14,6 +14,10 @@ func build(roads) -> void:
 	glass.emission = Color("#ffd68c")
 	for i in 6:
 		lenses.append(StandardMaterial3D.new())
+	for crossing in roads.crossings:
+		for side in [-1,1]:
+			var along: Vector2 = crossing.along * side
+			_crosswalk(crossing.centre + along * float(crossing.offset),along,crossing.width,roads)
 	for junction in roads.signal_junctions:
 		var centre: Vector2 = junction.centre
 		var east: Vector2 = junction.east
@@ -40,7 +44,6 @@ func build(roads) -> void:
 			for light in 3:
 				Props.ellipsoid(pole,Vector3(0.18,0.18,0.09),Vector3(0,4.10-light*0.44,0.24),lenses[(i%2)*3+light])
 			signals.append(foot)
-			_crosswalk(centre+approach*12.0,approach,7 if i%2 else 8,roads)
 	var serial := 0
 	for frontage in roads.frontages:
 		if not frontage.urban:

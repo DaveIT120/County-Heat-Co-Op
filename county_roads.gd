@@ -2,7 +2,7 @@ extends Node3D
 
 const HALF := 2048
 # Bridge corridors include both ramp landings. The long axis is the travel direction.
-const CENTRAL := Rect2(-180, -51, 360, 22)
+const CENTRAL := Rect2(-112, -51, 224, 22)
 const NORTHERN := Rect2(-508, -1618, 256, 16)
 const SOUTHERN := Rect2(1191, 836, 18, 288)
 const SPANS := [CENTRAL, NORTHERN, SOUTHERN]
@@ -18,12 +18,13 @@ const SITES := {
 
 var atlas := Image.create(HALF * 2, HALF * 2, false, Image.FORMAT_RGB8)
 var frontages: Array[Dictionary] = []
+var crossings: Array[Dictionary] = []
+var public_lots: Array[Rect2] = []
 var signal_junctions: Array[Dictionary] = []
 const CITY_BOUNDS := Rect2(-690,-490,1380,980)
 
 
 func build() -> void:
-	_city_streets()
 	for site_name in SITES:
 		var site: Rect2 = SITES[site_name]
 		atlas.fill_rect(Rect2i(site.position + Vector2.ONE * HALF, site.size), Color.BLUE)
@@ -32,10 +33,11 @@ func build() -> void:
 		lot.position = Vector3(site.get_center().x, 0, site.get_center().y)
 		lot.set_meta("footprint_metres", site.size)
 		add_child(lot)
+	_city_streets()
 	# Trunk road and regional branches share explicit junctions.
 	_route([Vector2(-620,-2048), Vector2(-380,-1610), Vector2(260,-1230), Vector2(510,-620), Vector2(0,-400), Vector2(0,-40), Vector2(0,40), Vector2(-260,440), Vector2(-400,920), Vector2(210,1440), Vector2(520,2048)], 9)
-	_route([Vector2(-2048,430), Vector2(-1630,310), Vector2(-1410,-10), Vector2(-1040,-150), Vector2(-760,-350), Vector2(-440,-170), Vector2(-245,-40), Vector2(-180,-40)], 11)
-	_route([Vector2(180,-40), Vector2(250,-40), Vector2(460,110), Vector2(700,20), Vector2(970,210), Vector2(1400,540), Vector2(1710,380), Vector2(2048,580)], 11)
+	_route([Vector2(-2048,430), Vector2(-1630,310), Vector2(-1410,-10), Vector2(-1040,-150), Vector2(-760,-350), Vector2(-440,-170), Vector2(-245,-40), Vector2(-112,-40)], 11)
+	_route([Vector2(112,-40), Vector2(250,-40), Vector2(460,110), Vector2(700,20), Vector2(970,210), Vector2(1400,540), Vector2(1710,380), Vector2(2048,580)], 11)
 	_route([Vector2(-1040,-150), Vector2(-860,190), Vector2(-810,410), Vector2(-590,530), Vector2(-260,440)], 7)
 	_route([Vector2(510,-620), Vector2(875,-890), Vector2(1320,-720), Vector2(1170,-510), Vector2(1380,-370), Vector2(1150,-250), Vector2(970,210)], 7)
 	_route([Vector2(-400,920), Vector2(-960,1130), Vector2(-1100,1510), Vector2(-1720,1770)], 5)
@@ -60,11 +62,15 @@ func _city_streets() -> void:
 		var avenue := []
 		for col in xs.size():
 			avenue.append(_junction(xs[col], zs[row]))
-			if row in [2,5,8] and col in [2,7,10]:
+			if row > 0 and row < zs.size()-1 and col > 0 and col < xs.size()-1:
 				var centre := _junction(xs[col],zs[row])
 				var east := _junction(xs[col]-2,zs[row]).direction_to(_junction(xs[col]+2,zs[row]))
 				var south := _junction(xs[col],zs[row]-2).direction_to(_junction(xs[col],zs[row]+2))
-				signal_junctions.append({"centre":centre,"east":east,"south":south})
+				var junction := {"centre":centre,"east":east,"south":south}
+				crossings.append({"centre":centre,"along":east,"width":8 if row in [2,5,8] else 5,"offset":13})
+				crossings.append({"centre":centre,"along":south,"width":7 if col in [2,7,10] else 5,"offset":13})
+				if row in [2,5,8] and col in [2,7,10]:
+					signal_junctions.append(junction)
 		streets.append(avenue)
 		widths.append(8 if row in [2,5,8] else 5)
 	for col in xs.size():
@@ -80,7 +86,11 @@ func _city_streets() -> void:
 
 
 func _junction(x: float, z: float) -> Vector2:
-	return Vector2(x + 27*sin(z/160.0 + x/310.0), z + 36*sin(x/180.0 + z/270.0))
+	var bend := 36*sin(x/180.0 + z/270.0)
+	# Keep the avenue north of the bridge, with room for its sidewalks.
+	if absf(z + 65) < 3:
+		bend = lerpf(minf(bend, -9), bend, smoothstep(150, 260, absf(x)))
+	return Vector2(x + 27*sin(z/160.0 + x/310.0), z + bend)
 
 
 func _route(points: Array, radius: int, urban := false, sidewalks_only := false) -> void:
@@ -96,6 +106,18 @@ func _route(points: Array, radius: int, urban := false, sidewalks_only := false)
 		for point in samples:
 			_stamp(Vector2i(point.round()) + Vector2i.ONE * HALF, radius + 4, Color(0,0.5,1))
 		return
+	if not urban:
+		# Extend the sidewalk through trunk-road junctions while preserving existing asphalt.
+		for point in samples:
+			if not CITY_BOUNDS.has_point(point):
+				continue
+			var center := Vector2i(point.round()) + Vector2i.ONE * HALF
+			for y in range(-radius-4, radius+5):
+				var span := roundi(sqrt((radius+4)*(radius+4)-y*y))
+				for x in range(-span, span+1):
+					var pixel := center + Vector2i(x,y)
+					if atlas.get_pixelv(pixel).r < 0.1:
+						atlas.set_pixelv(pixel,Color(0,0.5,1))
 	var distance := 18.0
 	while distance < curve.get_baked_length() - 15.0:
 		var point := curve.sample_baked(distance)
@@ -118,6 +140,9 @@ func _stamp(center: Vector2i, radius: int, color: Color) -> void:
 
 
 func reserved(p: Vector2) -> bool:
+	for lot in public_lots:
+		if lot.has_point(p):
+			return true
 	for span: Rect2 in SPANS:
 		if span.grow(6.0).has_point(p):
 			return true
@@ -153,10 +178,27 @@ func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void
 		var drop := Vector3.DOWN * 0.65
 		for vertex in [a,b,c, b,d,c, c+drop,b+drop,a+drop, c+drop,d+drop,b+drop, a+drop,b,a, a+drop,b+drop,b, c,d,c+drop, d,d+drop,c+drop]:
 			deck.add_vertex(vertex)
+		var rail_offset := 0.0
+		if corridor == CENTRAL:
+			rail_offset = 4.0
+			deck.set_color(Color("#a9a69c"))
+			for side in [-1,1]:
+				var inner_start := Vector3(x,left,side*width*0.5)
+				var inner_end := Vector3(x+4,right,side*width*0.5)
+				var curb := Vector3.UP*0.18
+				var outer: Vector3 = Vector3.BACK*side*rail_offset
+				var near := inner_start+curb
+				var far := inner_end+curb
+				var strip := [near,far,near+outer, far,far+outer,near+outer,
+					inner_start,inner_end,near, inner_end,far,near]
+				if side < 0:
+					strip.reverse()
+				for vertex in strip:
+					deck.add_vertex(vertex)
 		if abs(x) < half_length * 0.85:
 			# Double-sided parapets give the elevated section a visible, solid edge.
 			deck.set_color(Color("#a2a094"))
-			for edge in [Vector3.ZERO, Vector3.BACK * width]:
+			for edge in [Vector3.FORWARD * rail_offset, Vector3.BACK * (width + rail_offset)]:
 				var start: Vector3 = a + edge
 				var end: Vector3 = b + edge
 				var rise := Vector3.UP * 0.9
@@ -177,6 +219,9 @@ func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void
 	material.albedo_color = Color("#89877e")
 	pier.material = material
 	for fraction in [-0.31, -0.21, 0.21, 0.31]:
+		var world_x: float = bridge.position.x + half_length * fraction
+		if corridor == CENTRAL and reserved_road_under_pier(world_x, bridge.position.z, width):
+			continue
 		var support := MeshInstance3D.new()
 		support.mesh = pier
 		support.position = Vector3(half_length * fraction, (height - 0.4) * 0.5, 0)
@@ -184,5 +229,13 @@ func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void
 		support.create_trimesh_collision()
 
 
+func reserved_road_under_pier(x: float, z: float, width: float) -> bool:
+	for dz in range(-ceili(width/2), ceili(width/2)+1):
+		for dx in range(-2,3):
+			if atlas.get_pixel(roundi(x)+dx+HALF, roundi(z)+dz+HALF).r > 0.5:
+				return true
+	return false
+
+
 func _deck_height(x: float, half_length: float, height: float) -> float:
-	return 0.035 + height * smoothstep(0, half_length * 0.62, half_length - absf(x))
+	return 0.035 + height * smoothstep(0, half_length * (0.44 if half_length == CENTRAL.size.x / 2 else 0.62), half_length - absf(x))

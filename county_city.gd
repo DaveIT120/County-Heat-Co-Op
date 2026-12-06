@@ -65,6 +65,36 @@ func build(land, roads) -> void:
 	for building in get_children():
 		if building.storeys > 0:
 			multilevel_buildings.append(building)
+	_fill_public_spaces(roads)
+
+
+func _fill_public_spaces(roads) -> void:
+	var amenities := preload("res://city_public_spaces.gd").new()
+	var serial := 0
+	# Search each district outward from its centre for a full, unbuilt parcel.
+	for z in range(-360,400,180):
+		for x in range(-540,600,180):
+			var placed := false
+			for radius in range(0,81,12):
+				for direction: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2(1,1), Vector2(-1,1), Vector2(1,-1), Vector2(-1,-1)]:
+					var centre := Vector2(x,z) + direction*radius
+					var lot := Rect2(centre-Vector2(18,13),Vector2(36,26))
+					if not _available(lot,roads):
+						continue
+					var site_overlap := false
+					for site: Rect2 in roads.SITES.values():
+						if site.intersects(lot):
+							site_overlap = true
+					if site_overlap:
+						continue
+					amenities.build(self,centre,serial)
+					occupied.append(lot)
+					roads.public_lots.append(lot)
+					serial += 1
+					placed = true
+					break
+				if placed:
+					break
 
 
 func _physics_process(delta: float) -> void:
@@ -164,6 +194,7 @@ func _available(lot: Rect2, roads) -> bool:
 	# Check the entire parcel against the asphalt, including curved junctions.
 	for z in range(floori(lot.position.y)-1, ceili(lot.end.y)+2, 2):
 		for x in range(floori(lot.position.x)-1, ceili(lot.end.x)+2, 2):
-			if roads.atlas.get_pixel(x + roads.HALF, z + roads.HALF).r > 0.5:
+			var surface: Color = roads.atlas.get_pixel(x + roads.HALF, z + roads.HALF)
+			if surface.r > 0.5 or surface.g > 0.4:
 				return false
 	return true

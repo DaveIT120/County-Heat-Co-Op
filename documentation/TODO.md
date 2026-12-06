@@ -75,11 +75,11 @@
 - [x] Reifensätze und Fahrzeugteile der Stufen 1–5 mit Drift- und Haltbarkeitswerten
 - [x] Fahrzeugspezifische Einbauschritte im Minispiel mit First- und Third-Person-Animationen
 
-- [ ] Parks, Basketballplätze und Sees hinzufügen
-- [ ] Bestimmte Gebäude wie Polizeiwache, Bank etc. besser erkennbar machen
-- [ ] Mehr Gehwege
+- [x] Parks, Basketballplätze und Sees hinzufügen
+- [x] Bestimmte Gebäude wie Polizeiwache, Bank etc. besser erkennbar machen
+- [x] Mehr Gehwege
 - [ ] Haus Interior mehr polishen
 - [ ] Collectibles in Gebäuden (Cash, Wertsachen)
-- [ ] Bürgersteig richtig verbinden
-- [ ] Brücke fixen
-- [ ] Bürgersteig Erhöhung hinzufügen
+- [x] Bürgersteig richtig verbinden
+- [x] Brücke fixen
+- [x] Bürgersteig Erhöhung hinzufügen

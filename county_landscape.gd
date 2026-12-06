@@ -64,6 +64,7 @@ func _build_ground() -> void:
 	grass.shader = preload("res://county_ground.gdshader")
 	grass.set_shader_parameter("road_atlas", ImageTexture.create_from_image(roads.atlas))
 	ground.material_override = grass
+	preload("res://city_sidewalks.gd").new().build(self, roads, grass)
 	add_child(ground)
 	ground.create_trimesh_collision()
 

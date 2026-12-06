@@ -83,6 +83,7 @@ func build(kind: String, footprint: Vector2, variation: int, apron: float) -> vo
 		sign_label.visibility_range_end = 210
 		add_child(sign_label)
 		_furnish(kind,w,d,front,accent)
+		_street_sign(kind,w,front,h,accent)
 	_batch()
 	if not panes.is_empty():
 		if glazing == null:
@@ -119,6 +120,38 @@ var base_height := 0.0
 var room_size := Vector2.ZERO
 var interior_seed := 0
 var loaded_rooms := {}
+
+
+# Blade signs face traffic in both directions along the street.
+func _street_sign(kind: String, w: float, front: float, h: float, accent: String) -> void:
+	var titles := {"police":"POLICE","bank":"BANK","jeweler":"JEWELRY","fuel":"GAS","cafe":"CAFE","market":"MARKET","garage":"SERVICE"}
+	var at := Vector3(w*0.36,h+0.9,front+0.8)
+	_box(at-Vector3.UP*0.95,Vector3(0.16,2.4,0.16),DARK)
+	_box(at,Vector3(0.28,1.35,3.8),accent)
+	for side in [-1,1]:
+		var label := Label3D.new()
+		label.text = titles[kind]
+		label.font_size = 60
+		label.pixel_size = 0.012
+		label.position = at+Vector3.RIGHT*side*0.16
+		label.rotation.y = side*PI/2
+		label.visibility_range_end = 200
+		add_child(label)
+	if kind == "police":
+		for side in [-1,1]:
+			_box(Vector3(side*w*0.36,h*0.5,front+0.22),Vector3(0.55,h,0.36),accent)
+		_box(Vector3(0,h+0.85,front),Vector3(6,1.7,0.6),accent)
+		var badge := Label3D.new()
+		badge.text = "★  POLICE  ★"
+		badge.font_size = 68
+		badge.pixel_size = 0.012
+		badge.position = Vector3(0,h+0.85,front+0.32)
+		add_child(badge)
+	elif kind == "bank":
+		for tier in 5:
+			_box(Vector3(0,h+0.35+tier*0.31,front),Vector3(w*(1.0-tier*0.19),0.34,2.2),TRIM)
+		for side in [-1,1]:
+			_box(Vector3(side*w*0.22,1.56,front+2.6),Vector3(0.66,3.12,0.66),TRIM,true)
 
 
 func _room_shell(x: float, y: float):
