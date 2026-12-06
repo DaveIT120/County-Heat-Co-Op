@@ -3,16 +3,27 @@ extends "res://county_building.gd"
 const WIDTH := 44.0
 const DEPTH := 38.0
 const RISE := 3.65
+const ENTRY_HEIGHT := 0.30
+const DECK_COUNTS := [3,5,7]
 const RUN_LENGTH := 23.0
 
 func build_garage(number: int) -> void:
 	set_meta("kind","parking")
 	add_to_group("parking_garages")
-	_box(Vector3(0,0.015,23.5),Vector3(10,0.05,9),"#666965",true)
+	var decks: int = DECK_COUNTS[posmod(number-1,DECK_COUNTS.size())]
+	set_meta("decks",decks)
+	# Match the slab at the door and taper the driveway down to the raised sidewalk.
+	var approach_rise := ENTRY_HEIGHT-0.24
+	var tilt := Basis(Vector3.RIGHT,atan2(approach_rise,8.0))
+	var approach := Transform3D(tilt,Vector3(0,ENTRY_HEIGHT-approach_rise/2,23.0)-tilt.y*0.125)
+	var size := Vector3(10,0.25,Vector2(8,approach_rise).length())
+	pieces.append(Transform3D(tilt*Basis.IDENTITY.scaled(size),approach.origin))
+	colors.append(Color("#666965"))
+	_solid(approach,size)
 	var concrete := "#adafa9"
 	var edge := "#566669"
-	for level in 4:
-		var y := level*RISE
+	for level in decks:
+		var y := ENTRY_HEIGHT+level*RISE
 		# The east bay stays open above the ramp. Full-width landings connect each lap.
 		_box(Vector3(-5,y-0.12,0),Vector3(34,0.24,DEPTH),concrete,true)
 		for side in [-1,1]:
@@ -25,7 +36,7 @@ func build_garage(number: int) -> void:
 				_box(Vector3(x,y+RISE/2,z),Vector3(0.65,RISE,0.65),concrete,true)
 		for z in range(-14,15,3):
 			_box(Vector3(-18.5,y+0.015,z),Vector3(5.2,0.02,0.1),"#fff0bb")
-		if level < 3:
+		if level < decks-1:
 			var slope := Basis(Vector3.RIGHT,atan2(RISE,RUN_LENGTH))
 			var pose := Transform3D(slope,Vector3(17,y+RISE/2,0)-slope.y*0.11)
 			var dims := Vector3(9.8,0.22,Vector2(RUN_LENGTH,RISE).length())

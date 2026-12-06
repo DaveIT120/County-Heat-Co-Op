@@ -139,7 +139,7 @@ Take standard parts from the **WERKSTATT** pallet next to the spawn car and high
 
 ## City loot and parking
 
-Parking garages are marked **P** on the county map. The open ramps connect four parking decks. The tallest apartment and office towers have stairs and furnished rooms up to the top floor.
+Parking garages are marked **P** on the county map. The three garages have three, five, and seven decks connected by ramps. The tallest apartment and office towers have stairs and furnished rooms up to the top floor.
 
 Use **E** to search closets for reusable safe keys, unlock safes, unhook paintings, or break vases. Collect the revealed items with **E**. Vases also break when struck or shot. Cash and watches fit in the backpack. Paintings, briefcases, and mantel clocks occupy both hands. Use **G** to set them down.
 

@@ -11,6 +11,18 @@ const Ink := Color("#e6ebe2")
 const Accent := Color("#f6c371")
 const Ally := Color("#85cfec")
 
+# Common shops appear at neighbourhood zoom; robbery targets stay visible county-wide.
+const POIS := {
+	"police":["Polizei","★",Color("#94b7ff")],
+	"jeweler":["Juwelier","J",Color("#8be1ce")],
+	"bank":["Bank","B",Color("#ebc97e")],
+	"fuel":["Tankstelle","T",Color("#f5a889")],
+	"parking":["Parkhaus","P",Color("#afb9ff")],
+	"cafe":["Café","C",Color("#dda6ae")],
+	"market":["Markt","M",Color("#b7db84")],
+	"garage":["Werkstatt","W",Color("#b3bfc4")]
+}
+var landmarks := {}
 var world: Node3D
 var expanded := false
 var _surface: TextureRect
@@ -36,6 +48,12 @@ func _ready() -> void:
 	add_child(_overlay)
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.draw.connect(_draw_overlay)
+	for building in world.get_node("Landscape/City").get_children():
+		var kind: String = building.get_meta("kind","")
+		if POIS.has(kind):
+			if not landmarks.has(kind):
+				landmarks[kind] = PackedVector2Array()
+			landmarks[kind].append(_xz(building.global_position))
 	resized.connect(_layout_square)
 	_layout_square()
 
@@ -74,6 +92,7 @@ func _draw_overlay() -> void:
 	var chart := _square()
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
 	_text(chart.position + Vector2(9, 20), "N", 14, Ink)
+	_draw_landmarks(chart)
 	var player := _local_player()
 	for peer in world.players.get_children():
 		if peer != player:
@@ -84,8 +103,6 @@ func _draw_overlay() -> void:
 		_marker(chart, _xz(car.global_position), car_color, "")
 	_marker(chart, FIELD.RANGE_CENTER, Color("#f3a978"), "Schießstand" if expanded else "")
 	if expanded:
-		for garage in get_tree().get_nodes_in_group("parking_garages"):
-			_marker(chart,_xz(garage.global_position),Color("#8caaff"),"P")
 		for site in Roads.SITES.values():
 			_marker(chart, site.get_center(), Color("#9cb5b6"), "")
 		_text(Vector2(24, 31), "Landkreiskarte", 23, Ink)
@@ -100,6 +117,31 @@ func _draw_overlay() -> void:
 	var start := chart.end - Vector2(13.0 + pixels, 12.0)
 	_overlay.draw_line(start, start + Vector2(pixels, 0), Ink, 2.0)
 	_text(start - Vector2(0, 5), "%d m" % roundi(bar_m), 10, Ink)
+
+
+func _draw_landmarks(chart: Rect2) -> void:
+	var hover := ""
+	var cursor := get_local_mouse_position()
+	# Draw stations last so the badge remains visible in a cluster.
+	var kinds := POIS.keys()
+	kinds.reverse()
+	for kind in kinds:
+		if _span > 850 and kind in ["cafe","market","garage"]:
+			continue
+		var style: Array = POIS[kind]
+		for location: Vector2 in landmarks.get(kind,[]):
+			var point := chart.get_center() + (location-_center)*chart.size.x/_span
+			if not chart.grow(-10).has_point(point):
+				continue
+			_overlay.draw_circle(point,8,PANEL_COLOR)
+			_overlay.draw_arc(point,7.5,0,TAU,24,style[2],1.2,true)
+			_overlay.draw_string(ThemeDB.fallback_font,point+Vector2(-7,4.5),style[1],HORIZONTAL_ALIGNMENT_CENTER,14,12,style[2])
+			if expanded and point.distance_to(cursor)<10:
+				hover = style[0]
+	if not hover.is_empty():
+		var pos := cursor.clamp(chart.position+Vector2(4,24),chart.end-Vector2(88,4))
+		_overlay.draw_rect(Rect2(pos+Vector2(5,-23),Vector2(82,20)),PANEL_COLOR)
+		_text(pos+Vector2(10,-8),hover,12,Ink)
 
 
 func _marker(chart: Rect2, position_m: Vector2, color: Color, label: String, forward := Vector2.ZERO) -> void:
@@ -123,8 +165,11 @@ func _text(at: Vector2, caption: String, font_size: int, color: Color) -> void:
 
 
 func _legend(left: float, top: float) -> void:
-	var labels := ["Du", "Mitspieler", "Sedan", "Schießstand", "Parkhaus"]
-	var colors := [Accent, Ally, Color("#8ee0ad"), Color("#f3a978"), Color("#8caaff")]
+	var labels := ["Du", "Mitspieler", "Sedan", "Schießstand"]
+	var colors := [Accent, Ally, Color("#8ee0ad"), Color("#f3a978")]
+	for style: Array in POIS.values():
+		labels.append("%s   %s" % [style[1],style[0]])
+		colors.append(style[2])
 	for index in labels.size():
 		var at := Vector2(left, top + index * 22)
 		_overlay.draw_circle(at - Vector2(0, 4), 3.5, colors[index])

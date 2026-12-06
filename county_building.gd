@@ -142,17 +142,49 @@ func _street_sign(kind: String, w: float, front: float, h: float, accent: String
 		for side in [-1,1]:
 			_box(Vector3(side*w*0.36,h*0.5,front+0.22),Vector3(0.55,h,0.36),accent)
 		_box(Vector3(0,h+0.85,front),Vector3(6,1.7,0.6),accent)
-		var badge := Label3D.new()
-		badge.text = "★  POLICE  ★"
-		badge.font_size = 68
-		badge.pixel_size = 0.012
-		badge.position = Vector3(0,h+0.85,front+0.32)
-		add_child(badge)
+		_police_badge(Vector3(-w*0.23,h+3.45,front-0.6))
+
 	elif kind == "bank":
 		for tier in 5:
 			_box(Vector3(0,h+0.35+tier*0.31,front),Vector3(w*(1.0-tier*0.19),0.34,2.2),TRIM)
 		for side in [-1,1]:
 			_box(Vector3(side*w*0.22,1.56,front+2.6),Vector3(0.66,3.12,0.66),TRIM,true)
+
+
+func _police_badge(at: Vector3) -> void:
+	_box(at-Vector3.UP*1.9,Vector3(0.35,3.8,0.4),DARK)
+	var shield := CSGPolygon3D.new()
+	shield.name = "PoliceBadge"
+	shield.position = at
+	shield.rotation.y = PI*0.28
+	shield.polygon = PackedVector2Array([Vector2(-2.2,1.65),Vector2(-1,1.55),Vector2(0,2.1),
+		Vector2(1,1.55),Vector2(2.2,1.65),Vector2(2.0,-0.45),Vector2(1.25,-1.45),Vector2(0,-2.25),
+		Vector2(-1.25,-1.45),Vector2(-2.0,-0.45)])
+	shield.depth = 0.28
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color("#e6bc62")
+	shield.material = gold
+	add_child(shield)
+	for side in [-1,1]:
+		var face := Node3D.new()
+		var inset := CSGPolygon3D.new()
+		inset.polygon = shield.polygon
+		inset.scale = Vector3(0.9,0.9,1)
+		inset.depth = 0.025
+		var navy := StandardMaterial3D.new()
+		navy.albedo_color = Color("#173555")
+		inset.material = navy
+		face.rotation.y = 0 if side == 1 else PI
+		face.position.z = 0.04 if side == 1 else -shield.depth-0.04
+		shield.add_child(face)
+		face.add_child(inset)
+		var lettering := Label3D.new()
+		lettering.text = "★\nPOLICE"
+		lettering.font_size = 92
+		lettering.pixel_size = 0.0105
+		lettering.modulate = gold.albedo_color
+		lettering.position = Vector3(0,0.24,0.025)
+		face.add_child(lettering)
 
 
 func _room_shell(x: float, y: float):
