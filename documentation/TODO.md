@@ -60,3 +60,5 @@
 - [ ] Tag-Nacht-Zyklus hinzufügen
 
 - [x] Escape drücken für Menü Einstellung
+
+- [ ] bei 0% karosserie beim auto soll das auto explodieren (bei 10% karosserie fängt das auto an zu brennen und verliert langsam bis 0% seine karosserie)
