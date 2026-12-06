@@ -88,11 +88,14 @@ static func build(root: Node3D, id: StringName) -> Dictionary:
 			elif id == &"bullpup_smg":
 				box.hide()
 				Props.box(stock_feed, Vector3(0.077, 0.038, 0.32), Vector3(0, 0.15, -0.16), dark)
-		if style == &"mounted":
-			for side in [-1, 1]:
-				var foot := Props.box(root, Vector3(0.037, 0.26, 0.048), Vector3(side * 0.11, -0.11, -0.42), dark)
-				foot.rotation.z = side * 0.49
 		result = {"slide": slide, "magazine": magazine, "stock_feed": stock_feed, "front": front}
+		if style == &"mounted":
+			var bipod := Props.pivot(root, Vector3(0, -0.025, -0.44))
+			for side in [-1, 1]:
+				var foot := Props.box(bipod, Vector3(0.037, 0.42, 0.048), Vector3(side * 0.095, -0.19, 0), dark)
+				foot.rotation.z = side * 0.41
+			result.bipod = bipod
+			pose_mount(result,0.0)
 		top = 0.108
 
 	# Attachments fit a shared game socket. Internal feeds keep their stock animation.
@@ -131,6 +134,11 @@ static func build(root: Node3D, id: StringName) -> Dictionary:
 	result.muzzle = Vector3(0, muzzle_y, muzzle - 0.027)
 	show_parts(result, Catalog.factory_parts(id))
 	return result
+
+
+static func pose_mount(model: Dictionary, weight: float) -> void:
+	if model.has("bipod"):
+		model.bipod.rotation.x = lerpf(PI/2.0,0.0,weight)
 
 
 static func show_parts(model: Dictionary, parts: Dictionary) -> void:

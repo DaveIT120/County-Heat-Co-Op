@@ -7,6 +7,8 @@ var glass := Props.material("#ffdf9a")
 var lenses: Array[StandardMaterial3D] = []
 var phase := -1
 var signals: Array[Vector2] = []
+var walk_lenses: Array[StandardMaterial3D] = []
+var clock: Node
 
 
 func build(roads) -> void:
@@ -14,10 +16,23 @@ func build(roads) -> void:
 	glass.emission = Color("#ffd68c")
 	for i in 6:
 		lenses.append(StandardMaterial3D.new())
+	for i in 2:
+		walk_lenses.append(StandardMaterial3D.new())
 	for crossing in roads.crossings:
 		for side in [-1,1]:
 			var along: Vector2 = crossing.along * side
-			_crosswalk(crossing.centre + along * float(crossing.offset),along,crossing.width,roads)
+			var middle: Vector2 = crossing.centre + along * float(crossing.offset)
+			_crosswalk(middle,along,crossing.width,roads)
+			for curb in [-1,1]:
+				var facing: Vector2 = along.orthogonal() * curb
+				var foot: Vector2 = middle + facing*(crossing.width+2.0) + along*2.1
+				if not _on_sidewalk(foot,roads):
+					continue
+				var post := _post(foot,-facing)
+				Props.cylinder(post,0.07,2.4,Vector3.UP*1.2,iron)
+				Props.box(post,Vector3(0.39,0.61,0.22),Vector3.UP*2.45,iron)
+				Props.box(post,Vector3(0.17,0.13,0.05),Vector3(0,2.58,0.135),walk_lenses[0])
+				Props.box(post,Vector3(0.13,0.17,0.05),Vector3(0,2.31,0.135),walk_lenses[1])
 	for junction in roads.signal_junctions:
 		var centre: Vector2 = junction.centre
 		var east: Vector2 = junction.east
@@ -103,8 +118,8 @@ func _crosswalk(p: Vector2, along: Vector2, radius: int, roads) -> void:
 
 
 func _process(_delta: float) -> void:
-	var tick := int(Time.get_unix_time_from_system())%24
-	var next := tick/12*3 + (0 if tick%12 < 9 else (1 if tick%12 < 11 else 2))
+	var tick: float = clock.signal_phase() if is_instance_valid(clock) else 0.0
+	var next := 0 if tick < 9.0 else 1 if tick < 11.0 else 3 if tick < 20.0 else 4 if tick < 22.0 else 6 if tick < 28.0 else 7
 	if next == phase:
 		return
 	phase = next
@@ -115,3 +130,9 @@ func _process(_delta: float) -> void:
 		lenses[i].albedo_color = colors[i%3] if lit else colors[i%3].darkened(0.82)
 		lenses[i].emission_enabled = lit
 		lenses[i].emission = colors[i%3]
+	for i in walk_lenses.size():
+		var lit := (phase == 6) == (i == 1)
+		var tint := Color("#6cef92") if i == 1 else Color("#ff5046")
+		walk_lenses[i].albedo_color = tint if lit else tint.darkened(0.86)
+		walk_lenses[i].emission = tint
+		walk_lenses[i].emission_enabled = lit

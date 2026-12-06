@@ -241,7 +241,7 @@ func set_customizing(active: bool) -> void:
 		_reset_weapon_pose()
 
 
-func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false, throw_charge := -1.0, magnification := 1, fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO) -> void:
+func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false, throw_charge := -1.0, magnification := 1, fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, deployment := 0.0) -> void:
 	_surface.visible = visible_view
 	var servicing := service.x >= 0.0
 	_weapon.visible = _pistol_held and not servicing
@@ -336,6 +336,11 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		var sighted := Vector3(0.0, 0.0, -_aim_distance() + _recoil * 0.012) - eye
 		_weapon.position = hip.lerp(sighted, _ads_weight)
 		_weapon.rotation = Vector3(_recoil * 0.21 - _running * 0.38 - posture.y * 0.16, _running * 0.18, -_running * 0.27 + posture.y * 0.13) * unsteady
+		if _style == &"mounted":
+			var planting := sin(deployment * PI)
+			_weapon.position += Vector3(-0.09, -0.04, -0.12) * deployment + Vector3.DOWN * planting * 0.15
+			_weapon.rotation.x -= planting * 0.29
+	Models.pose_mount(_parts, deployment)
 	_right.rotation = _weapon.rotation
 	_left.rotation = _weapon.rotation
 	var trigger_grip := Vector3(0.012, -0.067, 0.021).lerp(Vector3(0.046, -0.056, 0.011), _ads_weight)
@@ -384,7 +389,7 @@ func kick() -> void:
 	_recoil = 1.0
 	if _surface.visible:
 		var outlet := _geometry.global_transform.translated_local(Vector3(0.035, 0.069, -0.095))
-		Debris.casing(_rig.get_parent(), outlet, _style in [&"pump", &"tube", &"break"])
+		Debris.casing(_rig.get_parent(), outlet, _style in [&"pump", &"tube", &"break"], 0.85)
 
 
 func action_progress() -> float:
@@ -433,7 +438,7 @@ func _pose_feed_swap(progress: float, visible_view: bool) -> void:
 		_clip_released = true
 		if visible_view:
 			Debris.spawn(_rig.get_parent(), feed.duplicate(), feed.global_transform, Vector3(-0.42, -1.0, -0.31),
-				Vector3(6, 3, 5), Vector3(0.075, 0.14, 0.08), 3.2, "DiscardedMagazine")
+				Vector3(6, 3, 5), Vector3(0.075, 0.14, 0.08), 0.75, "ViewMagazine")
 	feed.visible = progress < Swap.RELEASE or progress >= Swap.INSERT
 	var pocket := Vector3(-0.31, -0.78, -0.47)
 	var insertion: Vector3 = _weapon.transform * (_geometry.transform * (_feed_rest + Vector3(0, -0.018, 0)))

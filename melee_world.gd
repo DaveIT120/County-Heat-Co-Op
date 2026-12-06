@@ -63,6 +63,9 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 	var hit: Dictionary = site._ray(from, to)
 	var stop: Vector3 = hit.get("position", to)
 	var target := _nearby_peer(peer, from, stop)
+	var population = site.get_parent().population
+	if population != null:
+		population.report_suspicion(player.global_position,peer)
 	if target != null:
 		_hit_player(peer, player, target, heavy, now)
 		return

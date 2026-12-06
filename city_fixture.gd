@@ -2,34 +2,51 @@ extends StaticBody3D
 
 const Props := preload("res://prop_mesh.gd")
 const Valuables := preload("res://city_valuables.gd")
+const Property := preload("res://property_profile.gd")
 var kind: String
 var action: StringName
 var door: Node3D
 var reward: StringName
 var opened := false
+var _swing: StaticBody3D
+
+func build_door(width: float, height: float, season := 0) -> void:
+	kind = "door"
+	var cell := Vector3i((global_position*10).round())
+	action = StringName("interior_door_%d_%d_%d_%d" % [cell.x,cell.y,cell.z,season])
+	add_to_group(action)
+	door = Props.pivot(self, Vector3(-width/2, 0, 0))
+	_swing = StaticBody3D.new()
+	_swing.set_meta("interaction", action)
+	door.add_child(_swing)
+	Props.solid_box(_swing, Vector3(width, height, 0.095), Vector3(width/2,height/2,0))
+	Props.box(door, Vector3(width, height, 0.095), Vector3(width/2,height/2,0), Props.material("#855d48"))
+	for side in [-1,1]:
+		Props.box(door, Vector3(0.13,0.055,0.09), Vector3(width-0.18,1.00,side*0.08), Props.material("#c8ad74"))
+	var state = get_tree().get_first_node_in_group("city_loot_state")
+	if state and state.states.has(action):
+		apply(state.states[action])
 
 func build(type: String, seed_value: int) -> void:
 	kind = type
 	var cell := Vector3i((global_position*10).round())
-	action = StringName("interior_%s_%d_%d_%d" % [kind,cell.x,cell.y,cell.z])
+	action = StringName("interior_%s_%d_%d_%d_%d" % [kind,cell.x,cell.y,cell.z,get_parent().get_meta("layout_epoch",0)])
 	set_meta("interaction",action)
 	add_to_group(action)
 	var timber := Props.material("#866249")
 	var steel := Props.material("#566165",0.45)
+	reward = Property.reward(kind, seed_value)
 	match kind:
 		"painting":
-			reward = &"painting"
 			Valuables.model(self,reward)
 			Props.solid_box(self,Vector3(0.88,0.60,0.085),Vector3.ZERO)
 		"vase":
-			reward = &"gold_watch" if seed_value%2 else &"cash_bundle"
 			var glaze := Props.material("#5e919c",0.22,0.22)
 			Props.ellipsoid(self,Vector3(0.24,0.36,0.24),Vector3.UP*0.34,glaze)
 			Props.taper(self,0.15,0.095,0.19,1,Vector3.UP*0.68,glaze)
 			Props.solid_box(self,Vector3(0.44,0.75,0.44),Vector3.UP*0.37)
 		"closet","safe":
 			var safe := kind == "safe"
-			reward = (&"briefcase" if seed_value%2 else &"antique_clock") if safe else &"safe_key"
 			var mat := steel if safe else timber
 			var h := 1.0 if safe else 1.95
 			for side in [-1,1]:
@@ -55,6 +72,7 @@ func apply(value: int) -> void:
 
 func prompt() -> String:
 	match kind:
+		"door": return "Tür schließen" if opened else "Tür öffnen"
 		"painting": return "Unhook painting"
 		"vase": return "Break vase"
 		"safe": return "Close safe" if opened else "Open safe"

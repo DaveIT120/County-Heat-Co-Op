@@ -10,6 +10,7 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 | Sprint or boost forward in flight | Hold Shift |
 | Toggle crouch / slide in the current movement direction | C / Ctrl |
 | Open or close the county map | M |
+| Show the nearby property's loot pool, or the property under the map cursor | L |
 | Aim through the sights | Hold right mouse |
 | Increase or decrease optic magnification while aiming | Mouse wheel up or down |
 | First / third person, shoulder view | V, B |
@@ -110,6 +111,8 @@ The range has 15 dummies arranged at three distances, three steel plates, and a 
 
 Third-person firing uses the muzzle position on the active world weapon model. When the character is facing away from the crosshair, the shot waits briefly for the turn while movement remains camera-relative. The host checks for cover between the player and the muzzle. First-person shots use the existing eye-relative origin.
 
+The Heavy Machine Gun can be picked up and carried. Press fire or aim while stationary on the ground to crouch and open its bipod. The field of fire is 90° to either side of the deployment heading. Use **E** or move to pack up. Spent casings and dropped magazines land in the shared scene and last up to 42 and 60 seconds respectively. The oldest debris is cleared first when the scene reaches its debris limit.
+
 `melee_input.gd` animates the guard and alternates the punching hand. Holding the block control raises both forearms in front of the face in both views. Holding the attack control charges a heavy punch. `melee_world.gd` resolves range, cover and guard timing on the host. A front-facing guard reduces damage. A guard raised in the 185 ms window before impact parries the strike and staggers the attacker. Confirmed strikes and shots on targets produce a hit marker. Player punches can be blocked and parried in co-op.
 
 A nearby unobstructed shot triggers an amber HUD arc pointing toward the shooter, including shots from behind the camera. Cover cuts off the warning path and the shooter is excluded. Damage feedback uses the existing red arc. The prototype does not include combat NPCs or friendly fire.
@@ -144,8 +147,18 @@ Take standard parts from the **WERKSTATT** pallet next to the spawn car and high
 
 ## City loot and parking
 
-Parking garages are marked **P** on the county map. The three garages have three, five, and seven decks connected by ramps. The tallest apartment and office towers have stairs and furnished rooms up to the top floor.
+Parking garages are marked **P** on the county map. The three garages have three, five, and seven decks connected by ramps. The tallest buildings are offices or hotels. Hotels marked **H** have guest rooms and a rooftop spa reached by the main stairs. Most houses have a garage with a car and a door into the house. Residential interiors include a bedroom, bathroom, kitchen and living area. Gardens and some lots have pools.
 
 Use **E** to search closets for reusable safe keys, unlock safes, unhook paintings, or break vases. Collect the revealed items with **E**. Vases also break when struck or shot. Cash and watches fit in the backpack. Paintings, briefcases, and mantel clocks occupy both hands. Use **G** to set them down.
 
 At the rear of a stopped County Sedan, press **E** to open its shared 6×4 trunk. Store hand-carried cargo with the button, or click a backpack stack to deposit it. Click a trunk stack to unload it behind the sedan, where either player can pick it up. Loot and trunk contents last for the current session.
+
+## County clock, residents and traffic
+
+The HUD shows the county day and time. One real second advances one in-game minute. The host synchronizes the clock, which drives the sky, lighting, resident routines and intersection signals.
+
+Near a property, the HUD shows its name and difficulty from 0.1 to 10. Press **L** there or point at a property on the expanded map and press **L** to view its ground-floor loot pool. Houses use the resident's name. Difficulty affects the loot containers and how far a witness can notice suspicious activity. Every two in-game days, a new layout, furniture and loot are generated from the property seed and the current two-day period. A building waits until players have left before changing.
+
+Each residence has a seeded owner and a daily schedule. Residents can sleep, use the bathroom, go to work, shop, walk to parks and drive to parking garages. Some schedules include a nighttime bathroom or grocery visit. Nearby residents are simulated from the current schedule. Drivers keep right, indicate turns and yield to crossing pedestrians. Pedestrians follow sidewalks and wait for their own signal.
+
+When an awake resident sees a player fire, strike or take loot from a fixture, the host checks for an unobstructed view and dispatches a patrol from the closest police station. After a short delay, the patrol drives to the report with a positional siren. An officer gets out on arrival.

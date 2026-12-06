@@ -5,12 +5,21 @@ const PLAYER := preload("res://player.tscn")
 const Bindings := preload("res://keybindings.gd")
 const ServiceDialog := preload("res://vehicle_service_dialog.gd")
 const CountyMap := preload("res://county_map.gd")
+const CountyClock := preload("res://county_clock.gd")
+const Population := preload("res://county_population.gd")
 
 var _active_panel: Control
 var _coop_from_pause := false
 var service_dialog: ServiceDialog
 var minimap: CountyMap
 var world_map: CountyMap
+var clock: CountyClock
+var population: Population
+var property_panel: PanelContainer
+var _property_text: Label
+var _property_from_map := false
+var _hud_tick := 0.0
+var city: Node3D
 
 @onready var players: Node3D = $Players
 @onready var spawner: MultiplayerSpawner = $PlayerSpawner
@@ -30,6 +39,16 @@ var world_map: CountyMap
 
 
 func _ready() -> void:
+	city = $Landscape.get_node("City")
+	clock = CountyClock.new()
+	clock.name = "CountyClock"
+	add_child(clock)
+	$Landscape/StreetFurniture.clock = clock
+	population = Population.new()
+	population.name = "CountyPopulation"
+	add_child(population)
+	population.build(self,$Landscape,city,clock)
+	_create_property_panel()
 	service_dialog = ServiceDialog.new()
 	service_dialog.offset_left = 23.0
 	service_dialog.offset_top = 54.0
@@ -50,6 +69,7 @@ func _ready() -> void:
 	world_map.expanded = true
 	$Interface.add_child(world_map)
 	world_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	$Interface.move_child(property_panel,-1)
 	spawner.spawn_function = _make_player
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
@@ -74,6 +94,61 @@ func _ready() -> void:
 	_refresh_hint()
 
 
+func _process(delta: float) -> void:
+	_hud_tick -= delta
+	if _hud_tick > 0.0:
+		return
+	_hud_tick = 0.20
+	var player := players.get_node_or_null(str(multiplayer.get_unique_id())) as Node3D
+	if player == null:
+		return
+	var building: Node3D = city.nearest_building(player.global_position,12.0)
+	var title: String = building.profile.title if building else ""
+	var difficulty: String = "Schwierigkeit %.1f / 10" % building.profile.difficulty if building else ""
+	player.hud.update_county(clock.label(),title,difficulty)
+
+
+func _create_property_panel() -> void:
+	property_panel = PanelContainer.new()
+	property_panel.offset_left = 22
+	property_panel.offset_top = 125
+	property_panel.offset_right = 470
+	property_panel.hide()
+	var surface := StyleBoxFlat.new()
+	surface.bg_color = Color("#19262c")
+	surface.border_color = Color("#a18c63")
+	surface.border_width_left = 3
+	surface.set_corner_radius_all(7)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		surface.set_content_margin(side,16.0)
+	property_panel.add_theme_stylebox_override("panel",surface)
+	$Interface.add_child(property_panel)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 13)
+	property_panel.add_child(layout)
+	_property_text = Label.new()
+	_property_text.custom_minimum_size.x = 385
+	_property_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(_property_text)
+	var close := Button.new()
+	close.text = "Schließen"
+	close.pressed.connect(_close_property)
+	layout.add_child(close)
+
+
+func _open_property(building: Node3D, from_map: bool) -> void:
+	if building == null:
+		return
+	_property_from_map = from_map
+	var info: Dictionary = building.profile
+	_property_text.text = "%s\nSchwierigkeit %.1f / 10\n\nBeutepool\n%s" % [info.title,info.difficulty,building.loot_pool()]
+	_show_panel(property_panel)
+
+
+func _close_property() -> void:
+	_show_panel(world_map if _property_from_map else null)
+
+
 func _input(event: InputEvent) -> void:
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	var local_gear: Node = local_player.get("gear") if local_player else null
@@ -96,8 +171,16 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == world_map:
-		if event.is_action_pressed("world_map") or event.is_action_pressed("pause_menu"):
+		if event.is_action_pressed("property_info"):
+			_open_property(world_map.pointed_property(),true)
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("world_map") or event.is_action_pressed("pause_menu"):
 			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
+	if _active_panel == property_panel:
+		if event.is_action_pressed("property_info") or event.is_action_pressed("pause_menu"):
+			_close_property()
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == field_menu:
@@ -122,6 +205,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == null and local_gear and not local_gear.busy():
+		if event.is_action_pressed("property_info"):
+			_open_property(city.nearest_building(local_player.global_position,12.0),false)
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed("world_map"):
 			_show_panel(world_map)
 			get_viewport().set_input_as_handled()
@@ -187,7 +274,9 @@ func _show_panel(panel: Control) -> void:
 	binding_menu.visible = panel == binding_menu
 	field_menu.visible = panel == field_menu
 	service_dialog.visible = panel == service_dialog
-	world_map.visible = panel == world_map
+	world_map.visible = panel == world_map or panel == property_panel and _property_from_map
+	world_map.mouse_filter = Control.MOUSE_FILTER_STOP if panel == world_map else Control.MOUSE_FILTER_IGNORE
+	property_panel.visible = panel == property_panel
 	minimap.visible = panel == null
 	if panel != chat:
 		chat.hide()
@@ -275,6 +364,8 @@ func _start_solo(message: String) -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_clear_players()
 	field_site.reset_session()
+	population.reset_session()
+	clock.sync_clock(CountyClock.START)
 	players.add_child(_make_player(1))
 	_set_session_active(false)
 	status.text = message
@@ -288,6 +379,8 @@ func _host() -> void:
 		return
 	_clear_players()
 	field_site.reset_session()
+	population.reset_session()
+	clock.sync_clock(CountyClock.START)
 	multiplayer.multiplayer_peer = peer
 	spawner.spawn(1)
 	_set_session_active(true)
@@ -307,6 +400,7 @@ func _join() -> void:
 		return
 	_clear_players()
 	field_site.reset_session()
+	population.reset_session()
 	multiplayer.multiplayer_peer = peer
 	_set_session_active(true)
 	status.text = "Verbinde mit %s …" % target
@@ -337,6 +431,7 @@ func _peer_connected(peer_id: int) -> void:
 	if multiplayer.is_server():
 		spawner.spawn(peer_id)
 		field_site.sync_peer(peer_id)
+		clock.sync_clock.rpc_id(peer_id,clock.minutes)
 		status.text = "Mitspieler verbunden."
 
 

@@ -145,6 +145,8 @@ func _look(relative: Vector2) -> void:
 		_view_yaw = heading + _car_look_yaw
 	else:
 		_view_yaw = wrapf(_view_yaw - relative.x * sensitivity, -PI, PI)
+		if gear.deploying:
+			_view_yaw = wrapf(gear.deployment_heading + clampf(angle_difference(gear.deployment_heading, _view_yaw), -PI / 2.0, PI / 2.0), -PI, PI)
 	camera.rotation.x = clampf(camera.rotation.x - relative.y * sensitivity, -MAX_PITCH, MAX_PITCH)
 	_sync_cameras()
 
@@ -208,6 +210,8 @@ func face_service(target: Vector3) -> void:
 
 
 func teleport_on_foot(destination: Vector3) -> void:
+	if gear:
+		gear.pack_mount()
 	global_position = destination
 	velocity = Vector3.ZERO
 	running = false
@@ -279,6 +283,10 @@ func set_throwables(item_name: String, count: int) -> void:
 
 
 func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := false, slide_pressed := false) -> void:
+	if gear.deploying and (not axes.is_zero_approx() or jump or crouch_pressed or slide_pressed):
+		gear.pack_mount()
+		axes = Vector2.ZERO
+		jump = false
 	_shot_facing_time = maxf(0.0, _shot_facing_time - delta)
 	var previous_yaw := rotation.y
 	var direction := _turn_and_move(delta, axes)
@@ -346,7 +354,7 @@ func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, sli
 	elif _slide_remaining > 0.0:
 		_slide_speed = move_toward(_slide_speed, CROUCH_SPEED, 10.1 * delta)
 	var sliding := _slide_remaining > 0.0
-	if _wants_crouch or sliding:
+	if _wants_crouch or sliding or gear.deploying:
 		_set_collider_crouched(true)
 	elif _crouched and _can_stand():
 		_set_collider_crouched(false)
@@ -390,6 +398,8 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		&"inspect": kit |= 8
 	if gear.wants_aim() or shot_pose_active():
 		kit |= Catalog.AIM_KIT
+	if gear.deploying:
+		kit |= Catalog.DEPLOY_KIT
 	kit |= Catalog.encode_parts(gear.attachments) << 4
 	var progress := gear.rig.action_progress()
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge,

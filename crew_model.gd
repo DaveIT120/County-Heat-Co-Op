@@ -252,6 +252,10 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		_carry_model.global_transform = Transform3D(_hips.global_basis,(left+right)*0.5-_hips.global_basis.z*0.06)
 	if _held_pistol.visible:
 		_pose_weapon_action(kit, progress)
+		if _weapon_style == &"mounted":
+			var deployment := crouch if (kit & Catalog.DEPLOY_KIT) != 0 else 0.0
+			Models.pose_mount(_held_parts,deployment)
+			_held_pistol.rotation.x -= sin(deployment*PI)*0.27
 	else:
 		_clear_new_clip()
 		_clip_released = false
@@ -360,10 +364,9 @@ func _pose_feed_swap(feed: Node3D, progress: float, lift: float) -> void:
 	feed.position = _feed_rest + Vector3(-0.042, -0.13, 0.024) * Swap.pull(progress) if progress < Swap.INSERT else _feed_rest
 	if progress >= Swap.RELEASE and not _clip_released:
 		_clip_released = true
-		if is_visible_in_tree():
-			var pose := feed.global_transform
-			Debris.spawn(get_parent().get_parent().get_parent(), feed.duplicate(), pose, -global_basis.x * 0.65 + Vector3.DOWN * 0.78,
-				Vector3(6, 3, 5), Vector3(0.08, 0.15, 0.09), 3.2, "DiscardedMagazine")
+		var pose := feed.global_transform
+		Debris.spawn(get_parent().get_parent().get_parent(), feed.duplicate(), pose, -global_basis.x * 0.65 + Vector3.DOWN * 0.78,
+			Vector3(6, 3, 5), Vector3(0.08, 0.15, 0.09), Debris.MAGAZINE_LIFETIME, "DiscardedMagazine")
 	feed.visible = progress < Swap.RELEASE or progress >= Swap.INSERT
 	var pocket := Vector3(-0.23, -0.063, 0.035)
 	var feed_pose := _torso.global_transform.affine_inverse() * _geometry.global_transform

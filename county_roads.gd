@@ -23,6 +23,7 @@ var frontages: Array[Dictionary] = []
 var crossings: Array[Dictionary] = []
 var public_lots: Array[Rect2] = []
 var signal_junctions: Array[Dictionary] = []
+var travel := preload("res://city_routes.gd").new()
 const CITY_BOUNDS := Rect2(-690,-490,1380,980)
 
 
@@ -36,6 +37,7 @@ func build() -> void:
 		lot.set_meta("footprint_metres", site.size)
 		add_child(lot)
 	_city_streets()
+	travel.build_sidewalks()
 	# Trunk road and regional branches share explicit junctions.
 	_route([Vector2(-620,-2048), Vector2(-380,-1610), Vector2(260,-1230), Vector2(510,-620), Vector2(0,-400), Vector2(0,-40), Vector2(0,40), Vector2(-260,440), Vector2(-400,920), Vector2(210,1440), Vector2(520,2048)], 9)
 	_route([Vector2(-2048,430), Vector2(-1630,310), Vector2(-1410,-10), Vector2(-1040,-150), Vector2(-760,-350), Vector2(-440,-170), Vector2(-245,-40), Vector2(-112,-40)], 11)
@@ -78,8 +80,8 @@ func _city_streets() -> void:
 				var junction := {"centre":centre,"east":east,"south":south}
 				crossings.append({"centre":centre,"along":east,"width":8 if row in [2,5,8] else 5,"offset":13})
 				crossings.append({"centre":centre,"along":south,"width":7 if col in [2,7,10] else 5,"offset":13})
-				if row in [2,5,8] and col in [2,7,10]:
-					signal_junctions.append(junction)
+				signal_junctions.append(junction)
+				travel.intersections[centre] = true
 		streets.append(avenue)
 		widths.append(8 if row in [2,5,8] else 5)
 	for col in xs.size():
@@ -111,6 +113,8 @@ func _route(points: Array, radius: int, urban := false, sidewalks_only := false)
 		var tangent := before.direction_to(after)
 		curve.add_point(points[i], -tangent * before.distance_to(points[i]) / 3, tangent * after.distance_to(points[i]) / 3)
 	var samples := curve.get_baked_points()
+	if urban and not sidewalks_only:
+		travel.add_street(points,curve,radius)
 	if sidewalks_only:
 		for point in samples:
 			_stamp(Vector2i(point.round()) + Vector2i.ONE * HALF, radius + 4, Color(0,0.5,1))

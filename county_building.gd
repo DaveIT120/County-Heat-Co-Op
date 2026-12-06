@@ -5,6 +5,8 @@ const ROOFS := ["#734a3e", "#47515b", "#586754"]
 const GLASS := "#507982"
 const DARK := "#363d40"
 const TRIM := "#e9e3cf"
+const Property := preload("res://property_profile.gd")
+const Fixture := preload("res://city_fixture.gd")
 const SIGNS := {"bank":"COUNTY TRUST", "police":"COUNTY POLICE", "jeweler":"OPAL & ORE",
 	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS"}
 const ACCENTS := {"bank":"#555d4e", "police":"#344d73", "jeweler":"#22645b", "fuel":"#d45739",
@@ -15,6 +17,13 @@ static var cube: BoxMesh
 static var paint: StandardMaterial3D
 static var glazing: StandardMaterial3D
 var panes: Array[Transform3D] = []
+var profile: Dictionary
+var front_door: Fixture
+var footprint: Vector2
+var layout_epoch := 0
+var ground_room: StaticBody3D
+var ground_height := 0.0
+var parked_car: Node3D
 
 
 func _box(p: Vector3, size: Vector3, tint: String, solid := false) -> void:
@@ -28,21 +37,34 @@ func _box(p: Vector3, size: Vector3, tint: String, solid := false) -> void:
 		shape_owner_add_shape(id, shape)
 
 
-func build(kind: String, footprint: Vector2, variation: int, apron: float) -> void:
+func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> void:
 	set_meta("kind",kind)
+	profile = Property.make(absi(String(name).hash()) + variation, kind)
+	footprint = dimensions
+	interior_seed = variation
 	var w := footprint.x
 	var d := footprint.y
 	var front := d * 0.5
-	var urban := kind in ["office","apartment","terrace"]
+	var urban := kind in ["office","apartment","terrace","hotel"]
 	var home := kind in ["house","villa"] or urban
 	var h := 3.5 if kind == "house" else 4.8
 	var wall: String = WALLS[variation % WALLS.size()] if home else "#dfd4bd"
 	var accent: String = ROOFS[variation % ROOFS.size()] if home else ACCENTS[kind]
+	front_door = add_door(self, Vector3(0,0.07,front), 0.0, 2.37, 2.55)
 	# All buildings share an unobstructed central doorway opening onto a shallow apron.
 	_box(Vector3(0,0.015,apron/2), Vector3(w+0.8,0.13,d+apron), "#a7a49a", true)
 	_box(Vector3(0,h/2,-front), Vector3(w, h, 0.26), wall, true)
 	for side in [-1,1]:
-		_box(Vector3(side*w/2,h/2,0), Vector3(0.26,h,d), wall,true)
+		if side == garage_side:
+			var door_z := front - 3.10
+			var back_length := door_z - 0.62 + front
+			var front_length := front - door_z - 0.62
+			_box(Vector3(side*w/2,h/2,-front+back_length/2), Vector3(0.26,h,back_length),wall,true)
+			_box(Vector3(side*w/2,h/2,front-front_length/2), Vector3(0.26,h,front_length),wall,true)
+			_box(Vector3(side*w/2,(h+2.25)/2,door_z), Vector3(0.26,h-2.25,1.24),wall,true)
+			add_door(self, Vector3(side*w/2,0.08,door_z), PI/2, 1.23, 2.16)
+		else:
+			_box(Vector3(side*w/2,h/2,0), Vector3(0.26,h,d), wall,true)
 		var wing := w/2 - 1.2
 		var mid: float = side * (1.2 + wing/2)
 		_box(Vector3(mid,0.5,front),Vector3(wing,1.0,0.26),wall,true)
@@ -58,11 +80,21 @@ func build(kind: String, footprint: Vector2, variation: int, apron: float) -> vo
 	_box(Vector3(0,(h+2.7)/2,front),Vector3(2.4,h-2.7,0.26),wall,true)
 	if garage_side != 0:
 		_home_garage(w,front,apron,wall,accent)
+	if kind in ["house","villa","terrace"]:
+		_garden(w, front, variation)
 	var multilevel := urban or kind == "villa"
 	if not multilevel:
 		_box(Vector3(0,h+0.12,0),Vector3(w+0.6,0.24,d+0.7),accent,true)
 	if multilevel:
 		_upper_storeys(kind,w,d,h,variation,wall,accent)
+		if kind == "hotel":
+			var sign_label := Label3D.new()
+			sign_label.text = "COUNTY GRAND HOTEL"
+			sign_label.font_size = 60
+			sign_label.pixel_size = 0.012
+			sign_label.position = Vector3(0, 3.55, front+0.29)
+			sign_label.visibility_range_end = 210
+			add_child(sign_label)
 	elif kind == "house":
 		var roof := CSGPolygon3D.new()
 		roof.polygon = PackedVector2Array([Vector2(-w/2-0.6,0),Vector2(w/2+0.6,0),Vector2(0,2.4)])
@@ -105,13 +137,53 @@ func build(kind: String, footprint: Vector2, variation: int, apron: float) -> vo
 		windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(windows)
 		panes.clear()
-	var ground_room = self
-	var room_width := w
-	if multilevel:
-		ground_room = _room_shell(-STAIR_WIDTH/2,0)
-		room_width -= STAIR_WIDTH
-	preload("res://city_interior.gd").new().furnish(ground_room,kind,room_width,d,h,variation)
+	ground_height = h
+	_build_ground_room()
+
+
+func add_door(parent: Node3D, at: Vector3, yaw: float, width: float, height: float, epoch := 0) -> Fixture:
+	var door := Fixture.new()
+	door.position = at
+	door.rotation.y = yaw
+	parent.add_child(door)
+	door.build_door(width, height, epoch)
+	return door
+
+
+func layout_seed() -> int:
+	var layout := absi(hash([interior_seed, profile.seed, layout_epoch]))
+	return (layout & ~1) | ((int(profile.seed) + layout_epoch) % 2)
+
+
+func loot_pool() -> String:
+	var kind: String = get_meta("kind")
+	return Property.loot_list(profile, kind, layout_seed())
+
+
+func _build_ground_room() -> void:
+	ground_room = _room_shell(-STAIR_WIDTH/2 if storeys > 0 else 0.0, 0)
+	ground_room.set_meta("layout_epoch", layout_epoch)
+	ground_room.profile = profile
+	preload("res://city_interior.gd").new().furnish(ground_room, get_meta("kind"),
+		footprint.x - (STAIR_WIDTH if storeys > 0 else 0.0), footprint.y, ground_height, layout_seed())
 	ground_room._batch(85.0)
+
+
+func renew_layout(epoch: int, visitors: PackedVector3Array) -> void:
+	if layout_epoch == epoch:
+		return
+	for visitor in visitors:
+		var local := to_local(visitor)
+		if absf(local.x) < footprint.x/2+1.5 and absf(local.z) < footprint.y/2+1.5 and local.y < ground_height+storeys*STOREY+4:
+			return
+	layout_epoch = epoch
+	remove_child(ground_room)
+	ground_room.queue_free()
+	for room in loaded_rooms.values():
+		remove_child(room)
+		room.queue_free()
+	loaded_rooms.clear()
+	_build_ground_room()
 
 
 const STAIR_WIDTH := 2.15
@@ -138,6 +210,24 @@ func _home_garage(w: float,front: float,apron: float,wall: String,roof: String) 
 	# Retracted roll-up door leaves the full parking bay accessible.
 	for slat in 6:
 		_box(Vector3(x,2.73,front-0.25-slat*0.19),Vector3(4.65,0.1,0.16),"#85918f")
+	parked_car = preload("res://citizen_car.gd").new()
+	add_child(parked_car)
+	parked_car.build(int(profile.seed))
+	parked_car.position = Vector3(x,0.10,front-3.42)
+
+
+func _garden(w: float, front: float, variation: int) -> void:
+	_box(Vector3(0,0.05,-front-1.6),Vector3(w-1.0,0.10,3.2),"#829251")
+	for side in [-1,1]:
+		_box(Vector3(side*(w/2-0.8),0.30,-front-1.70),Vector3(0.55,0.55,2.8),"#567647",true)
+		_box(Vector3(side*(w/2-1.25),0.10,-front-1.55),Vector3(0.35,0.08,2.4),"#98664a")
+	if variation%3 != 0:
+		_pool(Vector3(0,0.14,-front-1.7), Vector2(w*0.42, 2.35))
+
+
+func _pool(at: Vector3, dims: Vector2) -> void:
+	_box(at, Vector3(dims.x+0.3,0.21,dims.y+0.3),"#e0d6c4",true)
+	_box(at+Vector3.UP*0.12, Vector3(dims.x,0.04,dims.y),"#599fae")
 
 
 # Blade signs face traffic in both directions along the street.
@@ -215,7 +305,7 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 	storeys = 1 + variation % 2
 	if kind == "apartment":
 		storeys = maxi(tower_levels,3 + variation % 4)
-	elif kind == "office":
+	elif kind in ["office","hotel"]:
 		storeys = 6 + variation % 9
 		storeys = maxi(storeys,tower_levels)
 		wall = ["#6d7f85","#515e68","#958e80"][variation % 3]
@@ -238,11 +328,27 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 			_window_wall(w,side*d/2,y,wall)
 		_box(Vector3(w/2-STAIR_WIDTH,y+0.48,0),Vector3(0.11,0.96,RUN),accent,true)
 	var top := base+storeys*STOREY
-	if storeys >= 30:
+	if storeys >= 30 and kind != "hotel":
 		_box(Vector3(0,top+0.85,0),Vector3(w*0.78,1.7,d*0.76),wall,true)
 		_box(Vector3(0,top+1.85,0),Vector3(w*0.58,0.65,d*0.55),accent,true)
-	_box(Vector3(0,top,0),Vector3(w+0.55,0.24,d+0.55),accent,true)
-	_box(Vector3(w*0.24,top+0.7,-d*0.2),Vector3(2.4,1.3,1.8),DARK,true)
+	if kind == "hotel":
+		_stairs(lane,top-STOREY,top+0.12)
+		_box(Vector3(-STAIR_WIDTH/2,top,0),Vector3(w-STAIR_WIDTH,0.24,d),accent,true)
+		var landing := (d-RUN)/2
+		for side in [-1,1]:
+			_box(Vector3(lane,top,side*(RUN+landing)/2),Vector3(STAIR_WIDTH,0.24,landing),accent,true)
+			_box(Vector3(side*w/2,top+0.55,0),Vector3(0.18,1.10,d),TRIM,true)
+			_box(Vector3(0,top+0.55,side*d/2),Vector3(w,1.10,0.18),TRIM,true)
+		_pool(Vector3(-w*0.23,top+0.18,0),Vector2(w*0.34,d*0.47))
+		_pool(Vector3(w*0.22,top+0.18,-d*0.25),Vector2(2.5,2.5))
+		for i in 4:
+			_box(Vector3(w*0.25,top+0.28,1.7+i*1.25),Vector3(2.2,0.22,0.66),TRIM,true)
+		_box(Vector3(-w*0.30,top+1.27,-d*0.40),Vector3(3.2,2.25,0.15),"#ac8766",true)
+		_box(Vector3(-w*0.30,top+2.35,-d*0.34),Vector3(3.2,0.14,2.7),"#ac8766",true)
+		_box(Vector3(-w*0.34,top+0.47,-d*0.39),Vector3(2.05,0.7,0.54),"#bfa788",true)
+	else:
+		_box(Vector3(0,top,0),Vector3(w+0.55,0.24,d+0.55),accent,true)
+		_box(Vector3(w*0.24,top+0.7,-d*0.2),Vector3(2.4,1.3,1.8),DARK,true)
 
 	# Building-mounted canopy and pavement fixtures make entrances legible from the street.
 	_box(Vector3(0,3.15,d/2+0.85),Vector3(4.0,0.20,1.9),accent)
@@ -300,8 +406,10 @@ func update_rooms(visitors: PackedVector3Array) -> void:
 			if loaded_rooms.has(index):
 				continue
 			var room = _room_shell(-STAIR_WIDTH/2,base_height+index*STOREY)
+			room.profile = profile
+			room.set_meta("layout_epoch",layout_epoch)
 			var kind: String = get_meta("kind")
-			preload("res://city_interior.gd").new().furnish(room,kind,room_size.x-STAIR_WIDTH,room_size.y,STOREY,interior_seed+37*(index+1))
+			preload("res://city_interior.gd").new().furnish(room,kind,room_size.x-STAIR_WIDTH,room_size.y,STOREY,layout_seed()+37*(index+1))
 			room._batch()
 			loaded_rooms[index] = room
 	for index in loaded_rooms.keys():

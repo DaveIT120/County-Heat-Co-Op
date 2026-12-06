@@ -38,6 +38,8 @@ func use(peer: int,action: StringName,has_key: bool) -> void:
 	if prop.kind == "safe" and not states.has(action) and not has_key:
 		return
 	activate(prop)
+	if prop.kind != "door":
+		get_parent().get_parent().population.report_suspicion(actor.global_position, peer)
 
 func activate(prop) -> void:
 	var previous: int = states.get(prop.action,0)
@@ -47,7 +49,7 @@ func activate(prop) -> void:
 	_apply(prop.action,value)
 	if not multiplayer.get_peers().is_empty():
 		_apply.rpc(prop.action,value)
-	if previous == 0:
+	if previous == 0 and prop.reward != &"":
 		var at: Vector3 = prop.to_global(Vector3(0,0.5,0.85))
 		get_parent().spawn_collectible(prop.reward,1,{},at)
 

@@ -10,12 +10,15 @@ const LANDMARKS := [
 const SIZE := {"house": Vector2(10,9), "villa": Vector2(17,12), "cafe": Vector2(13,10),
 	"jeweler": Vector2(14,11), "bank": Vector2(21,15), "police": Vector2(33,22),
 	"fuel": Vector2(15,9), "garage": Vector2(16,12), "market": Vector2(18,12),
-	"apartment": Vector2(17,19), "office": Vector2(20,23), "terrace": Vector2(14,14)}
+	"apartment": Vector2(17,19), "office": Vector2(20,23), "hotel": Vector2(23,23), "terrace": Vector2(14,14)}
 var occupied: Array[Rect2] = []
 var multilevel_buildings: Array[Node3D] = []
-var residential_towers: Array[Vector2] = []
 var office_towers := 0
 var room_timer := 0.0
+var buildings: Array[Node3D] = []
+var residences: Array[Node3D] = []
+var _layout_cursor := 0
+var _house_count := 0
 
 
 func build(land, roads) -> void:
@@ -25,7 +28,7 @@ func build(land, roads) -> void:
 	for target: Vector2 in [Vector2(-410,-185),Vector2(12,75),Vector2(425,195)]:
 		_district_frontage(roads,target,"police")
 	for target: Vector2 in [Vector2(-460,220),Vector2(125,-330),Vector2(435,-100)]:
-		_district_frontage(roads,target,"apartment",34 + int(absf(target.x))%11)
+		_district_frontage(roads,target,"hotel" if target.x != 125 else "office",34 + int(absf(target.x))%11)
 	for target: Vector2 in [Vector2(-315,155),Vector2(345,-190)]:
 		_district_frontage(roads,target,"market")
 	_build_high_street(roads)
@@ -54,14 +57,13 @@ func build(land, roads) -> void:
 				var lot := Rect2(center + face * apron * 0.5 - half, half * 2).grow(2.0)
 				var garage_side := 0
 				if kind in ["house","villa"]:
-					var right := Vector2(face.y,-face.x)
-					for side_sign in [1,-1]:
-						var extension := right*5.2*float(side_sign)
-						var combined := lot.merge(Rect2(lot.position+extension,lot.size))
-						if _available(combined,roads):
-							garage_side = side_sign
-							lot = combined
-							break
+					lot = lot.merge(Rect2(lot.position-face*3.2,lot.size))
+					if _house_count % 10 != 9:
+						garage_side = _garage_side(lot, face, roads)
+						if garage_side == 0:
+							continue
+						var extension: Vector2 = Vector2(face.y,-face.x)*5.2*garage_side
+						lot = lot.merge(Rect2(lot.position+extension,lot.size))
 				if not _available(lot, roads):
 					continue
 				var y: float = land._ground_y(center.x, center.y)
@@ -78,6 +80,7 @@ func build(land, roads) -> void:
 				add_child(building)
 				building.garage_side = garage_side
 				building.build(kind, size_xz, rng.randi_range(0, 999), apron)
+				_register(building,kind)
 				occupied.append(lot)
 				roads.atlas.fill_rect(Rect2i(lot.position.floor() + Vector2.ONE * roads.HALF, lot.size.ceil()), Color.BLUE)
 				count += 1
@@ -122,6 +125,7 @@ func _reserve_parking(roads) -> void:
 				garage.rotation.y = atan2(face.x,face.y)
 				add_child(garage)
 				garage.build_garage(occupied.size()+1)
+				_register(garage,"parking")
 				occupied.append(lot)
 				roads.public_lots.append(lot)
 				placed = true
@@ -169,6 +173,40 @@ func _physics_process(delta: float) -> void:
 		visitors.append(player.global_position)
 	for building in multilevel_buildings:
 		building.update_rooms(visitors)
+	var clock = get_parent().get_parent().clock
+	if clock:
+		for i in mini(9,residences.size()):
+			residences[_layout_cursor].renew_layout(clock.layout_epoch(),visitors)
+			_layout_cursor = (_layout_cursor+1)%residences.size()
+
+
+func _register(building: Node3D, kind: String) -> void:
+	buildings.append(building)
+	if kind in preload("res://property_profile.gd").HOMES:
+		residences.append(building)
+	if kind in ["house","villa","terrace"]:
+		_house_count += 1
+
+
+func _garage_side(lot: Rect2, face: Vector2, roads) -> int:
+	for side in [1,-1]:
+		var extension: Vector2 = Vector2(face.y,-face.x)*5.2*side
+		if _available(lot.merge(Rect2(lot.position+extension,lot.size)),roads):
+			return side
+	return 0
+
+
+func nearest_building(point: Vector3, reach: float) -> Node3D:
+	var best := reach
+	var closest: Node3D
+	for building in buildings:
+		var local: Vector3 = building.to_local(point)
+		var offset: Vector2 = Vector2(local.x,local.z).abs() - building.footprint*0.5
+		var distance := offset.max(Vector2.ZERO).length() + Vector2(local.x,local.z).length()*0.012
+		if distance < best:
+			best = distance
+			closest = building
+	return closest
 
 
 func _build_high_street(roads) -> void:
@@ -203,22 +241,20 @@ func _build_high_street(roads) -> void:
 			_place_frontage(kind,center,face,dims,absi(43*n + 17*side),lot,roads)
 
 
-func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, variation: int, lot: Rect2, roads, levels := 0) -> void:
+func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, variation: int, lot: Rect2, roads, levels := 0, garage_side := 0) -> void:
 	var building := Building.new()
 	if levels > 0:
 		building.tower_levels = levels
 	elif kind == "office" and office_towers < 4:
 		building.tower_levels = 30 + variation%13
 		office_towers += 1
-	elif kind == "apartment" and pos.length() < 350 and residential_towers.size() < 2:
-		if residential_towers.all(func(other): return pos.distance_squared_to(other) > 160*160):
-			building.tower_levels = 32 + residential_towers.size()*5
-			residential_towers.append(pos)
 	building.name = "%s_%04d" % [kind, occupied.size()]
 	building.position = Vector3(pos.x,0,pos.y)
 	building.rotation.y = atan2(facing.x,facing.y)
 	add_child(building)
+	building.garage_side = garage_side
 	building.build(kind,size_xz,variation,3.0)
+	_register(building,kind)
 	occupied.append(lot)
 	roads.atlas.fill_rect(Rect2i(lot.position.floor()+Vector2.ONE*roads.HALF,lot.size.ceil()),Color.BLUE)
 
@@ -252,8 +288,17 @@ func _place_frontage(kind: String, center: Vector2, facing: Vector2, dims: Vecto
 	for setback in range(0,17,2):
 		var offset := -facing * setback
 		var candidate := Rect2(lot.position + offset, lot.size)
+		var garage_side := 0
+		if kind == "terrace":
+			candidate = candidate.merge(Rect2(candidate.position-facing*3.2,candidate.size))
+			if _house_count % 10 != 9:
+				garage_side = _garage_side(candidate,facing,roads)
+				if garage_side == 0:
+					continue
+				var extension := Vector2(facing.y,-facing.x)*5.2*garage_side
+				candidate = candidate.merge(Rect2(candidate.position+extension,candidate.size))
 		if _available(candidate,roads):
-			_place(kind,center + offset,facing,dims,variation,candidate,roads)
+			_place(kind,center + offset,facing,dims,variation,candidate,roads,0,garage_side)
 			return
 
 

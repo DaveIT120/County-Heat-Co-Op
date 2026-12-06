@@ -20,7 +20,8 @@ const POIS := {
 	"parking":["Parkhaus","P",Color("#afb9ff")],
 	"cafe":["Café","C",Color("#dda6ae")],
 	"market":["Supermarkt","M",Color("#b7db84")],
-	"garage":["Werkstatt","W",Color("#b3bfc4")]
+	"garage":["Werkstatt","W",Color("#b3bfc4")],
+	"hotel":["Luxushotel","H",Color("#efd6b5")]
 }
 var landmarks := {}
 var world: Node3D
@@ -106,7 +107,10 @@ func _draw_overlay() -> void:
 		for site in Roads.SITES.values():
 			_marker(chart, site.get_center(), Color("#9cb5b6"), "")
 		_text(Vector2(24, 31), "Landkreiskarte", 23, Ink)
-		_text(Vector2(24, size.y - 16), "%s Schließen   ·   Mausrad Zoom   ·   Ziehen Verschieben" % Bindings.display_name(&"world_map"), 13, Ink)
+		_text(Vector2(24, size.y - 16), "%s Schließen   ·   Mausrad Zoom   ·   Ziehen Verschieben   ·   %s Beutepool" % [Bindings.display_name(&"world_map"),Bindings.display_name(&"property_info")], 13, Ink)
+		var building := pointed_property()
+		if building:
+			_text(Vector2(24,55),"%s  ·  %.1f / 10" % [building.profile.title,building.profile.difficulty],14,Accent)
 		if size.x - chart.end.x > 146.0:
 			_legend(chart.end.x + 23.0, chart.position.y + 21.0)
 	if player != null:
@@ -198,6 +202,15 @@ func _gui_input(event: InputEvent) -> void:
 func _limit_center() -> void:
 	var edge := Vector2.ONE * ((WORLD_SPAN - _span) * 0.5)
 	_center = _center.clamp(-edge, edge)
+
+
+func pointed_property() -> Node3D:
+	var cursor := get_local_mouse_position()
+	var chart := _square()
+	if not chart.has_point(cursor):
+		return null
+	var point := _center + (cursor-chart.get_center()) * _span / chart.size.x
+	return world.city.nearest_building(Vector3(point.x,0,point.y),clampf(_span/chart.size.x*6.0,5.0,34.0))
 
 
 func _local_player() -> Node3D:

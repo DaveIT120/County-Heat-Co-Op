@@ -57,6 +57,11 @@ var fists := MeleeInput.new()
 var service_pose := Vector2(-1, 0)
 var service_item: StringName
 var service_wheel := -1
+var deploying := false
+var deployment_heading := 0.0
+var deployment_time := 0.0
+var _deployed_trigger := false
+var _mount_aim_pressed := false
 
 
 func _ready() -> void:
@@ -95,10 +100,14 @@ func handle_input(event: InputEvent) -> bool:
 		elif event.is_action_released(&"aim_weapon") and throw_charge >= 0.0:
 			_throw_released = true
 		return true
+	elif event.is_action_pressed("interact") and deploying:
+		pack_mount()
 	elif event.is_action_pressed("interact"):
 		_take_pressed = true
 	elif event.is_action_pressed("fire"):
 		_fire_pressed = true
+	elif equipped and Catalog.weapon(weapon_id).mounted and event.is_action_pressed("aim_weapon"):
+		_mount_aim_pressed = true
 	elif event.is_action_pressed("reload"):
 		reload()
 	elif event.is_action_pressed("inspect_weapon"):
@@ -113,7 +122,8 @@ func handle_input(event: InputEvent) -> bool:
 
 
 func wants_aim() -> bool:
-	return equipped and player.input_enabled and player.car_pose < 0.03 and not busy() and not customizing and Input.is_action_pressed("aim_weapon")
+	return equipped and player.input_enabled and player.car_pose < 0.03 and not busy() and not customizing \
+		and (not Catalog.weapon(weapon_id).mounted or deploying and deployment_time >= 0.43) and Input.is_action_pressed("aim_weapon")
 
 
 func wants_shot_pose() -> bool:
@@ -161,6 +171,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	if _take_pressed and available:
 		_interact()
 	available = available and not busy()
+	_update_mount(delta, available and not driving, grounded)
 	var aim := wants_aim()
 	var magnification := current_zoom() if aim else 1
 	var sniper: bool = aim and attachments.get(&"sight", &"") in Catalog.SNIPER_OPTICS
@@ -173,7 +184,8 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 			_zoom(target, 0.18)
 		player.third_person_camera.fov = clampf(Catalog.aim_fov(magnification), 53.0, 68.0) if aim else Catalog.BASE_FOV
 	_third_shot_ready = false
-	if (_fire_pressed or _third_shot_queued or _automatic_fire()) and available and not driving and equipped:
+	if (_fire_pressed or _third_shot_queued or _automatic_fire()) and available and not driving and equipped \
+		and (not Catalog.weapon(weapon_id).mounted or deploying and deployment_time >= 0.43):
 		_third_shot_queued = false
 		if player.third_person and loaded > 0 and _fire_delay <= 0.0:
 			_third_shot_queued = absf(angle_difference(player.rotation.y, player.facing_heading())) > 0.16
@@ -186,9 +198,11 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	fists.update(delta, self, available and _can_use_fists())
 	_take_pressed = false
 	_fire_pressed = false
+	_mount_aim_pressed = false
 	var first_person_aim: bool = aim and not player.third_person
 	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded, player.running,
-		first_person_aim, throw_charge, magnification, fists.pose, service_pose, service_item, player._posture)
+		first_person_aim, throw_charge, magnification, fists.pose, service_pose, service_item, player._posture,
+		smoothstep(0.02,0.43,deployment_time))
 	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0
 	var full_scope: bool = first_person_aim and sniper
 	player.hud.set_aim_display(first_person_aim, scope_zoom, full_scope)
@@ -197,6 +211,38 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	player.hud.set_throw_charge(throw_charge)
 	_prompt.visible = player.input_enabled and not customizing and not full_scope
 	_prompt.text = _context_label()
+	if deploying and _message_time <= 0.0:
+		_prompt.text = "MG wird aufgestellt …" if deployment_time < 0.43 else "[%s] MG abbauen" % Bindings.display_name(&"interact")
+
+
+func _update_mount(delta: float, available: bool, grounded: bool) -> void:
+	if not equipped or not available or not grounded or not Catalog.weapon(weapon_id).mounted:
+		if deploying and (not equipped or player.car_pose > 0.03 or not grounded or not Catalog.weapon(weapon_id).mounted):
+			pack_mount()
+		return
+	if not deploying and (_fire_pressed or _mount_aim_pressed):
+		if player.flying or player.velocity.length() > 2.3:
+			return
+		deploying = true
+		deployment_heading = player.facing_heading()
+		deployment_time = 0.0
+		_deployed_trigger = _fire_pressed
+		site.set_deployment(player, true)
+	if deploying:
+		var before := deployment_time
+		deployment_time = minf(0.55, deployment_time + delta)
+		if before < 0.43 and deployment_time >= 0.43 and _deployed_trigger:
+			_fire_pressed = true
+			_deployed_trigger = false
+
+
+func pack_mount() -> void:
+	if not deploying:
+		return
+	deploying = false
+	deployment_time = 0.0
+	_deployed_trigger = false
+	site.set_deployment(player, false)
 
 
 func fire_after_pose() -> void:
@@ -528,9 +574,7 @@ func _fire() -> void:
 	if not equipped or _fire_delay > 0:
 		return
 	var spec := Catalog.weapon(weapon_id)
-	if spec.mounted and not site.can_fire_mount(player):
-		notice("Use the heavy gun from its mount")
-		_fire_delay = 0.35
+	if spec.mounted and (not deploying or deployment_time < 0.43):
 		return
 	_fire_delay = spec.interval
 	if loaded == 0:

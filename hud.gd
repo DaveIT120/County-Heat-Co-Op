@@ -33,6 +33,18 @@ var _throw_charge := -1.0
 var _scope_only := false
 var _marker_time := 0.0
 var _marker_kind: StringName
+var county_time := ""
+var property_label := ""
+var property_difficulty := ""
+
+
+func update_county(time: String, property_name: String, difficulty: String) -> void:
+	if time == county_time and property_name == property_label and difficulty == property_difficulty:
+		return
+	county_time = time
+	property_label = property_name
+	property_difficulty = difficulty
+	queue_redraw()
 
 
 func _ready() -> void:
@@ -129,6 +141,13 @@ func _draw() -> void:
 		_draw_marker(center)
 	if _scope_only:
 		return
+	if not county_time.is_empty():
+		draw_rect(Rect2(Vector2(18,34),Vector2(120,26)), PANEL)
+		_label(Vector2(28,52),county_time,14,ACCENT,107)
+	if not property_label.is_empty():
+		draw_rect(Rect2(Vector2(18,65),Vector2(300,45)), PANEL)
+		_label(Vector2(28,83),property_label,14,TEXT,280)
+		_label(Vector2(28,102),"%s  ·  [%s] Beutepool" % [property_difficulty,Bindings.display_name(&"property_info")],12,MUTED,280)
 	if _throw_charge >= 0.0:
 		var power_pos := center + Vector2(-60, 59)
 		draw_rect(Rect2(power_pos, Vector2(120, 26)), PANEL)

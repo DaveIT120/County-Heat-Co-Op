@@ -65,9 +65,9 @@
 - [x] Straßenlaternen, Ampelkreuzungen, Zebrastreifen und Sitzbänke
 - [x] Beleuchtete, individuell eingerichtete Erdgeschosse in Wohnungen und Geschäften
 
-- [ ] NPCs hinzufügen
+- [x] NPC-Bewohner mit Namen, Beschreibungen, Tagesplänen und Nachtaktivitäten
 - [ ] Alarmanlagen für Überfallziele hinzufügen
-- [ ] Tag-Nacht-Zyklus hinzufügen
+- [x] Tag-Nacht-Zyklus und synchronisierte HUD-Uhr
 
 - [x] Escape drücken für Menü Einstellung
 
@@ -78,7 +78,7 @@
 - [x] Parks, Basketballplätze und Sees hinzufügen
 - [x] Bestimmte Gebäude wie Polizeiwache, Bank etc. besser erkennbar machen
 - [x] Mehr Gehwege
-- [ ] Haus Interior mehr polishen
+- [x] Räume, Türen, Garagen mit Durchgang, Gärten und Pools
 - [x] Collectibles in Gebäuden (Cash, Wertsachen)
 - [x] Bürgersteig richtig verbinden
 - [x] Brücke fixen
@@ -92,6 +92,12 @@
 - [x] Fahrzeugvorschau mit Zustand, Level und Seltenheit im Fahrer- und Kofferrauminventar
 - [x] Handschuhfach mit drei Feldern für kleine Gegenstände
 - [x] Hohe Blockhaltung, Hülsenauswurf und sichtbarer Magazinwechsel in beiden Perspektiven
+- [x] Hülsen und Magazine bleiben sichtbar am Boden liegen
+- [x] Tragbares schweres MG mit Aufstellanimation und 180°-Schwenkbereich
+- [x] Gebäudeinfo und Beutepool auf L, Schwierigkeitsstufen 0,1–10 und neue Wohnungsgrundrisse alle 48 Spielstunden
+- [x] Rechtsverkehr, Blinker, Parkhaus- und Einkaufsfahrten sowie Fußgängerampeln
+- [x] Augenzeugen und Polizeistreife mit Anfahrt und Sirene
+- [x] Bürohochhäuser und Luxushotel mit Dachspa
 - [ ] Untergrund Parkgaragen bei Wolkenkratzern und Großen Gebäuden
 - [ ] Balkons bei Häusern
 - [ ] Parkplätze vor Polizeiwache

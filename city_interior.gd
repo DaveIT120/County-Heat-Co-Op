@@ -51,18 +51,25 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 	if kind == "bank":
 		fixture_type = "safe"
 	_fixture(fixture_type,Vector3(w/2-0.68,0.10,d*0.34),-PI/2)
-	if kind in ["house","villa","terrace","apartment"]:
+	if kind in ["house","villa","terrace","apartment","hotel"]:
 		for side in [-1,1]:
 			box(Vector3(side*(w/2-0.16),0.17,0),Vector3(0.08,0.16,d-0.28),LINEN)
 		box(Vector3(0,0.17,-d/2+0.16),Vector3(w-0.3,0.16,0.08),LINEN)
-		bedroom(Vector3(x,0,-d/2+1.9), w)
-		kitchen(Vector3(-x,0,-d/2+0.80))
-		if w >= 11:
-			_washroom(Vector3(0,0,-d/2+1.55))
-			var fridge := Vector3(-x-signf(x)*1.90,0,-d/2+0.85)
-			box(fridge+Vector3.UP*1.04,Vector3(0.82,1.9,0.82),"#b9bfba",true)
-			box(fridge+Vector3(0,1.52,0.42),Vector3(0.79,0.035,0.025),INK)
-			box(fridge+Vector3(-0.31,1.04,0.45),Vector3(0.035,0.38,0.05),INK)
+		var bed := Vector3(x,0,-d/2+1.65)
+		var bath := Vector3(-mirror*minf(2.35,w*0.25),0,-d/2+1.55)
+		bedroom(bed, w)
+		_bedroom_entry(bed, mirror)
+		_washroom(bath)
+		var kitchen_x := -mirror*(w/2-0.60)
+		_kitchen_side(Vector3(kitchen_x,0,-0.36), mirror)
+		room.set_meta("bed_waypoint", bed+Vector3(0,0.76,0))
+		room.set_meta("bath_waypoint", bath+Vector3(-0.58,0.02,-0.16))
+		room.set_meta("bed_entry", bed+Vector3(0,0.02,1.74))
+		room.set_meta("bath_entry", bath+Vector3(-0.53,0.02,1.47))
+		if kind != "hotel":
+			_fixture("closet",Vector3(mirror*(w/2-0.60),0.10,-d*0.23),-mirror*PI/2)
+			var extra := preload("res://property_profile.gd").extra_fixture(room.profile.difficulty)
+			_fixture(extra,Vector3(mirror*(w/2-0.68),0.10,d*0.12),-mirror*PI/2)
 		lounge(Vector3(-x,0,z))
 		var pot := Vector3(-mirror*(w/2-0.70),0,d/2-0.7)
 		box(pot+Vector3.UP*0.36,Vector3(0.52,0.52,0.52),wood,true)
@@ -164,6 +171,7 @@ func _washroom(p: Vector3) -> void:
 	for side in [-1,1]:
 		box(p+Vector3(side*1.16,1.27,0),Vector3(0.11,2.38,2.7),"#d8d8ca",true)
 	box(p+Vector3(0.77,1.27,1.30),Vector3(0.86,2.38,0.11),"#d8d8ca",true)
+	room.add_door(room, p+Vector3(-0.52,0.10,1.30), 0.0, 1.09, 2.12, room.get_meta("layout_epoch",0))
 	box(p+Vector3(-0.59,0.45,-0.73),Vector3(0.60,0.65,0.81),LINEN,true)
 	box(p+Vector3(-0.59,0.82,-1.03),Vector3(0.62,0.45,0.26),LINEN)
 	box(p+Vector3(0.62,0.56,-0.74),Vector3(0.8,0.88,0.62),wood,true)
@@ -186,6 +194,20 @@ func bedroom(p: Vector3, width: float) -> void:
 	var side := signf(p.x)
 	box(p+Vector3(-side*1.36,1.21,-0.42),Vector3(0.12,2.25,2.5), "#d8ccba",true)
 	box(p+Vector3(0,0.81,-1.28),Vector3(minf(width*0.34,2.0),1.38,0.15),"#c9b99b",true)
+
+
+func _bedroom_entry(p: Vector3, mirror: int) -> void:
+	box(p+Vector3(-mirror*1.36,1.23,1.02),Vector3(0.12,2.25,1.08),"#d8ccba",true)
+	box(p+Vector3(mirror*0.87,1.23,1.50),Vector3(0.86,2.25,0.11),"#d8ccba",true)
+	room.add_door(room, p+Vector3(-mirror*0.14,0.10,1.50), 0.0, 1.13, 2.12, room.get_meta("layout_epoch",0))
+
+
+func _kitchen_side(p: Vector3, mirror: int) -> void:
+	box(p+Vector3.UP*0.57,Vector3(0.79,0.96,2.2),wood,true)
+	box(p+Vector3.UP*1.10,Vector3(0.89,0.10,2.2),LINEN)
+	box(p+Vector3(0,1.16,-0.51),Vector3(0.53,0.028,0.66),INK)
+	box(p+Vector3(0,1.16,0.45),Vector3(0.53,0.028,0.59),"#788f97")
+	box(p+Vector3(-mirror*0.31,1.25,0.58),Vector3(0.08,0.31,0.08),INK)
 
 
 func kitchen(p: Vector3) -> void:

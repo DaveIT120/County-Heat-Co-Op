@@ -72,6 +72,7 @@ const SLOT_PARTS := {
 const PART_INDEX_BITS := 3
 const PART_INDEX_MASK := (1 << PART_INDEX_BITS) - 1
 const AIM_KIT := 1 << (4 + PART_INDEX_BITS * 3)
+const DEPLOY_KIT := AIM_KIT << 1
 const BASE_FOV := 75.0
 const OPTICAL_ZOOM := {
 	&"compact_scope": [1, 2],

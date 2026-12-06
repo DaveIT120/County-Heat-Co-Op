@@ -41,7 +41,7 @@ var _pickup_tick := 0.0
 var _pickup_pose_revision := 0
 var _awake_pickups: Dictionary = {}
 var _holes: Array[MeshInstance3D] = []
-var _mount: Vector3
+var _deployed := {}
 var _dummy_labels: Dictionary = {}
 var _dummy_hits := PackedInt32Array()
 var _range_floor := 0.0
@@ -216,18 +216,11 @@ func _build_armory() -> void:
 		var x := (index % 7 - 3) * 1.12
 		Props.box(table, Vector3(0.94, 0.018, 0.99), Vector3(x, 0.914, 0), mat)
 		var holder := Props.pivot(table, Vector3(x + 0.10, 0.962, 0.02))
-		if not spec.mounted:
-			holder.rotation = Vector3(0, -PI * 0.5, PI * 0.5)
-		else:
-			holder.position.y += 0.24
-			_mount = holder.global_position + Vector3(0, 0, 1.0)
-			var mount := Props.material("#414744", 0.45)
-			Props.box(table, Vector3(0.52, 0.055, 0.65), Vector3(x, 0.936, -0.07), mount)
-			Props.box(table, Vector3(0.22, 0.11, 0.25), Vector3(x, 1.014, -0.19), mount)
+		holder.rotation = Vector3(0, -PI * 0.5, PI * 0.5)
 		Models.build(holder, id)
 		var title := "%s\n%s" % [spec.name, Catalog.AMMO[spec.ammo][0]]
 		if spec.mounted:
-			title += "\nFIRE FROM MOUNT"
+			title += "\nDEPLOY ON LEVEL GROUND"
 		var label: Label3D = _sign(table, Vector3(x, 0.98, 0.54), title)
 		label.modulate = Color("#e1cc9a")
 		_add_loot(table, holder, id, id, 1, Vector3(x, 1.025, 0.03), Vector3(0.99, 0.25, 0.99))
@@ -300,6 +293,7 @@ func reset_session() -> void:
 	_landscape.reset_saplings()
 	_officer.reset_pose()
 	_last_shot.clear()
+	_deployed.clear()
 	for action in _pickups.keys():
 		_forget_pickup(action)
 	_pickup_claims.clear()
@@ -626,8 +620,32 @@ func _forget_pickup(action: StringName) -> void:
 	body.queue_free()
 
 
-func can_fire_mount(player: CharacterBody3D) -> bool:
-	return player.global_position.distance_to(_mount) < 1.65 and player.velocity.length() < 0.9 and player.is_on_floor()
+func set_deployment(player: CharacterBody3D, planted: bool) -> void:
+	var peer := player.get_multiplayer_authority()
+	if multiplayer.is_server():
+		_deployment(peer, planted, player.global_position, player.facing_heading())
+	else:
+		_request_deployment.rpc_id(1, planted, player.global_position, player.facing_heading())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_deployment(planted: bool, at: Vector3, heading: float) -> void:
+	_deployment(multiplayer.get_remote_sender_id(), planted, at, heading)
+
+
+func _deployment(peer: int, planted: bool, at: Vector3, heading: float) -> void:
+	_deployed.erase(peer)
+	if not planted or not at.is_finite() or not is_finite(heading):
+		return
+	var player := _pickup_player(peer)
+	if player != null and player.car_pose < 0.03 and player.global_position.distance_to(at) < 1.25:
+		_deployed[peer] = [at, heading, Time.get_ticks_msec()]
+
+
+func can_fire_mount(player: CharacterBody3D, heading: float) -> bool:
+	var mount: Array = _deployed.get(player.get_multiplayer_authority(), [])
+	return not mount.is_empty() and player.car_pose < 0.03 and player.global_position.distance_to(mount[0]) < 0.85 \
+		and absf(angle_difference(mount[1], heading)) <= PI * 0.51 and Time.get_ticks_msec() - int(mount[2]) >= 300
 
 
 func _set_loot_visible(entry: Dictionary, shown: bool) -> void:
@@ -669,7 +687,8 @@ func fire(player: CharacterBody3D, accuracy: float, weapon: StringName, suppress
 	if muzzle_shot and direction.dot(forward) <= 0.001:
 		direction = forward
 	direction = direction.normalized()
-	var ejection: Vector3 = player.model.ejection_position(from + forward * 0.25, weapon) if player.third_person else from + forward * 0.25
+	var receiver: Vector3 = camera_origin + forward * 0.34 + view.global_basis.x * 0.13 - Vector3.UP * 0.24
+	var ejection: Vector3 = player.model.ejection_position(receiver, weapon) if player.third_person else receiver
 	if multiplayer.is_server():
 		_resolve_shot(multiplayer.get_unique_id(), from, direction, weapon, accuracy, suppressed, muzzle_shot, ejection)
 	else:
@@ -697,12 +716,16 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	if shooter.global_position.distance_to(from) > 4.0 or not is_equal_approx(direction.length(), 1.0):
 		return
 	var spec := Catalog.weapon(weapon)
-	if spec.mounted and not can_fire_mount(shooter):
+	var heading := atan2(-direction.x, -direction.z)
+	if spec.mounted and not can_fire_mount(shooter, heading):
 		return
 	var now := Time.get_ticks_msec()
 	if now - int(_last_shot.get(peer, -1000)) < int(spec.interval * 800.0):
 		return
 	_last_shot[peer] = now
+	var population = get_parent().population
+	if population != null:
+		population.report_suspicion(shooter.global_position,peer)
 	var cover := {}
 	if muzzle_shot:
 		var eye: Vector3 = shooter.tracer_eye_origin()
@@ -818,9 +841,8 @@ func _sync_dummy_hits(totals: PackedInt32Array) -> void:
 
 @rpc("authority", "call_remote", "unreliable")
 func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedVector3Array, targets: PackedInt32Array, quiet: bool, visible_muzzle := false,
-		ejection := Vector3.INF, direction := Vector3.FORWARD, peer := 0, wide_case := false) -> void:
-	var actor := _pickup_player(multiplayer.get_unique_id())
-	if ejection.is_finite() and (peer != multiplayer.get_unique_id() or actor != null and actor.third_person):
+		ejection := Vector3.INF, direction := Vector3.FORWARD, _peer := 0, wide_case := false) -> void:
+	if ejection.is_finite():
 		var up := Vector3.RIGHT if absf(direction.y) > 0.97 else Vector3.UP
 		Debris.casing(self, Transform3D(Basis.looking_at(direction, up), ejection), wide_case)
 	var emitter := AudioStreamPlayer3D.new()

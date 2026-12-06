@@ -30,6 +30,7 @@ const ACTIONS := {
 	&"customize_weapon": ["Waffe anpassen / im Inventar ablegen", KEY_G],
 	&"field_inventory": ["Inventar", KEY_I],
 	&"world_map": ["Gesamtkarte", KEY_M],
+	&"property_info": ["Gebäude und Beute", KEY_L],
 	&"wardrobe": ["Kleidung und Ausrüstung", KEY_O],
 	&"holster": ["Waffe ziehen / wegstecken", KEY_H],
 	&"vehicle_brake": ["Fahrzeugbremse", KEY_X],

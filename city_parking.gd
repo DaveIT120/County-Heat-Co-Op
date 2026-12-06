@@ -9,6 +9,9 @@ const RUN_LENGTH := 23.0
 
 func build_garage(number: int) -> void:
 	set_meta("kind","parking")
+	footprint = Vector2(WIDTH,DEPTH)
+	profile = Property.make(number,"parking")
+	profile.title = "County Parking %02d" % number
 	add_to_group("parking_garages")
 	var decks: int = DECK_COUNTS[posmod(number-1,DECK_COUNTS.size())]
 	set_meta("decks",decks)
@@ -50,3 +53,7 @@ func build_garage(number: int) -> void:
 		_box(sign_label.position-Vector3.BACK*0.15,Vector3(16,1.35,0.22),"#295c78")
 		add_child(sign_label)
 	_batch()
+
+
+func loot_pool() -> String:
+	return "Keine Beute eingetragen"
