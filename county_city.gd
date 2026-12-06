@@ -71,30 +71,30 @@ func build(land, roads) -> void:
 func _fill_public_spaces(roads) -> void:
 	var amenities := preload("res://city_public_spaces.gd").new()
 	var serial := 0
-	# Search each district outward from its centre for a full, unbuilt parcel.
+	# Search block interiors as well as the less crowded edges of each district.
+	var offsets: Array[Vector2] = []
+	for dz in range(-440,441,8):
+		for dx in range(-440,441,8):
+			offsets.append(Vector2(dx,dz))
+	offsets.sort_custom(func(a,b): return a.length_squared() < b.length_squared())
 	for z in range(-360,400,180):
 		for x in range(-540,600,180):
-			var placed := false
-			for radius in range(0,81,12):
-				for direction: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2(1,1), Vector2(-1,1), Vector2(1,-1), Vector2(-1,-1)]:
-					var centre := Vector2(x,z) + direction*radius
-					var lot := Rect2(centre-Vector2(18,13),Vector2(36,26))
-					if not _available(lot,roads):
-						continue
-					var site_overlap := false
-					for site: Rect2 in roads.SITES.values():
-						if site.intersects(lot):
-							site_overlap = true
-					if site_overlap:
-						continue
-					amenities.build(self,centre,serial)
-					occupied.append(lot)
-					roads.public_lots.append(lot)
-					serial += 1
-					placed = true
-					break
-				if placed:
-					break
+			for offset in offsets:
+				var centre := Vector2(x,z) + offset
+				var lot := Rect2(centre-Vector2(18,13),Vector2(36,26))
+				if not roads.CITY_BOUNDS.encloses(lot) or not _available(lot,roads):
+					continue
+				var site_overlap := false
+				for site: Rect2 in roads.SITES.values():
+					if site.intersects(lot):
+						site_overlap = true
+				if site_overlap:
+					continue
+				amenities.build(self,centre,serial)
+				occupied.append(lot)
+				roads.public_lots.append(lot)
+				serial += 1
+				break
 
 
 func _physics_process(delta: float) -> void:
@@ -138,9 +138,7 @@ func _build_high_street(roads) -> void:
 			var center := edge - face*(17 + dims.y/2)
 			var half := (face.orthogonal().abs()*(dims.x+1.5) + face.abs()*(dims.y+4.0))*0.5
 			var lot := Rect2(center+face*1.5-half, half*2)
-			if not _available(lot,roads):
-				continue
-			_place(kind,center,face,dims,absi(43*n + 17*side),lot,roads)
+			_place_frontage(kind,center,face,dims,absi(43*n + 17*side),lot,roads)
 
 
 func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, variation: int, lot: Rect2, roads) -> void:
@@ -174,9 +172,18 @@ func _build_blocks(roads, rng: RandomNumberGenerator) -> void:
 			var pos := p - facing * (float(frontage.radius) + 8.5 + size_xz.y/2)
 			var half := (facing.orthogonal().abs() * (size_xz.x+1.5) + facing.abs() * (size_xz.y+apron+1)) * 0.5
 			var lot := Rect2(pos + facing * apron/2 - half, 2*half)
-			if not _available(lot, roads):
-				continue
-			_place(kind,pos,facing,size_xz,rng.randi_range(0,999),lot,roads)
+			_place_frontage(kind,pos,facing,size_xz,rng.randi_range(0,999),lot,roads)
+
+
+func _place_frontage(kind: String, center: Vector2, facing: Vector2, dims: Vector2, variation: int, lot: Rect2, roads) -> void:
+	# A curved sidewalk can clip the corner of the parcel at its nominal setback.
+	# Try the nearest clear position on the same frontage before dropping the building.
+	for setback in range(0,17,2):
+		var offset := -facing * setback
+		var candidate := Rect2(lot.position + offset, lot.size)
+		if _available(candidate,roads):
+			_place(kind,center + offset,facing,dims,variation,candidate,roads)
+			return
 
 
 func _available(lot: Rect2, roads) -> bool:
