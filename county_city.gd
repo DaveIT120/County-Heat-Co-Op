@@ -25,6 +25,10 @@ func build(land, roads) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 92315
 	_reserve_parking(roads)
+	# Lawn between the central viaduct and the next east-side intersection.
+	var bridge_lawn := Rect2(15,-23,38,34)
+	occupied.append(bridge_lawn)
+	roads.public_lots.append(bridge_lawn)
 	_reserve_parking_lots(roads)
 	for target: Vector2 in [Vector2(-410,-185),Vector2(12,75),Vector2(425,195)]:
 		_district_frontage(roads,target,"police")
@@ -90,6 +94,7 @@ func build(land, roads) -> void:
 		if building.storeys > 0:
 			multilevel_buildings.append(building)
 	_fill_public_spaces(roads)
+	preload("res://city_public_spaces.gd").new().bridge_park(self,bridge_lawn.get_center())
 
 
 func _district_frontage(roads,target: Vector2,kind: String,levels := 0) -> void:

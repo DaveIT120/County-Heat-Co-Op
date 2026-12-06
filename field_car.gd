@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const Resident := preload("res://city_resident.gd")
+
 const Props := preload("res://prop_mesh.gd")
 const Sounds := preload("res://field_audio.gd")
 const Items := preload("res://item_models.gd")
@@ -79,6 +81,7 @@ var _blast_audio: AudioStreamPlayer3D
 
 func _ready() -> void:
 	add_to_group("county_vehicle")
+	collision_mask |= 16
 	trunk.name = "Trunk"
 	add_child(trunk)
 	glovebox.name = "Glovebox"
@@ -713,6 +716,10 @@ func _resolve_impacts(incoming: Vector3, forward: Vector3, right: Vector3) -> vo
 			continue
 		var direction := Vector3(incoming.x, 0, incoming.z).normalized()
 		var other = hit.get_collider()
+		if other is Resident and approach >= 1.5:
+			if other.hit_by_vehicle(self,direction,approach):
+				speed *= lerpf(0.90,0.97,clampf(approach/20.0,0,1))
+				return
 		if approach >= 3.6 and other is CharacterBody3D and other.is_in_group("county_vehicle"):
 			other._damage(approach * 0.67,0.2)
 			world_site().get_parent().population.traffic_collision(self,other,approach)
@@ -861,7 +868,7 @@ func _sample_ground() -> void:
 	for index in _wheels.size():
 		var wheel := _wheels[index]
 		var contact := to_global(Vector3(wheel.position.x, 0.0, wheel.position.z))
-		var query := PhysicsRayQueryParameters3D.create(contact + Vector3.UP * 0.76, contact - Vector3.UP * 0.39, collision_mask, ignored)
+		var query := PhysicsRayQueryParameters3D.create(contact + Vector3.UP * 0.76, contact - Vector3.UP * 0.39, collision_mask & ~16, ignored)
 		var hit := space.intersect_ray(query)
 		if hit.is_empty() or hit.normal.y < 0.30:
 			_suspension_target[index] = -0.17

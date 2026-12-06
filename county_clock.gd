@@ -6,6 +6,7 @@ const DAY := 1440.0
 const TrafficCycle := 30.0
 const LOCAL_LIGHT_LIMIT := 22
 var minutes := START
+var _elapsed := 0.0
 var _sync := 0.0
 var _render := 0.0
 var sunlight: DirectionalLight3D
@@ -45,7 +46,7 @@ func label() -> String:
 
 
 func seconds() -> float:
-	return (minutes - START) / RATE
+	return _elapsed
 
 
 func signal_phase() -> float:
@@ -63,6 +64,7 @@ func cars_may_cross(east_west: bool) -> bool:
 
 
 func _process(delta: float) -> void:
+	_elapsed += delta
 	minutes += delta * RATE
 	_render += delta
 	if _render >= 0.30:
@@ -76,13 +78,24 @@ func _process(delta: float) -> void:
 		_sync += delta
 		if _sync > 2.0:
 			_sync = 0.0
-			sync_clock.rpc(minutes)
+			sync_clock.rpc(minutes,_elapsed)
 
 
 @rpc("authority", "call_remote", "reliable")
-func sync_clock(value: float) -> void:
+func sync_clock(value: float, elapsed := 0.0) -> void:
+	_elapsed = elapsed
 	minutes = value
 	_render_sky()
+
+
+@rpc("any_peer","call_remote","reliable")
+func set_period(period: String) -> void:
+	if not multiplayer.is_server() or period not in ["day","night"]:
+		return
+	minutes = day_index()*DAY + (720.0 if period == "day" else 1320.0)
+	_render_sky()
+	if not multiplayer.get_peers().is_empty():
+		sync_clock.rpc(minutes,_elapsed)
 
 
 func _render_sky() -> void:

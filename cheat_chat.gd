@@ -2,7 +2,7 @@ extends PanelContainer
 
 const Catalog := preload("res://weapon_catalog.gd")
 const AMMO_ALIASES := ["primary_ammo", "secondary_ammo"]
-const USAGE := "/give <item> <amount>  ·  /fly <true|false>"
+const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>"
 @onready var entry: LineEdit = $Fields/Entry
 @onready var hint: Label = $Fields/Hint
 @onready var history: Label = $Fields/History
@@ -35,11 +35,12 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/fly"])
+	var candidates := PackedStringArray(["/give", "/fly", "/time"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
 			"/give": candidates = give_choices
+			"/time": candidates = PackedStringArray(["day","night"])
 			"/fly": candidates = PackedStringArray(["true", "false"])
 			_: candidates.clear()
 	choices.clear()
@@ -74,6 +75,13 @@ func _submit(value: String) -> void:
 		player.flying = words[1] == "true"
 		player.velocity = Vector3.ZERO
 		result = "Flugmodus: " + words[1]
+	elif words.size() == 2 and words[0] == "/time" and words[1] in ["day","night"]:
+		var clock = player.field_site.get_parent().clock
+		if multiplayer.is_server():
+			clock.set_period(words[1])
+		else:
+			clock.set_period.rpc_id(1,words[1])
+		result = "Tageszeit: " + words[1]
 	elif words.size() == 3 and words[0] == "/give":
 		if not give_choices.has(words[1]):
 			result = "Unbekanntes Item. /give eingeben und mit Tab ergänzen."

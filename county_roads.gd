@@ -204,6 +204,11 @@ func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void
 				var far := inner_end+curb
 				var strip := [near,far,near+outer, far,far+outer,near+outer,
 					inner_start,inner_end,near, inner_end,far,near]
+				# Close the outer fascia and soffit of the projecting walkway.
+				var lower_start := inner_start+outer+drop
+				var lower_end := inner_end+outer+drop
+				strip.append_array([near+outer,far+outer,lower_start,far+outer,lower_end,lower_start,
+					lower_start,lower_end,inner_start+drop,lower_end,inner_end+drop,inner_start+drop])
 				if side < 0:
 					strip.reverse()
 				for vertex in strip:
@@ -223,6 +228,7 @@ func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void
 	surface.mesh = deck.commit()
 	var concrete := StandardMaterial3D.new()
 	concrete.vertex_color_use_as_albedo = true
+	concrete.cull_mode = BaseMaterial3D.CULL_DISABLED
 	surface.material_override = concrete
 	bridge.add_child(surface)
 	surface.create_trimesh_collision()

@@ -44,6 +44,7 @@ var _seat_engaged := false
 var _seat_elapsed := 0.0
 var _seat_origin: Vector3
 var _seat_was_third := false
+var _seat_pitch := 0.0
 var _car_look_yaw := 0.0
 var _posture := Vector2.ZERO
 var _wants_crouch := false
@@ -92,6 +93,8 @@ var _remote_car_look := 0.0
 
 func _ready() -> void:
 	_reset_body_health()
+	# Sample the seat after vehicles have moved for this physics tick.
+	process_physics_priority = 1
 	collision_mask |= 16
 	_remote_position = global_position
 	_remote_yaw = rotation.y
@@ -151,11 +154,13 @@ func _look(relative: Vector2) -> void:
 		var heading: float = vehicle.horizontal_heading()
 		_car_look_yaw = clampf(_car_look_yaw - relative.x * sensitivity, -PI, PI)
 		_view_yaw = heading + _car_look_yaw
+		_seat_pitch = clampf(_seat_pitch-relative.y*sensitivity,-MAX_PITCH,MAX_PITCH)
 	else:
 		_view_yaw = wrapf(_view_yaw - relative.x * sensitivity, -PI, PI)
 		if gear.deploying:
 			_view_yaw = wrapf(gear.deployment_heading + clampf(angle_difference(gear.deployment_heading, _view_yaw), -PI / 2.0, PI / 2.0), -PI, PI)
-	camera.rotation.x = clampf(camera.rotation.x - relative.y * sensitivity, -MAX_PITCH, MAX_PITCH)
+	if not _seat_engaged:
+		camera.rotation.x = clampf(camera.rotation.x - relative.y * sensitivity, -MAX_PITCH, MAX_PITCH)
 	_sync_cameras()
 
 
@@ -178,6 +183,9 @@ func _sync_cameras() -> void:
 	camera.position = _eye_offset + Vector3(0.23 * over_shoulder, 0.035 * over_shoulder - drop, 0.035 * over_shoulder)
 	camera_arm.position.y = _arm_height - drop
 	camera.rotation.y = angle_difference(rotation.y, _view_yaw)
+	if _seat_engaged and car_pose >= 0.999 and is_instance_valid(vehicle):
+		var eyes: Vector3 = vehicle.driver_position() + vehicle.global_basis * (_eye_offset + Vector3(0.23,0.035,0.035)*over_shoulder)
+		camera.global_transform = Transform3D(vehicle.global_basis.orthonormalized()*Basis(Vector3.UP,_car_look_yaw)*Basis(Vector3.RIGHT,_seat_pitch),eyes)
 	var pitch := clampf(camera.rotation.x, deg_to_rad(-65.0), deg_to_rad(50.0))
 	var look_basis := Basis.from_euler(Vector3(pitch, camera.rotation.y, 0))
 	var arm_offset_basis := Basis.looking_at(-_camera_offset)
@@ -482,7 +490,8 @@ func _ride(delta: float, car: Car) -> void:
 		if driving:
 			_seat_was_third = third_person
 			_set_third_person(false)
-			_car_look_yaw = angle_difference(car_heading, _view_yaw)
+			_car_look_yaw = 0.0
+			_seat_pitch = spawn_pitch
 			_reset_posture()
 			collider.disabled = true
 	_seat_elapsed = minf(_seat_elapsed + delta / Car.DOOR_TIME, 1.0)
@@ -508,6 +517,7 @@ func _ride(delta: float, car: Car) -> void:
 			control = Vector3(axes.x, -axes.y, Input.get_action_strength("vehicle_brake"))
 		car.submit_controls(control)
 	elif _seat_elapsed >= 1.0:
+		camera.rotation = Vector3(_seat_pitch,0,0)
 		collider.disabled = false
 		_set_third_person(_seat_was_third)
 	running = false

@@ -56,6 +56,30 @@ func build(parent: Node3D, centre: Vector2, serial: int) -> void:
 			Props.box(body,Vector3(0.12,0.48,0.5),seat+Vector3(leg,0.24,0),iron)
 		Props.solid_box(body,Vector3(2.5,0.65,0.62),seat+Vector3.UP*0.325)
 
+func bridge_park(parent: Node3D, centre: Vector2) -> void:
+	var park := StaticBody3D.new()
+	park.name = "ViaductPark"
+	park.set_meta("kind","park")
+	park.position = Vector3(centre.x,0,centre.y)
+	parent.add_child(park)
+	var gravel := Props.material("#c5b495")
+	Props.box(park,Vector3(38,0.06,2.4),Vector3.UP*0.03,gravel)
+	Props.box(park,Vector3(2.4,0.06,34),Vector3.UP*0.031,gravel)
+	Props.cylinder(park,4.6,0.09,Vector3.UP*0.045,stone)
+	for side in [-1,1]:
+		var seat := Vector3(side*6,0,2.0)
+		Props.box(park,Vector3(2.5,0.15,0.56),seat+Vector3.UP*0.5,wood)
+		Props.box(park,Vector3(2.5,0.4,0.12),seat+Vector3(0,0.75,0.22),wood)
+		for leg in [-1,1]:
+			Props.box(park,Vector3(0.13,0.5,0.40),seat+Vector3(leg,0.25,0),iron)
+		Props.solid_box(park,Vector3(2.5,0.8,0.56),seat+Vector3.UP*0.4)
+		for z in [-10,10]:
+			var p := Vector3(side*(12 if z<0 else 15),0,z)
+			Props.cylinder(park,0.32,3.8,p+Vector3.UP*1.9,wood)
+			Props.solid_box(park,Vector3(0.56,3.8,0.56),p+Vector3.UP*1.9)
+			Props.ellipsoid(park,Vector3(3.1,3.4,2.8),p+Vector3.UP*4.8,foliage)
+
+
 func _ring(body: Node3D, p: Vector3, radius: float, thickness: float, mat: Material) -> void:
 	var ring := TorusMesh.new()
 	ring.inner_radius = radius-thickness

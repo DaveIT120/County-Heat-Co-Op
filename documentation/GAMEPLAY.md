@@ -161,7 +161,7 @@ At the rear of a stopped County Sedan, press **E** to open its shared 6×4 trunk
 
 ## County clock, residents and traffic
 
-The HUD shows the county day and time, and the FPS counter under the minimap shows the local frame rate. One real second advances one in-game minute. The host synchronizes the clock, which drives the sky, lighting, resident routines and intersection signals.
+The HUD shows the county day and time, and the FPS counter under the minimap shows the local frame rate. One real second advances one in-game minute. Use `/time day` for noon or `/time night` for 22:00. Both players share the new time, and active calls keep their existing timers. The host synchronizes the clock, which drives the sky, lighting, resident routines and intersection signals.
 
 Near a property, the HUD shows its name and difficulty from 0.1 to 10. Press **L** there or point at a property on the expanded map and press **L** to view its ground-floor loot pool. Houses use the resident's name. Difficulty affects the loot containers and how far a witness can notice suspicious activity. Every two in-game days, a new layout, furniture and loot are generated from the property seed and the current two-day period. A building waits until players have left before changing.
 

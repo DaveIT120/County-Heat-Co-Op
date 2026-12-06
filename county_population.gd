@@ -52,7 +52,7 @@ func build(host: Node3D, landscape: Node3D, county: Node3D, county_clock: Node) 
 			_destinations.parking.append(building)
 		if building.has_method("parking_slots"):
 			_parking.append_array(building.parking_slots())
-		elif String(building.name).begins_with("PondGarden"):
+		elif String(building.name).begins_with("PondGarden") or building.name == &"ViaductPark":
 			_destinations.park.append(building)
 	for home in city.residences:
 		var options := {}
@@ -608,6 +608,10 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 		var along_surface := hit.get_remainder().slide(hit.get_normal())
 		if along_surface.length_squared()>0.000001:
 			hit = car.move_and_collide(along_surface)
+	if hit and hit.get_collider() is Citizen and lost_speed >= 1.5:
+		if hit.get_collider().hit_by_vehicle(car,Vector3(direction.x,0,direction.y),lost_speed):
+			car.speed *= 0.92
+			return false
 	if hit and hit.get_normal().y < 0.66:
 		car.speed = 0.0
 		data.blocked = float(data.get("blocked",0.0))+delta
@@ -816,6 +820,9 @@ func publish_actor(actor: Citizen) -> void:
 		return
 	var path := get_path_to(actor)
 	var state := {"health":actor.health,"reaction":actor.reaction,"knock":actor.knock}
+	if actor.impact_left > 0:
+		state.merge({"impact":actor.impact_left,"velocity":actor.impact_velocity,"at":actor.global_position,
+			"yaw":actor.rotation.y,"vehicle":get_tree().root.get_path_to(actor.impact_car) if is_instance_valid(actor.impact_car) else NodePath()})
 	_actor_states[path] = state
 	if not multiplayer.get_peers().is_empty():
 		_receive_actor.rpc(path,state)
@@ -829,6 +836,17 @@ func _receive_actor(path: NodePath, state: Dictionary) -> void:
 		actor.health = state.health
 		actor.reaction = state.reaction
 		actor.knock = state.knock
+		if state.has("impact"):
+			actor.impact_length = state.impact
+			actor.impact_left = state.impact
+			actor.impact_velocity = state.velocity
+			actor.global_position = state.at
+			actor.rotation.y = state.yaw
+			actor.collision_layer = 0
+			actor.impact_car = get_tree().root.get_node_or_null(state.vehicle)
+			if is_instance_valid(actor.impact_car):
+				actor.add_collision_exception_with(actor.impact_car)
+			actor.set_physics_process(true)
 		if actor.health == 0:
 			actor.collision_layer = 0
 			actor.nameplate.hide()

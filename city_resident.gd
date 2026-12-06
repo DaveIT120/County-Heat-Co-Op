@@ -12,6 +12,10 @@ var uniform := false
 var armed := false
 var idle_time := 0.0
 var reaction := 0.0
+var impact_left := 0.0
+var impact_length := 0.0
+var impact_velocity := Vector3.ZERO
+var impact_car: PhysicsBody3D
 var knock := Vector3.ZERO
 var last_attacker := 0
 var strike := 0.0
@@ -31,6 +35,7 @@ var _detail_tick := 0.0
 
 
 func build(identity: Dictionary, police := false) -> void:
+	set_physics_process(false)
 	profile = identity
 	uniform = police
 	collision_layer = ACTOR_LAYER
@@ -112,10 +117,48 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 	return true
 
 
+func hit_by_vehicle(car: PhysicsBody3D, direction: Vector3, speed: float) -> bool:
+	if not multiplayer.is_server() or health <= 0 or impact_left > 0 or is_instance_valid(seated_car):
+		return false
+	var force := clampf(speed,1.5,23)
+	var heading := direction.slide(Vector3.UP).normalized()
+	var lateral := global_position-car.global_position
+	var side := heading.cross(Vector3.UP)
+	heading = (heading + side*clampf(lateral.dot(side)*0.55,-0.65,0.65)).normalized()
+	impact_length = clampf(0.40+force*0.105,0.55,2.7)
+	impact_left = impact_length
+	impact_velocity = heading*force*0.52 + Vector3.UP*minf(2.6,force*0.14)
+	rotation.y = atan2(-heading.x,-heading.z)
+	impact_car = car
+	add_collision_exception_with(car)
+	collision_layer = 0
+	set_physics_process(true)
+	suffer(roundi(force*2.7),car.global_position,car.get("driver_id"),0)
+	get_parent().actor_hurt(self,car.get("driver_id"))
+	return true
+
+
+func _physics_process(delta: float) -> void:
+	impact_velocity.y -= 15.0*delta
+	var hit := move_and_collide(impact_velocity*delta)
+	if hit:
+		impact_velocity = impact_velocity.slide(hit.get_normal())
+		move_and_collide(hit.get_remainder().slide(hit.get_normal()))
+		if hit.get_normal().y > 0.55:
+			impact_velocity = impact_velocity.move_toward(Vector3.ZERO,10.0*delta)
+	impact_left = maxf(0,impact_left-delta)
+	if impact_left == 0:
+		if is_instance_valid(impact_car):
+			remove_collision_exception_with(impact_car)
+		impact_car = null
+		collision_layer = ACTOR_LAYER if health > 0 else 0
+		set_physics_process(false)
+
+
 func walk_to(destination: Vector3, speed: float, delta: float) -> Vector3:
 	var before := global_position
 	if health > 0 and visible:
-		if reaction > 0.34:
+		if reaction > 0.34 or impact_left > 0:
 			return Vector3.ZERO
 		var target := before.move_toward(destination, speed*delta)
 		var motion := target-before
@@ -157,6 +200,17 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool) -
 		body.rotation.x = lerpf(body.rotation.x,-PI/2.0 if laying else 0.0,1.0-exp(-7.0*delta))
 		body.rotation.z = ejected*0.9
 		body.position.y = 0.19 if laying else 0.84
+	if impact_left > 0:
+		var fall := smoothstep(0.0,0.27,impact_length-impact_left)
+		var recovery := 1.0 if health==0 else smoothstep(0.0,0.46,impact_left)
+		var weight := fall*recovery
+		_proxy.rotation.x = -1.42*weight
+		_proxy.position.y = 0.20*weight
+		if is_instance_valid(body):
+			body.rotation.x = -1.42*weight
+			body.position.y = lerpf(0.84,0.21,weight)
+	else:
+		_proxy.position.y = 0
 	var caption := "%s\n%s · %s" % [profile.owner,profile.description,activity]
 	if call_progress >= 0.0:
 		var blocks := clampi(floori(call_progress*8.0),0,8)
