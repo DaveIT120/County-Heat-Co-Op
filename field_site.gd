@@ -943,11 +943,13 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 		melee._feedback(player.get_multiplayer_authority(),24,from,&"police")
 	elif collider is StaticBody3D and collider.is_in_group("county_window"):
 		break_window(collider,hit.shape)
-	elif collider is Wheel:
-		var vehicle: Car = collider.get_parent()
-		vehicle.receive_bullet_damage(0,[collider.index],officer.duty_weapon)
-	elif collider is Car:
-		collider.receive_bullet_damage(1,[],officer.duty_weapon)
+	elif collider is Wheel or collider is Car:
+		var wheels: Array[int] = []
+		var vehicle := collider as Car
+		if collider is Wheel:
+			vehicle = collider.get_parent() as Car
+			wheels.append(collider.index)
+		vehicle.receive_bullet_damage(int(wheels.is_empty()),wheels,officer.duty_weapon)
 	elif collider and collider.is_in_group("county_actor"):
 		collider.suffer(24,from,0,1.25)
 	var endpoints := PackedVector3Array([end])

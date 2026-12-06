@@ -181,6 +181,8 @@ Confirmed incidents start the wanted meter. Civilian and police deaths raise it 
 
 Officers finish the current flight of stairs before following a changed lead. When they regain sight, they close in on the suspect's floor. Police rounds can miss or hit cover. In a vehicle pursuit, a passenger can fire at an exposed tire while the driver follows the road. A blocked patrol car checks for room to reverse or turn, then replans from its new position.
 
+Units responding to the same incident look for separate roadside stops. Drivers check for wrecks ahead and can take a clear path around them before returning to their lane. Officers approach doorways in line with the opening and use the balcony door to reach suspects on a balcony.
+
 Nearby floors load their staff, cameras and lasers according to property difficulty. Press **E** on a secured door or container, then time **Space** with the green band. Distant actors use simple models, while detailed character meshes load locally nearby.
 
 Robbed sites turn grey on the county map and remain empty for 48 in-game hours. Hover over the property or use **L** to see the countdown. Rooms and loot regenerate after the property is clear.

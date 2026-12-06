@@ -8,10 +8,12 @@ var action: StringName
 var door: Node3D
 var reward: StringName
 var opened := false
+var doorway_width := 0.0
 var _swing: StaticBody3D
 
 func build_door(width: float, height: float, season := 0) -> void:
 	kind = "door"
+	doorway_width = width
 	var cell := Vector3i((global_position*10).round())
 	action = StringName("interior_door_%d_%d_%d_%d" % [cell.x,cell.y,cell.z,season])
 	add_to_group(action)

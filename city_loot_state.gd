@@ -81,6 +81,15 @@ func activate(prop, peer := 0) -> void:
 		if peer!=0 and prop.reward not in [&"safe_key",&"lockpick"] and world.crime and world.security:
 			world.crime.mark_robbed(peer,world.security.owner_of(prop))
 
+
+func open_response_door(prop: Node3D) -> void:
+	if not multiplayer.is_server() or states.get(prop.action,0)==1:
+		prop.apply(1)
+		return
+	_apply(prop.action,1)
+	if not multiplayer.get_peers().is_empty():
+		_apply.rpc(prop.action,1)
+
 @rpc("authority","call_remote","reliable")
 func _apply(action: StringName,value: int) -> void:
 	states[action] = value

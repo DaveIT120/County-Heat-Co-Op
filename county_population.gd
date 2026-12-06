@@ -564,7 +564,7 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 		return true
 	var location := _xy(car.global_position)
 	var urgent := car.emergency == "police" and car.siren_on
-	if urgent and not path[data.step].get("passing",false):
+	if urgent and not path[data.step].get("passing",false) and not path[data.step].get("bypass",false):
 		var now: float = clock.seconds()
 		if now >= float(data.get("check_traffic_at",0.0)):
 			data.check_traffic_at = now+0.25
@@ -594,13 +594,19 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 		if player.car_pose < 0.03 and absf(player.global_position.y-car.global_position.y) < 2.0 and _in_lane(location,direction,_xy(player.global_position),7.0,1.9):
 			car.speed = 0.0
 			return false
+	var response := data.has("crew")
+	var bypass: bool = waypoint.get("bypass",false) or waypoint.get("passing",false)
+	if response and not bypass and _wait_for_response_obstacle(data,location,direction,minf(13.0,distance+3.0),delta):
+		return false
 	for other: Dictionary in _active.values():
 		if not is_instance_valid(other.car) or other.car == car:
 			continue
 		if _in_lane(location,direction,_xy(other.car.global_position),5.2,1.42):
 			car.speed = 0.0
+			if response and _stationary_obstacle(other.car):
+				data.blocked = float(data.get("blocked",0.0))+delta
 			return false
-	var limit := minf(speed,3.5) if waypoint.get("parking",false) else speed
+	var limit := minf(speed,3.5) if waypoint.get("parking",false) else minf(speed,8.0) if bypass else speed
 	car.speed = move_toward(car.speed,limit,delta*8.0)
 	var next := location.move_toward(target,car.speed*delta)
 	if distance > 0.05:
@@ -638,7 +644,7 @@ func _plan_pass(car: Vehicle, path: Array, step: int, origin: Vector2) -> void:
 	var nearest := 19.0
 	var obstacle := Vector2.ZERO
 	for other in get_tree().get_nodes_in_group("county_vehicle"):
-		if not other is Vehicle or other == car or other.emergency != "" or absf(other.global_position.y-car.global_position.y)>2.0:
+		if not other is Vehicle or other == car or other.emergency != "" or _stationary_obstacle(other) or absf(other.global_position.y-car.global_position.y)>2.0:
 			continue
 		var point := _xy(other.global_position)
 		if _in_lane(origin,forward,point,nearest,2.1):
@@ -680,6 +686,92 @@ func _pass_clear(car: Vehicle, start: Vector2, points: Array) -> bool:
 			if not SpawnSpace.clear_at(self,pose,world.players,car):
 				return false
 		start = end
+	return true
+
+
+func _stationary_obstacle(vehicle: Node3D) -> bool:
+	return vehicle.wrecked or (absf(vehicle.speed)<0.40 and vehicle.driver_id==0 and not is_instance_valid(vehicle.traffic_driver))
+
+
+func _wait_for_response_obstacle(data: Dictionary, from: Vector2, direction: Vector2, reach: float, delta: float) -> bool:
+	var now: float = clock.seconds()
+	var car: Vehicle = data.car
+	if now>=float(data.get("obstacle_scan",0.0)):
+		data.obstacle_scan = now+0.20
+		data.obstacle_id = 0
+		var closest := reach*reach
+		for vehicle in get_tree().get_nodes_in_group("county_vehicle"):
+			if vehicle==car or absf(vehicle.global_position.y-car.global_position.y)>1.65 or not _stationary_obstacle(vehicle):
+				continue
+			var at := _xy(vehicle.global_position)
+			var distance := from.distance_squared_to(at)
+			if distance<closest and _in_lane(from,direction,at,reach,2.0):
+				closest = distance
+				data.obstacle_id = vehicle.get_instance_id()
+		if int(data.obstacle_id)!=0:
+			var obstacle := instance_from_id(data.obstacle_id) as Node3D
+			if _bypass_response_obstacle(data,obstacle,direction):
+				return true
+	var id := int(data.get("obstacle_id",0))
+	var ahead := instance_from_id(id) as Node3D if id!=0 else null
+	if ahead and _stationary_obstacle(ahead) and _in_lane(from,direction,_xy(ahead.global_position),5.8,2.0):
+		car.speed = 0.0
+		data.blocked = float(data.get("blocked",0.0))+delta
+		return true
+	return false
+
+
+func _bypass_response_obstacle(data: Dictionary, obstacle: Node3D, heading: Vector2) -> bool:
+	var car: Vehicle = data.car
+	var from := _xy(car.global_position)
+	var blocked := _xy(obstacle.global_position)
+	var road: Dictionary = roads.travel.start_edge(blocked)
+	if road.is_empty() or road.at.distance_to(blocked)>float(road.segment.width)+0.4:
+		return false
+	var forward: Vector2 = road.direction
+	if forward.dot(heading)<0.0:
+		forward = -forward
+	if forward.dot(blocked-from)<4.0:
+		return false
+	var right := Vector2(-forward.y,forward.x)
+	var lane_offset := float(road.segment.width)-1.12
+	var center: Vector2 = road.at
+	var original_lane := clampf(right.dot(from-center),-lane_offset,lane_offset)
+	var old_route: Array = data.driving
+	for offset in [lane_offset,-lane_offset,0.0]:
+		var side := center+right*float(offset)
+		if absf(right.dot(side-blocked))<2.10:
+			continue
+		var leave := side+forward*7.0
+		var points: Array[Vector2] = [side-forward*5.2,leave,center+right*original_lane+forward*12.0]
+		if not _response_path_clear(car,from,points):
+			continue
+		var bypass_route: Array[Dictionary] = []
+		for point in points:
+			bypass_route.append({"at":point,"controlled":false,"east":false,"turn":0,"bypass":true})
+		var next_step: int = data.step
+		while next_step<old_route.size()-1 and forward.dot(old_route[next_step].at-blocked)<12.0 and not old_route[next_step].controlled:
+			next_step += 1
+		bypass_route.append_array(old_route.slice(next_step))
+		data.driving = bypass_route
+		data.step = 0
+		data.committed = false
+		data.blocked = 0.0
+		return true
+	return false
+
+
+func _response_path_clear(car: Vehicle, start: Vector2, points: Array[Vector2]) -> bool:
+	var at := car.global_position
+	var position := start
+	for step in points:
+		var heading := position.direction_to(step)
+		var destination := _traffic_destination(car,step)
+		var pose := Transform3D(Basis(Vector3.UP,atan2(-heading.x,-heading.y)),at)
+		if pose.origin.distance_squared_to(destination)>0.09 and car.test_move(pose,destination-at,null,0.022):
+			return false
+		at = destination
+		position = step
 	return true
 
 
@@ -1031,9 +1123,11 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 		responder.pose_driver(0.0)
 		crew.append(responder)
 	car.traffic_driver = crew.front()
-	_dispatches.append({"car":car,"driving":roads.travel.route(_xy(pose.origin),_xy(at)),"step":0,
+	var data := {"car":car,"driving":[],"step":0,
 		"committed":false,"turn":0,"arrival":-1.0,"crew":crew,"target":target,"role":role,"peer":peer,"subject":subject,
-		"approach":at,"next_route":0.0,"returning":false,"chasing":false})
+		"approach":at,"next_route":0.0,"returning":false,"chasing":false}
+	_route_response_car(data,at,clock.seconds())
+	_dispatches.append(data)
 
 
 func _free_unit(data: Dictionary, keep_car := false) -> void:
@@ -1052,6 +1146,7 @@ func _disembark(data: Dictionary) -> void:
 	data.arrival = clock.seconds()
 	data.returning = false
 	data.chasing = false
+	data.response_stop = car.global_position
 	car.siren_on = false
 	car._traffic_end()
 	data.erase("recovery")
@@ -1092,11 +1187,21 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			return
 		car.siren_on = not data.role.begins_with("patrol")
 		if wanted and suspect_car and sees_suspect:
+			if not data.chasing:
+				data.next_route = 0.0
 			data.chasing = true
+		elif not suspect_car and data.chasing:
+			data.chasing = false
+			data.next_route = 0.0
 		var lead: Vector3 = world.crime.last_position(data.peer) if wanted else data.approach
 		var recovering := _recover_response(data,lead,now,delta)
 		var reroute_distance := 8.5 if data.chasing else 15.0
-		if not recovering and wanted and lead.is_finite() and now>=float(data.next_route) and _xy(lead).distance_squared_to(_xy(data.approach))>reroute_distance*reroute_distance:
+		var bypass := false
+		if data.step<data.driving.size():
+			var step: Dictionary = data.driving[data.step]
+			bypass = step.get("bypass",false) or step.get("passing",false)
+		var strategy_changed: bool = (data.chasing and data.has("response_stop")) or float(data.next_route)==0.0
+		if not recovering and not bypass and wanted and lead.is_finite() and now>=float(data.next_route) and (strategy_changed or _xy(lead).distance_squared_to(_xy(data.approach))>reroute_distance*reroute_distance):
 			_route_response_car(data,lead,now)
 		var arrived := not recovering and _drive(data,delta,22.0 if data.chasing else 17.0,pedestrians)
 		var on_scene := car.global_position.distance_squared_to(data.approach)<48.0*48.0
@@ -1161,9 +1266,53 @@ func _route_response_car(data: Dictionary, at: Vector3, now: float) -> void:
 		return
 	data.approach = at
 	data.next_route = now+(0.85 if data.chasing else 1.5)
-	data.driving = roads.travel.route(_xy(data.car.global_position),_xy(at))
+	var car: Vehicle = data.car
+	var destination := _xy(at)
+	var stop := {}
+	if not data.chasing and not String(data.get("role","")).begins_with("patrol"):
+		stop = _response_stop(car,at)
+	data.erase("response_stop")
+	if not stop.is_empty():
+		data.response_stop = stop.at
+		destination = stop.approach
+	var route: Array[Dictionary] = roads.travel.route(_xy(car.global_position),destination)
+	if not stop.is_empty():
+		route.append(_car_waypoint(stop.at))
+	data.driving = route
 	data.step = 0
 	data.committed = false
+	data.obstacle_id = 0
+	data.obstacle_scan = 0.0
+
+
+func _response_stop(car: Vehicle, incident: Vector3) -> Dictionary:
+	var road: Dictionary = roads.travel.start_edge(_xy(incident))
+	if road.is_empty():
+		return {}
+	var forward: Vector2 = road.direction
+	var normal := Vector2(-forward.y,forward.x)
+	var side := -1.0 if normal.dot(_xy(incident)-road.at)<0.0 else 1.0
+	var shoulder := maxf(2.6,float(road.segment.width)-1.24)
+	for lane in [side,-side]:
+		for gap in [0.0,-9.0,9.0,-18.0,18.0,-28.0,28.0]:
+			var approx: Vector2 = road.at+forward*gap
+			var edge: Dictionary = roads.travel.start_edge(approx)
+			if edge.is_empty() or approx.distance_to(edge.at)>5.0:
+				continue
+			var tangent: Vector2 = edge.direction
+			if tangent.dot(forward)<0.0:
+				tangent = -tangent
+			var offset := Vector2(-tangent.y,tangent.x)*float(lane)
+			var at := _ground(edge.at+offset*shoulder)
+			if _dispatches.any(func(unit):
+				return unit.car!=car and unit.has("response_stop") and _xy(unit.response_stop).distance_squared_to(_xy(at))<8.25*8.25):
+				continue
+			var travel := tangent*float(lane)
+			var rotation := Basis(Vector3.UP,atan2(-travel.x,-travel.y))
+			if not SpawnSpace.clear_at(self,Transform3D(rotation,at),world.players,car):
+				continue
+			return {"at":at,"approach":edge.at-travel*5.8}
+	return {}
 
 
 func _recover_response(data: Dictionary, lead: Vector3, now: float, delta: float) -> bool:
@@ -1264,15 +1413,18 @@ func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: 
 	if actor.impact_left>0.0:
 		actor.navigation.clear()
 		return Vector3.ZERO
-	var on_stairs: bool = not actor.navigation.is_empty() and actor.navigation.front().get("stair",false)
+	var crossing := false
+	if not actor.navigation.is_empty():
+		var current: Dictionary = actor.navigation.front()
+		crossing = current.get("stair",false) or (is_instance_valid(current.door) and actor.global_position.distance_squared_to(current.p)<4.0)
 	var moved := actor.nav_target.distance_squared_to(goal)>2.35*2.35 or absf(actor.nav_target.y-goal.y)>1.25
-	if actor.navigation.is_empty() or (now>=actor.nav_retry and moved and not on_stairs):
-		var building: Node3D = city.nearest_building(goal,1.4)
-		var origin: Node3D = city.nearest_building(actor.global_position,1.4)
+	if actor.navigation.is_empty() or (now>=actor.nav_retry and moved and not crossing):
+		var building := _pursuit_building(goal)
+		var origin := _pursuit_building(actor.global_position)
 		actor.navigation.clear()
-		if origin and origin!=building and origin.inside_footprint(actor.global_position):
+		if origin and origin!=building and origin.pursuit_contains(actor.global_position):
 			actor.navigation.append_array(origin.pursuit_route(actor.global_position,goal))
-			if building and building.inside_footprint(goal):
+			if building and building.pursuit_contains(goal):
 				# Continue from the origin's last exterior waypoint.
 				actor.navigation.pop_back()
 				actor.navigation.append_array(building.pursuit_route(actor.navigation.back().p,goal))
@@ -1286,8 +1438,14 @@ func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: 
 	var waypoint: Dictionary = actor.navigation.front()
 	var at: Vector3 = waypoint.p
 	var distance := _xy(actor.global_position).distance_to(_xy(at))
-	if distance < 1.65:
-		_open_door(waypoint.door)
+	var has_door := is_instance_valid(waypoint.door)
+	if has_door and not waypoint.door.opened:
+		var alignment: Vector3 = waypoint.door.to_local(actor.global_position)
+		if absf(alignment.x)<0.38 and absf(alignment.z)<2.85 and absf(alignment.y)<0.50:
+			if actor.uniform:
+				world.field_site.interiors.open_response_door(waypoint.door)
+			else:
+				_open_door(waypoint.door)
 	var outdoor: bool = waypoint.get("outdoor",false)
 	var target := at
 	if outdoor:
@@ -1295,7 +1453,8 @@ func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: 
 		var surface := _walk_surface(Vector3(ahead.x,actor.global_position.y,ahead.y))
 		target.y = surface.y if distance<0.20 else actor.global_position.y+(surface.y-actor.global_position.y)*maxf(1.0,distance/0.38)
 	var movement := actor.walk_to(target,speed,delta)
-	if distance<(0.24 if waypoint.get("stair",false) else 0.39) and (outdoor or absf(actor.global_position.y-at.y)<0.36):
+	var arrival_radius := 0.22 if has_door or waypoint.get("stair",false) else 0.39
+	if distance<arrival_radius and (outdoor or absf(actor.global_position.y-at.y)<0.36):
 		actor.navigation.pop_front()
 		actor.nav_blocked = 0.0
 	else:
@@ -1306,13 +1465,27 @@ func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: 
 	return movement
 
 
+func _pursuit_building(point: Vector3) -> Node3D:
+	var building: Node3D = city.nearest_building(point,2.85)
+	if building and (building.pursuit_contains(point) or building.inside_footprint(point,1.30)):
+		return building
+	return null
+
+
 func _pursuit_same_floor(from: Vector3, to: Vector3) -> bool:
 	if absf(from.y-to.y)>1.28:
 		return false
-	var building: Node3D = city.nearest_building(to,1.3)
-	if building and building.inside_footprint(to) and building.inside_footprint(from):
+	var building := _pursuit_building(to)
+	if building and building.pursuit_contains(to) and building.pursuit_contains(from):
 		return building.floor_for(from)==building.floor_for(to)
 	return true
+
+
+func _pursuit_same_area(from: Vector3, to: Vector3) -> bool:
+	var building := _pursuit_building(to)
+	if not building or not building.pursuit_contains(to):
+		return not building or not building.pursuit_contains(from)
+	return building.pursuit_contains(from) and building.balcony_at(from)==building.balcony_at(to)
 
 
 func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta: float) -> void:
@@ -1357,7 +1530,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 		officer.response_look = visible_point
 		officer.armed = same_floor and visible_point.is_finite() and visible_point.distance_to(officer.global_position)<32.0
 		if officer.armed:
-			if officer.global_position.distance_to(target)<5.4:
+			if officer.global_position.distance_to(target)<5.4 and _pursuit_same_area(officer.global_position,target):
 				target = officer.global_position
 			if now >= officer.next_response_action and multiplayer.is_server():
 				officer.next_response_action = now+randf_range(0.82,1.24)+index*0.12

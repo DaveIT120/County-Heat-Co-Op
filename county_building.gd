@@ -22,6 +22,7 @@ var panes: Array[Transform3D] = []
 var profile: Dictionary
 var front_door: Fixture
 var rear_door: Fixture
+var balcony_doors: Dictionary = {}
 var footprint: Vector2
 var layout_epoch := 0
 var ground_room: StaticBody3D
@@ -459,7 +460,8 @@ func _window_wall(w: float, z: float, y: float, wall: String, balcony := false) 
 	for n in 6:
 		_box(Vector3((n/5.0-0.5)*w,y+1.735,z),Vector3(0.17,1.59,0.27),DARK)
 	if balcony:
-		add_door(self,Vector3(0,y,z),0,1.25,2.24)
+		var entry := add_door(self,Vector3(0,y,z),0,1.25,2.24)
+		balcony_doors[1+roundi((y-base_height)/STOREY)] = entry
 		_box(Vector3(0,y+2.39,z),Vector3(1.27,0.29,0.22),wall,true)
 		var length := minf(6.4,w*0.52)
 		_box(Vector3(0,y-0.095,z+1.0),Vector3(length,0.19,2.20),TRIM,true)
@@ -632,13 +634,15 @@ func _floor_passage(steps: Array[Dictionary], from: Vector3, to: Vector3, floor_
 	if origin >= 0:
 		var door_z := (spans[origin].x+spans[origin].y)/2
 		var room := _load_upper_room(floor_index-1)
-		_route_step(steps,Vector3(partition-0.82,y,door_z),room.get_meta("hall_doors")[origin])
-		_route_step(steps,Vector3(hall,y,door_z))
+		var door: Node3D = room.get_meta("hall_doors")[origin]
+		_route_step(steps,Vector3(partition-door.doorway_width-0.31,y,door_z),door)
+		_route_step(steps,Vector3(hall,y,door_z),door)
 	if destination >= 0:
 		var door_z := (spans[destination].x+spans[destination].y)/2
 		var room := _load_upper_room(floor_index-1)
-		_route_step(steps,Vector3(hall,y,door_z),room.get_meta("hall_doors")[destination])
-		_route_step(steps,Vector3(partition-0.82,y,door_z))
+		var door: Node3D = room.get_meta("hall_doors")[destination]
+		_route_step(steps,Vector3(hall,y,door_z),door)
+		_route_step(steps,Vector3(partition-0.92,y,door_z),door)
 
 
 func _room_at(point: Vector3, floor_index: int) -> int:
@@ -660,8 +664,13 @@ func _entrance_corner(outside: Vector3, entry: Fixture) -> Vector3:
 	var here := to_local(outside)
 	var end := signf(entry.position.z)
 	if absf(here.x)>footprint.x/2 and here.z*end<footprint.y/2+0.6:
-		return Vector3(signf(here.x)*(footprint.x/2+1.15),0.10,end*(footprint.y/2+1.35))
+		return Vector3(signf(here.x)*(footprint.x/2+1.15),0.10,_ground_door_anchor(entry,end).z)
 	return Vector3.INF
+
+
+func _ground_door_anchor(entry: Fixture, side: float) -> Vector3:
+	var clearance := entry.doorway_width+0.39 if side>0.0 else 1.22
+	return entry.position+Vector3.BACK*side*clearance
 
 
 func floor_height(index: int) -> float:
@@ -692,30 +701,64 @@ func inside_footprint(at: Vector3, tolerance := 0.35) -> bool:
 	return absf(local.x) <= footprint.x/2+tolerance and absf(local.z) <= footprint.y/2+tolerance
 
 
+func balcony_at(at: Vector3) -> Fixture:
+	if balcony_doors.is_empty():
+		return null
+	var local := to_local(at)
+	var front := footprint.y*0.5
+	if absf(local.x)>minf(6.4,footprint.x*0.52)*0.5 or local.z<front+0.12 or local.z>front+2.17:
+		return null
+	var entry: Fixture = balcony_doors.get(floor_for(at))
+	if entry and local.y>=entry.position.y-0.40 and local.y<=entry.position.y+2.45:
+		return entry
+	return null
+
+
+func pursuit_contains(at: Vector3) -> bool:
+	return inside_footprint(at,0.12) or balcony_at(at)!=null
+
+
 func pursuit_route(from: Vector3, to: Vector3) -> Array[Dictionary]:
 	var steps: Array[Dictionary] = []
-	var start_inside := inside_footprint(from)
-	var end_inside := inside_footprint(to)
+	var start_inside := pursuit_contains(from)
+	var end_inside := pursuit_contains(to)
+	var start_balcony := balcony_at(from)
+	var end_balcony := balcony_at(to)
+	if start_balcony and start_balcony==end_balcony:
+		steps.append({"p":to,"door":null,"outdoor":false})
+		return steps
 	var last := floor_for(from) if start_inside else 0
 	var target := floor_for(to) if end_inside else 0
 	var start_flight := stair_flight_at(from) if start_inside else -1
 	var target_flight := stair_flight_at(to) if end_inside else -1
 	var source := to_local(from)
 	var destination := to_local(to)
+	if start_balcony:
+		var approach := start_balcony.position+Vector3.BACK*1.63
+		if absf(source.x-approach.x)>0.42 and source.z<approach.z-0.18:
+			_route_step(steps,Vector3(source.x,approach.y,approach.z),start_balcony)
+		_route_step(steps,approach,start_balcony)
+		source = start_balcony.position-Vector3.BACK*1.04
+		_route_step(steps,source,start_balcony)
+	if end_balcony:
+		destination = end_balcony.position-Vector3.BACK*1.04
 	var lane := _stair_lane()
 	var exit_door := _entry_for(to)
 	var exit_direction := signf(exit_door.position.z)
 	if start_inside and not end_inside:
-		destination = exit_door.position-Vector3.BACK*exit_direction*0.82
+		destination = _ground_door_anchor(exit_door,-exit_direction)
 	if not start_inside and end_inside:
 		var entry := _entry_for(from)
-		var outward := Vector3.BACK*signf(entry.position.z)
+		var side := signf(entry.position.z)
+		var approach := _ground_door_anchor(entry,side)
 		var corner := _entrance_corner(from,entry)
 		if corner.is_finite():
 			_route_step(steps,corner,null,true)
-		_route_step(steps,entry.position+outward*1.35,entry,true)
-		source = entry.position-outward*0.82
-		_route_step(steps,source)
+		elif absf(source.x-entry.position.x)>0.52 and absf(source.z-entry.position.z)<absf(approach.z-entry.position.z)-0.25:
+			_route_step(steps,Vector3(source.x,approach.y,approach.z),null,true)
+		_route_step(steps,approach,entry,true)
+		source = _ground_door_anchor(entry,-side)
+		_route_step(steps,source,entry)
 	var width := _hall_partition()+1.30
 	var landing := RUN/2+0.77
 	if start_flight>0 and start_flight==target_flight:
@@ -760,12 +803,25 @@ func pursuit_route(from: Vector3, to: Vector3) -> Array[Dictionary]:
 		_route_step(steps,destination,null,false,true)
 	elif (start_inside or end_inside) and target > 0:
 		_floor_passage(steps,source,destination,target)
-	if start_inside and not end_inside:
+	if end_balcony:
+		_route_step(steps,destination,end_balcony)
+		var approach := end_balcony.position+Vector3.BACK*1.63
+		_route_step(steps,approach,end_balcony)
+		var outside := to_local(to)
+		if absf(outside.x-approach.x)>0.42 and outside.z<approach.z-0.18:
+			_route_step(steps,Vector3(outside.x,approach.y,approach.z),end_balcony)
+	elif start_inside and not end_inside:
+		_floor_passage(steps,source,destination,0)
 		_route_step(steps,destination,exit_door)
-		_route_step(steps,exit_door.position+Vector3.BACK*exit_direction*1.25,null,true)
+		var approach := _ground_door_anchor(exit_door,exit_direction)
+		_route_step(steps,approach,exit_door,true)
 		var corner := _entrance_corner(to,exit_door)
 		if corner.is_finite():
 			_route_step(steps,corner,null,true)
+		else:
+			var outside := to_local(to)
+			if absf(outside.x-approach.x)>0.52 and outside.z*exit_direction<approach.z*exit_direction-0.16:
+				_route_step(steps,Vector3(outside.x,approach.y,approach.z),exit_door,true)
 	steps.append({"p":to,"door":null,"outdoor":not end_inside,"stair":target_flight>0})
 	return steps
 
