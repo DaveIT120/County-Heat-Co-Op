@@ -6,7 +6,7 @@ const Property := preload("res://property_profile.gd")
 const GarageFleet := preload("res://county_garage_fleet.gd")
 const SpawnSpace := preload("res://vehicle_spawn_space.gd")
 const ACTIVITY := {"sleep":"Schläft","bath":"Im Bad","home":"Zu Hause","park":"Spaziert","market":"Kauft ein","parking":"Unterwegs","work":"Arbeitet","calling":"Ruft die Polizei"}
-const MAX_ACTIVE := 16
+const MAX_ACTIVE := 18
 const MAX_CIVILIAN_TRIPS := 6
 const MAX_EMERGENCY_UNITS := 5
 const MAX_PENDING_UNITS := 8
@@ -155,18 +155,21 @@ func _stream() -> void:
 	for index in _homes.size():
 		var home: Node3D = _homes[index].home
 		var score := INF
-		for visitor in visitors:
-			var source: Vector3 = home.global_position
-			score = minf(score,Vector2(source.x,source.z).distance_squared_to(Vector2(visitor.x,visitor.z)))
-			if _active.has(index):
-				var avatar: Node3D = _active[index].avatar
-				var vehicle: Node3D = _active[index].get("car")
-				var position := vehicle.global_position if is_instance_valid(vehicle) else avatar.global_position
+		var source := _xy(home.global_position)
+		var resident: Dictionary = _active.get(index,{})
+		var position := Vector3.INF
+		if not resident.is_empty():
+			var vehicle: Node3D = resident.get("car")
+			position = vehicle.global_position if is_instance_valid(vehicle) else resident.avatar.global_position
+		for visitor: Vector3 in visitors:
+			score = minf(score,source.distance_squared_to(_xy(visitor)))
+			if not resident.is_empty():
 				score = minf(score,position.distance_squared_to(visitor))
-		var id := NodePath("Resident%d" % index)
+		if score >= 150.0*150.0:
+			continue
 		var abandoned: bool = world.crime != null and world.crime.remaining(home)>0.0
-		var calling: bool = _active.has(index) and _active[index].avatar.call_progress>=0.0
-		if score < 150.0*150.0 and (not abandoned or calling) and (_active.has(index) or int(_actor_states.get(id,{}).get("health",100)) > 0):
+		var calling: bool = not resident.is_empty() and resident.avatar.call_progress>=0.0
+		if (not abandoned or calling) and (not resident.is_empty() or int(_actor_states.get(NodePath("Resident%d" % index),{}).get("health",100)) > 0):
 			candidates.append([score,index])
 	candidates.sort_custom(func(a,b): return a[0]<b[0])
 	var wanted := {}
@@ -559,8 +562,14 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	var path: Array = data.driving
 	if data.step >= path.size():
 		return true
-	var waypoint: Dictionary = path[data.step]
 	var location := _xy(car.global_position)
+	var urgent := car.emergency == "police" and car.siren_on
+	if urgent and not path[data.step].get("passing",false):
+		var now: float = clock.seconds()
+		if now >= float(data.get("check_traffic_at",0.0)):
+			data.check_traffic_at = now+0.25
+			_plan_pass(car,path,data.step,location)
+	var waypoint: Dictionary = path[data.step]
 	var target: Vector2 = waypoint.at
 	var distance := location.distance_to(target)
 	var turn: int = waypoint.turn
@@ -570,7 +579,7 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	if car.headlights_on != clock.night:
 		car.headlights_on = clock.night
 		car._refresh_dashboard()
-	if waypoint.controlled and not data.committed:
+	if waypoint.controlled and not urgent and not data.committed:
 		if not clock.cars_may_cross(waypoint.east) and distance < 13.0:
 			car.speed = 0.0
 			return false
@@ -618,6 +627,60 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 		data.step += 1
 		data.committed = false
 	return false
+
+
+# Splice a short passing lane into this car's private route, then resume at the merge point.
+func _plan_pass(car: Vehicle, path: Array, step: int, origin: Vector2) -> void:
+	var look := step
+	while look+1 < path.size() and origin.distance_squared_to(path[look].at)<16.0:
+		look += 1
+	var forward := origin.direction_to(path[look].at)
+	var nearest := 19.0
+	var obstacle := Vector2.ZERO
+	for other in get_tree().get_nodes_in_group("county_vehicle"):
+		if not other is Vehicle or other == car or other.emergency != "" or absf(other.global_position.y-car.global_position.y)>2.0:
+			continue
+		var point := _xy(other.global_position)
+		if _in_lane(origin,forward,point,nearest,2.1):
+			obstacle = point
+			nearest = forward.dot(point-origin)
+	if nearest == 19.0:
+		return
+	var join := look
+	while join < path.size() and forward.dot(path[join].at-obstacle)<7.0:
+		join += 1
+	if join == path.size() or origin.distance_to(path[join].at)>42.0:
+		return
+	for side: float in [-1.0,1.0]:
+		var offset := Vector2(-forward.y,forward.x)*side*4.2
+		var entry := obstacle-forward*4.8+offset
+		var exit_point := obstacle+forward*5.0+offset
+		if not _pass_clear(car,origin,[entry,exit_point,path[join].at]):
+			continue
+		for i in range(join-step):
+			path.remove_at(step)
+		for point: Vector2 in [exit_point,entry]:
+			path.insert(step,{"at":point,"turn":0,"east":false,"controlled":false,"passing":true})
+		return
+
+
+func _pass_clear(car: Vehicle, start: Vector2, points: Array) -> bool:
+	for end: Vector2 in points:
+		var direction := start.direction_to(end)
+		var across := Vector2(-direction.y,direction.x)*1.1
+		var basis := Basis(Vector3.UP,atan2(-direction.x,-direction.y))
+		var samples := maxi(1,ceili(start.distance_to(end)/1.8))
+		for i in range(1,samples+1):
+			var point := start.lerp(end,float(i)/samples)
+			for edge: Vector2 in [point-across,point+across]:
+				var pixel := Vector2i(edge.round())+Vector2i.ONE*int(roads.HALF)
+				if not Rect2i(Vector2i.ZERO,roads.atlas.get_size()).has_point(pixel) or roads.atlas.get_pixelv(pixel).r<0.5:
+					return false
+			var pose := Transform3D(basis,_ground(point)+Vector3.UP*0.1)
+			if not SpawnSpace.clear_at(self,pose,world.players,car):
+				return false
+		start = end
+	return true
 
 
 func _traffic_destination(car: Vehicle, next: Vector2) -> Vector3:
