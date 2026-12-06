@@ -244,10 +244,14 @@ func _part(id: StringName) -> void:
 
 
 func _effect_text(part: StringName) -> String:
+	if Catalog.OPTICAL_ZOOM.has(part):
+		var steps := PackedStringArray()
+		for value in Catalog.zoom_steps(part):
+			steps.append("%d×" % value)
+		return "Zoomstufen  " + " / ".join(steps)
 	match part:
 		&"dot": return "A clear sight picture and modest spread reduction."
-		&"compact_scope": return "Mid-range zoom with tighter spread."
-		&"scope": return "Strong zoom with the tightest spread."
+		&"holo": return "Kreis und Leuchtpunkt im Visierfenster."
 		&"extended": return "More rounds before reloading."
 		&"drum": return "Highest capacity, with a slower reload."
 		&"quick_mag": return "Stock capacity, with faster reloads."

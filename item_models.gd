@@ -6,6 +6,7 @@ const Clothes := preload("res://wearable_models.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const Weapons := preload("res://weapon_models.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
+const Optics := preload("res://weapon_optics.gd")
 
 
 static func build(root: Node3D, id: StringName, held := false) -> void:
@@ -23,6 +24,8 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		folded.rotation.x = PI * 0.5 if not held else -0.10
 		folded.position.y = -0.106 if held else 0.0
 		Clothes.vest(folded, id)
+	elif id in Catalog.SLOT_PARTS[&"sight"]:
+		Optics.build_loot(root, id)
 	elif Catalog.PARTS.has(id):
 		_attachment(root, id)
 	elif VehicleParts.PARTS.has(id):
@@ -112,8 +115,8 @@ static func _shirt(root: Node3D, held: bool) -> void:
 static func _attachment(root: Node3D, id: StringName) -> void:
 	var metal := Props.material("#465255", 0.54)
 	var dark := Props.material("#272e33")
-	if id in Catalog.SLOT_PARTS[&"barrel"] or id in [&"scope", &"compact_scope", &"drum"]:
-		var ring := Props.cylinder(root, 0.073 if id == &"drum" else 0.030, 0.062 if id == &"drum" else 0.19 if id in [&"scope", &"suppressor"] else 0.10, Vector3.ZERO, dark)
+	if id in Catalog.SLOT_PARTS[&"barrel"] or id == &"drum":
+		var ring := Props.cylinder(root, 0.073 if id == &"drum" else 0.030, 0.062 if id == &"drum" else 0.19 if id == &"suppressor" else 0.10, Vector3.ZERO, dark)
 		ring.rotation.z = PI * 0.5
 		Props.box(root, Vector3(0.046, 0.027, 0.061), Vector3(0, -0.031, 0.014), metal)
 	else:

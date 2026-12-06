@@ -10,12 +10,19 @@ const Models := preload("res://weapon_models.gd")
 const Items := preload("res://item_models.gd")
 const Clothes := preload("res://wearable_models.gd")
 const BLUR := preload("res://customize_blur.gdshader")
+const SCOPE_VIEW := preload("res://scope_view.gdshader")
 const READY := Vector3(0.145, -0.195, -0.68)
 const CENTER := Vector3(0.035, -0.105, -0.72)
+const VIEWMODEL_FOV := 69.0
 
 var action: StringName
 var _surface: SubViewportContainer
 var _blur: ColorRect
+var _scope_copy: BackBufferCopy
+var _scope_view: ColorRect
+var _scope_lens: ColorRect
+var _scope_material: ShaderMaterial
+var _lens_material: ShaderMaterial
 var _rig: Node3D
 var _weapon: Node3D
 var _geometry: Node3D
@@ -34,11 +41,13 @@ var _timeline: Tween
 var _phase := 0.0
 var _motion := 0.0
 var _running := 0.0
+var _ads_weight := 0.0
 var _pistol_held := false
 var _customizing := false
 var _recoil := 0.0
 var _weapon_id: StringName
 var _style: StringName = &"pistol"
+var _sight: StringName
 var _mag_rest: Vector3
 var _feed_rest: Vector3
 var _magazine_part: StringName
@@ -57,6 +66,18 @@ func _ready() -> void:
 	_blur.material = blur_material
 	_blur.hide()
 	add_child(_blur)
+	_scope_copy = BackBufferCopy.new()
+	_scope_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_scope_copy.hide()
+	add_child(_scope_copy)
+	_scope_view = ColorRect.new()
+	_scope_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scope_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scope_material = ShaderMaterial.new()
+	_scope_material.shader = SCOPE_VIEW
+	_scope_view.material = _scope_material
+	_scope_view.hide()
+	add_child(_scope_view)
 	_surface = SubViewportContainer.new()
 	_surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_surface.stretch = true
@@ -68,7 +89,7 @@ func _ready() -> void:
 	viewport.gui_disable_input = true
 	_surface.add_child(viewport)
 	var camera := Camera3D.new()
-	camera.fov = 69.0
+	camera.fov = VIEWMODEL_FOV
 	camera.near = 0.035
 	viewport.add_child(camera)
 	camera.make_current()
@@ -92,6 +113,15 @@ func _ready() -> void:
 	_flash = Props.box(_weapon, Vector3(0.075, 0.065, 0.11), Vector3(0, 0.042, -0.30), orange)
 	_flash.hide()
 	set_weapon(&"pistol")
+	_scope_lens = ColorRect.new()
+	_scope_lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scope_lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_lens_material = ShaderMaterial.new()
+	_lens_material.shader = SCOPE_VIEW
+	_lens_material.set_shader_parameter("lens_pass", true)
+	_scope_lens.material = _lens_material
+	_scope_lens.hide()
+	add_child(_scope_lens)
 	for bounds in [Vector2(0, 0.076), Vector2(0.924, 1)]:
 		var bar := ColorRect.new()
 		bar.color = Color("#070b0e")
@@ -120,7 +150,7 @@ func _connect_arms(bend: float) -> void:
 	for index in hands.size():
 		var side := -1.0 if index == 0 else 1.0
 		var hand: Node3D = hands[index]
-		var shoulder := Vector3(side * 0.285, -0.31, -0.345)
+		var shoulder := Vector3(side * 0.285, -0.31, -0.345).lerp(Vector3(side * 0.26, -0.265, -0.20), _ads_weight)
 		var wrist := hand.position + hand.basis.z * 0.038
 		var axis := (wrist - shoulder).normalized()
 		var bend_direction := Vector3(side * 0.84, -0.75, 0.10).slide(axis).normalized()
@@ -172,6 +202,7 @@ func set_weapon(id: StringName) -> void:
 		_geometry.queue_free()
 	_geometry = Props.pivot(_weapon, Vector3.ZERO)
 	_parts = Models.build(_geometry, id)
+	_sight = Catalog.factory_parts(id).sight
 	_flash.position = _parts.muzzle
 	_mag_rest = _parts.magazine.position
 	_feed_rest = _parts.feed_mount.position
@@ -184,6 +215,7 @@ func set_weapon(id: StringName) -> void:
 
 func set_parts(parts: Dictionary) -> void:
 	Models.show_parts(_parts, parts)
+	_sight = parts.get(&"sight", &"")
 	_magazine_part = parts.get(&"magazine", &"")
 	_reload_time = Catalog.reload_duration(_weapon_id, _magazine_part)
 	var muzzle: Vector3 = _parts.muzzle
@@ -202,14 +234,30 @@ func set_customizing(active: bool) -> void:
 		_reset_weapon_pose()
 
 
-func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false) -> void:
+func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false) -> void:
 	_surface.visible = visible_view
+	var can_aim := visible_view and _pistol_held and action == &"" and not _customizing
+	_ads_weight = move_toward(_ads_weight, float(aiming and can_aim), delta * 8.5)
+	var unsteady := 1.0 - _ads_weight
 	var target := clampf(planar_speed / 6.0, 0.0, 1.0) if grounded and not _customizing else 0.0
 	_motion = lerpf(_motion, target, 1.0 - exp(-10.0 * delta))
 	_running = move_toward(_running, 1.0 if sprinting and target > 0.0 else 0.0, delta * 6.5)
 	_phase = fposmod(_phase + delta * (4.5 + planar_speed * 0.56 + _running * 3.8), TAU)
-	_rig.position.y = cos(_phase * 2.0) * _motion * lerpf(0.009, 0.023, _running)
-	_rig.rotation.z = sin(_phase) * _motion * lerpf(0.012, 0.036, _running)
+	_rig.position.y = cos(_phase * 2.0) * _motion * lerpf(0.009, 0.023, _running) * unsteady
+	_rig.rotation.z = sin(_phase) * _motion * lerpf(0.012, 0.036, _running) * unsteady
+	_scope_view.visible = can_aim and _ads_weight > 0.66 and Catalog.OPTICAL_ZOOM.has(_sight)
+	_scope_lens.visible = _scope_view.visible
+	_scope_copy.visible = _scope_view.visible
+	if _scope_view.visible:
+		var radius: float = _parts.optics.radii[_sight] * _geometry.scale.y
+		var lens_distance := _aim_distance() - _recoil * 0.012
+		var aperture := radius / (2.0 * lens_distance * tan(deg_to_rad(VIEWMODEL_FOV * 0.5)))
+		var fade := smoothstep(0.66, 0.96, _ads_weight)
+		_scope_material.set_shader_parameter("aperture", aperture)
+		_scope_material.set_shader_parameter("opacity", fade)
+		_lens_material.set_shader_parameter("aperture", aperture)
+		_lens_material.set_shader_parameter("opacity", fade)
+		_lens_material.set_shader_parameter("sniper", _sight in Catalog.SNIPER_OPTICS)
 	if not _pistol_held:
 		if _carried_id != &"":
 			_carried.position = Vector3(0.105, -0.23, -0.69 + sin(_phase) * _motion * 0.029)
@@ -238,18 +286,26 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	if _style == &"pump":
 		_parts.front.position.z = _front_rest.z + sin((1.0 - _recoil) * PI) * 0.085
 	if action == &"" and not _customizing:
-		_weapon.position = READY + Vector3(sin(_phase) * _motion * 0.017, -0.079 * _running, _recoil * 0.065 + _running * 0.071)
-		_weapon.rotation = Vector3(_recoil * 0.21 - _running * 0.38, _running * 0.18, -_running * 0.27)
+		var hip := READY + Vector3(sin(_phase) * _motion * 0.017, -0.079 * _running, _recoil * 0.065 + _running * 0.071)
+		var eye: Vector3 = _geometry.transform * _parts.optics.eyes.get(_sight, _parts.optics.eyes[&"iron"])
+		var sighted := Vector3(0.0, 0.0, -_aim_distance() + _recoil * 0.012) - eye
+		_weapon.position = hip.lerp(sighted, _ads_weight)
+		_weapon.rotation = Vector3(_recoil * 0.21 - _running * 0.38, _running * 0.18, -_running * 0.27) * unsteady
 	_right.rotation = _weapon.rotation
 	_left.rotation = _weapon.rotation
-	_right.position = _weapon.position + _weapon.basis * Vector3(0.012, -0.067, 0.021)
-	var hand_rest := Vector3(-0.060, -0.047, -0.079 if _style in [&"pistol", &"revolver"] else -0.32)
+	var trigger_grip := Vector3(0.012, -0.067, 0.021).lerp(Vector3(0.046, -0.056, 0.011), _ads_weight)
+	_right.position = _weapon.position + _weapon.basis * (_geometry.transform * trigger_grip)
+	var hand_rest: Vector3 = Vector3(-0.060, -0.047, -0.079 if _style in [&"pistol", &"revolver"] else -0.32).lerp(_parts.support, _ads_weight)
 	var reload_offset: Vector3 = _parts.magazine.position - _mag_rest
 	if action == &"reload" and _magazine_part != &"":
 		hand_rest = _feed_rest + Vector3(-0.07, -0.10, 0.04)
 		reload_offset = _parts.feed_mount.position - _feed_rest
-	_left.position = _weapon.position + _weapon.basis * (hand_rest + reload_offset)
+	_left.position = _weapon.position + _weapon.basis * (_geometry.transform * (hand_rest + reload_offset))
 	_connect_arms(lerpf(0.105, 0.146, _running))
+
+
+func _aim_distance() -> float:
+	return 0.225 if Catalog.OPTICAL_ZOOM.has(_sight) else 0.43
 
 
 func kick() -> void:

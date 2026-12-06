@@ -23,6 +23,9 @@
 - [x] Alle Visier-, Magazin- und Laufaufsätze passen an alle 21 Waffen
 
 - [x] Trommel- und Schnellwechselmagazine sowie 2×- und Scharfschützenvisiere
+- [x] Zentriertes Anvisieren in First Person, Rückwärtsgehen beim Zielen in Third Person und Holo-Visier
+- [x] Verstellbare 2×-, 4×-, 8×- und 16×-Optiken am Schießstand
+- [x] Angepasste Schirmmütze für den Polizisten
 
 - [x] Waffen- und Munitionstische am separaten Schießstand
 

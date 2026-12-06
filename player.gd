@@ -112,11 +112,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _look(relative: Vector2) -> void:
-	_view_yaw = wrapf(_view_yaw - relative.x * MOUSE_SENSITIVITY, -PI, PI)
+	var sensitivity := MOUSE_SENSITIVITY * gear.aim_look_scale()
+	_view_yaw = wrapf(_view_yaw - relative.x * sensitivity, -PI, PI)
 	if car_pose > 0.03 and field_site:
 		var heading: float = field_site.car.horizontal_heading()
 		_view_yaw = heading + clampf(angle_difference(heading, _view_yaw), -2.05, 2.05)
-	camera.rotation.x = clampf(camera.rotation.x - relative.y * MOUSE_SENSITIVITY, -MAX_PITCH, MAX_PITCH)
+	camera.rotation.x = clampf(camera.rotation.x - relative.y * sensitivity, -MAX_PITCH, MAX_PITCH)
 	_sync_cameras()
 
 
@@ -260,6 +261,8 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		&"pickup": kit |= 2
 		&"reload": kit |= 4
 		&"inspect": kit |= 8
+	if gear.wants_aim():
+		kit |= Catalog.AIM_KIT
 	kit |= Catalog.encode_parts(gear.attachments) << 4
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id)
 	if multiplayer.get_peers().is_empty():
@@ -318,12 +321,15 @@ func _ride(delta: float, car: Car) -> void:
 
 func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 	var turn_step := BODY_TURN_SPEED * delta
+	var desired := Basis(Vector3.UP, _view_yaw) * Vector3(axes.x, 0.0, axes.y)
+	if gear.wants_aim():
+		rotation.y = rotate_toward(rotation.y, _view_yaw, turn_step * 2.0)
+		return desired
 	if axes.is_zero_approx():
 		var excess_yaw := angle_difference(rotation.y, _view_yaw) - _head_yaw()
 		rotation.y += clampf(excess_yaw, -turn_step, turn_step)
 		return Vector3.ZERO
 
-	var desired := Basis(Vector3.UP, _view_yaw) * Vector3(axes.x, 0.0, axes.y)
 	var heading := atan2(-desired.x, -desired.z)
 	var turn_error := absf(angle_difference(rotation.y, heading))
 	var eased_step := turn_error * (1.0 - exp(-18.0 * delta))

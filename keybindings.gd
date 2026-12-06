@@ -22,6 +22,8 @@ const ACTIONS := {
 	&"interact": ["Benutzen / Aufheben", KEY_E],
 	&"fire": ["Schießen", MOUSE_BUTTON_LEFT, true],
 	&"aim_weapon": ["Waffe anlegen", MOUSE_BUTTON_RIGHT, true],
+	&"zoom_in": ["Visier stärker zoomen", MOUSE_BUTTON_WHEEL_UP, true],
+	&"zoom_out": ["Visier schwächer zoomen", MOUSE_BUTTON_WHEEL_DOWN, true],
 	&"reload": ["Nachladen", KEY_R],
 	&"inspect_weapon": ["Waffe inspizieren", KEY_F],
 	&"customize_weapon": ["Waffe anpassen", KEY_G],
@@ -119,6 +121,7 @@ static func normalize(event: InputEvent) -> InputEvent:
 		return binding
 	if event is InputEventMouseButton and event.button_index in [
 		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2,
+		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN,
 	]:
 		var binding := InputEventMouseButton.new()
 		binding.button_index = event.button_index
@@ -173,6 +176,8 @@ static func display_name(action: StringName) -> String:
 		MOUSE_BUTTON_LEFT: "Linke Maustaste",
 		MOUSE_BUTTON_RIGHT: "Rechte Maustaste",
 		MOUSE_BUTTON_MIDDLE: "Mittlere Maustaste",
+		MOUSE_BUTTON_WHEEL_UP: "Mausrad hoch",
+		MOUSE_BUTTON_WHEEL_DOWN: "Mausrad runter",
 		MOUSE_BUTTON_XBUTTON1: "Maustaste 4",
 		MOUSE_BUTTON_XBUTTON2: "Maustaste 5",
 	}

@@ -46,8 +46,11 @@ const AMMO := {
 
 const PARTS := {
 	&"dot": "Reflex sight",
-	&"compact_scope": "2× compact scope",
-	&"scope": "Sniper scope",
+	&"compact_scope": "2× Kompaktvisier",
+	&"scope": "8× Scharfschützenvisier",
+	&"holo": "Holografisches Visier",
+	&"scope_4x": "4× Zielfernrohr",
+	&"scope_16x": "16× Scharfschützenvisier",
 	&"extended": "Extended magazine",
 	&"drum": "Drum magazine",
 	&"quick_mag": "Quick-change magazine",
@@ -59,13 +62,22 @@ const PARTS := {
 const SLOT_NAMES := {&"sight": "Sight", &"magazine": "Magazine", &"barrel": "Barrel"}
 const SLOT_ORDER := [&"sight", &"magazine", &"barrel"]
 const SLOT_PARTS := {
-	&"sight": [&"dot", &"compact_scope", &"scope"],
+	&"sight": [&"dot", &"compact_scope", &"scope", &"holo", &"scope_4x", &"scope_16x"],
 	&"magazine": [&"extended", &"drum", &"quick_mag"],
 	&"barrel": [&"brake", &"suppressor", &"choke"],
 }
 # The three slot indices use three bits each. Zero means the stock configuration.
 const PART_INDEX_BITS := 3
 const PART_INDEX_MASK := (1 << PART_INDEX_BITS) - 1
+const AIM_KIT := 1 << (4 + PART_INDEX_BITS * 3)
+const BASE_FOV := 75.0
+const OPTICAL_ZOOM := {
+	&"compact_scope": [1, 2],
+	&"scope_4x": [2, 3, 4],
+	&"scope": [2, 4, 6, 8],
+	&"scope_16x": [4, 6, 8, 12, 16],
+}
+const SNIPER_OPTICS := [&"scope", &"scope_16x"]
 const BOX_PROFILES := [&"pistol", &"smg", &"bullpup", &"carbine", &"rifle", &"belt", &"mounted"]
 
 
@@ -139,12 +151,21 @@ static func reload_duration(id: StringName, magazine: StringName) -> float:
 	return standard
 
 
-static func aim_fov(sight: StringName) -> float:
+static func zoom_steps(sight: StringName) -> Array:
+	return OPTICAL_ZOOM.get(sight, [1])
+
+
+static func aim_fov(magnification: int) -> float:
+	var half_fov := deg_to_rad(BASE_FOV * 0.5)
+	return rad_to_deg(2.0 * atan(tan(half_fov) / float(maxi(1, magnification))))
+
+
+static func sight_accuracy(sight: StringName) -> float:
 	match sight:
-		&"scope": return 36.0
-		&"compact_scope": return 49.0
-		&"dot": return 60.0
-	return 64.0
+		&"dot", &"holo": return 0.82
+		&"compact_scope", &"scope_4x": return 0.73
+		&"scope", &"scope_16x": return 0.64
+	return 1.0
 
 
 static func encode_parts(parts: Dictionary) -> int:

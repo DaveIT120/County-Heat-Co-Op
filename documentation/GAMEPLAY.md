@@ -8,6 +8,8 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 |---|---|
 | Move, look, jump | WASD, mouse, Space |
 | Sprint or boost forward in flight | Hold Shift |
+| Aim through the sights | Hold right mouse |
+| Increase or decrease optic magnification while aiming | Mouse wheel up or down |
 | First / third person, shoulder view | V, B |
 | Main menu, co-op menu, command chat | Esc, Tab, T or / |
 | Use the object under the crosshair | E |
@@ -23,9 +25,13 @@ Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` re
 
 `player.gd` owns the local camera and movement. Input is relative to camera yaw and moves the character immediately while the body turns smoothly. Head yaw is independent up to 80° per side. The three third-person presets share a collision-aware spring arm. Walk speed is 6 m/s and sprint speed is 9.5 m/s. Holding Sprint applies to movement on the ground and in the air; the animation distinguishes grounded strides from airborne poses.
 
+While aiming in third person, the body faces the camera's aim heading and can backpedal or strafe. On release the body turns toward the movement direction again. The third-person camera keeps the character in view. Full optic magnification and the lens reticle appear in first person.
+
 `crew_model.gd` builds the block avatar with a square face, default hair and rectangular hands. Upper arms and forearms swing through the walking stride. Sprinting bends the elbows and drives the arms farther. The same stride blends with aiming, weapon actions, takeoff and seated poses. Remote players interpolate head and body direction, planar velocity, seat blend and weapon action.
 
 `first_person_rig.gd` draws upper arms, forearms, hands and held gear in a transparent 3D viewport. The forearms follow the hands through walking, sprinting, and weapon animations. Sprinting changes the arm stride and lowers the weapon. In customization, the background shader runs below the rig and the menu renders above it. Closing customization restores the camera the player was previously using.
+
+`weapon_optics.gd` supplies the optic housing and eye alignment point. When aiming, the viewmodel brings that point into the center of the camera and keeps the hands on the weapon. Iron sights use the front post, the reflex uses a dot, and the holographic sight uses an illuminated ring and center point. The 2× and 4× optics use a crosshair. The 8× and 16× scopes use a graduated reticle. The optic's lowest and highest zoom steps bound the mouse-wheel controls, and the selected step is remembered on that weapon for the session.
 
 ## Inventory and loot
 

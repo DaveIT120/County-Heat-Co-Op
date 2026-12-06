@@ -195,7 +195,7 @@ func _build_armory() -> void:
 		_add_loot(table, holder, id, id, 1, Vector3(x, 1.025, 0.03), Vector3(0.99, 0.25, 0.99))
 
 	var supplies: Array = Catalog.AMMO.keys() + Catalog.PARTS.keys()
-	for row in range(2):
+	for row in range(ceili(float(supplies.size()) / 11.0)):
 		var table := _bench(_range_position(0.50, 11.6 - row * 2.7), 6.0, 0.87)
 		for column in range(11):
 			var index := row * 11 + column

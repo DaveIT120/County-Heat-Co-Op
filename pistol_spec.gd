@@ -23,8 +23,6 @@ static func build(root: Node3D) -> Dictionary:
 	Props.box(root, Vector3(0.022, 0.008, 0.08), Vector3(0, -0.042, -0.064), dark)
 	Props.box(root, Vector3(0.020, 0.046, 0.009), Vector3(0, -0.020, -0.101), dark)
 	Props.box(root, Vector3(0.011, 0.022, 0.014), Vector3(0, -0.024, -0.050), trim)
-	Props.box(slide, Vector3(0.019, 0.012, 0.018), Vector3(0, 0.069, -0.178), trim)
-	Props.box(slide, Vector3(0.030, 0.011, 0.015), Vector3(0, 0.067, 0.001), dark)
 	for index in range(5):
 		var z := -0.017 - index * 0.009
 		for side in [-1, 1]:
@@ -36,16 +34,9 @@ static func build(root: Node3D) -> Dictionary:
 	var stock_feed := Props.box(mag, Vector3(0.053, 0.024, 0.063), Vector3.ZERO, dark)
 	var extended_mag := Props.box(mag, Vector3(0.050, 0.044, 0.059), Vector3(0, -0.022, 0), steel)
 	extended_mag.hide()
-	var sight := Props.pivot(slide, Vector3(0, 0.072, -0.035))
-	Props.box(sight, Vector3(0.050, 0.013, 0.040), Vector3.ZERO, dark)
-	for side in [-1, 1]:
-		Props.box(sight, Vector3(0.006, 0.031, 0.038), Vector3(side * 0.021, 0.017, 0), dark)
-	Props.box(sight, Vector3(0.049, 0.006, 0.038), Vector3(0, 0.034, 0), dark)
-	Props.box(sight, Vector3(0.008, 0.008, 0.005), Vector3(0, 0.018, 0), Props.material("#e16847"))
-	sight.hide()
 	var brake := Props.box(slide, Vector3(0.054, 0.057, 0.063), Vector3(0, 0.041, -0.244), dark)
 	for side in [-1, 1]:
 		for index in range(3):
 			Props.box(brake, Vector3(0.002, 0.011, 0.008), Vector3(side * 0.028, 0.006, index * 0.013 - 0.013), steel)
 	brake.hide()
-	return {"slide": slide, "magazine": mag, "stock_feed": stock_feed, "extended": extended_mag, "sight": sight, "barrel": brake}
+	return {"slide": slide, "magazine": mag, "stock_feed": stock_feed, "extended": extended_mag, "barrel": brake}

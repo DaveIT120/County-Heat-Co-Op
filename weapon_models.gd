@@ -3,6 +3,7 @@ extends RefCounted
 const Catalog := preload("res://weapon_catalog.gd")
 const Props := preload("res://prop_mesh.gd")
 const Pistol := preload("res://pistol_spec.gd")
+const Optics := preload("res://weapon_optics.gd")
 
 const WOOD_STYLES := [&"lever", &"bolt", &"break", &"pump"]
 const LONG_STYLES := [&"carbine", &"rifle", &"bolt", &"lever", &"pump", &"tube", &"break", &"belt", &"mounted"]
@@ -114,29 +115,17 @@ static func build(root: Node3D, id: StringName) -> Dictionary:
 	Props.box(quick, Vector3(0.064, 0.025, 0.082), Vector3(0, -0.108, 0), Props.material("#ab7951", 0.25))
 	Props.box(quick, Vector3(0.035, 0.023, 0.044), Vector3(0, -0.127, 0.007), steel)
 	result.quick_mag = quick
-	if not result.has("sight"):
-		var reflex := Props.pivot(root, Vector3(0, top, -0.12))
-		Props.box(reflex, Vector3(0.045, 0.012, 0.041), Vector3.ZERO, dark)
-		for side in [-1, 1]:
-			Props.box(reflex, Vector3(0.006, 0.033, 0.037), Vector3(side * 0.020, 0.014, 0), dark)
-		Props.box(reflex, Vector3(0.046, 0.006, 0.037), Vector3(0, 0.031, 0), steel)
-		result.sight = reflex
+	var sidearm := style in [&"pistol", &"revolver"]
+	result.optics = Optics.build(root, top, muzzle, sidearm, dark, steel)
+	result.sight = result.optics.mounts[&"dot"]
+	result.scope = result.optics.mounts[&"scope"]
+	result.compact_scope = result.optics.mounts[&"compact_scope"]
+	result.support = Vector3(-0.035, -0.022, -0.070 if sidearm else -length * 0.41)
 	var barrel_root: Node3D = result.get("front", result.slide if style == &"pistol" else root)
 	var muzzle_y := 0.042 if style == &"pistol" else 0.045 if style == &"revolver" else 0.064
 	var barrel_at := Vector3(0, muzzle_y, muzzle) - (barrel_root.position if barrel_root != root else Vector3.ZERO)
 	if not result.has("barrel"):
 		result.barrel = Props.box(barrel_root, Vector3(0.046, 0.047, 0.068), barrel_at - Vector3.BACK * 0.021, dark)
-	var scope := Props.pivot(root, Vector3(0, top + 0.048, -0.13))
-	_tube(scope, 0.025, 0.232, Vector3.ZERO, dark)
-	_tube(scope, 0.037, 0.071, Vector3(0, 0, -0.106), steel)
-	_tube(scope, 0.029, 0.055, Vector3(0, 0, 0.101), dark)
-	Props.box(scope, Vector3(0.044, 0.032, 0.116), Vector3(0, -0.026, 0), dark)
-	result.scope = scope
-	var compact := Props.pivot(root, Vector3(0, top + 0.032, -0.105))
-	_tube(compact, 0.026, 0.120, Vector3.ZERO, dark)
-	_tube(compact, 0.030, 0.027, Vector3(0, 0, -0.052), steel)
-	Props.box(compact, Vector3(0.043, 0.023, 0.074), Vector3(0, -0.021, 0), dark)
-	result.compact_scope = compact
 	result.suppressor = _tube(barrel_root, 0.030, 0.20, barrel_at - Vector3.BACK * 0.092, dark)
 	result.choke = _tube(barrel_root, 0.021, 0.047, barrel_at - Vector3.BACK * 0.016, steel)
 	result.muzzle = Vector3(0, muzzle_y, muzzle - 0.027)
@@ -145,9 +134,9 @@ static func build(root: Node3D, id: StringName) -> Dictionary:
 
 
 static func show_parts(model: Dictionary, parts: Dictionary) -> void:
-	model.sight.visible = parts.get(&"sight") == &"dot"
-	model.compact_scope.visible = parts.get(&"sight") == &"compact_scope"
-	model.scope.visible = parts.get(&"sight") == &"scope"
+	var sight: StringName = parts.get(&"sight", &"")
+	for id in model.optics.mounts:
+		model.optics.mounts[id].visible = id == (sight if sight != &"" else &"iron")
 	var magazine: StringName = parts.get(&"magazine", &"")
 	model.extended.visible = magazine == &"extended"
 	model.drum.visible = magazine == &"drum"

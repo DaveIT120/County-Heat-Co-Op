@@ -27,6 +27,8 @@ var incoming_time := 0.0
 var incoming_origin := Vector3.ZERO
 var player: Node3D
 var reticle_visible := false
+var _optical_crosshair := false
+var _scope_zoom := 0
 
 
 func _ready() -> void:
@@ -45,6 +47,14 @@ func show_hit(amount: int, origin: Vector3, blocked := 0) -> void:
 func show_incoming_fire(origin: Vector3) -> void:
 	incoming_origin = origin
 	incoming_time = INCOMING_DURATION
+	queue_redraw()
+
+
+func set_aim_display(optical_crosshair: bool, magnification: int) -> void:
+	if optical_crosshair == _optical_crosshair and magnification == _scope_zoom:
+		return
+	_optical_crosshair = optical_crosshair
+	_scope_zoom = magnification
 	queue_redraw()
 
 
@@ -89,9 +99,13 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_factor)
 	var area := size / scale_factor
 	var center := area * 0.5
-	if reticle_visible:
+	if reticle_visible and not _optical_crosshair:
 		draw_circle(center, 3.0, PANEL)
 		draw_circle(center, 1.6, TEXT)
+	if reticle_visible and _scope_zoom > 0:
+		var zoom_pos := Vector2(center.x - 24, area.y - 61)
+		draw_rect(Rect2(zoom_pos, Vector2(48, 25)), PANEL)
+		draw_string(ThemeDB.fallback_font, zoom_pos + Vector2(0, 18), "%d×" % _scope_zoom, HORIZONTAL_ALIGNMENT_CENTER, 48, 15, ACCENT)
 	var hp := Vector2(18, area.y - 78)
 	draw_rect(Rect2(hp, Vector2(174, 60)), PANEL)
 	_label(hp + Vector2(12, 21), "GESUNDHEIT", 12, MUTED)

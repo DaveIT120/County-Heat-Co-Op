@@ -21,6 +21,7 @@ var _turn_weight := 0.0
 var _step_direction := Vector2.UP
 var _run_weight := 0.0
 var _hold_weight := 0.0
+var _aim_weight := 0.0
 var _held_pistol: Node3D
 var _held_parts: Dictionary
 var _geometry: Node3D
@@ -57,7 +58,7 @@ func build(jacket_color: Color, police := false) -> void:
 	_vest_root = Props.pivot(_hips, Vector3.ZERO)
 
 	_head = _pivot(_hips, Vector3(0, 0.45, 0))
-	_build_face(skin)
+	_build_face(skin, police)
 	_glasses = Props.pivot(_head, Vector3(0, 0.190, -0.111))
 	Clothes.glasses(_glasses)
 	_glasses.hide()
@@ -92,7 +93,7 @@ func build(jacket_color: Color, police := false) -> void:
 	_carry_anchor.rotation.x = -1.03
 
 
-func _build_face(skin: Material) -> void:
+func _build_face(skin: Material, police: bool) -> void:
 	var hair := Props.material("#392a24")
 	var cream := Props.material("#f3deca")
 	var iris := Props.material("#493529", 0.05)
@@ -108,9 +109,10 @@ func _build_face(skin: Material) -> void:
 		brow.rotation.z = side * -0.09
 	Props.box(_head, Vector3(0.037, 0.041, 0.036), Vector3(0, 0.143, -0.124), skin)
 	Props.box(_head, Vector3(0.061, 0.008, 0.007), Vector3(0, 0.091, -0.114), lips)
-	Props.box(_head, Vector3(0.244, 0.063, 0.246), Vector3(0, 0.257, 0.004), hair)
-	Props.box(_head, Vector3(0.227, 0.043, 0.196), Vector3(0.005, 0.292, 0.019), hair)
-	Props.box(_head, Vector3(0.071, 0.049, 0.023), Vector3(0.073, 0.238, -0.111), hair)
+	if not police:
+		Props.box(_head, Vector3(0.244, 0.063, 0.246), Vector3(0, 0.257, 0.004), hair)
+		Props.box(_head, Vector3(0.227, 0.043, 0.196), Vector3(0.005, 0.292, 0.019), hair)
+		Props.box(_head, Vector3(0.071, 0.049, 0.023), Vector3(0.073, 0.238, -0.111), hair)
 	Props.box(_head, Vector3(0.238, 0.084, 0.032), Vector3(0, 0.211, 0.103), hair)
 
 
@@ -120,8 +122,14 @@ func _build_uniform() -> void:
 	Props.box(_hips, Vector3(0.345, 0.041, 0.24), Vector3(0, 0.005, 0), navy)
 	var chest_badge := Props.box(_hips, Vector3(0.045, 0.056, 0.010), Vector3(-0.102, 0.312, -0.117), badge)
 	chest_badge.rotation.z = PI * 0.25
-	Props.ellipsoid(_head, Vector3(0.118, 0.048, 0.113), Vector3(0, 0.284, 0.009), navy)
-	Props.ellipsoid(_head, Vector3(0.103, 0.014, 0.077), Vector3(0, 0.253, -0.088), navy)
+	var cap := Props.pivot(_head, Vector3.ZERO)
+	cap.name = "PoliceCap"
+	var band := Props.material("#172331")
+	Props.box(cap, Vector3(0.265, 0.048, 0.247), Vector3(0, 0.268, 0.003), band)
+	Props.taper(cap, 0.168, 0.145, 0.066, 0.92, Vector3(0, 0.306, 0.006), navy)
+	var brim := Props.ellipsoid(cap, Vector3(0.127, 0.012, 0.073), Vector3(0, 0.261, -0.121), band)
+	brim.rotation.x = 0.06
+	Props.box(cap, Vector3(0.041, 0.033, 0.010), Vector3(0, 0.306, -0.140), badge)
 
 
 func set_outfit(outfit: Dictionary) -> void:
@@ -174,6 +182,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_air_weight = move_toward(_air_weight, 0.0 if grounded else 1.0, delta * 8.0)
 	_turn_weight = move_toward(_turn_weight, clampf(absf(turn_rate) / 5.0, 0.0, 1.0), delta * 9.0)
 	_hold_weight = move_toward(_hold_weight, float((kit & 1) != 0 or _carried_id != &""), delta * 8.0)
+	_aim_weight = move_toward(_aim_weight, float((kit & Catalog.AIM_KIT) != 0), delta * 9.0)
 	_held_pistol.visible = _hold_weight > 0.08 and seat < 0.4 and Catalog.WEAPONS.has(weapon)
 	if _held_pistol.visible and (_weapon_id != weapon or _kit != kit):
 		_show_weapon(weapon, kit)
@@ -184,8 +193,8 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_breath = fposmod(_breath + delta * 2.4, TAU)
 	var breathing := sin(_breath) * 0.007 * (1.0 - _walk_weight) * (1.0 - _air_weight)
 	_hips.position.y = -0.02 + absf(stride) * 0.045 + breathing
-	_hips.rotation.z = -_step_direction.x * _walk_weight * 0.13
-	_hips.rotation.x = _run_weight * -0.14 * (1.0 - seat)
+	_hips.rotation.z = -_step_direction.x * _walk_weight * lerpf(0.13, 0.045, _aim_weight)
+	_hips.rotation.x = _run_weight * -0.14 * (1.0 - seat) * (1.0 - _aim_weight)
 	_head.rotation.x = clampf(pitch, -0.65, 0.65)
 	_head.rotation.y = move_toward(_head.rotation.y, head_yaw, delta * 13.0)
 
@@ -198,14 +207,16 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		var aim := (0.63 if _carried_id != &"" else 1.04) + pitch * 0.30
 		if (kit & 14) != 0:
 			aim += 0.24 if (kit & 4) == 0 else -0.28
+		aim = lerpf(aim, 1.19 + pitch * 0.70, _aim_weight)
 		_arms[index].rotation.x = lerpf(lerpf(swing, aim, _hold_weight), 0.95, seat)
 		var spread := -side * 0.08 - side_step * 0.14
-		_arms[index].rotation.z = lerpf(spread, side * 0.29, _hold_weight) * (1.0 - seat)
+		_arms[index].rotation.z = lerpf(spread, side * lerpf(0.29, 0.38, _aim_weight), _hold_weight) * (1.0 - seat)
 		var bend := 0.09 + absf(step) * 0.17 + _run_weight * 0.64
-		_forearms[index].rotation.x = lerpf(lerpf(bend, 0.36, _hold_weight), 0.39, seat)
+		_forearms[index].rotation.x = lerpf(lerpf(bend, lerpf(0.36, 0.22 + pitch * 0.25, _aim_weight), _hold_weight), 0.39, seat)
 		_thighs[index].rotation.x = lerpf(forward_step * lerpf(0.54, 0.80, _run_weight) + _air_weight * 0.30, 1.48, seat)
 		_thighs[index].rotation.z = side_step * 0.24 * (1.0 - seat)
-		_shins[index].rotation.x = lerpf(-maxf(0.0, -step) * lerpf(0.62, 1.03, _run_weight) - _air_weight * 0.60, -1.57, seat)
+		var knee_step := -step if _step_direction.y > 0.15 else step
+		_shins[index].rotation.x = lerpf(-maxf(0.0, -knee_step) * lerpf(0.62, 1.03, _run_weight) - _air_weight * 0.60, -1.57, seat)
 
 
 func _show_weapon(weapon: StringName, kit: int) -> void:

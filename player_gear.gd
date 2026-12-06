@@ -44,6 +44,7 @@ var _fov: Tween
 var _audio: AudioStreamPlayer
 var _prompt: Label
 var _aiming := false
+var _magnification := 1
 
 
 func _ready() -> void:
@@ -83,9 +84,37 @@ func handle_input(event: InputEvent) -> bool:
 		inspect()
 	elif event.is_action_pressed("holster"):
 		set_equipped(not equipped)
+	elif wants_aim() and (event.is_action_pressed("zoom_in") or event.is_action_pressed("zoom_out")):
+		_step_zoom(1 if event.is_action_pressed("zoom_in") else -1)
 	else:
 		return false
 	return true
+
+
+func wants_aim() -> bool:
+	return equipped and player.input_enabled and player.car_pose < 0.03 and not busy() and not customizing and Input.is_action_pressed("aim_weapon")
+
+
+func current_zoom() -> int:
+	var sight: StringName = attachments.get(&"sight", &"")
+	var steps := Catalog.zoom_steps(sight)
+	var saved: Dictionary = _weapons.get(weapon_id, {}).get("zoom", {})
+	var selected: int = saved.get(sight, steps.back())
+	return selected if selected in steps else steps.back()
+
+
+func _step_zoom(direction: int) -> void:
+	var sight: StringName = attachments.get(&"sight", &"")
+	var steps := Catalog.zoom_steps(sight)
+	if steps.size() <= 1:
+		return
+	var zooms: Dictionary = _weapons[weapon_id].get("zoom", {})
+	zooms[sight] = steps[clampi(steps.find(current_zoom()) + direction, 0, steps.size() - 1)]
+	_weapons[weapon_id].zoom = zooms
+
+
+func aim_look_scale() -> float:
+	return 1.0 / float(current_zoom()) if wants_aim() and not player.third_person else 1.0
 
 
 func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
@@ -98,18 +127,23 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 		_interact()
 	available = available and not busy()
 	var automatic: bool = equipped and Catalog.weapon(weapon_id).automatic
-	var aim := equipped and available and not driving and Input.is_action_pressed("aim_weapon")
-	if aim != _aiming:
+	var aim := wants_aim()
+	var magnification := current_zoom() if aim else 1
+	if aim != _aiming or magnification != _magnification:
 		_aiming = aim
-		var target := Catalog.aim_fov(attachments.get(&"sight", &"")) if aim else 75.0
+		_magnification = magnification
+		var target := Catalog.aim_fov(magnification) if aim else Catalog.BASE_FOV
 		if not locked():
 			_zoom(target, 0.18)
-		player.third_person_camera.fov = target
+		player.third_person_camera.fov = clampf(target, 53.0, 68.0) if aim else Catalog.BASE_FOV
 	if (_fire_pressed or (automatic and Input.is_action_pressed("fire"))) and available and not driving and equipped:
 		_fire()
 	_take_pressed = false
 	_fire_pressed = false
-	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded, player.running)
+	var first_person_aim: bool = aim and not player.third_person
+	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded, player.running, first_person_aim)
+	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0
+	player.hud.set_aim_display(first_person_aim, scope_zoom)
 	_prompt.visible = player.input_enabled and not customizing
 	_prompt.text = _context_label()
 
@@ -318,22 +352,18 @@ func _fire() -> void:
 		notice("Magazine empty")
 		return
 	loaded -= 1
-	var accuracy: float = spec.spread
-	match attachments.sight:
-		&"dot": accuracy *= 0.82
-		&"compact_scope": accuracy *= 0.73
-		&"scope": accuracy *= 0.64
+	var accuracy: float = spec.spread * Catalog.sight_accuracy(attachments.sight)
 	if _aiming:
 		accuracy *= 0.70
 	if attachments.barrel == &"choke":
 		accuracy *= 0.67
 	if player.running:
 		accuracy *= 1.8
+	site.fire(player, accuracy, weapon_id, attachments.barrel == &"suppressor")
 	rig.kick()
 	var kick := 0.012 if attachments.barrel == &"brake" else (0.047 if spec.pellets > 1 else 0.030)
 	player.camera.rotation.x = minf(player.camera.rotation.x + kick, player.MAX_PITCH)
 	player._sync_cameras()
-	site.fire(player, accuracy, weapon_id, attachments.barrel == &"suppressor")
 	_refresh()
 
 
@@ -379,7 +409,7 @@ func _finish_action(action: StringName) -> void:
 		_refresh()
 	if action == &"pickup":
 		player.hud.show()
-		_zoom(75.0, 0.28)
+		_zoom(Catalog.BASE_FOV, 0.28)
 	player._set_third_person(_camera_was_third)
 
 
