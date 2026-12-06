@@ -20,7 +20,7 @@ Every sight, magazine, and barrel part fits every gun. Put a sniper scope on a p
 
 The range stocks reflex and holographic sights plus 2×, 4×, 8× and 16× optics. Hold **right mouse** to aim and scroll the **mouse wheel** to change the optic's magnification. Zoom controls can be rebound in Settings. First person shows the full optic view. In third person, the character keeps facing the target while backing up or strafing.
 
-The clothing table at the range stocks a Hawaiian shirt, sunglasses, and three protective vests. Press **O** for **Kleidung & Ausrüstung** to dress your character and compare protection by ammo type. The **Inventar** tab shows weapon and ammo icons. Use **Hand** to hold a supply item or **Ablegen** to drop it at your feet.
+The clothing table at the range stocks a Hawaiian shirt, sunglasses, and three protective vests. Press **O** for **Kleidung & Ausrüstung**. In the inventory, double right-click an item to hold it, or press **G** to drop the selected stack. While holding supplies, hold **right mouse** to charge a throw and release to throw one item. Drops and throws become physical pickups shared in co-op. Reloading and inspecting use the current camera perspective.
 
 Nearby shots leave visible tracers and show an amber direction cue for the player under fire. The range has 15 dummies in three rows, each with a hit counter, plus three steel plates. Use the red **RETURN TO SPAWN** button near the range entrance when you're done.
 

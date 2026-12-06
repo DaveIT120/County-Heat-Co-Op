@@ -26,6 +26,10 @@ var _held_pistol: Node3D
 var _held_parts: Dictionary
 var _geometry: Node3D
 var _weapon_id: StringName
+var _weapon_style: StringName
+var _mag_rest: Vector3
+var _feed_rest: Vector3
+var _slide_rest: Vector3
 var _kit := 0
 var _plain_color: Color
 var _shirt_material: StandardMaterial3D
@@ -160,6 +164,7 @@ func set_carried_item(item: StringName) -> void:
 		_carry_model = null
 	_carried_id = item
 	if item != &"" and not Catalog.item(item).is_empty():
+		_held_pistol.hide()
 		_carry_model = Props.pivot(_carry_anchor, Vector3.ZERO)
 		_carry_model.scale = Vector3.ONE * 0.72
 		Items.build(_carry_model, item, true)
@@ -172,7 +177,7 @@ func holster_sidearm(id: StringName) -> void:
 	Models.build(holster, id)
 
 
-func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"") -> void:
+func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0) -> void:
 	var speed := planar_motion.length()
 	# Blend the stride in body space while the movement direction leads the body.
 	var direction := planar_motion / speed if speed > 0.05 else Vector2.UP
@@ -183,7 +188,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_turn_weight = move_toward(_turn_weight, clampf(absf(turn_rate) / 5.0, 0.0, 1.0), delta * 9.0)
 	_hold_weight = move_toward(_hold_weight, float((kit & 1) != 0 or _carried_id != &""), delta * 8.0)
 	_aim_weight = move_toward(_aim_weight, float((kit & Catalog.AIM_KIT) != 0), delta * 9.0)
-	_held_pistol.visible = _hold_weight > 0.08 and seat < 0.4 and Catalog.WEAPONS.has(weapon)
+	_held_pistol.visible = (kit & 1) != 0 and _carried_id == &"" and seat < 0.4 and Catalog.WEAPONS.has(weapon)
 	if _held_pistol.visible and (_weapon_id != weapon or _kit != kit):
 		_show_weapon(weapon, kit)
 	_carry_anchor.visible = _carried_id != &"" and seat < 0.4
@@ -205,18 +210,97 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		var side_step := step * _step_direction.x
 		var swing := -forward_step * lerpf(0.45, 0.91, _run_weight) - _air_weight * 0.35
 		var aim := (0.63 if _carried_id != &"" else 1.04) + pitch * 0.30
-		if (kit & 14) != 0:
-			aim += 0.24 if (kit & 4) == 0 else -0.28
+		if (kit & 2) != 0:
+			aim += 0.24
 		aim = lerpf(aim, 1.19 + pitch * 0.70, _aim_weight)
-		_arms[index].rotation.x = lerpf(lerpf(swing, aim, _hold_weight), 0.95, seat)
+		var pitch_arm := lerpf(lerpf(swing, aim, _hold_weight), 0.95, seat)
 		var spread := -side * 0.08 - side_step * 0.14
-		_arms[index].rotation.z = lerpf(spread, side * lerpf(0.29, 0.38, _aim_weight), _hold_weight) * (1.0 - seat)
+		var roll_arm := lerpf(spread, side * lerpf(0.29, 0.38, _aim_weight), _hold_weight) * (1.0 - seat)
+		_arms[index].rotation = Vector3(pitch_arm, 0.0, roll_arm)
 		var bend := 0.09 + absf(step) * 0.17 + _run_weight * 0.64
-		_forearms[index].rotation.x = lerpf(lerpf(bend, lerpf(0.36, 0.22 + pitch * 0.25, _aim_weight), _hold_weight), 0.39, seat)
+		_forearms[index].rotation = Vector3(lerpf(lerpf(bend, lerpf(0.36, 0.22 + pitch * 0.25, _aim_weight), _hold_weight), 0.39, seat), 0.0, 0.0)
 		_thighs[index].rotation.x = lerpf(forward_step * lerpf(0.54, 0.80, _run_weight) + _air_weight * 0.30, 1.48, seat)
 		_thighs[index].rotation.z = side_step * 0.24 * (1.0 - seat)
 		var knee_step := -step if _step_direction.y > 0.15 else step
 		_shins[index].rotation.x = lerpf(-maxf(0.0, -knee_step) * lerpf(0.62, 1.03, _run_weight) - _air_weight * 0.60, -1.57, seat)
+	if _held_pistol.visible:
+		_pose_weapon_action(kit, progress)
+	if _carry_anchor.visible and charge >= 0.0:
+		var draw_back := lerpf(0.25, 1.0, charge)
+		_arms[1].rotation = _arms[1].rotation.lerp(Vector3(0.39, 0.22, 0.59), draw_back)
+		_forearms[1].rotation.x = lerpf(_forearms[1].rotation.x, 1.65, draw_back)
+
+
+func _pose_weapon_action(kit: int, progress: float) -> void:
+	var chamber: Node3D = _held_parts.magazine
+	var feed: Node3D = _held_parts.feed_mount
+	var slide: Node3D = _held_parts.slide
+	var front: Node3D = _held_parts.get("front")
+	chamber.position = _mag_rest
+	chamber.rotation = Vector3.ZERO
+	feed.position = _feed_rest
+	slide.position = _slide_rest
+	if front != null:
+		front.rotation.x = 0.0
+	_held_pistol.rotation = Vector3(-1.40, 0.0, 0.0)
+	if (kit & 12) == 0:
+		return
+	var lift := smoothstep(0.0, 0.19, progress) * (1.0 - smoothstep(0.77, 1.0, progress))
+	_head.rotation.x -= (0.23 if (kit & 4) != 0 else 0.18) * lift
+	var touch: Vector3 = _held_parts.support
+	var right := _arms[1]
+	var elbow := _forearms[1]
+	if (kit & 4) != 0:
+		var exchange := smoothstep(0.20, 0.42, progress) * (1.0 - smoothstep(0.56, 0.80, progress))
+		right.rotation.x -= lift * 0.30
+		elbow.rotation.x += lift * 0.56
+		_held_pistol.rotation += Vector3(lift * 0.25, -lift * 0.19, -lift * 0.48)
+		if _weapon_style in Catalog.BOX_PROFILES or Catalog.decode_parts(kit >> 4).magazine != &"":
+			feed.position += Vector3(-0.053, -0.17, 0.031) * exchange
+			touch = feed.position + Vector3(-0.032, -0.05, 0.014)
+		elif _weapon_style == &"revolver":
+			chamber.position.x -= 0.065 * exchange
+			chamber.rotation.z = PI * 0.45 * exchange
+			touch = chamber.position + Vector3(-0.028, -0.020, 0.01)
+		elif _weapon_style == &"break" and front != null:
+			front.rotation.x = -0.70 * exchange
+			touch = front.position + Vector3(-0.027, 0.010, -0.085)
+		else:
+			slide.position.z += 0.085 * exchange
+			touch = slide.position + Vector3(-0.045, 0.018, 0.016)
+	else:
+		var roll := lerpf(-0.92, 0.74, smoothstep(0.31, 0.70, progress))
+		right.rotation.x += lift * 0.10
+		elbow.rotation.x += lift * 0.27
+		_held_pistol.rotation += Vector3(0.24, roll * 0.48, roll) * lift
+	_reach_left_hand(_hips.to_local(_geometry.to_global(touch)), lift)
+
+
+func _reach_left_hand(target: Vector3, weight: float) -> void:
+	var arm := _arms[0]
+	var forearm := _forearms[0]
+	var shoulder := arm.position
+	var ray := target - shoulder
+	var inward := ray.normalized()
+	if inward.is_zero_approx():
+		return
+	var upper_length := absf(forearm.position.y)
+	var lower_length := 0.226
+	var distance := clampf(ray.length(), 0.06, upper_length + lower_length - 0.005)
+	var projection := (upper_length * upper_length - lower_length * lower_length + distance * distance) / (2.0 * distance)
+	var out := Vector3(-1, -0.45, 0.15).slide(inward).normalized()
+	var elbow := shoulder + inward * projection + out * sqrt(maxf(0.0, upper_length * upper_length - projection * projection))
+	var shoulder_pose := _arm_basis(elbow - shoulder)
+	var forearm_pose := _arm_basis(shoulder + inward * distance - elbow)
+	arm.basis = arm.basis.slerp(shoulder_pose, weight)
+	forearm.basis = forearm.basis.slerp(shoulder_pose.inverse() * forearm_pose, weight)
+
+
+func _arm_basis(toward: Vector3) -> Basis:
+	var up := -toward.normalized()
+	var axis := Vector3.RIGHT if absf(up.dot(Vector3.BACK)) > 0.98 else Vector3.BACK
+	var back := axis.slide(up).normalized()
+	return Basis(up.cross(back), up, back)
 
 
 func _show_weapon(weapon: StringName, kit: int) -> void:
@@ -227,6 +311,10 @@ func _show_weapon(weapon: StringName, kit: int) -> void:
 		_geometry = Props.pivot(_held_pistol, Vector3.ZERO)
 		_held_parts = Models.build(_geometry, weapon)
 		_weapon_id = weapon
+		_weapon_style = Catalog.weapon(weapon).style
+		_mag_rest = _held_parts.magazine.position
+		_feed_rest = _held_parts.feed_mount.position
+		_slide_rest = _held_parts.slide.position
 	_kit = kit
 	Models.show_parts(_held_parts, Catalog.decode_parts(kit >> 4))
 

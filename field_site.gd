@@ -9,6 +9,7 @@ const Items := preload("res://item_models.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const PoliceOfficer := preload("res://police_officer.tscn")
 const VehicleParts := preload("res://vehicle_parts.gd")
+const Pickup := preload("res://field_pickup.gd")
 const Tracer := preload("res://shot_tracer.gd")
 const IMPACT_SHADER := preload("res://bullet_hole.gdshader")
 const MAX_HOLES := 128
@@ -26,6 +27,12 @@ var _targets: Array[Node3D] = []
 var _target_tweens: Dictionary = {}
 var _last_shot: Dictionary = {}
 var _dropped_count := 0
+var _pickups: Dictionary = {}
+var _pickup_claims: Dictionary = {}
+var _pending_pickups: Dictionary = {}
+var _pickup_tick := 0.0
+var _pickup_pose_revision := 0
+var _awake_pickups: Dictionary = {}
 var _holes: Array[MeshInstance3D] = []
 var _mount: Vector3
 var _dummy_labels: Dictionary = {}
@@ -260,12 +267,14 @@ func reset_session() -> void:
 	_landscape.reset_saplings()
 	_officer.reset_pose()
 	_last_shot.clear()
+	for action in _pickups.keys():
+		_forget_pickup(action)
+	_pickup_claims.clear()
+	_pending_pickups.clear()
+	_pickup_tick = 0.0
+	_dropped_count = 0
 	for action in _loot.keys():
 		var entry: Dictionary = _loot[action]
-		if String(action).begins_with("dropped_"):
-			entry.visual.queue_free()
-			_loot.erase(action)
-			continue
 		entry.quantity = entry.initial
 		_set_loot_visible(entry, true)
 	for hole in _holes:
@@ -284,6 +293,15 @@ func sync_peer(peer: int) -> void:
 			_fall_sapling.rpc_id(peer, record.path, record.owner, record.direction, false)
 		if not _officer.fallen_direction.is_zero_approx():
 			_fall_officer.rpc_id(peer, _officer.fallen_direction, false)
+		for action in _pickups:
+			var body: Pickup = _pickups[action]
+			_receive_pickup.rpc_id(peer, action, body.item, body.quantity, body.weapon_state, body.global_transform)
+
+
+func release_pickup_claims(peer: int) -> void:
+	for action in _pickup_claims.keys():
+		if _pickup_claims[action].peer == peer:
+			_pickup_claims.erase(action)
 
 
 func knock_vehicle_obstacle(hit: KinematicCollision3D, direction: Vector3) -> bool:
@@ -313,7 +331,7 @@ func _fall_officer(direction: Vector3, animated: bool) -> void:
 
 
 func is_loot(action: StringName) -> bool:
-	return _loot.has(action)
+	return _loot.has(action) or _pickups.has(action)
 
 
 func travel_label(action: StringName) -> String:
@@ -338,10 +356,14 @@ func use_travel_button(action: StringName, player: CharacterBody3D) -> bool:
 
 
 func loot_label(action: StringName) -> String:
-	return Catalog.item(_loot[action].item).name
+	var item: StringName = _pickups[action].item if _pickups.has(action) else _loot[action].item
+	return Catalog.item(item).name
 
 
 func take(action: StringName, gear: Node) -> void:
+	if _pickups.has(action):
+		_take_physical(action, gear)
+		return
 	if not _loot.has(action) or int(_loot[action].quantity) <= 0:
 		return
 	var entry: Dictionary = _loot[action]
@@ -349,27 +371,209 @@ func take(action: StringName, gear: Node) -> void:
 	entry.quantity -= gear.take_loot(entry.item, quantity)
 	if entry.quantity == 0:
 		_set_loot_visible(entry, false)
-		if String(action).begins_with("dropped_"):
-			entry.visual.queue_free()
-			_loot.erase(action)
 
 
-func return_weapon(id: StringName) -> void:
-	if _loot.has(id):
-		_loot[id].quantity = 1
-		_set_loot_visible(_loot[id], true)
+func drop_item(player: CharacterBody3D, item: StringName, quantity: int, state := {}, direction := Vector3.ZERO, charge := -1.0) -> bool:
+	if not _valid_drop(item, quantity, direction, charge):
+		return false
+	if multiplayer.is_server():
+		_launch_pickup(player, item, quantity, state, direction, charge)
+	else:
+		_request_drop.rpc_id(1, item, quantity, state, direction, charge)
+	return true
 
 
-func drop_item(player: Node3D, item: StringName, quantity: int) -> void:
+func _valid_drop(item: StringName, quantity: int, direction: Vector3, charge: float) -> bool:
+	return not Catalog.item(item).is_empty() and quantity > 0 and quantity <= 512 and direction.is_finite() and is_finite(charge) and (not Catalog.WEAPONS.has(item) or quantity == 1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_drop(item: StringName, quantity: int, state: Dictionary, direction: Vector3, charge: float) -> void:
+	var player := _pickup_player(multiplayer.get_remote_sender_id())
+	if multiplayer.is_server() and player != null and _valid_drop(item, quantity, direction, charge):
+		_launch_pickup(player, item, quantity, state, direction, charge)
+
+
+func _launch_pickup(player: CharacterBody3D, item: StringName, quantity: int, state: Dictionary, direction: Vector3, charge: float) -> void:
 	_dropped_count += 1
 	var action := StringName("dropped_%d" % _dropped_count)
-	var at := player.global_position - player.global_basis.z * (0.65 + float(_dropped_count % 3) * 0.24)
-	var floor_hit := _ray(at + Vector3.UP * 0.25, at - Vector3.UP * 2.0)
-	var resting: Vector3 = floor_hit.get("position", at - Vector3.UP * 0.65)
-	var holder := Props.pivot(self, to_local(resting + Vector3.UP * 0.13))
-	var model := Props.pivot(holder, Vector3.ZERO)
-	Items.build(model, item)
-	_add_loot(holder, holder, action, item, quantity, Vector3.ZERO, Vector3(0.30, 0.26, 0.29))
+	var forward := -player.global_basis.z
+	var aim := direction.normalized() if not direction.is_zero_approx() else forward
+	var flat := Vector3(aim.x, 0.0, aim.z).normalized()
+	if flat.is_zero_approx():
+		flat = forward
+	var throwing := charge >= 0.0
+	var hand := player.global_position + Vector3.UP * (0.42 if throwing else 0.09)
+	var clearance := _ray(hand, hand + flat * 0.78)
+	var at := hand + flat * 0.78
+	if not clearance.is_empty():
+		at = clearance.position - flat * 0.27
+	var right := flat.cross(Vector3.UP).normalized()
+	var pose := Transform3D(Basis.looking_at(flat).rotated(right, 0.24 if throwing else -0.16), at)
+	var sanitized := _pickup_weapon_state(item, state)
+	_receive_pickup(action, item, quantity, sanitized, pose)
+	var body: Pickup = _pickups[action]
+	if throwing:
+		body.linear_velocity = aim * lerpf(3.2, 12.5, clampf(charge, 0.0, 1.0)) + Vector3.UP * 1.2
+		body.angular_velocity = right * lerpf(3.3, 10.0, clampf(charge, 0.0, 1.0)) + Vector3.UP * 3.0
+	else:
+		body.linear_velocity = flat * 0.65
+		body.angular_velocity = right * 1.3
+	if not multiplayer.get_peers().is_empty():
+		_receive_pickup.rpc(action, item, quantity, sanitized, pose)
+
+
+func _pickup_weapon_state(item: StringName, state: Dictionary) -> Dictionary:
+	if not Catalog.WEAPONS.has(item):
+		return {}
+	var requested: Variant = state.get("parts")
+	var parts := Catalog.decode_parts(Catalog.encode_parts(requested)) if requested is Dictionary else Catalog.factory_parts(item)
+	var capacity := Catalog.capacity(item, parts.magazine)
+	var loaded: Variant = state.get("loaded", Catalog.weapon(item).capacity)
+	var zooms := {}
+	var saved: Variant = state.get("zoom")
+	if saved is Dictionary:
+		for sight in Catalog.OPTICAL_ZOOM:
+			var value: Variant = saved.get(sight)
+			if value is int and value in Catalog.zoom_steps(sight):
+				zooms[sight] = value
+	return {"parts": parts, "loaded": clampi(loaded, 0, capacity) if loaded is int else capacity, "zoom": zooms}
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_pickup(action: StringName, item: StringName, quantity: int, state: Dictionary, pose: Transform3D) -> void:
+	if _pickups.has(action):
+		return
+	var body := Pickup.new()
+	body.name = action
+	add_child(body)
+	body.global_transform = pose
+	body.target_pose = pose
+	body.build(action, item, quantity, state, not multiplayer.is_server())
+	_pickups[action] = body
+	if multiplayer.is_server():
+		_awake_pickups[action] = body
+		body.sleeping_state_changed.connect(_pickup_sleep_changed.bind(action))
+
+
+func _physics_process(delta: float) -> void:
+	if not multiplayer.is_server() or multiplayer.get_peers().is_empty() or _awake_pickups.is_empty():
+		return
+	_pickup_tick += delta
+	if _pickup_tick >= 0.067:
+		_pickup_tick = 0.0
+		var poses := {}
+		for action in _awake_pickups:
+			poses[action] = _awake_pickups[action].global_transform
+		_pickup_pose_revision += 1
+		_receive_pickup_poses.rpc(poses, _pickup_pose_revision)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _receive_pickup_poses(poses: Dictionary, revision: int) -> void:
+	for action in poses:
+		_apply_pickup_pose(action, poses[action], revision)
+
+
+func _pickup_sleep_changed(action: StringName) -> void:
+	var body: Pickup = _pickups.get(action)
+	if body == null:
+		return
+	if body.sleeping:
+		_awake_pickups.erase(action)
+		if not multiplayer.get_peers().is_empty():
+			_pickup_pose_revision += 1
+			_apply_pickup_pose.rpc(action, body.global_transform, _pickup_pose_revision)
+	else:
+		_awake_pickups[action] = body
+
+
+@rpc("authority", "call_remote", "reliable")
+func _apply_pickup_pose(action: StringName, pose: Transform3D, revision: int) -> void:
+	var body: Pickup = _pickups.get(action)
+	if body != null and revision > body.pose_revision:
+		body.target_pose = pose
+		body.pose_revision = revision
+
+
+func _pickup_player(peer: int) -> CharacterBody3D:
+	return get_parent().get_node_or_null("Players/%d" % peer) as CharacterBody3D
+
+
+func _take_physical(action: StringName, gear: Node) -> void:
+	var body: Pickup = _pickups[action]
+	if multiplayer.is_server():
+		if not _pickup_claims.has(action):
+			_consume_pickup(action, gear.take_loot(body.item, body.quantity, body.weapon_state))
+	elif not _pending_pickups.has(action):
+		if Catalog.WEAPONS.has(body.item) and gear.inventory.count(body.item) > 0:
+			return
+		var requested: int = mini(body.quantity, gear.inventory.capacity_for(body.item))
+		if requested <= 0:
+			gear.notice("Inventory full")
+			return
+		_pending_pickups[action] = true
+		_request_pickup.rpc_id(1, action, requested)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_pickup(action: StringName, requested: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	var body: Pickup = _pickups.get(action)
+	var player := _pickup_player(peer)
+	if body == null or player == null or _pickup_claims.has(action) or requested <= 0 or player.global_position.distance_to(body.global_position) > 4.0:
+		_grant_pickup.rpc_id(peer, action, &"", 0, {})
+		return
+	var quantity := mini(requested, body.quantity)
+	_pickup_claims[action] = {"peer": peer, "quantity": quantity}
+	_grant_pickup.rpc_id(peer, action, body.item, quantity, body.weapon_state)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _grant_pickup(action: StringName, item: StringName, quantity: int, state: Dictionary) -> void:
+	if not _pending_pickups.erase(action) or quantity <= 0:
+		return
+	var player := _pickup_player(multiplayer.get_unique_id())
+	var available: bool = player != null and player.input_enabled and player.car_pose < 0.03 and not player.gear.busy()
+	var accepted: int = player.gear.take_loot(item, quantity, state) if available else 0
+	_confirm_pickup.rpc_id(1, action, accepted)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _confirm_pickup(action: StringName, accepted: int) -> void:
+	var claim: Dictionary = _pickup_claims.get(action, {})
+	if multiplayer.is_server() and not claim.is_empty() and claim.peer == multiplayer.get_remote_sender_id():
+		_pickup_claims.erase(action)
+		_consume_pickup(action, clampi(accepted, 0, claim.quantity))
+
+
+func _consume_pickup(action: StringName, accepted: int) -> void:
+	if not _pickups.has(action) or accepted <= 0:
+		return
+	var remaining: int = _pickups[action].quantity - accepted
+	_sync_pickup_quantity(action, remaining)
+	if not multiplayer.get_peers().is_empty():
+		_sync_pickup_quantity.rpc(action, remaining)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_pickup_quantity(action: StringName, quantity: int) -> void:
+	if _pickups.has(action):
+		if quantity <= 0:
+			_forget_pickup(action)
+		else:
+			_pickups[action].quantity = quantity
+
+
+func _forget_pickup(action: StringName) -> void:
+	var body: Pickup = _pickups[action]
+	_pickups.erase(action)
+	_awake_pickups.erase(action)
+	_pickup_claims.erase(action)
+	body.hide()
+	body.queue_free()
 
 
 func can_fire_mount(player: CharacterBody3D) -> bool:

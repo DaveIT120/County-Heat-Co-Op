@@ -66,6 +66,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _active_panel == field_menu:
+		if not field_menu.customizing and not field_menu.wardrobe and event.is_action_pressed("customize_weapon"):
+			field_menu.drop_selected()
+			get_viewport().set_input_as_handled()
+			return
 		if not field_menu.customizing and event.is_action_pressed("wardrobe"):
 			if field_menu.wardrobe:
 				_show_panel(null)
@@ -253,6 +257,7 @@ func _peer_connected(peer_id: int) -> void:
 func _peer_disconnected(peer_id: int) -> void:
 	if multiplayer.is_server():
 		field_site.car.release_peer(peer_id)
+		field_site.release_pickup_claims(peer_id)
 		var player := players.get_node_or_null(str(peer_id))
 		if player:
 			players.remove_child(player)

@@ -72,14 +72,20 @@ func remove(item: StringName, quantity: int) -> int:
 	for index in range(slots.size() - 1, -1, -1):
 		if remains == 0:
 			break
-		var slot := slots[index]
-		if slot.item == item:
-			var taken := mini(remains, int(slot.quantity))
-			slot.quantity -= taken
-			remains -= taken
-			if slot.quantity == 0:
-				slots.remove_at(index)
+		if slots[index].item == item:
+			remains -= remove_from_slot(index, remains)
 	return maxi(quantity, 0) - remains
+
+
+func remove_from_slot(index: int, quantity: int) -> int:
+	if index < 0 or index >= slots.size():
+		return 0
+	var slot := slots[index]
+	var taken := clampi(quantity, 0, slot.quantity)
+	slot.quantity -= taken
+	if slot.quantity == 0:
+		slots.remove_at(index)
+	return taken
 
 
 func index_at(cell: Vector2i) -> int:

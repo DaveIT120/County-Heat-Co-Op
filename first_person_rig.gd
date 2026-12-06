@@ -54,6 +54,7 @@ var _magazine_part: StringName
 var _slide_rest: Vector3
 var _front_rest: Vector3
 var _reload_time := 1.10
+var _action_duration := 1.0
 
 
 func _ready() -> void:
@@ -234,7 +235,7 @@ func set_customizing(active: bool) -> void:
 		_reset_weapon_pose()
 
 
-func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false) -> void:
+func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false, throw_charge := -1.0) -> void:
 	_surface.visible = visible_view
 	var can_aim := visible_view and _pistol_held and action == &"" and not _customizing
 	_ads_weight = move_toward(_ads_weight, float(aiming and can_aim), delta * 8.5)
@@ -265,6 +266,16 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			_left.position = _carried.position + Vector3(-0.13, -0.065, 0.055)
 			_right.rotation = Vector3(0.12, -0.18, 0.17)
 			_left.rotation = Vector3(0.12, 0.20, -0.18)
+			if throw_charge >= 0.0:
+				var draw_back := lerpf(0.16, 1.0, throw_charge)
+				var pull := Vector3(0.21, 0.20, 0.22) * draw_back
+				_carried.position += pull
+				_carried.rotation_degrees = Vector3(-16.0, -26.0, 25.0) * draw_back
+				_right.position += pull
+				_right.rotation = _carried.rotation
+				_left.position = _left.position.lerp(Vector3(-0.25, -0.34, -0.60), draw_back)
+			else:
+				_carried.rotation_degrees = Vector3(8, -15, 2)
 			_connect_arms(0.119)
 			return
 		var stride := sin(_phase) * _motion
@@ -312,6 +323,10 @@ func kick() -> void:
 	_recoil = 1.0
 
 
+func action_progress() -> float:
+	return clampf(_timeline.get_total_elapsed_time() / _action_duration, 0.0, 1.0) if action != &"" and _timeline != null else 0.0
+
+
 func play_action(next: StringName) -> void:
 	if _timeline:
 		_timeline.kill()
@@ -320,6 +335,7 @@ func play_action(next: StringName) -> void:
 	_timeline = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	match action:
 		&"pickup":
+			_action_duration = Pistol.PICKUP_TIME
 			for bar in _letterbox:
 				bar.show()
 			_weapon.position = READY + Vector3(0.10, -0.42, 0.10)
@@ -329,10 +345,12 @@ func play_action(next: StringName) -> void:
 			_pose(CENTER + Vector3(0, 0.02, -0.025), Vector3(6, 28, -14), 0.49)
 			_pose(READY, Vector3.ZERO, Pistol.PICKUP_TIME - 0.98)
 		&"reload":
+			_action_duration = _reload_time
 			_pose(READY + Vector3(-0.07, 0.055, 0.012), Vector3(13, -17, -23), 0.22)
 			_reload_motion()
 			_pose(READY, Vector3.ZERO, 0.28)
 		&"inspect":
+			_action_duration = Pistol.INSPECT_TIME
 			_pose(CENTER, Vector3(9, -51, 15), 0.40)
 			_pose(CENTER, Vector3(17, 40, -26), 0.52)
 			_pose(READY, Vector3.ZERO, Pistol.INSPECT_TIME - 0.92)

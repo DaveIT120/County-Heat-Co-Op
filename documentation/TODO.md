@@ -36,6 +36,9 @@
 - [x] Roter Teleportknopf am Spawn mit Schießstand-Schild und Rückkehrknopf
 
 - [x] Pistole mit Aufnahme-, Nachlade- und Inspektionsanimation
+- [x] Third-Person-Nachlade- und Inspektionsanimationen mit unveränderter Kameraperspektive
+- [x] Physische Drops und aufladbare Würfe für gehaltene Gegenstände im Koop
+- [x] Rechter Doppelklick zum Halten und G zum Ablegen im Inventar
 
 - [x] Sprint und sichtbare Hände in First Person
 

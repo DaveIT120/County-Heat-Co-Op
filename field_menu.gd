@@ -8,6 +8,7 @@ const Outfits := preload("res://outfit_catalog.gd")
 const Icon := preload("res://inventory_icon.gd")
 const Grid := preload("res://inventory_grid.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
+const Bindings := preload("res://keybindings.gd")
 
 var gear: Node
 var customizing := false
@@ -105,6 +106,7 @@ func _populate() -> void:
 		grid.active = _selection
 		grid.selected.connect(_select_item)
 		grid.moved.connect(_populate)
+		grid.held.connect(gear.hold_slot)
 		_content.add_child(grid)
 		_details = VBoxContainer.new()
 		_content.add_child(_details)
@@ -117,7 +119,7 @@ func _select_item(index: int) -> void:
 		_details.remove_child(child)
 		child.queue_free()
 	if index < 0 or index >= gear.inventory.slots.size():
-		_label(_details, "Item anklicken oder im Raster verschieben.", 13)
+		_label(_details, "Rechter Doppelklick: in die Hand · %s: ablegen" % Bindings.display_name(&"customize_weapon"), 13)
 		return
 	var data: Dictionary = gear.inventory.slots[index]
 	var item: StringName = data.item
@@ -130,19 +132,22 @@ func _select_item(index: int) -> void:
 			_button(row, "Wegstecken", gear.set_equipped.bind(false))
 		else:
 			_button(row, "Ausrüsten", gear.equip_weapon.bind(item))
-		_button(row, "Zurückgeben", _discard_selected)
 	else:
-		var stored: StringName = &"" if gear.held_item == item else item
-		_button(row, "Hand" if stored != &"" else "Weg", gear.hold_item.bind(stored))
-		_button(row, "Ablegen", _discard_selected)
+		if gear.held_slot() == index:
+			_button(row, "Wegstecken", gear.hold_item.bind(&""))
+		else:
+			_button(row, "Hand", gear.hold_slot.bind(index))
 		if VehicleParts.PARTS.has(item):
 			_button(row, "Am Auto nutzen", _use_vehicle_part.bind(item))
+	_button(row, "Ablegen (%s)" % Bindings.display_name(&"customize_weapon"), drop_selected)
 	if data.size.x != data.size.y:
 		_button(row, "Drehen", _rotate_selected)
 
 
-func _discard_selected() -> void:
-	var index := _selection
+func drop_selected() -> void:
+	var index: int = _selection if _selection >= 0 else gear.held_slot()
+	if index < 0:
+		return
 	_selection = -1
 	gear.discard(index)
 

@@ -29,6 +29,7 @@ var player: Node3D
 var reticle_visible := false
 var _optical_crosshair := false
 var _scope_zoom := 0
+var _throw_charge := -1.0
 
 
 func _ready() -> void:
@@ -56,6 +57,12 @@ func set_aim_display(optical_crosshair: bool, magnification: int) -> void:
 	_optical_crosshair = optical_crosshair
 	_scope_zoom = magnification
 	queue_redraw()
+
+
+func set_throw_charge(value: float) -> void:
+	if not is_equal_approx(value, _throw_charge):
+		_throw_charge = value
+		queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -106,6 +113,12 @@ func _draw() -> void:
 		var zoom_pos := Vector2(center.x - 24, area.y - 61)
 		draw_rect(Rect2(zoom_pos, Vector2(48, 25)), PANEL)
 		draw_string(ThemeDB.fallback_font, zoom_pos + Vector2(0, 18), "%d×" % _scope_zoom, HORIZONTAL_ALIGNMENT_CENTER, 48, 15, ACCENT)
+	if _throw_charge >= 0.0:
+		var power_pos := center + Vector2(-60, 59)
+		draw_rect(Rect2(power_pos, Vector2(120, 26)), PANEL)
+		draw_string(ThemeDB.fallback_font, power_pos + Vector2(0, 14), "WURFKRAFT", HORIZONTAL_ALIGNMENT_CENTER, 120, 11, TEXT)
+		draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112, 4)), MUTED)
+		draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112 * _throw_charge, 4)), ACCENT)
 	var hp := Vector2(18, area.y - 78)
 	draw_rect(Rect2(hp, Vector2(174, 60)), PANEL)
 	_label(hp + Vector2(12, 21), "GESUNDHEIT", 12, MUTED)

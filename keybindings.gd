@@ -26,7 +26,7 @@ const ACTIONS := {
 	&"zoom_out": ["Visier schwächer zoomen", MOUSE_BUTTON_WHEEL_DOWN, true],
 	&"reload": ["Nachladen", KEY_R],
 	&"inspect_weapon": ["Waffe inspizieren", KEY_F],
-	&"customize_weapon": ["Waffe anpassen", KEY_G],
+	&"customize_weapon": ["Waffe anpassen / im Inventar ablegen", KEY_G],
 	&"field_inventory": ["Inventar", KEY_I],
 	&"wardrobe": ["Kleidung und Ausrüstung", KEY_O],
 	&"holster": ["Waffe ziehen / wegstecken", KEY_H],

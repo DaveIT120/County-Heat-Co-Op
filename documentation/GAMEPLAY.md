@@ -17,6 +17,9 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 | Clothing and equipment | O |
 | Primary, secondary and throwable HUD slots | 1, 2, 3 |
 | Fire, aim, reload, inspect, customize | Left mouse, right mouse, R, F, G |
+| Hold a selected inventory item | Double right-click |
+| Drop a selected inventory stack | G in the inventory |
+| Charge and throw one held supply item | Hold and release right mouse |
 | Drive, brake | WASD, X |
 
 Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` registers gameplay actions and saves them in `user://keybindings.cfg`. New actions must have a default, show up in the binding UI, and use `InputMap` rather than a hard-coded input event. New defaults that collide with an existing saved key receive a free key while the saved choice is preserved. Debug builds also expose the **F4** damage preview.
@@ -37,7 +40,7 @@ While aiming in third person, the body faces the camera's aim heading and can ba
 
 `weapon_catalog.gd` defines profiles, attachment slots, caliber stacks and item footprints. `field_inventory.gd` gives each player a 6×4 case. Items auto-place into free cells and can be dragged or rotated in the case. Pistols and rifles occupy 2×1 cells, heavy weapons 3×1, fuel lines and engine blocks 2×1, fuel cans 2×2, and ordinary items 1×1 per stack. Equipped weapons occupy their normal space. Installed weapon parts free their cells. Removed parts and excess rounds return to the case, or drop at the player's feet when they do not fit.
 
-`field_site.gd` places the sedan and the shooting-range teleport table near spawn. The range contains three weapon benches and two supply benches. The red buttons at spawn and the range move only the player who activates them and preserve their loadout. Universal parts are stocked on the supply benches, one item per interaction. Register new loot through `_add_loot` with an item ID, starting quantity, world model and gaze collider. Pickups belong to each player for the current session, so both co-op players can collect starting gear. Inventory, attachments and first-pickup history reset when a session is restarted.
+`field_site.gd` places the sedan and the shooting-range teleport table near spawn. The red buttons move only the player who activates them and preserve their loadout. Register starting stock through `_add_loot` with an item ID, quantity, world model and gaze collider. Each co-op player has their own starting stock. A dropped or thrown item becomes a shared rigid body with a pickup area that follows its orientation. The host resolves its movement and allows one player at a time to claim it. Dropped guns retain their loaded rounds and attachments. Inventory, loose pickups and first-pickup history reset when a session is restarted.
 
 ## Clothing, equipment, and item presentation
 
@@ -45,7 +48,7 @@ While aiming in third person, the body faces the camera's aim heading and can ba
 
 Use `outfit_catalog.gd` for wardrobe items and game protection values. The light vest favors handgun ammo and mobility, the patrol vest offers more shotgun protection, and the heavy vest favors rifle protection at a movement cost. Protection is applied by `player.apply_damage` when the caller provides a caliber. The debug **F4** hit uses the caliber selected in the wardrobe. Ordinary co-op shots continue to use the incoming-fire cue without friendly-fire damage.
 
-Use `item_models.gd` for the shared pickup and hand geometry, and `wearable_models.gd` for meshes that attach to the player. Ammo, clothing, and attachments use distinct meshes on their tables and when held. The inventory includes silhouettes for weapons and ammo. The **Hand** action draws a supply item, and **Ablegen** spawns it at the player's feet.
+Use `item_models.gd` for shared pickup and hand geometry, and `wearable_models.gd` for worn meshes. Ammo, clothing, and attachments use distinct table and hand meshes. When a supply item is held, the character holsters its weapon model. The same configurable input customizes an equipped gun in gameplay and drops the selected stack from the inventory. Throws spend one item from the held stack.
 
 The static `police_officer.tscn` is a reusable County Police model. Its exported primary and sidearm use weapon catalog IDs. The initial figure has a light carbine, holstered County Pistol, uniform, and patrol vest. It uses an idle pose without gameplay AI.
 
@@ -84,7 +87,7 @@ Use the County Pistol as the reference for a new firearm:
 
 1. Define the firearm profile and ammunition in `weapon_catalog.gd`. Reuse or extend `weapon_models.gd` for the world model and first-person rig. `pistol_spec.gd` is the County Pistol geometry reference. Give movable parts their own pivots and add mount offsets for new model families.
 2. Register a pickup model and interaction area in the level. Extend the gear controller to dispatch the new item ID. Store first-acquisition state per weapon ID. The first successful pickup must equip the gun and **force the pickup cinematic**, even from third person. It temporarily takes over first-person framing and locks movement and weapon input. Restore the previous camera and input when the sequence finishes.
-3. Give the gun an inspect animation, a reload animation and shot feedback. Animate the magazine and support hand during reload, or use the appropriate cylinder, break-action, internal loading or belt-box animation. Transfer only matching ammunition from inventory once when reload finishes. Use the shared `FieldSite.fire` path for host-side collision and feedback.
+3. Give the gun reload and inspect poses in both perspectives. The local viewmodel owns the action timing and `crew_model.gd` uses that timing for the world model and co-op animation. Animate the magazine and support hand, or use the corresponding cylinder, break-action or internal loading pose. Transfer matching ammunition once when reload finishes. Use `FieldSite.fire` for host-side collision and feedback.
 4. Define any factory-installed parts and provide the universal sight, magazine, and barrel mounts. The MP5SD-inspired Suppressed Police SMG ships with a removable suppressor in the barrel slot. All other guns can install the same suppressor, sights, and magazine parts. Update the first-person model, third-person model, and replicated part state together. Customize in a forced first-person presentation with the world blurred and the held model drawn above the blur.
 5. Test first pickup from both camera modes, repeated equip without replaying pickup, a partially used and empty magazine, no reserve ammo, a full backpack, part removal with excess rounds, and closing inspection or customization. In co-op, verify the other player sees the relevant action.
 

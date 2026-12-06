@@ -49,6 +49,9 @@ var _remote_kit := 0
 var _remote_weapon: StringName
 var _remote_seat := 0.0
 var _remote_outfit := -1
+var _remote_action_progress := 0.0
+var _action_progress := 0.0
+var _remote_throw_charge := -1.0
 
 @onready var camera: Camera3D = $Camera3D
 @onready var camera_arm: SpringArm3D = $CameraArm
@@ -168,7 +171,8 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, _remote_yaw, blend)
 		var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
 		car_pose = lerpf(car_pose, _remote_seat, blend)
-		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon)
+		_action_progress = lerpf(_action_progress, _remote_action_progress, blend)
+		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge)
 		return
 
 	var car: Car = field_site.car if field_site else null
@@ -256,7 +260,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 
 func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn_rate: float) -> void:
 	gear.update_gear(delta, planar_motion.length(), grounded)
-	var kit := int(gear.equipped and car_pose < 0.03)
+	var kit := int(gear.equipped and gear.held_item == &"" and car_pose < 0.03)
 	match gear.rig.action:
 		&"pickup": kit |= 2
 		&"reload": kit |= 4
@@ -264,14 +268,15 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	if gear.wants_aim():
 		kit |= Catalog.AIM_KIT
 	kit |= Catalog.encode_parts(gear.attachments) << 4
-	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id)
+	var progress := gear.rig.action_progress()
+	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge)
 	if multiplayer.get_peers().is_empty():
 		return
 	_sync_time += delta
 	if _sync_time >= SYNC_INTERVAL:
 		_sync_time -= SYNC_INTERVAL
 		_receive_motion.rpc(global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
-			car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item)
+			car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item, progress, gear.throw_charge)
 
 
 func _ride(delta: float, car: Car) -> void:
@@ -339,14 +344,18 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2,
-		grounded: bool, kit: int, seat: float, weapon: StringName, outfit: int, carried: StringName) -> void:
+		grounded: bool, kit: int, seat: float, weapon: StringName, outfit: int, carried: StringName, progress: float, charge: float) -> void:
 	_remote_position = placement
 	_remote_yaw = yaw
 	_remote_pitch = pitch
 	_remote_head_yaw = clampf(head_yaw, -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT)
 	_remote_motion = motion
 	_remote_grounded = grounded
+	_remote_action_progress = clampf(progress, 0.0, 1.0)
+	if (_remote_kit & 14) != (kit & 14):
+		_action_progress = _remote_action_progress
 	_remote_kit = kit
+	_remote_throw_charge = clampf(charge, -1.0, 1.0)
 	_remote_weapon = weapon
 	_remote_seat = clampf(seat, 0.0, 1.0)
 	if _remote_outfit != outfit:

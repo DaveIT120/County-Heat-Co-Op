@@ -8,6 +8,7 @@ const Rig := preload("res://first_person_rig.gd")
 const Sounds := preload("res://field_audio.gd")
 const Bindings := preload("res://keybindings.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
+const THROW_CHARGE_TIME := 0.95
 
 signal changed
 
@@ -45,6 +46,9 @@ var _audio: AudioStreamPlayer
 var _prompt: Label
 var _aiming := false
 var _magnification := 1
+var _held_stack: Dictionary = {}
+var throw_charge := -1.0
+var _throw_released := false
 
 
 func _ready() -> void:
@@ -74,7 +78,14 @@ func _ready() -> void:
 
 
 func handle_input(event: InputEvent) -> bool:
-	if event.is_action_pressed("interact"):
+	if held_item != &"" and event.is_action(&"aim_weapon"):
+		if event.is_action_pressed(&"aim_weapon") and not busy() and player.car_pose < 0.03:
+			throw_charge = 0.0
+			_throw_released = false
+		elif event.is_action_released(&"aim_weapon") and throw_charge >= 0.0:
+			_throw_released = true
+		return true
+	elif event.is_action_pressed("interact"):
 		_take_pressed = true
 	elif event.is_action_pressed("fire"):
 		_fire_pressed = true
@@ -138,14 +149,41 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 		player.third_person_camera.fov = clampf(target, 53.0, 68.0) if aim else Catalog.BASE_FOV
 	if (_fire_pressed or (automatic and Input.is_action_pressed("fire"))) and available and not driving and equipped:
 		_fire()
+	_update_throw(delta, available and not driving)
 	_take_pressed = false
 	_fire_pressed = false
 	var first_person_aim: bool = aim and not player.third_person
-	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded, player.running, first_person_aim)
+	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded, player.running, first_person_aim, throw_charge)
 	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0
 	player.hud.set_aim_display(first_person_aim, scope_zoom)
+	player.hud.set_throw_charge(throw_charge)
 	_prompt.visible = player.input_enabled and not customizing
 	_prompt.text = _context_label()
+
+
+func _update_throw(delta: float, available: bool) -> void:
+	if throw_charge < 0.0:
+		return
+	var index := held_slot()
+	if not available or index < 0:
+		_cancel_throw()
+	elif _throw_released:
+		var charge := throw_charge
+		_cancel_throw()
+		var view := player.get_viewport().get_camera_3d()
+		var forward: Vector3 = -view.global_basis.z if view != null else -player.global_basis.z
+		if site.drop_item(player, held_item, 1, {}, forward, charge):
+			inventory.remove_from_slot(index, 1)
+			_refresh()
+	elif Input.is_action_pressed("aim_weapon"):
+		throw_charge = minf(1.0, throw_charge + delta / THROW_CHARGE_TIME)
+	else:
+		_cancel_throw()
+
+
+func _cancel_throw() -> void:
+	throw_charge = -1.0
+	_throw_released = false
 
 
 func _interact() -> void:
@@ -228,7 +266,7 @@ func finish_vehicle_service(item: StringName, error: String) -> void:
 	_refresh()
 
 
-func take_loot(item: StringName, quantity: int) -> int:
+func take_loot(item: StringName, quantity: int, weapon_state := {}) -> int:
 	var gun := Catalog.WEAPONS.has(item)
 	if gun and inventory.count(item) > 0:
 		return 0
@@ -237,7 +275,9 @@ func take_loot(item: StringName, quantity: int) -> int:
 		notice("Inventory full")
 		return 0
 	if gun:
-		if not _weapons.has(item):
+		if not weapon_state.is_empty():
+			_weapons[item] = weapon_state.duplicate(true)
+		elif not _weapons.has(item):
 			_weapons[item] = {"loaded": Catalog.weapon(item).capacity, "parts": Catalog.factory_parts(item)}
 		equip_weapon(item)
 		if not _seen.has(item):
@@ -286,18 +326,45 @@ func equip_weapon(id: StringName) -> void:
 
 
 func hold_item(item: StringName) -> void:
-	if busy() or player.car_pose > 0.03 or Catalog.WEAPONS.has(item):
+	if busy() or player.car_pose > 0.03:
 		return
-	if item != &"" and inventory.count(item) == 0:
-		return
-	equipped = false
-	rig.set_equipped(false)
-	_set_carried_item(item)
-	_refresh()
+	if item == &"":
+		_set_carried_item(&"")
+		_refresh()
+	else:
+		for index in inventory.slots.size():
+			if inventory.slots[index].item == item:
+				hold_slot(index)
+				return
 
 
-func _set_carried_item(item: StringName) -> void:
+func hold_slot(index: int) -> void:
+	if busy() or player.car_pose > 0.03 or index < 0 or index >= inventory.slots.size():
+		return
+	var stack := inventory.slots[index]
+	if Catalog.WEAPONS.has(stack.item):
+		equip_weapon(stack.item)
+	else:
+		equipped = false
+		rig.set_equipped(false)
+		_set_carried_item(stack.item, stack)
+		_refresh()
+
+
+func held_slot() -> int:
+	return inventory.slots.find(_held_stack) if not _held_stack.is_empty() else -1
+
+
+func _set_carried_item(item: StringName, stack := {}) -> void:
+	if item != held_item or not stack.is_empty() and stack != _held_stack:
+		_cancel_throw()
 	held_item = item
+	_held_stack = stack
+	if held_item != &"" and _held_stack.is_empty():
+		for entry in inventory.slots:
+			if entry.item == held_item:
+				_held_stack = entry
+				break
 	rig.set_carried_item(item)
 	player.model.set_carried_item(item)
 
@@ -395,12 +462,12 @@ func inspect() -> void:
 
 
 func _start_action(action: StringName) -> void:
-	_camera_was_third = player.third_person
-	player._set_third_person(false)
-	rig.play_action(action)
 	if action == &"pickup":
+		_camera_was_third = player.third_person
+		player._set_third_person(false)
 		player.hud.hide()
 		_zoom(60.0, 0.36)
+	rig.play_action(action)
 
 
 func _finish_action(action: StringName) -> void:
@@ -410,7 +477,7 @@ func _finish_action(action: StringName) -> void:
 	if action == &"pickup":
 		player.hud.show()
 		_zoom(Catalog.BASE_FOV, 0.28)
-	player._set_third_person(_camera_was_third)
+		player._set_third_person(_camera_was_third)
 
 
 func _zoom(target: float, time: float) -> void:
@@ -481,26 +548,26 @@ func _return_part_or_ammo(item: StringName, quantity: int) -> bool:
 
 
 func discard(index: int) -> void:
-	if index < 0 or index >= inventory.slots.size():
+	if busy() or player.car_pose > 0.03 or index < 0 or index >= inventory.slots.size():
 		return
 	var entry := inventory.slots[index]
+	if not site.drop_item(player, entry.item, entry.quantity, _weapons.get(entry.item, {})):
+		return
 	if Catalog.WEAPONS.has(entry.item):
-		# The range keeps each gun available after it is returned.
-		site.return_weapon(entry.item)
 		if weapon_id == entry.item:
-			set_equipped(false)
+			equipped = false
+			rig.set_equipped(false)
 			weapon_id = &""
 		for slot in _assigned.size():
 			if _assigned[slot] == entry.item:
 				_assigned[slot] = &""
-	else:
-		site.drop_item(player, entry.item, entry.quantity)
+		_weapons.erase(entry.item)
 	inventory.slots.remove_at(index)
 	_refresh()
 
 
 func _refresh() -> void:
-	if held_item != &"" and inventory.count(held_item) == 0:
+	if held_item != &"" and held_slot() < 0:
 		_set_carried_item(&"")
 	for index in _assigned.size():
 		var id := _assigned[index]
