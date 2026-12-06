@@ -3,6 +3,8 @@ extends RefCounted
 const HOMES := ["house", "villa", "terrace", "apartment"]
 const FIRST := ["Avery", "Blake", "Cameron", "Ellis", "Frankie", "Harper", "Jamie", "Jordan", "Morgan", "Quinn", "Riley", "Sage", "Sam", "Taylor"]
 const FAMILY := ["Bennett", "Brooks", "Carter", "Chen", "Costa", "Diaz", "Foster", "Hughes", "Kim", "Klein", "Lane", "Martin", "Patel", "Reed", "Rivera", "Scott", "Shaw", "Turner", "Woods"]
+const CIVILIAN_SIDEARM_CHANCE := 0.18
+const SIDEARMS := [&"compact_pistol",&"double_revolver",&"pistol"]
 const JOBS := ["Werkstattmechaniker", "Gärtnerin", "Koch", "Buchhalterin", "Pfleger", "Studentin", "Ladenbesitzer", "Architektin"]
 const TITLES := {"office": "County Offices", "hotel": "County Grand Hotel", "market": "Greenway Groceries", "fuel": "Milepost Fuel", "bank": "County Trust", "jeweler": "Opal & Ore", "police": "County Police", "garage": "County Motor Works", "cafe": "Copper Cup"}
 const Valuables := preload("res://city_valuables.gd")
@@ -14,8 +16,10 @@ static func make(seed_value: int, kind: String) -> Dictionary:
 	var owner: String = "%s %s" % [FIRST[rng.randi_range(0, FIRST.size()-1)], FAMILY[rng.randi_range(0, FAMILY.size()-1)]]
 	var difficulty := rng.randi_range(1, 100) / 10.0
 	var title: String = "Haus von %s" % owner if kind in HOMES else TITLES.get(kind, kind.capitalize())
+	var job: String = JOBS[rng.randi_range(0,JOBS.size()-1)]
+	var sidearm: StringName = SIDEARMS[rng.randi_range(0,SIDEARMS.size()-1)] if rng.randf()<CIVILIAN_SIDEARM_CHANCE else &""
 	return {"title": title, "owner": owner, "difficulty": difficulty,
-		"description": JOBS[rng.randi_range(0, JOBS.size()-1)], "seed": seed_value}
+		"description": job, "sidearm":sidearm, "seed": seed_value}
 
 
 static func reward(fixture: String, seed_value: int) -> StringName:

@@ -17,7 +17,7 @@ var _local_hud_tick := 0.0
 
 func _state(peer: int) -> Dictionary:
 	if not states.has(peer):
-		states[peer] = {"masked":false,"stars":0,"victims":0,"officers":0,"last_seen":-100.0,
+		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"officers":0,"last_seen":-100.0,
 			"position":Vector3.INF,"next_dispatch":0.0}
 	return states[peer]
 
@@ -28,7 +28,7 @@ func masked(peer: int) -> bool:
 
 func wanted(peer: int) -> int:
 	var entry := _state(peer)
-	return entry.stars if entry.masked else 0
+	return entry.stars if entry.masked or entry.traffic else 0
 
 
 func last_position(peer: int) -> Vector3:
@@ -119,6 +119,18 @@ func alarm(peer: int, at: Vector3) -> void:
 		_confirm(peer,at)
 
 
+func pedestrian_hit(peer: int, at: Vector3) -> void:
+	if not multiplayer.is_server() or peer <= 0 or world.players.get_node_or_null(str(peer)) == null:
+		return
+	var state := _state(peer)
+	var newly_identified := not bool(state.traffic)
+	var previous_stars := int(state.stars)
+	state.traffic = true
+	_confirm(peer,at)
+	if newly_identified and previous_stars == state.stars:
+		_publish(peer)
+
+
 func killed(peer: int, was_police: bool, at: Vector3) -> void:
 	if not multiplayer.is_server() or not masked(peer):
 		return
@@ -148,7 +160,7 @@ func _confirm(peer: int, at: Vector3) -> void:
 
 func _send_response(peer: int, state: Dictionary) -> void:
 	var now: float = world.clock.seconds()
-	if state.masked and state.stars > 0 and state.position.is_finite() and now >= float(state.next_dispatch):
+	if wanted(peer) > 0 and state.position.is_finite() and now >= float(state.next_dispatch):
 		state.next_dispatch = now+6.0
 		world.population.ensure_pursuit(peer,state.stars,state.position)
 
@@ -239,6 +251,7 @@ func _tick_host() -> void:
 		var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 		if state.stars > 0 and (now-state.last_seen > SEARCH_TIME or player == null or player.health <= 0):
 			state.stars = 0
+			state.traffic = false
 			state.victims = 0
 			state.officers = 0
 			_publish(peer)
@@ -253,15 +266,16 @@ func _tick_host() -> void:
 
 func _publish(peer: int) -> void:
 	var state := _state(peer)
-	_receive(peer,state.masked,state.stars)
+	_receive(peer,state.masked,state.stars,state.traffic)
 	if not multiplayer.get_peers().is_empty():
-		_receive.rpc(peer,state.masked,state.stars)
+		_receive.rpc(peer,state.masked,state.stars,state.traffic)
 
 
 @rpc("authority","call_remote","reliable")
-func _receive(peer: int, mask: bool, stars: int) -> void:
+func _receive(peer: int, mask: bool, stars: int, traffic: bool) -> void:
 	var state := _state(peer)
 	state.masked = mask
+	state.traffic = traffic
 	state.stars = stars
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if player:
@@ -292,7 +306,7 @@ func reset_session() -> void:
 
 func sync_peer(peer: int) -> void:
 	for id in states:
-		_receive.rpc_id(peer,id,states[id].masked,states[id].stars)
+		_receive.rpc_id(peer,id,states[id].masked,states[id].stars,states[id].traffic)
 		if states[id].position.is_finite():
 			_receive_lead.rpc_id(peer,id,states[id].position,states[id].last_seen)
 	for id in robbed_until:

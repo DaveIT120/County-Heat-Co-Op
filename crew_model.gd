@@ -187,11 +187,12 @@ func set_carried_item(item: StringName) -> void:
 		Items.build(_carry_model, item, true)
 
 
-func holster_sidearm(id: StringName) -> void:
+func holster_sidearm(id: StringName) -> Node3D:
 	var holster := Props.pivot(_hips, Vector3(0.183, -0.082, -0.015))
 	holster.rotation.x = -PI * 0.47
 	Props.box(holster, Vector3(0.087, 0.116, 0.142), Vector3(0.012, 0, -0.11), Props.material("#14191f"))
 	Models.build(holster, id)
+	return holster
 
 
 func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0,

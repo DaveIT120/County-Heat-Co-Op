@@ -831,6 +831,8 @@ func publish_actor(actor: Citizen) -> void:
 	if not multiplayer.is_server():
 		return
 	var path := get_path_to(actor)
+	if actor.health == 0 and actor.civilian_sidearm != &"" and int(_actor_states.get(path,{}).get("health",100)) > 0:
+		world.field_site.spawn_collectible(actor.civilian_sidearm,1,{},actor.global_position+Vector3.UP*0.55)
 	var state := {"health":actor.health,"reaction":actor.reaction,"knock":actor.knock}
 	if actor.impact_left > 0:
 		state.merge({"impact":actor.impact_left,"velocity":actor.impact_velocity,"at":actor.global_position,

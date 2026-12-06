@@ -81,10 +81,11 @@ static func area(parent: Node3D, size: Vector3, at: Vector3, action: StringName)
 	return result
 
 
-static func solid_box(body: CollisionObject3D, size: Vector3, at: Vector3) -> void:
+static func solid_box(body: CollisionObject3D, size: Vector3, at: Vector3) -> CollisionShape3D:
 	var collider := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
 	collider.shape = shape
 	body.add_child(collider)
 	collider.position = at
+	return collider

@@ -28,6 +28,8 @@ var navigation: Array[Dictionary] = []
 var nav_target := Vector3.INF
 var nav_retry := 0.0
 var nav_blocked := 0.0
+var civilian_sidearm: StringName
+var _holster: Node3D
 var duty_weapon: StringName = &"pistol"
 var response_look := Vector3.INF
 var resting := false
@@ -40,6 +42,7 @@ func build(identity: Dictionary, police := false) -> void:
 	set_physics_process(false)
 	profile = identity
 	uniform = police
+	civilian_sidearm = identity.get("sidearm",&"") if not police else &""
 	collision_layer = ACTOR_LAYER
 	collision_mask = 1 | ACTOR_LAYER
 	add_to_group("county_actor")
@@ -106,8 +109,12 @@ func _select_detail(delta: float) -> void:
 		body = Crew.new()
 		add_child(body)
 		body.build(_jacket,uniform)
+		if civilian_sidearm != &"":
+			_holster = body.holster_sidearm(civilian_sidearm)
 	if is_instance_valid(body):
 		body.visible = close
+		if is_instance_valid(_holster):
+			_holster.visible = health > 0
 	_proxy.visible = not close
 
 
@@ -146,7 +153,9 @@ func hit_by_vehicle(car: PhysicsBody3D, direction: Vector3, speed: float) -> boo
 	collision_layer = 0
 	set_physics_process(true)
 	suffer(roundi(force*2.7),car.global_position,car.get("driver_id"),0)
-	get_parent().actor_hurt(self,car.get("driver_id"))
+	var population = get_parent()
+	population.actor_hurt(self,car.driver_id)
+	population.world.crime.pedestrian_hit(car.driver_id,global_position)
 	return true
 
 
