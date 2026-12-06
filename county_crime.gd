@@ -109,7 +109,7 @@ func evidence(peer: int, at: Vector3, witness: Node3D, police := false) -> void:
 	if not is_instance_valid(witness) or witness.health <= 0 or _calls.has(peer):
 		return
 	var start: float = world.clock.seconds()
-	_calls[peer] = {"start":start,"actor":witness,"at":at}
+	_calls[peer] = {"start":start,"actor":witness.get_instance_id(),"at":at}
 	witness.call_progress = 0.0
 	_publish_call(peer,start)
 
@@ -217,7 +217,7 @@ func _tick_host() -> void:
 				_publish(peer)
 	for peer in _calls.keys():
 		var call: Dictionary = _calls[peer]
-		var actor: Node3D = call.actor
+		var actor := instance_from_id(call.actor) as Node3D
 		if not is_instance_valid(actor) or actor.health <= 0 or not masked(peer):
 			_calls.erase(peer)
 			_publish_call(peer,-1.0)

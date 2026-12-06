@@ -883,30 +883,92 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		_shot_effect.rpc(from, endpoints, normals, targets, quiet, visible_muzzle, ejection, direction, peer, spec.pellets > 1)
 
 
-func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, citizen: CharacterBody3D) -> void:
+func police_passenger_origin(escort: Car) -> Vector3:
+	return escort.to_global(Vector3(0.94,1.30,-0.32))
+
+
+func police_wheel_target(escort: Car, suspect: Car) -> Vector3:
+	var from := police_passenger_origin(escort)
+	var excluded := _police_vehicle_exclusions(escort)
+	var target := Vector3.INF
+	var best := 42.0*42.0
+	for wheel in suspect.wheel_entities:
+		var distance := from.distance_squared_to(wheel.global_position)
+		if wheel.health<=0 or distance>=best:
+			continue
+		var outer := suspect.global_basis.x*signf(wheel.position.x)*0.10
+		for at: Vector3 in [wheel.global_position,wheel.global_position+outer]:
+			var hit := _shot_ray(from,at,excluded)
+			if hit.get("collider")==wheel:
+				best = distance
+				target = at
+				break
+	return target
+
+
+func _police_vehicle_exclusions(escort: Car) -> Array[RID]:
+	var excluded: Array[RID] = [escort.get_rid()]
+	for wheel in escort.wheel_entities:
+		excluded.append(wheel.get_rid())
+	return excluded
+
+
+func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, escort: Car = null) -> void:
 	if not multiplayer.is_server():
 		return
 	var from := officer.global_position+Vector3.UP*1.35
-	if is_instance_valid(officer.body):
-		from = officer.body.muzzle_position(from,officer.duty_weapon,false)
 	var excluded: Array[RID] = [officer.get_rid()]
-	var hit := _shot_ray(from,target,excluded)
+	if escort:
+		from = police_passenger_origin(escort)
+		excluded.append_array(_police_vehicle_exclusions(escort))
+	var range_to_target := from.distance_to(target)
+	var aim := from.direction_to(target)
+	var side := aim.cross(Vector3.UP).normalized()
+	var up := side.cross(aim).normalized()
+	var spread := 0.16+range_to_target*(0.025 if officer.duty_weapon==&"light_carbine" else 0.034)
+	if escort:
+		spread += 0.17+absf(escort.speed)*0.016
+	var drift := Vector2(randf_range(-spread,spread),randf_range(-spread,spread))
+	if randf()<0.27:
+		drift.x += (-1.0 if drift.x<0.0 else 1.0)*maxf(0.75,spread)
+	var direction := from.direction_to(target+side*drift.x+up*drift.y)
+	var end := from+direction*maxf(46.0,range_to_target+0.5)
+	var hit := _shot_ray(from,end,excluded)
 	var collider: Node = hit.get("collider")
-	var end: Vector3 = hit.get("position",target)
-	if collider is StaticBody3D and collider.is_in_group("county_window"):
+	end = hit.get("position",end)
+	var player_impact := _police_player_impact(player,from,end)
+	if player_impact.is_finite():
+		end = player_impact
+		hit.clear()
+		melee._feedback(player.get_multiplayer_authority(),24,from,&"police")
+	elif collider is StaticBody3D and collider.is_in_group("county_window"):
 		break_window(collider,hit.shape)
+	elif collider is Wheel:
+		var vehicle: Car = collider.get_parent()
+		vehicle.receive_bullet_damage(0,[collider.index],officer.duty_weapon)
+	elif collider is Car:
+		collider.receive_bullet_damage(1,[],officer.duty_weapon)
 	elif collider and collider.is_in_group("county_actor"):
 		collider.suffer(24,from,0,1.25)
-	elif collider == null and player != null:
-		melee._feedback(player.get_multiplayer_authority(),24,from,&"police")
-	elif collider == null and citizen != null:
-		citizen.suffer(24,from,0,1.25)
 	var endpoints := PackedVector3Array([end])
 	var normals := PackedVector3Array([hit.get("normal",Vector3.ZERO)])
 	var targets := PackedInt32Array([-1])
 	_shot_effect(from,endpoints,normals,targets,false,true)
 	if not multiplayer.get_peers().is_empty():
 		_shot_effect.rpc(from,endpoints,normals,targets,false,true)
+
+
+func _police_player_impact(player: CharacterBody3D, from: Vector3, to: Vector3) -> Vector3:
+	if not is_instance_valid(player) or player.health<=0 or player.car_pose>0.03:
+		return Vector3.INF
+	# Players use collision layer zero for co-op movement. Use their live capsule for the bullet.
+	var shape: CapsuleShape3D = player.collider.shape
+	var center: Vector3 = player.collider.global_position
+	var axis := Vector3.UP*maxf(0.0,shape.height*0.5-shape.radius)
+	var closest := Geometry3D.get_closest_points_between_segments(from,to,center-axis,center+axis)
+	if closest[0].distance_squared_to(closest[1]) <= shape.radius*shape.radius:
+		return closest[0]
+	return Vector3.INF
 
 
 func count_target_hits(targets: PackedInt32Array) -> void:

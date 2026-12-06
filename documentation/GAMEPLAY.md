@@ -179,6 +179,8 @@ Hold **N** near a property until the mask meter fills. Firearms work while maske
 
 Confirmed incidents start the wanted meter. Civilian and police deaths raise it to a maximum of five stars. Higher levels can dispatch additional patrols and SWAT. Officers search the last place they saw the suspect. On foot they follow the pavement, enter through the front or rear door and navigate room doors, corridors and stairs. They return to their car when they see the suspect escape by vehicle. Lose sight of the police before taking off the mask.
 
+Officers finish the current flight of stairs before following a changed lead. When they regain sight, they close in on the suspect's floor. Police rounds can miss or hit cover. In a vehicle pursuit, a passenger can fire at an exposed tire while the driver follows the road. A blocked patrol car checks for room to reverse or turn, then replans from its new position.
+
 Nearby floors load their staff, cameras and lasers according to property difficulty. Press **E** on a secured door or container, then time **Space** with the green band. Distant actors use simple models, while detailed character meshes load locally nearby.
 
 Robbed sites turn grey on the county map and remain empty for 48 in-game hours. Hover over the property or use **L** to see the countdown. Rooms and loot regenerate after the property is clear.

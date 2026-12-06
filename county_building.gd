@@ -615,6 +615,8 @@ func _hall_partition() -> float:
 
 func _floor_passage(steps: Array[Dictionary], from: Vector3, to: Vector3, floor_index: int) -> void:
 	if floor_index == 0:
+		if absf(from.x-to.x)<0.75:
+			return
 		var aisle := footprint.y/2-0.8
 		_route_step(steps,Vector3(from.x,floor_height(0),aisle))
 		_route_step(steps,Vector3(to.x,floor_height(0),aisle))
@@ -673,6 +675,18 @@ func floor_for(at: Vector3) -> int:
 	return clampi(floori((y-base_height+0.38)/STOREY)+1,0,storeys)
 
 
+func stair_flight_at(at: Vector3) -> int:
+	var local := to_local(at)
+	if absf(local.x-_stair_lane())>STAIR_WIDTH*0.49 or absf(local.z)>=RUN/2-0.18:
+		return -1
+	var along := 0.5-local.z/RUN
+	for floor_index in range(1,storeys+1):
+		var surface := lerpf(floor_height(floor_index-1),floor_height(floor_index),along)
+		if absf(local.y-surface)<0.38:
+			return floor_index
+	return -1
+
+
 func inside_footprint(at: Vector3, tolerance := 0.35) -> bool:
 	var local := to_local(at)
 	return absf(local.x) <= footprint.x/2+tolerance and absf(local.z) <= footprint.y/2+tolerance
@@ -684,6 +698,8 @@ func pursuit_route(from: Vector3, to: Vector3) -> Array[Dictionary]:
 	var end_inside := inside_footprint(to)
 	var last := floor_for(from) if start_inside else 0
 	var target := floor_for(to) if end_inside else 0
+	var start_flight := stair_flight_at(from) if start_inside else -1
+	var target_flight := stair_flight_at(to) if end_inside else -1
 	var source := to_local(from)
 	var destination := to_local(to)
 	var lane := _stair_lane()
@@ -701,16 +717,33 @@ func pursuit_route(from: Vector3, to: Vector3) -> Array[Dictionary]:
 		source = entry.position-outward*0.82
 		_route_step(steps,source)
 	var width := _hall_partition()+1.30
-	var landing := RUN/2+0.45
+	var landing := RUN/2+0.77
+	if start_flight>0 and start_flight==target_flight:
+		steps.append({"p":to,"door":null,"outdoor":false,"stair":true})
+		return steps
+	if target_flight>0:
+		target = target_flight if last>=target_flight else target_flight-1
+		destination = Vector3(lane,floor_height(target),-landing if target==target_flight else landing)
+	if start_flight>0:
+		last = start_flight if target>=start_flight else start_flight-1
+		var landing_z := -landing if last==start_flight else landing
+		_route_step(steps,Vector3(lane,floor_height(last),landing_z),null,false,true)
+		source = Vector3(width,floor_height(last),landing_z)
+		_route_step(steps,source,null,false,true)
+	elif start_inside and source.x>lane-STAIR_WIDTH*0.5-0.20 and absf(source.z)>RUN/2-0.45:
+		var landing_z := landing*signf(source.z)
+		_route_step(steps,Vector3(lane,floor_height(last),landing_z),null,false,true)
+		source = Vector3(width,floor_height(last),landing_z)
+		_route_step(steps,source,null,false,true)
 	if last < target:
 		_floor_passage(steps,source,Vector3(width,floor_height(last),landing),last)
 		for floor_index in range(last,target):
 			var y := floor_height(floor_index)
 			var upper := floor_height(floor_index+1)
 			_route_step(steps,Vector3(width,y,landing))
-			_route_step(steps,Vector3(lane,y,landing))
-			_route_step(steps,Vector3(lane,upper,-landing))
-			_route_step(steps,Vector3(width,upper,-landing))
+			_route_step(steps,Vector3(lane,y,landing),null,false,true)
+			_route_step(steps,Vector3(lane,upper,-landing),null,false,true)
+			_route_step(steps,Vector3(width,upper,-landing),null,false,true)
 		source = Vector3(width,floor_height(target),-landing)
 	elif last > target:
 		_floor_passage(steps,source,Vector3(width,floor_height(last),-landing),last)
@@ -718,11 +751,14 @@ func pursuit_route(from: Vector3, to: Vector3) -> Array[Dictionary]:
 			var y := floor_height(floor_index)
 			var lower := floor_height(floor_index-1)
 			_route_step(steps,Vector3(width,y,-landing))
-			_route_step(steps,Vector3(lane,y,-landing))
-			_route_step(steps,Vector3(lane,lower,landing))
-			_route_step(steps,Vector3(width,lower,landing))
+			_route_step(steps,Vector3(lane,y,-landing),null,false,true)
+			_route_step(steps,Vector3(lane,lower,landing),null,false,true)
+			_route_step(steps,Vector3(width,lower,landing),null,false,true)
 		source = Vector3(width,floor_height(target),landing)
-	if (start_inside or end_inside) and target > 0:
+	if target_flight>0:
+		_route_step(steps,Vector3(width,destination.y,destination.z))
+		_route_step(steps,destination,null,false,true)
+	elif (start_inside or end_inside) and target > 0:
 		_floor_passage(steps,source,destination,target)
 	if start_inside and not end_inside:
 		_route_step(steps,destination,exit_door)
@@ -730,13 +766,13 @@ func pursuit_route(from: Vector3, to: Vector3) -> Array[Dictionary]:
 		var corner := _entrance_corner(to,exit_door)
 		if corner.is_finite():
 			_route_step(steps,corner,null,true)
-	steps.append({"p":to,"door":null,"outdoor":not end_inside})
+	steps.append({"p":to,"door":null,"outdoor":not end_inside,"stair":target_flight>0})
 	return steps
 
 
-func _route_step(steps: Array[Dictionary], at: Vector3, door: Node3D = null, outdoor := false) -> void:
+func _route_step(steps: Array[Dictionary], at: Vector3, door: Node3D = null, outdoor := false, stair := false) -> void:
 	if steps.is_empty() or steps.back().p.distance_squared_to(to_global(at))>0.04 or door:
-		steps.append({"p":to_global(at),"door":door,"outdoor":outdoor})
+		steps.append({"p":to_global(at),"door":door,"outdoor":outdoor,"stair":stair})
 
 
 func _furnish(kind: String, w: float, d: float, front: float, accent: String) -> void:

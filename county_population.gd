@@ -596,18 +596,9 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	var next := location.move_toward(target,car.speed*delta)
 	if distance > 0.05:
 		car.rotation.y = lerp_angle(car.rotation.y,atan2(-direction.x,-direction.y),1.0-exp(-4.2*delta))
-	var destination := _ground(next)
-	var ground_ray := PhysicsRayQueryParameters3D.create(destination+Vector3.UP*0.65,destination-Vector3.UP*0.25,1)
-	ground_ray.exclude = [car.get_rid()]
-	var ground := car.get_world_3d().direct_space_state.intersect_ray(ground_ray)
-	if not ground.is_empty() and ground.normal.y > 0.55 and not ground.collider.is_in_group("county_vehicle"):
-		destination.y = float(ground.position.y) + 0.075
+	var destination := _traffic_destination(car,next)
 	var lost_speed := car.speed
-	var hit := car.move_and_collide(destination-car.global_position)
-	if hit and hit.get_normal().y>=0.66:
-		var along_surface := hit.get_remainder().slide(hit.get_normal())
-		if along_surface.length_squared()>0.000001:
-			hit = car.move_and_collide(along_surface)
+	var hit := _move_traffic_car(car,destination)
 	if hit and hit.get_collider() is Citizen and lost_speed >= 1.5:
 		if hit.get_collider().hit_by_vehicle(car,Vector3(direction.x,0,direction.y),lost_speed):
 			car.speed *= 0.92
@@ -627,6 +618,25 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 		data.step += 1
 		data.committed = false
 	return false
+
+
+func _traffic_destination(car: Vehicle, next: Vector2) -> Vector3:
+	var destination := _ground(next)
+	var ground_ray := PhysicsRayQueryParameters3D.create(destination+Vector3.UP*0.65,destination-Vector3.UP*0.25,1)
+	ground_ray.exclude = [car.get_rid()]
+	var ground := car.get_world_3d().direct_space_state.intersect_ray(ground_ray)
+	if not ground.is_empty() and ground.normal.y > 0.55 and not ground.collider.is_in_group("county_vehicle"):
+		destination.y = float(ground.position.y) + 0.075
+	return destination
+
+
+func _move_traffic_car(car: Vehicle, destination: Vector3) -> KinematicCollision3D:
+	var hit := car.move_and_collide(destination-car.global_position)
+	if hit and hit.get_normal().y>=0.66:
+		var along_surface := hit.get_remainder().slide(hit.get_normal())
+		if along_surface.length_squared()>0.000001:
+			hit = car.move_and_collide(along_surface)
+	return hit
 
 
 func _retry_parking(data: Dictionary) -> void:
@@ -697,7 +707,7 @@ func ensure_pursuit(peer: int, stars: int, at: Vector3) -> void:
 		desired = mini(4,desired+1)
 	var now: float = clock.seconds()
 	for i in range(count,desired):
-		_dispatch_unit(station,at,now+1.6+float(i-count)*2.1,"swat" if stars>=4 and (i>=2 or not tactical) else "police",peer,NodePath(),2 if stars>=3 else 1)
+		_dispatch_unit(station,at,now+1.6+float(i-count)*2.1,"swat" if stars>=4 and (i>=2 or not tactical) else "police",peer,NodePath(),2)
 
 
 func _report_incident(at: Vector3, peer: int, medical: bool, subject := NodePath(), _robbery := false) -> void:
@@ -800,18 +810,20 @@ func traffic_collision(first: Node3D, second: Node3D, momentum: float) -> void:
 
 
 func _start_fight(first: Citizen, second: Citizen) -> void:
-	if _fights.any(func(f): return first in [f.first,f.second] or second in [f.first,f.second]):
+	var first_id := first.get_instance_id()
+	var second_id := second.get_instance_id()
+	if _fights.any(func(f): return first_id in [f.first,f.second] or second_id in [f.first,f.second]):
 		return
-	_fights.append({"first":first,"second":second,"ends":clock.seconds()+31.0,"next":0.0,"side":false})
+	_fights.append({"first":first_id,"second":second_id,"ends":clock.seconds()+31.0,"next":0.0,"side":false})
 
 
 func _fight_rival(actor: Citizen) -> Citizen:
+	var id := actor.get_instance_id()
 	for fight in _fights:
-		if is_instance_valid(fight.first) and is_instance_valid(fight.second):
-			if actor == fight.first:
-				return fight.second
-			if actor == fight.second:
-				return fight.first
+		if id == fight.first:
+			return instance_from_id(fight.second) as Citizen
+		if id == fight.second:
+			return instance_from_id(fight.first) as Citizen
 	return null
 
 
@@ -868,6 +880,8 @@ func _tick_incidents() -> void:
 		_event_at = now+78.0
 		var nearby: Array[Citizen] = []
 		for data: Dictionary in _active.values():
+			if not is_instance_valid(data.avatar):
+				continue
 			var actor: Citizen = data.avatar
 			if actor.visible and not is_instance_valid(actor.seated_car) and actor.health > 65 and data.task in ["park","market","parking"]:
 				for other in nearby:
@@ -877,9 +891,9 @@ func _tick_incidents() -> void:
 						return
 				nearby.append(actor)
 	for fight in _fights.duplicate():
-		var first: Citizen = fight.first
-		var second: Citizen = fight.second
-		if now > fight.ends or not is_instance_valid(first) or not is_instance_valid(second) or first.health <= 0 or second.health <= 0:
+		var first := instance_from_id(fight.first) as Citizen
+		var second := instance_from_id(fight.second) as Citizen
+		if now > fight.ends or first == null or second == null or first.health <= 0 or second.health <= 0:
 			_fights.erase(fight)
 			continue
 		if now >= fight.next:
@@ -896,6 +910,27 @@ func _can_see(actor: Citizen, target: Vector3) -> bool:
 	var start := actor.global_position+Vector3.UP*1.41
 	var ray := PhysicsRayQueryParameters3D.create(start,target,1)
 	return actor.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+func _suspect_sight(officer: Citizen, suspect: CharacterBody3D, suspect_car: Node3D = null) -> Vector3:
+	if not is_instance_valid(suspect) or suspect.global_position.distance_squared_to(officer.global_position)>70.0*70.0:
+		return Vector3.INF
+	var from := officer.global_position+Vector3.UP*1.35
+	var excluded: Array[RID] = []
+	if is_instance_valid(officer.seated_car):
+		var escort := officer.seated_car as Vehicle
+		from = escort.to_global(Vector3(0,1.39,-0.65))
+		excluded.append(escort.get_rid())
+	var center: Vector3 = suspect.collider.global_position
+	if is_instance_valid(suspect_car):
+		center = suspect_car.to_global(Vector3(0,1.1,0))
+	for rise in [0.23,0.0,-0.24]:
+		var point: Vector3 = center+Vector3.UP*rise
+		var ray := PhysicsRayQueryParameters3D.create(from,point,1,excluded)
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit.is_empty() or (is_instance_valid(suspect_car) and hit.collider==suspect_car):
+			return point
+	return Vector3.INF
 
 
 @rpc("authority","call_remote","reliable")
@@ -954,12 +989,17 @@ func _disembark(data: Dictionary) -> void:
 	data.chasing = false
 	car.siren_on = false
 	car._traffic_end()
+	data.erase("recovery")
+	data.erase("recovery_failures")
+	data.blocked = 0.0
 	for index in data.crew.size():
 		var responder: Citizen = data.crew[index]
 		if responder.health <= 0:
 			continue
 		responder.occupy_vehicle(false)
 		responder.global_position = _response_door(car,index)
+		responder.armed = false
+		responder.response_look = Vector3.INF
 		responder.navigation.clear()
 		responder.nav_target = Vector3.INF
 
@@ -970,8 +1010,12 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 	var suspect := world.players.get_node_or_null(str(data.peer)) as CharacterBody3D
 	var wanted: bool = suspect != null and world.crime.wanted(data.peer)>0 and suspect.health>0
 	var suspect_car: Node3D = world.field_site.driven_car(data.peer) if wanted else null
+	if suspect_car==car:
+		suspect_car = null
+	var sees_suspect := false
 	for crew in data.crew:
-		if wanted and crew.health>0 and crew.global_position.distance_squared_to(suspect.global_position) < 70.0*70.0 and _can_see(crew,suspect.global_position+Vector3.UP*0.25):
+		if wanted and crew.health>0 and _suspect_sight(crew,suspect,suspect_car).is_finite():
+			sees_suspect = true
 			world.crime.spot(data.peer,suspect.global_position)
 			if suspect_car and data.arrival>=0.0 and not car.wrecked and not car.player_owned:
 				data.returning = true
@@ -982,12 +1026,17 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			data.target = data.crew.front().global_position
 			return
 		car.siren_on = not data.role.begins_with("patrol")
+		if wanted and suspect_car and sees_suspect:
+			data.chasing = true
 		var lead: Vector3 = world.crime.last_position(data.peer) if wanted else data.approach
-		if wanted and lead.is_finite() and now>=float(data.next_route) and lead.distance_squared_to(data.approach)>15.0*15.0:
+		var recovering := _recover_response(data,lead,now,delta)
+		var reroute_distance := 8.5 if data.chasing else 15.0
+		if not recovering and wanted and lead.is_finite() and now>=float(data.next_route) and _xy(lead).distance_squared_to(_xy(data.approach))>reroute_distance*reroute_distance:
 			_route_response_car(data,lead,now)
-		var arrived := _drive(data,delta,22.0 if data.chasing else 17.0,pedestrians)
+		var arrived := not recovering and _drive(data,delta,22.0 if data.chasing else 17.0,pedestrians)
 		var on_scene := car.global_position.distance_squared_to(data.approach)<48.0*48.0
-		if arrived or (not data.chasing and on_scene and float(data.get("blocked",0.0))>1.3):
+		var park_and_walk: bool = not data.chasing and on_scene and not suspect_car and int(data.get("recovery_failures",0))>=4
+		if arrived or park_and_walk:
 			if data.role.begins_with("patrol"):
 				_free_unit(data)
 				_dispatches.erase(data)
@@ -996,8 +1045,9 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 					_route_response_car(data,lead,now)
 			else:
 				_disembark(data)
-		else:
+		if data.arrival<0.0 and not car.is_queued_for_deletion():
 			for responder in data.crew:
+				_passenger_engagement(data,responder,suspect_car,now)
 				responder.pose_driver(delta)
 		return
 	if not wanted and now-data.arrival > 65.0:
@@ -1019,15 +1069,100 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 		_respond(data,data.crew[index],index,now,delta)
 
 
+func _passenger_engagement(data: Dictionary, officer: Citizen, suspect_car: Node3D, now: float) -> void:
+	if officer.seat_side!=1 or officer.health<=0 or not is_instance_valid(officer.seated_car):
+		return
+	var car: Vehicle = data.car
+	var target := Vector3.INF
+	if data.chasing and is_instance_valid(suspect_car) and not suspect_car.wrecked:
+		var local := car.to_local(suspect_car.global_position)
+		if local.z<7.0 and local.x>-7.0 and local.length_squared()<43.0*43.0:
+			if now>=float(data.get("wheel_sight_at",0.0)):
+				data.wheel_sight_at = now+0.14
+				data.wheel_target = world.field_site.police_wheel_target(car,suspect_car)
+			target = data.get("wheel_target",Vector3.INF)
+	officer.armed = target.is_finite()
+	officer.response_look = target
+	if officer.armed and now>=officer.next_response_action and multiplayer.is_server():
+		officer.next_response_action = now+randf_range(0.7,1.25)
+		# Refresh the wheel ray at the instant of the shot, since both vehicles are moving.
+		target = world.field_site.police_wheel_target(car,suspect_car)
+		if target.is_finite():
+			world.field_site.police_shot(officer,target,null,car)
+
+
 func _route_response_car(data: Dictionary, at: Vector3, now: float) -> void:
 	if not at.is_finite():
 		return
 	data.approach = at
-	data.next_route = now+1.5
+	data.next_route = now+(0.85 if data.chasing else 1.5)
 	data.driving = roads.travel.route(_xy(data.car.global_position),_xy(at))
 	data.step = 0
 	data.committed = false
-	data.blocked = 0.0
+
+
+func _recover_response(data: Dictionary, lead: Vector3, now: float, delta: float) -> bool:
+	var car: Vehicle = data.car
+	if not data.has("recovery"):
+		if float(data.get("blocked",0.0))<0.72:
+			return false
+		if now<float(data.get("retry_recovery_at",0.0)):
+			return true
+		var course := _response_escape(car,lead)
+		if course.is_empty():
+			data.recovery_failures = int(data.get("recovery_failures",0))+1
+			data.retry_recovery_at = now+0.38
+			return true
+		data.recovery = course
+	var recovery: Dictionary = data.recovery
+	var at := _xy(car.global_position)
+	var offset: Vector2 = recovery.at-at
+	var reverse: bool = recovery.reverse
+	var travel := offset.normalized()
+	if offset.length()>0.35:
+		var yaw := atan2(travel.x,travel.y) if reverse else atan2(-travel.x,-travel.y)
+		var pose := car.global_transform
+		pose.basis = Basis(Vector3.UP,lerp_angle(car.global_rotation.y,yaw,minf(1.0,delta*1.6)))
+		if not car.test_move(pose,Vector3.ZERO,null,0.001,true):
+			car.global_transform = pose
+		car.speed = -4.4 if reverse else 3.8
+		var destination := _traffic_destination(car,at.move_toward(recovery.at,absf(car.speed)*delta))
+		_move_traffic_car(car,destination)
+	var progress := at.distance_to(_xy(car.global_position))
+	recovery.stalled = float(recovery.stalled)+delta if progress<delta*0.55 else 0.0
+	if offset.length()<=0.35 or recovery.stalled>0.36:
+		data.erase("recovery")
+		car.speed = 0.0
+		if recovery.stalled<=0.36:
+			data.blocked = 0.0
+			data.erase("recovery_failures")
+			_route_response_car(data,lead,now)
+		else:
+			data.recovery_failures = int(data.get("recovery_failures",0))+1
+	return true
+
+
+func _response_escape(car: Vehicle, lead: Vector3) -> Dictionary:
+	var from := _xy(car.global_position)
+	var back := _xy(car.global_basis.z).normalized()
+	var side := Vector2(-back.y,back.x)
+	var road: Dictionary = roads.travel.start_edge(from)
+	var toward: Vector2 = from.direction_to(road.get("at",_xy(lead)))
+	var best := -INF
+	var escape := {}
+	for motion: Vector2 in [back+side*0.56,back-side*0.56,back,side,-side,-back+side*0.74,-back-side*0.74]:
+		var heading := motion.normalized()
+		var trace := KinematicCollision3D.new()
+		var hit := car.test_move(car.global_transform,Vector3(heading.x,0,heading.y)*4.0,trace)
+		var clearance := _xy(trace.get_travel()).length() if hit else 4.0
+		if clearance<0.80:
+			continue
+		var reverse := heading.dot(back)>0.0
+		var score := clearance+toward.dot(heading)*1.3+(0.46 if reverse else 0.0)
+		if score>best:
+			best = score
+			escape = {"at":from+heading*(clearance-0.18),"reverse":reverse,"stalled":0.0}
+	return escape
 
 
 func _board_pursuit(data: Dictionary, now: float, delta: float) -> void:
@@ -1061,7 +1196,12 @@ func _board_pursuit(data: Dictionary, now: float, delta: float) -> void:
 
 
 func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: float, now: float) -> Vector3:
-	if actor.navigation.is_empty() or (now>=actor.nav_retry and actor.nav_target.distance_squared_to(goal)>4.2*4.2):
+	if actor.impact_left>0.0:
+		actor.navigation.clear()
+		return Vector3.ZERO
+	var on_stairs: bool = not actor.navigation.is_empty() and actor.navigation.front().get("stair",false)
+	var moved := actor.nav_target.distance_squared_to(goal)>2.35*2.35 or absf(actor.nav_target.y-goal.y)>1.25
+	if actor.navigation.is_empty() or (now>=actor.nav_retry and moved and not on_stairs):
 		var building: Node3D = city.nearest_building(goal,1.4)
 		var origin: Node3D = city.nearest_building(actor.global_position,1.4)
 		actor.navigation.clear()
@@ -1076,7 +1216,8 @@ func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: 
 		else:
 			actor.navigation.append({"p":goal,"door":null,"outdoor":true})
 		actor.nav_target = goal
-		actor.nav_retry = now+1.4
+		actor.nav_retry = now+0.65
+		actor.nav_blocked = 0.0
 	var waypoint: Dictionary = actor.navigation.front()
 	var at: Vector3 = waypoint.p
 	var distance := _xy(actor.global_position).distance_to(_xy(at))
@@ -1089,45 +1230,73 @@ func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: 
 		var surface := _walk_surface(Vector3(ahead.x,actor.global_position.y,ahead.y))
 		target.y = surface.y if distance<0.20 else actor.global_position.y+(surface.y-actor.global_position.y)*maxf(1.0,distance/0.38)
 	var movement := actor.walk_to(target,speed,delta)
-	if distance<0.39 and (outdoor or absf(actor.global_position.y-at.y)<0.43):
+	if distance<(0.24 if waypoint.get("stair",false) else 0.39) and (outdoor or absf(actor.global_position.y-at.y)<0.36):
 		actor.navigation.pop_front()
-	elif movement.length_squared()<delta*delta*0.12 and now>=actor.nav_retry:
-		actor.navigation.clear()
+		actor.nav_blocked = 0.0
+	else:
+		var advance := movement.dot(actor.global_position.direction_to(target))
+		actor.nav_blocked = maxf(0.0,actor.nav_blocked+(delta if advance<speed*delta*0.19 else -delta*2.0))
+		if actor.nav_blocked>1.3:
+			actor.navigation.clear()
 	return movement
 
 
+func _pursuit_same_floor(from: Vector3, to: Vector3) -> bool:
+	if absf(from.y-to.y)>1.28:
+		return false
+	var building: Node3D = city.nearest_building(to,1.3)
+	if building and building.inside_footprint(to) and building.inside_footprint(from):
+		return building.floor_for(from)==building.floor_for(to)
+	return true
+
+
 func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta: float) -> void:
+	if officer.health<=0 or officer.impact_left>0.0:
+		officer.armed = false
+		officer.response_look = Vector3.INF
+		officer.pose(delta,Vector3.ZERO,"",false)
+		return
 	var subject := get_node_or_null(data.subject) as Citizen if not data.subject.is_empty() else null
 	var suspect := world.players.get_node_or_null(str(data.peer)) as CharacterBody3D if world.crime.wanted(data.peer)>0 else null
 	var target: Vector3 = data.target
 	target += data.car.global_basis.x*(index*1.55)
+	officer.armed = false
+	officer.response_look = Vector3.INF
 	if officer.health > 0 and data.role == "medical" and subject != null and subject.health > 0:
 		target = subject.global_position
 		if multiplayer.is_server() and officer.global_position.distance_to(target) < 2.1:
 			if subject.health < 100:
 				subject.health = 100
 				publish_actor(subject)
-			_fights = _fights.filter(func(f): return subject not in [f.first,f.second])
+			var subject_id := subject.get_instance_id()
+			_fights = _fights.filter(func(f): return subject_id not in [f.first,f.second])
 	if officer.health > 0 and data.role in ["police","swat"] and now-data.arrival > 1.25:
-		var suspect_point: Vector3 = Vector3.INF
+		var visible_point := Vector3.INF
+		var same_floor := true
 		if suspect and suspect.health > 0:
-			suspect_point = suspect.global_position + Vector3.UP*0.3
+			visible_point = _suspect_sight(officer,suspect)
 			var last: Vector3 = world.crime.last_position(data.peer)
 			if last.is_finite():
 				target = last-Vector3.UP*0.82
-		elif subject and subject.health > 0 and _fights.any(func(f): return subject in [f.first,f.second]):
-			suspect_point = subject.global_position+Vector3.UP*1.0
-		officer.armed = suspect_point.is_finite() and suspect_point.distance_to(officer.global_position)<30.0 and _can_see(officer,suspect_point)
+			if visible_point.is_finite():
+				world.crime.spot(data.peer,suspect.global_position)
+				var shape: CapsuleShape3D = suspect.collider.shape
+				target = suspect.collider.global_position-Vector3.UP*(shape.height*0.5-0.045)
+				same_floor = _pursuit_same_floor(officer.global_position,target)
+		elif subject and subject.health > 0 and _fight_rival(subject):
+			var point := subject.global_position+Vector3.UP
+			if _can_see(officer,point):
+				visible_point = point
+			target = subject.global_position
+			same_floor = _pursuit_same_floor(officer.global_position,target)
+		officer.response_look = visible_point
+		officer.armed = same_floor and visible_point.is_finite() and visible_point.distance_to(officer.global_position)<32.0
 		if officer.armed:
-			var heading := officer.global_position.direction_to(suspect_point)
-			officer.rotation.y = atan2(-heading.x,-heading.z)
-			if officer.global_position.distance_to(suspect_point)<8.7:
+			if officer.global_position.distance_to(target)<5.4:
 				target = officer.global_position
-			else:
-				target = suspect_point-Vector3.UP*1.03
-			if now >= officer.next_response_action and multiplayer.is_server() and absf(suspect_point.y-officer.global_position.y)<3.15:
-				officer.next_response_action = now+0.9+index*0.12
-				world.field_site.police_shot(officer,suspect_point,suspect,subject)
+			if now >= officer.next_response_action and multiplayer.is_server():
+				officer.next_response_action = now+randf_range(0.82,1.24)+index*0.12
+				world.field_site.police_shot(officer,visible_point,suspect)
 	var motion := _follow_building_route(officer,target,4.7 if suspect else 3.0,delta,now) if officer.global_position.distance_to(target)>0.88 else Vector3.ZERO
 	officer.pose(delta,motion,"Versorgt Verletzte" if data.role=="medical" else "Im Einsatz" if officer.armed else "Ermittelt",false)
 

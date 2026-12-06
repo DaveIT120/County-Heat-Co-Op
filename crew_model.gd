@@ -195,7 +195,8 @@ func holster_sidearm(id: StringName) -> void:
 
 
 func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0,
-		fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, car_look := 0.0) -> void:
+		fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, car_look := 0.0,
+		passenger_aim := false) -> void:
 	var speed := planar_motion.length()
 	# Blend the stride in body space while the movement direction leads the body.
 	var direction := planar_motion / speed if speed > 0.05 else Vector2.UP
@@ -207,7 +208,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_hold_weight = move_toward(_hold_weight, float((kit & 1) != 0 or _carried_id != &""), delta * 8.0)
 	_aim_weight = move_toward(_aim_weight, float((kit & Catalog.AIM_KIT) != 0), delta * 9.0)
 	var servicing := service.x >= 0.0 and seat < 0.04
-	_held_pistol.visible = not servicing and (kit & 1) != 0 and _carried_id == &"" and seat < 0.4 and Catalog.WEAPONS.has(weapon)
+	_held_pistol.visible = not servicing and (kit & 1) != 0 and _carried_id == &"" and (seat < 0.4 or passenger_aim) and Catalog.WEAPONS.has(weapon)
 	if _held_pistol.visible and (_weapon_id != weapon or _kit != kit):
 		_show_weapon(weapon, kit)
 	_carry_anchor.visible = not servicing and _carried_id != &"" and seat < 0.4
@@ -223,8 +224,9 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_hips.rotation.z = -_step_direction.x * _walk_weight * lerpf(0.13, 0.045, _aim_weight)
 	_hips.rotation.x = lerpf(lerpf(_run_weight * -0.14 * (1.0 - seat) * (1.0 - _aim_weight), -0.29, crouch), 0.23, slide)
 	_hips.rotation.y = 0.0
-	var over_shoulder := smoothstep(0.30, 2.45, absf(car_look)) * seat
-	_torso.rotation = Vector3(0.16 * over_shoulder, car_look * 0.55 * seat, -signf(car_look) * over_shoulder * 0.09)
+	var seat_arms := 0.0 if passenger_aim else seat
+	var over_shoulder := smoothstep(0.30, 2.45, absf(car_look)) * seat_arms
+	_torso.rotation = Vector3(0.16 * over_shoulder, car_look * (0.86 if passenger_aim else 0.55) * seat, -signf(car_look) * over_shoulder * 0.09)
 	_head.rotation.x = clampf(pitch, -0.65, 0.65)
 	var seated_head := clampf(car_look - _torso.rotation.y, -1.53, 1.53)
 	_head.rotation.y = move_toward(_head.rotation.y, lerpf(head_yaw, seated_head, seat), delta * 13.0)
@@ -239,13 +241,13 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		if (kit & 2) != 0:
 			aim += 0.24
 		aim = lerpf(aim, 1.19 + pitch * 0.70, _aim_weight)
-		var pitch_arm := lerpf(lerpf(swing, aim, _hold_weight), 0.95, seat)
+		var pitch_arm := lerpf(lerpf(swing, aim, _hold_weight), 0.95, seat_arms)
 		var spread := -side * 0.08 - side_step * 0.14
-		var roll_arm := lerpf(spread, side * lerpf(0.29, 0.38, _aim_weight), _hold_weight) * (1.0 - seat)
+		var roll_arm := lerpf(spread, side * lerpf(0.29, 0.38, _aim_weight), _hold_weight) * (1.0 - seat_arms)
 		var shoulder_turn := over_shoulder if side == signf(car_look) else 0.0
 		_arms[index].rotation = Vector3(lerpf(pitch_arm, 0.47, shoulder_turn), -side * shoulder_turn * 0.16, roll_arm + side * shoulder_turn * 0.27)
 		var bend := 0.09 + absf(step) * 0.17 + _run_weight * 0.64
-		_forearms[index].rotation = Vector3(lerpf(lerpf(bend, lerpf(0.36, 0.22 + pitch * 0.25, _aim_weight), _hold_weight), 0.39, seat), 0.0, 0.0)
+		_forearms[index].rotation = Vector3(lerpf(lerpf(bend, lerpf(0.36, 0.22 + pitch * 0.25, _aim_weight), _hold_weight), 0.39, seat_arms), 0.0, 0.0)
 		var stride_angle := forward_step * lerpf(0.54, 0.80, _run_weight) + _air_weight * 0.30
 		var low_leg := lerpf(stride_angle, 1.09 + forward_step * 0.26, crouch)
 		_thighs[index].rotation.x = lerpf(lerpf(low_leg, 1.42 + side * 0.17, slide), 1.48, seat)

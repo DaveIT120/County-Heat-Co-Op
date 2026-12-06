@@ -27,7 +27,9 @@ var call_progress := -1.0
 var navigation: Array[Dictionary] = []
 var nav_target := Vector3.INF
 var nav_retry := 0.0
+var nav_blocked := 0.0
 var duty_weapon: StringName = &"pistol"
+var response_look := Vector3.INF
 var resting := false
 var _proxy: MeshInstance3D
 var _jacket: Color
@@ -78,9 +80,19 @@ func pose_driver(delta: float) -> void:
 	_select_detail(delta)
 	_proxy.scale.y = 0.75
 	if is_instance_valid(body) and body.visible:
-		body.position.y = 0.56
+		var aiming := armed and response_look.is_finite() and health>0
+		var look := _response_angles() if aiming else Vector2.ZERO
+		var kit := (1 | preload("res://weapon_catalog.gd").AIM_KIT) if aiming else 0
+		body.position = Vector3(0.19 if aiming else 0.0,0.56,0.0)
 		body.rotation.x = 0.0
-		body.animate(delta,Vector2.ZERO,true,0.0,0.0,0.0,0,1.0)
+		body.animate(delta,Vector2.ZERO,true,look.x,look.y,0.0,kit,1.0,duty_weapon,0.0,-1.0,
+			Vector3.ZERO,Vector2(-1,0),&"",Vector2.ZERO,look.y,aiming)
+
+
+func _response_angles() -> Vector2:
+	var local := global_basis.inverse()*(response_look-(global_position+Vector3.UP*1.35))
+	return Vector2(clampf(atan2(local.y,Vector2(local.x,local.z).length()),-0.8,0.8),
+		clampf(atan2(-local.x,-local.z),-1.28,1.28))
 
 
 func _select_detail(delta: float) -> void:
@@ -188,6 +200,9 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool) -
 	if movement.length_squared() > 0.00005:
 		var heading := atan2(-movement.x,-movement.z)
 		rotation.y = lerp_angle(rotation.y,heading,1.0-exp(-10.0*delta))
+	elif response_look.is_finite():
+		var heading := global_position.direction_to(response_look)
+		rotation.y = lerp_angle(rotation.y,atan2(-heading.x,-heading.z),1.0-exp(-10.0*delta))
 	var look := sin(idle_time*0.63)*0.46 if movement.length_squared() < 0.00005 and not armed else 0.0
 	look += reaction*0.38
 	var local_motion := global_basis.inverse() * movement / maxf(delta,0.001)
@@ -196,10 +211,11 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool) -
 	_proxy.scale.y = 1.0
 	_proxy.rotation.x = -PI/2.0 if laying else 0.0
 	if is_instance_valid(body) and body.visible:
-		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,look*0.22,look,0.0,kit,0.0,duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0))
+		var gaze := _response_angles() if response_look.is_finite() else Vector2(look*0.22,look)
+		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,0.0,duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0))
 		body.rotation.x = lerpf(body.rotation.x,-PI/2.0 if laying else 0.0,1.0-exp(-7.0*delta))
 		body.rotation.z = ejected*0.9
-		body.position.y = 0.19 if laying else 0.84
+		body.position = Vector3(0,0.19 if laying else 0.84,0)
 	if impact_left > 0:
 		var fall := smoothstep(0.0,0.27,impact_length-impact_left)
 		var recovery := 1.0 if health==0 else smoothstep(0.0,0.46,impact_left)
