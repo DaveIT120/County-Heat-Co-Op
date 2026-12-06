@@ -52,6 +52,9 @@ var _remote_outfit := -1
 var _remote_action_progress := 0.0
 var _action_progress := 0.0
 var _remote_throw_charge := -1.0
+var _remote_fists := Vector3.ZERO
+var _remote_service := Vector2(-1, 0)
+var _remote_service_item: StringName
 
 @onready var camera: Camera3D = $Camera3D
 @onready var camera_arm: SpringArm3D = $CameraArm
@@ -152,6 +155,19 @@ func _head_yaw() -> float:
 	return clampf(angle_difference(rotation.y, _view_yaw), -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT)
 
 
+func facing_heading() -> float:
+	return _view_yaw if is_multiplayer_authority() else _remote_yaw + _remote_head_yaw
+
+
+func face_service(target: Vector3) -> void:
+	var difference := target - global_position
+	if Vector2(difference.x, difference.z).length() > 0.02:
+		_view_yaw = atan2(-difference.x, -difference.z)
+		rotation.y = _view_yaw
+	camera.rotation.x = clampf((target - camera.global_position).normalized().y, -0.75, 0.1)
+	_sync_cameras()
+
+
 func teleport_on_foot(destination: Vector3) -> void:
 	global_position = destination
 	velocity = Vector3.ZERO
@@ -172,7 +188,8 @@ func _physics_process(delta: float) -> void:
 		var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
 		car_pose = lerpf(car_pose, _remote_seat, blend)
 		_action_progress = lerpf(_action_progress, _remote_action_progress, blend)
-		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge)
+		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge,
+			_remote_fists, _remote_service, _remote_service_item)
 		return
 
 	var car: Car = field_site.car if field_site else null
@@ -269,14 +286,16 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		kit |= Catalog.AIM_KIT
 	kit |= Catalog.encode_parts(gear.attachments) << 4
 	var progress := gear.rig.action_progress()
-	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge)
+	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge,
+		gear.fists.pose, gear.service_pose, gear.service_item)
 	if multiplayer.get_peers().is_empty():
 		return
 	_sync_time += delta
 	if _sync_time >= SYNC_INTERVAL:
 		_sync_time -= SYNC_INTERVAL
 		_receive_motion.rpc(global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
-			car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item, progress, gear.throw_charge)
+			car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item, progress, gear.throw_charge,
+			gear.fists.pose, gear.service_pose, gear.service_item)
 
 
 func _ride(delta: float, car: Car) -> void:
@@ -344,7 +363,8 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2,
-		grounded: bool, kit: int, seat: float, weapon: StringName, outfit: int, carried: StringName, progress: float, charge: float) -> void:
+		grounded: bool, kit: int, seat: float, weapon: StringName, outfit: int, carried: StringName, progress: float, charge: float,
+		fists: Vector3, service: Vector2, part: StringName) -> void:
 	_remote_position = placement
 	_remote_yaw = yaw
 	_remote_pitch = pitch
@@ -356,6 +376,9 @@ func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: flo
 		_action_progress = _remote_action_progress
 	_remote_kit = kit
 	_remote_throw_charge = clampf(charge, -1.0, 1.0)
+	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 1)) if fists.is_finite() else Vector3.ZERO
+	_remote_service = service.clamp(Vector2(-1, 0), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
+	_remote_service_item = part
 	_remote_weapon = weapon
 	_remote_seat = clampf(seat, 0.0, 1.0)
 	if _remote_outfit != outfit:

@@ -12,6 +12,8 @@ static func track(id: StringName) -> AudioStreamWAV:
 		tones = [98.0, 146.83, 130.81, 155.56, 116.54, 174.61, 155.56, 130.81]
 	var loop := id in [&"engine", &"radio_a", &"radio_b"]
 	var duration := 4.0 if loop and id != &"engine" else 1.0 if loop else 0.22
+	if id == &"car_blast":
+		duration = 0.80
 	var frames := roundi(RATE * duration)
 	var data := PackedByteArray()
 	data.resize(frames * 2)
@@ -34,6 +36,8 @@ static func track(id: StringName) -> AudioStreamWAV:
 				sample = (0.73 * rng.randf_range(-1, 1) + 0.23 * sin(TAU * 95.0 * t)) * exp(-t * 27.0)
 			&"suppressed_shot":
 				sample = (0.29 * rng.randf_range(-1, 1) + 0.43 * sin(TAU * 127.0 * t)) * exp(-t * 36.0)
+			&"car_blast":
+				sample = rng.randf_range(-0.74, 0.74) * exp(-t * 11.0) + 0.54 * sin(TAU * (54.0 - 20.0 * t) * t) * exp(-t * 5.2)
 			&"latch":
 				sample = rng.randf_range(-0.45, 0.45) * exp(-t * 46.0) + 0.23 * sin(TAU * 112.0 * t) * exp(-t * 38.0)
 			_:

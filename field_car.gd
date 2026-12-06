@@ -4,6 +4,7 @@ const Props := preload("res://prop_mesh.gd")
 const Sounds := preload("res://field_audio.gd")
 const Items := preload("res://item_models.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
+const DamageEffect := preload("res://car_damage_effect.gd")
 const DOOR_TIME := 0.88
 const STATIONS := ["RADIO OFF", "88.4 · MEADOW FM", "97.1 · NIGHT DRIVE"]
 const MAX_SPEED := 22.0
@@ -22,6 +23,15 @@ var brake_lights := false
 var hood_open := false
 var fuel := 100.0
 var condition := Vector4(100, 100, 100, 100) # Body, engine, ignition, fuel line.
+var tire_health := 100.0
+var installed_parts := VehicleParts.DEFAULTS.duplicate()
+var burning := false
+var wrecked := false
+var _drift_bonus := 0.0
+var _durability := 0.0
+var _burn_sync := 0.0
+var _damage_fx: DamageEffect
+var _paint: StandardMaterial3D
 var _controls := Vector3.ZERO
 var _control_age := 1.0
 var _door_time := 0.0
@@ -50,6 +60,7 @@ var _tail_skins: Array[StandardMaterial3D] = []
 var _radio: AudioStreamPlayer3D
 var _engine: AudioStreamPlayer3D
 var _latch: AudioStreamPlayer3D
+var _blast_audio: AudioStreamPlayer3D
 
 
 func _ready() -> void:
@@ -59,11 +70,15 @@ func _ready() -> void:
 	_remote_transform = global_transform
 	_heading = horizontal_heading()
 	_build()
+	_damage_fx = DamageEffect.new()
+	_damage_fx.position = Vector3(0, 0.93, -1.32)
+	add_child(_damage_fx)
 	_refresh_dashboard()
 
 
 func _build() -> void:
 	var paint := Props.material("#466256", 0.40, 0.29)
+	_paint = paint
 	var faded_paint := Props.material("#688473", 0.32, 0.42)
 	var rubber := Props.material("#202226")
 	var trim := Props.material("#232d30", 0.23)
@@ -116,6 +131,7 @@ func _build() -> void:
 			var hub := Props.cylinder(wheel, 0.182, 0.24, Vector3.ZERO, steel)
 			hub.rotation.z = PI * 0.5
 			_wheels.append(wheel)
+			Props.area(self, Vector3(0.20, 0.51, 0.51), Vector3(side * 1.01, WHEEL_HEIGHT, z), &"car_wheel")
 
 		var lamp := Props.material("#b6c4ac")
 		lamp.emission_enabled = true
@@ -177,6 +193,8 @@ func _build() -> void:
 	_engine.stream = Sounds.track(&"engine")
 	_latch = _source(Vector3(-0.73, 0.9, 0), -11.0, 9.0)
 	_latch.stream = Sounds.track(&"latch")
+	_blast_audio = _source(Vector3(0, 0.9, -1.32), -5.0, 38.0)
+	_blast_audio.stream = Sounds.track(&"car_blast")
 
 
 func _dashboard_label(at: Vector3, pixels: int) -> Label3D:
@@ -234,7 +252,7 @@ func _use_control(peer: int, action: StringName) -> void:
 	var player := get_parent().get_parent().get_node_or_null("Players/%d" % peer) as Node3D
 	if player == null:
 		return
-	if action == &"enter_car" and driver_id == 0 and absf(speed) < 0.6 and _door_time <= 0.0:
+	if action == &"enter_car" and not wrecked and driver_id == 0 and absf(speed) < 0.6 and _door_time <= 0.0:
 		if player.global_position.distance_to(door_position()) <= 3.2:
 			_set_driver(peer)
 		return
@@ -278,6 +296,17 @@ func request_service(item: StringName) -> String:
 	return ""
 
 
+func preview_service(item: StringName) -> String:
+	return _service_error(_peer_player(multiplayer.get_unique_id()), item)
+
+
+func service_target(item: StringName, from: Vector3) -> Vector3:
+	if VehicleParts.base_id(item) == &"tires":
+		var nearby := to_local(from)
+		return to_global(Vector3(0.98 * signf(nearby.x), 0.38, -1.25 if nearby.z < 0.0 else 1.24))
+	return to_global(Vector3(0, 0.86, -1.5))
+
+
 func _peer_player(peer: int) -> CharacterBody3D:
 	return get_parent().get_parent().get_node_or_null("Players/%d" % peer) as CharacterBody3D
 
@@ -288,9 +317,17 @@ func _can_service(player: Node3D) -> bool:
 
 func _service_error(player: Node3D, item: StringName) -> String:
 	var part := VehicleParts.item(item)
-	if part.is_empty() or not hood_open or not _can_service(player):
+	if wrecked:
+		return "Das Fahrzeug ist ausgebrannt."
+	if part.is_empty() or player == null:
+		return "Das Bauteil passt hier nicht."
+	if part.system == &"tires":
+		if driver_id != 0 or absf(speed) >= 0.6 or player.global_position.distance_to(service_target(item, player.global_position)) > 2.8:
+			return "Stell dich an ein Rad des abgestellten Autos."
+	elif not hood_open or not _can_service(player):
 		return "Am abgestellten Auto zuerst die Motorhaube öffnen."
-	if _service_value(part.system) >= 99.95:
+	var current: Dictionary = VehicleParts.item(installed_parts.get(part.system, &""))
+	if _service_value(part.system) >= 99.95 and int(part.rarity) <= int(current.get("rarity", 5)):
 		return "Dieses Bauteil braucht gerade keine Wartung."
 	return ""
 
@@ -301,6 +338,7 @@ func _service_value(system: StringName) -> float:
 		&"engine": return condition.y
 		&"ignition": return condition.z
 		&"line": return condition.w
+		&"tires": return tire_health
 	return fuel
 
 
@@ -322,6 +360,13 @@ func _apply_service(item: StringName) -> void:
 		&"ignition": condition.z = restored
 		&"line": condition.w = restored
 		&"fuel": fuel = restored
+		&"tires": tire_health = restored
+	if part.system != &"fuel":
+		installed_parts[part.system] = item
+		_update_part_bonuses()
+	if burning and condition.x > 10.0:
+		burning = false
+		_refresh_damage_effect()
 	_publish_condition()
 
 
@@ -336,11 +381,11 @@ func _finish_service(item: StringName, error: String) -> void:
 
 
 func _can_run() -> bool:
-	return condition.x > 0.0 and condition.y > 0.0 and condition.z > 0.0 and condition.w > 0.0 and fuel > 0.0
+	return not wrecked and condition.x > 0.0 and condition.y > 0.0 and condition.z > 0.0 and condition.w > 0.0 and fuel > 0.0
 
 
 func condition_text() -> String:
-	return "Karosserie %d%%  ·  Motor %d%%\nZündung %d%%  ·  Leitung %d%%  ·  Tank %d%%" % [ceilf(condition.x), ceilf(condition.y), ceilf(condition.z), ceilf(condition.w), ceilf(fuel)]
+	return "Karosserie %d%%  ·  Motor %d%%  ·  Reifen %d%%\nZündung %d%%  ·  Leitung %d%%  ·  Tank %d%%" % [ceilf(condition.x), ceilf(condition.y), ceilf(tire_health), ceilf(condition.z), ceilf(condition.w), ceilf(fuel)]
 
 
 func _set_driver(peer: int) -> void:
@@ -378,6 +423,13 @@ func reset_session() -> void:
 	_rebound_time = 0.0
 	hood_open = false
 	condition = Vector4(100, 100, 100, 100)
+	tire_health = 100.0
+	installed_parts = VehicleParts.DEFAULTS.duplicate()
+	_update_part_bonuses()
+	burning = false
+	wrecked = false
+	_burn_sync = 0.0
+	_refresh_damage_effect()
 	fuel = 100.0
 	_service_pending = &""
 	_refresh_dashboard()
@@ -386,8 +438,8 @@ func reset_session() -> void:
 func sync_peer(peer: int) -> void:
 	if multiplayer.is_server():
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time)
-		_receive_condition.rpc_id(peer, condition, fuel, hood_open)
-		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
+		_receive_condition.rpc_id(peer, condition, fuel, hood_open, tire_health, installed_parts, burning, wrecked)
+		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel, tire_health)
 
 
 func submit_controls(control: Vector3) -> void:
@@ -415,19 +467,21 @@ func _set_controls(control: Vector3) -> void:
 func _physics_process(delta: float) -> void:
 	_door_time = maxf(0.0, _door_time - delta)
 	if multiplayer.is_server():
+		_update_damage_state(delta)
 		_drive(delta)
 		if not multiplayer.get_peers().is_empty():
 			_network_tick += delta
 			if _network_tick >= 0.05:
 				_network_tick = 0.0
-				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
+				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel, tire_health)
 	else:
 		global_transform = global_transform.interpolate_with(_remote_transform, 1.0 - exp(-14.0 * delta))
 
 	var opening := sin(PI * _door_time / DOOR_TIME) * 1.12
 	_driver_door.rotation.y = -opening
-	_hood.rotation.x = lerpf(_hood.rotation.x, 0.86 if hood_open else 0.0, 1.0 - exp(-10.0 * delta))
-	_condition_display.visible = hood_open
+	var hood_angle := 1.12 if wrecked else 0.86 if hood_open else 0.0
+	_hood.rotation.x = lerpf(_hood.rotation.x, hood_angle, 1.0 - exp(-10.0 * delta))
+	_condition_display.visible = hood_open and not wrecked
 	if hood_open:
 		_condition_display.text = condition_text()
 	_suspension = _suspension.lerp(_suspension_target, 1.0 - exp(-14.0 * delta))
@@ -452,7 +506,7 @@ func _drive(delta: float) -> void:
 	var grounded := _contact_count >= 2 or is_on_floor()
 	var normal := _ground_normal if grounded else Vector3.UP
 	var angle := normal.angle_to(Vector3.UP)
-	var grip := lerpf(1.0, 0.25, smoothstep(deg_to_rad(16.0), TRACTION_LIMIT, angle))
+	var grip := lerpf(1.0, 0.25, smoothstep(deg_to_rad(16.0), TRACTION_LIMIT, angle)) * lerpf(0.45, 1.0, tire_health / 100.0)
 	var driver_controls := driver_id != 0 and _door_time <= 0.0 and _control_age < 0.35
 	var active := engine_on and driver_controls
 	var throttle := _controls.y if active else 0.0
@@ -461,10 +515,13 @@ func _drive(delta: float) -> void:
 		if not _can_run():
 			_stop_engine()
 			throttle = 0.0
-	var service_brake := driver_controls and _controls.z > 0.5
-	brake_lights = service_brake or (absf(speed) > 0.5 and throttle * speed < 0)
+	var braking := driver_controls and _controls.z > 0.5
+	var drift := braking and grounded and absf(speed) > 6.0 and absf(_controls.x) > 0.20 and tire_health > 0.0
+	var service_brake := braking and not drift
+	brake_lights = braking or (absf(speed) > 0.5 and throttle * speed < 0)
 	if grounded and driver_controls and absf(speed) > 0.15:
-		_heading -= _controls.x * signf(speed) * minf(absf(speed) * 0.8, 1.65) * grip * delta
+		var steer := 1.24 + _drift_bonus if drift else 1.0
+		_heading -= _controls.x * signf(speed) * minf(absf(speed) * 0.8, 1.65) * grip * delta * steer
 	var facing := Vector3.FORWARD.rotated(Vector3.UP, _heading)
 	var forward_on_ground := facing.slide(normal).normalized()
 	var right_on_ground := forward_on_ground.cross(normal).normalized()
@@ -474,6 +531,11 @@ func _drive(delta: float) -> void:
 		if service_brake or parked:
 			speed = move_toward(speed, 0.0, (20.0 if service_brake else 10.0) * delta)
 			_side_speed = move_toward(_side_speed, 0.0, 12.0 * delta)
+		elif drift:
+			var slide := -_controls.x * speed * (0.36 + _drift_bonus * 0.29)
+			_side_speed = lerpf(_side_speed, slide, 1.0 - exp(-6.0 * delta))
+			speed = move_toward(speed, 0.0, lerpf(4.2, 2.5, clampf(_drift_bonus * 2.0, 0, 1)) * delta)
+			tire_health = maxf(0.0, tire_health - delta * (0.42 - _durability * 0.30))
 		elif _rebound_time <= 0.0:
 			var power := lerpf(0.32, 1.0, minf(condition.y, condition.z) / 100.0)
 			var target := (MAX_SPEED if throttle >= 0 else REVERSE_SPEED) * throttle * power
@@ -553,13 +615,81 @@ func _resolve_impacts(incoming: Vector3, forward: Vector3, right: Vector3) -> vo
 
 
 func _damage(impact: float, front: float) -> void:
-	condition.x = maxf(0.0, condition.x - (impact - 2.0) * (1.5 + impact * 0.16))
-	condition.y = maxf(0.0, condition.y - maxf(0.0, impact - 4.0) * 4.5 * front)
-	condition.z = maxf(0.0, condition.z - maxf(0.0, impact - 6.0) * 7.0 * front)
-	condition.w = maxf(0.0, condition.w - maxf(0.0, impact - 4.0) * (3.3 - front * 1.2))
+	if wrecked:
+		return
+	var resistance := 1.0 - clampf(_durability, 0.0, 0.59)
+	condition.x = maxf(0.0, condition.x - maxf(0.0, impact - 2.0) * (0.73 + impact * 0.078) * resistance)
+	condition.y = maxf(0.0, condition.y - maxf(0.0, impact - 4.0) * 2.3 * front * resistance)
+	condition.z = maxf(0.0, condition.z - maxf(0.0, impact - 6.0) * 3.4 * front * resistance)
+	condition.w = maxf(0.0, condition.w - maxf(0.0, impact - 4.0) * (1.6 - front * 0.53) * resistance)
+	tire_health = maxf(0.0, tire_health - maxf(0.0, impact - 3.0) * 0.63 * resistance)
 	if not _can_run():
 		_stop_engine()
 	_publish_condition()
+
+
+func _update_part_bonuses() -> void:
+	_drift_bonus = 0.0
+	_durability = 0.0
+	for id in installed_parts.values():
+		var part := VehicleParts.item(id)
+		_drift_bonus += part.get("drift", 0.0)
+		_durability += part.get("durability", 0.0)
+
+
+func _update_damage_state(delta: float) -> void:
+	if wrecked:
+		return
+	if condition.x <= 0.0:
+		_explode()
+		return
+	if not burning and condition.x <= 10.0:
+		burning = true
+		_refresh_damage_effect()
+		_publish_condition()
+	if not burning:
+		return
+	condition.x = maxf(0.0, condition.x - 0.86 * delta)
+	if condition.x == 0.0:
+		_explode()
+	else:
+		_burn_sync += delta
+		if _burn_sync > 0.26:
+			_burn_sync = 0.0
+			_publish_condition()
+
+
+func _explode() -> void:
+	wrecked = true
+	burning = false
+	hood_open = false
+	speed = 0.0
+	_side_speed = 0.0
+	velocity = Vector3.ZERO
+	headlights_on = false
+	station = 0
+	_stop_engine()
+	if driver_id != 0:
+		_set_driver(0)
+	else:
+		_publish_state()
+	_refresh_dashboard()
+	_refresh_damage_effect()
+	_play_blast()
+	if not multiplayer.get_peers().is_empty():
+		_play_blast.rpc()
+	_publish_condition()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _play_blast() -> void:
+	_damage_fx.blast()
+	_blast_audio.play()
+
+
+func _refresh_damage_effect() -> void:
+	_damage_fx.set_state(burning, wrecked)
+	_paint.albedo_color = Color("#292d2f") if wrecked else Color("#466256")
 
 
 func _stop_engine() -> void:
@@ -598,14 +728,19 @@ func _publish_state() -> void:
 
 func _publish_condition() -> void:
 	if not multiplayer.get_peers().is_empty():
-		_receive_condition.rpc(condition, fuel, hood_open)
+		_receive_condition.rpc(condition, fuel, hood_open, tire_health, installed_parts, burning, wrecked)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_condition(parts: Vector4, fuel_value: float, opened: bool) -> void:
+func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: float, upgrades: Dictionary, fire: bool, wreck: bool) -> void:
 	condition = parts
 	fuel = fuel_value
 	hood_open = opened
+	tire_health = tires
+	installed_parts = upgrades
+	burning = fire
+	wrecked = wreck
+	_refresh_damage_effect()
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -621,7 +756,7 @@ func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, d
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steering: float, spring: Vector4, fuel_value: float) -> void:
+func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steering: float, spring: Vector4, fuel_value: float, tires: float) -> void:
 	_remote_transform = pose
 	if global_position.distance_squared_to(pose.origin) > 64.0:
 		global_transform = pose
@@ -630,6 +765,7 @@ func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steer
 	_controls.x = steering
 	_suspension_target = spring
 	fuel = fuel_value
+	tire_health = tires
 
 
 func _refresh_dashboard() -> void:

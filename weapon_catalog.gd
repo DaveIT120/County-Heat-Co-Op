@@ -2,6 +2,8 @@ extends RefCounted
 
 const Outfits := preload("res://outfit_catalog.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
+const RARITY_NAMES := ["Gewöhnlich", "Ungewöhnlich", "Selten", "Episch", "Legendär"]
+const RARITY_COLORS := [Color("#acb3bc"), Color("#78d997"), Color("#6aacfc"), Color("#c58cff"), Color("#ffcb68")]
 
 # These are gameplay profiles. Times, spread and damage are tuning values.
 enum { TITLE, STYLE, AMMO_ID, CAPACITY, INTERVAL, SPREAD, AUTO }
@@ -101,24 +103,54 @@ static func weapon(id: StringName) -> Dictionary:
 
 static func item_ids() -> PackedStringArray:
 	var ids := PackedStringArray(["grenade"])
-	for catalog in [WEAPONS, AMMO, PARTS, Outfits.ITEMS, VehicleParts.PARTS]:
+	for catalog in [WEAPONS, AMMO, PARTS, Outfits.ITEMS]:
 		ids.append_array(PackedStringArray(catalog.keys()))
+	ids.append_array(PackedStringArray(VehicleParts.item_ids()))
 	ids.sort()
 	return ids
 
 
 static func item(id: StringName) -> Dictionary:
 	if WEAPONS.has(id):
-		return {"name": WEAPONS[id][TITLE], "stack": 1, "size": Vector2i(3 if WEAPONS[id][STYLE] in [&"belt", &"mounted", &"launcher", &"flamethrower"] else 2, 1)}
+		var spec := weapon(id)
+		return {"name": spec.name, "stack": 1, "size": Vector2i(3 if spec.style in [&"belt", &"mounted", &"launcher", &"flamethrower"] else 2, 1),
+			"rarity": 1, "description": "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin und Laufaufsatz." % [AMMO[spec.ammo][0], spec.capacity]}
 	if AMMO.has(id):
-		return {"name": AMMO[id][0] + " ammunition", "stack": AMMO[id][1]}
+		return {"name": AMMO[id][0] + " ammunition", "stack": AMMO[id][1], "rarity": 1,
+			"description": "Reserve für Waffen im Kaliber %s. Bis zu %d pro Stapel." % [AMMO[id][0], AMMO[id][1]]}
 	if PARTS.has(id):
-		return {"name": PARTS[id], "stack": 1}
+		return {"name": PARTS[id], "stack": 1, "rarity": 1, "description": part_description(id)}
 	if id == &"grenade":
-		return {"name": "Grenade", "stack": 3}
+		return {"name": "Grenade", "stack": 3, "rarity": 1, "description": "Kann als Gegenstand getragen und geworfen werden."}
 	if Outfits.ITEMS.has(id):
-		return {"name": Outfits.item(id).name, "stack": 1}
+		var outfit := Outfits.item(id)
+		var description := "Kann über „Kleidung & Ausrüstung“ angezogen werden."
+		if outfit.slot == &"vest":
+			description += " Die Schutzwerte stehen im Kleidungsmenü."
+		return {"name": outfit.name, "stack": 1, "rarity": 1, "description": description}
 	return VehicleParts.item(id)
+
+
+static func rarity_color(level: int) -> Color:
+	return RARITY_COLORS[clampi(level - 1, 0, RARITY_COLORS.size() - 1)]
+
+
+static func part_description(id: StringName) -> String:
+	if OPTICAL_ZOOM.has(id):
+		var values := PackedStringArray()
+		for value in zoom_steps(id):
+			values.append("%d×" % value)
+		return "Optik mit umschaltbarer Vergrößerung. Zoomstufen " + " / ".join(values) + "."
+	match id:
+		&"dot": return "Offenes Visier mit beleuchtetem Punkt und etwas geringerer Streuung."
+		&"holo": return "Offenes Visier mit beleuchtetem Ring und Mittelpunkt."
+		&"extended": return "Größeres Magazin für zusätzliche Patronen desselben Kalibers."
+		&"drum": return "Trommelmagazin mit der höchsten Kapazität und längerer Nachladezeit."
+		&"quick_mag": return "Magazin mit Standardkapazität und kürzerer Nachladezeit."
+		&"brake": return "Laufaufsatz, der den Rückstoß im Spiel verringert."
+		&"suppressor": return "Laufaufsatz, der Schüsse leiser macht und ihre hörbare Reichweite verkürzt."
+		&"choke": return "Laufaufsatz für eine geringere Streuung."
+	return "Universeller Waffenaufsatz."
 
 
 static func choices(id: StringName, slot: StringName) -> Array:

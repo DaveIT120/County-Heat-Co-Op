@@ -28,8 +28,8 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		Optics.build_loot(root, id)
 	elif Catalog.PARTS.has(id):
 		_attachment(root, id)
-	elif VehicleParts.PARTS.has(id):
-		_vehicle_part(root, id, held)
+	elif VehicleParts.is_part(id):
+		_vehicle_part(root, VehicleParts.base_id(id), held)
 	elif id == &"grenade":
 		var body := Props.material("#626752", 0.23)
 		Props.ellipsoid(root, Vector3(0.055, 0.068, 0.055), Vector3.ZERO, body)
@@ -42,6 +42,14 @@ static func _vehicle_part(root: Node3D, id: StringName, held: bool) -> void:
 	var metal := Props.material("#858f8b", 0.62)
 	var dark := Props.material("#333f41", 0.22)
 	match id:
+		&"tires":
+			for index in range(2):
+				var ring := TorusMesh.new()
+				ring.inner_radius = 0.092
+				ring.outer_radius = 0.156
+				var wheel := Props.piece(root, ring, Vector3(0, 0.028 + index * 0.067, 0), dark)
+				wheel.scale.y = 0.82
+			Props.cylinder(root, 0.089, 0.14, Vector3(0, 0.060, 0), metal)
 		&"fuel_can":
 			var red := Props.material("#ab4133", 0.35)
 			Props.box(root, Vector3(0.26, 0.34, 0.14), Vector3.UP * 0.10, red)

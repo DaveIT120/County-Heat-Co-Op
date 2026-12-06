@@ -39,6 +39,10 @@
 - [x] Third-Person-Nachlade- und Inspektionsanimationen mit unveränderter Kameraperspektive
 - [x] Physische Drops und aufladbare Würfe für gehaltene Gegenstände im Koop
 - [x] Rechter Doppelklick zum Halten und G zum Ablegen im Inventar
+- [x] Ablegen durch Ziehen aus dem Inventarfenster und Itembeschreibungen mit Seltenheitsfarben
+- [x] Nahkampf mit abwechselnden Schlägen, Aufladen, Blocken und Parieren
+- [x] Trefferanzeige für Nahkampf und Schüsse
+- [x] Schwarze Umgebung nur bei 8×- und 16×-Visieren
 
 - [x] Sprint und sichtbare Hände in First Person
 
@@ -67,7 +71,9 @@
 
 - [x] Escape drücken für Menü Einstellung
 
-- [ ] bei 0% karosserie beim auto soll das auto explodieren (bei 10% karosserie fängt das auto an zu brennen und verliert langsam bis 0% seine karosserie)
+- [x] Fahrzeugbrand bei 10 % Karosserie, fortlaufender Schaden und Explosion bei 0 %
+- [x] Reifensätze und Fahrzeugteile der Stufen 1–5 mit Drift- und Haltbarkeitswerten
+- [x] Fahrzeugspezifische Einbauschritte im Minispiel mit First- und Third-Person-Animationen
 
 - [ ] Parks, Basketballplätze und Sees hinzufügen
 - [ ] Bestimmte Gebäude wie Polizeiwache, Bank etc. besser erkennbar machen

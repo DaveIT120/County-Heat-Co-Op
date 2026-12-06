@@ -20,6 +20,8 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 | Hold a selected inventory item | Double right-click |
 | Drop a selected inventory stack | G in the inventory |
 | Charge and throw one held supply item | Hold and release right mouse |
+| Quick punch / heavy punch with empty hands | Click / hold left mouse |
+| Block or parry with empty hands | Hold right mouse / raise guard just before impact |
 | Drive, brake | WASD, X |
 
 Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` registers gameplay actions and saves them in `user://keybindings.cfg`. New actions must have a default, show up in the binding UI, and use `InputMap` rather than a hard-coded input event. New defaults that collide with an existing saved key receive a free key while the saved choice is preserved. Debug builds also expose the **F4** damage preview.
@@ -36,11 +38,15 @@ While aiming in third person, the body faces the camera's aim heading and can ba
 
 `weapon_optics.gd` supplies the optic housing and eye alignment point. When aiming, the viewmodel brings that point into the center of the camera and keeps the hands on the weapon. Iron sights use the front post, the reflex uses a dot, and the holographic sight uses an illuminated ring and center point. The 2× and 4× optics use a crosshair. The 8× and 16× scopes use a graduated reticle. The optic's lowest and highest zoom steps bound the mouse-wheel controls, and the selected step is remembered on that weapon for the session.
 
+2× and 4× optics magnify only the glass. Their peripheral view keeps its regular brightness and field of view. 8× and 16× scopes use the magnified camera with a black surround.
+
 ## Inventory and loot
 
 `weapon_catalog.gd` defines profiles, attachment slots, caliber stacks and item footprints. `field_inventory.gd` gives each player a 6×4 case. Items auto-place into free cells and can be dragged or rotated in the case. Pistols and rifles occupy 2×1 cells, heavy weapons 3×1, fuel lines and engine blocks 2×1, fuel cans 2×2, and ordinary items 1×1 per stack. Equipped weapons occupy their normal space. Installed weapon parts free their cells. Removed parts and excess rounds return to the case, or drop at the player's feet when they do not fit.
 
 `field_site.gd` places the sedan and the shooting-range teleport table near spawn. The red buttons move only the player who activates them and preserve their loadout. Register starting stock through `_add_loot` with an item ID, quantity, world model and gaze collider. Each co-op player has their own starting stock. A dropped or thrown item becomes a shared rigid body with a pickup area that follows its orientation. The host resolves its movement and allows one player at a time to claim it. Dropped guns retain their loaded rounds and attachments. Inventory, loose pickups and first-pickup history reset when a session is restarted.
+
+Dragging a stack out of the inventory panel uses the same physical drop path as the inventory drop action. Each item lists a description and rarity. Tiers 1–5 use gray, green, blue, purple, and gold.
 
 ## Clothing, equipment, and item presentation
 
@@ -95,6 +101,8 @@ Use the County Pistol as the reference for a new firearm:
 
 The range has 15 dummies arranged at three distances, three steel plates, and a backstop. The host resolves shot paths and shares their endpoints with the other peer. The tracer travels along the resolved path and stops at cover. Shots striking geometry leave up to 128 surface marks per session. Marks on the sedan, steel plates, or dummies follow that object. The host tracks and synchronizes a separate pellet and bullet hit count for each dummy.
 
+`melee_input.gd` animates the guard and alternates the punching hand. Holding the attack control charges a heavy punch. `melee_world.gd` resolves range, cover and guard timing on the host. A front-facing guard reduces damage. A guard raised in the 185 ms window before impact parries the strike and staggers the attacker. Confirmed strikes and shots on targets produce a hit marker. Player punches can be blocked and parried in co-op.
+
 A nearby unobstructed shot triggers an amber HUD arc pointing toward the shooter, including shots from behind the camera. Cover cuts off the warning path and the shooter is excluded. Damage feedback uses the existing red arc. The prototype does not include combat NPCs or friendly fire.
 
 ## Vehicle template
@@ -107,7 +115,9 @@ The sedan uses arcade vehicle physics. Four ground probes drive wheel travel and
 
 The sedan can step over low obstacles when the chassis has clearance. A hard wall impact sends it back along the collision normal and reduces vehicle condition. Saplings and the police mannequin can be knocked down. Their poses are shared with the other peer and reset when a session starts.
 
-The dashboard displays body and fuel levels. Open the hood with **E** on a stationary, unoccupied car to inspect the body, engine, ignition, fuel line and tank. Take components from the **WERKSTATT** pallet next to the spawn car. While standing at the open hood, use a selected part via **Am Auto nutzen** in the inventory or hold it and press **E** on the hood. Close the hood before starting the engine. `vehicle_parts.gd` defines the component, repair amount, stack size and grid footprint for each replacement. The host validates the service location and updates the shared car. Each installed part consumes one unit from the player's inventory.
+The dashboard displays body and fuel levels. At 10% body condition the car catches fire and loses health until repaired or destroyed. At 0% the explosion ejects the driver and leaves a wreck for the session. Wall impacts still rebound and their damage scales with impact speed and installed part durability.
+
+Take standard parts from the **WERKSTATT** pallet next to the spawn car and higher tiers from the vehicle-part benches at the range. Open the hood with **E** for engine-bay work or stand beside a wheel for tires. Choose **Am Auto nutzen** or hold the matching part and interact with the hood or wheel. The part's dialog uses clicks, timing, holds, or a cross pattern for wheel bolts. You stay in the current camera perspective while the character works. Canceling keeps the item. On completion the host checks the service location and availability before installing the part. Each installed part consumes one inventory unit. Upgraded parts change durability and drift handling. Brake while steering at speed to initiate a drift.
 
 ## World, HUD, and multiplayer
 

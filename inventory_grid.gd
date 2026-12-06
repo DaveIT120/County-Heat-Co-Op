@@ -3,6 +3,7 @@ extends Control
 signal selected(index: int)
 signal moved
 signal held(index: int)
+signal dropped(index: int)
 
 const Inventory := preload("res://field_inventory.gd")
 const Catalog := preload("res://weapon_catalog.gd")
@@ -11,6 +12,7 @@ const CELL := 47
 
 var inventory: Inventory
 var active := -1
+var drop_boundary: Control
 var _pressed := -1
 var _anchor := Vector2i.ZERO
 var _drag_cell := Vector2i.ZERO
@@ -59,8 +61,12 @@ func _draw() -> void:
 		var data := inventory.slots[index]
 		var tile := Rect2(Vector2(data.cell) * CELL, Vector2(data.size) * CELL).grow(-2.0)
 		var color := Color("#405459") if Catalog.WEAPONS.has(data.item) else Color("#34464b")
+		var rarity: int = Catalog.item(data.item).rarity
+		var rarity_tint := Catalog.rarity_color(rarity)
+		if rarity > 1:
+			color = color.lerp(rarity_tint, 0.23)
 		draw_rect(tile, color)
-		draw_rect(tile, Color("#efc78d") if active == index else Color("#6a8083"), false, 2.0)
+		draw_rect(tile, Color("#efc78d") if active == index else rarity_tint.darkened(0.20), false, 2.0)
 	if _dragging:
 		var slot := inventory.slots[_pressed]
 		var target := Rect2(Vector2(_drag_cell) * CELL, Vector2(slot.size) * CELL).grow(-2.0)
@@ -86,11 +92,14 @@ func _gui_input(event: InputEvent) -> void:
 				_anchor = cell - inventory.slots[_pressed].cell
 		elif _pressed >= 0:
 			active = _pressed
-			var changed := _dragging and inventory.move_slot(active, cell - _anchor)
+			var drop := _dragging and drop_boundary != null and not drop_boundary.get_global_rect().has_point(get_global_transform() * event.position)
+			var changed := _dragging and not drop and inventory.move_slot(active, cell - _anchor)
 			_pressed = -1
 			_dragging = false
 			selected.emit(active)
-			if changed:
+			if drop:
+				dropped.emit(active)
+			elif changed:
 				moved.emit()
 			queue_redraw()
 		accept_event()
@@ -102,7 +111,10 @@ func _gui_input(event: InputEvent) -> void:
 
 func _get_tooltip(at: Vector2) -> String:
 	var index := inventory.index_at(_cell_at(at))
-	return Catalog.item(inventory.slots[index].item).name if index >= 0 else ""
+	if index < 0:
+		return ""
+	var item := Catalog.item(inventory.slots[index].item)
+	return "%s\n%s\n%s" % [item.name, Catalog.RARITY_NAMES[int(item.rarity) - 1], item.description]
 
 
 func _cell_at(at: Vector2) -> Vector2i:

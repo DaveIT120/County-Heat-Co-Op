@@ -10,6 +10,7 @@ const Outfits := preload("res://outfit_catalog.gd")
 const PoliceOfficer := preload("res://police_officer.tscn")
 const VehicleParts := preload("res://vehicle_parts.gd")
 const Pickup := preload("res://field_pickup.gd")
+const Melee := preload("res://melee_world.gd")
 const Tracer := preload("res://shot_tracer.gd")
 const IMPACT_SHADER := preload("res://bullet_hole.gdshader")
 const MAX_HOLES := 128
@@ -20,6 +21,7 @@ const ENTER_RANGE := &"enter_shooting_range"
 const LEAVE_RANGE := &"leave_shooting_range"
 
 var car: Car
+var melee: Melee
 var _officer: StaticBody3D
 @onready var _landscape: Node3D = get_parent().get_node("Landscape")
 var _loot: Dictionary = {}
@@ -46,6 +48,10 @@ var _hole_surface: ShaderMaterial
 
 
 func _ready() -> void:
+	melee = Melee.new()
+	melee.name = "Melee"
+	melee.site = self
+	add_child(melee)
 	car = Car.new()
 	car.name = "CountySedan"
 	car.position = Vector3(-5.1, _ground(-5.1, 5.2) + 0.06, 5.2)
@@ -73,16 +79,16 @@ func _build_service_loot() -> void:
 	var center := Vector3(-8.1, _ground(-8.1, 4.1), 4.1)
 	var stand := Props.pivot(self, center)
 	stand.name = "VehicleSupplies"
-	Props.box(stand, Vector3(1.7, 0.16, 1.0), Vector3(0, 0.08, 0), Props.material("#665441"))
+	Props.box(stand, Vector3(1.7, 0.16, 1.53), Vector3(0, 0.08, 0), Props.material("#665441"))
 	var index := 0
 	for item in VehicleParts.PARTS:
-		var at := Vector3(-0.56 + float(index % 3) * 0.56, 0.23, -0.27 + float(index / 3) * 0.53)
+		var at := Vector3(-0.56 + float(index % 3) * 0.56, 0.23, -0.52 + float(index / 3) * 0.52)
 		var model := Props.pivot(stand, at)
 		Items.build(model, item)
 		var quantity := int(VehicleParts.item(item).stack)
 		_add_loot(stand, model, item, item, quantity, at + Vector3.UP * 0.08, Vector3(0.45, 0.43, 0.44))
 		index += 1
-	_post_sign(stand, Vector3(0, 0, -0.63), "WERKSTATT", 2.45)
+	_post_sign(stand, Vector3(0, 0, -0.85), "WERKSTATT", 2.45)
 
 
 func _build_spawn_button() -> void:
@@ -141,6 +147,24 @@ func _build_range() -> void:
 	_range_arrival = _range_position(-6.3, 19.7)
 	_build_armory()
 	_build_clothing_table()
+	_build_upgrade_benches()
+
+
+func _build_upgrade_benches() -> void:
+	for level in range(2, 6):
+		var column := (level - 2) % 2
+		var row := (level - 2) / 2
+		var table := _bench(_range_position(7.7 + column * 5.9, 8.6 - row * 2.65), 4.7, 0.98)
+		var sign := _sign(table, Vector3(0, 1.34, -0.39), "FAHRZEUGTEILE · %s" % Catalog.RARITY_NAMES[level - 1].to_upper())
+		sign.modulate = Catalog.rarity_color(level)
+		var index := 0
+		for base in VehicleParts.PARTS:
+			var id := VehicleParts.id_for(base, level)
+			var at := Vector3((index - 3.0) * 0.62, 0.98, 0)
+			var model := Props.pivot(table, at)
+			Items.build(model, id)
+			_add_loot(table, model, id, id, 1, at + Vector3.UP * 0.09, Vector3(0.54, 0.44, 0.62))
+			index += 1
 
 
 func _range_wall(deck: StaticBody3D, size: Vector3, at: Vector3, material: Material) -> void:
@@ -263,6 +287,7 @@ func _add_loot(table: Node3D, model: Node3D, action: StringName, item: StringNam
 
 
 func reset_session() -> void:
+	melee.reset()
 	car.reset_session()
 	_landscape.reset_saplings()
 	_officer.reset_pose()
@@ -299,6 +324,7 @@ func sync_peer(peer: int) -> void:
 
 
 func release_pickup_claims(peer: int) -> void:
+	melee.release(peer)
 	for action in _pickup_claims.keys():
 		if _pickup_claims[action].peer == peer:
 			_pickup_claims.erase(action)
@@ -306,9 +332,7 @@ func release_pickup_claims(peer: int) -> void:
 
 func knock_vehicle_obstacle(hit: KinematicCollision3D, direction: Vector3) -> bool:
 	var collider: Object = hit.get_collider()
-	if collider == _officer and _officer.knock_down(direction):
-		if not multiplayer.get_peers().is_empty():
-			_fall_officer.rpc(direction, true)
+	if collider == _officer and knock_officer(direction):
 		return true
 	if collider is StaticBody3D and collider.has_meta("saplings"):
 		var path := _landscape.get_path_to(collider)
@@ -318,6 +342,14 @@ func knock_vehicle_obstacle(hit: KinematicCollision3D, direction: Vector3) -> bo
 				_fall_sapling.rpc(path, owner, direction, true)
 			return true
 	return false
+
+
+func knock_officer(direction: Vector3) -> bool:
+	if not _officer.knock_down(direction):
+		return false
+	if not multiplayer.get_peers().is_empty():
+		_fall_officer.rpc(direction, true)
+	return true
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -644,6 +676,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	var normals := PackedVector3Array()
 	var targets := PackedInt32Array()
 	var threatened := {}
+	var confirmed := false
 	var right := direction.cross(Vector3.UP).normalized() if absf(direction.y) < 0.98 else Vector3.RIGHT
 	var up := right.cross(direction).normalized()
 	var spread := clampf(accuracy, 0.0, float(spec.spread) * 2.0)
@@ -655,26 +688,48 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		var collider: Node = hit.get("collider")
 		endpoints.append(impact)
 		normals.append(hit.get("normal", Vector3.ZERO))
-		targets.append(-2 if collider == car else int(collider.get_meta("target_index", -1)) if collider else -1)
+		var target := -2 if collider == car else int(collider.get_meta("target_index", -1)) if collider else -1
+		targets.append(target)
+		confirmed = confirmed or target >= 0 or collider == _officer
 		_find_threatened_peers(peer, from, impact, threatened)
 	for victim in threatened:
 		if victim == multiplayer.get_unique_id():
 			_incoming_fire(from)
 		else:
 			_incoming_fire.rpc_id(victim, from)
-	var dummy_hit := false
-	for index in targets:
-		if _dummy_labels.has(index):
-			_dummy_hits[index] += 1
-			dummy_hit = true
-	if dummy_hit:
-		_sync_dummy_hits(_dummy_hits)
-		if not multiplayer.get_peers().is_empty():
-			_sync_dummy_hits.rpc(_dummy_hits)
+	if confirmed:
+		count_target_hits(targets)
+		hit_feedback(peer, &"shot")
 	var quiet: bool = suppressed and &"suppressor" in Catalog.choices(weapon, &"barrel")
 	_shot_effect(from, endpoints, normals, targets, quiet)
 	if not multiplayer.get_peers().is_empty():
 		_shot_effect.rpc(from, endpoints, normals, targets, quiet)
+
+
+func count_target_hits(targets: PackedInt32Array) -> void:
+	var counted := false
+	for index in targets:
+		if _dummy_labels.has(index):
+			_dummy_hits[index] += 1
+			counted = true
+	if counted:
+		_sync_dummy_hits(_dummy_hits)
+		if not multiplayer.get_peers().is_empty():
+			_sync_dummy_hits.rpc(_dummy_hits)
+
+
+func hit_feedback(peer: int, kind: StringName) -> void:
+	if peer == multiplayer.get_unique_id():
+		_receive_hit_feedback(kind)
+	else:
+		_receive_hit_feedback.rpc_id(peer, kind)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_hit_feedback(kind: StringName) -> void:
+	var player := _pickup_player(multiplayer.get_unique_id())
+	if player != null:
+		player.hud.confirm_hit(kind)
 
 
 func _find_threatened_peers(shooter: int, from: Vector3, to: Vector3, alerted: Dictionary) -> void:

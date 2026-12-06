@@ -28,6 +28,8 @@ var _weapon: Node3D
 var _geometry: Node3D
 var _carried: Node3D
 var _carried_id: StringName
+var _service_prop: Node3D
+var _service_id: StringName
 var _sleeve: StandardMaterial3D
 var _upper_arms: Array[MeshInstance3D] = []
 var _forearms: Array[MeshInstance3D] = []
@@ -235,8 +237,13 @@ func set_customizing(active: bool) -> void:
 		_reset_weapon_pose()
 
 
-func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false, throw_charge := -1.0) -> void:
+func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false, throw_charge := -1.0, magnification := 1, fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"") -> void:
 	_surface.visible = visible_view
+	var servicing := service.x >= 0.0
+	_weapon.visible = _pistol_held and not servicing
+	if is_instance_valid(_carried):
+		_carried.visible = not servicing
+	_update_service_prop(service_item if servicing and service.x >= 0.30 else &"")
 	var can_aim := visible_view and _pistol_held and action == &"" and not _customizing
 	_ads_weight = move_toward(_ads_weight, float(aiming and can_aim), delta * 8.5)
 	var unsteady := 1.0 - _ads_weight
@@ -246,10 +253,12 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_phase = fposmod(_phase + delta * (4.5 + planar_speed * 0.56 + _running * 3.8), TAU)
 	_rig.position.y = cos(_phase * 2.0) * _motion * lerpf(0.009, 0.023, _running) * unsteady
 	_rig.rotation.z = sin(_phase) * _motion * lerpf(0.012, 0.036, _running) * unsteady
-	_scope_view.visible = can_aim and _ads_weight > 0.66 and Catalog.OPTICAL_ZOOM.has(_sight)
-	_scope_lens.visible = _scope_view.visible
-	_scope_copy.visible = _scope_view.visible
-	if _scope_view.visible:
+	var optical := can_aim and _ads_weight > 0.66 and Catalog.OPTICAL_ZOOM.has(_sight)
+	var sniper := _sight in Catalog.SNIPER_OPTICS
+	_scope_view.visible = optical and sniper
+	_scope_lens.visible = optical
+	_scope_copy.visible = optical
+	if optical:
 		var radius: float = _parts.optics.radii[_sight] * _geometry.scale.y
 		var lens_distance := _aim_distance() - _recoil * 0.012
 		var aperture := radius / (2.0 * lens_distance * tan(deg_to_rad(VIEWMODEL_FOV * 0.5)))
@@ -258,7 +267,20 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_scope_material.set_shader_parameter("opacity", fade)
 		_lens_material.set_shader_parameter("aperture", aperture)
 		_lens_material.set_shader_parameter("opacity", fade)
-		_lens_material.set_shader_parameter("sniper", _sight in Catalog.SNIPER_OPTICS)
+		_lens_material.set_shader_parameter("sniper", sniper)
+		_lens_material.set_shader_parameter("lens_zoom", 1.0 if sniper else float(magnification))
+	if servicing:
+		var phase := service.x * TAU * (3.0 + service.y * 0.18)
+		var motion := sin(phase)
+		var lower := -0.085 if service.y >= 5.5 else 0.0
+		var set_in := lerpf(0.0, -0.09, smoothstep(0.33, 0.78, service.x))
+		_right.position = Vector3(0.13 - motion * 0.035, -0.23 + motion * 0.055 + lower, -0.61 + set_in)
+		_left.position = Vector3(-0.15, -0.24 - motion * 0.04 + lower, -0.63 + set_in)
+		var tilt := 0.85 if is_equal_approx(service.y, 5.0) else 0.64
+		_right.rotation = Vector3(0.31, -0.22, motion * tilt)
+		_left.rotation = Vector3(0.33, 0.20, -motion * 0.26)
+		_connect_arms(0.14)
+		return
 	if not _pistol_held:
 		if _carried_id != &"":
 			_carried.position = Vector3(0.105, -0.23, -0.69 + sin(_phase) * _motion * 0.029)
@@ -286,6 +308,8 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_right.position = Vector3(0.20, height - lift, -0.60 + reach)
 		_left.rotation = Vector3(-stride * 0.29, -0.07, -0.15 * _running)
 		_right.rotation = Vector3(stride * 0.29, 0.07, 0.15 * _running)
+		if absf(fists.y) > 0.003 or fists.z > 0.003:
+			_pose_fists(fists)
 		_connect_arms(lerpf(0.072, 0.18, _running))
 		return
 	_recoil = move_toward(_recoil, 0.0, delta * 7.5)
@@ -317,6 +341,33 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 
 func _aim_distance() -> float:
 	return 0.225 if Catalog.OPTICAL_ZOOM.has(_sight) else 0.43
+
+
+func _update_service_prop(item: StringName) -> void:
+	if item == _service_id:
+		return
+	if is_instance_valid(_service_prop):
+		_right.remove_child(_service_prop)
+		_service_prop.queue_free()
+		_service_prop = null
+	_service_id = item
+	if item != &"":
+		_service_prop = Props.pivot(_right, Vector3(0, 0.05, -0.055))
+		_service_prop.scale = Vector3.ONE * 0.65
+		Items.build(_service_prop, item, true)
+
+
+func _pose_fists(fists: Vector3) -> void:
+	var strength := maxf(absf(fists.y), fists.z)
+	for index in range(2):
+		var side := -1.0 if index == 0 else 1.0
+		var hand := _left if index == 0 else _right
+		var reach := fists.y if side == signf(fists.x) else 0.0
+		var windup := minf(0.0, reach)
+		var push := maxf(0.0, reach)
+		var at := Vector3(side * (0.25 + push * -0.13 - windup * 0.13), -0.21 + fists.z * 0.11 + push * 0.07, -0.50 - push * 0.44 - windup * 0.21)
+		hand.position = hand.position.lerp(at, clampf(strength + 0.26, 0.0, 1.0))
+		hand.rotation = Vector3(-0.18 + windup, side * (0.10 + push * 0.32), side * (0.27 - push * 0.18))
 
 
 func kick() -> void:

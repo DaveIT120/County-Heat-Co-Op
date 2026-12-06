@@ -23,7 +23,7 @@ func _draw() -> void:
 		_gun(Catalog.weapon(item).style)
 	elif Catalog.AMMO.has(item):
 		_ammo()
-	elif VehicleParts.PARTS.has(item):
+	elif VehicleParts.is_part(item):
 		_vehicle_part()
 	else:
 		match Outfits.item(item).get("slot"):
@@ -43,7 +43,11 @@ func _draw() -> void:
 
 
 func _vehicle_part() -> void:
-	match item:
+	match VehicleParts.base_id(item):
+		&"tires":
+			draw_circle(Vector2(24, 16), 10, DARK)
+			draw_arc(Vector2(24, 16), 9, 0, TAU, 18, STEEL, 2)
+			draw_circle(Vector2(24, 16), 4, STEEL)
 		&"fuel_can":
 			draw_rect(Rect2(14, 10, 22, 16), Color("#b66255"))
 			draw_rect(Rect2(20, 6, 12, 4), BRASS, false, 2)

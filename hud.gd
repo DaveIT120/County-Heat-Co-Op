@@ -30,6 +30,9 @@ var reticle_visible := false
 var _optical_crosshair := false
 var _scope_zoom := 0
 var _throw_charge := -1.0
+var _scope_only := false
+var _marker_time := 0.0
+var _marker_kind: StringName
 
 
 func _ready() -> void:
@@ -51,11 +54,12 @@ func show_incoming_fire(origin: Vector3) -> void:
 	queue_redraw()
 
 
-func set_aim_display(optical_crosshair: bool, magnification: int) -> void:
-	if optical_crosshair == _optical_crosshair and magnification == _scope_zoom:
+func set_aim_display(optical_crosshair: bool, magnification: int, scope_only := false) -> void:
+	if optical_crosshair == _optical_crosshair and magnification == _scope_zoom and scope_only == _scope_only:
 		return
 	_optical_crosshair = optical_crosshair
 	_scope_zoom = magnification
+	_scope_only = scope_only
 	queue_redraw()
 
 
@@ -65,12 +69,19 @@ func set_throw_charge(value: float) -> void:
 		queue_redraw()
 
 
+func confirm_hit(kind: StringName) -> void:
+	_marker_kind = kind
+	_marker_time = 0.52 if kind in [&"parry", &"parried", &"blocked"] else 0.23
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if captured != reticle_visible or hit_time > 0.0 or incoming_time > 0.0:
+	if captured != reticle_visible or hit_time > 0.0 or incoming_time > 0.0 or _marker_time > 0.0:
 		reticle_visible = captured
 		hit_time = maxf(0.0, hit_time - delta)
 		incoming_time = maxf(0.0, incoming_time - delta)
+		_marker_time = maxf(0.0, _marker_time - delta)
 		queue_redraw()
 
 
@@ -110,9 +121,14 @@ func _draw() -> void:
 		draw_circle(center, 3.0, PANEL)
 		draw_circle(center, 1.6, TEXT)
 	if reticle_visible and _scope_zoom > 0:
-		var zoom_pos := Vector2(center.x - 24, area.y - 61)
-		draw_rect(Rect2(zoom_pos, Vector2(48, 25)), PANEL)
+		var zoom_pos := Vector2(center.x - 24, center.y + 42 if _scope_only else area.y - 61)
+		if not _scope_only:
+			draw_rect(Rect2(zoom_pos, Vector2(48, 25)), PANEL)
 		draw_string(ThemeDB.fallback_font, zoom_pos + Vector2(0, 18), "%d×" % _scope_zoom, HORIZONTAL_ALIGNMENT_CENTER, 48, 15, ACCENT)
+	if _marker_time > 0.0:
+		_draw_marker(center)
+	if _scope_only:
+		return
 	if _throw_charge >= 0.0:
 		var power_pos := center + Vector2(-60, 59)
 		draw_rect(Rect2(power_pos, Vector2(120, 26)), PANEL)
@@ -160,3 +176,25 @@ func _draw() -> void:
 	_label(center + Vector2(-16, 95), "−%d" % damage_amount, 20, Color(HIT, fade))
 	if armor_blocked > 0:
 		_label(center + Vector2(-58, 117), "Weste −%d Schaden" % armor_blocked, 14, Color(ACCENT, fade))
+
+
+func _draw_marker(center: Vector2) -> void:
+	var label := ""
+	var color := TEXT
+	match _marker_kind:
+		&"parry":
+			label = "PARIERT"
+			color = Color("#82e9f2")
+		&"parried":
+			label = "ABGEWEHRT"
+			color = HIT
+		&"blocked", &"guard":
+			color = ACCENT
+			if _marker_kind == &"blocked":
+				label = "GEBLOCKT"
+	var fade := clampf(_marker_time * 7.0, 0.0, 1.0)
+	for direction in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		draw_line(center + direction * 5, center + direction * 11, Color(PANEL, fade), 4.0, true)
+		draw_line(center + direction * 5, center + direction * 11, Color(color, fade), 2.0, true)
+	if not label.is_empty():
+		draw_string(ThemeDB.fallback_font, center + Vector2(-65, -22), label, HORIZONTAL_ALIGNMENT_CENTER, 130, 13, Color(color, fade))

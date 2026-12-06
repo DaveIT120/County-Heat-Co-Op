@@ -14,11 +14,13 @@ Press **Esc** for the main menu. Under **Einstellungen → Tastenbelegung**, sel
 
 In third person, **B** cycles through the centered view above the head, right shoulder and left shoulder. The mouse turns the head up to 80° in either direction before the body follows. Movement starts immediately relative to the camera, with the body turning toward the new direction as the character moves.
 
-Hold **Shift** to sprint. At spawn, look at the red button on the table marked **SHOOTING RANGE** and press **E**. The range has all 21 firearms, caliber-specific ammunition, and universal attachments. Use **E** to pick up items and **I** to open your 6×4 inventory. Drag items to rearrange them, and select an item to rotate it or use its actions. Use **left mouse** to shoot, **right mouse** to aim, **R** to reload, **F** to inspect, **G** to customize, and **H** to stow or draw. The heavy machine gun fires from its marked mount.
+Hold **Shift** to sprint. At spawn, look at the red button on the table marked **SHOOTING RANGE** and press **E**. The range has all 21 firearms, caliber-specific ammunition, and universal attachments. Use **E** to pick up items and **I** to open your 6×4 inventory. Drag items inside the case to rearrange them or outside the panel to drop them. Select an item to read its description or rotate it. Use **left mouse** to shoot, **right mouse** to aim, **R** to reload, **F** to inspect, **G** to customize, and **H** to stow or draw. The heavy machine gun fires from its marked mount.
 
 Every sight, magazine, and barrel part fits every gun. Put a sniper scope on a pistol, a drum on a revolver, or a suppressor on a machine gun. The suppressed police SMG comes with its suppressor installed and you can remove or swap it. Drum magazines hold the most rounds and reload more slowly. Quick-change magazines preserve capacity and speed up reloads.
 
 The range stocks reflex and holographic sights plus 2×, 4×, 8× and 16× optics. Hold **right mouse** to aim and scroll the **mouse wheel** to change the optic's magnification. Zoom controls can be rebound in Settings. First person shows the full optic view. In third person, the character keeps facing the target while backing up or strafing.
+
+With empty hands, click **left mouse** for a quick punch or hold it for a heavy strike. Hold **right mouse** to block. Raise the guard just before impact to parry. Hit markers confirm punches and shots on valid targets.
 
 The clothing table at the range stocks a Hawaiian shirt, sunglasses, and three protective vests. Press **O** for **Kleidung & Ausrüstung**. In the inventory, double right-click an item to hold it, or press **G** to drop the selected stack. While holding supplies, hold **right mouse** to charge a throw and release to throw one item. Drops and throws become physical pickups shared in co-op. Reloading and inspecting use the current camera perspective.
 
@@ -26,7 +28,7 @@ Nearby shots leave visible tracers and show an amber direction cue for the playe
 
 The sedan is parked to the left of the spawn road. Look at the driver's door and press **E** to enter. From the seat, look at the ignition, light switch or radio and press **E** to use that control. Use **WASD** to drive and **X** to brake. Stop and look at the inside door handle to exit.
 
-Hard impacts damage the sedan. The **WERKSTATT** pallet next to it supplies spares and fuel. Open the hood with **E**, select a part in the inventory, and choose **Am Auto nutzen**. Close the hood before starting the engine.
+Hard impacts damage the sedan. It catches fire at 10% body condition and explodes at 0%. The **WERKSTATT** pallet next to the car supplies spares and fuel. The range stocks tier 2–5 upgrades. Open the hood with **E** for engine-bay work or stand at a wheel to replace tires. Choose **Am Auto nutzen** in the inventory and complete the part's installation steps. Close the hood before starting the engine.
 
 Press **Tab** to open the co-op menu. One player selects **Hosten**. The second player enters the host's Hamachi IPv4 address and selects **Beitreten**. The host listens on UDP port 7000. For two copies on the same PC, enter `127.0.0.1` in the second copy.
 

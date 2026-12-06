@@ -3,9 +3,11 @@ extends Node3D
 const PORT := 7000
 const PLAYER := preload("res://player.tscn")
 const Bindings := preload("res://keybindings.gd")
+const ServiceDialog := preload("res://vehicle_service_dialog.gd")
 
 var _active_panel: Control
 var _coop_from_pause := false
+var service_dialog: ServiceDialog
 
 @onready var players: Node3D = $Players
 @onready var spawner: MultiplayerSpawner = $PlayerSpawner
@@ -25,6 +27,13 @@ var _coop_from_pause := false
 
 
 func _ready() -> void:
+	service_dialog = ServiceDialog.new()
+	service_dialog.offset_left = 23.0
+	service_dialog.offset_top = 54.0
+	service_dialog.offset_right = 408.0
+	$Interface.add_child(service_dialog)
+	service_dialog.completed.connect(_finish_service_dialog)
+	service_dialog.cancelled.connect(_show_panel.bind(null))
 	spawner.spawn_function = _make_player
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
@@ -64,6 +73,11 @@ func _input(event: InputEvent) -> void:
 		elif not (event is InputEventKey and event.pressed and not event.echo and chat.handle_key(event.keycode)):
 			return
 		get_viewport().set_input_as_handled()
+		return
+	if _active_panel == service_dialog:
+		if event.is_action_pressed("pause_menu"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == field_menu:
 		if not field_menu.customizing and not field_menu.wardrobe and event.is_action_pressed("customize_weapon"):
@@ -129,12 +143,15 @@ func _open_coop_from_pause() -> void:
 func _show_panel(panel: Control) -> void:
 	if _active_panel == field_menu and panel != field_menu:
 		field_menu.close()
+	if _active_panel == service_dialog and panel != service_dialog:
+		service_dialog.close()
 	_active_panel = panel
 	menu.visible = panel == menu
 	pause_menu.visible = panel == pause_menu
 	settings_menu.visible = panel == settings_menu
 	binding_menu.visible = panel == binding_menu
 	field_menu.visible = panel == field_menu
+	service_dialog.visible = panel == service_dialog
 	if panel != chat:
 		chat.hide()
 		chat.player = null
@@ -143,6 +160,25 @@ func _show_panel(panel: Control) -> void:
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player:
 		local_player.set("input_enabled", panel == null)
+
+
+func set_scope_only(active: bool) -> void:
+	hint.visible = _active_panel == null and not active
+
+
+func open_service_dialog(gear: Node, item: StringName) -> void:
+	service_dialog.begin(gear, item)
+	_show_panel(service_dialog)
+
+
+func _finish_service_dialog(item: StringName) -> void:
+	var gear := service_dialog.gear
+	_show_panel(null)
+	if is_instance_valid(gear):
+		var error: String = field_site.car.request_service(item)
+		if not error.is_empty():
+			gear.notice(error)
+
 
 
 func _refresh_hint() -> void:

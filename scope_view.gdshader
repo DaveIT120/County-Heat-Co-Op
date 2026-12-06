@@ -5,6 +5,7 @@ uniform float opacity : hint_range(0.0, 1.0) = 0.0;
 uniform float aperture : hint_range(0.025, 0.5) = 0.12;
 uniform bool sniper = false;
 uniform bool lens_pass = false;
+uniform float lens_zoom = 1.0;
 uniform sampler2D world_view : hint_screen_texture, repeat_disable, filter_linear;
 
 void fragment() {
@@ -31,10 +32,15 @@ void fragment() {
 	float dot = 1.0 - smoothstep(pixel, pixel * 2.0, distance_from_center);
 	vec3 shade = vec3(0.026, 0.033, 0.039);
 	if (lens_pass) {
-		vec3 scene = texture(world_view, SCREEN_UV).rgb;
+		vec3 scene = texture(world_view, (SCREEN_UV - vec2(0.5)) / lens_zoom + vec2(0.5)).rgb;
 		vec3 glass = mix(scene * vec3(0.97, 1.0, 0.98), shade, edge * 0.35);
 		vec3 marks = mix(shade, vec3(1.0, 0.69, 0.34), dot);
-		COLOR = vec4(mix(glass, marks, max(crosshair * 0.90, dot)), (1.0 - rim) * opacity);
+		vec3 sight = mix(glass, marks, max(crosshair * 0.90, dot));
+		if (sniper) {
+			COLOR = vec4(sight * (1.0 - rim), opacity);
+		} else {
+			COLOR = vec4(sight, (1.0 - rim) * opacity);
+		}
 	} else {
 		COLOR = vec4(shade, rim * 0.89 * opacity);
 	}

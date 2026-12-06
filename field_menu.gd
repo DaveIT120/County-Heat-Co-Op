@@ -103,10 +103,12 @@ func _populate() -> void:
 		_label(_content, "%d / %d Felder belegt" % [gear.inventory.used_cells(), Inventory.CAPACITY], 14)
 		var grid := Grid.new()
 		grid.inventory = gear.inventory
+		grid.drop_boundary = self
 		grid.active = _selection
 		grid.selected.connect(_select_item)
 		grid.moved.connect(_populate)
 		grid.held.connect(gear.hold_slot)
+		grid.dropped.connect(_drop_slot)
 		_content.add_child(grid)
 		_details = VBoxContainer.new()
 		_content.add_child(_details)
@@ -123,8 +125,13 @@ func _select_item(index: int) -> void:
 		return
 	var data: Dictionary = gear.inventory.slots[index]
 	var item: StringName = data.item
-	var name: String = Catalog.item(item).name
-	_label(_details, "%s  ×%d" % [name, data.quantity], 14)
+	var spec := Catalog.item(item)
+	_label(_details, "%s  ×%d" % [spec.name, data.quantity], 14)
+	var rarity: int = spec.rarity
+	var quality := _label(_details, Catalog.RARITY_NAMES[rarity - 1], 12)
+	quality.add_theme_color_override("font_color", Catalog.rarity_color(rarity))
+	var description := _label(_details, spec.description, 12)
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var row := HBoxContainer.new()
 	_details.add_child(row)
 	if Catalog.WEAPONS.has(item):
@@ -137,7 +144,7 @@ func _select_item(index: int) -> void:
 			_button(row, "Wegstecken", gear.hold_item.bind(&""))
 		else:
 			_button(row, "Hand", gear.hold_slot.bind(index))
-		if VehicleParts.PARTS.has(item):
+		if VehicleParts.is_part(item):
 			_button(row, "Am Auto nutzen", _use_vehicle_part.bind(item))
 	_button(row, "Ablegen (%s)" % Bindings.display_name(&"customize_weapon"), drop_selected)
 	if data.size.x != data.size.y:
@@ -146,6 +153,10 @@ func _select_item(index: int) -> void:
 
 func drop_selected() -> void:
 	var index: int = _selection if _selection >= 0 else gear.held_slot()
+	_drop_slot(index)
+
+
+func _drop_slot(index: int) -> void:
 	if index < 0:
 		return
 	_selection = -1
@@ -242,28 +253,10 @@ func _part(id: StringName) -> void:
 		var button := Button.new()
 		var available: bool = gear.inventory.count(choice) > 0
 		button.text = ("Install " if available else "Missing: ") + Catalog.item(choice).name
-		button.tooltip_text = _effect_text(choice)
+		button.tooltip_text = Catalog.part_description(choice)
 		button.disabled = not available
 		button.pressed.connect(_change_part.bind(id, choice))
 		row.add_child(button)
-
-
-func _effect_text(part: StringName) -> String:
-	if Catalog.OPTICAL_ZOOM.has(part):
-		var steps := PackedStringArray()
-		for value in Catalog.zoom_steps(part):
-			steps.append("%d×" % value)
-		return "Zoomstufen  " + " / ".join(steps)
-	match part:
-		&"dot": return "A clear sight picture and modest spread reduction."
-		&"holo": return "Kreis und Leuchtpunkt im Visierfenster."
-		&"extended": return "More rounds before reloading."
-		&"drum": return "Highest capacity, with a slower reload."
-		&"quick_mag": return "Stock capacity, with faster reloads."
-		&"brake": return "Less muzzle kick."
-		&"suppressor": return "Quieter shots and a shorter audible range."
-		&"choke": return "A narrower shot spread."
-	return ""
 
 
 func _change_part(id: StringName, part: StringName) -> void:

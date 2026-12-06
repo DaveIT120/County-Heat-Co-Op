@@ -8,6 +8,7 @@ const Rig := preload("res://first_person_rig.gd")
 const Sounds := preload("res://field_audio.gd")
 const Bindings := preload("res://keybindings.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
+const MeleeInput := preload("res://melee_input.gd")
 const THROW_CHARGE_TIME := 0.95
 
 signal changed
@@ -46,9 +47,13 @@ var _audio: AudioStreamPlayer
 var _prompt: Label
 var _aiming := false
 var _magnification := 1
+var _sniper_aim := false
 var _held_stack: Dictionary = {}
 var throw_charge := -1.0
 var _throw_released := false
+var fists := MeleeInput.new()
+var service_pose := Vector2(-1, 0)
+var service_item: StringName
 
 
 func _ready() -> void:
@@ -78,6 +83,8 @@ func _ready() -> void:
 
 
 func handle_input(event: InputEvent) -> bool:
+	if _can_use_fists() and fists.input(event, self):
+		return true
 	if held_item != &"" and event.is_action(&"aim_weapon"):
 		if event.is_action_pressed(&"aim_weapon") and not busy() and player.car_pose < 0.03:
 			throw_charge = 0.0
@@ -104,6 +111,10 @@ func handle_input(event: InputEvent) -> bool:
 
 func wants_aim() -> bool:
 	return equipped and player.input_enabled and player.car_pose < 0.03 and not busy() and not customizing and Input.is_action_pressed("aim_weapon")
+
+
+func _can_use_fists() -> bool:
+	return not equipped and held_item == &"" and player.car_pose < 0.03 and not busy() and not customizing
 
 
 func current_zoom() -> int:
@@ -140,24 +151,31 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	var automatic: bool = equipped and Catalog.weapon(weapon_id).automatic
 	var aim := wants_aim()
 	var magnification := current_zoom() if aim else 1
-	if aim != _aiming or magnification != _magnification:
+	var sniper: bool = aim and attachments.get(&"sight", &"") in Catalog.SNIPER_OPTICS
+	if aim != _aiming or magnification != _magnification or sniper != _sniper_aim:
 		_aiming = aim
 		_magnification = magnification
-		var target := Catalog.aim_fov(magnification) if aim else Catalog.BASE_FOV
+		_sniper_aim = sniper
+		var target := Catalog.aim_fov(magnification) if sniper else Catalog.BASE_FOV
 		if not locked():
 			_zoom(target, 0.18)
-		player.third_person_camera.fov = clampf(target, 53.0, 68.0) if aim else Catalog.BASE_FOV
+		player.third_person_camera.fov = clampf(Catalog.aim_fov(magnification), 53.0, 68.0) if aim else Catalog.BASE_FOV
 	if (_fire_pressed or (automatic and Input.is_action_pressed("fire"))) and available and not driving and equipped:
 		_fire()
 	_update_throw(delta, available and not driving)
+	fists.update(delta, self, available and _can_use_fists())
 	_take_pressed = false
 	_fire_pressed = false
 	var first_person_aim: bool = aim and not player.third_person
-	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded, player.running, first_person_aim, throw_charge)
+	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded, player.running,
+		first_person_aim, throw_charge, magnification, fists.pose, service_pose, service_item)
 	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0
-	player.hud.set_aim_display(first_person_aim, scope_zoom)
+	var full_scope: bool = first_person_aim and sniper
+	player.hud.set_aim_display(first_person_aim, scope_zoom, full_scope)
+	if site != null:
+		site.get_parent().set_scope_only(full_scope)
 	player.hud.set_throw_charge(throw_charge)
-	_prompt.visible = player.input_enabled and not customizing
+	_prompt.visible = player.input_enabled and not customizing and not full_scope
 	_prompt.text = _context_label()
 
 
@@ -196,7 +214,7 @@ func _interact() -> void:
 		return
 	if site.is_loot(_focus) and player.car_pose < 0.03:
 		site.take(_focus, self)
-	elif _focus == &"car_hood" and site.car.hood_open and VehicleParts.PARTS.has(held_item):
+	elif (_focus == &"car_hood" and site.car.hood_open or _focus == &"car_wheel") and VehicleParts.is_part(held_item):
 		var error := request_vehicle_service(held_item)
 		if not error.is_empty():
 			notice(error)
@@ -216,7 +234,10 @@ func _context_label() -> String:
 		description = "Take %s" % site.loot_label(_focus)
 	else:
 		match _focus:
-			&"enter_car": description = "Open driver's door" if site.car.driver_id == 0 else "Driver's seat occupied"
+			&"enter_car":
+				if site.car.wrecked:
+					return "Fahrzeug ausgebrannt."
+				description = "Open driver's door" if site.car.driver_id == 0 else "Driver's seat occupied"
 			&"exit_car": description = "Step out" if absf(site.car.speed) < 1.0 else "Stop the car to step out"
 			&"car_ignition":
 				if site.car.engine_on:
@@ -232,10 +253,11 @@ func _context_label() -> String:
 			&"car_hood":
 				if not site.car.hood_open:
 					description = "Motorhaube öffnen"
-				elif VehicleParts.PARTS.has(held_item):
+				elif VehicleParts.is_part(held_item):
 					description = "Teil am Auto nutzen"
 				else:
 					description = "Motorhaube schließen"
+			&"car_wheel": description = "Reifen wechseln" if VehicleParts.base_id(held_item) == &"tires" else ""
 	if description.is_empty():
 		return ""
 	return "[%s]   %s" % [Bindings.display_name(&"interact"), description]
@@ -247,7 +269,21 @@ func notice(message: String) -> void:
 
 
 func request_vehicle_service(item: StringName) -> String:
-	return site.car.request_service(item)
+	if inventory.count(item) <= 0 or busy() or customizing or service_item != &"":
+		return "Teil ist gerade nicht verfügbar."
+	var error: String = site.car.preview_service(item)
+	if not error.is_empty():
+		return error
+	service_item = item
+	service_pose = Vector2(0, VehicleParts.motion_style(item))
+	player.face_service(site.car.service_target(item, player.global_position))
+	site.get_parent().open_service_dialog(self, item)
+	return ""
+
+
+func end_service_pose() -> void:
+	service_pose = Vector2(-1, 0)
+	service_item = &""
 
 
 func reserve_vehicle_part(item: StringName) -> bool:

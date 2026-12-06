@@ -41,6 +41,9 @@ var _outfit: Dictionary = {}
 var _carry_anchor: Node3D
 var _carry_model: Node3D
 var _carried_id: StringName
+var _service_anchor: Node3D
+var _service_model: Node3D
+var _service_id: StringName
 
 
 func build(jacket_color: Color, police := false) -> void:
@@ -95,6 +98,7 @@ func build(jacket_color: Color, police := false) -> void:
 	_held_pistol.hide()
 	_carry_anchor = Props.pivot(_forearms[1], Vector3(0, -0.235, -0.067))
 	_carry_anchor.rotation.x = -1.03
+	_service_anchor = _pivot(_forearms[1], Vector3(0, -0.23, -0.067))
 
 
 func _build_face(skin: Material, police: bool) -> void:
@@ -177,7 +181,8 @@ func holster_sidearm(id: StringName) -> void:
 	Models.build(holster, id)
 
 
-func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0) -> void:
+func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0,
+		fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"") -> void:
 	var speed := planar_motion.length()
 	# Blend the stride in body space while the movement direction leads the body.
 	var direction := planar_motion / speed if speed > 0.05 else Vector2.UP
@@ -188,10 +193,12 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_turn_weight = move_toward(_turn_weight, clampf(absf(turn_rate) / 5.0, 0.0, 1.0), delta * 9.0)
 	_hold_weight = move_toward(_hold_weight, float((kit & 1) != 0 or _carried_id != &""), delta * 8.0)
 	_aim_weight = move_toward(_aim_weight, float((kit & Catalog.AIM_KIT) != 0), delta * 9.0)
-	_held_pistol.visible = (kit & 1) != 0 and _carried_id == &"" and seat < 0.4 and Catalog.WEAPONS.has(weapon)
+	var servicing := service.x >= 0.0 and seat < 0.04
+	_held_pistol.visible = not servicing and (kit & 1) != 0 and _carried_id == &"" and seat < 0.4 and Catalog.WEAPONS.has(weapon)
 	if _held_pistol.visible and (_weapon_id != weapon or _kit != kit):
 		_show_weapon(weapon, kit)
-	_carry_anchor.visible = _carried_id != &"" and seat < 0.4
+	_carry_anchor.visible = not servicing and _carried_id != &"" and seat < 0.4
+	_set_service_item(service_item if servicing and service.x >= 0.30 else &"")
 	var cycle_speed := maxf(speed * lerpf(1.65, 1.87, _run_weight), _turn_weight * 10.0)
 	_phase = fposmod(_phase + delta * cycle_speed, TAU)
 	var stride := sin(_phase) * maxf(_walk_weight, _turn_weight * 0.27) * (1.0 - _air_weight)
@@ -200,6 +207,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_hips.position.y = -0.02 + absf(stride) * 0.045 + breathing
 	_hips.rotation.z = -_step_direction.x * _walk_weight * lerpf(0.13, 0.045, _aim_weight)
 	_hips.rotation.x = _run_weight * -0.14 * (1.0 - seat) * (1.0 - _aim_weight)
+	_hips.rotation.y = 0.0
 	_head.rotation.x = clampf(pitch, -0.65, 0.65)
 	_head.rotation.y = move_toward(_head.rotation.y, head_yaw, delta * 13.0)
 
@@ -225,10 +233,53 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		_shins[index].rotation.x = lerpf(-maxf(0.0, -knee_step) * lerpf(0.62, 1.03, _run_weight) - _air_weight * 0.60, -1.57, seat)
 	if _held_pistol.visible:
 		_pose_weapon_action(kit, progress)
+	if servicing:
+		var work := sin(service.x * TAU * (3.0 + service.y * 0.18))
+		_hips.rotation.x = -0.36
+		_head.rotation.x = -0.45
+		_arms[0].rotation = Vector3(0.76 + work * 0.16, -0.1, 0.39)
+		_arms[1].rotation = Vector3(0.93 - work * 0.27, 0.16, -0.43 + work * 0.13)
+		_forearms[0].rotation.x = 0.81 - work * 0.24
+		_forearms[1].rotation.x = 0.76 + work * 0.36
+		if service.y >= 5.5:
+			_hips.position.y -= 0.19
+			_hips.rotation.x = -0.49
+			_thighs[0].rotation.x = 0.89
+			_thighs[1].rotation.x = 0.95
+			_shins[0].rotation.x = -1.33
+			_shins[1].rotation.x = -1.39
+	elif not _held_pistol.visible and not _carry_anchor.visible and seat < 0.04 and (absf(fists.y) > 0.003 or fists.z > 0.003):
+		_pose_fists(fists)
 	if _carry_anchor.visible and charge >= 0.0:
 		var draw_back := lerpf(0.25, 1.0, charge)
 		_arms[1].rotation = _arms[1].rotation.lerp(Vector3(0.39, 0.22, 0.59), draw_back)
 		_forearms[1].rotation.x = lerpf(_forearms[1].rotation.x, 1.65, draw_back)
+
+
+func _set_service_item(item: StringName) -> void:
+	if item == _service_id:
+		return
+	if is_instance_valid(_service_model):
+		_service_anchor.remove_child(_service_model)
+		_service_model.queue_free()
+		_service_model = null
+	_service_id = item
+	if item != &"" and not Catalog.item(item).is_empty():
+		_service_model = Props.pivot(_service_anchor, Vector3.ZERO)
+		_service_model.scale = Vector3.ONE * 0.64
+		Items.build(_service_model, item, true)
+
+
+func _pose_fists(fists: Vector3) -> void:
+	var weight := clampf(maxf(fists.z, absf(fists.y)) + 0.23, 0.0, 1.0)
+	for index in range(2):
+		var side := -1.0 if index == 0 else 1.0
+		var swing := fists.y if side == signf(fists.x) else 0.0
+		var extension := maxf(0.0, swing)
+		var windup := minf(0.0, swing)
+		_arms[index].rotation = _arms[index].rotation.lerp(Vector3(0.58 + extension * 0.81 + windup * 0.56, -side * extension * 0.24, -side * (0.32 + extension * 0.22)), weight)
+		_forearms[index].rotation.x = lerpf(_forearms[index].rotation.x, 1.31 + fists.z * 0.35 - extension * 0.79, weight)
+	_hips.rotation.y = -fists.x * fists.y * 0.18
 
 
 func _pose_weapon_action(kit: int, progress: float) -> void:
