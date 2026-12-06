@@ -8,6 +8,7 @@ const Clothes := preload("res://wearable_models.gd")
 const Items := preload("res://item_models.gd")
 
 var _hips: Node3D
+var _torso: Node3D
 var _head: Node3D
 var _arms: Array[Node3D] = []
 var _forearms: Array[Node3D] = []
@@ -56,15 +57,16 @@ func build(jacket_color: Color, police := false) -> void:
 	var skin := Props.material("#c98e69")
 
 	_hips = _pivot(self, Vector3(0, -0.02, 0))
+	_torso = _pivot(_hips, Vector3.ZERO)
 	Props.box(_hips, Vector3(0.34, 0.19, 0.24), Vector3(0, -0.012, 0), pants)
-	Props.box(_hips, Vector3(0.44, 0.39, 0.255), Vector3(0, 0.23, 0), _shirt_material)
-	Props.box(_hips, Vector3(0.113, 0.079, 0.119), Vector3(0, 0.425, 0), skin)
-	_flowers = Props.pivot(_hips, Vector3.ZERO)
+	Props.box(_torso, Vector3(0.44, 0.39, 0.255), Vector3(0, 0.23, 0), _shirt_material)
+	Props.box(_torso, Vector3(0.113, 0.079, 0.119), Vector3(0, 0.425, 0), skin)
+	_flowers = Props.pivot(_torso, Vector3.ZERO)
 	Clothes.floral_print(_flowers, 0.131)
 	_flowers.hide()
-	_vest_root = Props.pivot(_hips, Vector3.ZERO)
+	_vest_root = Props.pivot(_torso, Vector3.ZERO)
 
-	_head = _pivot(_hips, Vector3(0, 0.45, 0))
+	_head = _pivot(_torso, Vector3(0, 0.45, 0))
 	_build_face(skin, police)
 	_glasses = Props.pivot(_head, Vector3(0, 0.190, -0.111))
 	Clothes.glasses(_glasses)
@@ -73,7 +75,7 @@ func build(jacket_color: Color, police := false) -> void:
 		_build_uniform()
 
 	for side in [-1.0, 1.0]:
-		var arm := _pivot(_hips, Vector3(side * 0.275, 0.35, 0))
+		var arm := _pivot(_torso, Vector3(side * 0.275, 0.35, 0))
 		arm.rotation.z = side * 0.08
 		Props.box(arm, Vector3(0.138, 0.167, 0.146), Vector3(0, -0.060, 0), _shirt_material)
 		Props.box(arm, Vector3(0.117, 0.092, 0.119), Vector3(0, -0.154, 0), skin)
@@ -128,7 +130,7 @@ func _build_uniform() -> void:
 	var navy := Props.material("#202c3a")
 	var badge := Props.material("#e6bc72", 0.55)
 	Props.box(_hips, Vector3(0.345, 0.041, 0.24), Vector3(0, 0.005, 0), navy)
-	var chest_badge := Props.box(_hips, Vector3(0.045, 0.056, 0.010), Vector3(-0.102, 0.312, -0.117), badge)
+	var chest_badge := Props.box(_torso, Vector3(0.045, 0.056, 0.010), Vector3(-0.102, 0.312, -0.117), badge)
 	chest_badge.rotation.z = PI * 0.25
 	var cap := Props.pivot(_head, Vector3.ZERO)
 	cap.name = "PoliceCap"
@@ -182,7 +184,7 @@ func holster_sidearm(id: StringName) -> void:
 
 
 func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0,
-		fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"") -> void:
+		fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, car_look := 0.0) -> void:
 	var speed := planar_motion.length()
 	# Blend the stride in body space while the movement direction leads the body.
 	var direction := planar_motion / speed if speed > 0.05 else Vector2.UP
@@ -201,15 +203,20 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_set_service_item(service_item if servicing and service.x >= 0.30 else &"")
 	var cycle_speed := maxf(speed * lerpf(1.65, 1.87, _run_weight), _turn_weight * 10.0)
 	_phase = fposmod(_phase + delta * cycle_speed, TAU)
-	var stride := sin(_phase) * maxf(_walk_weight, _turn_weight * 0.27) * (1.0 - _air_weight)
+	var crouch := posture.x * (1.0 - seat)
+	var slide := posture.y * (1.0 - seat)
+	var stride := sin(_phase) * maxf(_walk_weight, _turn_weight * 0.27) * (1.0 - _air_weight) * (1.0 - slide)
 	_breath = fposmod(_breath + delta * 2.4, TAU)
 	var breathing := sin(_breath) * 0.007 * (1.0 - _walk_weight) * (1.0 - _air_weight)
-	_hips.position.y = -0.02 + absf(stride) * 0.045 + breathing
+	_hips.position.y = -0.02 + absf(stride) * 0.045 + breathing - lerpf(crouch * 0.36, 0.51, slide)
 	_hips.rotation.z = -_step_direction.x * _walk_weight * lerpf(0.13, 0.045, _aim_weight)
-	_hips.rotation.x = _run_weight * -0.14 * (1.0 - seat) * (1.0 - _aim_weight)
+	_hips.rotation.x = lerpf(lerpf(_run_weight * -0.14 * (1.0 - seat) * (1.0 - _aim_weight), -0.29, crouch), 0.23, slide)
 	_hips.rotation.y = 0.0
+	var over_shoulder := smoothstep(0.30, 2.45, absf(car_look)) * seat
+	_torso.rotation = Vector3(0.16 * over_shoulder, car_look * 0.55 * seat, -signf(car_look) * over_shoulder * 0.09)
 	_head.rotation.x = clampf(pitch, -0.65, 0.65)
-	_head.rotation.y = move_toward(_head.rotation.y, head_yaw, delta * 13.0)
+	var seated_head := clampf(car_look - _torso.rotation.y, -1.53, 1.53)
+	_head.rotation.y = move_toward(_head.rotation.y, lerpf(head_yaw, seated_head, seat), delta * 13.0)
 
 	for index in range(_arms.size()):
 		var side := 1.0 if index == 0 else -1.0
@@ -224,13 +231,17 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		var pitch_arm := lerpf(lerpf(swing, aim, _hold_weight), 0.95, seat)
 		var spread := -side * 0.08 - side_step * 0.14
 		var roll_arm := lerpf(spread, side * lerpf(0.29, 0.38, _aim_weight), _hold_weight) * (1.0 - seat)
-		_arms[index].rotation = Vector3(pitch_arm, 0.0, roll_arm)
+		var shoulder_turn := over_shoulder if side == signf(car_look) else 0.0
+		_arms[index].rotation = Vector3(lerpf(pitch_arm, 0.47, shoulder_turn), -side * shoulder_turn * 0.16, roll_arm + side * shoulder_turn * 0.27)
 		var bend := 0.09 + absf(step) * 0.17 + _run_weight * 0.64
 		_forearms[index].rotation = Vector3(lerpf(lerpf(bend, lerpf(0.36, 0.22 + pitch * 0.25, _aim_weight), _hold_weight), 0.39, seat), 0.0, 0.0)
-		_thighs[index].rotation.x = lerpf(forward_step * lerpf(0.54, 0.80, _run_weight) + _air_weight * 0.30, 1.48, seat)
+		var stride_angle := forward_step * lerpf(0.54, 0.80, _run_weight) + _air_weight * 0.30
+		var low_leg := lerpf(stride_angle, 1.09 + forward_step * 0.26, crouch)
+		_thighs[index].rotation.x = lerpf(lerpf(low_leg, 1.42 + side * 0.17, slide), 1.48, seat)
 		_thighs[index].rotation.z = side_step * 0.24 * (1.0 - seat)
 		var knee_step := -step if _step_direction.y > 0.15 else step
-		_shins[index].rotation.x = lerpf(-maxf(0.0, -knee_step) * lerpf(0.62, 1.03, _run_weight) - _air_weight * 0.60, -1.57, seat)
+		var knee := -maxf(0.0, -knee_step) * lerpf(0.62, 1.03, _run_weight) - _air_weight * 0.60
+		_shins[index].rotation.x = lerpf(lerpf(lerpf(knee, -1.84 + maxf(0.0, knee_step) * 0.26, crouch), -0.56 + side * 0.19, slide), -1.57, seat)
 	if _held_pistol.visible:
 		_pose_weapon_action(kit, progress)
 	if servicing:
@@ -324,7 +335,7 @@ func _pose_weapon_action(kit: int, progress: float) -> void:
 		right.rotation.x += lift * 0.10
 		elbow.rotation.x += lift * 0.27
 		_held_pistol.rotation += Vector3(0.24, roll * 0.48, roll) * lift
-	_reach_left_hand(_hips.to_local(_geometry.to_global(touch)), lift)
+	_reach_left_hand(_torso.to_local(_geometry.to_global(touch)), lift)
 
 
 func _reach_left_hand(target: Vector3, weight: float) -> void:
@@ -352,6 +363,12 @@ func _arm_basis(toward: Vector3) -> Basis:
 	var axis := Vector3.RIGHT if absf(up.dot(Vector3.BACK)) > 0.98 else Vector3.BACK
 	var back := axis.slide(up).normalized()
 	return Basis(up.cross(back), up, back)
+
+
+func muzzle_position(fallback: Vector3, weapon: StringName, suppressed: bool) -> Vector3:
+	if _held_pistol.visible and weapon == _weapon_id and is_instance_valid(_geometry):
+		return _geometry.to_global(Models.muzzle_offset(_held_parts, suppressed))
+	return fallback
 
 
 func _show_weapon(weapon: StringName, kit: int) -> void:

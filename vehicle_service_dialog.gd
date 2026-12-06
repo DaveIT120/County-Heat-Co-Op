@@ -5,6 +5,7 @@ signal cancelled
 
 const Catalog := preload("res://weapon_catalog.gd")
 const Parts := preload("res://vehicle_parts.gd")
+const PartPreview := preload("res://vehicle_part_preview.gd")
 const CROSS_ORDER := [0, 3, 1, 2]
 const LOW := 0.53
 const HIGH := 0.78
@@ -25,6 +26,7 @@ var _message: Label
 var _meter: ProgressBar
 var _action: Button
 var _bolts: GridContainer
+var _preview: PartPreview
 
 
 func _ready() -> void:
@@ -43,6 +45,8 @@ func _ready() -> void:
 	margin.add_child(body)
 	_label(body, "Fahrzeugwartung", 22)
 	_part = _label(body, "", 14)
+	_preview = PartPreview.new()
+	body.add_child(_preview)
 	_step = _label(body, "", 17)
 	_help = _label(body, "", 13)
 	_meter = ProgressBar.new()
@@ -88,6 +92,7 @@ func begin(next_gear: Node, part: StringName) -> void:
 	_system_index = Parts.motion_style(item)
 	_part.text = "%s  ·  %s" % [spec.name, Catalog.RARITY_NAMES[int(spec.rarity) - 1]]
 	_part.add_theme_color_override("font_color", Catalog.rarity_color(spec.rarity))
+	_preview.show_part(item)
 	stage = 0
 	_motion = 0.0
 	_show_task()

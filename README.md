@@ -18,7 +18,9 @@ Hold **Shift** to sprint. At spawn, look at the red button on the table marked *
 
 Every sight, magazine, and barrel part fits every gun. Put a sniper scope on a pistol, a drum on a revolver, or a suppressor on a machine gun. The suppressed police SMG comes with its suppressor installed and you can remove or swap it. Drum magazines hold the most rounds and reload more slowly. Quick-change magazines preserve capacity and speed up reloads.
 
-The range stocks reflex and holographic sights plus 2×, 4×, 8× and 16× optics. Hold **right mouse** to aim and scroll the **mouse wheel** to change the optic's magnification. Zoom controls can be rebound in Settings. First person shows the full optic view. In third person, the character keeps facing the target while backing up or strafing.
+Press **C** to toggle crouch and **Ctrl** while moving on the ground to slide. The minimap follows you. Press **M** for the county map, scroll to zoom, and drag to pan.
+
+The range stocks reflex and holographic sights plus 2×, 4×, 8× and 16× optics. Hold **right mouse** to aim and scroll the **mouse wheel** to change the optic's magnification. Zoom controls can be rebound in Settings. First person shows the full optic view. In third person, the character keeps facing the target while aiming. A hip-fired shot briefly turns the character to face the target, and its tracer starts at the weapon's muzzle.
 
 With empty hands, click **left mouse** for a quick punch or hold it for a heavy strike. Hold **right mouse** to block. Raise the guard just before impact to parry. Hit markers confirm punches and shots on valid targets.
 

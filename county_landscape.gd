@@ -6,6 +6,7 @@ const TILE := 256
 const CLEARINGS := [Vector2.ZERO, Vector2(510, -620), Vector2(-810, 410), Vector2(1200, 980)]
 var hills := FastNoiseLite.new()
 var roads := preload("res://county_roads.gd").new()
+var road_texture: ImageTexture
 var _fallen_saplings: Dictionary = {}
 
 
@@ -62,7 +63,8 @@ func _build_ground() -> void:
 	ground.mesh = surface.commit()
 	var grass := ShaderMaterial.new()
 	grass.shader = preload("res://county_ground.gdshader")
-	grass.set_shader_parameter("road_atlas", ImageTexture.create_from_image(roads.atlas))
+	road_texture = ImageTexture.create_from_image(roads.atlas)
+	grass.set_shader_parameter("road_atlas", road_texture)
 	ground.material_override = grass
 	preload("res://city_sidewalks.gd").new().build(self, roads, grass)
 	add_child(ground)

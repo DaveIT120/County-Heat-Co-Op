@@ -6,6 +6,7 @@ const TRAIL_FADE := 0.115
 
 var from: Vector3
 var to: Vector3
+var start_gap := 0.18
 var _elapsed := 0.0
 var _flight := 0.08
 var _distance := 0.0
@@ -39,7 +40,7 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 	var head := _distance * clampf(_elapsed / _flight, 0.0, 1.0)
-	var tail := maxf(minf(0.18, head), head - TRAIL_LENGTH * (1.0 - fade * 0.7))
+	var tail := maxf(minf(start_gap, head), head - TRAIL_LENGTH * (1.0 - fade * 0.7))
 	_beam.visible = head - tail > 0.035
 	_beam.global_position = from + _direction * (head + tail) * 0.5
 	_beam.scale.y = maxf(0.01, head - tail)

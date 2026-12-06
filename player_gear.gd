@@ -38,6 +38,8 @@ var _seen: Dictionary = {}
 var _fire_delay := 0.0
 var _take_pressed := false
 var _fire_pressed := false
+var _third_shot_queued := false
+var _third_shot_ready := false
 var _focus: StringName
 var _message := ""
 var _message_time := 0.0
@@ -113,6 +115,16 @@ func wants_aim() -> bool:
 	return equipped and player.input_enabled and player.car_pose < 0.03 and not busy() and not customizing and Input.is_action_pressed("aim_weapon")
 
 
+func wants_shot_pose() -> bool:
+	if not equipped or loaded <= 0 or busy() or customizing or not player.input_enabled:
+		return false
+	return _third_shot_ready or _third_shot_queued or (_fire_delay <= 0.02 and (_fire_pressed or _automatic_fire()))
+
+
+func _automatic_fire() -> bool:
+	return equipped and Catalog.weapon(weapon_id).automatic and Input.is_action_pressed("fire")
+
+
 func _can_use_fists() -> bool:
 	return not equipped and held_item == &"" and player.car_pose < 0.03 and not busy() and not customizing
 
@@ -148,7 +160,6 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	if _take_pressed and available:
 		_interact()
 	available = available and not busy()
-	var automatic: bool = equipped and Catalog.weapon(weapon_id).automatic
 	var aim := wants_aim()
 	var magnification := current_zoom() if aim else 1
 	var sniper: bool = aim and attachments.get(&"sight", &"") in Catalog.SNIPER_OPTICS
@@ -160,15 +171,23 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 		if not locked():
 			_zoom(target, 0.18)
 		player.third_person_camera.fov = clampf(Catalog.aim_fov(magnification), 53.0, 68.0) if aim else Catalog.BASE_FOV
-	if (_fire_pressed or (automatic and Input.is_action_pressed("fire"))) and available and not driving and equipped:
-		_fire()
+	_third_shot_ready = false
+	if (_fire_pressed or _third_shot_queued or _automatic_fire()) and available and not driving and equipped:
+		_third_shot_queued = false
+		if player.third_person and loaded > 0 and _fire_delay <= 0.0:
+			_third_shot_queued = absf(angle_difference(player.rotation.y, player.facing_heading())) > 0.16
+			_third_shot_ready = not _third_shot_queued
+		else:
+			_fire()
+	else:
+		_third_shot_queued = false
 	_update_throw(delta, available and not driving)
 	fists.update(delta, self, available and _can_use_fists())
 	_take_pressed = false
 	_fire_pressed = false
 	var first_person_aim: bool = aim and not player.third_person
 	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded, player.running,
-		first_person_aim, throw_charge, magnification, fists.pose, service_pose, service_item)
+		first_person_aim, throw_charge, magnification, fists.pose, service_pose, service_item, player._posture)
 	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0
 	var full_scope: bool = first_person_aim and sniper
 	player.hud.set_aim_display(first_person_aim, scope_zoom, full_scope)
@@ -177,6 +196,12 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	player.hud.set_throw_charge(throw_charge)
 	_prompt.visible = player.input_enabled and not customizing and not full_scope
 	_prompt.text = _context_label()
+
+
+func fire_after_pose() -> void:
+	if _third_shot_ready:
+		_third_shot_ready = false
+		_fire()
 
 
 func _update_throw(delta: float, available: bool) -> void:
@@ -462,6 +487,8 @@ func _fire() -> void:
 		accuracy *= 0.67
 	if player.running:
 		accuracy *= 1.8
+	if player.third_person:
+		player.hold_shooting_heading()
 	site.fire(player, accuracy, weapon_id, attachments.barrel == &"suppressor")
 	rig.kick()
 	var kick := 0.012 if attachments.barrel == &"brake" else (0.047 if spec.pellets > 1 else 0.030)

@@ -221,10 +221,7 @@ func set_parts(parts: Dictionary) -> void:
 	_sight = parts.get(&"sight", &"")
 	_magazine_part = parts.get(&"magazine", &"")
 	_reload_time = Catalog.reload_duration(_weapon_id, _magazine_part)
-	var muzzle: Vector3 = _parts.muzzle
-	if parts.get(&"barrel") == &"suppressor":
-		muzzle.z -= 0.17
-	_flash.position = _geometry.transform * muzzle
+	_flash.position = _geometry.transform * Models.muzzle_offset(_parts, parts.get(&"barrel") == &"suppressor")
 
 
 func set_customizing(active: bool) -> void:
@@ -237,7 +234,7 @@ func set_customizing(active: bool) -> void:
 		_reset_weapon_pose()
 
 
-func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false, throw_charge := -1.0, magnification := 1, fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"") -> void:
+func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false, throw_charge := -1.0, magnification := 1, fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO) -> void:
 	_surface.visible = visible_view
 	var servicing := service.x >= 0.0
 	_weapon.visible = _pistol_held and not servicing
@@ -247,7 +244,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	var can_aim := visible_view and _pistol_held and action == &"" and not _customizing
 	_ads_weight = move_toward(_ads_weight, float(aiming and can_aim), delta * 8.5)
 	var unsteady := 1.0 - _ads_weight
-	var target := clampf(planar_speed / 6.0, 0.0, 1.0) if grounded and not _customizing else 0.0
+	var target := clampf(planar_speed / 6.0, 0.0, 1.0) * (1.0 - posture.y * 0.85) if grounded and not _customizing else 0.0
 	_motion = lerpf(_motion, target, 1.0 - exp(-10.0 * delta))
 	_running = move_toward(_running, 1.0 if sprinting and target > 0.0 else 0.0, delta * 6.5)
 	_phase = fposmod(_phase + delta * (4.5 + planar_speed * 0.56 + _running * 3.8), TAU)
@@ -303,7 +300,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		var stride := sin(_phase) * _motion
 		var lift := stride * lerpf(0.033, 0.087, _running)
 		var reach := stride * lerpf(0.058, 0.137, _running)
-		var height := lerpf(-0.31, -0.226, _running)
+		var height := lerpf(-0.31, -0.226, _running) + posture.y * 0.047
 		_left.position = Vector3(-0.20, height + lift, -0.60 - reach)
 		_right.position = Vector3(0.20, height - lift, -0.60 + reach)
 		_left.rotation = Vector3(-stride * 0.29, -0.07, -0.15 * _running)
@@ -321,11 +318,11 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	if _style == &"pump":
 		_parts.front.position.z = _front_rest.z + sin((1.0 - _recoil) * PI) * 0.085
 	if action == &"" and not _customizing:
-		var hip := READY + Vector3(sin(_phase) * _motion * 0.017, -0.079 * _running, _recoil * 0.065 + _running * 0.071)
+		var hip := READY + Vector3(sin(_phase) * _motion * 0.017, -0.079 * _running - posture.y * 0.055, _recoil * 0.065 + _running * 0.071)
 		var eye: Vector3 = _geometry.transform * _parts.optics.eyes.get(_sight, _parts.optics.eyes[&"iron"])
 		var sighted := Vector3(0.0, 0.0, -_aim_distance() + _recoil * 0.012) - eye
 		_weapon.position = hip.lerp(sighted, _ads_weight)
-		_weapon.rotation = Vector3(_recoil * 0.21 - _running * 0.38, _running * 0.18, -_running * 0.27) * unsteady
+		_weapon.rotation = Vector3(_recoil * 0.21 - _running * 0.38 - posture.y * 0.16, _running * 0.18, -_running * 0.27 + posture.y * 0.13) * unsteady
 	_right.rotation = _weapon.rotation
 	_left.rotation = _weapon.rotation
 	var trigger_grip := Vector3(0.012, -0.067, 0.021).lerp(Vector3(0.046, -0.056, 0.011), _ads_weight)

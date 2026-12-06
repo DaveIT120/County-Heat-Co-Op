@@ -621,7 +621,7 @@ func looked_at(player: CharacterBody3D) -> StringName:
 	var view := get_viewport().get_camera_3d()
 	if not view:
 		return &""
-	var eye := player.global_position + Vector3.UP * 0.66
+	var eye: Vector3 = player.tracer_eye_origin() + Vector3.UP * 0.02
 	var query := PhysicsRayQueryParameters3D.create(view.global_position, view.global_position - view.global_basis.z * 9.0, 3)
 	var ignored: Array[RID] = [player.get_rid()]
 	if player.car_pose > 0.8:
@@ -636,17 +636,25 @@ func looked_at(player: CharacterBody3D) -> StringName:
 
 func fire(player: CharacterBody3D, accuracy: float, weapon: StringName, suppressed: bool) -> void:
 	var view := get_viewport().get_camera_3d()
-	var from := player.global_position + Vector3.UP * 0.64 + view.global_basis.x * 0.12
+	if view == null:
+		return
+	var camera_origin: Vector3 = player.tracer_eye_origin() + view.global_basis.x * 0.12
+	var from: Vector3 = player.model.muzzle_position(camera_origin, weapon, suppressed) if player.third_person else camera_origin
+	var muzzle_shot: bool = player.third_person and not from.is_equal_approx(camera_origin)
 	var effective_range: float = Catalog.weapon(weapon).range
-	var aim := view.global_position - view.global_basis.z * effective_range
+	var forward := -view.global_basis.z
+	var aim := view.global_position + forward * effective_range
 	var view_hit := _ray(view.global_position, aim)
 	if not view_hit.is_empty():
 		aim = view_hit.position
-	var direction := (aim - from).normalized()
+	var direction := aim - from
+	if muzzle_shot and direction.dot(forward) <= 0.001:
+		direction = forward
+	direction = direction.normalized()
 	if multiplayer.is_server():
-		_resolve_shot(multiplayer.get_unique_id(), from, direction, weapon, accuracy, suppressed)
+		_resolve_shot(multiplayer.get_unique_id(), from, direction, weapon, accuracy, suppressed, muzzle_shot)
 	else:
-		_request_shot.rpc_id(1, from, direction, weapon, accuracy, suppressed)
+		_request_shot.rpc_id(1, from, direction, weapon, accuracy, suppressed, muzzle_shot)
 
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
@@ -654,12 +662,12 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _request_shot(from: Vector3, direction: Vector3, weapon: StringName, accuracy: float, suppressed: bool) -> void:
+func _request_shot(from: Vector3, direction: Vector3, weapon: StringName, accuracy: float, suppressed: bool, muzzle_shot: bool) -> void:
 	if multiplayer.is_server():
-		_resolve_shot(multiplayer.get_remote_sender_id(), from, direction, weapon, accuracy, suppressed)
+		_resolve_shot(multiplayer.get_remote_sender_id(), from, direction, weapon, accuracy, suppressed, muzzle_shot)
 
 
-func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringName = &"pistol", accuracy := 0.0, suppressed := false) -> void:
+func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringName = &"pistol", accuracy := 0.0, suppressed := false, muzzle_shot := false) -> void:
 	var shooter := get_parent().get_node_or_null("Players/%d" % peer) as CharacterBody3D
 	if shooter == null or not from.is_finite() or not direction.is_finite() or not is_finite(accuracy) or not Catalog.WEAPONS.has(weapon):
 		return
@@ -672,6 +680,12 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	if now - int(_last_shot.get(peer, -1000)) < int(spec.interval * 800.0):
 		return
 	_last_shot[peer] = now
+	var cover := {}
+	if muzzle_shot:
+		var eye: Vector3 = shooter.tracer_eye_origin()
+		cover = _ray(eye, from)
+		if not cover.is_empty():
+			from = cover.position.move_toward(eye, 0.09)
 	var endpoints := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var targets := PackedInt32Array()
@@ -683,7 +697,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	for pellet in range(spec.pellets):
 		var ray_dir := (direction + right * randf_range(-spread, spread) + up * randf_range(-spread, spread)).normalized()
 		var far := from + ray_dir * float(spec.range)
-		var hit := _ray(from, far)
+		var hit := _ray(from, far) if cover.is_empty() else cover
 		var impact: Vector3 = hit.get("position", far)
 		var collider: Node = hit.get("collider")
 		endpoints.append(impact)
@@ -701,9 +715,10 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		count_target_hits(targets)
 		hit_feedback(peer, &"shot")
 	var quiet: bool = suppressed and &"suppressor" in Catalog.choices(weapon, &"barrel")
-	_shot_effect(from, endpoints, normals, targets, quiet)
+	var visible_muzzle := muzzle_shot and cover.is_empty()
+	_shot_effect(from, endpoints, normals, targets, quiet, visible_muzzle)
 	if not multiplayer.get_peers().is_empty():
-		_shot_effect.rpc(from, endpoints, normals, targets, quiet)
+		_shot_effect.rpc(from, endpoints, normals, targets, quiet, visible_muzzle)
 
 
 func count_target_hits(targets: PackedInt32Array) -> void:
@@ -766,7 +781,7 @@ func _sync_dummy_hits(totals: PackedInt32Array) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable")
-func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedVector3Array, targets: PackedInt32Array, quiet: bool) -> void:
+func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedVector3Array, targets: PackedInt32Array, quiet: bool, visible_muzzle := false) -> void:
 	var emitter := AudioStreamPlayer3D.new()
 	emitter.stream = Sounds.track(&"suppressed_shot" if quiet else &"shot")
 	emitter.volume_db = -12 if quiet else -6
@@ -781,6 +796,8 @@ func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedV
 			var glow := Tracer.new()
 			glow.from = from
 			glow.to = impact
+			if visible_muzzle:
+				glow.start_gap = 0.0
 			add_child(glow)
 		var target_id := targets[index]
 		if not normals[index].is_zero_approx():

@@ -8,6 +8,8 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 |---|---|
 | Move, look, jump | WASD, mouse, Space |
 | Sprint or boost forward in flight | Hold Shift |
+| Toggle crouch / slide in the current movement direction | C / Ctrl |
+| Open or close the county map | M |
 | Aim through the sights | Hold right mouse |
 | Increase or decrease optic magnification while aiming | Mouse wheel up or down |
 | First / third person, shoulder view | V, B |
@@ -31,6 +33,10 @@ Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` re
 `player.gd` owns the local camera and movement. Input is relative to camera yaw and moves the character immediately while the body turns smoothly. Head yaw is independent up to 80° per side. The three third-person presets share a collision-aware spring arm. Walk speed is 6 m/s and sprint speed is 9.5 m/s. Holding Sprint applies to movement on the ground and in the air; the animation distinguishes grounded strides from airborne poses.
 
 While aiming in third person, the body faces the camera's aim heading and can backpedal or strafe. On release the body turns toward the movement direction again. The third-person camera keeps the character in view. Full optic magnification and the lens reticle appear in first person.
+
+Crouching lowers the camera and capsule while keeping the feet at the same height. A slide keeps the launch direction and loses speed until it ends or hits a wall. The player stays low when a ceiling blocks standing. Both poses synchronize to the other peer.
+
+The north-up minimap follows the player using the same atlas as the county roads. **M** opens the full map with player, teammate, sedan, and range markers. The mouse wheel zooms and dragging pans.
 
 `crew_model.gd` builds the block avatar with a square face, default hair and rectangular hands. Upper arms and forearms swing through the walking stride. Sprinting bends the elbows and drives the arms farther. The same stride blends with aiming, weapon actions, takeoff and seated poses. Remote players interpolate head and body direction, planar velocity, seat blend and weapon action.
 
@@ -101,6 +107,8 @@ Use the County Pistol as the reference for a new firearm:
 
 The range has 15 dummies arranged at three distances, three steel plates, and a backstop. The host resolves shot paths and shares their endpoints with the other peer. The tracer travels along the resolved path and stops at cover. Shots striking geometry leave up to 128 surface marks per session. Marks on the sedan, steel plates, or dummies follow that object. The host tracks and synchronizes a separate pellet and bullet hit count for each dummy.
 
+Third-person firing uses the muzzle position on the active world weapon model. When the character is facing away from the crosshair, the shot waits briefly for the turn while movement remains camera-relative. The host checks for cover between the player and the muzzle. First-person shots use the existing eye-relative origin.
+
 `melee_input.gd` animates the guard and alternates the punching hand. Holding the attack control charges a heavy punch. `melee_world.gd` resolves range, cover and guard timing on the host. A front-facing guard reduces damage. A guard raised in the 185 ms window before impact parries the strike and staggers the attacker. Confirmed strikes and shots on targets produce a hit marker. Player punches can be blocked and parried in co-op.
 
 A nearby unobstructed shot triggers an amber HUD arc pointing toward the shooter, including shots from behind the camera. Cover cuts off the warning path and the shooter is excluded. Damage feedback uses the existing red arc. The prototype does not include combat NPCs or friendly fire.
@@ -110,6 +118,8 @@ A nearby unobstructed shot triggers an amber HUD arc pointing toward the shooter
 `field_car.gd` is the County Sedan reference. Place vehicle geometry and collision near ground level, then author a driver door pivot, a seated camera point, and entry, exit and dashboard targets. The shared interaction action runs from the crosshair and verifies the hit is within reach. Point at the ignition, lights, radio or inside handle and use **E**. The first-person cabin has lit instruments, animated steering and hands, engine audio, two music loops and an off position.
 
 The driver follows a curved route through the swinging door on entry and exit, blending the player's seated pose throughout. The host owns the vehicle transform, validates driver ownership and seat availability, and accepts driving input only from the current driver. Vehicle state and steering effects update for the other peer. The driver must stop before getting out, and leaving the session releases the seat. The prototype sedan has one usable driver seat.
+
+The driver can look 180° toward the rear bench with a small camera shift around the headrest. The other player sees the seated torso and head turn over the corresponding shoulder. Service dialogs show a looping 3D preview of the selected part moving out of and back into position.
 
 The sedan uses arcade vehicle physics. Four ground probes drive wheel travel and align the chassis to the terrain. A grade affects traction and acceleration. The car can slide on steep ground, and the service brake holds it on an incline. The host sends the chassis pose and suspension travel to the other peer.
 

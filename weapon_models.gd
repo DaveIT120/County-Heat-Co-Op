@@ -148,6 +148,13 @@ static func show_parts(model: Dictionary, parts: Dictionary) -> void:
 	model.choke.visible = parts.get(&"barrel") == &"choke"
 
 
+static func muzzle_offset(model: Dictionary, suppressed: bool) -> Vector3:
+	var muzzle: Vector3 = model.muzzle
+	if suppressed:
+		muzzle.z -= 0.17
+	return muzzle
+
+
 static func _tube(parent: Node3D, radius: float, length: float, at: Vector3, surface: Material) -> MeshInstance3D:
 	var part := Props.cylinder(parent, radius, length, at, surface)
 	part.rotation.x = PI * 0.5

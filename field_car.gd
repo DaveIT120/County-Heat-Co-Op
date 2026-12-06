@@ -102,24 +102,35 @@ func _build() -> void:
 	_condition_display.outline_size = 5
 	_condition_display.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_condition_display.visible = false
-	Props.box(self, Vector3(1.72, 0.29, 1.08), Vector3(0, 0.75, 1.39), paint)
+	Props.box(self, Vector3(1.72, 0.29, 0.76), Vector3(0, 0.75, 1.61), paint)
 	Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, -1.99), steel)
 	Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, 1.99), steel)
 	Props.box(self, Vector3(0.72, 0.23, 0.031), Vector3(0, 0.73, -1.949), trim)
 	for bar in range(5):
 		Props.box(self, Vector3(0.69, 0.013, 0.018), Vector3(0, 0.65 + bar * 0.04, -1.966), steel)
-	Props.box(self, Vector3(1.59, 0.095, 1.38), Vector3(0, 1.61, 0.037), faded_paint)
+	Props.box(self, Vector3(1.59, 0.095, 1.89), Vector3(0, 1.61, 0.292), faded_paint)
 	Props.box(self, Vector3(1.56, 0.13, 0.31), Vector3(0, 1.13, -0.65), trim)
-	Props.box(self, Vector3(1.58, 0.13, 0.27), Vector3(0, 1.11, 0.75), trim)
+	Props.box(self, Vector3(1.58, 0.13, 0.22), Vector3(0, 1.10, 1.26), trim)
 	var glass := Props.material("#6eafbd36", 0.12, 0.16)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var windshield := Props.box(self, Vector3(1.44, 0.50, 0.017), Vector3(0, 1.37, -0.631), glass)
 	windshield.rotation.x = -0.33
-	Props.box(self, Vector3(1.43, 0.49, 0.02), Vector3(0, 1.38, 0.71), glass)
+	var rear_window := Props.box(self, Vector3(1.43, 0.49, 0.02), Vector3(0, 1.36, 1.24), glass)
+	rear_window.rotation.x = 0.25
+	var rear_seat := Props.pivot(self, Vector3.ZERO)
+	rear_seat.name = "RearSeat"
+	var rear_vinyl := Props.material("#867a61")
+	Props.box(rear_seat, Vector3(1.37, 0.13, 0.47), Vector3(0, 0.76, 0.86), rear_vinyl)
+	var rear_back := Props.box(rear_seat, Vector3(1.37, 0.40, 0.13), Vector3(0, 0.97, 1.06), rear_vinyl)
+	rear_back.rotation.x = 0.12
 	for side in [-1, 1]:
 		var pillar := Props.box(self, Vector3(0.073, 0.55, 0.073), Vector3(side * 0.758, 1.37, -0.625), paint)
 		pillar.rotation.x = -0.33
-		Props.box(self, Vector3(0.071, 0.55, 0.075), Vector3(side * 0.758, 1.37, 0.70), paint)
+		Props.box(self, Vector3(0.071, 0.55, 0.075), Vector3(side * 0.758, 1.37, 1.21), paint)
+		Props.box(self, Vector3(0.074, 0.49, 0.060), Vector3(side * 0.758, 1.37, 0.50), paint)
+		Props.box(self, Vector3(0.022, 0.40, 0.63), Vector3(side * 0.759, 1.38, 0.86), glass)
+		Props.box(rear_seat, Vector3(0.21, 0.11, 0.12), Vector3(side * 0.46, 1.16, 1.07), vinyl)
+		Props.box(rear_seat, Vector3(0.075, 0.043, 0.09), Vector3(side * 0.23, 0.837, 0.96), trim)
 		Props.box(self, Vector3(0.55, 0.15, 0.53), Vector3(side * 0.44, 0.77, 0.17), vinyl)
 		var seatback := Props.box(self, Vector3(0.54, 0.53, 0.15), Vector3(side * 0.44, 1.00, 0.39), vinyl)
 		seatback.rotation.x = -0.15

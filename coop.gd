@@ -4,10 +4,13 @@ const PORT := 7000
 const PLAYER := preload("res://player.tscn")
 const Bindings := preload("res://keybindings.gd")
 const ServiceDialog := preload("res://vehicle_service_dialog.gd")
+const CountyMap := preload("res://county_map.gd")
 
 var _active_panel: Control
 var _coop_from_pause := false
 var service_dialog: ServiceDialog
+var minimap: CountyMap
+var world_map: CountyMap
 
 @onready var players: Node3D = $Players
 @onready var spawner: MultiplayerSpawner = $PlayerSpawner
@@ -34,6 +37,19 @@ func _ready() -> void:
 	$Interface.add_child(service_dialog)
 	service_dialog.completed.connect(_finish_service_dialog)
 	service_dialog.cancelled.connect(_show_panel.bind(null))
+	minimap = CountyMap.new()
+	minimap.world = self
+	$Interface.add_child(minimap)
+	minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	minimap.offset_left = -212.0
+	minimap.offset_right = -20.0
+	minimap.offset_top = 18.0
+	minimap.offset_bottom = 210.0
+	world_map = CountyMap.new()
+	world_map.world = self
+	world_map.expanded = true
+	$Interface.add_child(world_map)
+	world_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	spawner.spawn_function = _make_player
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
@@ -79,6 +95,11 @@ func _input(event: InputEvent) -> void:
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == world_map:
+		if event.is_action_pressed("world_map") or event.is_action_pressed("pause_menu"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
 	if _active_panel == field_menu:
 		if not field_menu.customizing and not field_menu.wardrobe and event.is_action_pressed("customize_weapon"):
 			field_menu.drop_selected()
@@ -96,6 +117,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == null and local_gear and not local_gear.busy():
+		if event.is_action_pressed("world_map"):
+			_show_panel(world_map)
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed("field_inventory") or event.is_action_pressed("wardrobe"):
 			field_menu.open(local_gear, false, event.is_action_pressed("wardrobe"))
 			_show_panel(field_menu)
@@ -152,6 +177,8 @@ func _show_panel(panel: Control) -> void:
 	binding_menu.visible = panel == binding_menu
 	field_menu.visible = panel == field_menu
 	service_dialog.visible = panel == service_dialog
+	world_map.visible = panel == world_map
+	minimap.visible = panel == null
 	if panel != chat:
 		chat.hide()
 		chat.player = null
@@ -164,6 +191,7 @@ func _show_panel(panel: Control) -> void:
 
 func set_scope_only(active: bool) -> void:
 	hint.visible = _active_panel == null and not active
+	minimap.visible = _active_panel == null and not active
 
 
 func open_service_dialog(gear: Node, item: StringName) -> void:
@@ -182,12 +210,13 @@ func _finish_service_dialog(item: StringName) -> void:
 
 
 func _refresh_hint() -> void:
-	hint.text = "%s  Menü     %s  Koop     %s  Perspektive     %s  Inventar     %s  Kleidung" % [
+	hint.text = "%s  Menü     %s  Koop     %s  Perspektive     %s  Inventar     %s  Kleidung     %s  Karte" % [
 		Bindings.display_name(&"pause_menu"),
 		Bindings.display_name(&"coop_menu"),
 		Bindings.display_name(&"toggle_camera"),
 		Bindings.display_name(&"field_inventory"),
 		Bindings.display_name(&"wardrobe"),
+		Bindings.display_name(&"world_map"),
 	]
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player and local_player.get("hud"):

@@ -83,3 +83,8 @@
 - [x] Bürgersteig richtig verbinden
 - [x] Brücke fixen
 - [x] Bürgersteig Erhöhung hinzufügen
+- [x] Ducken und Rutschen mit Kamera, Kollisionsform und Koop-Animation
+- [x] Third-Person-Tracer ab Waffenmündung und kurzes Eindrehen beim Schießen
+- [x] Rückbank mit freiem Schulterblick und synchronisierter Fahreranimation
+- [x] Animierte Fahrzeugteile-Vorschau bei Ausbau und Einbau
+- [x] Minimap und zoombare Gesamtkarte auf M

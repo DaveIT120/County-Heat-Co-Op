@@ -2,6 +2,10 @@ extends CharacterBody3D
 
 const SPEED := 6.0
 const RUN_SPEED := 9.5
+const CROUCH_SPEED := 3.1
+const CROUCH_HEIGHT := 1.22
+const POSTURE_DROP := 0.49
+const SLIDE_DURATION := 0.72
 const JUMP_SPEED := 5.0
 const MOUSE_SENSITIVITY := 0.0025
 const MAX_PITCH := deg_to_rad(85.0)
@@ -34,7 +38,15 @@ var _seat_engaged := false
 var _seat_elapsed := 0.0
 var _seat_origin: Vector3
 var _seat_was_third := false
-var _car_yaw := 0.0
+var _car_look_yaw := 0.0
+var _posture := Vector2.ZERO
+var _wants_crouch := false
+var _crouched := false
+var _slide_remaining := 0.0
+var _slide_cooldown := 0.0
+var _slide_speed := 0.0
+var _slide_heading := Vector3.ZERO
+var _shot_facing_time := 0.0
 var _camera_view := 0
 var _camera_offset: Vector3 = CAMERA_OFFSETS[0]
 var _view_yaw := 0.0
@@ -55,11 +67,18 @@ var _remote_throw_charge := -1.0
 var _remote_fists := Vector3.ZERO
 var _remote_service := Vector2(-1, 0)
 var _remote_service_item: StringName
+var _remote_posture := Vector2.ZERO
+var _remote_car_look := 0.0
 
 @onready var camera: Camera3D = $Camera3D
 @onready var camera_arm: SpringArm3D = $CameraArm
 @onready var third_person_camera: Camera3D = $CameraArm/ThirdPersonCamera
 @onready var model: Node3D = $CrewModel
+@onready var collider: CollisionShape3D = $Collision
+@onready var _eye_offset := camera.position
+@onready var _arm_height := camera_arm.position.y
+@onready var _standing_capsule: CapsuleShape3D = collider.shape
+@onready var _capsule_offset := collider.position
 @onready var spawn_transform := global_transform
 @onready var spawn_pitch := camera.rotation.x
 @onready var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity"))
@@ -69,6 +88,7 @@ func _ready() -> void:
 	_remote_position = global_position
 	_remote_yaw = rotation.y
 	_view_yaw = rotation.y
+	collider.shape = collider.shape.duplicate()
 	model.build(jacket_color)
 	if is_multiplayer_authority():
 		camera_arm.add_excluded_object(get_rid())
@@ -119,10 +139,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _look(relative: Vector2) -> void:
 	var sensitivity := MOUSE_SENSITIVITY * gear.aim_look_scale()
-	_view_yaw = wrapf(_view_yaw - relative.x * sensitivity, -PI, PI)
 	if car_pose > 0.03 and field_site:
 		var heading: float = field_site.car.horizontal_heading()
-		_view_yaw = heading + clampf(angle_difference(heading, _view_yaw), -2.05, 2.05)
+		_car_look_yaw = clampf(_car_look_yaw - relative.x * sensitivity, -PI, PI)
+		_view_yaw = heading + _car_look_yaw
+	else:
+		_view_yaw = wrapf(_view_yaw - relative.x * sensitivity, -PI, PI)
 	camera.rotation.x = clampf(camera.rotation.x - relative.y * sensitivity, -MAX_PITCH, MAX_PITCH)
 	_sync_cameras()
 
@@ -141,6 +163,10 @@ func _cycle_camera_view() -> void:
 
 
 func _sync_cameras() -> void:
+	var drop := _posture.x * POSTURE_DROP + _posture.y * 0.11
+	var over_shoulder := smoothstep(0.65, 2.45, absf(_car_look_yaw)) * car_pose
+	camera.position = _eye_offset + Vector3(0.23 * over_shoulder, 0.035 * over_shoulder - drop, 0.035 * over_shoulder)
+	camera_arm.position.y = _arm_height - drop
 	camera.rotation.y = angle_difference(rotation.y, _view_yaw)
 	var pitch := clampf(camera.rotation.x, deg_to_rad(-65.0), deg_to_rad(50.0))
 	var look_basis := Basis.from_euler(Vector3(pitch, camera.rotation.y, 0))
@@ -159,6 +185,19 @@ func facing_heading() -> float:
 	return _view_yaw if is_multiplayer_authority() else _remote_yaw + _remote_head_yaw
 
 
+func tracer_eye_origin() -> Vector3:
+	var posture := _posture if is_multiplayer_authority() else _remote_posture
+	return global_position + Vector3.UP * (0.64 - posture.x * POSTURE_DROP - posture.y * 0.11)
+
+
+func hold_shooting_heading() -> void:
+	_shot_facing_time = 0.28
+
+
+func shot_pose_active() -> bool:
+	return third_person and (_shot_facing_time > 0.0 or gear.wants_shot_pose())
+
+
 func face_service(target: Vector3) -> void:
 	var difference := target - global_position
 	if Vector2(difference.x, difference.z).length() > 0.02:
@@ -172,6 +211,7 @@ func teleport_on_foot(destination: Vector3) -> void:
 	global_position = destination
 	velocity = Vector3.ZERO
 	running = false
+	_reset_posture()
 	rotation.y = 0.0
 	_view_yaw = rotation.y
 	camera.rotation.x = spawn_pitch
@@ -187,9 +227,11 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, _remote_yaw, blend)
 		var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
 		car_pose = lerpf(car_pose, _remote_seat, blend)
+		_posture = _posture.lerp(_remote_posture, blend)
+		_car_look_yaw = lerpf(_car_look_yaw, _remote_car_look, blend)
 		_action_progress = lerpf(_action_progress, _remote_action_progress, blend)
 		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge,
-			_remote_fists, _remote_service, _remote_service_item)
+			_remote_fists, _remote_service, _remote_service_item, _posture, _car_look_yaw)
 		return
 
 	var car: Car = field_site.car if field_site else null
@@ -198,10 +240,14 @@ func _physics_process(delta: float) -> void:
 		return
 	var axes := Vector2.ZERO
 	var jump := false
+	var crouch_pressed := false
+	var slide_pressed := false
 	if input_enabled and not gear.locked() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		axes = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		jump = Input.is_action_just_pressed("jump")
-	_move_local(delta, axes, jump)
+		crouch_pressed = Input.is_action_just_pressed("crouch")
+		slide_pressed = Input.is_action_just_pressed("fly_down")
+	_move_local(delta, axes, jump, crouch_pressed, slide_pressed)
 
 
 func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &"") -> void:
@@ -232,15 +278,20 @@ func set_throwables(item_name: String, count: int) -> void:
 	hud.queue_redraw()
 
 
-func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
-	if jump and is_on_floor():
-		velocity.y = JUMP_SPEED
+func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := false, slide_pressed := false) -> void:
+	_shot_facing_time = maxf(0.0, _shot_facing_time - delta)
 	var previous_yaw := rotation.y
 	var direction := _turn_and_move(delta, axes)
-	running = not flying and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
-	var movement_speed := (RUN_SPEED if running else SPEED) * Outfits.movement_multiplier(gear.outfit[&"vest"])
-	velocity.x = direction.x * movement_speed
-	velocity.z = direction.z * movement_speed
+	var sprinting := not flying and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
+	_update_posture(delta, direction, crouch_pressed, slide_pressed, sprinting)
+	if jump and is_on_floor() and not _crouched:
+		velocity.y = JUMP_SPEED
+	running = sprinting and not _crouched
+	var pace := CROUCH_SPEED if _crouched else RUN_SPEED if running else SPEED
+	var movement_speed := pace * Outfits.movement_multiplier(gear.outfit[&"vest"])
+	var motion := _slide_heading * _slide_speed if _slide_remaining > 0.0 else direction * movement_speed
+	velocity.x = motion.x
+	velocity.z = motion.z
 	if flying:
 		var lift := 0.0
 		if input_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -251,6 +302,8 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 	else:
 		velocity.y -= gravity * delta
 	move_and_slide()
+	if is_on_wall():
+		_slide_remaining = 0.0
 	var traveled_velocity := get_real_velocity()
 
 	if global_position.y < -8.0:
@@ -261,6 +314,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 		camera.rotation.x = spawn_pitch
 		_view_yaw = rotation.y
 		velocity = Vector3.ZERO
+		_reset_posture()
 		traveled_velocity = Vector3.ZERO
 		previous_yaw = rotation.y
 
@@ -275,6 +329,58 @@ func _move_local(delta: float, axes: Vector2, jump: bool) -> void:
 	_render_and_sync(delta, planar_motion, is_on_floor(), turn_rate)
 
 
+func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, slide_pressed: bool, sprinting: bool) -> void:
+	_slide_remaining = maxf(0.0, _slide_remaining - delta)
+	_slide_cooldown = maxf(0.0, _slide_cooldown - delta)
+	if flying:
+		_wants_crouch = false
+		_slide_remaining = 0.0
+	elif crouch_pressed:
+		_wants_crouch = not _wants_crouch
+	if slide_pressed and not flying and _slide_cooldown <= 0.0 and is_on_floor() and not direction.is_zero_approx():
+		var horizontal := Vector3(velocity.x, 0.0, velocity.z)
+		_slide_heading = horizontal.normalized() if horizontal.length() > 2.0 and horizontal.dot(direction) > 0.0 else direction.normalized()
+		_slide_remaining = SLIDE_DURATION
+		_slide_cooldown = SLIDE_DURATION + 0.26
+		_slide_speed = (11.4 if sprinting else 8.65) * Outfits.movement_multiplier(gear.outfit[&"vest"])
+	elif _slide_remaining > 0.0:
+		_slide_speed = move_toward(_slide_speed, CROUCH_SPEED, 10.1 * delta)
+	var sliding := _slide_remaining > 0.0
+	if _wants_crouch or sliding:
+		_set_collider_crouched(true)
+	elif _crouched and _can_stand():
+		_set_collider_crouched(false)
+	_posture.x = move_toward(_posture.x, float(_crouched), 8.0 * delta)
+	_posture.y = move_toward(_posture.y, float(sliding), 10.0 * delta)
+
+
+func _can_stand() -> bool:
+	var clearance := PhysicsShapeQueryParameters3D.new()
+	clearance.shape = _standing_capsule
+	clearance.collision_mask = collision_mask
+	clearance.exclude = [get_rid()]
+	clearance.transform = Transform3D(global_basis, to_global(_capsule_offset) + Vector3.UP * 0.035)
+	return get_world_3d().direct_space_state.intersect_shape(clearance, 1).is_empty()
+
+
+func _set_collider_crouched(active: bool) -> void:
+	if active == _crouched:
+		return
+	var capsule := collider.shape as CapsuleShape3D
+	capsule.height = CROUCH_HEIGHT if active else _standing_capsule.height
+	collider.position = _capsule_offset + Vector3.UP * (capsule.height - _standing_capsule.height) * 0.5
+	_crouched = active
+
+
+func _reset_posture() -> void:
+	_wants_crouch = false
+	_slide_remaining = 0.0
+	_slide_cooldown = 0.0
+	_slide_speed = 0.0
+	_posture = Vector2.ZERO
+	_set_collider_crouched(false)
+
+
 func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn_rate: float) -> void:
 	gear.update_gear(delta, planar_motion.length(), grounded)
 	var kit := int(gear.equipped and gear.held_item == &"" and car_pose < 0.03)
@@ -282,12 +388,13 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		&"pickup": kit |= 2
 		&"reload": kit |= 4
 		&"inspect": kit |= 8
-	if gear.wants_aim():
+	if gear.wants_aim() or shot_pose_active():
 		kit |= Catalog.AIM_KIT
 	kit |= Catalog.encode_parts(gear.attachments) << 4
 	var progress := gear.rig.action_progress()
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge,
-		gear.fists.pose, gear.service_pose, gear.service_item)
+		gear.fists.pose, gear.service_pose, gear.service_item, _posture, _car_look_yaw if car_pose > 0.0 else 0.0)
+	gear.fire_after_pose()
 	if multiplayer.get_peers().is_empty():
 		return
 	_sync_time += delta
@@ -295,7 +402,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		_sync_time -= SYNC_INTERVAL
 		_receive_motion.rpc(global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
 			car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item, progress, gear.throw_charge,
-			gear.fists.pose, gear.service_pose, gear.service_item)
+			gear.fists.pose, gear.service_pose, gear.service_item, _posture, _car_look_yaw if car_pose > 0.0 else 0.0)
 
 
 func _ride(delta: float, car: Car) -> void:
@@ -309,8 +416,9 @@ func _ride(delta: float, car: Car) -> void:
 		if driving:
 			_seat_was_third = third_person
 			_set_third_person(false)
-			_car_yaw = car_heading
-			$Collision.disabled = true
+			_car_look_yaw = angle_difference(car_heading, _view_yaw)
+			_reset_posture()
+			collider.disabled = true
 	_seat_elapsed = minf(_seat_elapsed + delta / Car.DOOR_TIME, 1.0)
 	var blend := smoothstep(0.0, 1.0, _seat_elapsed)
 	var endpoint := car.driver_position() if driving else car.exit_position()
@@ -323,11 +431,10 @@ func _ride(delta: float, car: Car) -> void:
 		global_position = endpoint
 	car_pose = blend if driving else 1.0 - blend
 	rotation.y = lerp_angle(rotation.y, car_heading, 1.0 - exp(-10.0 * delta))
-	_view_yaw += angle_difference(_car_yaw, car_heading)
-	_car_yaw = car_heading
 	if driving and _seat_elapsed < 1.0:
-		_view_yaw = lerp_angle(_view_yaw, car_heading, 1.0 - exp(-7.0 * delta))
+		_car_look_yaw = lerpf(_car_look_yaw, 0.0, 1.0 - exp(-7.0 * delta))
 		camera.rotation.x = lerpf(camera.rotation.x, spawn_pitch, 1.0 - exp(-6.0 * delta))
+	_view_yaw = car_heading + _car_look_yaw
 	if driving:
 		var control := Vector3.ZERO
 		if input_enabled and _seat_elapsed >= 1.0:
@@ -335,9 +442,10 @@ func _ride(delta: float, car: Car) -> void:
 			control = Vector3(axes.x, -axes.y, Input.get_action_strength("vehicle_brake"))
 		car.submit_controls(control)
 	elif _seat_elapsed >= 1.0:
-		$Collision.disabled = false
+		collider.disabled = false
 		_set_third_person(_seat_was_third)
 	running = false
+	_shot_facing_time = 0.0
 	velocity = Vector3.ZERO
 	_sync_cameras()
 	_render_and_sync(delta, Vector2.ZERO, true, angle_difference(previous_yaw, rotation.y) / delta)
@@ -346,8 +454,9 @@ func _ride(delta: float, car: Car) -> void:
 func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 	var turn_step := BODY_TURN_SPEED * delta
 	var desired := Basis(Vector3.UP, _view_yaw) * Vector3(axes.x, 0.0, axes.y)
-	if gear.wants_aim():
-		rotation.y = rotate_toward(rotation.y, _view_yaw, turn_step * 2.0)
+	var firing := shot_pose_active()
+	if gear.wants_aim() or firing:
+		rotation.y = rotate_toward(rotation.y, _view_yaw, turn_step * (3.4 if firing else 2.0))
 		return desired
 	if axes.is_zero_approx():
 		var excess_yaw := angle_difference(rotation.y, _view_yaw) - _head_yaw()
@@ -364,7 +473,7 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2,
 		grounded: bool, kit: int, seat: float, weapon: StringName, outfit: int, carried: StringName, progress: float, charge: float,
-		fists: Vector3, service: Vector2, part: StringName) -> void:
+		fists: Vector3, service: Vector2, part: StringName, posture: Vector2, car_look: float) -> void:
 	_remote_position = placement
 	_remote_yaw = yaw
 	_remote_pitch = pitch
@@ -379,6 +488,8 @@ func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: flo
 	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 1)) if fists.is_finite() else Vector3.ZERO
 	_remote_service = service.clamp(Vector2(-1, 0), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
 	_remote_service_item = part
+	_remote_posture = posture.clamp(Vector2.ZERO, Vector2.ONE) if posture.is_finite() else Vector2.ZERO
+	_remote_car_look = clampf(car_look, -PI, PI) if is_finite(car_look) else 0.0
 	_remote_weapon = weapon
 	_remote_seat = clampf(seat, 0.0, 1.0)
 	if _remote_outfit != outfit:
