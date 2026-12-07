@@ -294,9 +294,16 @@ func _stream() -> void:
 			candidates.append([score,index,timeline])
 	fleet.update(visitors,_active,projected)
 	if multiplayer.is_server() and occupancy!=_occupancy:
-		_set_occupancy(occupancy)
-		if not multiplayer.get_peers().is_empty():
-			_set_occupancy.rpc(occupancy)
+		var changes := {}
+		for id in occupancy:
+			if occupancy[id]!=_occupancy.get(id,0):
+				changes[id] = occupancy[id]
+		for id in _occupancy:
+			if not occupancy.has(id):
+				changes[id] = 0
+		_change_occupancy(changes)
+		if world.motion_peer!=0:
+			_change_occupancy.rpc_id(world.motion_peer,changes)
 	candidates.sort_custom(func(a,b): return a[0]<b[0])
 	var wanted := {}
 	var active_feet := PackedVector3Array()
@@ -349,15 +356,25 @@ func _count_visit(occupancy: Dictionary, site: Node3D, change: int) -> void:
 
 @rpc("authority","call_remote","reliable")
 func _set_occupancy(value: Dictionary) -> void:
-	var sites := _occupancy.duplicate()
-	sites.merge(value)
-	_occupancy = value
-	for id in sites:
+	var changes := _occupancy.duplicate()
+	for id in changes:
+		changes[id] = 0
+	changes.merge(value,true)
+	_change_occupancy(changes)
+
+
+@rpc("authority","call_remote","reliable")
+func _change_occupancy(changes: Dictionary) -> void:
+	for id in changes:
+		if int(changes[id])==0:
+			_occupancy.erase(id)
+		else:
+			_occupancy[id] = changes[id]
 		var site := city.get_node_or_null(NodePath(id))
 		if site and site.get("profile")!=null and (not world.security or not world.security._test_profiles.has(site)):
 			if not site.has_meta("unoccupied_difficulty"):
 				site.set_meta("unoccupied_difficulty",site.profile.difficulty)
-			site.profile.difficulty = clampf(float(site.get_meta("unoccupied_difficulty"))+float(value.get(id,0))*0.5,0.1,10.0)
+			site.profile.difficulty = clampf(float(site.get_meta("unoccupied_difficulty"))+float(changes[id])*0.5,0.1,10.0)
 
 
 func _resident_spawn_position(record: Dictionary, scheduled: Dictionary) -> Vector3:

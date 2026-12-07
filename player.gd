@@ -16,7 +16,8 @@ const CAMERA_OFFSETS := [
 	Vector3(0.85, 0.22, 3.3),
 	Vector3(-0.85, 0.22, 3.3),
 ]
-const SYNC_INTERVAL := 0.05
+const SYNC_INTERVAL_MS := 50
+const MAX_PREDICTION := 0.10
 const PlayerHUD := preload("res://hud.gd")
 const Bindings := preload("res://keybindings.gd")
 const Catalog := preload("res://weapon_catalog.gd")
@@ -60,7 +61,11 @@ var _shot_facing_time := 0.0
 var _camera_view := 0
 var _camera_offset: Vector3 = CAMERA_OFFSETS[0]
 var _view_yaw := 0.0
-var _sync_time := 0.0
+var _next_motion_ms := 0
+var _last_motion_ms := -1
+var _sent_position := Vector3.ZERO
+var _received_motion_ms := -1
+var _remote_velocity := Vector3.ZERO
 var _remote_position: Vector3
 var _remote_yaw := 0.0
 var _remote_head_yaw := 0.0
@@ -243,13 +248,16 @@ func teleport_on_foot(destination: Vector3) -> void:
 	_view_yaw = rotation.y
 	camera.rotation.x = spawn_pitch
 	_sync_cameras()
-	_sync_time = SYNC_INTERVAL
+	_next_motion_ms = 0
+	_last_motion_ms = -1
 
 
 func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
 		var blend := 1.0 - exp(-18.0 * delta)
-		global_position = global_position.lerp(_remote_position, blend)
+		var age := clampf((Time.get_ticks_msec()-_received_motion_ms)*0.001,0.0,MAX_PREDICTION)
+		var target := _remote_position+_remote_velocity*age
+		global_position = global_position.lerp(target,blend)
 		var previous_yaw := rotation.y
 		rotation.y = lerp_angle(rotation.y, _remote_yaw, blend)
 		var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
@@ -527,10 +535,17 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	var target_peer: int = field_site.get_parent().motion_peer
 	if target_peer==0 or not target_peer in multiplayer.get_peers():
 		return
-	_sync_time += delta
-	if _sync_time >= SYNC_INTERVAL:
-		_sync_time -= SYNC_INTERVAL
-		_receive_motion.rpc_id(target_peer,global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
+	var now := Time.get_ticks_msec()
+	if now>=_next_motion_ms:
+		_next_motion_ms = now+SYNC_INTERVAL_MS
+		var elapsed := (now-_last_motion_ms)*0.001
+		var travel := global_position-_sent_position
+		var world_velocity := Vector3.ZERO
+		if _last_motion_ms>=0 and elapsed<0.25 and travel.length_squared()<16.0:
+			world_velocity = travel/elapsed
+		_sent_position = global_position
+		_last_motion_ms = now
+		_receive_motion.rpc_id(target_peer,global_position,world_velocity, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
 			car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item, progress, gear.throw_charge,
 			gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
 
@@ -602,10 +617,12 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 	return desired
 
 
-@rpc("authority", "call_remote", "unreliable_ordered")
-func _receive_motion(placement: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2,
+@rpc("authority", "call_remote", "unreliable_ordered", 1)
+func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2,
 		grounded: bool, kit: int, seat: float, weapon: StringName, outfit: int, carried: StringName, progress: float, charge: float,
 		fists: Vector3, service: Vector2, part: StringName, posture: Vector2, car_look: float) -> void:
+	_received_motion_ms = Time.get_ticks_msec()
+	_remote_velocity = world_velocity.limit_length(180.0) if world_velocity.is_finite() else Vector3.ZERO
 	_remote_position = placement
 	_remote_yaw = yaw
 	_remote_pitch = pitch

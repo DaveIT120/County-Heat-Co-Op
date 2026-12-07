@@ -26,6 +26,8 @@ var save_request := 0
 var saving := false
 var lobby_ready := 0
 var motion_peer := 0
+var _link_started_ms := -1
+var _last_rtt_ms := 0
 var guest_checkpoint := {}
 
 
@@ -121,6 +123,7 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
 	multiplayer.connected_to_server.connect(_connected)
 	multiplayer.connection_failed.connect(_connection_failed)
+	multiplayer.peer_connected.connect(_configure_link)
 	multiplayer.server_disconnected.connect(_server_disconnected)
 	host_button.pressed.connect(_host)
 	join_button.pressed.connect(_join)
@@ -289,6 +292,12 @@ func _process(delta: float) -> void:
 	if _hud_tick > 0.0:
 		return
 	_hud_tick = 0.20
+	if motion_peer!=0 and motion_peer in multiplayer.get_peers():
+		var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		if transport:
+			var link := transport.get_peer(motion_peer)
+			if link:
+				_last_rtt_ms = roundi(link.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
 	var player := players.get_node_or_null(str(multiplayer.get_unique_id())) as Node3D
 	if player == null:
 		return
@@ -663,7 +672,7 @@ func _start_solo(message: String) -> void:
 
 func _host() -> void:
 	var peer := ENetMultiplayerPeer.new()
-	var result := peer.create_server(PORT, 1)
+	var result := peer.create_server(PORT, 1, 2)
 	if result != OK:
 		status.text = "Host konnte UDP-Port %s nicht öffnen (%s)." % [PORT, error_string(result)]
 		return
@@ -687,7 +696,7 @@ func _join() -> void:
 		status.text = "Gib die IP-Adresse des Hosts ein."
 		return
 	var peer := ENetMultiplayerPeer.new()
-	var result := peer.create_client(target, PORT)
+	var result := peer.create_client(target, PORT, 2)
 	if result != OK:
 		status.text = "Verbindung konnte nicht gestartet werden (%s)." % error_string(result)
 		return
@@ -706,6 +715,18 @@ func _join() -> void:
 func _leave() -> void:
 	_return_home()
 	open_lobby()
+
+
+func _configure_link(peer_id: int) -> void:
+	var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if transport:
+		var link := transport.get_peer(peer_id)
+		if link:
+			# Allow a stalled frame or a VPN retransmission without ending the session.
+			link.set_timeout(32,30000,90000)
+			link.ping_interval(500)
+			_link_started_ms = Time.get_ticks_msec()
+			_last_rtt_ms = 0
 
 
 func _connected() -> void:
@@ -729,7 +750,21 @@ func _connection_failed() -> void:
 	status.text = "Verbindung fehlgeschlagen. Prüfe IP und UDP-Port %s." % PORT
 
 
+func _log_disconnect(peer_id: int) -> void:
+	if _link_started_ms<0:
+		return
+	var now := Time.get_ticks_msec()
+	var actor := players.get_node_or_null(str(peer_id))
+	var gap := -1
+	if actor and actor._received_motion_ms>=0:
+		gap = now-int(actor._received_motion_ms)
+	print("Co-op disconnect: peer=%d session_ms=%d last_rtt_ms=%d last_motion_age_ms=%d" % [
+		peer_id,now-_link_started_ms,_last_rtt_ms,gap])
+	_link_started_ms = -1
+
+
 func _server_disconnected() -> void:
+	_log_disconnect(1)
 	_leave()
 	status.text = "Verbindung zum Host getrennt."
 
@@ -812,6 +847,7 @@ func _begin_guest(data: Dictionary,stock: Dictionary,locks: Dictionary) -> void:
 
 func _peer_disconnected(peer_id: int) -> void:
 	if multiplayer.is_server():
+		_log_disconnect(peer_id)
 		security._locks.erase(peer_id)
 		lobby_ready = 0
 		motion_peer = 0
