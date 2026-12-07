@@ -191,6 +191,10 @@ func alarm(peer: int, at: Vector3) -> void:
 
 
 func pedestrian_hit(peer: int, at: Vector3) -> void:
+	vehicle_alarm(peer,at)
+
+
+func vehicle_alarm(peer: int, at: Vector3) -> void:
 	if not multiplayer.is_server() or peer <= 0 or world.players.get_node_or_null(str(peer)) == null:
 		return
 	var state := _state(peer)

@@ -50,6 +50,7 @@ func build(parent: Node3D, centre: Vector2, serial: int) -> void:
 		Props.solid_box(body,Vector3(0.5,3.1,0.5),p+Vector3.UP*1.55)
 		Props.ellipsoid(body,Vector3(2.6,2.9,2.3),p+Vector3.UP*4.2,foliage)
 		var seat := Vector3(-side*6,0,side*9)
+		_seat_marker(body,seat,0.0 if side==1 else PI)
 		Props.box(body,Vector3(2.5,0.16,0.62),seat+Vector3.UP*0.52,wood)
 		Props.box(body,Vector3(2.5,0.44,0.11),seat+Vector3(0,0.78,side*0.26),wood)
 		for leg in [-1,1]:
@@ -85,6 +86,7 @@ func _park_bench(park: StaticBody3D, at: Vector3, yaw: float) -> void:
 	park.add_child(bench)
 	bench.position = at
 	bench.rotation.y = yaw
+	_seat_marker(park,at,yaw+PI)
 	for slat in 3:
 		Props.box(bench,Vector3(2.35,0.09,0.15),Vector3(0,0.5,-0.17+slat*0.17),wood)
 	for height in [0.74,0.93]:
@@ -94,6 +96,14 @@ func _park_bench(park: StaticBody3D, at: Vector3, yaw: float) -> void:
 		Props.box(bench,Vector3(0.10,0.48,0.10),Vector3(side*0.84,0.24,0.21),iron)
 	Props.solid_box(bench,Vector3(2.35,0.54,0.53),Vector3.UP*0.27)
 	Props.solid_box(bench,Vector3(2.35,0.5,0.10),Vector3(0,0.79,-0.22))
+
+
+func _seat_marker(park: Node3D, at: Vector3, yaw: float) -> void:
+	var seat := Marker3D.new()
+	park.add_child(seat)
+	seat.position = at
+	seat.rotation.y = yaw
+	seat.add_to_group("park_seat")
 
 
 func _plant_borders(park: StaticBody3D) -> void:

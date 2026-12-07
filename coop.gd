@@ -12,6 +12,22 @@ const CountySecurity := preload("res://county_security.gd")
 const CountyLockDialog := preload("res://county_lock_dialog.gd")
 const CountyMarket := preload("res://county_market.gd")
 
+const Checkpoint := preload("res://county_checkpoint.gd")
+var home := preload("res://county_start_menu.gd").new()
+var cables := preload("res://cable_dialog.gd").new()
+var in_game := false
+var lobby_start := Button.new()
+var lobby_back := Button.new()
+var lobby_save := OptionButton.new()
+var local_ips := Label.new()
+var save_button := Button.new()
+var save_status := Label.new()
+var save_request := 0
+var saving := false
+var lobby_ready := 0
+var guest_checkpoint := {}
+
+
 var _active_panel: Control
 var _coop_from_pause := false
 var service_dialog: ServiceDialog
@@ -103,7 +119,6 @@ func _ready() -> void:
 	fps_counter.name = "FPSCounter"
 	$Interface.add_child(fps_counter)
 	spawner.spawn_function = _make_player
-	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
 	multiplayer.connected_to_server.connect(_connected)
 	multiplayer.connection_failed.connect(_connection_failed)
@@ -117,13 +132,157 @@ func _ready() -> void:
 	$Interface/Pause/Fields/Coop.pressed.connect(_open_coop_from_pause)
 	$Interface/Pause/Fields/Quit.pressed.connect(get_tree().quit)
 	$Interface/Settings/Fields/Keybindings.pressed.connect(_show_panel.bind(binding_menu))
-	$Interface/Settings/Fields/Back.pressed.connect(_show_panel.bind(pause_menu))
+	$Interface/Settings/Fields/Back.pressed.connect(_settings_back)
 	binding_menu.back_requested.connect(_show_panel.bind(settings_menu))
 	binding_menu.bindings_changed.connect(_refresh_hint)
 	field_menu.close_requested.connect(_show_panel.bind(null))
-	_start_solo("Lokales Spiel")
-	_show_menu(false)
+	$Interface.add_child(cables)
+	cables.linked.connect(security.connect_wire)
+	cables.cancelled.connect(security.cancel_lock)
+	$Interface.add_child(home)
+	home.build(self)
+	_setup_frontend()
+	_show_panel(home)
 	_refresh_hint()
+
+
+func _setup_frontend() -> void:
+	var fields := $Interface/Menu/Fields
+	fields.add_child(local_ips)
+	fields.move_child(local_ips,1)
+	local_ips.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fields.add_child(lobby_save)
+	fields.add_child(lobby_start)
+	lobby_start.text = "Koop-Spiel starten"
+	lobby_start.pressed.connect(_start_coop)
+	fields.add_child(lobby_back)
+	lobby_back.text = "Zurück"
+	lobby_back.pressed.connect(_exit_lobby)
+	$Interface/Menu/Fields/Actions/Resume.hide()
+	var pause_fields := $Interface/Pause/Fields
+	save_button.text = "Spielstand speichern"
+	save_button.pressed.connect(save_checkpoint)
+	pause_fields.add_child(save_button)
+	pause_fields.add_child(save_status)
+	var back := Button.new()
+	back.text = "Zum Hauptmenü"
+	pause_fields.add_child(back)
+	back.pressed.connect(_return_home)
+
+
+func new_checkpoint() -> void:
+	_start_solo("Lokales Spiel")
+	in_game = true
+	_show_panel(null)
+	save_checkpoint()
+
+
+func continue_checkpoint() -> void:
+	var data := Checkpoint.read(home.selected_file())
+	if data.is_empty():
+		home.message.text = "Spielstand konnte nicht geladen werden."
+		return
+	_start_solo("Lokales Spiel")
+	in_game = true
+	Checkpoint.restore_county(self,data.world)
+	Checkpoint.restore_character(players.get_node("1"),data.host)
+	_show_panel(null)
+
+
+func _settings_back() -> void:
+	_show_panel(pause_menu if in_game else home)
+
+
+func _return_home() -> void:
+	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		multiplayer.multiplayer_peer.close()
+	_start_solo("")
+	_clear_players()
+	in_game = false
+	saving = false
+	lobby_ready = 0
+	home.refresh()
+	_show_panel(home)
+
+
+func save_checkpoint() -> void:
+	if not in_game or saving:
+		return
+	if not multiplayer.is_server():
+		_ask_save.rpc_id(1)
+		return
+	save_request += 1
+	var peers := multiplayer.get_peers()
+	if peers.is_empty():
+		_write_checkpoint({})
+		return
+	saving = true
+	_collect_guest.rpc_id(peers[0],save_request)
+	var token := save_request
+	await get_tree().create_timer(5.0).timeout
+	if saving and save_request==token:
+		saving = false
+		_save_notice("Speichern fehlgeschlagen: Mitspieler antwortet nicht.")
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_save() -> void:
+	if multiplayer.is_server():
+		save_checkpoint()
+
+
+@rpc("authority","call_remote","reliable")
+func _collect_guest(token: int) -> void:
+	var local := players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if local and local.gear:
+		_guest_data.rpc_id(1,token,Checkpoint.character(local))
+
+
+@rpc("any_peer","call_remote","reliable")
+func _guest_data(token: int,data: Dictionary) -> void:
+	if multiplayer.is_server() and saving and token==save_request:
+		saving = false
+		data.wallet = market.account(multiplayer.get_remote_sender_id())
+		data.crime = crime._state(multiplayer.get_remote_sender_id())
+		_write_checkpoint(data)
+
+
+func _write_checkpoint(guest: Dictionary) -> void:
+	var result := Checkpoint.write({"version":1,"host":Checkpoint.character(players.get_node("1")),
+		"guest":guest,"world":Checkpoint.county(self)})
+	var notice := "Spielstand gespeichert." if result==OK else "Speichern fehlgeschlagen: "+error_string(result)
+	_save_notice(notice)
+	if not multiplayer.get_peers().is_empty():
+		_save_notice.rpc(notice)
+
+
+@rpc("authority","call_remote","reliable")
+func _save_notice(message: String) -> void:
+	save_status.text = message
+	var player := players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if player and player.gear:
+		player.gear.notice(message)
+
+
+func open_lobby() -> void:
+	var ips := PackedStringArray()
+	for ip in IP.get_local_addresses():
+		if "." in ip and not ":" in ip and not ip.begins_with("127."):
+			ips.append(ip)
+	local_ips.text = "Lokale IP: %s   ·   UDP %d" % [", ".join(ips),PORT]
+	lobby_save.clear()
+	lobby_save.add_item("Neue Koop-Sitzung")
+	for file in Checkpoint.files():
+		lobby_save.add_item(file.get_slice("_",0).replace("T","  "))
+		lobby_save.set_item_metadata(lobby_save.item_count-1,file)
+	_set_session_active(not multiplayer.multiplayer_peer is OfflineMultiplayerPeer)
+	_show_panel(menu)
+
+
+func _exit_lobby() -> void:
+	if not in_game and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		_leave()
+	_show_panel(pause_menu if in_game else home)
 
 
 func _process(delta: float) -> void:
@@ -193,6 +352,17 @@ func _close_property() -> void:
 
 func _input(event: InputEvent) -> void:
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if not in_game:
+		if event.is_action_pressed("pause_menu"):
+			if _active_panel==menu:
+				_exit_lobby()
+			elif _active_panel==binding_menu:
+				_show_panel(settings_menu)
+			else:
+				_show_panel(home)
+			get_viewport().set_input_as_handled()
+		if not (_active_panel==binding_menu and binding_menu.is_listening()):
+			return
 	var local_gear: Node = local_player.get("gear") if local_player else null
 	if event.is_action_released("toggle_mask") or _active_panel == null and local_gear and not local_gear.busy() and event.is_action_pressed("toggle_mask"):
 		crime.send_mask_input(event.is_action_pressed("toggle_mask"))
@@ -217,6 +387,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif _cancels_activity(event):
 			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
+	if _active_panel == cables:
+		if event.is_action_pressed("pause_menu"):
+			security.cancel_lock()
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == lock_dialog:
@@ -326,12 +501,15 @@ func _input(event: InputEvent) -> void:
 
 func _show_menu(visible_menu: bool) -> void:
 	_coop_from_pause = false
-	_show_panel(menu if visible_menu else null)
+	if visible_menu:
+		open_lobby()
+	else:
+		_show_panel(null)
 
 
 func _open_coop_from_pause() -> void:
 	_coop_from_pause = true
-	_show_panel(menu)
+	open_lobby()
 
 
 func _cancels_activity(event: InputEvent) -> bool:
@@ -349,6 +527,8 @@ func _show_panel(panel: Control) -> void:
 	if _active_panel == service_dialog and panel != service_dialog:
 		service_dialog.close()
 	_active_panel = panel
+	home.visible = panel==home
+	cables.visible = panel==cables
 	menu.visible = panel == menu
 	pause_menu.visible = panel == pause_menu
 	settings_menu.visible = panel == settings_menu
@@ -459,6 +639,10 @@ func _set_session_active(active: bool) -> void:
 	join_button.disabled = active
 	leave_button.disabled = not active
 	address.editable = not active
+	lobby_start.visible = active and multiplayer.is_server() and not in_game
+	lobby_start.disabled = lobby_ready==0
+	lobby_save.visible = not active or multiplayer.is_server() and not in_game
+	lobby_back.visible = not active or in_game
 
 
 func _start_solo(message: String) -> void:
@@ -489,10 +673,10 @@ func _host() -> void:
 	security.reset_session()
 	clock.sync_clock(CountyClock.START)
 	multiplayer.multiplayer_peer = peer
-	spawner.spawn(1)
+	in_game = false
+	lobby_ready = 0
 	_set_session_active(true)
 	status.text = "Host aktiv. Warte auf Mitspieler (UDP %s)." % PORT
-	_show_menu(false)
 
 
 func _join() -> void:
@@ -512,34 +696,68 @@ func _join() -> void:
 	market.reset_session()
 	security.reset_session()
 	multiplayer.multiplayer_peer = peer
+	in_game = false
 	_set_session_active(true)
 	status.text = "Verbinde mit %s …" % target
 
 
 func _leave() -> void:
-	multiplayer.multiplayer_peer.close()
-	_start_solo("Sitzung verlassen.")
-	_show_menu(true)
+	_return_home()
+	open_lobby()
 
 
 func _connected() -> void:
-	status.text = "Mit Host verbunden."
-	_show_menu(false)
+	status.text = "Mit %s verbunden. Warte auf den Host." % address.text
+	_ready_for_lobby.rpc_id(1)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ready_for_lobby() -> void:
+	if multiplayer.is_server() and lobby_ready!=multiplayer.get_remote_sender_id():
+		lobby_ready = multiplayer.get_remote_sender_id()
+		if in_game:
+			_spawn_guest(lobby_ready)
+		else:
+			lobby_start.disabled = false
+			status.text = "Mitspieler verbunden. Sitzung kann starten."
 
 
 func _connection_failed() -> void:
-	_start_solo("Verbindung fehlgeschlagen. Prüfe IP und UDP-Port %s." % PORT)
-	_show_menu(true)
+	_leave()
+	status.text = "Verbindung fehlgeschlagen. Prüfe IP und UDP-Port %s." % PORT
 
 
 func _server_disconnected() -> void:
-	_start_solo("Verbindung zum Host getrennt.")
-	_show_menu(true)
+	_leave()
+	status.text = "Verbindung zum Host getrennt."
 
 
-func _peer_connected(peer_id: int) -> void:
-	if multiplayer.is_server():
+func _start_coop() -> void:
+	if not multiplayer.is_server() or not lobby_ready in multiplayer.get_peers() or in_game:
+		return
+	var data := {}
+	if lobby_save.selected>0:
+		data = Checkpoint.read(lobby_save.get_item_metadata(lobby_save.selected))
+		if data.is_empty():
+			status.text = "Spielstand konnte nicht geladen werden."
+			return
+	in_game = true
+	spawner.spawn(1)
+	if not data.is_empty():
+		Checkpoint.restore_county(self,data.world)
+		Checkpoint.restore_character(players.get_node("1"),data.host)
+	guest_checkpoint = data.get("guest",{})
+	_spawn_guest(lobby_ready)
+	_show_panel(null)
+
+
+func _spawn_guest(peer_id: int) -> void:
+	if not players.has_node(str(peer_id)):
 		spawner.spawn(peer_id)
+		if guest_checkpoint.has("crime"):
+			crime.states[peer_id] = guest_checkpoint.crime
+		if guest_checkpoint.has("wallet"):
+			market._set_account(peer_id,guest_checkpoint.wallet)
 		city.sync_layouts(peer_id)
 		field_site.sync_peer(peer_id)
 		crime.sync_peer(peer_id)
@@ -547,11 +765,37 @@ func _peer_connected(peer_id: int) -> void:
 		security.sync_test_sites(peer_id)
 		population.sync_response(peer_id)
 		clock.sync_clock.rpc_id(peer_id,clock.minutes,clock.seconds())
+		var stock := {}
+		for key in field_site._loot:
+			if field_site._loot[key].quantity!=field_site._loot[key].initial:
+				stock[key] = field_site._loot[key].quantity
+		_begin_guest.rpc_id(peer_id,guest_checkpoint,stock,security._opened)
 		status.text = "Mitspieler verbunden."
+
+
+@rpc("authority","call_remote","reliable")
+func _begin_guest(data: Dictionary,stock: Dictionary,locks: Dictionary) -> void:
+	var peer := multiplayer.get_unique_id()
+	while not players.has_node(str(peer)):
+		await get_tree().process_frame
+		if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+			return
+	in_game = true
+	security._opened = locks
+	for key in stock:
+		if field_site._loot.has(key):
+			field_site._loot[key].quantity = stock[key]
+			field_site._set_loot_visible(field_site._loot[key],stock[key]>0)
+	if not data.is_empty():
+		Checkpoint.restore_character(players.get_node(str(peer)),data)
+	_show_panel(null)
 
 
 func _peer_disconnected(peer_id: int) -> void:
 	if multiplayer.is_server():
+		security._locks.erase(peer_id)
+		lobby_ready = 0
+		lobby_start.disabled = true
 		for vehicle in get_tree().get_nodes_in_group("county_vehicle"):
 			vehicle.release_peer(peer_id)
 		field_site.release_pickup_claims(peer_id)

@@ -24,6 +24,21 @@ func _ready() -> void:
 			lamps.append(lamp)
 
 
+static func response_limit(role: String) -> float:
+	match role:
+		"swat": return 80.0/3.6
+		"military": return 96.0/3.6
+	return 66.0/3.6
+
+
+func top_speed() -> float:
+	return response_limit(response_model) if emergency=="police" else super.top_speed()
+
+
+func needs_pick() -> bool:
+	return emergency=="" and traffic_mode and not player_owned and driver_id==0 and not is_instance_valid(traffic_driver) and absf(speed)<=0.8
+
+
 func build(serial: int, police := false, medical := false, variant := "") -> void:
 	body_color = Color("#d9dedb" if police or medical else PAINT[posmod(serial,PAINT.size())])
 	response_model = variant

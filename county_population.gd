@@ -449,6 +449,7 @@ func _plan(data: Dictionary, task: String) -> void:
 		return
 	data.walking = []
 	data.erase("idle_center")
+	_leave_bench(data)
 	data.erase("park_activity")
 	data.crossing = false
 	data.until = 0.0
@@ -627,6 +628,21 @@ func _update_resident(data: Dictionary, delta: float, pedestrians: PackedVector2
 func _park_activity(data: Dictionary, avatar: Citizen) -> String:
 	var now: float = clock.seconds()
 	var current: Dictionary = data.get("park_activity",{})
+	if current.has("seat"):
+		var seat: Node3D = current.seat
+		var approach := seat.to_global(Vector3(0,0,-0.95))
+		if not current.get("sitting",false):
+			if now>current.until or avatar.global_position.distance_to(approach)>0.85:
+				_leave_bench(data)
+				data.erase("park_activity")
+				return "Spaziert"
+			current.sitting = true
+			current.until = now+10.0
+			avatar.global_position = seat.global_position
+			avatar.rotation.y = seat.global_rotation.y
+		if now<current.until:
+			return "Liest auf der Bank"
+		_leave_bench(data)
 	if not current.is_empty() and now<float(current.until):
 		return current.label
 	var index: int = data.get("park_visit",0)
@@ -648,13 +664,23 @@ func _park_activity(data: Dictionary, avatar: Citizen) -> String:
 	var label: String = hobbies[mode-2]
 	var until := now+8.0+posmod(int(avatar.profile.seed),6)
 	if mode==4:
-		var anchor: Vector3 = park.to_global(Vector3(-6 if index%2==0 else 6,0.08,8.35 if index%2==0 else -8.35))
-		if avatar.global_position.distance_squared_to(anchor)>1.0:
-			data.walking.append(_walk(_walk_surface(anchor)))
-			data.park_activity = {"label":label,"until":until+avatar.global_position.distance_to(anchor)/2.0}
+		for seat in park.get_children():
+			if not seat.is_in_group("park_seat") or _active.values().any(func(other): return other.get("park_activity",{}).get("seat")==seat):
+				continue
+			var approach: Vector3 = seat.to_global(Vector3(0,0,-0.95))
+			data.walking.append(_walk(_walk_surface(approach)))
+			data.park_activity = {"label":"Geht zur Parkbank","until":now+40,"seat":seat}
 			return "Geht zur Parkbank"
+		label = "Trinkt Wasser"
 	data.park_activity = {"label":label,"until":until}
 	return label
+
+
+func _leave_bench(data: Dictionary) -> void:
+	var activity: Dictionary = data.get("park_activity",{})
+	if activity.get("sitting",false):
+		data.avatar.global_position = activity.seat.to_global(Vector3(0,0,-0.95))
+		activity.sitting = false
 
 
 func _depart(data: Dictionary, destination: Node3D, on_road := false) -> void:
@@ -891,6 +917,11 @@ func _shoulder_path_clear(car: Vehicle, destination: Vector3) -> bool:
 	return not car.test_move(pose,motion)
 
 
+static func response_speed(role: String, chasing: bool) -> float:
+	var limit := Vehicle.response_limit(role)
+	return limit if chasing else minf(17.0,limit)
+
+
 func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVector2Array) -> bool:
 	var car: Vehicle = data.car
 	var path: Array = data.driving
@@ -898,7 +929,7 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 		return true
 	var location := _xy(car.global_position)
 	var urgent := car.emergency == "police" and car.siren_on
-	if urgent and not path[data.step].get("passing",false) and not path[data.step].get("bypass",false):
+	if (urgent or car.emergency=="") and not path[data.step].get("passing",false) and not path[data.step].get("bypass",false):
 		var now: float = clock.seconds()
 		if now >= float(data.get("check_traffic_at",0.0)):
 			data.check_traffic_at = now+0.25
@@ -998,7 +1029,12 @@ func _plan_pass(car: Vehicle, path: Array, step: int, origin: Vector2) -> void:
 	var nearest := 19.0
 	var obstacle := Vector2.ZERO
 	for other in get_tree().get_nodes_in_group("county_vehicle"):
-		if not other is Vehicle or other == car or other.emergency != "" or _stationary_obstacle(other) or absf(other.global_position.y-car.global_position.y)>2.0:
+		if not other is Vehicle or other == car or absf(other.global_position.y-car.global_position.y)>2.0:
+			continue
+		if car.emergency=="":
+			if other.emergency!="police" or not _stationary_obstacle(other):
+				continue
+		elif other.emergency!="" or _stationary_obstacle(other):
 			continue
 		var point := _xy(other.global_position)
 		if _in_lane(origin,forward,point,nearest,2.1):
@@ -1017,10 +1053,16 @@ func _plan_pass(car: Vehicle, path: Array, step: int, origin: Vector2) -> void:
 		var exit_point := obstacle+forward*5.0+offset
 		if not _pass_clear(car,origin,[entry,exit_point,path[join].at]):
 			continue
+		var traffic_light := {}
+		if car.emergency=="":
+			for i in range(step,join):
+				if path[i].controlled:
+					traffic_light = path[i]
+					break
 		for i in range(join-step):
 			path.remove_at(step)
 		for point: Vector2 in [exit_point,entry]:
-			path.insert(step,{"at":point,"turn":0,"east":false,"controlled":false,"passing":true})
+			path.insert(step,{"at":point,"turn":0,"east":traffic_light.get("east",false),"controlled":point==entry and not traffic_light.is_empty(),"passing":true})
 		return
 
 
@@ -1827,7 +1869,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			_route_search_car(data,lead,now)
 		elif not recovering and not bypass and not search and wanted and lead.is_finite() and now>=float(data.next_route) and (strategy_changed or data.get("searching",false) or (garage and data.get("garage_target")!=garage) or lead.distance_squared_to(data.approach)>reroute_distance*reroute_distance):
 			_route_response_car(data,lead,now)
-		var arrived := not recovering and _drive(data,delta,22.0 if data.chasing else 17.0,pedestrians)
+		var arrived := not recovering and _drive(data,delta,response_speed(data.role,data.chasing),pedestrians)
 		var on_scene := car.global_position.distance_squared_to(data.approach)<48.0*48.0
 		var park_and_walk: bool = not data.chasing and on_scene and not suspect_car and int(data.get("recovery_failures",0))>=4
 		if arrived or park_and_walk:

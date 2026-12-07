@@ -44,11 +44,16 @@ func _finish_spawn(car: Sedan, home: Node3D, state: Dictionary) -> void:
 	home.garage_proxy.hide()
 	car._initial_transform = home.garage_bay.global_transform
 	car.build(int(home.profile.seed))
+	restore_state(car,state)
+
+
+func restore_state(car: Node3D,state: Dictionary) -> void:
 	if state.is_empty():
 		return
 	car._receive_condition(state.condition,state.fuel,false,state.tires,state.tire_parts,state.parts,state.burning,state.wrecked)
 	car.trunk.snapshot(state.trunk,state.trunk_revision)
 	car.glovebox.snapshot(state.glovebox,state.glovebox_revision)
+	car.needs_hotwire = state.get("hotwire",false)
 	car.player_owned = state.owned
 	car.traffic_mode = not car.player_owned
 
@@ -130,10 +135,7 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 
 func _retire(record: Dictionary, car: Sedan) -> void:
 	record.pose = car.global_transform
-	record.state = {"condition":car.condition,"fuel":car.fuel,"tires":car._wheel_health(),"tire_parts":car._wheel_parts(),
-		"parts":car.installed_parts.duplicate(),"burning":car.burning,"wrecked":car.wrecked,"owned":car.player_owned,
-		"trunk":car.trunk.inventory.slots.duplicate(true),"trunk_revision":car.trunk.revision,
-		"glovebox":car.glovebox.inventory.slots.duplicate(true),"glovebox_revision":car.glovebox.revision}
+	record.state = car_state(car)
 	var id := String(record.home.name)
 	car.get_parent().remove_child(car)
 	car.queue_free()
@@ -152,3 +154,10 @@ func reset_session() -> void:
 			car.get_parent().remove_child(car)
 			car.queue_free()
 		_position_proxy(id,record.pose,true)
+
+
+func car_state(car: Node3D) -> Dictionary:
+	return {"condition":car.condition,"fuel":car.fuel,"tires":car._wheel_health(),"tire_parts":car._wheel_parts(),
+		"parts":car.installed_parts.duplicate(),"burning":car.burning,"wrecked":car.wrecked,"owned":car.player_owned,"hotwire":car.needs_hotwire,
+		"trunk":car.trunk.inventory.slots.duplicate(true),"trunk_revision":car.trunk.revision,
+		"glovebox":car.glovebox.inventory.slots.duplicate(true),"glovebox_revision":car.glovebox.revision}

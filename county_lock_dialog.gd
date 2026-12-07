@@ -10,6 +10,7 @@ var _finish_at := 0.0
 var _center := 0.0
 var _width := 0.0
 var _timed := false
+var vehicle_lock := false
 var _stage := 0
 var _stages := 1
 var _pose_kind := -3.0
@@ -126,5 +127,5 @@ func _process(_delta: float) -> void:
 	pose = Vector2(_overall.value,_pose_kind)
 	_preview.progress = _meter.value
 	_preview.queue_redraw()
-	if now>_finish_at:
+	if not vehicle_lock and now>_finish_at:
 		security.cancel_lock()

@@ -116,6 +116,7 @@ func _physics_process(delta: float) -> void:
 		_scan_vision()
 		if multiplayer.is_server():
 			_find_repairs()
+			_check_car_jobs()
 	_update_staff(delta)
 
 
@@ -794,6 +795,114 @@ func _begin(peer: int, action: StringName) -> void:
 	_next_lock_stage(peer,false)
 
 
+func begin_car(peer: int, car: Node3D, ignition: bool) -> void:
+	if not multiplayer.is_server() or _locks.has(peer) or _operations.has(peer):
+		return
+	var job := {"car":car,"action":&"ignition" if ignition else &"door","stage":0,"total":2,"width":0.12,"start":world.clock.seconds()}
+	if not _car_valid(peer,job):
+		return
+	_locks[peer] = job
+	if ignition:
+		var order := [0,1,2,3]
+		order.shuffle()
+		job.order = order
+		job.matched = []
+		if peer==multiplayer.get_unique_id():
+			_open_cables(order)
+		else:
+			_open_cables.rpc_id(peer,order)
+	else:
+		_next_lock_stage(peer,false)
+
+
+func _car_valid(peer: int, job: Dictionary) -> bool:
+	var player: Node = world.players.get_node_or_null(str(peer))
+	if not player or player.health<=0 or not is_instance_valid(job.car) or job.car.wrecked:
+		return false
+	var car = job.car
+	if job.action==&"ignition":
+		return car.driver_id==peer and car.needs_hotwire and not car.engine_on and not car.hood_open and car._can_run()
+	return car.needs_pick() and player.car_pose<0.03 and player.global_position.distance_to(car.door_position())<=3.2
+
+
+func _check_car_jobs() -> void:
+	for peer in _locks.keys():
+		var job: Dictionary = _locks[peer]
+		if job.has("car"):
+			if not _car_valid(peer,job):
+				_cancel(peer)
+			elif world.clock.seconds()-job.start>(35.0 if job.has("order") else 12.0):
+				_car_failed(peer,job.car)
+
+
+func _car_failed(peer: int, car: Node3D) -> void:
+	world.crime.vehicle_alarm(peer,car.global_position)
+	_car_sound(car.global_position)
+	if not multiplayer.get_peers().is_empty():
+		_car_sound.rpc(car.global_position)
+	_cancel(peer)
+
+
+@rpc("authority","call_remote","reliable")
+func _car_sound(at: Vector3) -> void:
+	var sound := AudioStreamPlayer3D.new()
+	add_child(sound)
+	sound.global_position = at
+	sound.stream = preload("res://field_audio.gd").track(&"siren")
+	sound.bus = &"Effects"
+	sound.max_distance = 65
+	sound.pitch_scale = 1.45
+	sound.play()
+	get_tree().create_timer(4.0).timeout.connect(sound.queue_free)
+
+
+@rpc("authority","call_remote","reliable")
+func _open_cables(order: Array) -> void:
+	world.cables.begin(order)
+	world._show_panel(world.cables)
+
+
+func connect_wire(left: int, right: int) -> void:
+	if multiplayer.is_server():
+		_wire(multiplayer.get_unique_id(),left,right)
+	else:
+		_request_wire.rpc_id(1,left,right)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_wire(left: int, right: int) -> void:
+	if multiplayer.is_server():
+		_wire(multiplayer.get_remote_sender_id(),left,right)
+
+
+func _wire(peer: int,left: int,right: int) -> void:
+	var job: Dictionary = _locks.get(peer,{})
+	if not job.has("order") or right<0 or right>=4 or left in job.matched:
+		return
+	if not _car_valid(peer,job):
+		_cancel(peer)
+		return
+	if job.order[right]!=left or world.clock.seconds()-job.start>35.0:
+		_car_failed(peer,job.car)
+		return
+	job.matched.append(left)
+	if peer==multiplayer.get_unique_id():
+		_wire_done(left,right)
+	else:
+		_wire_done.rpc_id(peer,left,right)
+	if job.matched.size()==4:
+		job.car.needs_hotwire = false
+		job.car.engine_on = true
+		job.car._refresh_dashboard()
+		job.car._publish_state()
+		_cancel(peer)
+
+
+@rpc("authority","call_remote","reliable")
+func _wire_done(left: int,right: int) -> void:
+	world.cables.accept(left,right)
+
+
 func lock_phase(now: float, start: float) -> float:
 	return fposmod(maxf(0.0,now-start),LOCK_PERIOD)/LOCK_PERIOD
 
@@ -803,14 +912,17 @@ func _next_lock_stage(peer: int, failed: bool) -> void:
 	job.start = world.clock.seconds()+0.18
 	job.center = 0.26+float(posmod(hash([job.action,job.stage]),45))*0.01
 	if peer == multiplayer.get_unique_id():
-		_lock_stage(job.stage,job.total,job.start,job.center,job.width,failed)
+		_lock_stage(job.stage,job.total,job.start,job.center,job.width,failed,job.has("car"))
 	else:
-		_lock_stage.rpc_id(peer,job.stage,job.total,job.start,job.center,job.width,failed)
+		_lock_stage.rpc_id(peer,job.stage,job.total,job.start,job.center,job.width,failed,job.has("car"))
 
 
 @rpc("authority","call_remote","reliable")
-func _lock_stage(stage: int, total: int, start: float, center: float, width: float, failed: bool) -> void:
+func _lock_stage(stage: int, total: int, start: float, center: float, width: float, failed: bool, vehicle := false) -> void:
 	world.lock_dialog.begin(stage,total,start,center,width,failed)
+	world.lock_dialog.vehicle_lock = vehicle
+	if vehicle:
+		world.lock_dialog._title.text = "Autotür knacken"
 	world._show_panel(world.lock_dialog)
 
 
@@ -832,6 +944,24 @@ func _tap(peer: int) -> void:
 	if not _locks.has(peer):
 		return
 	var job: Dictionary = _locks[peer]
+	if job.has("car"):
+		if job.has("order"):
+			return
+		if not _car_valid(peer,job):
+			_cancel(peer)
+			return
+		var elapsed: float = world.clock.seconds()-job.start
+		if elapsed>12.0 or absf(lock_phase(world.clock.seconds(),job.start)-float(job.center))>job.width+0.025:
+			_car_failed(peer,job.car)
+		elif job.stage+1<job.total:
+			job.stage += 1
+			_next_lock_stage(peer,false)
+		else:
+			job.car.engine_on = false
+			job.car.needs_hotwire = true
+			job.car.take_driver_seat(peer)
+			_cancel(peer)
+		return
 	var fixture := _valid_fixture(peer,job.action)
 	var now: float = world.clock.seconds()
 	if not fixture or now-job.start>12.0:
@@ -864,7 +994,7 @@ func _unlocked(action: StringName) -> void:
 
 
 func cancel_lock() -> void:
-	if world._active_panel == world.lock_dialog:
+	if world._active_panel in [world.lock_dialog,world.cables]:
 		world._show_panel(null)
 	if multiplayer.is_server():
 		_cancel(multiplayer.get_unique_id())
@@ -889,7 +1019,7 @@ func _cancel(peer: int) -> void:
 
 @rpc("authority","call_remote","reliable")
 func _hide_lock() -> void:
-	if world._active_panel == world.lock_dialog:
+	if world._active_panel in [world.lock_dialog,world.cables]:
 		world._show_panel(null)
 
 

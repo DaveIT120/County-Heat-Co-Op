@@ -50,6 +50,7 @@ var body_color := Color("#466256")
 var traffic_mode := false
 var traffic_driver: Node3D
 var player_owned := false
+var needs_hotwire := false
 var _controls := Vector3.ZERO
 var _control_age := 1.0
 var _door_time := 0.0
@@ -296,33 +297,44 @@ func exit_position() -> Vector3:
 	return to_global(Vector3(-1.66, 0.91, 0.12))
 
 
+func top_speed() -> float:
+	return MAX_SPEED
+
+
+func needs_pick() -> bool:
+	return false
+
+
 func request_control(action: StringName) -> void:
+	var player := _peer_player(multiplayer.get_unique_id())
+	var pick: bool = action==&"enter_car" and player and player.gear and player.gear.inventory.count(&"lockpick")>0
 	if multiplayer.is_server():
-		_use_control(multiplayer.get_unique_id(), action)
+		_use_control(multiplayer.get_unique_id(), action,pick)
 	else:
-		_request_control.rpc_id(1, action)
+		_request_control.rpc_id(1, action,pick)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _request_control(action: StringName) -> void:
+func _request_control(action: StringName,pick: bool) -> void:
 	if multiplayer.is_server():
-		_use_control(multiplayer.get_remote_sender_id(), action)
+		_use_control(multiplayer.get_remote_sender_id(), action,pick)
 
 
-func _use_control(peer: int, action: StringName) -> void:
+func _use_control(peer: int, action: StringName,pick := false) -> void:
 	var player := _peer_player(peer)
 	if player == null:
 		return
 	if action == &"enter_car" and not wrecked and driver_id == 0 and _door_time <= 0.0:
 		var occupied := is_instance_valid(traffic_driver)
 		if absf(speed) <= (3.2 if occupied else 0.8) and player.global_position.distance_to(door_position()) <= 3.2:
+			if needs_pick():
+				if pick:
+					world_site().get_parent().security.begin_car(peer,self,false)
+				return
 			if occupied:
 				var population = world_site().get_parent().population
 				population.eject_driver(self,peer)
-			player_owned = traffic_mode
-			traffic_mode = false
-			_traffic_end()
-			_set_driver(peer)
+			take_driver_seat(peer)
 		return
 	if action == &"car_hood" and _can_service(player):
 		hood_open = not hood_open
@@ -342,6 +354,9 @@ func _use_control(peer: int, action: StringName) -> void:
 			if absf(speed) < 1.0:
 				_set_driver(0)
 		&"car_ignition":
+			if needs_hotwire and not engine_on and not hood_open and _can_run():
+				world_site().get_parent().security.begin_car(peer,self,true)
+				return
 			engine_on = not engine_on and not hood_open and _can_run()
 		&"car_lights":
 			headlights_on = not headlights_on
@@ -498,6 +513,13 @@ func condition_text() -> String:
 	return "Karosserie %d%%  ·  Motor %d%%  ·  Reifen %d%%\nZündung %d%%  ·  Leitung %d%%  ·  Tank %d%%" % [ceilf(condition.x), ceilf(condition.y), ceilf(tire_health), ceilf(condition.z), ceilf(condition.w), ceilf(fuel)]
 
 
+func take_driver_seat(peer: int) -> void:
+	player_owned = player_owned or traffic_mode
+	traffic_mode = false
+	_traffic_end()
+	_set_driver(peer)
+
+
 func _set_driver(peer: int) -> void:
 	driver_id = peer
 	_controls = Vector3.ZERO
@@ -524,6 +546,7 @@ func reset_session() -> void:
 	driver_id = 0
 	traffic_driver = null
 	player_owned = false
+	needs_hotwire = false
 	engine_on = false
 	headlights_on = false
 	brake_lights = false
@@ -562,7 +585,7 @@ func sync_peer(peer: int) -> void:
 	if multiplayer.is_server():
 		trunk.snapshot.rpc_id(peer,trunk.inventory.slots,trunk.revision)
 		glovebox.snapshot.rpc_id(peer,glovebox.inventory.slots,glovebox.revision)
-		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time)
+		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned)
 		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned)
 		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
 
@@ -669,10 +692,10 @@ func _drive(delta: float) -> void:
 		elif _rebound_time <= 0.0:
 			var power := lerpf(0.32, 1.0, minf(condition.y, condition.z) / 100.0)
 			var tire_speed := lerpf(0.47, 1.0, tire_health / 100.0)
-			var target := (MAX_SPEED if throttle >= 0 else REVERSE_SPEED) * throttle * power * tire_speed
+			var target := (top_speed() if throttle >= 0 else REVERSE_SPEED) * throttle * power * tire_speed
 			var accel := 9.5 * grip if not is_zero_approx(throttle) else 4.2
 			speed = move_toward(speed, target, accel * delta)
-			speed = clampf(speed + slope_pull.dot(forward_on_ground) * delta, -REVERSE_SPEED * 1.35, MAX_SPEED * 1.15)
+			speed = clampf(speed + slope_pull.dot(forward_on_ground) * delta, -REVERSE_SPEED * 1.35, top_speed() if is_in_group("county_emergency_car") else MAX_SPEED * 1.15)
 			_side_speed = lerpf(_side_speed, slope_pull.dot(right_on_ground) * (1.0 - grip) * 0.75, 1.0 - exp(-5.0 * delta))
 		var travel := forward_on_ground * speed + right_on_ground * _side_speed
 		velocity.x = travel.x
@@ -913,7 +936,7 @@ func _sample_ground() -> void:
 
 func _publish_state() -> void:
 	if not multiplayer.get_peers().is_empty():
-		_receive_state.rpc(driver_id, engine_on, headlights_on, station, _door_time)
+		_receive_state.rpc(driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned)
 
 
 func _publish_condition() -> void:
@@ -939,7 +962,10 @@ func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: 
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float) -> void:
+func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float, hotwire := false, owned := false) -> void:
+	needs_hotwire = hotwire
+	if owned:
+		player_owned = true
 	if peer != 0 and traffic_mode:
 		player_owned = true
 		traffic_mode = false

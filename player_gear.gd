@@ -368,6 +368,8 @@ func _context_label() -> String:
 			&"enter_car":
 				if site.focused_car.wrecked:
 					return "Fahrzeug ausgebrannt."
+				if site.focused_car.needs_pick():
+					return "[%s] Autotür knacken" % Bindings.display_name(&"interact") if inventory.count(&"lockpick") else "Dietrich benötigt"
 				description = "Pull driver out" if is_instance_valid(site.focused_car.traffic_driver) else "Open driver's door" if site.focused_car.driver_id == 0 else "Driver's seat occupied"
 			&"exit_car": description = "Step out" if absf(site.focused_car.speed) < 1.0 else "Stop the car to step out"
 			&"car_ignition":
@@ -378,7 +380,7 @@ func _context_label() -> String:
 				elif not site.focused_car._can_run():
 					return "Motor startet nicht. Zustand unter der Motorhaube prüfen."
 				else:
-					description = "Motor starten"
+					description = "Zündung kurzschließen" if site.focused_car.needs_hotwire else "Motor starten"
 			&"car_lights": description = "Switch headlights off" if site.focused_car.headlights_on else "Switch headlights on"
 			&"car_radio": description = "Next radio station"
 			&"car_hood":

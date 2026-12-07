@@ -1,0 +1,130 @@
+extends RefCounted
+
+const DIR := "user://checkpoints/"
+
+
+static func files() -> PackedStringArray:
+	var paths := PackedStringArray()
+	var dir := DirAccess.open(DIR)
+	if dir:
+		for file in dir.get_files():
+			if file.ends_with(".save"):
+				paths.append(file)
+	paths.sort()
+	paths.reverse()
+	return paths
+
+
+static func write(data: Dictionary) -> Error:
+	var folder := ProjectSettings.globalize_path(DIR)
+	var result := DirAccess.make_dir_recursive_absolute(folder)
+	if result!=OK:
+		return result
+	var name := Time.get_datetime_string_from_system().replace(":", "-")+"_"+str(Time.get_ticks_usec())
+	var file := FileAccess.open(DIR+name+".tmp",FileAccess.WRITE)
+	if not file:
+		return FileAccess.get_open_error()
+	file.store_var(data)
+	file.flush()
+	result = file.get_error()
+	file.close()
+	if result!=OK:
+		return result
+	return DirAccess.rename_absolute(folder.path_join(name+".tmp"),folder.path_join(name+".save"))
+
+
+static func read(name: String) -> Dictionary:
+	if name.is_empty() or name!=name.get_file():
+		return {}
+	var file := FileAccess.open(DIR+name,FileAccess.READ)
+	if file:
+		var data = file.get_var(false)
+		if data is Dictionary and data.get("version")==1 and data.has("host") and data.has("world"):
+			return data
+	return {}
+
+
+static func character(player) -> Dictionary:
+	var gear = player.gear
+	return {"position":player.vehicle.exit_position() if is_instance_valid(player.vehicle) else player.global_position,
+		"yaw":player.rotation.y,"health":player.health,"slots":gear.inventory.slots.duplicate(true),"outfit":gear.outfit.duplicate(),
+		"weapons":gear._weapons.duplicate(true),"assigned":gear._assigned.duplicate(),"weapon":gear.weapon_id,
+		"equipped":gear.equipped,"held":gear.held_slot()}
+
+
+static func restore_character(player,data: Dictionary) -> void:
+	var gear = player.gear
+	player.global_position = data.position
+	player.rotation.y = data.yaw
+	player._view_yaw = data.yaw
+	player.health = data.health
+	player.hud.health = data.health
+	gear.inventory.slots.assign(data.slots)
+	gear.outfit = data.outfit
+	gear.rig.set_shirt(gear.outfit,player.jacket_color)
+	gear._weapons = data.weapons
+	gear._assigned.assign(data.assigned)
+	gear.weapon_id = data.weapon
+	if data.equipped:
+		gear.equip_weapon(data.weapon)
+	elif int(data.held)>=0:
+		gear.hold_slot(data.held)
+	gear._refresh()
+
+
+static func county(world) -> Dictionary:
+	var site = world.field_site
+	var car = site.car
+	var loot := {}
+	for key in site._loot:
+		loot[key] = site._loot[key].quantity
+	var drops := []
+	for body in site._pickups.values():
+		drops.append([body.item,body.quantity,body.weapon_state,body.global_position])
+	var garages := {}
+	for key in world.population.fleet._records:
+		var record: Dictionary = world.population.fleet._records[key]
+		var sedan = record.home.parked_car
+		if is_instance_valid(sedan):
+			garages[key] = [sedan.global_transform,world.population.fleet.car_state(sedan)]
+		elif not record.state.is_empty():
+			garages[key] = [record.pose,record.state]
+	return {"minutes":world.clock.minutes,"elapsed":world.clock.seconds(),"loot":loot,"drops":drops,
+		"interiors":site.interiors.states,"locks":world.security._opened,"robbed":world.crime.robbed_until,
+		"progress":world.crime._loot_progress,"tokens":world.crime._loot_tokens,"serial":world.crime._next_loot_token,
+		"sold":world.market.sold,"host_crime":world.crime._state(1),"windows":site._broken_windows,
+		"wallet":world.market.account(1),"garages":garages,"car":world.population.fleet.car_state(car),"pose":car.global_transform}
+
+
+static func restore_county(world,data: Dictionary) -> void:
+	world.clock.sync_clock(data.minutes,data.elapsed)
+	world.market._set_account(1,data.wallet)
+	world.crime.robbed_until = data.robbed
+	world.security._opened = data.locks
+	world.crime._loot_progress = data.get("progress",{})
+	world.crime._loot_tokens = data.get("tokens",{})
+	world.crime._next_loot_token = data.get("serial",0)
+	world.market.sold = data.get("sold",{})
+	if data.has("host_crime"):
+		world.crime.states[1] = data.host_crime
+	var site = world.field_site
+	for path in data.get("windows",{}):
+		for pane in data.windows[path]:
+			site._set_window(path,pane,true)
+	site.interiors.snapshot(data.interiors)
+	for key in data.loot:
+		if site._loot.has(key):
+			site._loot[key].quantity = data.loot[key]
+			site._set_loot_visible(site._loot[key],data.loot[key]>0)
+	for drop in data.drops:
+		site.spawn_collectible(drop[0],drop[1],drop[2],drop[3])
+	var fleet = world.population.fleet
+	var car = site.car
+	car.global_transform = data.pose
+	car._traffic_end()
+	fleet.restore_state(car,data.car)
+	car.traffic_mode = false
+	for key in data.garages:
+		if fleet._records.has(key):
+			fleet._records[key].pose = data.garages[key][0]
+			fleet._records[key].state = data.garages[key][1]
