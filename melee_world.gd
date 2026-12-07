@@ -7,17 +7,20 @@ const Valuables := preload("res://city_valuables.gd")
 const PARRY_MS := 185
 var _guards: Dictionary = {}
 var _next_strike: Dictionary = {}
+var _last_fist_hit: Dictionary = {}
 var site: Node3D
 
 
 func reset() -> void:
 	_guards.clear()
 	_next_strike.clear()
+	_last_fist_hit.clear()
 
 
 func release(peer: int) -> void:
 	_guards.erase(peer)
 	_next_strike.erase(peer)
+	_last_fist_hit.erase(peer)
 
 
 func guard(active: bool) -> void:
@@ -68,10 +71,8 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 	var stop: Vector3 = hit.get("position", to)
 	var target := _nearby_peer(peer, from, stop)
 	var population = site.get_parent().population
-	if population != null:
-		population.report_suspicion(player.global_position,peer)
 	if target != null:
-		_hit_player(peer, player, target, heavy, now)
+		_hit_player(peer, player, target, heavy, now,not using_tool)
 		return
 	if hit.is_empty():
 		return
@@ -88,7 +89,11 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 			site.hit_feedback(peer,&"melee")
 			if population != null:
 				population.actor_hurt(collider,peer)
+				if collider.health>0 and not collider.uniform and site.get_parent().crime.masked(peer):
+					population.vision_alert(collider,peer,from,true)
 			if collider.health==0 and site.get_parent().crime:
+				if not using_tool:
+					site.get_parent().crime.force_mask(peer)
 				site.get_parent().crime.killed(peer,collider.uniform,collider.global_position)
 	elif collider is Fixture and collider.kind == "vase":
 		site.interiors.activate(collider,peer)
@@ -98,6 +103,8 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 	elif collider == site._officer:
 		collider.health = maxi(0,int(collider.health)-(23 if heavy else 10)-(12 if using_tool else 0))
 		if collider.health == 0:
+			if not using_tool:
+				site.get_parent().crime.force_mask(peer)
 			var flat := Vector3(direction.x, 0, direction.z).normalized()
 			if not flat.is_zero_approx():
 				site.knock_officer(flat)
@@ -120,7 +127,7 @@ func _nearby_peer(attacker: int, start: Vector3, stop: Vector3) -> CharacterBody
 	return nearest
 
 
-func _hit_player(attacker: int, source: CharacterBody3D, target: CharacterBody3D, heavy: bool, now: int) -> void:
+func _hit_player(attacker: int, source: CharacterBody3D, target: CharacterBody3D, heavy: bool, now: int, fists: bool) -> void:
 	var peer := target.get_multiplayer_authority()
 	var guarded := _guards.has(peer)
 	if guarded:
@@ -136,11 +143,15 @@ func _hit_player(attacker: int, source: CharacterBody3D, target: CharacterBody3D
 		_feedback(peer, 4 if heavy else 2, source.global_position, &"blocked")
 		site.hit_feedback(attacker, &"guard")
 	else:
-		_feedback(peer, 20 if heavy else 9, source.global_position, &"")
+		if fists:
+			_last_fist_hit[peer] = {"attacker":attacker,"expires":now+550}
+		_feedback(peer,20 if heavy else 9,source.global_position,&"fists_damage" if fists else &"")
 		site.hit_feedback(attacker, &"melee")
 
 
 func _feedback(peer: int, damage: int, from: Vector3, kind: StringName) -> void:
+	if damage>0 and kind!=&"fists_damage":
+		_last_fist_hit.erase(peer)
 	if peer == multiplayer.get_unique_id():
 		_receive_feedback(damage, from, kind)
 	else:
@@ -155,5 +166,12 @@ func _receive_feedback(damage: int, from: Vector3, kind: StringName) -> void:
 	player.apply_damage(damage, from, &"", &"right_arm" if kind == &"glass" else &"torso")
 	if kind == &"parried":
 		player.gear.fists.stagger()
-	if kind != &"":
+	if kind not in [&"",&"fists_damage"]:
 		player.hud.confirm_hit(kind)
+
+
+func confirm_melee_death(peer: int) -> void:
+	var hit: Dictionary = _last_fist_hit.get(peer,{})
+	_last_fist_hit.erase(peer)
+	if not hit.is_empty() and Time.get_ticks_msec()<int(hit.expires):
+		site.get_parent().crime.force_mask(hit.attacker)

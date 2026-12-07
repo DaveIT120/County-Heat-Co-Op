@@ -9,6 +9,14 @@ var _started := 0.0
 var _finish_at := 0.0
 var _center := 0.0
 var _width := 0.0
+var _timed := false
+var _stage := 0
+var _stages := 1
+var _pose_kind := -3.0
+var _preview: Control
+var _tap_button: Button
+var _overall: ProgressBar
+var pose := Vector2(-1,0)
 
 
 func _ready() -> void:
@@ -32,6 +40,8 @@ func _ready() -> void:
 	layout.add_child(_title)
 	_status = Label.new()
 	layout.add_child(_status)
+	_preview = preload("res://activity_preview.gd").new()
+	layout.add_child(_preview)
 	_meter = ProgressBar.new()
 	_meter.max_value = 1.0
 	_meter.step = 0.0
@@ -44,9 +54,14 @@ func _ready() -> void:
 	_meter.add_child(_target)
 	_target.anchor_bottom = 1.0
 	var tap := Button.new()
+	_tap_button = tap
 	tap.text = "Einrasten"
 	tap.pressed.connect(press)
 	layout.add_child(tap)
+	_overall = ProgressBar.new()
+	_overall.max_value = 1.0
+	_overall.custom_minimum_size.y = 14
+	layout.add_child(_overall)
 	var cancel := Button.new()
 	cancel.text = "Abbrechen"
 	cancel.pressed.connect(func(): security.cancel_lock())
@@ -55,6 +70,15 @@ func _ready() -> void:
 
 
 func begin(stage: int, total: int, started: float, center: float, width: float, failed: bool) -> void:
+	_timed = false
+	_stage = stage
+	_stages = total
+	_pose_kind = -3.0
+	_preview.action = "lock"
+	_title.text = "Schloss öffnen"
+	_tap_button.show()
+	_target.show()
+	_overall.show()
 	_started = started
 	_finish_at = started+12.0
 	_center = center
@@ -63,10 +87,26 @@ func begin(stage: int, total: int, started: float, center: float, width: float, 
 	_target.anchor_right = center+width
 	_status.text = "%s%d / %d · Leertaste im grünen Bereich" % ["Daneben. " if failed else "",stage+1,total]
 	_meter.value = 0.0
+	pose = Vector2(float(stage)/maxi(1,total),_pose_kind)
+
+
+func begin_timed(kind: String, started: float, length: float) -> void:
+	_timed = true
+	_pose_kind = -5.0 if kind=="wire" else -4.0
+	_preview.action = kind
+	_title.text = {"wire":"Kabel trennen","vent":"Lüftungsgitter öffnen","safe":"Tresor öffnen"}.get(kind,"Schrank öffnen")
+	_status.text = "Aktion läuft"
+	_started = started
+	_finish_at = started+length
+	_tap_button.hide()
+	_target.hide()
+	_overall.hide()
+	_meter.value = 0.0
+	pose = Vector2(0,_pose_kind)
 
 
 func press() -> void:
-	if visible and security:
+	if visible and security and not _timed:
 		security.tap_lock()
 
 
@@ -74,6 +114,17 @@ func _process(_delta: float) -> void:
 	if not visible or not security:
 		return
 	var now: float = security.world.clock.seconds()
+	if _timed:
+		var progress := clampf((now-_started)/maxf(0.01,_finish_at-_started),0.0,1.0)
+		_meter.value = progress
+		pose = Vector2(progress,_pose_kind)
+		_preview.progress = progress
+		_preview.queue_redraw()
+		return
 	_meter.value = security.lock_phase(now,_started)
+	_overall.value = clampf((float(_stage)+_meter.value)/maxi(1,_stages),0,1)
+	pose = Vector2(_overall.value,_pose_kind)
+	_preview.progress = _meter.value
+	_preview.queue_redraw()
 	if now>_finish_at:
 		security.cancel_lock()

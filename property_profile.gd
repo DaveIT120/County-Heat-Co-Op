@@ -27,6 +27,7 @@ static func reward(fixture: String, seed_value: int) -> StringName:
 		"painting": return &"painting"
 		"closet": return &"safe_key"
 		"vase": return &"gold_watch" if seed_value % 2 else &"cash_bundle"
+		"loose": return &"cash_bundle" if seed_value%2 else &"gold_watch"
 		"safe": return &"briefcase" if seed_value % 2 else &"antique_clock"
 	return &""
 
@@ -36,7 +37,7 @@ static func extra_fixture(difficulty: float) -> String:
 
 
 static func loot_list(profile: Dictionary, kind: String, layout_seed: int) -> String:
-	var fixtures := ["painting", ["closet", "vase", "safe"][layout_seed % 3]]
+	var fixtures := ["painting","loose",["closet","vase","safe"][layout_seed%3]]
 	if kind in HOMES:
 		fixtures.append("closet")
 		fixtures.append(extra_fixture(profile.difficulty))

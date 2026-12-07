@@ -24,6 +24,9 @@ func interact(action: StringName,gear) -> void:
 	if security and security.is_locked(fixture) and not (fixture.kind == "safe" and has_key):
 		security.begin_lock(action,gear)
 		return
+	if fixture.kind in ["closet","vent"] or (fixture.kind=="safe" and not security.is_locked(fixture)):
+		security.begin_timed(action)
+		return
 	if multiplayer.is_server():
 		use(multiplayer.get_unique_id(),action,has_key,has_pick)
 	else:
@@ -52,8 +55,6 @@ func use(peer: int,action: StringName,has_key: bool,has_pick := false,solved := 
 		else:
 			_consume_pick.rpc_id(peer)
 	activate(prop,peer)
-	if prop.kind != "door":
-		get_parent().get_parent().population.report_suspicion(actor.global_position,peer,true)
 
 
 @rpc("authority","call_remote","reliable")
@@ -75,11 +76,17 @@ func activate(prop, peer := 0) -> void:
 	_apply(prop.action,value)
 	if not multiplayer.get_peers().is_empty():
 		_apply.rpc(prop.action,value)
+	if previous==0 and prop.kind=="vase":
+		world.security.hear(prop.global_position+Vector3.UP*0.52,10.5,peer)
 	if previous == 0 and prop.reward != &"":
-		var at: Vector3 = prop.to_global(Vector3(0,0.5,0.85))
-		get_parent().spawn_collectible(prop.reward,1,{},at)
-		if peer!=0 and prop.reward not in [&"safe_key",&"lockpick"] and world.crime and world.security:
-			world.crime.mark_robbed(peer,world.security.owner_of(prop))
+		var at: Vector3 = prop.global_position if prop.kind=="loose" else prop.to_global(Vector3(0,0.27,0.55))
+		var token: Dictionary = world.crime.stamp_loot(world.security.owner_of(prop),prop)
+		var pickup: StringName = get_parent().spawn_collectible(prop.reward,1,{"loot_token":token} if not token.is_empty() else {},at)
+		if prop.kind=="loose" and peer>0:
+			if peer==multiplayer.get_unique_id():
+				get_parent().collect_spawned(pickup)
+			else:
+				get_parent().collect_spawned.rpc_id(peer,pickup)
 
 
 func open_response_door(prop: Node3D) -> void:
@@ -96,6 +103,9 @@ func _apply(action: StringName,value: int) -> void:
 	var prop = get_tree().get_first_node_in_group(action)
 	if prop:
 		prop.apply(value)
+		if value>0 and prop.kind!="loose":
+			var sound := &"glass" if prop.kind=="vase" else &"lockpick"
+			preload("res://field_audio.gd").play_at(get_parent(),sound,prop.global_position,15.0)
 
 @rpc("authority","call_remote","reliable")
 func snapshot(entries: Dictionary) -> void:

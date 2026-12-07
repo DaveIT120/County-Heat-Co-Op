@@ -2,7 +2,7 @@ extends Node3D
 
 const Sedan := preload("res://citizen_car.gd")
 const Space := preload("res://vehicle_spawn_space.gd")
-const CAR_LIMIT := 12
+const CAR_LIMIT := 18
 const LOAD_DISTANCE := 92.0
 const UNLOAD_DISTANCE := 128.0
 
@@ -72,7 +72,7 @@ func _position_proxy(id: String, pose: Transform3D, shown: bool) -> void:
 		proxy.visible = shown and not is_instance_valid(_records[id].home.parked_car)
 
 
-func update(visitors: PackedVector3Array, actors: Dictionary) -> void:
+func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -> void:
 	if not multiplayer.is_server():
 		return
 	var protected := {}
@@ -86,6 +86,8 @@ func update(visitors: PackedVector3Array, actors: Dictionary) -> void:
 	for id in _records:
 		var record: Dictionary = _records[id]
 		var car: Sedan = record.home.parked_car
+		if not is_instance_valid(car) and projected.has(id) and not record.state.get("owned",false) and not record.state.get("wrecked",false):
+			record.pose = projected[id]
 		var pose: Transform3D = car.global_transform if is_instance_valid(car) else record.pose
 		var distance := INF
 		for visitor in visitors:

@@ -8,7 +8,10 @@ const TRIM := "#e9e3cf"
 const PARKING_LEVEL := -4.65
 const RAMP_WIDTH := 4.65
 const Property := preload("res://property_profile.gd")
+const Props := preload("res://prop_mesh.gd")
 const Fixture := preload("res://city_fixture.gd")
+const FloorPlan := preload("res://county_floor_plan.gd")
+const Tower := preload("res://county_tower_plan.gd")
 const SIGNS := {"bank":"COUNTY TRUST", "police":"COUNTY POLICE", "jeweler":"OPAL & ORE",
 	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS"}
 const ACCENTS := {"bank":"#555d4e", "police":"#344d73", "jeweler":"#22645b", "fuel":"#d45739",
@@ -35,6 +38,12 @@ var parking_ramp := Rect2()
 var basement_side := 0
 var _refit_pending := false
 var _refit_revision := 0
+var _plan := {}
+var _rear_shell: StaticBody3D
+var _wall_color := ""
+var tower_layout := false
+var _tower_floors := {}
+var _tower_structure: StaticBody3D
 
 
 func _box(p: Vector3, size: Vector3, tint: String, solid := false) -> void:
@@ -64,16 +73,11 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		var center_x := float(basement_side)*(w/2+RAMP_WIDTH/2+0.38)
 		parking_ramp = Rect2(center_x-RAMP_WIDTH/2,bottom,RAMP_WIDTH,front+2.6-bottom)
 	var wall: String = WALLS[variation % WALLS.size()] if home else "#dfd4bd"
+	_wall_color = wall
 	var accent: String = ROOFS[variation % ROOFS.size()] if home else ACCENTS[kind]
 	front_door = add_door(self, Vector3(0,0.07,front), 0.0, 2.37, 2.55)
 	# All buildings share an unobstructed central doorway opening onto a shallow apron.
 	_box(Vector3(0,0.015,apron/2),Vector3(w+0.72,0.13,d+apron),"#a7a49a",true)
-	var rear_x := w*0.35 if kind in ["house","villa","terrace"] else 0.0
-	var rear_width := 1.65
-	rear_door = add_door(self,Vector3(rear_x,0.07,-front),0.0,rear_width,2.4)
-	for span in [Vector2(-w/2,rear_x-rear_width/2),Vector2(rear_x+rear_width/2,w/2)]:
-		_box(Vector3((span.x+span.y)*0.5,h/2,-front),Vector3(span.y-span.x,h,0.26),wall,true)
-	_box(Vector3(rear_x,(h+2.42)/2,-front),Vector3(rear_width,h-2.42,0.26),wall,true)
 	for side in [-1,1]:
 		if side == garage_side:
 			var door_z := front - 3.10
@@ -106,7 +110,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		_home_garage(w,front,apron,wall,accent)
 	if kind in ["house","villa","terrace"]:
 		_garden(w, front, variation)
-	var multilevel := urban or kind == "villa"
+	var multilevel := urban or kind in ["house","villa"]
 	if not multilevel:
 		_box(Vector3(0,h+0.12,0),Vector3(w+0.6,0.24,d+0.7),accent,true)
 	if multilevel:
@@ -122,18 +126,13 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 			sign_label.visibility_range_end = 210
 			add_child(sign_label)
 			_neon(sign_label)
-	elif kind == "house":
-		var roof := CSGPolygon3D.new()
-		roof.polygon = PackedVector2Array([Vector2(-w/2-0.6,0),Vector2(w/2+0.6,0),Vector2(0,2.4)])
-		roof.depth = d+1.0
-		roof.position = Vector3(0,h+0.23,front+0.5)
-		var roof_material := StandardMaterial3D.new()
-		roof_material.albedo_color = Color(accent)
-		roof.material = roof_material
-		add_child(roof)
-		_box(Vector3(w*0.23,h+1.6,-d*0.2),Vector3(0.8,2.9,0.85),"#936957")
+	if kind == "house":
+		var roof := PrismMesh.new()
+		roof.size = Vector3(w+1.2,2.4,d+1.0)
+		Props.piece(self,roof,Vector3(0,h+storeys*STOREY+1.43,0),Props.material(accent))
+		_box(Vector3(w*0.23,h+storeys*STOREY+1.6,-d*0.2),Vector3(0.8,2.9,0.85),"#936957")
 
-	else:
+	elif not multilevel:
 		_box(Vector3(0,h-0.55,front+0.24),Vector3(w-0.3,1.0,0.38),accent)
 		var sign_label := Label3D.new()
 		sign_label.text = SIGNS[kind]
@@ -146,7 +145,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		_neon(sign_label)
 		_furnish(kind,w,d,front,accent)
 		_street_sign(kind,w,front,h,accent)
-	_batch(440.0 if storeys < 10 else 1040.0)
+	set_meta("exterior_visual",_batch(440.0 if storeys<10 else 1040.0))
 	if not panes.is_empty():
 		if glazing == null:
 			glazing = StandardMaterial3D.new()
@@ -159,6 +158,33 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		windows.build(panes,cube,glazing,255.0 if storeys < 10 else 660.0)
 		panes.clear()
 	ground_height = h
+	_plan = FloorPlan.generate(kind,footprint,storeys,STAIR_WIDTH,stair_run(),layout_seed())
+	if tower_layout:
+		_rebuild_tower_structure()
+	_build_rear_wall()
+
+
+func _build_rear_wall() -> void:
+	if is_instance_valid(_rear_shell):
+		remove_child(_rear_shell)
+		_rear_shell.queue_free()
+	_rear_shell = _room_shell(0,0)
+	var x: float = _plan.get("rear",0.0)
+	var front := -footprint.y/2
+	var half := footprint.x/2
+	var material := preload("res://prop_mesh.gd").material(_wall_color)
+	var props := preload("res://prop_mesh.gd")
+	rear_door = add_door(_rear_shell,Vector3(x,0.07,front),0.0,1.65,2.4,room_generation())
+	# Pursuit and the map use building-local door coordinates.
+	for gap in [Vector2(-half,x-0.825),Vector2(x+0.825,half)]:
+		var dims := Vector3(gap.y-gap.x,ground_height,0.26)
+		var at := Vector3((gap.x+gap.y)/2,ground_height/2,front)
+		props.box(_rear_shell,dims,at,material)
+		props.solid_box(_rear_shell,dims,at)
+	var lintel := Vector3(1.65,ground_height-2.42,0.26)
+	var above := Vector3(x,(ground_height+2.42)/2,front)
+	props.box(_rear_shell,lintel,above,material)
+	props.solid_box(_rear_shell,lintel,above)
 
 
 func add_door(parent: Node3D, at: Vector3, yaw: float, width: float, height: float, epoch := 0) -> Fixture:
@@ -211,11 +237,16 @@ func loot_pool() -> String:
 func _build_ground_room() -> void:
 	var left := -footprint.x/2
 	var right := footprint.x/2-(STAIR_WIDTH if storeys>0 else 0.0)
-	ground_room = _room_shell((left+right)*0.5, 0)
+	ground_room = _room_shell(0.0 if tower_layout or get_meta("kind")=="house" else (left+right)*0.5,0)
 	ground_room.set_meta("layout_epoch", room_generation())
 	ground_room.profile = profile
-	preload("res://city_interior.gd").new().furnish(ground_room, get_meta("kind"),
-		right-left, footprint.y, ground_height, layout_seed())
+	var interior := preload("res://city_interior.gd").new()
+	if tower_layout:
+		interior.furnish_tower_lobby(ground_room,footprint,ground_height,layout_seed())
+	elif get_meta("kind")=="house":
+		interior.furnish_house_ground(ground_room,footprint,ground_height,layout_seed())
+	else:
+		interior.furnish(ground_room,get_meta("kind"),right-left,footprint.y,ground_height,layout_seed())
 	ground_room._batch(85.0)
 
 
@@ -228,7 +259,7 @@ func stream_ground_room(visitors: PackedVector3Array) -> void:
 	if ground_height <= 0.0:
 		return
 	var available := is_instance_valid(ground_room)
-	var distance := 72.0 if available else 55.0
+	var distance := 56.0 if available else 40.0
 	for visitor in visitors:
 		if absf(visitor.y-global_position.y) < 14.0 and global_position.distance_squared_to(visitor) < distance*distance:
 			ensure_ground_room()
@@ -240,22 +271,40 @@ func stream_ground_room(visitors: PackedVector3Array) -> void:
 
 
 func renew_layout(epoch: int, visitors: PackedVector3Array) -> void:
-	if layout_epoch == epoch and not _refit_pending:
+	if ground_height<=0.0 or (layout_epoch == epoch and not _refit_pending):
 		return
 	for visitor in visitors:
 		var local := to_local(visitor)
 		if absf(local.x) < footprint.x/2+1.5 and absf(local.z) < footprint.y/2+1.5 and local.y < ground_height+storeys*STOREY+4:
 			return
+	apply_layout(epoch,_refit_revision+int(_refit_pending))
+
+
+func apply_layout(epoch: int, revision: int) -> void:
+	if ground_height<=0.0 or (layout_epoch==epoch and _refit_revision==revision):
+		return
+	var old_epoch := layout_epoch
+	var old_revision := _refit_revision
 	layout_epoch = epoch
-	if _refit_pending:
-		_refit_revision += 1
-		_refit_pending = false
-		var state = get_tree().get_first_node_in_group("city_loot_state")
-		for door in [front_door,rear_door]:
-			if is_instance_valid(door):
-				door.apply(0)
-				if state:
-					state.states.erase(door.action)
+	_refit_revision = revision
+	var next := FloorPlan.generate(get_meta("kind"),footprint,storeys,STAIR_WIDTH,stair_run(),layout_seed())
+	var tower_next := _new_tower_floors() if tower_layout else {}
+	if next.is_empty() or not FloorPlan.reachable(next,footprint,STAIR_WIDTH,stair_run()) or (tower_layout and tower_next.size()!=storeys):
+		layout_epoch = old_epoch
+		_refit_revision = old_revision
+		return
+	_plan = next
+	_tower_floors = tower_next
+	if tower_layout:
+		_rebuild_tower_structure()
+	_refit_pending = false
+	var state = get_tree().get_first_node_in_group("city_loot_state")
+	for door in [front_door,rear_door]:
+		if is_instance_valid(door):
+			door.apply(0)
+			if state:
+				state.states.erase(door.action)
+	_build_rear_wall()
 	var rebuild := is_instance_valid(ground_room)
 	if rebuild:
 		remove_child(ground_room)
@@ -270,7 +319,7 @@ func renew_layout(epoch: int, visitors: PackedVector3Array) -> void:
 
 
 const STAIR_WIDTH := 2.15
-const RUN := 7.0
+const RUN := 5.2
 const STOREY := 3.35
 var storeys := 0
 var garage_side := 0
@@ -399,35 +448,43 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 		storeys = 6 + variation % 9
 		storeys = maxi(storeys,tower_levels)
 		wall = ["#6d7f85","#515e68","#958e80"][variation % 3]
+	elif kind == "house":
+		storeys = 2
 	elif kind == "villa":
 		storeys = 1
 	base_height = base
 	room_size = Vector2(w,d)
 	interior_seed = variation
 	var lane := (w-STAIR_WIDTH)/2
+	var run := stair_run()
+	tower_layout = w>=16.0 and d>=16.0 and kind in ["office","hotel","apartment"]
 	for level in storeys:
 		var y := base + level*STOREY
 		var lower := 0.08 if level == 0 else y-STOREY
-		_stairs(lane,lower,y)
-		# Two landings and an uninterrupted return aisle flank the stair opening.
-		_box(Vector3(-STAIR_WIDTH/2,y-0.09,0),Vector3(w-STAIR_WIDTH,0.18,d),TRIM,true)
-		var landing := (d-RUN)/2
+		if not tower_layout:
+			_stairs(lane,lower,y)
+			_box(Vector3(-STAIR_WIDTH/2,y-0.09,0),Vector3(w-STAIR_WIDTH,0.18,d),TRIM,true)
+		var landing := (d-run)/2
 		for side in [-1,1]:
-			_box(Vector3(lane,y-0.09,side*(RUN+landing)/2),Vector3(STAIR_WIDTH,0.18,landing),TRIM,true)
+			if not tower_layout:
+				_box(Vector3(lane,y-0.09,side*(run+landing)/2),Vector3(STAIR_WIDTH,0.18,landing),TRIM,true)
 			_box(Vector3(side*w/2,y+STOREY/2,0),Vector3(0.20,STOREY,d),wall,true)
 			var balcony: bool = side == 1 and (kind in ["villa","terrace","apartment"] or kind == "hotel" and level%3 == 0)
 			_window_wall(w,side*d/2,y,wall,balcony)
-		_box(Vector3(w/2-STAIR_WIDTH,y+0.48,0),Vector3(0.11,0.96,RUN),accent,true)
+		if not tower_layout:
+			_box(Vector3(w/2-STAIR_WIDTH,y+0.48,0),Vector3(0.11,0.96,run),accent,true)
 	var top := base+storeys*STOREY
 	if storeys >= 30 and kind != "hotel":
 		_box(Vector3(0,top+0.85,0),Vector3(w*0.78,1.7,d*0.76),wall,true)
 		_box(Vector3(0,top+1.85,0),Vector3(w*0.58,0.65,d*0.55),accent,true)
 	if kind == "hotel":
-		_stairs(lane,top-STOREY,top+0.12)
-		_box(Vector3(-STAIR_WIDTH/2,top,0),Vector3(w-STAIR_WIDTH,0.24,d),accent,true)
-		var landing := (d-RUN)/2
+		if not tower_layout:
+			_stairs(lane,top-STOREY,top+0.12)
+			_box(Vector3(-STAIR_WIDTH/2,top,0),Vector3(w-STAIR_WIDTH,0.24,d),accent,true)
+		var landing := (d-run)/2
 		for side in [-1,1]:
-			_box(Vector3(lane,top,side*(RUN+landing)/2),Vector3(STAIR_WIDTH,0.24,landing),accent,true)
+			if not tower_layout:
+				_box(Vector3(lane,top,side*(run+landing)/2),Vector3(STAIR_WIDTH,0.24,landing),accent,true)
 			_box(Vector3(side*w/2,top+0.55,0),Vector3(0.18,1.10,d),TRIM,true)
 			_box(Vector3(0,top+0.55,side*d/2),Vector3(w,1.10,0.18),TRIM,true)
 		_pool(Vector3(-w*0.23,top+0.18,0),Vector2(w*0.34,d*0.47))
@@ -539,6 +596,60 @@ func _underground_parking(w: float, d: float) -> void:
 	add_child(sign_label)
 
 
+func parking_contains(at: Vector3, approach := false) -> bool:
+	if not parking_ramp.has_area():
+		return false
+	var local := to_local(at)
+	var point := Vector2(local.x,local.z)
+	if parking_ramp.grow(0.35 if not approach else 3.2).has_point(point):
+		return local.y <= (1.9 if approach else 0.65) and local.y>PARKING_LEVEL-1.0
+	var wing := Rect2(Vector2(minf(-footprint.x/2,parking_ramp.position.x),-footprint.y/2),
+		Vector2(footprint.x+parking_ramp.size.x+0.38,footprint.y))
+	return local.y<-1.5 and local.y>PARKING_LEVEL-1.0 and wing.has_point(point)
+
+
+func parking_route(from: Vector3, to: Vector3, same_garage := false) -> PackedVector3Array:
+	var ramp := parking_ramp
+	var x := ramp.get_center().x
+	var mouth := Vector3(x,0.085,ramp.end.y+2.3)
+	var top := Vector3(x,0.085,ramp.end.y-0.18)
+	var bottom := Vector3(x,PARKING_LEVEL+0.10,ramp.position.y+0.34)
+	var turn := Vector3(x,PARKING_LEVEL+0.09,ramp.position.y-2.0)
+	var points := PackedVector3Array()
+	var start := to_local(from)
+	var goal := to_local(to)
+	var on_ramp := start.y>PARKING_LEVEL+0.65 and parking_ramp.grow(0.30).has_point(Vector2(start.x,start.z))
+	var toward_deck := goal.y<PARKING_LEVEL+0.7
+	if on_ramp and not same_garage:
+		for p in [top,mouth]:
+			points.append(to_global(p))
+		return points
+	if on_ramp and not toward_deck:
+		var climb := clampf((goal.z-ramp.position.y)/ramp.size.y,0.0,1.0)
+		points.append(to_global(Vector3(x,lerpf(PARKING_LEVEL+0.07,0.09,climb),goal.z)))
+		return points
+	if start.y>-1.4 and not on_ramp:
+		for p in [mouth,top,bottom]:
+			points.append(to_global(p))
+	elif start.y>PARKING_LEVEL+0.75:
+		points.append(to_global(bottom))
+	elif absf(start.x-x)>2.0:
+		points.append(to_global(Vector3(start.x,turn.y,turn.z)))
+		points.append(to_global(turn))
+	if same_garage and toward_deck:
+		if absf(goal.x-x)>2.0 and (start.y>PARKING_LEVEL+0.75 or absf(start.x-x)<2.0):
+			points.append(to_global(turn))
+			points.append(to_global(Vector3(goal.x,turn.y,turn.z)))
+		points.append(to_global(Vector3(goal.x,PARKING_LEVEL+0.09,goal.z)))
+	elif same_garage:
+		var climb := clampf((goal.z-ramp.position.y)/ramp.size.y,0.0,1.0)
+		points.append(to_global(Vector3(x,lerpf(PARKING_LEVEL+0.07,0.09,climb),goal.z)))
+	else:
+		for p in [bottom,top,mouth]:
+			points.append(to_global(p))
+	return points
+
+
 func _solid(pose: Transform3D, size: Vector3) -> void:
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -549,27 +660,253 @@ func _solid(pose: Transform3D, size: Vector3) -> void:
 
 func _stairs(x: float, bottom: float, top: float) -> void:
 	var rise := top-bottom
+	var run := stair_run()
 	var steps := ceili(rise/0.18)
 	for i in steps:
 		var step_top := bottom+(i+1)*rise/steps
-		_box(Vector3(x,step_top-0.085,RUN*(0.5-(i+0.5)/steps)),Vector3(STAIR_WIDTH,0.17,RUN/steps+0.015),"#aa9279")
+		_box(Vector3(x,step_top-0.085,run*(0.5-(i+0.5)/steps)),Vector3(STAIR_WIDTH,0.17,run/steps+0.015),"#aa9279")
 	# A continuous walking surface avoids snagging a capsule on individual risers.
-	var slope := Basis(Vector3.RIGHT,atan2(rise,RUN))
+	var slope := Basis(Vector3.RIGHT,atan2(rise,run))
 	var middle := Vector3(x,(bottom+top)/2,0)
-	_solid(Transform3D(slope,middle-slope.y*0.08),Vector3(STAIR_WIDTH,0.16,Vector2(RUN,rise).length()))
+	_solid(Transform3D(slope,middle-slope.y*0.08),Vector3(STAIR_WIDTH,0.16,Vector2(run,rise).length()))
 	var rail := Vector3(x+STAIR_WIDTH*0.43,(bottom+top)/2+0.87,0)
-	pieces.append(Transform3D(slope * Basis.IDENTITY.scaled(Vector3(0.075,0.085,Vector2(RUN,rise).length())),rail))
+	pieces.append(Transform3D(slope * Basis.IDENTITY.scaled(Vector3(0.075,0.085,Vector2(run,rise).length())),rail))
 	colors.append(Color(DARK))
 	for i in 5:
 		var t := i/4.0
-		_box(Vector3(rail.x,lerpf(bottom,top,t)+0.43,RUN*(0.5-t)),Vector3(0.05,0.86,0.05),DARK)
+		_box(Vector3(rail.x,lerpf(bottom,top,t)+0.43,run*(0.5-t)),Vector3(0.05,0.86,0.05),DARK)
+
+
+func tower_flight(index: int) -> Dictionary:
+	return Tower.flight(index,footprint,layout_seed())
+
+
+func _new_tower_floors() -> Dictionary:
+	var plans := {}
+	for index in range(1,storeys+1):
+		var incoming := tower_flight(index)
+		var outgoing := tower_flight(index+1) if index<storeys or get_meta("kind","")=="hotel" else incoming
+		var plan := Tower.make(footprint,incoming,outgoing,layout_seed()+index*119)
+		if plan.is_empty():
+			return {}
+		plans[index] = plan
+	return plans
+
+
+func _rebuild_tower_structure() -> void:
+	if is_instance_valid(_tower_structure):
+		remove_child(_tower_structure)
+		_tower_structure.queue_free()
+	var structure = _room_shell(0,0)
+	structure.footprint = footprint
+	var last := storeys+int(get_meta("kind","")=="hotel")
+	for index in range(1,last+1):
+		var flight := tower_flight(index)
+		var upper := base_height+(index-1)*STOREY
+		var lower := 0.08 if index==1 else upper-STOREY
+		structure._tower_stairs(flight,lower,upper)
+		structure._tower_slab(flight,upper)
+	structure._batch(110.0)
+	_tower_structure = structure
+
+
+func tower_floor(index: int) -> Dictionary:
+	if not _tower_floors.has(index):
+		var incoming := tower_flight(index)
+		var outgoing := tower_flight(index+1) if index<storeys or get_meta("kind","")=="hotel" else incoming
+		_tower_floors[index] = Tower.make(footprint,incoming,outgoing,layout_seed()+index*119)
+	return _tower_floors[index]
+
+
+func tower_station(floor_index: int, seed: int, kind: String) -> Vector3:
+	var plan := tower_floor(floor_index)
+	var options: Array = plan.rooms.keys().filter(func(tile): return plan.rooms[tile].use==kind)
+	if options.is_empty():
+		options = plan.rooms.keys()
+	if options.is_empty():
+		return Vector3.INF
+	var tile: Vector2i = options[posmod(seed,options.size())]
+	var center := Tower.point(tile,footprint)
+	var unit := footprint/float(Tower.GRID)
+	if kind=="study":
+		center += Vector2(-unit.x*0.28,-unit.y*0.26+0.57)
+	elif kind=="kitchen":
+		center += Vector2(-unit.x*0.28,0)
+	return to_global(Vector3(center.x,floor_height(floor_index),center.y))
+
+
+func _tower_cell(local: Vector3, plan: Dictionary) -> Vector2i:
+	var point := Vector2(local.x,local.z)
+	var tile := Tower.cell(point,footprint)
+	if not plan.blocked.has(tile):
+		return tile
+	var best := INF
+	for x in Tower.GRID:
+		for z in Tower.GRID:
+			var possible := Vector2i(x,z)
+			if plan.blocked.has(possible):
+				continue
+			var distance := Tower.point(possible,footprint).distance_squared_to(point)
+			if distance<best:
+				tile = possible
+				best = distance
+	return tile
+
+
+func _tower_walk(steps: Array[Dictionary], from: Vector3, to: Vector3, floor_index: int) -> void:
+	if floor_index<=0:
+		_route_step(steps,to)
+		return
+	var plan := tower_floor(floor_index)
+	var start := _tower_cell(from,plan)
+	var goal := _tower_cell(to,plan)
+	var itinerary := Tower.route(start,goal,plan.passage)
+	var height := floor_height(floor_index)
+	var last := start
+	for tile in itinerary:
+		var a := Tower.point(last,footprint)
+		var b := Tower.point(tile,footprint)
+		var key := Tower.edge_key(last,tile)
+		if plan.passage.get(key)=="door":
+			var face := (a+b)/2
+			var heading := a.direction_to(b)
+			var clearance := minf(1.68,a.distance_to(b)*0.46)
+			var approach := face-heading*clearance
+			var crossed := face+heading*clearance
+			for point in [approach,crossed]:
+				steps.append({"p":to_global(Vector3(point.x,height,point.y)),"door":null,"outdoor":false,
+					"tower":self,"floor":floor_index,"key":key})
+		_route_step(steps,Vector3(b.x,height,b.y))
+		last = tile
+	_route_step(steps,to)
+
+
+func tower_door(floor_index: int, key: Vector4i) -> Node3D:
+	var room := _load_upper_room(floor_index-1)
+	return room.get_meta("tower_doors").get(key)
+
+
+func _tower_landing(flight: Dictionary, top: bool, floor_index: int) -> Vector3:
+	var tile: Vector2i = flight.b if top else flight.a
+	var center := Tower.point(tile,footprint)
+	return Vector3(center.x,floor_height(floor_index),center.y)
+
+
+func _tower_ramp_point(flight: Dictionary, top: bool, floor_index: int) -> Vector3:
+	var center: Vector2 = flight.end if top else flight.start
+	var outward: Vector2 = flight.direction
+	center += outward*(0.32 if top else -0.32)
+	return Vector3(center.x,floor_height(floor_index),center.y)
+
+
+func _tower_route(from: Vector3, to: Vector3) -> Array[Dictionary]:
+	var steps: Array[Dictionary] = []
+	var start_inside := pursuit_contains(from)
+	var end_inside := pursuit_contains(to)
+	var level := floor_for(from) if start_inside else 0
+	var target := floor_for(to) if end_inside else 0
+	var source := to_local(from)
+	var destination := to_local(to)
+	var start_balcony := balcony_at(from)
+	var end_balcony := balcony_at(to)
+	if start_balcony!=null and start_balcony==end_balcony:
+		_route_step(steps,destination)
+		return steps
+	if start_balcony:
+		_route_step(steps,start_balcony.position+Vector3.BACK*1.60,start_balcony)
+		source = start_balcony.position-Vector3.BACK*1.06
+		_route_step(steps,source,start_balcony)
+	elif not start_inside and end_inside:
+		var door := _entry_for(from)
+		var side := signf(door.position.z)
+		var corner := _entrance_corner(from,door)
+		if corner.is_finite():
+			_route_step(steps,corner,null,true)
+		var approach := _ground_door_anchor(door,side)
+		if absf(source.x-approach.x)>0.55 and absf(source.z-door.position.z)<absf(approach.z-door.position.z):
+			_route_step(steps,Vector3(source.x,approach.y,approach.z),null,true)
+		_route_step(steps,approach,door,true)
+		source = _ground_door_anchor(door,-side)
+		_route_step(steps,source,door)
+	var active_flight := stair_flight_at(from) if start_inside else -1
+	if active_flight>0:
+		var flight := tower_flight(active_flight)
+		var climb := target>=active_flight
+		level = active_flight if climb else active_flight-1
+		_route_step(steps,_tower_ramp_point(flight,climb,level),null,false,true)
+		source = _tower_landing(flight,climb,level)
+		_route_step(steps,source,null,false,true)
+	while level!=target:
+		var upward := level<target
+		var flight := tower_flight(level+1 if upward else level)
+		var approach := _tower_landing(flight,not upward,level)
+		_tower_walk(steps,source,approach,level)
+		_route_step(steps,_tower_ramp_point(flight,not upward,level),null,false,true)
+		level += 1 if upward else -1
+		_route_step(steps,_tower_ramp_point(flight,upward,level),null,false,true)
+		source = _tower_landing(flight,upward,level)
+		_route_step(steps,source,null,false,true)
+	if end_balcony:
+		destination = end_balcony.position-Vector3.BACK*1.06
+		_tower_walk(steps,source,destination,target)
+		_route_step(steps,destination,end_balcony)
+		_route_step(steps,end_balcony.position+Vector3.BACK*1.63,end_balcony)
+	elif start_inside and not end_inside:
+		var door := _entry_for(to)
+		var side := signf(door.position.z)
+		_tower_walk(steps,source,_ground_door_anchor(door,-side),0)
+		_route_step(steps,_ground_door_anchor(door,-side),door)
+		_route_step(steps,_ground_door_anchor(door,side),door,true)
+		var corner := _entrance_corner(to,door)
+		if corner.is_finite():
+			_route_step(steps,corner,null,true)
+	elif start_inside or end_inside:
+		_tower_walk(steps,source,destination,target)
+	_route_step(steps,destination if not end_balcony else to_local(to),null,not end_inside)
+	return steps
+
+
+func _tower_slab(flight: Dictionary, y: float) -> void:
+	var a: Vector2 = flight.start
+	var b: Vector2 = flight.end
+	var cut := Rect2(a.min(b), (a-b).abs()).grow(0.0)
+	if absf(flight.direction.x)>0.5:
+		cut.position.y -= STAIR_WIDTH*0.5
+		cut.size.y = STAIR_WIDTH
+	else:
+		cut.position.x -= STAIR_WIDTH*0.5
+		cut.size.x = STAIR_WIDTH
+	var half := footprint/2
+	_slabs(-half.x,cut.position.x,-half.y,half.y,y-0.09,0.18)
+	_slabs(cut.end.x,half.x,-half.y,half.y,y-0.09,0.18)
+	_slabs(cut.position.x,cut.end.x,-half.y,cut.position.y,y-0.09,0.18)
+	_slabs(cut.position.x,cut.end.x,cut.end.y,half.y,y-0.09,0.18)
+
+
+func _tower_stairs(flight: Dictionary, lower: float, upper: float) -> void:
+	var a: Vector2 = flight.start
+	var b: Vector2 = flight.end
+	var dir := a.direction_to(b)
+	var length := a.distance_to(b)
+	var flat := Basis.looking_at(Vector3(dir.x,0,dir.y))
+	var rise := upper-lower
+	var steps := ceili(rise/0.18)
+	for i in steps:
+		var p := a.lerp(b,(i+0.5)/steps)
+		var at := Vector3(p.x,lower+(i+1)*rise/steps-0.085,p.y)
+		pieces.append(Transform3D(flat*Basis.from_scale(Vector3(STAIR_WIDTH,0.17,length/steps+0.015)),at))
+		colors.append(Color("#aa9279"))
+	var slope := flat*Basis(Vector3.RIGHT,atan2(rise,length))
+	var middle := (a+b)*0.5
+	var surface := Vector3(middle.x,(lower+upper)/2,middle.y)
+	_solid(Transform3D(slope,surface-slope.y*0.08),Vector3(STAIR_WIDTH,0.16,Vector2(length,rise).length()))
 
 
 func update_rooms(visitors: PackedVector3Array) -> void:
 	var wanted := {}
 	for visitor in visitors:
 		var p := to_local(visitor)
-		if absf(p.x)>room_size.x/2+12 or absf(p.z)>room_size.y/2+12:
+		if absf(p.x)>footprint.x/2+2.35 or absf(p.z)>footprint.y/2+2.35 or p.y<base_height-1.6:
 			continue
 		var nearest := clampi(floori((p.y-base_height)/STOREY),0,storeys-1)
 		for index in range(maxi(0,nearest-1),mini(storeys,nearest+2)):
@@ -589,26 +926,31 @@ func _load_upper_room(index: int) -> Node3D:
 		room.profile = profile
 		room.set_meta("layout_epoch",room_generation())
 		var kind: String = get_meta("kind")
-		var doors: Array[Node3D] = preload("res://city_interior.gd").new().furnish_upper(room,kind,
-			-room_size.x/2,_hall_partition(),_stair_lane()-STAIR_WIDTH/2,_room_spans(index+1),STOREY,layout_seed()+37*(index+1))
-		room.set_meta("hall_doors",doors)
+		var interior := preload("res://city_interior.gd").new()
+		if tower_layout:
+			room.set_meta("tower_doors",interior.furnish_tower(room,footprint,tower_floor(index+1),STOREY,layout_seed()+37*(index+1)))
+		else:
+			var doors: Array[Node3D] = interior.furnish_upper(room,kind,
+				-room_size.x/2,_hall_partition(),_stair_lane()-STAIR_WIDTH/2,_plan.floors[index+1],STOREY,layout_seed()+37*(index+1))
+			room.set_meta("hall_doors",doors)
 		room._batch()
 		loaded_rooms[index] = room
 	return loaded_rooms[index]
 
 
 func _room_spans(floor_index: int) -> Array[Vector2]:
-	var half := room_size.y/2
-	var shift := (float(posmod(layout_seed()+37*floor_index,7))-3.0)*0.035
-	if room_size.y < 17.0:
-		return [Vector2(-half,room_size.y*shift),Vector2(room_size.y*shift,half)]
-	var seam := room_size.y*0.21
-	var middle := room_size.y*shift
-	return [Vector2(-half,middle-seam),Vector2(middle-seam,middle+seam),Vector2(middle+seam,half)]
+	var spans: Array[Vector2] = []
+	for spec in _plan.floors[floor_index]:
+		spans.append(spec.span)
+	return spans
 
 
 func _stair_lane() -> float:
 	return (footprint.x-STAIR_WIDTH)/2
+
+
+func stair_run() -> float:
+	return minf(RUN,footprint.y-2.38)
 
 
 func _hall_partition() -> float:
@@ -630,15 +972,14 @@ func _floor_passage(steps: Array[Dictionary], from: Vector3, to: Vector3, floor_
 	var destination := _room_at(to,floor_index)
 	if origin == destination and origin >= 0:
 		return
-	var spans := _room_spans(floor_index)
 	if origin >= 0:
-		var door_z := (spans[origin].x+spans[origin].y)/2
+		var door_z: float = _plan.floors[floor_index][origin].door
 		var room := _load_upper_room(floor_index-1)
 		var door: Node3D = room.get_meta("hall_doors")[origin]
 		_route_step(steps,Vector3(partition-door.doorway_width-0.31,y,door_z),door)
 		_route_step(steps,Vector3(hall,y,door_z),door)
 	if destination >= 0:
-		var door_z := (spans[destination].x+spans[destination].y)/2
+		var door_z: float = _plan.floors[floor_index][destination].door
 		var room := _load_upper_room(floor_index-1)
 		var door: Node3D = room.get_meta("hall_doors")[destination]
 		_route_step(steps,Vector3(hall,y,door_z),door)
@@ -686,9 +1027,19 @@ func floor_for(at: Vector3) -> int:
 
 func stair_flight_at(at: Vector3) -> int:
 	var local := to_local(at)
-	if absf(local.x-_stair_lane())>STAIR_WIDTH*0.49 or absf(local.z)>=RUN/2-0.18:
+	if tower_layout:
+		for index in range(maxi(1,floor_for(at)-1),mini(storeys,floor_for(at)+2)+1):
+			var flight := tower_flight(index)
+			var point := Vector2(local.x,local.z)
+			var delta: Vector2 = flight.end-flight.start
+			var ratio := (point-Vector2(flight.start)).dot(delta)/delta.length_squared()
+			if ratio>0.02 and ratio<0.98 and point.distance_to(Vector2(flight.start)+delta*ratio)<STAIR_WIDTH*0.5 and absf(local.y-lerpf(floor_height(index-1),floor_height(index),ratio))<0.48:
+				return index
 		return -1
-	var along := 0.5-local.z/RUN
+	var run := stair_run()
+	if absf(local.x-_stair_lane())>STAIR_WIDTH*0.49 or absf(local.z)>=run/2-0.18:
+		return -1
+	var along := 0.5-local.z/run
 	for floor_index in range(1,storeys+1):
 		var surface := lerpf(floor_height(floor_index-1),floor_height(floor_index),along)
 		if absf(local.y-surface)<0.38:
@@ -715,11 +1066,16 @@ func balcony_at(at: Vector3) -> Fixture:
 
 
 func pursuit_contains(at: Vector3) -> bool:
-	return inside_footprint(at,0.12) or balcony_at(at)!=null
+	return ground_height>0.0 and (inside_footprint(at,0.12) or balcony_at(at)!=null)
 
 
 func pursuit_route(from: Vector3, to: Vector3) -> Array[Dictionary]:
 	var steps: Array[Dictionary] = []
+	if ground_height<=0.0 or _plan.is_empty():
+		steps.append({"p":to,"door":null,"outdoor":true})
+		return steps
+	if tower_layout:
+		return _tower_route(from,to)
 	var start_inside := pursuit_contains(from)
 	var end_inside := pursuit_contains(to)
 	var start_balcony := balcony_at(from)
@@ -760,7 +1116,7 @@ func pursuit_route(from: Vector3, to: Vector3) -> Array[Dictionary]:
 		source = _ground_door_anchor(entry,-side)
 		_route_step(steps,source,entry)
 	var width := _hall_partition()+1.30
-	var landing := RUN/2+0.77
+	var landing: float = _plan.landing
 	if start_flight>0 and start_flight==target_flight:
 		steps.append({"p":to,"door":null,"outdoor":false,"stair":true})
 		return steps
@@ -773,7 +1129,7 @@ func pursuit_route(from: Vector3, to: Vector3) -> Array[Dictionary]:
 		_route_step(steps,Vector3(lane,floor_height(last),landing_z),null,false,true)
 		source = Vector3(width,floor_height(last),landing_z)
 		_route_step(steps,source,null,false,true)
-	elif start_inside and source.x>lane-STAIR_WIDTH*0.5-0.20 and absf(source.z)>RUN/2-0.45:
+	elif start_inside and source.x>lane-STAIR_WIDTH*0.5-0.20 and absf(source.z)>stair_run()/2-0.45:
 		var landing_z := landing*signf(source.z)
 		_route_step(steps,Vector3(lane,floor_height(last),landing_z),null,false,true)
 		source = Vector3(width,floor_height(last),landing_z)
@@ -866,7 +1222,7 @@ func _furnish(kind: String, w: float, d: float, front: float, accent: String) ->
 				_box(Vector3(w*0.27,0.8,n*2.0-2),Vector3(w*0.22,1.6,0.8),accent,true)
 
 
-func _batch(draw_distance := 0.0) -> void:
+func _batch(draw_distance := 0.0) -> MultiMeshInstance3D:
 	if cube == null:
 		cube = BoxMesh.new()
 		paint = StandardMaterial3D.new()
@@ -883,6 +1239,8 @@ func _batch(draw_distance := 0.0) -> void:
 	var exterior := MultiMeshInstance3D.new()
 	exterior.multimesh = batch
 	exterior.visibility_range_end = draw_distance
+	exterior.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(exterior)
 	pieces.clear()
 	colors.clear()
+	return exterior

@@ -7,6 +7,8 @@ var intersections := {}
 var street_segments: Array[Dictionary] = []
 var sidewalks := AStar2D.new()
 var pedestrian_crossings := {}
+const EDGE_CELL := 44.0
+var _edge_cells := {}
 
 
 func add_street(points: Array, curve: Curve2D, width: int) -> void:
@@ -27,6 +29,15 @@ func add_street(points: Array, curve: Curve2D, width: int) -> void:
 				samples.append(curve.sample_baked(lerpf(start,end,float(step)/count)))
 			lanes[Vector2i(previous,id)] = samples
 			street_segments.append({"a": previous, "b": id, "curve": samples, "width": width})
+			for i in samples.size()-1:
+				var low := Vector2i((samples[i].min(samples[i+1])/EDGE_CELL).floor())
+				var high := Vector2i((samples[i].max(samples[i+1])/EDGE_CELL).floor())
+				for x in range(low.x,high.x+1):
+					for z in range(low.y,high.y+1):
+						var key := Vector2i(x,z)
+						if not _edge_cells.has(key):
+							_edge_cells[key] = []
+						_edge_cells[key].append(Vector2i(street_segments.size()-1,i))
 			samples = samples.duplicate()
 			samples.reverse()
 			lanes[Vector2i(id,previous)] = samples
@@ -36,6 +47,20 @@ func add_street(points: Array, curve: Curve2D, width: int) -> void:
 func start_edge(position: Vector2) -> Dictionary:
 	var best := INF
 	var result := {}
+	var center := Vector2i((position/EDGE_CELL).floor())
+	for radius in [1,2]:
+		for x in range(-radius,radius+1):
+			for z in range(-radius,radius+1):
+				for entry: Vector2i in _edge_cells.get(center+Vector2i(x,z),[]):
+					var segment := street_segments[entry.x]
+					var samples: PackedVector2Array = segment.curve
+					var at := Geometry2D.get_closest_point_to_segment(position,samples[entry.y],samples[entry.y+1])
+					var distance := at.distance_squared_to(position)
+					if distance<best:
+						best = distance
+						result = {"segment":segment,"at":at,"direction":samples[entry.y].direction_to(samples[entry.y+1]),"index":entry.y}
+		if best<EDGE_CELL*EDGE_CELL*radius*radius:
+			return result
 	for segment in street_segments:
 		var samples: PackedVector2Array = segment.curve
 		for i in samples.size()-1:

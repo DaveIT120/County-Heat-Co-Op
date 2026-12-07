@@ -307,5 +307,5 @@ func _batch(parent: Node3D, mesh: Mesh, transforms: Array[Transform3D]) -> void:
 		batch.set_instance_transform(i, transforms[i])
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = batch
-	instance.visibility_range_end = 1450
+	instance.visibility_range_end = 1100
 	parent.add_child(instance)

@@ -34,14 +34,23 @@ var _scope_only := false
 var _marker_time := 0.0
 var _marker_kind: StringName
 var county_time := ""
+var county_money := 200
 var property_label := ""
 var property_difficulty := ""
 var county_visible := true
+var raid_progress := -1.0
+var witness_cues: Array[Dictionary] = []
+var hearing_cues: Array[Node3D] = []
 var _masked := false
 var _wanted := 0
 var _mask_meter := -1.0
 var _report_meter := -1.0
 var _mask_available := false
+const Loot := preload("res://weapon_catalog.gd")
+var _pickup_toast: PanelContainer
+var _pickup_icon: Control
+var _pickup_label: Label
+var _pickup_left := 0.0
 
 
 func crime_display(masked: bool, stars: int, progress: float, report: float) -> void:
@@ -68,6 +77,38 @@ func update_county(time: String, property_name: String, difficulty: String, show
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pickup_toast = PanelContainer.new()
+	add_child(_pickup_toast)
+	_pickup_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pickup_toast.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_pickup_toast.offset_left = 18
+	_pickup_toast.offset_right = 316
+	_pickup_toast.offset_top = -149
+	_pickup_toast.offset_bottom = -103
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation",10)
+	_pickup_toast.add_child(row)
+	_pickup_icon = preload("res://inventory_icon.gd").new()
+	_pickup_icon.custom_minimum_size = Vector2(48,34)
+	row.add_child(_pickup_icon)
+	_pickup_label = Label.new()
+	row.add_child(_pickup_label)
+	_pickup_toast.hide()
+
+
+func show_pickup(item: StringName, amount: int, gross: int) -> void:
+	var spec := Loot.item(item)
+	var rarity: int = spec.rarity
+	var label: String = {"cash_bundle":"Geldbündel","gold_watch":"Golduhr","safe_key":"Tresorschlüssel","lockpick":"Dietrich"}.get(item,spec.name)
+	_pickup_label.text = "+ %s%s  ·  %s%s" % [label," ×%d" % amount if amount>1 else "",
+		Loot.RARITY_NAMES[rarity-1],"  ·  ca. $%d" % gross if gross>0 else ""]
+	_pickup_label.modulate = Loot.rarity_color(rarity)
+	_pickup_icon.item = item
+	_pickup_icon.queue_redraw()
+	_pickup_toast.modulate.a = 1.0
+	_pickup_toast.show()
+	_pickup_left = 2.7
 
 
 func show_hit(amount: int, origin: Vector3, blocked := 0) -> void:
@@ -106,8 +147,13 @@ func confirm_hit(kind: StringName) -> void:
 
 
 func _process(delta: float) -> void:
+	if _pickup_left>0.0:
+		_pickup_left = maxf(0.0,_pickup_left-delta)
+		_pickup_toast.modulate.a = minf(1.0,_pickup_left/0.35)
+		if _pickup_left==0.0:
+			_pickup_toast.hide()
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if captured != reticle_visible or hit_time > 0.0 or incoming_time > 0.0 or _marker_time > 0.0:
+	if captured != reticle_visible or hit_time > 0.0 or incoming_time > 0.0 or _marker_time > 0.0 or captured and not hearing_cues.is_empty():
 		reticle_visible = captured
 		hit_time = maxf(0.0, hit_time - delta)
 		incoming_time = maxf(0.0, incoming_time - delta)
@@ -142,6 +188,40 @@ func _draw_incoming(center: Vector2) -> void:
 	draw_colored_polygon(arrow, Color(ACCENT, fade))
 
 
+func _draw_awareness(center: Vector2, scale_factor: float) -> void:
+	var occupied := {}
+	for marker in witness_cues:
+		var direction := _bearing(marker.at).normalized()
+		if direction.is_zero_approx():
+			continue
+		var angle := direction.angle()
+		var sector := roundi(angle*5.0)
+		var lane: int = occupied.get(sector,0)
+		occupied[sector] = lane+1
+		var distance := 132.0+lane*24.0
+		var side := direction.orthogonal()
+		var dot := center+direction*distance
+		var value := clampf(float(marker.value),0.0,1.0)
+		var ink := HIT if marker.calling else ACCENT.lerp(HIT,value)
+		draw_colored_polygon(PackedVector2Array([dot+direction*9,dot-direction*2+side*6,dot-direction*2-side*6]),ink)
+		var bar := dot-direction*8
+		draw_line(bar-side*17,bar+side*17,PANEL,7,true)
+		draw_line(bar-side*16,bar+side*(32.0*value-16.0),ink,3,true)
+		if marker.calling:
+			_label(dot-direction*22-Vector2(3,-4),"!",18,HIT)
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		for actor in hearing_cues:
+			if not is_instance_valid(actor) or actor.health<=0:
+				continue
+			var point: Vector3 = actor.investigation_marker()
+			if camera.is_position_behind(point):
+				continue
+			var at := camera.unproject_position(point)/scale_factor
+			draw_circle(at,10.5,PANEL)
+			_label(at+Vector2(-4.2,5.7),"?",16,ACCENT)
+
+
 func _draw() -> void:
 	var scale_factor := clampf(minf(size.x / 800.0, size.y / 450.0), 0.4, 1.25)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_factor)
@@ -157,11 +237,17 @@ func _draw() -> void:
 		draw_string(ThemeDB.fallback_font, zoom_pos + Vector2(0, 18), "%d×" % _scope_zoom, HORIZONTAL_ALIGNMENT_CENTER, 48, 15, ACCENT)
 	if _marker_time > 0.0:
 		_draw_marker(center)
+	if reticle_visible:
+		_draw_awareness(center,scale_factor)
 	if _scope_only:
 		return
+	if county_visible and is_instance_valid(player) and player.field_site:
+		_draw_compass(area)
 	if county_visible and not county_time.is_empty():
 		draw_rect(Rect2(Vector2(18,34),Vector2(120,26)), PANEL)
 		_label(Vector2(28,52),county_time,14,ACCENT,107)
+		draw_rect(Rect2(Vector2(143,34),Vector2(96,26)), PANEL)
+		_label(Vector2(153,52),"$%d" % county_money,14,TEXT,81)
 	if county_visible and not property_label.is_empty():
 		draw_rect(Rect2(Vector2(18,65),Vector2(330,45)), PANEL)
 		_label(Vector2(28,83),property_label,14,TEXT,280)
@@ -169,6 +255,8 @@ func _draw() -> void:
 		if _mask_available:
 			actions += "  ·  [%s] Maske" % Bindings.display_name(&"toggle_mask")
 		_label(Vector2(28,102),"%s  ·  %s" % [property_difficulty,actions],12,MUTED,311)
+	elif county_visible and _masked and _mask_available:
+		_label(Vector2(20,79),"[%s halten] Maske abziehen" % Bindings.display_name(&"toggle_mask"),13,ACCENT)
 	if county_visible and (_masked or _wanted>0):
 		var line := Vector2(area.x/2-76.0,48)
 		draw_rect(Rect2(line,Vector2(152,29)),PANEL)
@@ -176,7 +264,9 @@ func _draw() -> void:
 			_label(line+Vector2(18+i*24,21),"★" if i<_wanted else "☆",19,ACCENT if i<_wanted else MUTED)
 	if _mask_meter >= 0.0:
 		_action_meter(center+Vector2(-87,64),"Maske abnehmen" if _masked else "Maske aufsetzen",_mask_meter,ACCENT)
-	if _report_meter >= 0.0:
+	if raid_progress>=0.0 and county_visible:
+		_action_meter(Vector2(18,114),"Beute · %d %%" % floori(raid_progress*100.0),raid_progress,ACCENT)
+	if _report_meter >= 0.0 and witness_cues.is_empty():
 		_action_meter(center+Vector2(-87,97),"Notruf wird aufgebaut",_report_meter,HIT)
 	if _throw_charge >= 0.0:
 		var power_pos := center + Vector2(-60, 59)
@@ -234,6 +324,29 @@ func _action_meter(at: Vector2, title: String, progress: float, tint: Color) -> 
 	_label(at+Vector2(9,15),title,12,TEXT,156)
 	draw_rect(Rect2(at+Vector2(8,19),Vector2(158,4)),MUTED)
 	draw_rect(Rect2(at+Vector2(8,19),Vector2(158*progress,4)),tint)
+
+
+func _draw_compass(area: Vector2) -> void:
+	var nav: Node3D = player.field_site.get_parent().waypoints
+	if not nav.marker.is_finite():
+		return
+	var camera := get_viewport().get_camera_3d()
+	var forward: Vector3 = -camera.global_basis.z if camera else -player.global_basis.z
+	var axis := Vector2(forward.x,forward.z).normalized()
+	var offset: Vector2 = nav.marker-Vector2(player.global_position.x,player.global_position.z)
+	var heading := angle_difference(axis.angle(),offset.angle())
+	var center := Vector2(area.x*0.5,23)
+	draw_rect(Rect2(center-Vector2(126,14),Vector2(252,29)),PANEL)
+	for direction in [["N",-PI/2],["O",0.0],["S",PI/2],["W",PI]]:
+		var angle := angle_difference(axis.angle(),float(direction[1]))
+		if absf(angle)<1.17:
+			_label(center+Vector2(angle*103.0-4,2),direction[0],11,MUTED)
+	var pin := center+Vector2(clampf(heading*102,-114,114),7)
+	var tint := Color("#61dbf1")
+	draw_colored_polygon(PackedVector2Array([pin+Vector2(0,-5),pin+Vector2(5,0),pin+Vector2(0,5),pin+Vector2(-5,0)]),tint)
+	_label(pin+Vector2(-12,23),"%d m" % roundi(offset.length()),12,tint)
+	if nav.autopilot:
+		_label(center+Vector2(-30,56),"Autopilot",12,tint)
 
 
 func _draw_marker(center: Vector2) -> void:

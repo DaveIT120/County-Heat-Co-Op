@@ -23,6 +23,7 @@ const Catalog := preload("res://weapon_catalog.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const Gear := preload("res://player_gear.gd")
 const Car := preload("res://field_car.gd")
+const Sounds := preload("res://field_audio.gd")
 
 var jacket_color := Color("#ce833c")
 var health := 100
@@ -38,6 +39,7 @@ var third_person := false
 var field_site: Node3D
 var gear: Gear
 var running := false
+var _step_distance := 0.0
 var car_pose := 0.0
 var vehicle: Car
 var _seat_engaged := false
@@ -123,6 +125,10 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority() or not input_enabled or health <= 0 or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if event.is_action_pressed("vehicle_autopilot"):
+		field_site.get_parent().waypoints.toggle_drive(self)
+		get_viewport().set_input_as_handled()
 		return
 	if gear.locked():
 		return
@@ -272,7 +278,7 @@ func _physics_process(delta: float) -> void:
 	var jump := false
 	var crouch_pressed := false
 	var slide_pressed := false
-	if input_enabled and not gear.locked() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if input_enabled and not gear.locked() and gear.activity_pose().x<0.0 and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		axes = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		jump = Input.is_action_just_pressed("jump")
 		crouch_pressed = Input.is_action_just_pressed("crouch")
@@ -288,7 +294,15 @@ func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &
 	health -= loss
 	body_health[region] = maxi(0, int(body_health.get(region,100))-loss)
 	if health == 0:
+		model.set_masked(false)
 		_respawn_after = 3.5
+		gear.drop_death_items()
+		var population = field_site.get_parent().population
+		var push := (global_position-source_position).slide(Vector3.UP).normalized()*2.2
+		if multiplayer.is_server():
+			population.player_down(multiplayer.get_unique_id(),push)
+		else:
+			population.request_player_down.rpc_id(1,push)
 		if is_instance_valid(vehicle):
 			vehicle.request_control(&"incapacitated")
 	hud.health = health
@@ -363,6 +377,24 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	if is_on_wall():
 		_slide_remaining = 0.0
 	var traveled_velocity := get_real_velocity()
+	if is_on_floor() and not flying and not swimming:
+		if airborne and impact_speed>2.8:
+			Sounds.play_effect(self,&"land",-10.0)
+			field_site.get_parent().security.footfall(impact_speed>5.0)
+		var planar_speed := Vector2(traveled_velocity.x,traveled_velocity.z).length()
+		if planar_speed>0.8:
+			_step_distance += planar_speed*delta
+			var stride := 2.13 if running else 1.75 if _crouched else 1.88
+			if _step_distance>=stride:
+				_step_distance -= stride
+				var cue := &"run" if running else &"walk"
+				if not _step_is_on_pavement():
+					cue = &"gravel_run" if running else &"gravel_walk"
+				Sounds.play_effect(self,cue,-22.0 if _crouched else -9.0 if running else -13.0,randf_range(0.94,1.05))
+				if not _crouched:
+					field_site.get_parent().security.footfall(running)
+		else:
+			_step_distance = 0.0
 
 	if global_position.y < -8.0:
 		global_transform = spawn_transform
@@ -386,6 +418,19 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	if third_person:
 		model.visible = camera_arm.get_hit_length() > 0.85
 	_render_and_sync(delta, planar_motion, is_on_floor(), turn_rate)
+
+
+func _step_is_on_pavement() -> bool:
+	var world := field_site.get_parent()
+	var site: Node3D = world.city.nearest_building(global_position,0.6)
+	var point := Vector2(global_position.x,global_position.z)
+	if site or Rect2(field_site.RANGE_CENTER-field_site.RANGE_SIZE/2,field_site.RANGE_SIZE).has_point(point):
+		return true
+	var roads: Node = world.get_node("Landscape").roads
+	var pixel := Vector2i(point.round())+Vector2i.ONE*int(roads.HALF)
+	var border := Vector2i(roads.atlas.get_size())-Vector2i.ONE
+	var color: Color = roads.atlas.get_pixelv(pixel.clamp(Vector2i.ZERO,border))
+	return color.r>0.45 or color.b>0.45
 
 
 func _water_surface(delta: float) -> bool:
@@ -459,6 +504,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	match gear.rig.action:
 		&"pickup": kit |= 2
 		&"reload": kit |= 4
+		&"reload_shell": kit |= 4
 		&"inspect": kit |= 8
 	if gear.wants_aim() or shot_pose_active():
 		kit |= Catalog.AIM_KIT
@@ -466,8 +512,10 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		kit |= Catalog.DEPLOY_KIT
 	kit |= Catalog.encode_parts(gear.attachments) << 4
 	var progress := gear.rig.action_progress()
+	var interaction: Vector2 = gear.activity_pose()
+	var tool: StringName = gear.activity_tool()
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge,
-		gear.fists.pose, gear.service_pose, gear.service_item, _posture, _car_look_yaw if car_pose > 0.0 else 0.0)
+		gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
 	gear.fire_after_pose()
 	if multiplayer.get_peers().is_empty():
 		return
@@ -476,7 +524,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		_sync_time -= SYNC_INTERVAL
 		_receive_motion.rpc(global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
 			car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item, progress, gear.throw_charge,
-			gear.fists.pose, gear.service_pose, gear.service_item, _posture, _car_look_yaw if car_pose > 0.0 else 0.0)
+			gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
 
 
 func _ride(delta: float, car: Car) -> void:
@@ -515,7 +563,7 @@ func _ride(delta: float, car: Car) -> void:
 		if input_enabled and _seat_elapsed >= 1.0:
 			var axes := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 			control = Vector3(axes.x, -axes.y, Input.get_action_strength("vehicle_brake"))
-		car.submit_controls(control)
+		car.submit_controls(field_site.get_parent().waypoints.controls(car,control) if input_enabled else control)
 	elif _seat_elapsed >= 1.0:
 		camera.rotation = Vector3(_seat_pitch,0,0)
 		collider.disabled = false

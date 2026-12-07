@@ -9,16 +9,21 @@ var world: Node3D
 var states := {}
 var robbed_until := {}
 var _mask_jobs := {}
+var _mask_visuals := {}
 var _calls := {}
 var _call_views := {}
-var local_mask_started := -1.0
 var _local_hud_tick := 0.0
+var _loot_manifest := {}
+var _loot_progress := {}
+var _loot_tokens := {}
+var _loot_owner := {}
+var _next_loot_token := 0
 
 
 func _state(peer: int) -> Dictionary:
 	if not states.has(peer):
 		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"last_seen":-100.0,
-			"position":Vector3.INF,"next_dispatch":0.0,"next_decay":0.0,"next_search":0.0}
+			"position":Vector3.INF,"next_dispatch":0.0,"next_decay":0.0}
 	return states[peer]
 
 
@@ -34,12 +39,30 @@ func last_position(peer: int) -> Vector3:
 	return _state(peer).position
 
 
+func last_contact(peer: int) -> float:
+	return _state(peer).last_seen
+
+
+func can_change_mask(peer: int, player: Node3D) -> bool:
+	if not is_instance_valid(player) or player.car_pose>0.03:
+		return false
+	var site: Node3D = world.city.nearest_building(player.global_position,12.0)
+	if masked(peer):
+		if wanted(peer)>0 or world.city.garage_at(player.global_position):
+			return false
+		if not site or not site.inside_footprint(player.global_position,0.0):
+			return true
+		var height: float = site.to_local(player.global_position).y
+		var roof: float = site.ground_height+site.storeys*site.STOREY if site.ground_height>0 else 0.0
+		if site.has_meta("decks"):
+			roof = float(site.get_meta("decks"))*3.65
+		return roof<=0.0 or height<=0.0 or height>roof
+	return viable(site)
+
+
 func send_mask_input(held: bool) -> void:
-	if held and not masked(multiplayer.get_unique_id()):
-		var player := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as Node3D
-		if not player or not viable(world.city.nearest_building(player.global_position,12.0)):
-			return
-	local_mask_started = world.clock.seconds() if held else -1.0
+	if held and not can_change_mask(multiplayer.get_unique_id(),world.players.get_node_or_null(str(multiplayer.get_unique_id()))):
+		return
 	if multiplayer.is_server():
 		_mask_input(multiplayer.get_unique_id(),held)
 	else:
@@ -54,20 +77,57 @@ func _request_mask(held: bool) -> void:
 
 func _mask_input(peer: int, held: bool) -> void:
 	if not held:
-		_mask_jobs.erase(peer)
+		if _mask_jobs.has(peer) and not _mask_jobs[peer].get("forced",false):
+			_mask_jobs.erase(peer)
+			_pose_mask(peer,-1.0,true)
 		return
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
-	if player == null or player.car_pose > 0.03:
+	if not can_change_mask(peer,player):
 		return
 	var state := _state(peer)
-	if state.masked:
-		if state.stars > 0 and world.clock.seconds()-state.last_seen < 8.0:
-			return
+	var start: float = world.clock.seconds()
+	_mask_jobs[peer] = {"at":player.global_position,"start":start,"on":not state.masked}
+	_pose_mask(peer,start,not state.masked)
+
+
+func force_mask(peer: int) -> void:
+	if not multiplayer.is_server() or masked(peer):
+		return
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if not player or player.car_pose>0.03 or _mask_jobs.has(peer):
+		return
+	var start: float = world.clock.seconds()
+	_mask_jobs[peer] = {"at":player.global_position,"start":start,"on":true,"forced":true}
+	_pose_mask(peer,start,true)
+
+
+func clear_mask(peer: int) -> void:
+	_mask_jobs.erase(peer)
+	_pose_mask(peer,-1.0,false)
+	_state(peer).masked = false
+	_publish(peer)
+
+
+func mask_pose(peer: int) -> Vector2:
+	var visual: Dictionary = _mask_visuals.get(peer,{})
+	if visual.is_empty():
+		return Vector2(-1,0)
+	var progress: float = (world.clock.seconds()-float(visual.start))/MASK_TIME
+	return Vector2(clampf(progress,0.0,1.0),-1.0 if visual.on else -2.0) if progress<1.10 else Vector2(-1,0)
+
+
+func _pose_mask(peer: int, start: float, wearing: bool) -> void:
+	_receive_mask_pose(peer,start,wearing)
+	if not multiplayer.get_peers().is_empty():
+		_receive_mask_pose.rpc(peer,start,wearing)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_mask_pose(peer: int, start: float, wearing: bool) -> void:
+	if start<0.0:
+		_mask_visuals.erase(peer)
 	else:
-		var site: Node3D = world.city.nearest_building(player.global_position,12.0)
-		if not viable(site):
-			return
-	_mask_jobs[peer] = {"at":player.global_position,"start":world.clock.seconds(),"on":not state.masked}
+		_mask_visuals[peer] = {"start":start,"on":wearing}
 
 
 func viable(site: Node3D) -> bool:
@@ -96,21 +156,33 @@ func _receive_lead(peer: int, at: Vector3, time: float) -> void:
 	state.last_seen = time
 
 
-func evidence(peer: int, at: Vector3, witness: Node3D, police := false) -> void:
+func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked := false) -> void:
 	if not multiplayer.is_server() or not masked(peer):
 		return
 	if wanted(peer)>0:
 		spot(peer,at)
-		return
+		if not attacked:
+			return
 	if police:
 		_confirm(peer,at)
 		return
-	if not is_instance_valid(witness) or witness.health <= 0 or _calls.has(peer):
+	if not is_instance_valid(witness) or witness.health <= 0 or witness.call_progress>=0.0:
 		return
 	var start: float = world.clock.seconds()
-	_calls[peer] = {"start":start,"actor":witness.get_instance_id(),"at":at}
+	if not _calls.has(peer):
+		_calls[peer] = {}
+		_publish_call(peer,start)
+	_calls[peer][witness.get_instance_id()] = {"start":start,"at":at}
 	witness.call_progress = 0.0
-	_publish_call(peer,start)
+
+
+func calling_cues(peer: int) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for id in _calls.get(peer,{}):
+		var actor := instance_from_id(id) as Node3D
+		if is_instance_valid(actor):
+			result.append({"at":actor.global_position,"value":actor.call_progress,"calling":true})
+	return result
 
 
 func alarm(peer: int, at: Vector3) -> void:
@@ -192,6 +264,71 @@ func remaining(site: Node3D) -> float:
 	return maxf(0.0,float(robbed_until.get(String(site.name),0.0))-world.clock.minutes) if is_instance_valid(site) else 0.0
 
 
+func loot_manifest(site: Node3D) -> Dictionary:
+	var key := "%s/%d" % [site.name,site.layout_epoch]
+	var entry: Dictionary = _loot_manifest.get(key,{"next":0,"items":{}})
+	_loot_manifest[key] = entry
+	if entry.next>site.storeys:
+		return entry
+	var floor_index: int = entry.next
+	site.ensure_ground_room()
+	var room: Node3D = site.ground_room if floor_index==0 else site._load_upper_room(floor_index-1)
+	if room:
+		for fixture in room.get_children():
+			if fixture.get("reward")!=null and fixture.reward not in [&"",&"safe_key",&"lockpick"]:
+				entry.items[fixture.action] = [floor_index,fixture.global_position]
+	entry.next += 1
+	return entry
+
+
+func stamp_loot(site: Node3D, fixture: Node3D) -> Dictionary:
+	if not viable(site) or fixture.reward in [&"safe_key",&"lockpick"]:
+		return {}
+	_next_loot_token += 1
+	var token := {"id":_next_loot_token,"item":fixture.reward,"site":String(site.name),"title":site.profile.title,"at":site.global_position,
+		"difficulty":float(site.profile.difficulty),"epoch":site.layout_epoch,"fixture":fixture.action}
+	_loot_tokens[_next_loot_token] = token
+	return token
+
+
+func loot_taken(peer: int, state: Dictionary) -> void:
+	var token: Dictionary = state.get("loot_token",{})
+	if token.is_empty() or not _loot_tokens.has(token.get("id",0)):
+		return
+	_loot_owner[token.id] = peer
+	var site := world.city.get_node_or_null(NodePath(token.get("site",""))) as Node3D if not token.is_empty() else null
+	if not site or site.layout_epoch!=token.epoch:
+		return
+	var key := "%s/%d" % [site.name,site.layout_epoch]
+	_record_loot(key,token.fixture)
+	if not multiplayer.get_peers().is_empty():
+		_record_loot.rpc(key,token.fixture)
+	mark_robbed(peer,site)
+
+
+@rpc("authority","call_remote","reliable")
+func _record_loot(key: String, fixture: StringName) -> void:
+	if not _loot_progress.has(key):
+		_loot_progress[key] = {}
+	_loot_progress[key][fixture] = true
+
+
+func raid_details(site: Node3D, floor_index := -1) -> Dictionary:
+	var key := "%s/%d" % [site.name,site.layout_epoch]
+	var entry: Dictionary = _loot_manifest.get(key,{})
+	if entry.is_empty():
+		return {"progress":-1.0,"areas":PackedVector3Array()}
+	var collected: Dictionary = _loot_progress.get(key,{})
+	var total: int = entry.items.size()
+	var progress := float(collected.size())/maxi(total,1) if entry.next>site.storeys and total>0 else -1.0
+	var areas := PackedVector3Array()
+	if progress>=0.0 and collected.size()>0 and total-collected.size()<=maxi(1,floori(total*0.05)):
+		for fixture in entry.items:
+			if entry.items[fixture][0]==floor_index and not collected.has(fixture):
+				areas.append(entry.items[fixture][1])
+	return {"progress":clampf(progress,-1.0,1.0),"areas":areas}
+
+
 func timer_text(site: Node3D) -> String:
 	var time := ceili(remaining(site))
 	return "Ausgeraubt · %02dh %02dm" % [time/60,time%60]
@@ -210,7 +347,7 @@ func _physics_process(delta: float) -> void:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if player and player.hud:
 		var now: float = world.clock.seconds()
-		var progress := clampf((now-local_mask_started)/MASK_TIME,0.0,1.0) if local_mask_started >= 0.0 else -1.0
+		var progress := mask_pose(peer).x
 		var call: float = _call_views.get(peer,-1.0)
 		player.hud.crime_display(masked(peer),wanted(peer),progress if progress<1.0 else -1.0,
 			clampf((now-call)/CALL_TIME,0.0,1.0) if call>=0.0 else -1.0)
@@ -221,32 +358,32 @@ func _tick_host() -> void:
 	for peer in _mask_jobs.keys():
 		var job: Dictionary = _mask_jobs[peer]
 		var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
-		if player == null or player.health <= 0 or player.car_pose > 0.03 or player.global_position.distance_to(job.at)>1.65:
+		if player == null or player.health <= 0 or player.car_pose > 0.03 or (not job.get("forced",false) and player.global_position.distance_to(job.at)>1.65):
 			_mask_jobs.erase(peer)
+			_pose_mask(peer,-1.0,job.on)
 		elif now-job.start >= MASK_TIME:
 			_mask_jobs.erase(peer)
 			var state := _state(peer)
-			if job.on or state.stars == 0 or now-state.last_seen >= 8.0:
+			if job.get("forced",false) or can_change_mask(peer,player):
 				state.masked = job.on
 				_publish(peer)
 	for peer in _calls.keys():
-		var call: Dictionary = _calls[peer]
-		var actor := instance_from_id(call.actor) as Node3D
-		if not is_instance_valid(actor) or actor.health <= 0 or not masked(peer):
+		var calls: Dictionary = _calls[peer]
+		for id in calls.keys():
+			var call: Dictionary = calls[id]
+			var actor := instance_from_id(id) as Node3D
+			var finished := now-float(call.start)>=CALL_TIME
+			if not is_instance_valid(actor) or actor.health<=0 or not masked(peer) or wanted(peer)>0 or finished:
+				calls.erase(id)
+				if is_instance_valid(actor):
+					actor.call_progress = -1.0
+					if finished and masked(peer) and actor.health>0 and wanted(peer)==0:
+						_confirm(peer,call.at)
+			else:
+				actor.call_progress = (now-call.start)/CALL_TIME
+		if calls.is_empty():
 			_calls.erase(peer)
 			_publish_call(peer,-1.0)
-			var state := _state(peer)
-			if state.stars == 0:
-				state.victims = 0
-			if is_instance_valid(actor):
-				actor.call_progress = -1.0
-		elif now-call.start >= CALL_TIME:
-			_calls.erase(peer)
-			_publish_call(peer,-1.0)
-			actor.call_progress = -1.0
-			_confirm(peer,call.at)
-		else:
-			actor.call_progress = (now-call.start)/CALL_TIME
 	for peer in states.keys():
 		var state: Dictionary = states[peer]
 		var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
@@ -266,13 +403,6 @@ func _tick_host() -> void:
 				state.victims = 0
 			_publish(peer)
 		if state.stars>0:
-			if now-state.last_seen>10.0 and now>=float(state.next_search):
-				state.next_search = now+8.0
-				# Without sight, units get a search block rather than an exact aiming position.
-				var area := player.global_position.snapped(Vector3(38.0,12.0,38.0))
-				state.position = area
-				if not multiplayer.get_peers().is_empty():
-					_receive_lead.rpc(peer,area,state.last_seen)
 			_send_response(peer,state)
 	for id in robbed_until.keys():
 		if world.clock.minutes >= float(robbed_until[id]):
@@ -297,8 +427,6 @@ func _receive(peer: int, mask: bool, stars: int, traffic: bool) -> void:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if player:
 		player.model.set_masked(mask)
-	if peer == multiplayer.get_unique_id():
-		local_mask_started = -1.0
 
 
 func _publish_call(peer: int, start: float) -> void:
@@ -316,12 +444,20 @@ func reset_session() -> void:
 	states.clear()
 	robbed_until.clear()
 	_mask_jobs.clear()
+	_mask_visuals.clear()
 	_calls.clear()
 	_call_views.clear()
-	local_mask_started = -1.0
+	_loot_manifest.clear()
+	_loot_progress.clear()
+	_loot_tokens.clear()
+	_loot_owner.clear()
+	_next_loot_token = 0
 
 
 func sync_peer(peer: int) -> void:
+	for key in _loot_progress:
+		for fixture in _loot_progress[key]:
+			_record_loot.rpc_id(peer,key,fixture)
 	for id in states:
 		_receive.rpc_id(peer,id,states[id].masked,states[id].stars,states[id].traffic)
 		if states[id].position.is_finite():

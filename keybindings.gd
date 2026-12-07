@@ -35,8 +35,10 @@ const ACTIONS := {
 	&"property_info": ["Gebäude und Beute", KEY_L],
 	&"toggle_mask": ["Maske aufsetzen oder abnehmen", KEY_N],
 	&"wardrobe": ["Kleidung und Ausrüstung", KEY_O],
+	&"toss_coin": ["1-Dollar-Münze werfen", KEY_K],
 	&"holster": ["Waffe ziehen / wegstecken", KEY_H],
 	&"vehicle_brake": ["Fahrzeugbremse", KEY_X],
+	&"vehicle_autopilot": ["Auto zum Kartenmarker fahren", KEY_J],
 	&"preview_damage": ["Trefferfeedback testen", KEY_F4],
 }
 

@@ -120,3 +120,4 @@
 - [x] Graue Karteneinträge und 48-Stunden-Timer für ausgeraubte Gebäude
 - [x] Polizeirouten über Bordsteine und Hintereingänge sowie durch Räume, Flure und Treppen
 - [x] Durchgehende Wände um Tiefgaragen und unter den Einfahrtsrampen
+- [ ] Tragbare Taschen mit eigenem Stauraum für große Beute. Die Bedienung soll dem Kofferraum folgen.

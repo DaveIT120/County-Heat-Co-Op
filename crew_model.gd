@@ -50,6 +50,7 @@ var _carried_id: StringName
 var _service_anchor: Node3D
 var _service_model: Node3D
 var _service_id: StringName
+var npc_render := false
 
 
 func build(jacket_color: Color, police := false, response_uniform := "") -> void:
@@ -112,6 +113,10 @@ func build(jacket_color: Color, police := false, response_uniform := "") -> void
 	_carry_anchor = Props.pivot(_forearms[1], Vector3(0, -0.235, -0.067))
 	_carry_anchor.rotation.x = -1.03
 	_service_anchor = _pivot(_forearms[1], Vector3(0, -0.23, -0.067))
+	if npc_render:
+		Props.compact_boxes(self)
+		var shadow := Props.box(self,Vector3(0.39,1.52,0.22),Vector3(0,-0.05,0),Props.material("#373e40"))
+		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 
 func set_masked(masked: bool) -> void:
@@ -208,6 +213,16 @@ func holster_sidearm(id: StringName) -> Node3D:
 	return holster
 
 
+func dealer_pose(lean: float) -> void:
+	_torso.rotation.x = lean*0.20
+	_head.rotation.x = -lean*0.12
+	for i in 2:
+		_arms[i].rotation = Vector3(lerpf(-0.30,-1.19,lean),0.0,(0.13 if i==0 else -0.13)*lean)
+		_forearms[i].rotation.x = lerpf(-0.92,-0.37,lean)
+		_thighs[i].rotation.x = -1.35
+		_shins[i].rotation.x = 1.43
+
+
 func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0,
 		fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, car_look := 0.0,
 		passenger_aim := false) -> void:
@@ -221,12 +236,12 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_turn_weight = move_toward(_turn_weight, clampf(absf(turn_rate) / 5.0, 0.0, 1.0), delta * 9.0)
 	_hold_weight = move_toward(_hold_weight, float((kit & 1) != 0 or _carried_id != &""), delta * 8.0)
 	_aim_weight = move_toward(_aim_weight, float((kit & Catalog.AIM_KIT) != 0), delta * 9.0)
-	var servicing := service.x >= 0.0 and seat < 0.04
+	var servicing := service.x>=0.0 and (seat<0.04 or service.y==-8.0)
 	_held_pistol.visible = not servicing and (kit & 1) != 0 and _carried_id == &"" and (seat < 0.4 or passenger_aim) and Catalog.WEAPONS.has(weapon)
 	if _held_pistol.visible and (_weapon_id != weapon or _kit != kit):
 		_show_weapon(weapon, kit)
 	_carry_anchor.visible = not servicing and _carried_id != &"" and seat < 0.4
-	_set_service_item(service_item if servicing and service.x >= 0.30 else &"")
+	_set_service_item(service_item if servicing and (service.x>=0.30 or service.y<0.0) else &"")
 	var cycle_speed := maxf(speed * lerpf(1.65, 1.87, _run_weight), _turn_weight * 10.0)
 	_phase = fposmod(_phase + delta * cycle_speed, TAU)
 	var crouch := posture.x * (1.0 - seat)
@@ -282,7 +297,46 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	else:
 		_clear_new_clip()
 		_clip_released = false
-	if servicing:
+	if servicing and service.y in [-1.0,-2.0]:
+		var lift := smoothstep(0.0,0.58,service.x)*(1.0-smoothstep(0.75,1.0,service.x))
+		if service.y==-2.0:
+			lift = 1.0-smoothstep(0.20,0.88,service.x)
+		for i in 2:
+			var side := -1.0 if i==0 else 1.0
+			_reach_hand(i,Vector3(side*0.12,0.69+lift*0.10,-0.26),maxf(0.18,lift))
+		_head.rotation.x = lerpf(_head.rotation.x,-0.1,lift)
+	elif servicing and service.y==-6.0:
+		var sip := smoothstep(0.04,0.34,service.x)*(1.0-smoothstep(0.57,0.89,service.x))
+		_reach_hand(1,Vector3(0.10,0.34+sip*0.43,-0.27),1.0)
+		_head.rotation.x -= sip*0.23
+	elif servicing and service.y==-7.0:
+		var stretch := sin(service.x*PI)
+		_reach_hand(0,Vector3(-0.49,0.40+stretch*0.45,-0.10),0.90)
+		_reach_hand(1,Vector3(0.49,0.40+stretch*0.45,-0.10),0.90)
+		_torso.rotation.z = (service.x-0.5)*0.45
+	elif servicing and service.y==-8.0:
+		_reach_hand(0,Vector3(-0.15,0.36,-0.36),0.92)
+		_reach_hand(1,Vector3(0.15,0.38,-0.35),0.92)
+		_head.rotation.x = -0.55
+	elif servicing and service.y in [-9.0,-10.0]:
+		var reach := sin(PI*clampf(service.x*1.25,0.0,1.0))
+		var pocket := smoothstep(0.68,1.0,service.x)
+		_reach_hand(1,Vector3(lerpf(0.22,-0.08,service.x)+pocket*0.24,0.34-reach*(0.29 if service.y==-10.0 else 0.12)-pocket*0.19,-0.19-reach*0.40),0.94)
+		_hips.rotation.x = -reach*(0.54 if service.y==-10.0 else 0.26)
+		_head.rotation.x -= reach*0.37
+	elif servicing and service.y==-3.0:
+		var insert := smoothstep(0.03,0.50,service.x)
+		var twist := sin(service.x*TAU*4.0)
+		_reach_hand(0,Vector3(-0.13,0.36,-0.45),0.94)
+		_reach_hand(1,Vector3(0.12+twist*0.02,0.36,-0.30-insert*0.18),0.96)
+		_forearms[1].rotation.z += twist*0.17
+		_head.rotation.x = -0.36
+	elif servicing and service.y==-4.0:
+		var grip := smoothstep(0.0,0.43,service.x)
+		var pull := smoothstep(0.49,0.97,service.x)
+		_reach_hand(1,Vector3(0.21+pull*0.15,0.36,-0.26-grip*0.26+pull*0.21),0.94)
+		_hips.rotation.y = -pull*0.31
+	elif servicing:
 		var work := sin(service.x * TAU * (3.0 + service.y * 0.18))
 		_hips.rotation.x = -0.36
 		_head.rotation.x = -0.45
@@ -313,10 +367,10 @@ func _set_service_item(item: StringName) -> void:
 		_service_model.queue_free()
 		_service_model = null
 	_service_id = item
-	if item != &"" and not Catalog.item(item).is_empty():
+	if item!=&"" and (item in [&"face_mask",&"wire_cutters",&"water_bottle",&"park_book"] or not Catalog.item(item).is_empty()):
 		_service_model = Props.pivot(_service_anchor, Vector3.ZERO)
 		_service_model.scale = Vector3.ONE * 0.64
-		Items.build(_service_model, item, true)
+		preload("res://activity_prop.gd").build(_service_model,item)
 
 
 func _pose_fists(fists: Vector3) -> void:
@@ -339,7 +393,7 @@ func _pose_weapon_action(kit: int, progress: float) -> void:
 	var slide: Node3D = _held_parts.slide
 	var front: Node3D = _held_parts.get("front")
 	feed.show()
-	var swapping: bool = (kit & 4) != 0 and (_weapon_style in Catalog.BOX_PROFILES or Catalog.decode_parts(kit >> 4).magazine != &"")
+	var swapping: bool = (kit & 4) != 0 and _weapon_style not in [&"pump",&"tube",&"break"] and (_weapon_style in Catalog.BOX_PROFILES or Catalog.decode_parts(kit >> 4).magazine != &"")
 	if not swapping:
 		_clear_new_clip()
 		_clip_released = false
@@ -468,6 +522,9 @@ func _show_weapon(weapon: StringName, kit: int) -> void:
 		_slide_rest = _held_parts.slide.position
 	_kit = kit
 	Models.show_parts(_held_parts, Catalog.decode_parts(kit >> 4))
+	if npc_render and not _geometry.has_meta("batched"):
+		Props.compact_boxes(_geometry,true)
+		_geometry.set_meta("batched",true)
 
 
 func _pivot(parent: Node3D, placement: Vector3) -> Node3D:

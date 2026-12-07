@@ -266,6 +266,7 @@ func _dashboard_label(at: Vector3, pixels: int) -> Label3D:
 
 func _source(at: Vector3, level: float, distance_limit: float) -> AudioStreamPlayer3D:
 	var result := AudioStreamPlayer3D.new()
+	result.bus = &"Effects"
 	result.volume_db = level
 	result.max_distance = distance_limit
 	result.unit_size = 3.0

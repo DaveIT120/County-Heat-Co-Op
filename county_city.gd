@@ -19,6 +19,11 @@ var buildings: Array[Node3D] = []
 var residences: Array[Node3D] = []
 var _layout_cursor := 0
 var _house_count := 0
+var _next_render_check := 0.0
+var _last_render_center := Vector2.INF
+var _crowd_render := false
+const PROPERTY_CELL := 44.0
+var _property_cells := {}
 
 
 func build(land, roads) -> void:
@@ -200,6 +205,10 @@ func _reserve_parking_lots(roads) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_next_render_check -= delta
+	if _next_render_check<=0.0:
+		_next_render_check = 0.15
+		_update_render_distance()
 	room_timer -= delta
 	if room_timer > 0:
 		return
@@ -218,17 +227,83 @@ func _physics_process(delta: float) -> void:
 	for building in multilevel_buildings:
 		building.update_rooms(visitors)
 	var clock = get_parent().get_parent().clock
-	if clock:
-		for i in mini(9,residences.size()):
-			var residence := residences[_layout_cursor]
+	if clock and multiplayer.is_server():
+		for i in mini(9,buildings.size()):
+			var residence := buildings[_layout_cursor]
 			var crime = get_parent().get_parent().crime
-			if not crime or crime.remaining(residence) <= 0.0:
-				residence.renew_layout(clock.layout_epoch(),visitors)
-			_layout_cursor = (_layout_cursor+1)%residences.size()
+			if residence.has_method("renew_layout") and (not crime or crime.remaining(residence) <= 0.0):
+				renew_property(residence,clock.layout_epoch(),visitors)
+			_layout_cursor = (_layout_cursor+1)%buildings.size()
+
+
+func _update_render_distance() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not camera:
+		return
+	var camera_at := Vector2(camera.global_position.x,camera.global_position.z)
+	var clock = get_parent().get_parent().clock
+	var crowded: bool = is_instance_valid(clock) and clock.crowded_combat
+	if crowded==_crowd_render and camera_at.distance_squared_to(_last_render_center)<6.0*6.0:
+		return
+	_last_render_center = camera_at
+	_crowd_render = crowded
+	for building in buildings:
+		var position := Vector2(building.global_position.x,building.global_position.z)
+		var range_end := 980.0 if building.storeys>=10 else 285.0 if building.storeys>=4 else 184.0
+		if crowded and building.storeys<10:
+			range_end *= 0.80
+		var threshold := range_end+14.0 if building.visible else range_end
+		var show := position.distance_squared_to(camera_at)<threshold*threshold
+		if show!=building.visible:
+			building.visible = show
+		if show and building.has_meta("exterior_visual"):
+			var visual: MultiMeshInstance3D = building.get_meta("exterior_visual")
+			var shadows := position.distance_squared_to(camera_at)<26.0*26.0
+			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func renew_property(site: Node3D, epoch: int, visitors: PackedVector3Array) -> void:
+	if not multiplayer.is_server():
+		return
+	var before: int = site.room_generation()
+	site.renew_layout(epoch,visitors)
+	if site.room_generation()!=before and not multiplayer.get_peers().is_empty():
+		_receive_layouts.rpc([[String(site.name),site.layout_epoch,site._refit_revision]])
+
+
+func sync_layouts(peer: int) -> void:
+	var updates := []
+	for building in buildings:
+		if building.has_method("room_generation") and building.room_generation()!=0:
+			updates.append([String(building.name),building.layout_epoch,building._refit_revision])
+	if not updates.is_empty():
+		_receive_layouts.rpc_id(peer,updates)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_layouts(updates: Array) -> void:
+	for info in updates:
+		var site := get_node_or_null(NodePath(info[0])) as Node3D
+		if site and site.has_method("apply_layout"):
+			site.apply_layout(info[1],info[2])
 
 
 func _register(building: Node3D, kind: String) -> void:
 	buildings.append(building)
+	var center := Vector2(building.global_position.x,building.global_position.z)
+	var half: Vector2 = building.footprint*0.5
+	var angle := building.global_rotation.y
+	var right := Vector2.from_angle(angle).abs()
+	var forward := right.orthogonal().abs()
+	var extent := right*half.x+forward*half.y
+	var low := Vector2i(((center-extent)/PROPERTY_CELL).floor())
+	var high := Vector2i(((center+extent)/PROPERTY_CELL).floor())
+	for x in range(low.x,high.x+1):
+		for z in range(low.y,high.y+1):
+			var cell := Vector2i(x,z)
+			if not _property_cells.has(cell):
+				_property_cells[cell] = []
+			_property_cells[cell].append(building)
 	building.add_to_group("county_property")
 	if kind in preload("res://property_profile.gd").HOMES:
 		residences.append(building)
@@ -247,7 +322,15 @@ func _garage_side(lot: Rect2, face: Vector2, roads) -> int:
 func nearest_building(point: Vector3, reach: float) -> Node3D:
 	var best := reach
 	var closest: Node3D
-	for building in buildings:
+	var center := Vector2(point.x,point.z)
+	var low := Vector2i(((center-Vector2.ONE*reach)/PROPERTY_CELL).floor())
+	var high := Vector2i(((center+Vector2.ONE*reach)/PROPERTY_CELL).floor())
+	var nearby := {}
+	for x in range(low.x,high.x+1):
+		for z in range(low.y,high.y+1):
+			for building in _property_cells.get(Vector2i(x,z),[]):
+				nearby[building] = true
+	for building in nearby:
 		var local: Vector3 = building.to_local(point)
 		var offset: Vector2 = Vector2(local.x,local.z).abs() - building.footprint*0.5
 		var distance := offset.max(Vector2.ZERO).length() + Vector2(local.x,local.z).length()*0.012
@@ -255,6 +338,13 @@ func nearest_building(point: Vector3, reach: float) -> Node3D:
 			best = distance
 			closest = building
 	return closest
+
+
+func garage_at(point: Vector3, approach := false) -> Node3D:
+	for building in multilevel_buildings:
+		if building.parking_contains(point,approach):
+			return building
+	return null
 
 
 func _build_high_street(roads) -> void:

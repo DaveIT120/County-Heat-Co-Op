@@ -63,6 +63,10 @@ var deployment_heading := 0.0
 var deployment_time := 0.0
 var _deployed_trigger := false
 var _mount_aim_pressed := false
+var _small_pickup: StringName
+var _pickup_time := 0.0
+var _pickup_height := -9.0
+const SMALL_PICKUP_TIME := 0.42
 
 
 func _ready() -> void:
@@ -72,6 +76,7 @@ func _ready() -> void:
 	rig.action_finished.connect(_finish_action)
 	rig.animation_cue.connect(_animation_sound)
 	_audio = AudioStreamPlayer.new()
+	_audio.bus = &"Effects"
 	_audio.volume_db = -13.0
 	add_child(_audio)
 	var overlay := CanvasLayer.new()
@@ -106,6 +111,8 @@ func handle_input(event: InputEvent) -> bool:
 	elif event.is_action_pressed("interact"):
 		_take_pressed = true
 	elif event.is_action_pressed("fire"):
+		if rig.action==&"reload_shell" and loaded>0:
+			rig.cancel_shell_reload()
 		_fire_pressed = true
 	elif equipped and Catalog.weapon(weapon_id).mounted and event.is_action_pressed("aim_weapon"):
 		_mount_aim_pressed = true
@@ -164,16 +171,19 @@ func aim_look_scale() -> float:
 
 
 func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
+	_pickup_time = maxf(0.0,_pickup_time-delta)
 	_fire_delay = maxf(0.0, _fire_delay - delta)
 	_message_time = maxf(0.0, _message_time - delta)
 	var driving: bool = player.car_pose > 0.03
-	var available: bool = player.input_enabled and rig.action == &"" and not customizing
+	var available: bool = player.input_enabled and rig.action==&"" and not customizing and activity_pose().x<0.0
 	_focus = site.looked_at(player) if available and site else &""
 	if _take_pressed and available:
 		_interact()
 	available = available and not busy()
 	_update_mount(delta, available and not driving, grounded)
 	var aim := wants_aim()
+	if aim!=_aiming:
+		_play_sound(&"aim")
 	var magnification := current_zoom() if aim else 1
 	var sniper: bool = aim and attachments.get(&"sight", &"") in Catalog.SNIPER_OPTICS
 	if aim != _aiming or magnification != _magnification or sniper != _sniper_aim:
@@ -202,7 +212,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_mount_aim_pressed = false
 	var first_person_aim: bool = aim and not player.third_person
 	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded, player.running,
-		first_person_aim, throw_charge, magnification, fists.pose, service_pose, service_item, player._posture,
+		first_person_aim,throw_charge,magnification,fists.pose,activity_pose(),activity_tool(),player._posture,
 		smoothstep(0.02,0.43,deployment_time))
 	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0
 	var full_scope: bool = first_person_aim and sniper
@@ -263,7 +273,8 @@ func _update_throw(delta: float, available: bool) -> void:
 		_cancel_throw()
 		var view := player.get_viewport().get_camera_3d()
 		var forward: Vector3 = -view.global_basis.z if view != null else -player.global_basis.z
-		if site.drop_item(player, held_item, 1, {}, forward, charge):
+		if site.drop_item(player, held_item, 1, carried_state(), forward, charge):
+			_play_sound(&"throw")
 			if index < 0:
 				_set_carried_item(&"")
 			else:
@@ -284,6 +295,12 @@ func _cancel_throw() -> void:
 
 func _interact() -> void:
 	if _focus == &"":
+		return
+	if _focus==&"gun_shop" or (str(_focus).begins_with("black_market_") or str(_focus).begins_with("dealer_")):
+		site.get_parent().open_market(self,_focus)
+		return
+	if String(_focus).begins_with("security_cut_"):
+		site.get_parent().security.begin_timed(_focus)
 		return
 	if _focus == &"car_trunk":
 		if site.focused_car.trunk.accessible(player):
@@ -322,6 +339,16 @@ func _context_label() -> String:
 		return Catalog.weapon(weapon_id).name
 	if _message_time > 0:
 		return _message
+	if _focus==&"gun_shop" or (str(_focus).begins_with("black_market_") or str(_focus).begins_with("dealer_")):
+		var title := "Waffenladen" if _focus==&"gun_shop" else "Schwarzmarkt-Kofferraum"
+		if str(_focus).begins_with("dealer_"):
+			var van: Node3D = site.get_parent().market.dealer_van(_focus)
+			if not van or not van.at_driver_window(player):
+				return ""
+			title = "Mit Händler sprechen"
+		return "[%s] %s" % [Bindings.display_name(&"interact"),title]
+	if String(_focus).begins_with("security_cut_"):
+		return "[%s] %s" % [Bindings.display_name(&"interact"),site.get_parent().security.device_prompt(_focus)]
 	if _focus == &"car_trunk":
 		return "[%s] Open trunk" % Bindings.display_name(&"interact")
 	if _focus == &"car_glovebox" and site.focused_car.glovebox.accessible(player):
@@ -416,6 +443,11 @@ func carrying_cargo() -> bool:
 	return Catalog.Valuables.bulky(held_item)
 
 
+func carried_state() -> Dictionary:
+	var token: Dictionary = _held_stack.get("provenance",{})
+	return {"loot_token":token} if not token.is_empty() else {}
+
+
 func pickup_capacity(item: StringName) -> int:
 	if carrying_cargo():
 		return 0
@@ -423,7 +455,7 @@ func pickup_capacity(item: StringName) -> int:
 
 
 func drop_cargo() -> void:
-	if carrying_cargo() and site.drop_item(player,held_item,1):
+	if carrying_cargo() and site.drop_item(player,held_item,1,carried_state()):
 		var index := held_slot()
 		if index >= 0:
 			inventory.remove_from_slot(index,1)
@@ -431,24 +463,26 @@ func drop_cargo() -> void:
 		_refresh()
 
 
-func take_loot(item: StringName, quantity: int, weapon_state := {}) -> int:
+func take_loot(item: StringName, quantity: int, weapon_state := {}, pickup_at := Vector3.INF) -> int:
 	if carrying_cargo() or quantity <= 0:
 		return 0
+	var token: Dictionary = weapon_state.get("loot_token",{})
 	if Catalog.Valuables.bulky(item):
 		if busy() or player.car_pose > 0.03:
 			return 0
 		equipped = false
 		rig.set_equipped(false)
-		_set_carried_item(item)
+		_set_carried_item(item,{"provenance":token} if not token.is_empty() else {})
 		_refresh()
 		return 1
 	var gun := Catalog.WEAPONS.has(item)
 	if gun and inventory.count(item) > 0:
 		return 0
-	var accepted := inventory.add(item, quantity)
+	var accepted := inventory.add(item, quantity, token)
 	if accepted == 0:
 		notice("Inventory full")
 		return 0
+	_play_sound(&"pickup")
 	if gun:
 		if not weapon_state.is_empty():
 			_weapons[item] = weapon_state.duplicate(true)
@@ -460,14 +494,51 @@ func take_loot(item: StringName, quantity: int, weapon_state := {}) -> int:
 			_start_action(&"pickup")
 	else:
 		notice("%s  +%d" % [Catalog.item(item).name, accepted])
-		if not equipped and not busy() and player.car_pose < 0.03:
-			_set_carried_item(item)
+		if item in [&"cash_bundle",&"gold_watch",&"safe_key",&"lockpick"] and player.car_pose<0.03:
+			_small_pickup = item
+			_pickup_time = SMALL_PICKUP_TIME
+			_pickup_height = -9.0 if pickup_at.is_finite() and pickup_at.y>player.global_position.y-0.42 else -10.0
+			var value: int = site.get_parent().market.loot_value(item,token.get("difficulty",0.0)) if token.has("difficulty") else 0
+			player.hud.show_pickup(item,accepted,value)
+		elif not equipped and not busy() and player.car_pose < 0.03:
+			for index in range(inventory.slots.size()-1,-1,-1):
+				var entry := inventory.slots[index]
+				if entry.item==item and entry.get("provenance",{})==token:
+					_set_carried_item(item,entry)
+					break
 	_refresh()
 	return accepted
 
 
 func locked() -> bool:
 	return rig.action == &"pickup"
+
+
+func activity_pose() -> Vector2:
+	if not site:
+		return service_pose
+	var world := site.get_parent()
+	var mask: Vector2 = world.crime.mask_pose(player.get_multiplayer_authority())
+	if mask.x>=0.0:
+		return mask
+	if world.lock_dialog.visible and world.lock_dialog.pose.x>=0.0:
+		return world.lock_dialog.pose
+	if _pickup_time>0.0:
+		return Vector2(1.0-_pickup_time/SMALL_PICKUP_TIME,_pickup_height)
+	return service_pose
+
+
+func activity_tool() -> StringName:
+	var pose := activity_pose()
+	if pose.x<0.0:
+		return &""
+	match pose.y:
+		-1.0,-2.0: return &"face_mask"
+		-3.0: return &"lockpick"
+		-4.0: return &""
+		-5.0: return &"wire_cutters"
+		-9.0,-10.0: return _small_pickup if pose.x>0.38 else &""
+	return service_item
 
 
 func busy() -> bool:
@@ -497,6 +568,7 @@ func equip_weapon(id: StringName) -> void:
 	rig.set_weapon(id)
 	rig.set_parts(attachments)
 	rig.set_equipped(true)
+	_play_sound(&"equip")
 	_refresh()
 
 
@@ -574,10 +646,9 @@ func _outfit_changed() -> void:
 func select_slot(index: int) -> void:
 	if busy() or player.car_pose > 0.03 or customizing:
 		return
-	if carrying_cargo() and held_slot() < 0 and inventory.add(held_item,1) == 0:
-		drop_cargo()
-		if carrying_cargo():
-			return
+	if carrying_cargo():
+		notice("Große Beute ablegen, werfen oder im Kofferraum verstauen.")
+		return
 	_set_carried_item(&"")
 	if index < _assigned.size() and _assigned[index] != &"":
 		equip_weapon(_assigned[index])
@@ -646,7 +717,10 @@ func reload() -> void:
 	elif inventory.count(Catalog.weapon(weapon_id).ammo) == 0:
 		notice("No spare ammunition")
 	else:
-		_start_action(&"reload")
+		if Catalog.weapon(weapon_id).pellets>1:
+			rig.play_action(&"reload_shell")
+		else:
+			_start_action(&"reload")
 
 
 func inspect() -> void:
@@ -655,6 +729,8 @@ func inspect() -> void:
 
 
 func _start_action(action: StringName) -> void:
+	if action==&"reload":
+		_play_sound(&"reload")
 	if action == &"pickup":
 		_camera_was_third = player.third_person
 		player._set_third_person(false)
@@ -664,6 +740,15 @@ func _start_action(action: StringName) -> void:
 
 
 func _finish_action(action: StringName) -> void:
+	if action==&"reload_shell" and equipped:
+		var ammo: StringName = Catalog.weapon(weapon_id).ammo
+		if loaded<magazine_capacity():
+			loaded += inventory.remove(ammo,1)
+			_play_sound(&"lockpick")
+			_refresh()
+		if loaded<magazine_capacity() and inventory.count(ammo)>0 and player.health>0 and player.car_pose<0.03 and player.input_enabled:
+			rig.play_action(&"reload_shell")
+		return
 	if action == &"reload":
 		loaded += inventory.remove(Catalog.weapon(weapon_id).ammo, magazine_capacity() - loaded)
 		_refresh()
@@ -681,7 +766,8 @@ func _zoom(target: float, time: float) -> void:
 
 
 func _animation_sound(action: StringName) -> void:
-	_play_sound(&"latch" if action == &"reload" else &"confirm")
+	if action!=&"reload":
+		_play_sound(&"cloth" if action==&"inspect" else &"pickup")
 
 
 func _play_sound(id: StringName) -> void:
@@ -744,9 +830,35 @@ func discard(index: int) -> void:
 	if busy() or player.car_pose > 0.03 or index < 0 or index >= inventory.slots.size():
 		return
 	var entry := inventory.slots[index]
-	if not site.drop_item(player, entry.item, entry.quantity, _weapons.get(entry.item, {})):
+	if not site.drop_item(player, entry.item, entry.quantity, transfer_state(entry)):
 		return
 	remove_for_transfer(index)
+
+
+func transfer_state(entry: Dictionary) -> Dictionary:
+	if entry.has("provenance"):
+		return {"loot_token":entry.provenance}
+	return _weapons.get(entry.item,{}).duplicate(true)
+
+
+func drop_death_items() -> void:
+	var contents := inventory.slots.duplicate(true)
+	for entry in contents:
+		var remaining: int = entry.quantity
+		while remaining>0:
+			var stack := mini(512,remaining)
+			site.drop_item(player,entry.item,stack,transfer_state(entry))
+			remaining -= stack
+	if held_item!=&"" and held_slot()<0:
+		site.drop_item(player,held_item,1,carried_state())
+	for slot in outfit:
+		if outfit[slot]!=&"":
+			site.drop_item(player,outfit[slot],1)
+			outfit[slot] = &""
+	_set_carried_item(&"")
+	for index in range(inventory.slots.size()-1,-1,-1):
+		remove_for_transfer(index)
+	_outfit_changed()
 
 
 func remove_for_transfer(index: int) -> void:

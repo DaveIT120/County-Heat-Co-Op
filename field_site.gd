@@ -41,12 +41,18 @@ var _pending_pickups: Dictionary = {}
 var _pickup_tick := 0.0
 var _pickup_pose_revision := 0
 var _awake_pickups: Dictionary = {}
+var _market_drops := {}
+var _market_tick := 0.0
+var _police_shots: Array[Dictionary] = []
+var _tracers: Array[Node3D] = []
 var _holes: Array[MeshInstance3D] = []
 var _deployed := {}
 var _broken_windows := {}
 var _dummy_labels: Dictionary = {}
 var _dummy_hits := PackedInt32Array()
 var _range_floor := 0.0
+var _range_geometry: Node3D
+var _range_visibility_tick := 0.0
 var _travel_buttons: Dictionary = {}
 var _town_arrival: Vector3
 var _range_arrival: Vector3
@@ -74,7 +80,15 @@ func _ready() -> void:
 	_officer.position = Vector3(4.65, _ground(4.65, 3.8), 3.8)
 	_officer.rotation.y = PI
 	add_child(_officer)
+	_range_geometry = Node3D.new()
+	_range_geometry.name = "RangeGeometry"
+	add_child(_range_geometry)
+	var first_range_node := get_child_count()
 	_build_range()
+	for node in get_children().slice(first_range_node):
+		if node is Node3D:
+			node.reparent(_range_geometry)
+	_range_geometry.hide()
 	_dummy_hits.resize(_targets.size())
 	_hole_mesh = QuadMesh.new()
 	_hole_mesh.size = Vector2(0.075, 0.075)
@@ -316,6 +330,8 @@ func reset_session() -> void:
 	for action in _pickups.keys():
 		_forget_pickup(action)
 	_pickup_claims.clear()
+	_police_shots.clear()
+	_market_drops.clear()
 	_pending_pickups.clear()
 	_pickup_tick = 0.0
 	_dropped_count = 0
@@ -414,7 +430,8 @@ func use_travel_button(action: StringName, player: CharacterBody3D) -> bool:
 
 func loot_label(action: StringName) -> String:
 	var item: StringName = _pickups[action].item if _pickups.has(action) else _loot[action].item
-	return Catalog.item(item).name
+	var token: Dictionary = _pickups[action].weapon_state.get("loot_token",{}) if _pickups.has(action) else {}
+	return Catalog.item(item).name if token.is_empty() else "%s · Beute Lv. %.1f" % [Catalog.item(item).name,token.difficulty]
 
 
 func take(action: StringName, gear: Node) -> void:
@@ -425,7 +442,7 @@ func take(action: StringName, gear: Node) -> void:
 		return
 	var entry: Dictionary = _loot[action]
 	var quantity: int = 1 if Catalog.PARTS.has(entry.item) else entry.quantity
-	entry.quantity -= gear.take_loot(entry.item, quantity)
+	entry.quantity -= gear.take_loot(entry.item,quantity,{},entry.visual.global_position)
 	if entry.quantity == 0:
 		_set_loot_visible(entry, false)
 
@@ -468,9 +485,19 @@ func _launch_pickup(player: CharacterBody3D, item: StringName, quantity: int, st
 	var right := flat.cross(Vector3.UP).normalized()
 	var pose := Transform3D(Basis.looking_at(flat).rotated(right, 0.24 if throwing else -0.16), at)
 	var sanitized := _pickup_weapon_state(item, state)
+	var market: Node3D = get_parent().market
+	var peer := player.get_multiplayer_authority()
+	if not throwing and sanitized.has("loot_token"):
+		for van in market.vans.values():
+			if van.contains_cargo(player.global_position) and van.trunk.accept_loot(peer,item,sanitized):
+				return
 	_receive_pickup(action, item, quantity, sanitized, pose)
+	if sanitized.has("loot_token"):
+		_market_drops[action] = [peer,Time.get_ticks_msec()+8000]
 	var body: Pickup = _pickups[action]
 	if throwing:
+		body.throw_impact.connect(_thrown_impact.bind(item,peer),CONNECT_ONE_SHOT)
+		body.arm_throw()
 		var reach := 0.70 if Catalog.Valuables.bulky(item) else 1.0
 		body.linear_velocity = aim * lerpf(3.2, 12.5, clampf(charge, 0.0, 1.0)) * reach + Vector3.UP * 1.2
 		body.angular_velocity = right * lerpf(3.3, 10.0, clampf(charge, 0.0, 1.0)) + Vector3.UP * 3.0
@@ -481,7 +508,7 @@ func _launch_pickup(player: CharacterBody3D, item: StringName, quantity: int, st
 		_receive_pickup.rpc(action, item, quantity, sanitized, pose)
 
 
-func spawn_collectible(item: StringName, quantity: int, state: Dictionary, at: Vector3) -> void:
+func spawn_collectible(item: StringName, quantity: int, state: Dictionary, at: Vector3) -> StringName:
 	_dropped_count += 1
 	var id := StringName("dropped_%d" % _dropped_count)
 	var floor_hit := _ray(at + Vector3.UP*0.22, at - Vector3.UP*0.9)
@@ -491,10 +518,16 @@ func spawn_collectible(item: StringName, quantity: int, state: Dictionary, at: V
 	_receive_pickup(id,item,quantity,state,pose)
 	if not multiplayer.get_peers().is_empty():
 		_receive_pickup.rpc(id,item,quantity,state,pose)
+	return id
 
 
 func _pickup_weapon_state(item: StringName, state: Dictionary) -> Dictionary:
 	if not Catalog.WEAPONS.has(item):
+		var request: Variant = state.get("loot_token")
+		if request is Dictionary:
+			var token: Dictionary = get_parent().crime._loot_tokens.get(request.get("id",0),{})
+			if token.get("item")==item:
+				return {"loot_token":token}
 		return {}
 	var requested: Variant = state.get("parts")
 	var parts := Catalog.decode_parts(Catalog.encode_parts(requested)) if requested is Dictionary else Catalog.factory_parts(item)
@@ -527,6 +560,26 @@ func _receive_pickup(action: StringName, item: StringName, quantity: int, state:
 
 
 func _physics_process(delta: float) -> void:
+	if not _police_shots.is_empty():
+		for i in mini(4,_police_shots.size()):
+			var shot: Dictionary = _police_shots.pop_front()
+			var officer := instance_from_id(shot.officer) as CharacterBody3D
+			var player := instance_from_id(shot.player) as CharacterBody3D if shot.player>0 else null
+			var escort := instance_from_id(shot.escort) as Car if shot.escort>0 else null
+			if is_instance_valid(officer) and officer.health>0 and (not player or player.health>0):
+				police_shot(officer,shot.at,player,escort)
+	_range_visibility_tick -= delta
+	if _range_visibility_tick<=0.0:
+		_range_visibility_tick = 0.18
+		var camera := get_viewport().get_camera_3d()
+		if camera:
+			var at := Vector2(camera.global_position.x,camera.global_position.z)
+			_range_geometry.visible = at.distance_squared_to(RANGE_CENTER)<175.0*175.0
+	if multiplayer.is_server() and not _market_drops.is_empty():
+		_market_tick -= delta
+		if _market_tick<=0.0:
+			_market_tick = 0.12
+			_market_deposits()
 	if not multiplayer.is_server() or multiplayer.get_peers().is_empty() or _awake_pickups.is_empty():
 		return
 	_pickup_tick += delta
@@ -537,6 +590,46 @@ func _physics_process(delta: float) -> void:
 			poses[action] = _awake_pickups[action].global_transform
 		_pickup_pose_revision += 1
 		_receive_pickup_poses.rpc(poses, _pickup_pose_revision)
+
+
+func toss_coin(player: CharacterBody3D, aim: Vector3) -> void:
+	_launch_pickup(player,&"dollar_coin",1,{},aim,0.48)
+	var action := StringName("dropped_%d" % _dropped_count)
+	var coin: Pickup = _pickups.get(action)
+	var expiry := get_tree().create_timer(17.0)
+	expiry.timeout.connect(func():
+		if is_instance_valid(coin) and _pickups.get(action)==coin:
+			_consume_pickup(action,1))
+
+
+func _thrown_impact(at: Vector3, item: StringName, peer: int) -> void:
+	var coin := item==&"dollar_coin"
+	var reach := 6.5 if coin else (10.0 if Catalog.Valuables.bulky(item) else 7.7)
+	get_parent().security.hear(at+Vector3.UP*0.21,reach,peer)
+	_play_throw_impact(at,coin)
+	if not multiplayer.get_peers().is_empty():
+		_play_throw_impact.rpc(at,coin)
+
+
+@rpc("authority","call_remote","unreliable")
+func _play_throw_impact(at: Vector3, coin: bool) -> void:
+	preload("res://field_audio.gd").play_at(self,&"coin_impact" if coin else &"object_impact",at,18.0,-11.0,1.35 if coin else 1.0)
+
+
+func _market_deposits() -> void:
+	for id in _market_drops.keys():
+		var reservation: Array = _market_drops[id]
+		var body: Pickup = _pickups.get(id)
+		if not body or Time.get_ticks_msec()>int(reservation[1]):
+			_market_drops.erase(id)
+			continue
+		if _pickup_claims.has(id):
+			continue
+		for van in get_parent().market.vans.values():
+			if van.contains_cargo(body.global_position) and van.trunk.accept_loot(reservation[0],body.item,body.weapon_state):
+				_market_drops.erase(id)
+				_consume_pickup(id,1)
+				break
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -572,9 +665,11 @@ func _pickup_player(peer: int) -> CharacterBody3D:
 
 func _take_physical(action: StringName, gear: Node) -> void:
 	var body: Pickup = _pickups[action]
+	if body.item==&"dollar_coin":
+		return
 	if multiplayer.is_server():
 		if not _pickup_claims.has(action):
-			_consume_pickup(action, gear.take_loot(body.item, body.quantity, body.weapon_state))
+			_consume_pickup(action,gear.take_loot(body.item,body.quantity,body.weapon_state,body.global_position),multiplayer.get_unique_id())
 	elif not _pending_pickups.has(action):
 		if Catalog.WEAPONS.has(body.item) and gear.inventory.count(body.item) > 0:
 			return
@@ -593,7 +688,7 @@ func _request_pickup(action: StringName, requested: int) -> void:
 	var peer := multiplayer.get_remote_sender_id()
 	var body: Pickup = _pickups.get(action)
 	var player := _pickup_player(peer)
-	if body == null or player == null or _pickup_claims.has(action) or requested <= 0 or player.global_position.distance_to(body.global_position) > 4.0:
+	if body == null or player == null or body.item==&"dollar_coin" or _pickup_claims.has(action) or requested <= 0 or player.global_position.distance_to(body.global_position) > 4.0:
 		_grant_pickup.rpc_id(peer, action, &"", 0, {})
 		return
 	var quantity := mini(requested, body.quantity)
@@ -607,8 +702,16 @@ func _grant_pickup(action: StringName, item: StringName, quantity: int, state: D
 		return
 	var player := _pickup_player(multiplayer.get_unique_id())
 	var available: bool = player != null and player.input_enabled and player.car_pose < 0.03 and not player.gear.busy()
-	var accepted: int = player.gear.take_loot(item, quantity, state) if available else 0
+	var body: Pickup = _pickups.get(action)
+	var accepted: int = player.gear.take_loot(item,quantity,state,body.global_position if body else Vector3.INF) if available else 0
 	_confirm_pickup.rpc_id(1, action, accepted)
+
+
+@rpc("authority","call_remote","reliable")
+func collect_spawned(action: StringName) -> void:
+	var player := _pickup_player(multiplayer.get_unique_id())
+	if player and _pickups.has(action) and player.input_enabled and not player.gear.busy():
+		_take_physical(action,player.gear)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -616,13 +719,15 @@ func _confirm_pickup(action: StringName, accepted: int) -> void:
 	var claim: Dictionary = _pickup_claims.get(action, {})
 	if multiplayer.is_server() and not claim.is_empty() and claim.peer == multiplayer.get_remote_sender_id():
 		_pickup_claims.erase(action)
-		_consume_pickup(action, clampi(accepted, 0, claim.quantity))
+		_consume_pickup(action, clampi(accepted, 0, claim.quantity),claim.peer)
 
 
-func _consume_pickup(action: StringName, accepted: int) -> void:
+func _consume_pickup(action: StringName, accepted: int, peer := 0) -> void:
 	if not _pickups.has(action) or accepted <= 0:
 		return
 	var remaining: int = _pickups[action].quantity - accepted
+	if peer>0:
+		get_parent().crime.loot_taken(peer,_pickups[action].weapon_state)
 	_sync_pickup_quantity(action, remaining)
 	if not multiplayer.get_peers().is_empty():
 		_sync_pickup_quantity.rpc(action, remaining)
@@ -756,6 +861,7 @@ func break_window(window: StaticBody3D, shape_index: int) -> void:
 	if pane < 0 or _broken_windows.get(path,{}).has(pane):
 		return
 	_set_window(path,pane,true)
+	get_parent().security.hear(window.pane_position(pane),13.5)
 	if not multiplayer.get_peers().is_empty():
 		_set_window.rpc(path,pane,true)
 
@@ -768,13 +874,7 @@ func _set_window(path: NodePath, pane: int, broken: bool) -> void:
 			if not _broken_windows.has(path):
 				_broken_windows[path] = {}
 			_broken_windows[path][pane] = true
-			var shards := AudioStreamPlayer3D.new()
-			shards.stream = Sounds.track(&"glass")
-			shards.max_distance = 31.0
-			add_child(shards)
-			shards.global_position = window.pane_position(pane)
-			shards.finished.connect(shards.queue_free)
-			shards.play()
+			Sounds.play_at(self,&"glass",window.pane_position(pane),31.0,-7.0)
 		else:
 			if _broken_windows.has(path):
 				_broken_windows[path].erase(pane)
@@ -805,8 +905,6 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		return
 	_last_shot[peer] = now
 	var population = get_parent().population
-	if population != null:
-		population.report_suspicion(shooter.global_position,peer)
 	var cover := {}
 	if muzzle_shot:
 		var eye: Vector3 = shooter.tracer_eye_origin()
@@ -863,11 +961,8 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		targets.append(target)
 		confirmed = confirmed or target >= 0 or vehicle != null or collider == _officer
 		_find_threatened_peers(peer, from, impact, threatened)
-	for victim in threatened:
-		if victim == multiplayer.get_unique_id():
-			_incoming_fire(from)
-		else:
-			_incoming_fire.rpc_id(victim, from)
+	_notify_threatened(threatened,from)
+	get_parent().security.hear(from,8.0 if suppressed else 21.0,peer)
 	if confirmed:
 		count_target_hits(targets)
 		hit_feedback(peer, &"shot")
@@ -878,9 +973,9 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	var visible_muzzle := muzzle_shot and cover.is_empty()
 	if not ejection.is_finite() or shooter.global_position.distance_to(ejection) > 3.0:
 		ejection = from
-	_shot_effect(from, endpoints, normals, targets, quiet, visible_muzzle, ejection, direction, peer, spec.pellets > 1)
+	_shot_effect(from,endpoints,normals,targets,quiet,visible_muzzle,ejection,direction,peer,spec.pellets>1,weapon)
 	if not multiplayer.get_peers().is_empty():
-		_shot_effect.rpc(from, endpoints, normals, targets, quiet, visible_muzzle, ejection, direction, peer, spec.pellets > 1)
+		_shot_effect.rpc(from,endpoints,normals,targets,quiet,visible_muzzle,ejection,direction,peer,spec.pellets>1,weapon)
 
 
 func police_passenger_origin(escort: Car) -> Vector3:
@@ -911,6 +1006,31 @@ func _police_vehicle_exclusions(escort: Car) -> Array[RID]:
 	for wheel in escort.wheel_entities:
 		excluded.append(wheel.get_rid())
 	return excluded
+
+
+func police_clear_window(officer: CharacterBody3D, target: Vector3) -> bool:
+	var from := officer.global_position+Vector3.UP*1.35
+	if from.distance_squared_to(target)>28.0*28.0:
+		return false
+	var excluded: Array[RID] = [officer.get_rid()]
+	var hit := _shot_ray(from,target,excluded)
+	var window := hit.get("collider") as StaticBody3D
+	if not window or not window.is_in_group("county_window"):
+		return false
+	break_window(window,hit.shape)
+	var endpoints := PackedVector3Array([hit.position])
+	var normals := PackedVector3Array([hit.normal])
+	var targets := PackedInt32Array([-1])
+	_shot_effect(from,endpoints,normals,targets,false,true,Vector3.INF,Vector3.FORWARD,0,false,officer.duty_weapon)
+	if not multiplayer.get_peers().is_empty():
+		_shot_effect.rpc(from,endpoints,normals,targets,false,true,Vector3.INF,Vector3.FORWARD,0,false,officer.duty_weapon)
+	return true
+
+
+func queue_police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, escort: Car = null) -> void:
+	if multiplayer.is_server():
+		_police_shots.append({"officer":officer.get_instance_id(),"at":target,
+			"player":player.get_instance_id() if player else 0,"escort":escort.get_instance_id() if escort else 0})
 
 
 func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, escort: Car = null) -> void:
@@ -955,9 +1075,14 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 	var endpoints := PackedVector3Array([end])
 	var normals := PackedVector3Array([hit.get("normal",Vector3.ZERO)])
 	var targets := PackedInt32Array([-1])
-	_shot_effect(from,endpoints,normals,targets,false,true)
+	var threatened := {}
+	_find_threatened_peers(0,from,end,threatened)
+	if player_impact.is_finite():
+		threatened[player.get_multiplayer_authority()] = true
+	_notify_threatened(threatened,from)
+	_shot_effect(from,endpoints,normals,targets,false,true,Vector3.INF,Vector3.FORWARD,0,false,officer.duty_weapon)
 	if not multiplayer.get_peers().is_empty():
-		_shot_effect.rpc(from,endpoints,normals,targets,false,true)
+		_shot_effect.rpc(from,endpoints,normals,targets,false,true,Vector3.INF,Vector3.FORWARD,0,false,officer.duty_weapon)
 
 
 func _police_player_impact(player: CharacterBody3D, from: Vector3, to: Vector3) -> Vector3:
@@ -1024,6 +1149,14 @@ func _incoming_fire(from: Vector3) -> void:
 		local_player.hud.show_incoming_fire(from)
 
 
+func _notify_threatened(threatened: Dictionary, from: Vector3) -> void:
+	for victim in threatened:
+		if victim==multiplayer.get_unique_id():
+			_incoming_fire(from)
+		else:
+			_incoming_fire.rpc_id(victim,from)
+
+
 @rpc("authority", "call_remote", "reliable")
 func _sync_dummy_hits(totals: PackedInt32Array) -> void:
 	_dummy_hits = totals
@@ -1034,32 +1167,33 @@ func _sync_dummy_hits(totals: PackedInt32Array) -> void:
 
 @rpc("authority", "call_remote", "unreliable")
 func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedVector3Array, targets: PackedInt32Array, quiet: bool, visible_muzzle := false,
-		ejection := Vector3.INF, direction := Vector3.FORWARD, _peer := 0, wide_case := false) -> void:
+		ejection := Vector3.INF, direction := Vector3.FORWARD, _peer := 0, wide_case := false, weapon := &"pistol") -> void:
 	if ejection.is_finite():
 		var up := Vector3.RIGHT if absf(direction.y) > 0.97 else Vector3.UP
 		Debris.casing(self, Transform3D(Basis.looking_at(direction, up), ejection), wide_case)
-	var emitter := AudioStreamPlayer3D.new()
-	emitter.stream = Sounds.track(&"suppressed_shot" if quiet else &"shot")
-	emitter.volume_db = -12 if quiet else -6
-	emitter.max_distance = 28.0 if quiet else 90.0
-	add_child(emitter)
-	emitter.global_position = from
-	emitter.finished.connect(emitter.queue_free)
-	emitter.play()
+	Sounds.play_at(self,Sounds.shot(weapon,quiet),from,28.0 if quiet else 90.0,-13.0 if quiet else -2.0,randf_range(0.96,1.04))
 	for index in range(endpoints.size()):
 		var impact := endpoints[index]
-		if index < 3:
-			var glow := Tracer.new()
-			glow.from = from
-			glow.to = impact
-			if visible_muzzle:
-				glow.start_gap = 0.0
-			add_child(glow)
+		if index<3:
+			_play_tracer(from,impact,0.0 if visible_muzzle else 0.18)
 		var target_id := targets[index]
 		if not normals[index].is_zero_approx():
 			_add_bullet_hole(impact, normals[index], target_id)
 		if target_id >= 0 and target_id < _targets.size():
 			_react_to_hit(target_id)
+
+
+func _play_tracer(from: Vector3, to: Vector3, gap: float) -> void:
+	for tracer in _tracers:
+		if not tracer.is_processing():
+			tracer.restart(from,to,gap)
+			return
+	if _tracers.size()>=36:
+		return
+	var tracer := Tracer.new()
+	add_child(tracer)
+	_tracers.append(tracer)
+	tracer.restart(from,to,gap)
 
 
 func _add_bullet_hole(impact: Vector3, normal: Vector3, target_id: int) -> void:

@@ -7,6 +7,7 @@ const Catalog := preload("res://weapon_catalog.gd")
 const Parts := preload("res://vehicle_parts.gd")
 const PartPreview := preload("res://vehicle_part_preview.gd")
 const Car := preload("res://field_car.gd")
+const Sounds := preload("res://field_audio.gd")
 const CROSS_ORDER := [0, 3, 1, 2]
 const LOW := 0.53
 const HIGH := 0.78
@@ -110,6 +111,18 @@ func close() -> void:
 	item = &""
 
 
+func keyboard_action(pressed: bool) -> void:
+	if not is_instance_valid(gear) or stage>=tasks.size():
+		return
+	if pressed:
+		if tasks[stage][1]==&"cross":
+			_turn_bolt(CROSS_ORDER[_cross])
+		else:
+			_begin()
+	else:
+		_end()
+
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(gear) or stage >= tasks.size():
 		return
@@ -138,18 +151,19 @@ func _show_task() -> void:
 	match mode:
 		&"tap":
 			_action.text = "Ausführen"
-			_help.text = "Klick, um den Schritt auszuführen."
+			_help.text = "Leertaste oder Klick zum Ausführen."
 		&"timing":
 			_action.text = "Arretieren"
-			_help.text = "Klick, wenn die Anzeige im grünen Bereich liegt."
+			_help.text = "Leertaste oder Klick im grünen Bereich."
 		&"hold":
 			_action.text = "Halten"
-			_help.text = "Halte die Taste am Dialog und lass im grünen Bereich los."
+			_help.text = "Leertaste oder Knopf halten und im grünen Bereich loslassen."
 		&"cross":
-			_help.text = "Kreuzmuster  1 → 4 → 2 → 3"
+			_help.text = "Kreuzmuster  1 → 4 → 2 → 3 · Leertaste für nächste Schraube"
 
 
 func _begin() -> void:
+	Sounds.play_effect(self,&"repair",-12.0)
 	var mode: StringName = tasks[stage][1]
 	if mode == &"tap":
 		_advance()
@@ -175,6 +189,7 @@ func _check_meter() -> void:
 
 
 func _turn_bolt(index: int) -> void:
+	Sounds.play_effect(self,&"repair",-12.0)
 	if index != CROSS_ORDER[_cross]:
 		_cross = 0
 		for bolt in _bolts.get_children():

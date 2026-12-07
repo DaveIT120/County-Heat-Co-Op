@@ -1,5 +1,52 @@
 extends RefCounted
 
+static var _batched_cube: BoxMesh
+
+
+static func compact_boxes(root: Node3D, flatten := false) -> void:
+	var instances := []
+	_collect_boxes(root,Transform3D.IDENTITY,instances,flatten)
+	if instances.size()<2:
+		return
+	if not _batched_cube:
+		_batched_cube = BoxMesh.new()
+		var surface := StandardMaterial3D.new()
+		surface.vertex_color_use_as_albedo = true
+		surface.roughness = 0.79
+		_batched_cube.material = surface
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	multi.mesh = _batched_cube
+	multi.instance_count = instances.size()
+	for index in instances.size():
+		var entry: Array = instances[index]
+		multi.set_instance_transform(index,entry[0])
+		multi.set_instance_color(index,entry[1])
+		entry[2].hide()
+	var visual := MultiMeshInstance3D.new()
+	visual.multimesh = multi
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(visual)
+
+
+static func _collect_boxes(root: Node3D, pose: Transform3D, result: Array, flatten: bool) -> void:
+	for node in root.get_children():
+		var child := node as Node3D
+		if not child or not child.visible:
+			continue
+		var at := pose*child.transform
+		if child is MeshInstance3D:
+			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var box_mesh := child.mesh as BoxMesh
+			var color := child.material_override as StandardMaterial3D
+			if box_mesh and color and not color.albedo_texture and color.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED:
+				result.append([at*Transform3D(Basis.from_scale(box_mesh.size),Vector3.ZERO),color.albedo_color,child])
+		elif flatten:
+			_collect_boxes(child,at,result,true)
+		else:
+			compact_boxes(child)
+
 
 static func material(color: String, metal := 0.0, roughness := 0.75) -> StandardMaterial3D:
 	var surface := StandardMaterial3D.new()

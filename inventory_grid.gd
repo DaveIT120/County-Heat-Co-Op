@@ -121,8 +121,12 @@ func _get_tooltip(at: Vector2) -> String:
 	var index := inventory.index_at(_cell_at(at))
 	if index < 0:
 		return ""
-	var item := Catalog.item(inventory.slots[index].item)
-	return "%s\n%s\n%s" % [item.name, Catalog.RARITY_NAMES[int(item.rarity) - 1], item.description]
+	var slot := inventory.slots[index]
+	var item := Catalog.item(slot.item)
+	var tooltip := "%s\n%s\n%s" % [item.name,Catalog.RARITY_NAMES[int(item.rarity)-1],item.description]
+	if slot.has("provenance"):
+		tooltip += "\nBeute Lv. %.1f · %s" % [slot.provenance.difficulty,slot.provenance.get("title",slot.provenance.site)]
+	return tooltip
 
 
 func _cell_at(at: Vector2) -> Vector2i:

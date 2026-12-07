@@ -9,7 +9,12 @@ var cabin := false
 var _claim: Dictionary = {}
 
 
+func is_black_market() -> bool:
+	return false
+
+
 func _ready() -> void:
+	inventory.allow_bulky = not cabin
 	if cabin:
 		inventory.width = 3
 		inventory.height = 1
@@ -30,13 +35,14 @@ func deposit(gear,index: int) -> void:
 		if not gear.carrying_cargo():
 			return
 		item = gear.held_item
+		state = gear.carried_state()
 	else:
 		if index < 0 or index >= gear.inventory.slots.size():
 			return
 		var slot: Dictionary = gear.inventory.slots[index]
 		item = slot.item
 		quantity = slot.quantity
-		state = gear._weapons.get(item,{}).duplicate(true)
+		state = gear.transfer_state(slot)
 	if not _fits(item, quantity):
 		gear.notice("Nur kleine Gegenstände passen ins Handschuhfach." if cabin else "Kofferraum voll.")
 		return
@@ -66,13 +72,13 @@ func _store(peer: int,item: StringName,quantity: int,state: Dictionary) -> void:
 	if not accessible(player) or not _fits(item, quantity):
 		if cabin:
 			if peer == multiplayer.get_unique_id():
-				_return_small_stack(item, quantity)
+				_return_small_stack(item, quantity,state.get("loot_token",{}))
 			else:
-				_return_small_stack.rpc_id(peer, item, quantity)
+				_return_small_stack.rpc_id(peer,item,quantity,state.get("loot_token",{}))
 		else:
 			site.spawn_collectible(item,quantity,state,player.global_position+Vector3.UP*0.25)
 		return
-	inventory.add(item,quantity)
+	inventory.add(item,quantity,state.get("loot_token",{}))
 	if Catalog.WEAPONS.has(item):
 		inventory.slots.back()["weapon_state"] = state
 	_publish()
@@ -83,10 +89,12 @@ func _fits(item: StringName, quantity: int) -> bool:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _return_small_stack(item: StringName, quantity: int) -> void:
+func _return_small_stack(item: StringName, quantity: int, token: Dictionary) -> void:
 	var player = get_parent().world_site()._pickup_player(multiplayer.get_unique_id())
 	if player != null:
-		player.gear._return_part_or_ammo(item, quantity)
+		var amount: int = player.gear.inventory.add(item,quantity,token)
+		if amount<quantity:
+			get_parent().world_site().drop_item(player,item,quantity-amount,{"loot_token":token} if not token.is_empty() else {})
 		player.gear._refresh()
 
 func unload(cell: Vector2i,expected_revision: int) -> void:
@@ -114,27 +122,28 @@ func _unload(peer: int,cell: Vector2i,expected_revision: int) -> void:
 			return
 		var player = site._pickup_player(peer)
 		if peer == multiplayer.get_unique_id():
-			_store_in_bag(player, slot.item, slot.quantity, cell)
+			_store_in_bag(player,slot.item,slot.quantity,cell,slot.get("provenance",{}))
 		else:
 			_claim = {"peer": peer, "slot": slot}
-			_offer.rpc_id(peer, slot.item, slot.quantity)
+			_offer.rpc_id(peer,slot.item,slot.quantity,slot.get("provenance",{}))
 		return
 	inventory.slots.remove_at(index)
-	site.spawn_collectible(slot.item,slot.quantity,slot.get("weapon_state",{}),car.to_global(Vector3(0,0.75,2.7)))
+	var state: Dictionary = {"loot_token":slot.provenance} if slot.has("provenance") else slot.get("weapon_state",{})
+	site.spawn_collectible(slot.item,slot.quantity,state,car.to_global(Vector3(0,0.75,2.7)))
 	_publish()
 
 
-func _store_in_bag(player: Node, item: StringName, quantity: int, cell: Vector2i) -> void:
-	var amount: int = player.gear.inventory.add(item, quantity)
+func _store_in_bag(player: Node, item: StringName, quantity: int, cell: Vector2i, token: Dictionary) -> void:
+	var amount: int = player.gear.inventory.add(item,quantity,token)
 	inventory.remove_from_slot(inventory.index_at(cell), amount)
 	player.gear._refresh()
 	_publish()
 
 
 @rpc("authority", "call_remote", "reliable")
-func _offer(item: StringName, quantity: int) -> void:
+func _offer(item: StringName, quantity: int, token: Dictionary) -> void:
 	var player = get_parent().world_site()._pickup_player(multiplayer.get_unique_id())
-	var amount: int = player.gear.inventory.add(item, quantity) if accessible(player) else 0
+	var amount: int = player.gear.inventory.add(item,quantity,token) if accessible(player) else 0
 	if amount > 0:
 		player.gear._refresh()
 	_accept.rpc_id(1, amount)

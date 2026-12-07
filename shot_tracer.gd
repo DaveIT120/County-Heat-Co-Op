@@ -16,19 +16,27 @@ var _material: StandardMaterial3D
 
 
 func _ready() -> void:
-	_distance = from.distance_to(to)
-	_direction = (to - from).normalized()
-	if _distance < 0.12:
-		queue_free()
-		return
-	_flight = clampf(_distance / 500.0, 0.045, 0.20)
 	_material = Props.material("#ffd078")
 	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_beam = Props.cylinder(self, 0.023, 1.0, Vector3.ZERO, _material)
 	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_beam.basis = Basis(Quaternion(Vector3.UP, _direction))
 	_beam.hide()
+	set_process(false)
+
+
+func restart(start: Vector3, finish: Vector3, gap: float) -> void:
+	from = start
+	to = finish
+	start_gap = gap
+	_distance = start.distance_to(finish)
+	if _distance<0.12:
+		return
+	_elapsed = 0.0
+	_direction = start.direction_to(finish)
+	_flight = clampf(_distance/500.0,0.045,0.20)
+	_beam.basis = Basis(Quaternion(Vector3.UP,_direction))
+	set_process(true)
 
 
 func _process(delta: float) -> void:
@@ -37,7 +45,8 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	var fade := clampf((_elapsed - _flight) / TRAIL_FADE, 0.0, 1.0)
 	if fade >= 1.0:
-		queue_free()
+		_beam.hide()
+		set_process(false)
 		return
 	var head := _distance * clampf(_elapsed / _flight, 0.0, 1.0)
 	var tail := maxf(minf(start_gap, head), head - TRAIL_LENGTH * (1.0 - fade * 0.7))

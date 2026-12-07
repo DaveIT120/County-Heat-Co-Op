@@ -4,7 +4,7 @@ const RATE := 1.0
 const START := 480.0
 const DAY := 1440.0
 const TrafficCycle := 30.0
-const LOCAL_LIGHT_LIMIT := 22
+const LOCAL_LIGHT_LIMIT := 9
 var minutes := START
 var _elapsed := 0.0
 var _sync := 0.0
@@ -15,19 +15,22 @@ var night := false
 var _sky: ShaderMaterial
 var _lighting_tick := 0.0
 var _active_lights: Array[Light3D] = []
+var crowded_combat := false
+var _crowd_until := 0.0
+var _combat_proxies: Array[Node3D] = []
 
 
 func _ready() -> void:
 	sunlight = get_parent().get_node("Sun")
 	atmosphere = get_parent().get_node("Environment").environment.duplicate()
 	atmosphere.sky = atmosphere.sky.duplicate()
-	atmosphere.sky.radiance_size = Sky.RADIANCE_SIZE_128
+	atmosphere.sky.radiance_size = Sky.RADIANCE_SIZE_64
 	_sky = ShaderMaterial.new()
 	_sky.shader = preload("res://county_sky.gdshader")
 	atmosphere.sky.sky_material = _sky
 	sunlight.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sunlight.directional_shadow_max_distance = 74.0
+	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sunlight.directional_shadow_max_distance = 38.0
 	get_parent().get_node("Environment").environment = atmosphere
 	_render_sky()
 
@@ -67,8 +70,9 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	minutes += delta * RATE
 	_render += delta
-	if _render >= 0.30:
+	if _render>=0.60:
 		_render = 0.0
+		_update_combat_budget()
 		_render_sky()
 	_lighting_tick += delta
 	if _lighting_tick >= 0.45:
@@ -117,6 +121,7 @@ func _render_sky() -> void:
 	atmosphere.ambient_light_energy = lerpf(0.30, 0.47, daylight)
 	sunlight.light_color = Color.WHITE.lerp(Color("#ffac75"), twilight)
 	sunlight.light_energy = daylight * smoothstep(-0.03, 0.26, altitude) * 0.85
+	sunlight.shadow_enabled = sunlight.light_energy>0.08 and not crowded_combat
 	if altitude > 0.0:
 		sunlight.look_at(sunlight.global_position-source,Vector3.FORWARD if altitude > 0.98 else Vector3.UP)
 	var next_night := altitude < 0.06
@@ -128,6 +133,37 @@ func _render_sky() -> void:
 		_select_local_lights()
 
 
+func _update_combat_budget() -> void:
+	var view := get_viewport().get_camera_3d()
+	if not view:
+		return
+	var armed := []
+	for actor: Node3D in get_tree().get_nodes_in_group("county_actor"):
+		if actor.uniform and actor.health>0 and actor.armed:
+			var distance := view.global_position.distance_squared_to(actor.global_position)
+			if distance<68.0*68.0:
+				armed.append([distance,actor])
+	if armed.size()>=12:
+		_crowd_until = _elapsed+2.4
+	var crowded := _elapsed<_crowd_until
+	if crowded!=crowded_combat:
+		crowded_combat = crowded
+		for vehicle in get_tree().get_nodes_in_group("county_vehicle"):
+			if vehicle.has_method("combat_detail"):
+				vehicle.combat_detail(crowded)
+	var next: Array[Node3D] = []
+	if crowded_combat:
+		armed.sort_custom(func(a,b): return a[0]<b[0])
+		for entry in armed.slice(7):
+			var actor: Node3D = entry[1]
+			actor.set_meta("battle_proxy",true)
+			next.append(actor)
+	for actor in _combat_proxies:
+		if is_instance_valid(actor) and not next.has(actor):
+			actor.remove_meta("battle_proxy")
+	_combat_proxies = next
+
+
 func _select_local_lights() -> void:
 	var view := get_viewport().get_camera_3d()
 	if view == null:
@@ -137,7 +173,7 @@ func _select_local_lights() -> void:
 		for node in get_tree().get_nodes_in_group("county_night_light"):
 			if node is Light3D:
 				var distance := view.global_position.distance_squared_to(node.global_position)
-				if distance < 77.0*77.0:
+				if distance<56.0*56.0 and absf(view.global_position.y-node.global_position.y)<5.0:
 					candidates.append([distance,node])
 	if view.global_position.y < 0.45:
 		for node in get_tree().get_nodes_in_group("county_garage_light"):

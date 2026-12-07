@@ -8,6 +8,7 @@ const Catalog := preload("res://weapon_catalog.gd")
 var slots: Array[Dictionary] = []
 var width := WIDTH
 var height := HEIGHT
+var allow_bulky := false
 
 
 func count(item: StringName) -> int:
@@ -27,7 +28,7 @@ func used_cells() -> int:
 
 func capacity_for(item: StringName) -> int:
 	var spec := Catalog.item(item)
-	if spec.is_empty():
+	if spec.is_empty() or (not allow_bulky and Catalog.Valuables.bulky(item)):
 		return 0
 	var stack: int = spec.stack if Catalog.AMMO.has(item) or item == &"lockpick" else 1
 	var space := 0
@@ -45,14 +46,14 @@ func capacity_for(item: StringName) -> int:
 	return space
 
 
-func add(item: StringName, quantity: int) -> int:
+func add(item: StringName, quantity: int, provenance := {}) -> int:
 	var spec := Catalog.item(item)
-	if spec.is_empty() or quantity <= 0:
+	if spec.is_empty() or quantity <= 0 or (not allow_bulky and Catalog.Valuables.bulky(item)):
 		return 0
 	var stack: int = spec.stack if Catalog.AMMO.has(item) or item == &"lockpick" else 1
 	var remains := quantity
 	for slot in slots:
-		if slot.item == item:
+		if slot.item == item and slot.get("provenance",{}) == provenance:
 			var placed := mini(remains, maxi(0, stack - int(slot.quantity)))
 			slot.quantity += placed
 			remains -= placed
@@ -64,6 +65,8 @@ func add(item: StringName, quantity: int) -> int:
 			break
 		var placed := mini(stack, remains)
 		slots.append({"item": item, "quantity": placed, "cell": placement.position, "size": placement.size})
+		if not provenance.is_empty():
+			slots.back()["provenance"] = provenance.duplicate()
 		_mark(occupied, placement)
 		remains -= placed
 	return quantity - remains

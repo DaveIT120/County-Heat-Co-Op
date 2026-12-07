@@ -2,7 +2,7 @@ extends PanelContainer
 
 const Catalog := preload("res://weapon_catalog.gd")
 const AMMO_ALIASES := ["primary_ammo", "secondary_ammo"]
-const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>"
+const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>  ·  /testsite"
 @onready var entry: LineEdit = $Fields/Entry
 @onready var hint: Label = $Fields/Hint
 @onready var history: Label = $Fields/History
@@ -35,7 +35,7 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/fly", "/time"])
+	var candidates := PackedStringArray(["/give", "/fly", "/time", "/testsite"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
@@ -71,7 +71,14 @@ func handle_key(key: Key) -> bool:
 func _submit(value: String) -> void:
 	var words := value.strip_edges().to_lower().split(" ", false)
 	var result := USAGE
-	if words.size() == 2 and words[0] == "/fly" and words[1] in ["true", "false"]:
+	if words.size()==1 and words[0]=="/testsite":
+		var security = player.field_site.get_parent().security
+		if multiplayer.is_server():
+			result = "Testgebäude: Schwierigkeit 2,5" if security.test_site(multiplayer.get_unique_id()) else "Kein Testgebäude in Reichweite."
+		else:
+			security.request_test_site.rpc_id(1)
+			result = "Testgebäude beim Host angefragt."
+	elif words.size() == 2 and words[0] == "/fly" and words[1] in ["true", "false"]:
 		player.flying = words[1] == "true"
 		player.velocity = Vector3.ZERO
 		result = "Flugmodus: " + words[1]

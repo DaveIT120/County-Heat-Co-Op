@@ -6,6 +6,8 @@ const Models := preload("res://weapon_models.gd")
 const Props := preload("res://prop_mesh.gd")
 const PHYSICS_LAYER := 4
 
+signal throw_impact(at: Vector3)
+
 var item: StringName
 var quantity: int
 var weapon_state: Dictionary
@@ -46,7 +48,8 @@ func build(action: StringName, id: StringName, amount: int, state: Dictionary, s
 	_floor_clearance = collider_size.y*0.5+0.018
 	model.position -= bounds.get_center()
 	Props.solid_box(self, collider_size, Vector3.ZERO)
-	Props.area(self, collider_size + Vector3.ONE * 0.12, Vector3.ZERO, action)
+	if id!=&"dollar_coin":
+		Props.area(self, collider_size + Vector3.ONE * 0.12, Vector3.ZERO, action)
 	mass = clampf(collider_size.length() * 1.8, 0.12, 4.0)
 	if Catalog.Valuables.ITEMS.has(item):
 		var beam := MeshInstance3D.new()
@@ -67,6 +70,17 @@ func build(action: StringName, id: StringName, amount: int, state: Dictionary, s
 		beam.global_position = global_position + Vector3.UP*0.36
 		beam.visibility_range_end = 42.0
 		beam.set_script(preload("res://loot_beam.gd"))
+
+
+func arm_throw() -> void:
+	contact_monitor = true
+	max_contacts_reported = 1
+	body_entered.connect(_throw_contact,CONNECT_ONE_SHOT)
+
+
+func _throw_contact(_surface: Node) -> void:
+	throw_impact.emit(global_position)
+	set_deferred("contact_monitor",false)
 
 
 func _physics_process(delta: float) -> void:

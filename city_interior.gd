@@ -4,6 +4,8 @@ const WOOD := ["#8a5940","#ae8055","#73523e","#b18c64"]
 const FABRIC := ["#51736e","#a2604e","#637695","#a58545","#77596c"]
 const INK := "#343c40"
 const LINEN := "#eee3cb"
+const Tower := preload("res://county_tower_plan.gd")
+const Fixture := preload("res://city_fixture.gd")
 var room
 var wood: String
 var cloth: String
@@ -11,10 +13,150 @@ var seed_value: int
 static var floor_finishes := {}
 static var fabrics := {}
 static var soft_mesh: SphereMesh
+static var security_glazing: StandardMaterial3D
+
+
+func furnish_tower_lobby(building: Node3D, size: Vector2, height: float, seed_number: int) -> void:
+	room = building
+	seed_value = seed_number
+	wood = WOOD[seed_number%WOOD.size()]
+	cloth = FABRIC[int(seed_number/3)%FABRIC.size()]
+	box(Vector3(0,0.012,0),Vector3(size.x-0.15,0.022,size.y-0.15),"#a7a78e")
+	for side in [-1,1]:
+		lounge(Vector3(side*size.x*0.35,0,side*size.y*0.32))
+		box(Vector3(side*size.x*0.30,height-0.14,0),Vector3(1.7,0.13,0.58),"#fff5ce")
+	_fixture("painting",Vector3(-size.x*0.5+0.17,1.58,-size.y*0.34),PI/2)
+
+
+func furnish_tower(building: Node3D, size: Vector2, plan: Dictionary, height: float, seed_number: int) -> Dictionary:
+	room = building
+	seed_value = seed_number
+	wood = WOOD[seed_number%WOOD.size()]
+	cloth = FABRIC[int(seed_number/3)%FABRIC.size()]
+	var doors := {}
+	var unit := size/float(Tower.GRID)
+	for edge: Dictionary in plan.edges:
+		var center := (Tower.point(edge.a,size)+Tower.point(edge.b,size))/2
+		var along_x: bool = edge.a.y!=edge.b.y
+		var length := unit.x if along_x else unit.y
+		var floor_point := Vector3(center.x,0,center.y)
+		var along := Vector3.RIGHT if along_x else Vector3.BACK
+		var wall := "#cdd4ce" if edge.kind!="rail" else "#6c8284"
+		if edge.kind in ["wall","rail"]:
+			var wall_height := height if edge.kind=="wall" else 0.96
+			_tower_wall(floor_point,length,wall_height,along_x,wall)
+			continue
+		if edge.kind=="security_glass":
+			_security_window(floor_point,length,height,along_x,wall)
+			continue
+		var open_width := 1.16 if edge.kind=="vent" else 1.46
+		var clear_height := 1.27 if edge.kind=="vent" else 2.26
+		for side in [-1,1]:
+			_tower_wall(floor_point+along*float(side)*(length+open_width)/4,(length-open_width)/2,height,along_x,wall)
+		_tower_wall(floor_point+Vector3.UP*clear_height,open_width,height-clear_height,along_x,wall)
+		if edge.kind=="door":
+			doors[edge.key] = room.add_door(room,floor_point,0.0 if along_x else PI/2,open_width-0.025,clear_height-0.02,room.get_meta("layout_epoch",0))
+		else:
+			var cover := Fixture.new()
+			cover.position = floor_point
+			cover.rotation.y = 0.0 if along_x else PI/2
+			room.add_child(cover)
+			cover.build_vent(open_width,clear_height,room.get_meta("layout_epoch",0))
+	var supports: Array[Vector3] = []
+	for tile: Vector2i in plan.rooms:
+		var center := Tower.point(tile,size)
+		var spec: Dictionary = plan.rooms[tile]
+		box(Vector3(center.x,0.021,center.y),Vector3(unit.x-0.1,0.035,unit.y-0.1),WOOD[spec.id%WOOD.size()])
+		var at := Vector3(center.x-unit.x*0.28,0,center.y-unit.y*0.26)
+		match spec.use:
+			"study":
+				box(at+Vector3.UP*0.66,Vector3(0.96,0.13,0.61),wood,true)
+				box(at+Vector3.UP*0.95,Vector3(0.48,0.27,0.066),INK)
+				box(at+Vector3(0,0.49,0.57),Vector3(0.42,0.08,0.38),cloth)
+				supports.append(at+Vector3(0.26,0.78,0.10))
+			"kitchen":
+				box(at+Vector3.UP*0.50,Vector3(0.91,0.98,0.58),wood,true)
+				box(at+Vector3.UP*1.03,Vector3(0.94,0.08,0.60),LINEN)
+				supports.append(at+Vector3(0.15,1.12,0.08))
+			_:
+				box(at+Vector3.UP*0.41,Vector3(0.94,0.61,0.62),cloth,true)
+	var walls: Array = plan.edges.filter(func(edge): return edge.kind=="wall" and (plan.rooms.has(edge.a) or plan.rooms.has(edge.b)))
+	if not walls.is_empty():
+		var mount: Dictionary = walls[posmod(seed_number,walls.size())]
+		var tile: Vector2i = mount.a if plan.rooms.has(mount.a) else mount.b
+		var neighbor: Vector2i = mount.b if tile==mount.a else mount.a
+		var normal := Vector2(tile-neighbor).normalized()
+		var midpoint := (Tower.point(tile,size)+Tower.point(neighbor,size))*0.5+normal*0.112
+		_fixture("painting",Vector3(midpoint.x,1.61,midpoint.y),atan2(normal.x,normal.y))
+	if not supports.is_empty():
+		_fixture("loose",supports[posmod(seed_number,supports.size())],0.0)
+	return doors
+
+
+func _tower_wall(at: Vector3, width: float, height: float, along_x: bool, color: String) -> void:
+	box(at+Vector3.UP*height/2,Vector3(width,height,0.13) if along_x else Vector3(0.13,height,width),color,true)
+
+
+func _security_window(at: Vector3, length: float, height: float, along_x: bool, color: String) -> void:
+	const Props := preload("res://prop_mesh.gd")
+	const WIDTH := 0.94
+	const BOTTOM := 1.18
+	const GLASS_HEIGHT := 0.72
+	var axis := Vector3.RIGHT if along_x else Vector3.BACK
+	for side in [-1,1]:
+		_tower_wall(at+axis*side*(length+WIDTH)/4.0,(length-WIDTH)/2.0,height,along_x,color)
+	_tower_wall(at,WIDTH,BOTTOM,along_x,color)
+	_tower_wall(at+Vector3.UP*(BOTTOM+GLASS_HEIGHT),WIDTH,height-BOTTOM-GLASS_HEIGHT,along_x,color)
+	if not security_glazing:
+		security_glazing = Props.material("#6aadb185",0.15,0.18)
+		security_glazing.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var pane := StaticBody3D.new()
+	room.add_child(pane)
+	pane.add_to_group("county_security_glass")
+	pane.position = at+Vector3.UP*(BOTTOM+GLASS_HEIGHT/2)
+	var size := Vector3(WIDTH,GLASS_HEIGHT,0.095) if along_x else Vector3(0.095,GLASS_HEIGHT,WIDTH)
+	Props.solid_box(pane,size,Vector3.ZERO)
+	var visual := Props.box(pane,size,Vector3.ZERO,security_glazing)
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func furnish_house_ground(building: Node3D, size: Vector2, height: float, seed_number: int) -> void:
+	room = building
+	seed_value = seed_number
+	wood = WOOD[posmod(seed_number,WOOD.size())]
+	cloth = FABRIC[posmod(seed_number/3,FABRIC.size())]
+	var x := -size.x/2+1.68
+	var bed := Vector3(x,0,-size.y/2+1.42)
+	var bath := Vector3(x,0,0.0)
+	var cook := Vector3(x,0,size.y/2-1.10)
+	bedroom(bed,3.8,false)
+	_washroom(bath,height)
+	var side := bed.x+1.79
+	var rear := -size.y/2
+	var front := bed.z+1.32
+	var door_z := bed.z+0.47
+	var width := 1.16
+	var door_height := 2.20
+	box(Vector3((side-size.x/2)/2.0,height/2,front),Vector3(side+size.x/2,height,0.12),"#d8ccba",true)
+	for segment in [Vector2(rear,door_z-width/2),Vector2(door_z+width/2,front)]:
+		box(Vector3(side,height/2,(segment.x+segment.y)/2),Vector3(0.12,height,segment.y-segment.x),"#d8ccba",true)
+	box(Vector3(side,(height+door_height)/2,door_z),Vector3(0.12,height-door_height,width),"#d8ccba",true)
+	room.add_door(room,Vector3(side,0.04,door_z),PI/2,width-0.02,door_height-0.035,room.get_meta("layout_epoch",0))
+	kitchen(cook)
+	room.set_meta("bed_waypoint",bed+Vector3(0,0.74,0))
+	room.set_meta("bed_entry",Vector3(side,0.07,door_z))
+	room.set_meta("bath_waypoint",bath+Vector3(-0.52,0.04,-0.16))
+	room.set_meta("bath_entry",bath+Vector3(-0.52,0.04,1.52))
+	room.set_meta("cook_waypoint",cook+Vector3(0,0.04,0.88))
+	room.set_meta("cook_entry",cook+Vector3(1.62,0.04,0.82))
+	box(Vector3(x,height-0.16,0),Vector3(1.4,0.12,0.52),"#fff0cc")
+	_fixture("painting",Vector3((side-size.x/2)/2.0,1.61,front-0.108),PI)
+	_side_table_loot(Vector3(0.65,0,size.y*0.22))
+	_fixture("vase",Vector3(-1.45,0.06,size.y/2-0.50),0)
 
 
 func furnish_upper(building, kind: String, left: float, partition: float, stair_edge: float,
-		spans: Array[Vector2], height: float, seed_number: int) -> Array[Node3D]:
+		rooms: Array, height: float, seed_number: int) -> Array[Node3D]:
 	room = building
 	seed_value = seed_number
 	wood = WOOD[seed_number % WOOD.size()]
@@ -22,8 +164,8 @@ func furnish_upper(building, kind: String, left: float, partition: float, stair_
 	var doors: Array[Node3D] = []
 	var wall := "#dbd8cb"
 	var hall := (partition+stair_edge)/2
-	var first := spans.front().x as float
-	var last := spans.back().y as float
+	var first: float = rooms.front().span.x
+	var last: float = rooms.back().span.y
 	box(Vector3(hall,0.015,(first+last)/2),Vector3(stair_edge-partition,0.025,last-first-0.18),"#79898a")
 	var light := OmniLight3D.new()
 	light.position = Vector3(hall,height-0.38,0)
@@ -35,32 +177,33 @@ func furnish_upper(building, kind: String, left: float, partition: float, stair_
 	light.add_to_group("county_night_light")
 	light.hide()
 	room.add_child(light)
-	for index in spans.size():
-		var span := spans[index]
+	for index in rooms.size():
+		var spec: Dictionary = rooms[index]
+		var span: Vector2 = spec.span
 		var center := (span.x+span.y)/2
 		var opening := 1.64
-		var segment := (span.y-span.x-opening)/2
+		var portal: float = spec.door
 		box(Vector3((left+partition)/2,0.013,center),Vector3(partition-left-0.1,0.021,span.y-span.x-0.10),wood)
-		for side in [-1,1]:
-			box(Vector3(partition,height/2,center+side*(opening+segment)/2),
-				Vector3(0.13,height,segment),wall,true)
-		box(Vector3(partition,(height+2.25)/2,center),Vector3(0.13,height-2.25,opening),wall,true)
-		doors.append(room.add_door(room,Vector3(partition,0.03,center),-PI/2,opening-0.025,2.24,room.get_meta("layout_epoch",0)))
+		for segment in [Vector2(span.x,portal-opening/2),Vector2(portal+opening/2,span.y)]:
+			box(Vector3(partition,height/2,(segment.x+segment.y)/2),
+				Vector3(0.13,height,segment.y-segment.x),wall,true)
+		box(Vector3(partition,(height+2.25)/2,portal),Vector3(0.13,height-2.25,opening),wall,true)
+		doors.append(room.add_door(room,Vector3(partition,0.03,portal),-PI/2,opening-0.025,2.24,room.get_meta("layout_epoch",0)))
 		if index>0:
 			box(Vector3((left+partition)/2,height/2,span.x),Vector3(partition-left,height,0.13),wall,true)
 		box(Vector3(hall,height-0.15,center),Vector3(0.46,0.09,1.3),"#fff0c1")
 		var furniture := Vector3(left+1.65,0,center-0.45)
-		if kind == "office":
-			if (seed_number+index)%3 == 0:
-				dining(furniture)
-			else:
-				study(furniture)
-		elif index == 0:
-			bedroom(furniture,partition-left)
+		match spec.use:
+			"meeting": dining(furniture)
+			"kitchen": kitchen(furniture)
+			"bedroom": bedroom(furniture,partition-left)
+			"lounge": lounge(furniture)
+			_: study(furniture)
+		var loot_at := Vector3(partition-1.45,0.08,span.y-0.47)
+		if spec.loot=="painting":
+			_fixture("painting",Vector3(left+0.17,1.55,center),PI/2)
 		else:
-			lounge(furniture)
-		if partition-left>5.5:
-			_fixture(["closet","vase","safe"][posmod(seed_number+index,3)],Vector3(left+0.65,0.06,span.y-0.65),PI/2)
+			_fixture(spec.loot,loot_at,PI)
 	return doors
 
 
@@ -99,7 +242,7 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 	ceiling_light.visible = false
 	room.add_child(ceiling_light)
 	# Hang artwork on the solid left wall, clear of the street-facing glass.
-	_fixture("painting",Vector3(-w/2+0.23,1.93,z),PI/2)
+	_fixture("painting",Vector3(-w/2+0.17,1.73,-d*0.34),PI/2)
 	var fixture_type: String = ["closet","vase","safe"][seed_number%3]
 	if kind == "bank":
 		fixture_type = "safe"
@@ -112,7 +255,7 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 		var bath := Vector3(-mirror*minf(2.35,w*0.25),0,-d/2+1.55)
 		bedroom(bed, w)
 		_bedroom_entry(bed, mirror)
-		_washroom(bath)
+		_washroom(bath,h)
 		var kitchen_x := -mirror*(w/2-0.60)
 		_kitchen_side(Vector3(kitchen_x,0,-0.36), mirror)
 		room.set_meta("bed_waypoint", bed+Vector3(0,0.76,0))
@@ -217,14 +360,15 @@ func cushion(p: Vector3, dims: Vector3, tint: String) -> void:
 	room.add_child(piece)
 
 
-func _washroom(p: Vector3) -> void:
+func _washroom(p: Vector3, height: float) -> void:
 	# Front opening has a full metre of clearance between the jamb and vanity.
 	box(p+Vector3.UP*0.112,Vector3(2.35,0.025,2.65),"#a7b3ae")
-	box(p+Vector3(0,1.27,-1.30),Vector3(2.35,2.38,0.11),"#d8d8ca",true)
+	box(p+Vector3(0,height/2,-1.30),Vector3(2.35,height,0.11),"#d8d8ca",true)
 	for side in [-1,1]:
-		box(p+Vector3(side*1.16,1.27,0),Vector3(0.11,2.38,2.7),"#d8d8ca",true)
-	box(p+Vector3(0.77,1.27,1.30),Vector3(0.86,2.38,0.11),"#d8d8ca",true)
-	room.add_door(room, p+Vector3(-0.52,0.10,1.30), 0.0, 1.09, 2.12, room.get_meta("layout_epoch",0))
+		box(p+Vector3(side*1.16,height/2,0),Vector3(0.11,height,2.7),"#d8d8ca",true)
+	box(p+Vector3(0.58,height/2,1.30),Vector3(1.18,height,0.11),"#d8d8ca",true)
+	box(p+Vector3(-0.56,(height+2.22)/2,1.30),Vector3(1.09,height-2.22,0.11),"#d8d8ca",true)
+	room.add_door(room,p+Vector3(-0.53,0.10,1.30),0.0,1.08,2.12,room.get_meta("layout_epoch",0))
 	box(p+Vector3(-0.59,0.45,-0.73),Vector3(0.60,0.65,0.81),LINEN,true)
 	box(p+Vector3(-0.59,0.82,-1.03),Vector3(0.62,0.45,0.26),LINEN)
 	box(p+Vector3(0.62,0.56,-0.74),Vector3(0.8,0.88,0.62),wood,true)
@@ -233,7 +377,7 @@ func _washroom(p: Vector3) -> void:
 	box(p+Vector3(0.62,1.65,-1.18),Vector3(0.74,0.8,0.05),"#b8cacf")
 
 
-func bedroom(p: Vector3, width: float) -> void:
+func bedroom(p: Vector3, width: float, partial_partition := true) -> void:
 	box(p+Vector3.UP*0.33,Vector3(1.72,0.47,2.45),wood,true)
 	box(p+Vector3.UP*0.65,Vector3(1.69,0.23,2.38),LINEN)
 	box(p+Vector3(0,0.79,0.34),Vector3(1.71,0.09,1.55),cloth)
@@ -245,7 +389,8 @@ func bedroom(p: Vector3, width: float) -> void:
 	box(nightstand+Vector3(0,0.89,-0.75),Vector3(0.07,0.36,0.07),INK)
 	box(nightstand+Vector3(0,1.13,-0.75),Vector3(0.34,0.29,0.31),LINEN)
 	var side := signf(p.x)
-	box(p+Vector3(-side*1.36,1.21,-0.42),Vector3(0.12,2.25,2.5), "#d8ccba",true)
+	if partial_partition:
+		box(p+Vector3(-side*1.36,1.21,-0.42),Vector3(0.12,2.25,2.5),"#d8ccba",true)
 	box(p+Vector3(0,0.81,-1.28),Vector3(minf(width*0.34,2.0),1.38,0.15),"#c9b99b",true)
 
 
@@ -256,6 +401,8 @@ func _bedroom_entry(p: Vector3, mirror: int) -> void:
 
 
 func _kitchen_side(p: Vector3, mirror: int) -> void:
+	room.set_meta("cook_waypoint",p+Vector3(mirror*0.94,0.10,0))
+	room.set_meta("cook_entry",p+Vector3(mirror*1.32,0.10,0.65))
 	box(p+Vector3.UP*0.57,Vector3(0.79,0.96,2.2),wood,true)
 	box(p+Vector3.UP*1.10,Vector3(0.89,0.10,2.2),LINEN)
 	box(p+Vector3(0,1.16,-0.51),Vector3(0.53,0.028,0.66),INK)
@@ -291,14 +438,15 @@ func lounge(p: Vector3) -> void:
 
 
 func study(p: Vector3) -> void:
+	room.set_meta("study_waypoint",p+Vector3(0,0.10,0.98))
 	box(p+Vector3.UP*0.86,Vector3(1.7,0.10,0.75),wood,true)
 	for leg in [-1,1]:
 		box(p+Vector3(leg*0.70,0.45,0),Vector3(0.09,0.74,0.60),INK,true)
 	box(p+Vector3(0,1.13,-0.16),Vector3(0.14,0.46,0.12),INK)
 	box(p+Vector3(0,1.40,-0.16),Vector3(0.98,0.55,0.09),INK)
 	box(p+Vector3(0,1.4,-0.10),Vector3(0.86,0.43,0.025),"#72949c")
-	box(p+Vector3(0,0.32,0.98),Vector3(0.13,0.41,0.13),INK,true)
-	box(p+Vector3(0,0.52,0.98),Vector3(0.60,0.12,0.56),cloth,true)
+	box(p+Vector3(0,0.32,0.98),Vector3(0.13,0.41,0.13),INK)
+	box(p+Vector3(0,0.52,0.98),Vector3(0.60,0.12,0.56),cloth)
 	box(p+Vector3(0,0.83,1.22),Vector3(0.56,0.53,0.09),cloth)
 
 
@@ -324,3 +472,9 @@ func _fixture(kind: String, at: Vector3, yaw: float) -> void:
 	prop.rotation.y = yaw
 	room.add_child(prop)
 	prop.build(kind,seed_value)
+
+
+func _side_table_loot(at: Vector3) -> void:
+	box(at+Vector3.UP*0.60,Vector3(0.43,0.13,0.43),wood,true)
+	box(at+Vector3.UP*0.28,Vector3(0.14,0.52,0.14),wood,true)
+	_fixture("loose",at+Vector3.UP*0.72,0.0)

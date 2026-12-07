@@ -10,6 +10,7 @@ const Population := preload("res://county_population.gd")
 const CountyCrime := preload("res://county_crime.gd")
 const CountySecurity := preload("res://county_security.gd")
 const CountyLockDialog := preload("res://county_lock_dialog.gd")
+const CountyMarket := preload("res://county_market.gd")
 
 var _active_panel: Control
 var _coop_from_pause := false
@@ -20,6 +21,8 @@ var clock: CountyClock
 var population: Population
 var crime: CountyCrime
 var security: CountySecurity
+var market: CountyMarket
+var waypoints: Node3D
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
@@ -45,6 +48,7 @@ var city: Node3D
 
 
 func _ready() -> void:
+	preload("res://county_audio_settings.gd").setup($Interface/Settings/Fields)
 	city = $Landscape.get_node("City")
 	clock = CountyClock.new()
 	clock.name = "CountyClock"
@@ -63,6 +67,13 @@ func _ready() -> void:
 	security.name = "CountySecurity"
 	security.world = self
 	add_child(security)
+	market = CountyMarket.new()
+	market.name = "CountyMarket"
+	add_child(market)
+	market.setup(self)
+	waypoints = preload("res://county_waypoints.gd").new()
+	waypoints.world = self
+	add_child(waypoints)
 	lock_dialog = CountyLockDialog.new()
 	lock_dialog.security = security
 	$Interface.add_child(lock_dialog)
@@ -128,7 +139,13 @@ func _process(delta: float) -> void:
 	var difficulty: String = "Schwierigkeit %.1f / 10" % building.profile.difficulty if building else ""
 	if building and crime.remaining(building)>0.0:
 		difficulty = crime.timer_text(building)
-	player.hud.update_county(clock.label(),title,difficulty,_active_panel == null,crime.viable(building))
+	player.hud.county_money = market.account(multiplayer.get_unique_id()).money
+	player.hud.update_county(clock.label(),title,difficulty,_active_panel == null,crime.can_change_mask(multiplayer.get_unique_id(),player))
+	var raiding: bool = crime.viable(building) and building.has_method("_load_upper_room") and building.pursuit_contains(player.global_position)
+	if raiding:
+		crime.loot_manifest(building)
+	player.hud.raid_progress = crime.raid_details(building).progress if raiding else -1.0
+	player.hud.queue_redraw()
 
 
 func _create_property_panel() -> void:
@@ -195,20 +212,27 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _active_panel == service_dialog:
-		if event.is_action_pressed("pause_menu"):
+		if event.is_action_pressed("jump") or event.is_action_released("jump"):
+			service_dialog.keyboard_action(event.is_action_pressed("jump"))
+			get_viewport().set_input_as_handled()
+		elif _cancels_activity(event):
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == lock_dialog:
-		if event.is_action_pressed("pause_menu"):
-			security.cancel_lock()
-			get_viewport().set_input_as_handled()
-		elif event.is_action_pressed("jump"):
+		if not lock_dialog._timed and event.is_action_pressed("jump"):
 			lock_dialog.press()
+			get_viewport().set_input_as_handled()
+		elif _cancels_activity(event):
+			security.cancel_lock()
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == world_map:
-		if event.is_action_pressed("property_info"):
+		if event.is_action_pressed("coop_menu"):
+			world_map.show_county_view = not world_map.show_county_view
+			world_map._interior_scan = 0.0
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("property_info"):
 			_open_property(world_map.pointed_property(),true)
 			get_viewport().set_input_as_handled()
 		elif event.is_action_pressed("world_map") or event.is_action_pressed("pause_menu"):
@@ -227,8 +251,8 @@ func _input(event: InputEvent) -> void:
 					local_gear.select_slot(slot)
 					get_viewport().set_input_as_handled()
 					return
-		if field_menu.trunk:
-			if event.is_action_pressed("pause_menu") or event.is_action_pressed("field_inventory"):
+		if field_menu.trunk or field_menu.dealer:
+			if event.is_action_pressed("pause_menu") or event.is_action_pressed("field_inventory") or (field_menu.dealer and event.is_action_pressed("interact")):
 				_show_panel(null)
 				get_viewport().set_input_as_handled()
 			return
@@ -248,6 +272,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == null and local_gear and not local_gear.busy():
+		if event.is_action_pressed("toss_coin") and local_player.car_pose<0.03 and not local_gear.carrying_cargo():
+			market.toss_coin(-get_viewport().get_camera_3d().global_basis.z)
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed("property_info"):
 			_open_property(city.nearest_building(local_player.global_position,12.0),false)
 			get_viewport().set_input_as_handled()
@@ -306,6 +334,15 @@ func _open_coop_from_pause() -> void:
 	_show_panel(menu)
 
 
+func _cancels_activity(event: InputEvent) -> bool:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return false
+	for action in [&"move_forward",&"move_back",&"move_left",&"move_right",&"fly_boost"]:
+		if event.is_action(action):
+			return false
+	return true
+
+
 func _show_panel(panel: Control) -> void:
 	if _active_panel == field_menu and panel != field_menu:
 		field_menu.close()
@@ -347,6 +384,22 @@ func open_trunk(gear: Node, vehicle: Node = null) -> void:
 func open_glovebox(gear: Node, vehicle: Node = null) -> void:
 	var selected: Node = vehicle if is_instance_valid(vehicle) else field_site.car
 	field_menu.open(gear, false, false, selected.glovebox)
+	_show_panel(field_menu)
+
+
+func open_market(gear: Node, action: StringName) -> void:
+	if action==&"gun_shop":
+		field_menu.open(gear,false,false,null,true)
+	elif String(action).begins_with("dealer_"):
+		var van: Node3D = market.dealer_van(action)
+		if not van or not van.at_driver_window(gear.player):
+			return
+		field_menu.open(gear,false,false,null,false,van)
+	else:
+		var van: Node3D = market.vans.get(action)
+		if not van or not van.trunk.accessible(gear.player):
+			return
+		field_menu.open(gear,false,false,van.trunk)
 	_show_panel(field_menu)
 
 
@@ -414,6 +467,7 @@ func _start_solo(message: String) -> void:
 	field_site.reset_session()
 	population.reset_session()
 	crime.reset_session()
+	market.reset_session()
 	security.reset_session()
 	clock.sync_clock(CountyClock.START)
 	players.add_child(_make_player(1))
@@ -431,6 +485,7 @@ func _host() -> void:
 	field_site.reset_session()
 	population.reset_session()
 	crime.reset_session()
+	market.reset_session()
 	security.reset_session()
 	clock.sync_clock(CountyClock.START)
 	multiplayer.multiplayer_peer = peer
@@ -454,6 +509,7 @@ func _join() -> void:
 	field_site.reset_session()
 	population.reset_session()
 	crime.reset_session()
+	market.reset_session()
 	security.reset_session()
 	multiplayer.multiplayer_peer = peer
 	_set_session_active(true)
@@ -484,8 +540,11 @@ func _server_disconnected() -> void:
 func _peer_connected(peer_id: int) -> void:
 	if multiplayer.is_server():
 		spawner.spawn(peer_id)
+		city.sync_layouts(peer_id)
 		field_site.sync_peer(peer_id)
 		crime.sync_peer(peer_id)
+		market.sync_peer(peer_id)
+		security.sync_test_sites(peer_id)
 		population.sync_response(peer_id)
 		clock.sync_clock.rpc_id(peer_id,clock.minutes,clock.seconds())
 		status.text = "Mitspieler verbunden."

@@ -10,6 +10,7 @@ var reward: StringName
 var opened := false
 var doorway_width := 0.0
 var _swing: StaticBody3D
+var _loose_target: Area3D
 
 func build_door(width: float, height: float, season := 0) -> void:
 	kind = "door"
@@ -24,11 +25,28 @@ func build_door(width: float, height: float, season := 0) -> void:
 	Props.solid_box(_swing, Vector3(width, height, 0.095), Vector3(width/2,height/2,0))
 	Props.box(door, Vector3(width, height, 0.095), Vector3(width/2,height/2,0), Props.material("#855d48"))
 	for side in [-1,1]:
-		Props.box(door, Vector3(0.13,0.055,0.09), Vector3(width-0.18,1.00,side*0.08), Props.material("#c8ad74"))
+		var handle := Props.box(door, Vector3(0.13,0.055,0.09), Vector3(width-0.18,1.00,side*0.08), Props.material("#c8ad74"))
+		handle.visibility_range_end = 48.0
+		handle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var state = get_tree().get_first_node_in_group("city_loot_state")
 	if state and state.states.has(action):
 		apply(state.states[action])
 
+
+func build_vent(width: float, height: float, epoch: int) -> void:
+	kind = "vent"
+	var cell := Vector3i((global_position*10).round())
+	action = StringName("interior_vent_%d_%d_%d_%d" % [cell.x,cell.y,cell.z,epoch])
+	set_meta("interaction",action)
+	add_to_group(action)
+	var metal := Props.material("#414d52")
+	Props.solid_box(self,Vector3(width,height,0.12),Vector3.UP*height/2)
+	Props.box(self,Vector3(width,height,0.08),Vector3.UP*height/2,metal)
+	for slot in 7:
+		Props.box(self,Vector3(width*0.78,0.025,0.093),Vector3.UP*height*(slot+1)/8,Props.material("#9daead"))
+	var state = get_tree().get_first_node_in_group("city_loot_state")
+	if state and state.states.has(action):
+		apply(state.states[action])
 func build(type: String, seed_value: int) -> void:
 	kind = type
 	var cell := Vector3i((global_position*10).round())
@@ -39,6 +57,9 @@ func build(type: String, seed_value: int) -> void:
 	var steel := Props.material("#566165",0.45)
 	reward = Property.reward(kind, seed_value)
 	match kind:
+		"loose":
+			Valuables.model(self,reward)
+			_loose_target = Props.area(self,Vector3(0.23,0.12,0.20),Vector3.ZERO,action)
 		"painting":
 			Valuables.model(self,reward)
 			Props.solid_box(self,Vector3(0.88,0.60,0.085),Vector3.ZERO)
@@ -71,14 +92,18 @@ func apply(value: int) -> void:
 	else:
 		visible = not opened
 		collision_layer = 0 if opened else 1
+		if _loose_target:
+			_loose_target.set_deferred("collision_layer",0 if opened else 2)
 
 func prompt() -> String:
 	var security = get_tree().get_first_node_in_group("county_security")
 	if security and security.is_locked(self):
 		return "Schloss öffnen"
 	match kind:
+		"vent": return "Lüftungsgitter abschrauben"
 		"door": return "Tür schließen" if opened else "Tür öffnen"
 		"painting": return "Unhook painting"
+		"loose": return "Golduhr nehmen" if reward==&"gold_watch" else "Geldbündel nehmen"
 		"vase": return "Break vase"
 		"safe": return "Close safe" if opened else "Open safe"
 	return "Close closet" if opened else "Search closet"

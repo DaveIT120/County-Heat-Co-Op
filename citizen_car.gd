@@ -1,13 +1,14 @@
 extends "res://field_car.gd"
 
 const PAINT := ["#58747c", "#875956", "#a4a59b", "#58654a", "#514f64", "#997953"]
+const DETAIL_DISTANCE := 39.0
 var lamps: Array[MeshInstance3D] = []
 var roof_lights: Array[MeshInstance3D] = []
 var siren: AudioStreamPlayer3D
 var siren_on := false
 var emergency := ""
 var response_model := ""
-static var siren_stream: AudioStreamWAV
+var _distance_mesh: MeshInstance3D
 
 
 func _ready() -> void:
@@ -44,12 +45,11 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 		var beacon_height := 2.26 if variant=="swat" else 1.80 if variant=="military" else 1.58
 		roof_lights.append(Props.box(self,Vector3(0.35,0.15,0.30),Vector3(side*0.20,beacon_height,0.24),beacon))
 	siren = AudioStreamPlayer3D.new()
-	if siren_stream == null:
-		siren_stream = _siren_sample()
-	siren.stream = siren_stream
+	siren.stream = Sounds.track(&"siren")
 	siren.max_distance = 215
 	siren.unit_size = 24
 	siren.volume_db = -12
+	siren.bus = &"Sirens"
 	add_child(siren)
 	_build_distance_model(serial)
 
@@ -88,17 +88,29 @@ func _build_distance_model(serial: int) -> void:
 	_limit_detail(self)
 	var proxy := preload("res://sedan_proxy.gd").new()
 	proxy.build(serial,response_model)
-	proxy.visibility_range_begin = 79.0
+	proxy.visibility_range_begin = DETAIL_DISTANCE
 	proxy.visibility_range_end = 220.0
 	proxy.set_meta("vehicle_distance_model",true)
 	add_child(proxy)
+	_distance_mesh = proxy
+	var frame_clock := get_tree().get_first_node_in_group("county_clock")
+	if frame_clock and frame_clock.crowded_combat:
+		combat_detail(true)
 
 
-func _limit_detail(node: Node) -> void:
-	if node is GeometryInstance3D:
-		node.visibility_range_end = 79.0
+func combat_detail(crowded: bool) -> void:
+	if not is_instance_valid(_distance_mesh):
+		return
+	var distance := 26.0 if crowded else DETAIL_DISTANCE
+	_limit_detail(self,distance)
+	_distance_mesh.visibility_range_begin = distance
+
+
+func _limit_detail(node: Node, distance := DETAIL_DISTANCE) -> void:
+	if node is GeometryInstance3D and node!=_distance_mesh:
+		node.visibility_range_end = distance
 	for child in node.get_children():
-		_limit_detail(child)
+		_limit_detail(child,distance)
 
 
 func blink(turn: int, seconds: float) -> void:
@@ -107,19 +119,3 @@ func blink(turn: int, seconds: float) -> void:
 		lamps[index].visible = lit and turn == (-1 if index < 2 else 1)
 	for index in roof_lights.size():
 		roof_lights[index].visible = siren_on and lit == (index == 0)
-
-
-static func _siren_sample() -> AudioStreamWAV:
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = 16000
-	var wave := PackedByteArray()
-	wave.resize(64000)
-	var phase := 0.0
-	for i in 32000:
-		phase += TAU * (680.0 + 300.0 * sin(TAU*i/32000.0)) / 16000.0
-		wave.encode_s16(i*2,int(15600.0*sin(phase)))
-	stream.data = wave
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_end = 32000
-	return stream

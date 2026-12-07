@@ -2,6 +2,7 @@ extends PanelContainer
 
 signal close_requested
 
+const DealerPreview := preload("res://dealer_preview.gd")
 const Inventory := preload("res://field_inventory.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Outfits := preload("res://outfit_catalog.gd")
@@ -13,6 +14,10 @@ const VehicleOverview := preload("res://vehicle_overview.gd")
 const PlayerOverview := preload("res://player_overview.gd")
 
 var trunk: Node
+var _gun_shop := false
+var dealer: Node3D
+var _dealer_preview: DealerPreview
+var _deal_button: Button
 var gear: Node
 var customizing := false
 var wardrobe := false
@@ -61,9 +66,13 @@ func _ready() -> void:
 	layout.add_child(back)
 
 
-func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: Node = null) -> void:
+func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: Node = null, shop := false, seller: Node3D = null) -> void:
+	if is_instance_valid(gear):
+		close()
+	dealer = seller
 	trunk = storage
-	offset_right = minf(826, get_viewport_rect().size.x - 20) if not weapon_mode or trunk else 370
+	_gun_shop = shop
+	offset_right = 370 if dealer else minf(826, get_viewport_rect().size.x - 20) if not weapon_mode or trunk else 370
 	if trunk:
 		trunk.changed.connect(_populate)
 	gear = next_gear
@@ -86,7 +95,20 @@ func close() -> void:
 		gear.close_customization()
 	gear = null
 	customizing = false
+	dealer = null
+	_dealer_preview = null
+	_deal_button = null
 	wardrobe = false
+	_gun_shop = false
+
+
+func complete_trade(van: Node3D) -> void:
+	if dealer!=van or not is_instance_valid(_dealer_preview):
+		return
+	_dealer_preview.finish()
+	if is_instance_valid(_deal_button):
+		_deal_button.disabled = true
+		_deal_button.text = "Deal abgeschlossen"
 
 
 func show_wardrobe(value: bool) -> void:
@@ -103,9 +125,38 @@ func _populate() -> void:
 	_tabs.get_child(1).disabled = wardrobe
 	_title.text = "Weapon customization" if customizing else "Kleidung & Ausrüstung" if wardrobe else "Inventar"
 	_error.text = ""
-	if trunk:
+	if dealer:
 		_tabs.hide()
-		_title.text = "County Sedan · Handschuhfach" if trunk.cabin else "County Sedan · Kofferraum"
+		_title.text = "Schwarzmarkt · Händler"
+		_dealer_preview = DealerPreview.new()
+		_content.add_child(_dealer_preview)
+		_label(_content,"Steig ein ins Geschäft. Was hast du dabei?",14)
+		var offer: Dictionary = dealer.market.quote(dealer,multiplayer.get_unique_id())
+		if offer.count>0:
+			var fee := roundi(100.0*(1.0-float(offer.money)/maxi(1,offer.gross)))
+			_label(_content,"%d Stück · $%d + %d XP · %d %% Gebühr" % [offer.count,offer.money,offer.xp,fee],15)
+			_button(_content,"Deal abschließen",dealer.market.deal.bind(dealer.action))
+			_deal_button = _content.get_child(-1) as Button
+		else:
+			_label(_content,"Der Laderaum enthält keine Beute von dir.",14)
+	elif _gun_shop:
+		_tabs.hide()
+		_title.text = "County Guns"
+		var market: Node3D = gear.site.get_parent().market
+		var peer := multiplayer.get_unique_id()
+		var balance: Dictionary = market.account(peer)
+		var level: int = market.level(peer)
+		_label(_content,"$%d   ·   Level %d   ·   %d XP" % [balance.money,level,balance.xp],15)
+		for item in Catalog.WEAPONS:
+			var required: int = market.weapon_level(item)
+			var cost: int = market.price(item)
+			_button(_content,"%s   ·   $%d   ·   Lv. %d" % [Catalog.weapon(item).name,cost,required],market.purchase.bind(item))
+			_content.get_child(-1).disabled = level<required or balance.money<cost
+	elif trunk:
+		_tabs.hide()
+		var van := trunk.get_parent()
+		var trade: bool = trunk.is_black_market()
+		_title.text = "Schwarzmarkt · Kofferraum" if trade else "County Sedan · Handschuhfach" if trunk.cabin else "County Sedan · Kofferraum"
 		var columns: BoxContainer = HBoxContainer.new() if get_viewport_rect().size.x >= 715 else VBoxContainer.new()
 		columns.add_theme_constant_override("separation", 20)
 		_content.add_child(columns)
@@ -115,9 +166,12 @@ func _populate() -> void:
 			_button(storage, "Verstauen " + Catalog.item(gear.held_item).name, trunk.deposit.bind(gear,-1))
 		_storage_grid(storage, "Inventar · Stapel zum Verstauen anklicken", gear.inventory, false)
 		_storage_grid(storage, "Handschuhfach · Anklicken zum Entnehmen" if trunk.cabin else "Kofferraum · Anklicken zum Ausladen", trunk.inventory, true)
-		var overview := VehicleOverview.new()
-		overview.car = trunk.get_parent()
-		columns.add_child(overview)
+		if trade:
+			_label(storage,"Zum Verkaufen mit dem Händler am Fahrerfenster sprechen.",14)
+		else:
+			var overview := VehicleOverview.new()
+			overview.car = van
+			columns.add_child(overview)
 	elif customizing:
 		var spec := Catalog.weapon(gear.weapon_id)
 		_label(_content, "%s   ·   %d / %d" % [spec.name, gear.loaded, gear.magazine_capacity()], 14)
@@ -194,6 +248,8 @@ func _select_item(index: int) -> void:
 	var item: StringName = data.item
 	var spec := Catalog.item(item)
 	_label(_details, "%s  ×%d" % [spec.name, data.quantity], 14)
+	if data.has("provenance"):
+		_label(_details,"Beute Lv. %.1f · %s" % [data.provenance.difficulty,data.provenance.get("title",data.provenance.site)],13)
 	var rarity: int = spec.rarity
 	var quality := _label(_details, Catalog.RARITY_NAMES[rarity - 1], 12)
 	quality.add_theme_color_override("font_color", Catalog.rarity_color(rarity))

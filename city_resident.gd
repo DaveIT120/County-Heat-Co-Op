@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 const Crew := preload("res://crew_model.gd")
 const Proxy := preload("res://citizen_proxy.gd")
+const Catalog := preload("res://weapon_catalog.gd")
 const ACTOR_LAYER := 16
 const PALETTE := ["#667a71","#9b5b51","#637d99","#a4895e","#545968","#986f93"]
 var body: Node3D
@@ -34,16 +35,29 @@ var duty_weapon: StringName = &"pistol"
 var response_look := Vector3.INF
 var response_uniform := ""
 var defense_peer := 0
+var defense_last_seen := Vector3.INF
 var defense_until := 0.0
 var resting := false
+var seated_at := Vector3.INF
+var heard_at := Vector3.INF
+var heard_until := -1.0
+var search_started := -1.0
+var search_origin := ""
+var _spacing_tick := 0.0
+var _spacing_velocity := Vector3.ZERO
+static var _spacing_shape := SphereShape3D.new()
+var avoidance_side := 1.0
 var _proxy: MeshInstance3D
 var _jacket: Color
 var _detail_tick := 0.0
+static var _detail_frame := -1
+static var _detail_builds := 0
 
 
 func build(identity: Dictionary, police := false) -> void:
 	set_physics_process(false)
 	profile = identity
+	avoidance_side = -1.0 if int(identity.seed)%2 else 1.0
 	uniform = police
 	response_uniform = identity.get("uniform","")
 	civilian_sidearm = identity.get("sidearm",&"") if not police else &""
@@ -86,6 +100,8 @@ func pose_driver(delta: float) -> void:
 	global_position = seated_car.crew_seat_position(seat_side)-seated_car.global_basis.y*0.56
 	_select_detail(delta)
 	_proxy.scale.y = 0.75
+	if _proxy.visible:
+		_proxy.pose(delta,0.0,armed,true)
 	if is_instance_valid(body) and body.visible:
 		var aiming := armed and response_look.is_finite() and health>0
 		var look := _response_angles() if aiming else Vector2.ZERO
@@ -108,9 +124,19 @@ func _select_detail(delta: float) -> void:
 		return
 	_detail_tick = 0.35
 	var camera := get_viewport().get_camera_3d()
-	var close := is_instance_valid(camera) and camera.global_position.distance_squared_to(global_position)<37.0*37.0
+	var detail_distance := 28.0 if not is_instance_valid(body) or not body.visible else 33.0
+	var close: bool = is_instance_valid(camera) and camera.global_position.distance_squared_to(global_position)<detail_distance*detail_distance and not get_meta("battle_proxy",false)
+	var frame := Engine.get_process_frames()
+	if frame!=_detail_frame:
+		_detail_frame = frame
+		_detail_builds = 0
+	if close and not is_instance_valid(body) and _detail_builds>=2:
+		close = false
+		_detail_tick = 0.065
 	if close and not is_instance_valid(body):
+		_detail_builds += 1
 		body = Crew.new()
+		body.npc_render = true
 		add_child(body)
 		body.build(_jacket,uniform,response_uniform)
 		if civilian_sidearm != &"":
@@ -119,7 +145,17 @@ func _select_detail(delta: float) -> void:
 		body.visible = close
 		if is_instance_valid(_holster):
 			_holster.visible = health > 0
-	_proxy.visible = not close
+	_proxy.visible = not close and is_instance_valid(camera) and camera.global_position.distance_squared_to(global_position)<76.0*76.0
+
+
+func set_distance_detail(delta: float) -> void:
+	_select_detail(delta)
+
+
+func investigation_marker() -> Vector3:
+	if is_instance_valid(body) and body.visible:
+		return body._head.to_global(Vector3.UP*0.43)
+	return global_position+Vector3.UP*1.95
 
 
 func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
@@ -138,6 +174,20 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 	if population.has_method("publish_actor"):
 		population.publish_actor(self)
 	return true
+
+
+func take_death_items() -> Array:
+	var items: Array = []
+	var weapon := duty_weapon if uniform else civilian_sidearm
+	if weapon!=&"":
+		items.append({"id":weapon,"quantity":1})
+		items.append({"id":Catalog.weapon(weapon).ammo,"quantity":12})
+	if response_uniform in ["swat","military"]:
+		items.append({"id":&"heavy_vest" if response_uniform=="swat" else &"light_vest","quantity":1})
+	elif not uniform:
+		items.append({"id":&"cash_bundle","quantity":1})
+	civilian_sidearm = &""
+	return items
 
 
 func hit_by_vehicle(car: PhysicsBody3D, direction: Vector3, speed: float) -> bool:
@@ -189,6 +239,15 @@ func walk_to(destination: Vector3, speed: float, delta: float) -> Vector3:
 		var motion := target-before
 		var hit := move_and_collide(motion)
 		if hit:
+			var other := hit.get_collider()
+			if is_instance_valid(other) and other.is_in_group("county_actor"):
+				var sidestep := motion.slide(Vector3.UP).normalized().cross(Vector3.UP)*avoidance_side
+				var avoid := (motion*0.24+sidestep*speed*delta*0.82)
+				if not test_move(global_transform,avoid):
+					move_and_collide(avoid)
+				else:
+					avoidance_side = -avoidance_side
+				return global_position-before
 			var slide := hit.get_remainder().slide(hit.get_normal())
 			var lift := Vector3.UP*0.27
 			var space := Transform3D(global_basis,global_position+lift)
@@ -200,9 +259,43 @@ func walk_to(destination: Vector3, speed: float, delta: float) -> Vector3:
 	return global_position-before
 
 
-func pose(delta: float, movement: Vector3, activity: String, lying_down: bool) -> void:
+func _keep_distance(delta: float) -> Vector3:
+	if not visible or health<=0 or resting or is_instance_valid(seated_car) or impact_left>0.0 or reaction>0.3:
+		return Vector3.ZERO
+	_spacing_tick -= delta
+	if _spacing_tick<=0.0:
+		_spacing_tick = 0.18+0.013*posmod(get_instance_id(),7)
+		_spacing_velocity = Vector3.ZERO
+		_spacing_shape.radius = 1.65
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = _spacing_shape
+		query.transform.origin = global_position+Vector3.UP*0.85
+		query.exclude = [get_rid()]
+		query.collision_mask = ACTOR_LAYER
+		for hit in get_world_3d().direct_space_state.intersect_shape(query,8):
+			var other := hit.collider as CharacterBody3D
+			if not other or not other.is_in_group("county_actor"):
+				continue
+			var offset := global_position-other.global_position
+			if absf(offset.y)>0.68:
+				continue
+			offset.y = 0.0
+			var distance := offset.length()
+			if distance<1.50:
+				var away := offset/distance if distance>0.02 else global_basis.x*avoidance_side
+				_spacing_velocity += away*(1.50-distance)
+	return _spacing_velocity.limit_length(1.0)*delta
+
+
+func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, seated := false) -> void:
+	if health<=0 and not visible:
+		return
 	_select_detail(delta)
 	resting = lying_down
+	if not seated:
+		var spacing := _keep_distance(delta)
+		if not spacing.is_zero_approx():
+			move_and_collide(spacing)
 	idle_time += delta
 	reaction = maxf(0.0,reaction-delta)
 	strike = maxf(0.0,strike-delta)
@@ -219,18 +312,36 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool) -
 	var look := sin(idle_time*0.63)*0.46 if movement.length_squared() < 0.00005 and not armed else 0.0
 	look += reaction*0.38
 	var local_motion := global_basis.inverse() * movement / maxf(delta,0.001)
+	if activity=="Joggt":
+		local_motion *= 1.7
 	var kit := (1 | preload("res://weapon_catalog.gd").AIM_KIT) if armed and health > 0 else 0
 	var laying := lying_down or health == 0
 	_proxy.scale.y = 1.0
 	_proxy.rotation.x = -PI/2.0 if laying else 0.0
+	if _proxy.visible and not laying:
+		_proxy.pose(delta,Vector2(local_motion.x,local_motion.z).length(),armed,seated)
 	if is_instance_valid(body) and body.visible:
 		if is_instance_valid(_holster):
 			_holster.visible = health>0 and not armed
 		var gaze := _response_angles() if response_look.is_finite() else Vector2(look*0.22,look)
-		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,0.0,duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0))
+		var mode := Vector2(-1,0)
+		var prop := &""
+		match activity:
+			"Trinkt Wasser":
+				mode = Vector2(fposmod(idle_time*0.29,1.0),-6)
+				prop = &"water_bottle"
+			"Dehnt sich":
+				mode = Vector2(fposmod(idle_time*0.19,1.0),-7)
+			"Liest auf der Bank":
+				mode = Vector2(fposmod(idle_time*0.13,1.0),-8)
+				prop = &"park_book"
+			"Repariert Sicherheitstechnik":
+				mode = Vector2(fposmod(idle_time*0.32,1.0),-5)
+				prop = &"wire_cutters"
+		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,float(seated),duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0),mode,prop)
 		body.rotation.x = lerpf(body.rotation.x,-PI/2.0 if laying else 0.0,1.0-exp(-7.0*delta))
 		body.rotation.z = ejected*0.9
-		body.position = Vector3(0,0.19 if laying else 0.84,0)
+		body.position = Vector3(0,0.19 if laying else 0.57 if seated else 0.84,0)
 	if impact_left > 0:
 		var fall := smoothstep(0.0,0.27,impact_length-impact_left)
 		var recovery := 1.0 if health==0 else smoothstep(0.0,0.46,impact_left)

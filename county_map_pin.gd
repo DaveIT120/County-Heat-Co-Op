@@ -1,0 +1,23 @@
+extends RefCounted
+
+const SHAPES := {
+	"guns":[[Vector2(-6,-4),Vector2(6,-4),Vector2(6,-1),Vector2(1,-1),Vector2(0,5),Vector2(-4,5),Vector2(-3,0),Vector2(-6,0),Vector2(-6,-4)]],
+	"jeweler":[[Vector2(-6,-2),Vector2(-3,-5),Vector2(3,-5),Vector2(6,-2),Vector2(0,5),Vector2(-6,-2),Vector2(6,-2)]],
+	"bank":[[Vector2(-6,-2),Vector2(0,-6),Vector2(6,-2),Vector2(-6,-2)],[Vector2(-6,5),Vector2(6,5)],[Vector2(-4,-1),Vector2(-4,4)],[Vector2(0,-1),Vector2(0,4)],[Vector2(4,-1),Vector2(4,4)]],
+	"police":[[Vector2(-5,-4),Vector2(-4,2),Vector2(0,6),Vector2(4,2),Vector2(5,-4),Vector2(0,-6),Vector2(-5,-4)],[Vector2(-2,0),Vector2(2,0)],[Vector2(0,-2),Vector2(0,2)]],
+	"parking":[[Vector2(-3,5),Vector2(-3,-5),Vector2(3,-5),Vector2(3,0),Vector2(-3,0)]],
+	"fuel":[[Vector2(-5,5),Vector2(-5,-6),Vector2(0,-6),Vector2(0,5),Vector2(-5,5)],[Vector2(-5,-2),Vector2(0,-2),Vector2(3,1),Vector2(3,4),Vector2(5,4),Vector2(5,-2),Vector2(3,-4)]],
+	"cafe":[[Vector2(-5,-3),Vector2(3,-3),Vector2(2,3),Vector2(-3,3),Vector2(-5,-3)],[Vector2(3,-3),Vector2(6,-3),Vector2(5,1),Vector2(3,1)],[Vector2(-6,5),Vector2(5,5)]],
+	"market":[[Vector2(-6,-5),Vector2(-4,-5),Vector2(-2,2),Vector2(4,2),Vector2(6,-3),Vector2(-3,-3)],[Vector2(-2,5),Vector2(-1,5)],[Vector2(3,5),Vector2(4,5)]],
+	"garage":[[Vector2(-6,5),Vector2(-6,-1),Vector2(0,-5),Vector2(6,-1),Vector2(6,5),Vector2(-6,5)],[Vector2(-3,5),Vector2(-3,-1),Vector2(3,-1),Vector2(3,5)]],
+	"hotel":[[Vector2(-6,4),Vector2(-6,-4),Vector2(-6,1),Vector2(6,1),Vector2(6,4),Vector2(6,-2),Vector2(-6,-2)]],
+	"black_market":[[Vector2(-6,3),Vector2(-6,-3),Vector2(2,-3),Vector2(6,0),Vector2(6,3),Vector2(-6,3)],[Vector2(-3,3),Vector2(-3,5)],[Vector2(3,3),Vector2(3,5)]],
+}
+
+
+static func draw(canvas: Control, center: Vector2, kind: String, tint: Color, scale_factor := 1.0) -> void:
+	for segment in SHAPES.get(kind,[]):
+		var line := PackedVector2Array()
+		for point: Vector2 in segment:
+			line.append(center+point*scale_factor)
+		canvas.draw_polyline(line,tint,1.35,true)

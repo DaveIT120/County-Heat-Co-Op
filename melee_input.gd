@@ -63,6 +63,7 @@ func update(delta: float, gear: Node, active: bool) -> void:
 		var phase := 1.0 - _swing / _duration
 		if phase >= 0.24 and not _strike_sent:
 			_strike_sent = true
+			gear._play_sound(&"swish")
 			var view: Camera3D = gear.player.get_viewport().get_camera_3d()
 			if view != null:
 				gear.site.melee.strike(-view.global_basis.z, _heavy)

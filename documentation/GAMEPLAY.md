@@ -155,7 +155,7 @@ Use **E** to search closets for reusable safe keys, use a lockpick, unlock safes
 
 Only ammunition and lockpicks stack. Paintings, briefcases, and mantel clocks occupy both hands and can be dropped with **G** or thrown by holding and releasing right mouse. They travel less far than a small item. Pressing a numbered slot puts away the held item when it fits. Heavy cargo goes on the ground if the bag is full.
 
-The inventory and outfit menus show the character and the condition of six body regions. A hard landing injures the legs. The player returns to spawn after dying.
+The inventory and outfit menus show the character and the condition of six body regions. A hard landing injures the legs. Dead characters ragdoll with crossed eyes and drop their items. Players respawn without the equipment they dropped.
 
 At the rear of a stopped County Sedan, press **E** to open its shared 6×4 trunk. Store hand-carried cargo with the button, or click a backpack stack to deposit it. Click a trunk stack to unload it behind the sedan, where either player can pick it up. Loot and trunk contents last for the current session.
 
@@ -165,11 +165,11 @@ The HUD shows the county day and time, and the FPS counter under the minimap sho
 
 Near a property, the HUD shows its name and difficulty from 0.1 to 10. Press **L** there or point at a property on the expanded map and press **L** to view its ground-floor loot pool. Houses use the resident's name. Difficulty affects the loot containers and how far a witness can notice suspicious activity. Every two in-game days, a new layout, furniture and loot are generated from the property seed and the current two-day period. A building waits until players have left before changing.
 
-Each residence has a seeded owner and a daily schedule. Residents can sleep, use the bathroom, go to work, shop, walk to parks and drive to parking garages. Some schedules include a nighttime bathroom or grocery visit. Nearby residents use the player model and its walking and idle poses. Buildings and other actors block their movement and knockback.
+Each residence has a seeded owner and a daily schedule. Residents can sleep, use the bathroom, go to work, cook, shop, walk to parks and drive to parking garages. Office shifts last for three to four in-game hours, and cooking lasts roughly two. Distant residents and vehicle trips advance from the schedule without a full model. Moving between floors keeps the staff on their existing shift.
 
 Drivers keep right, indicate turns, and yield to crossing pedestrians. Destinations reserve a free parking bay before residents leave. Public lots and garages share the same reservation system. Traffic cars use the County Sedan's controls, storage, and damage system. Use **E** at a stopped or slow car's driver door to take it, ejecting its visible driver if occupied. Distant sedan models are replaced by full vehicles as players approach. The county runs up to 16 civilian actors, 12 full civilian sedans and 6 active civilian trips.
 
-Police and ambulance units patrol periodically. Vehicles wait for a clear spawn position. A civilian fight or crash calls one police car, with an ambulance when needed. Only the nearest active siren is audible, even when several units have their lights on. Officers investigate and can fire at a hostile suspect they can see. Medics treat living casualties and interrupt fights. Residents and officers can die.
+Police and ambulance units patrol periodically. Vehicles wait for a clear spawn position. A civilian fight or crash calls one police car, with an ambulance when needed. Only the nearest active siren is audible, even when several units have their lights on. Response vehicles brake behind other traffic and look for a clear way around stationary vehicles. Driverless civilian cars on the road move to an available shoulder. Officers investigate and can fire at a hostile suspect they can see. Medics treat living casualties and interrupt fights. Residents and officers can die.
 
 Follow the **P ↓** signs beside large buildings to reach underground parking. The driveway is separate from the ground floor and main stairs. Retaining walls enclose the lower deck, including the space below the ramp. Buildings have usable front and rear entrances. Upper floors have furnished rooms with doors opening onto a corridor that connects the stair landings. Balconies have usable doors and rails. Pools use transparent water and have steps. As the sun sets, nearby building lights, neon signs and street lamps turn on.
 
@@ -177,7 +177,7 @@ Follow the **P ↓** signs beside large buildings to reach underground parking. 
 
 Hold **N** near a property until the mask meter fills. Firearms work while masked and at the shooting range. To take property loot, put the mask on first. Residents can start a short emergency call when they see suspicious activity. If the caller dies before the meter fills, that call does not alert the police. Cameras, lasers and police witnesses can also confirm an incident.
 
-Confirmed incidents start the wanted meter. Police replace lost units while any stars remain. One star sends two to five patrol cars depending on property difficulty. At three stars a police helicopter searches from above and uses a spotlight at night. At four stars a SWAT van deploys five officers. Five stars also brings a green military jeep and a four-person team in helmets and vests. One star expires every two real minutes. Armed civilian witnesses draw their sidearm when they see the suspect, and unarmed witnesses can still call the police.
+Confirmed incidents start the wanted meter. Police replace lost units while any stars remain. A living crew continues on foot after losing its car. Distance hides their models while their pursuit continues. One star sends two to five patrol cars depending on property difficulty. At three stars a police helicopter searches from above and uses a spotlight at night. At four stars a SWAT van deploys five officers. Five stars also brings a green military jeep and a four-person team in helmets and vests. One star expires every two real minutes. Armed civilian witnesses draw their sidearm when they see the suspect, and unarmed witnesses can still call the police.
 
 Officers use the last sighting and search nearby blocks when they lose sight of the suspect. They use doors, corridors, stairs and balconies on foot. They return to their patrol car when the suspect drives away or opens a large enough gap on foot.
 
@@ -187,4 +187,38 @@ Units responding to the same incident look for separate roadside stops. Drivers 
 
 Nearby floors load their staff, cameras and lasers according to property difficulty. Press **E** on a secured door or container, then time **Space** with the green band. Distant actors use simple models, while detailed character meshes load locally nearby.
 
+While the player is masked and has zero stars, red cones show where witnesses and sweeping security cameras can see. A masked player who enters a cone can trigger an emergency call, armed self-defense or an alarm. The map and minimap display the current floor inside a building. Police officers and patrol cars update their map positions as they move.
+
+Every 48 in-game hours the game regenerates the room divisions, furniture, valuables and rear entrance position from the property seed. It checks room openings and the stair connections before accepting the layout. Occupied buildings update when the players have left. Use **/testsite** near a property to set its difficulty to **2.5** for the session.
+
+Large offices, apartments and hotels have connected rooms, alternate corridors and stair flights that can change location and direction by floor. The floor map shows walls, doors, stairs and marked vent openings. Use **E** on a vent cover, then crouch through the actual opening. Taking property loot leaves its occupants in place while the site is occupied. Sight, including sight of a masked intruder, triggers witness calls.
+
+## Raids, trade, and witnesses
+
+Hold the mask control outside a building to remove the mask when you have zero wanted stars. The raid meter counts collectibles actually picked up. Near 100%, the floor map and minimap mark yellow search areas around remaining pieces on that floor. Loot keeps the difficulty and name of its source when picked up, dropped, or stored in a car. Large pieces occupy both hands and fit in a trunk. The equipment hotkeys leave them in your hands.
+
+The black van at each public parking garage accepts collected property loot. Interact at its rear to load items from inventory, throw them through the rear opening, or drop them inside the cargo area. Review the price and fee, then confirm **Deal abschließen** to receive money and XP. Higher source difficulty increases both rewards. Vendors farther from the source charge a smaller share. Every 120 XP grants one level. The County Guns counter near spawn sells weapons with level requirements. Free range equipment is still available at the range.
+
+Visible witnesses build suspicion before responding. Directional meters fill toward red, then display an exclamation mark and the remaining time until the call goes through. Nearby police shots have directional warnings. Footsteps, lockpicking, broken glass, and gunfire can prompt civilians to investigate. Floor height limits how far a sound travels vertically. Yellow question marks show investigating civilians even through ceilings. Investigating a noise by itself does not trigger a police call.
+
+Resident trips shift property difficulty by 0.5 per occupant relative to the site's baseline. Residents can visit different shops during the same day. Responding patrol cars, SWAT vans, and military Jeeps carry four people. The response dispatcher uses fewer vehicles to deliver its officers.
+
+Change **Gesamtlautstärke**, **Spieleffekte** and **Sirenen** independently under **Einstellungen**. Recorded footsteps vary with pace and surface. Pistols, rifles, shotguns and suppressed weapons use separate recordings. On Windows, run `& '.\Start Game.bat' --shortcut` in PowerShell from the project directory to create a desktop shortcut with the game icon. The Windows Desktop export produces `bin/County Heat Co-Op.exe`. The start batch prefers that executable when it exists.
+
+The mask comes off on death. A fatal fist strike triggers the mask animation if the player is unmasked. The same hand animation is visible from both camera perspectives. Lockpicking, opening cabinets and cutting security cables show animated previews and progress. Movement and sprint keys leave the action running. Other keys cancel it. Space advances the lockpicking and vehicle service stages. The **Interact** binding (**E** by default) cancels either minigame.
+
+While wearing the mask, aim at a camera housing or a laser emitter and press **E** to disable it. Press **E** again to cancel the action. Tampering is suspicious. A disabled device has a 55-second backup timer. A nearby civilian who sees the disabled equipment can repair it sooner. Solid security windows in some tower rooms allow sight through the glass.
+
+Set or remove a waypoint by right-clicking on the county map. The compass shows its bearing and distance. In a car, the blue road guide follows the route. With the engine running, press **J** to follow the route automatically. Entering a driving input turns the autopilot off. The last waypoint is on the closest connected road. Use **Tab** from an indoor floor plan to switch the full map to the county view.
+
+A vehicle pursuit can continue down a parking ramp. After six seconds without sight, units can search streets near the last sighting. At balconies, officers can split between the door, window, room, entrance and vehicle. Other people physically obstruct officers and can block a firing solution.
+
 Robbed sites turn grey on the county map and remain empty for 48 in-game hours. Hover over the property or use **L** to see the countdown. Rooms and loot regenerate after the property is clear.
+
+Loose valuables such as watches and cash can be picked up directly from furniture. The HUD shows the item, its rarity and estimated gross sale value. Large paintings can travel in a vehicle trunk and be sold from a vendor's van.
+
+Shotguns load one shell at a time. Firing interrupts the reload and keeps the shells that were already inserted.
+
+Use **K** to toss a $1 coin from your balance. The HUD shows your current balance beside the clock. Coins and thrown objects can draw civilians to their impact point. Civilians search the last sighting or sound and spend at least ten seconds checking the area after they arrive. Masked melee hits make a surviving civilian start their call or defend themselves immediately.
+
+Load stolen goods into the rear of the black market van, then speak to the dealer at the front driver-side window to settle the sale. The dealer lowers the window when you approach and briefly closes it after a sale. Vans drive to a different parking garage after every 48 in-game hours and keep their cargo in transit.

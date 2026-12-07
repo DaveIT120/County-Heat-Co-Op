@@ -11,6 +11,8 @@ config_version=5
 [application]
 
 config/name="County Heat Co-Op"
+config/icon="res://assets/branding/county-heat.png"
+config/windows_native_icon="res://assets/branding/county-heat.ico"
 run/main_scene="res://world.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 

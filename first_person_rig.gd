@@ -32,6 +32,7 @@ var _carried: Node3D
 var _carried_id: StringName
 var _service_prop: Node3D
 var _service_id: StringName
+var _reload_shell: MeshInstance3D
 var _sleeve: StandardMaterial3D
 var _upper_arms: Array[MeshInstance3D] = []
 var _forearms: Array[MeshInstance3D] = []
@@ -242,12 +243,14 @@ func set_customizing(active: bool) -> void:
 
 
 func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false, throw_charge := -1.0, magnification := 1, fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, deployment := 0.0) -> void:
+	if _reload_shell:
+		_reload_shell.hide()
 	_surface.visible = visible_view
 	var servicing := service.x >= 0.0
 	_weapon.visible = _pistol_held and not servicing
 	if is_instance_valid(_carried):
 		_carried.visible = not servicing
-	_update_service_prop(service_item if servicing and service.x >= 0.30 else &"")
+	_update_service_prop(service_item if servicing and (service.x>=0.30 or service.y<0.0) else &"")
 	var can_aim := visible_view and _pistol_held and action == &"" and not _customizing
 	_ads_weight = move_toward(_ads_weight, float(aiming and can_aim), delta * 8.5)
 	var unsteady := 1.0 - _ads_weight
@@ -273,6 +276,44 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_lens_material.set_shader_parameter("opacity", fade)
 		_lens_material.set_shader_parameter("sniper", sniper)
 		_lens_material.set_shader_parameter("lens_zoom", 1.0 if sniper else float(magnification))
+	if servicing and service.y in [-1.0,-2.0]:
+		var lift := smoothstep(0.0,0.58,service.x)*(1.0-smoothstep(0.75,1.0,service.x))
+		if service.y==-2.0:
+			lift = 1.0-smoothstep(0.20,0.88,service.x)
+		_right.position = Vector3(0.15,-0.28+lift*0.21,-0.53+lift*0.27)
+		_left.position = Vector3(-0.15,-0.28+lift*0.21,-0.53+lift*0.27)
+		_right.rotation = Vector3(-0.16-lift*0.72,-0.26,0.21)
+		_left.rotation = Vector3(-0.16-lift*0.72,0.26,-0.21)
+		_connect_arms(0.15)
+		return
+	if servicing and service.y in [-9.0,-10.0]:
+		var phase := service.x
+		var reach := sin(PI*clampf(phase*1.25,0.0,1.0))
+		var pocket := smoothstep(0.68,1.0,phase)
+		_right.position = Vector3(lerpf(0.27,-0.05,phase)+pocket*0.27,-0.26-reach*(0.30 if service.y==-10.0 else 0.13)-pocket*0.24,-0.51-reach*0.29)
+		_left.position = Vector3(-0.19,-0.40,-0.52)
+		_right.rotation = Vector3(-0.24-reach*0.52,-0.28,sin(phase*PI)*0.4)
+		_left.rotation = Vector3.ZERO
+		_connect_arms(0.16)
+		return
+	if servicing and service.y==-3.0:
+		var insert := smoothstep(0.05,0.42,service.x)
+		var twist := sin(service.x*TAU*4.0)
+		_right.position = Vector3(0.105,-0.23,-0.53-insert*0.17)
+		_left.position = Vector3(-0.15,-0.24,-0.68)
+		_right.rotation = Vector3(0.38,0.1+twist*0.16,twist*0.31)
+		_left.rotation = Vector3(0.41,0.12,-0.09)
+		_connect_arms(0.15)
+		return
+	if servicing and service.y==-4.0:
+		var grip := smoothstep(0.0,0.43,service.x)
+		var pull := smoothstep(0.51,0.96,service.x)
+		_right.position = Vector3(0.26+pull*0.11,-0.31+grip*0.11,-0.53-grip*0.21+pull*0.19)
+		_left.position = Vector3(-0.20,-0.33,-0.57)
+		_right.rotation = Vector3(0.32,-0.21-pull*0.42,0.15)
+		_left.rotation = Vector3(0.21,0.15,-0.15)
+		_connect_arms(0.15)
+		return
 	if servicing:
 		var phase := service.x * TAU * (3.0 + service.y * 0.18)
 		var motion := sin(phase)
@@ -354,6 +395,16 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_left.position = _weapon.position + _weapon.basis * (_geometry.transform * (hand_rest + reload_offset))
 	if action == &"reload" and _uses_detachable_feed():
 		_pose_feed_swap(action_progress(), visible_view)
+	elif action==&"reload_shell":
+		var phase := action_progress()
+		var insert := smoothstep(0.16,0.68,phase)
+		var support_point := _left.position
+		var feed := _weapon.position+_weapon.basis*(_geometry.transform*Vector3(-0.025,-0.073,-0.07))
+		_left.position = Vector3(-0.26,-0.48,-0.48).lerp(feed,insert).lerp(support_point,smoothstep(0.72,0.98,phase))
+		if not _reload_shell:
+			_reload_shell = Props.cylinder(_left,0.011,0.055,Vector3(0.014,0.031,-0.027),Props.material("#9b4339"))
+			_reload_shell.rotation.x = PI/2.0
+		_reload_shell.visible = phase<0.73
 	_connect_arms(lerpf(0.105, 0.146, _running))
 
 
@@ -372,7 +423,7 @@ func _update_service_prop(item: StringName) -> void:
 	if item != &"":
 		_service_prop = Props.pivot(_right, Vector3(0, 0.05, -0.055))
 		_service_prop.scale = Vector3.ONE * 0.65
-		Items.build(_service_prop, item, true)
+		preload("res://activity_prop.gd").build(_service_prop,item)
 
 
 func _pose_fists(fists: Vector3) -> void:
@@ -422,6 +473,11 @@ func play_action(next: StringName) -> void:
 			_pose(READY + Vector3(-0.07, 0.055, 0.012), Vector3(13, -17, -23), 0.22)
 			_reload_motion()
 			_pose(READY, Vector3.ZERO, 0.28)
+		&"reload_shell":
+			_action_duration = 0.42
+			_pose(READY+Vector3(-0.02,0.07,0.015),Vector3(10,-11,-24),0.11)
+			_pose(READY+Vector3(-0.015,0.055,0.012),Vector3(8,-7,-17),0.18)
+			_pose(READY,Vector3.ZERO,0.13)
 		&"inspect":
 			_action_duration = Pistol.INSPECT_TIME
 			_pose(CENTER, Vector3(9, -51, 15), 0.40)
@@ -519,3 +575,11 @@ func _finish_action(finished: StringName) -> void:
 		bar.hide()
 	_reset_weapon_pose()
 	action_finished.emit(finished)
+
+
+func cancel_shell_reload() -> void:
+	if action!=&"reload_shell":
+		return
+	_timeline.kill()
+	action = &""
+	_reset_weapon_pose()

@@ -3,20 +3,41 @@ extends Node3D
 const Citizen := preload("res://city_resident.gd")
 const Props := preload("res://prop_mesh.gd")
 const Property := preload("res://property_profile.gd")
-const MAX_NEAR_STAFF := 12
+const Vision := preload("res://county_vision.gd")
+const MAX_NEAR_STAFF := 26
 const LOCK_PERIOD := 2.0
 var world: Node3D
 var _nearby := {}
 var _staff := {}
+var _staff_memory := {}
 var _installed := {}
 var _alarms := {}
 var _locks := {}
 var _opened := {}
 var _next_scan := 0.0
+var _cones: MeshInstance3D
+var _cone_material: StandardMaterial3D
+var vision_sources: Array[Dictionary] = []
+var _test_profiles := {}
+var _suspicion := {}
+var _footfalls := {}
+var _devices := {}
+var _disabled := {}
+var _operations := {}
+var _repair_jobs := {}
 
 
 func _ready() -> void:
 	add_to_group("county_security")
+	_cones = MeshInstance3D.new()
+	add_child(_cones)
+	_cone_material = StandardMaterial3D.new()
+	_cone_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_cone_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_cone_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_cone_material.albedo_color = Vision.RED
+	_cones.material_override = _cone_material
+	_cones.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func owner_of(fixture: Node3D) -> Node3D:
@@ -41,6 +62,42 @@ func is_locked(fixture: Node3D) -> bool:
 	return false
 
 
+func test_site(peer: int) -> bool:
+	var player := world.players.get_node_or_null(str(peer)) as Node3D
+	var site: Node3D = world.city.nearest_building(player.global_position,12.0) if player else null
+	if not world.crime.viable(site):
+		return false
+	_set_test_site(String(site.name))
+	if not multiplayer.get_peers().is_empty():
+		_set_test_site.rpc(String(site.name))
+	return true
+
+
+@rpc("any_peer","call_remote","reliable")
+func request_test_site() -> void:
+	if multiplayer.is_server():
+		test_site(multiplayer.get_remote_sender_id())
+
+
+@rpc("authority","call_remote","reliable")
+func _set_test_site(id: String) -> void:
+	var site := world.city.get_node_or_null(NodePath(id)) as Node3D
+	if not world.crime.viable(site):
+		return
+	if not _test_profiles.has(site):
+		_test_profiles[site] = site.profile.difficulty
+	site.profile.difficulty = 2.5
+	_remove_security(site)
+
+
+func sync_test_sites(peer: int) -> void:
+	for site in _test_profiles:
+		if is_instance_valid(site):
+			_set_test_site.rpc_id(peer,String(site.name))
+	for action in _disabled:
+		_apply_disable.rpc_id(peer,action,_disabled[action])
+
+
 func _lock_key(fixture: Node3D, site: Node3D) -> StringName:
 	return StringName("%s@%d" % [fixture.action,site.room_generation()])
 
@@ -49,10 +106,16 @@ func _physics_process(delta: float) -> void:
 	if not world:
 		return
 	_next_scan -= delta
+	_update_cameras()
+	if multiplayer.is_server():
+		_tick_operations()
 	if _next_scan<=0.0:
 		_next_scan = 0.24
 		_stream_sites()
 		_check_alarms()
+		_scan_vision()
+		if multiplayer.is_server():
+			_find_repairs()
 	_update_staff(delta)
 
 
@@ -65,24 +128,24 @@ func _stream_sites() -> void:
 			if not wanted.has(site):
 				wanted[site] = {}
 			wanted[site][floor_index] = true
+			if floor_index>0:
+				wanted[site][floor_index-1] = true
+			if floor_index<site.storeys:
+				wanted[site][floor_index+1] = true
 	_nearby = wanted
 	var people := {}
 	for site in _nearby:
-		if world.crime.remaining(site)>0.0:
-			_remove_security(site)
-			continue
 		site.ensure_ground_room()
 		if site._refit_pending:
 			var visitors := PackedVector3Array()
 			for player in world.players.get_children():
 				visitors.append(player.global_position)
-			site.renew_layout(world.clock.layout_epoch(),visitors)
-		_install_floor(site,0)
+			world.city.renew_property(site,world.clock.layout_epoch(),visitors)
 		for floor_index in _nearby[site]:
-			if floor_index>0:
-				_install_floor(site,floor_index)
+			if floor_index>0 and not site.loaded_rooms.has(floor_index-1):
+				continue
 			for slot in staff_count(site,floor_index):
-				var id := "Staff_%s_%02d_%02d_%d" % [site.name,floor_index,slot,site.room_generation()]
+				var id := "Staff_%s_%02d_%02d" % [site.name,floor_index,slot]
 				if people.size()<MAX_NEAR_STAFF and world.population._actor_states.get(NodePath(id),{}).get("health",100)>0:
 					people[id] = [site,floor_index,slot]
 	for site in _installed.keys():
@@ -95,12 +158,19 @@ func _stream_sites() -> void:
 					_installed[site].erase(floor_index)
 	for id in _staff.keys():
 		var actor: Citizen = _staff[id]
-		if not people.has(id) and actor.call_progress<0.0:
+		var site: Node3D = actor.get_meta("staff_site")
+		if not people.has(id) and actor.call_progress<0.0 and not _nearby.has(site):
+			_staff_memory[id] = {"at":actor.global_position,"yaw":actor.rotation.y,"shift":actor.get_meta("staff_shift",-1)}
 			actor.queue_free()
 			_staff.erase(id)
 	for id in people:
 		if not _staff.has(id):
 			_spawn_staff(id,people[id])
+	for site in _nearby:
+		_install_floor(site,0)
+		for floor_index in _nearby[site]:
+			if floor_index>0 and site.loaded_rooms.has(floor_index-1):
+				_install_floor(site,floor_index)
 
 
 func staff_count(site: Node3D, _floor: int) -> int:
@@ -109,10 +179,12 @@ func staff_count(site: Node3D, _floor: int) -> int:
 
 
 func _staff_spot(site: Node3D, floor_index: int, seed: int, time: int) -> Vector3:
+	if floor_index>0 and site.tower_layout:
+		return site.tower_station(floor_index,seed+time,"break")
 	if floor_index>0:
 		var spans: Array[Vector2] = site._room_spans(floor_index)
 		var span := spans[posmod(seed+time,spans.size())]
-		var hall_side := 1.42 if posmod(seed+time,3)==0 else -1.32
+		var hall_side := -1.45
 		return site.to_global(Vector3(site._hall_partition()+hall_side,site.floor_height(floor_index),(span.x+span.y)*0.5))
 	var side := -1.0 if posmod(seed+time,2)==0 else 1.0
 	var position := Vector3(side*minf(site.footprint.x*0.19,2.4),site.floor_height(floor_index),
@@ -120,10 +192,37 @@ func _staff_spot(site: Node3D, floor_index: int, seed: int, time: int) -> Vector
 	return site.to_global(position)
 
 
+func _staff_activity(site: Node3D, floor_index: int, seed: int) -> Dictionary:
+	var minute: float = world.clock.minutes+posmod(seed,52)
+	var phase := fposmod(minute,540.0)
+	var kind := "study" if phase<210.0 else "kitchen" if phase<330.0 else "break"
+	var slot := floori(minute/540.0)*3+(0 if kind=="study" else 1 if kind=="kitchen" else 2)
+	var goal := _staff_spot(site,floor_index,seed,slot)
+	var matched := false
+	if floor_index>0 and site.tower_layout:
+		goal = site.tower_station(floor_index,seed,kind)
+		var floor_plan: Dictionary = site.tower_floor(floor_index)
+		matched = floor_plan.rooms.values().any(func(room): return room.use==kind)
+	elif floor_index>0:
+		for spec in site._plan.floors[floor_index]:
+			if spec.use!=kind:
+				continue
+			var z: float = (spec.span.x+spec.span.y)/2-0.45
+			goal = site.to_global(Vector3(-site.footprint.x/2+1.65,site.floor_height(floor_index),z+(0.98 if kind=="study" else 0.97)))
+			matched = true
+			break
+	elif is_instance_valid(site.ground_room):
+		var anchor := "study_waypoint" if kind=="study" else "cook_waypoint"
+		if kind!="break" and site.ground_room.has_meta(anchor):
+			goal = site.ground_room.to_global(site.ground_room.get_meta(anchor))
+			matched = true
+	return {"at":goal,"kind":kind,"shift":slot,"seated":kind=="study" and matched}
+
+
 func _spawn_staff(id: String, data: Array) -> void:
 	var site: Node3D = data[0]
 	var floor_index: int = data[1]
-	var seed: int = absi(hash([site.profile.seed,floor_index,data[2],site.room_generation()]))
+	var seed: int = absi(hash([site.profile.seed,floor_index,data[2]]))
 	var actor := Citizen.new()
 	actor.name = id
 	world.population.add_child(actor)
@@ -133,7 +232,20 @@ func _spawn_staff(id: String, data: Array) -> void:
 	else:
 		identity.description = "Angestellte"
 	actor.build(identity)
-	actor.global_position = _staff_spot(site,floor_index,seed,0)
+	var schedule := _staff_activity(site,floor_index,seed)
+	var previous: Dictionary = _staff_memory.get(id,{})
+	var resume: bool = previous.get("shift",-1)==schedule.shift
+	var location: Vector3 = previous.at if resume else schedule.at
+	for attempt in 5:
+		if not _staff.values().any(func(peer):return peer.health>0 and peer.global_position.distance_squared_to(location)<0.69*0.69):
+			break
+		location = _staff_spot(site,floor_index,seed+attempt+3,schedule.shift+attempt)
+		location += site.global_basis.x*(0.66 if attempt%2==0 else -0.66)*(1.0+attempt/4.0)
+	actor.global_position = location
+	actor.rotation.y = previous.yaw if resume else site.rotation.y
+	if not resume and floor_index>0 and not schedule.seated:
+		actor.rotation.y = site.global_rotation.y+PI/2
+	actor.set_meta("staff_shift",schedule.shift)
 	actor.set_meta("staff_site",site)
 	actor.set_meta("staff_floor",floor_index)
 	_staff[id] = actor
@@ -141,20 +253,57 @@ func _spawn_staff(id: String, data: Array) -> void:
 
 func _update_staff(delta: float) -> void:
 	var moment: float = world.clock.seconds()
+	var desks := {}
+	for resident: Dictionary in world.population._active.values():
+		var worker: Node3D = resident.avatar
+		if is_instance_valid(worker) and worker.health>0 and worker.seated_at.is_finite():
+			desks[_desk_key(worker.seated_at)] = worker
+	for actor: Citizen in _staff.values():
+		actor.seated_at = Vector3.INF
 	for actor: Citizen in _staff.values():
 		if world.population.react_with_sidearm(actor,delta):
 			continue
+		if actor.call_progress>=0.0:
+			actor.pose(delta,Vector3.ZERO,"Ruft die Polizei",false)
+			continue
+		if repair_device(actor,delta):
+			continue
+		if world.population.investigate(actor,delta):
+			continue
 		var site: Node3D = actor.get_meta("staff_site")
 		var floor_index: int = actor.get_meta("staff_floor")
-		var duty := floori((moment+int(actor.profile.seed)%13)/13.0)
-		var target := _staff_spot(site,floor_index,int(actor.profile.seed),duty)
+		var schedule := _staff_activity(site,floor_index,int(actor.profile.seed))
+		var target: Vector3 = schedule.at
+		if schedule.seated:
+			var desk := _desk_key(target)
+			if desks.has(desk) and desks[desk]!=actor:
+				target = _staff_spot(site,floor_index,int(actor.profile.seed),schedule.shift)
+				schedule.seated = false
+			else:
+				desks[desk] = actor
+		if not _nearby.get(site,{}).has(floor_index) and actor.call_progress<0.0:
+			if actor.get_meta("staff_shift",-1)!=schedule.shift:
+				actor.global_position = target
+				actor.set_meta("staff_shift",schedule.shift)
+			actor.set_distance_detail(delta)
+			continue
+		actor.set_meta("staff_shift",schedule.shift)
 		var motion := Vector3.ZERO
 		if actor.call_progress<0.0 and actor.global_position.distance_to(target)>0.40:
 			if floor_index>0:
 				motion = world.population._follow_building_route(actor,target,1.52,delta,moment)
 			else:
 				motion = actor.walk_to(target,1.52,delta)
-		actor.pose(delta,motion,"Unterwegs" if motion.length_squared()>0.00005 else "Arbeitet",false)
+		var arrived := actor.global_position.distance_to(target)<0.48
+		if arrived and schedule.seated:
+			actor.seated_at = target
+		if arrived and schedule.kind in ["study","kitchen"]:
+			actor.rotation.y = site.global_rotation.y
+		actor.pose(delta,motion,"Unterwegs" if not arrived else "Kocht" if schedule.kind=="kitchen" else "Arbeitet" if schedule.kind=="study" else "Pause",false,arrived and schedule.seated)
+
+
+func _desk_key(at: Vector3) -> Vector3i:
+	return Vector3i((at*2.0).round())
 
 
 func _install_floor(site: Node3D, floor_index: int) -> void:
@@ -177,9 +326,11 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 		var side := -1.0 if i==0 else 1.0
 		var camera := Props.pivot(root,Vector3(side*site.footprint.x*0.32,y+2.18,z))
 		camera.rotation.y = side*0.54
+		camera.set_meta("sweep",side*0.54)
 		Props.box(camera,Vector3(0.23,0.17,0.42),Vector3.ZERO,gray)
 		Props.box(camera,Vector3(0.16,0.10,0.035),Vector3.FORWARD*0.22,lens)
 		Props.box(camera,Vector3(0.09,0.14,0.09),Vector3.UP*0.13,gray)
+		_device(camera,site,floor_index,i,Vector3.ZERO,"camera")
 		cameras.append(camera)
 	var laser: Node3D
 	if difficulty>=5.0 and (floor_index==0 or difficulty>=8.0):
@@ -187,10 +338,207 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 		glow.emission_enabled = true
 		glow.emission = Color("#ff3154")
 		laser = Props.pivot(root,Vector3(0,y+0.74,z-0.8))
-		Props.box(laser,Vector3(3.54,0.014,0.014),Vector3.ZERO,glow)
+		var beam := Props.box(laser,Vector3(3.54,0.014,0.014),Vector3.ZERO,glow)
+		laser.set_meta("beam",beam)
 		for side in [-1,1]:
 			Props.box(laser,Vector3(0.11,0.11,0.09),Vector3.RIGHT*side*1.76,gray)
+		_device(laser,site,floor_index,2,Vector3.RIGHT*1.76,"laser")
 	_installed[site][floor_index] = {"root":root,"cameras":cameras,"laser":laser}
+
+
+func _update_cameras() -> void:
+	var moment: float = world.clock.seconds()
+	for floors: Dictionary in _installed.values():
+		for floor_data: Dictionary in floors.values():
+			for camera: Node3D in floor_data.cameras:
+				if not _device_active(camera):
+					continue
+				var rest: float = camera.get_meta("sweep")
+				camera.rotation.y = rest+sin(moment*0.60+rest*3.0)*0.82
+				camera.rotation.x = -0.25
+
+
+func _scan_vision() -> void:
+	vision_sources.clear()
+	var local := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as Node3D
+	var space := get_world_3d().direct_space_state
+	var allow: bool = local!=null and world.crime.masked(multiplayer.get_unique_id()) and world.crime.wanted(multiplayer.get_unique_id())==0
+	var vertices := PackedVector3Array()
+	var nearby: Array[Vector3] = []
+	for player in world.players.get_children():
+		nearby.append(player.global_position)
+	for body in get_tree().get_nodes_in_group("county_actor"):
+		if body.health<=0 or body.resting or is_instance_valid(body.seated_car) or body.call_progress>=0.0:
+			continue
+		if not body.uniform and not nearby.any(func(at): return at.distance_squared_to(body.global_position)<48.0*48.0):
+			continue
+		_record_vision(body,body.global_position+Vector3.UP*0.09,16.0 if body.uniform else 10.0,
+			"police" if body.uniform else "civilian",local,allow,space,vertices)
+	for unit in world.population._dispatches:
+		var car: Node3D = unit.car
+		if not is_instance_valid(car) or car.wrecked or unit.role.ends_with("medical"):
+			continue
+		_record_vision(car,car.global_position+Vector3.UP*0.09,13.0 if unit.arrival<0.0 and is_instance_valid(car.traffic_driver) and not car.player_owned else 0.0,
+			"patrol",local,allow,space,vertices)
+	for floors: Dictionary in _installed.values():
+		for floor_data: Dictionary in floors.values():
+			for camera: Node3D in floor_data.cameras:
+				if _device_active(camera):
+					_record_vision(camera,camera.global_position-Vector3.UP*2.08,13.0,"camera",local,allow,space,vertices)
+	if multiplayer.is_server():
+		for player in world.players.get_children():
+			_player_awareness(player,space)
+	if not vertices.is_empty() and allow:
+		var mesh := ArrayMesh.new()
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		_cones.mesh = mesh
+	else:
+		_cones.mesh = null
+
+
+func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void:
+	var peer := player.get_multiplayer_authority()
+	var scores: Dictionary = _suspicion.get(peer,{})
+	var visible := {}
+	var warning: Array[Dictionary] = []
+	var questions: Array[NodePath] = []
+	var masked: bool = world.crime.masked(peer)
+	if masked:
+		for source in vision_sources:
+			if source.kind=="camera":
+				continue
+			var actor: Node3D = source.body
+			var eyes := actor.global_position+Vector3.UP*(1.12 if source.kind=="patrol" else 1.39)
+			var exclude: Array[RID] = [actor.get_rid()]
+			if not Vision.sees(eyes,-actor.global_basis.z,player.global_position+Vector3.UP*0.1,source.reach,space,exclude):
+				continue
+			if source.kind!="civilian" or world.crime.wanted(peer)>0:
+				world.population.vision_alert(actor,peer,player.global_position)
+				continue
+			var id := actor.get_instance_id()
+			visible[id] = true
+			scores[id] = {"value":minf(1.0,float(scores.get(id,{}).get("value",0.0))+0.14),"at":actor.global_position,"suspect":player.global_position-Vector3.UP*0.85,"seen":true}
+			if scores[id].value>=1.0:
+				world.population.vision_alert(actor,peer,player.global_position)
+	for id in scores.keys():
+		if not masked:
+			scores.erase(id)
+			continue
+		var watch: Dictionary = scores[id]
+		var actor := instance_from_id(id) as Citizen
+		if not visible.has(id):
+			watch.value -= 0.12
+			if watch.get("seen",false) and is_instance_valid(actor) and actor.call_progress<0.0 and actor.defense_peer==0:
+				_start_search(actor,watch.suspect,"Sucht nach dem Verdächtigen")
+			watch.seen = false
+		if watch.value<=0.0 or not is_instance_valid(actor) or actor.call_progress>=0.0:
+			scores.erase(id)
+		else:
+			warning.append({"at":watch.at,"value":watch.value,"calling":false})
+	_suspicion[peer] = scores
+	for call in world.crime.calling_cues(peer):
+		warning.append(call)
+	for actor: Node3D in get_tree().get_nodes_in_group("county_actor"):
+		if actor.heard_until>world.clock.seconds() and actor.global_position.distance_squared_to(player.global_position)<28.0*28.0:
+			questions.append(world.population.get_path_to(actor))
+	if peer==multiplayer.get_unique_id():
+		_awareness(warning,questions)
+	elif not multiplayer.get_peers().is_empty():
+		_awareness.rpc_id(peer,warning,questions)
+
+
+@rpc("authority","call_remote","unreliable_ordered")
+func _awareness(warning: Array[Dictionary], questions: Array[NodePath]) -> void:
+	var player: CharacterBody3D = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if player and player.hud:
+		player.hud.witness_cues = warning
+		player.hud.hearing_cues.clear()
+		for path in questions:
+			var actor: Node3D = world.population.get_node_or_null(path)
+			if is_instance_valid(actor):
+				player.hud.hearing_cues.append(actor)
+		player.hud.queue_redraw()
+
+
+func hear(at: Vector3, radius: float, _source_peer := 0) -> void:
+	if not multiplayer.is_server():
+		return
+	var now: float = world.clock.seconds()
+	var space := get_world_3d().direct_space_state
+	for actor: Node3D in get_tree().get_nodes_in_group("county_actor"):
+		if actor.health<=0 or actor.uniform or actor.call_progress>=0.0 or is_instance_valid(actor.seated_car):
+			continue
+		var ears := actor.global_position+Vector3.UP*1.35
+		var distance := ears.distance_to(at)
+		if distance>radius or absf(ears.y-at.y)>1.65:
+			continue
+		if radius<=8.0 and distance>radius*0.48 and not space.intersect_ray(PhysicsRayQueryParameters3D.create(ears,at,1)).is_empty():
+			continue
+		if actor.heard_until>now and (actor.search_origin=="Sucht nach dem Verdächtigen" or actor.heard_at.distance_squared_to(at)<2.5*2.5):
+			continue
+		_start_search(actor,Vector3(at.x,actor.global_position.y,at.z),"Untersucht ein Geräusch")
+
+
+func _start_search(actor: Citizen, at: Vector3, activity: String) -> void:
+	var path: NodePath = world.population.get_path_to(actor)
+	var deadline: float = world.clock.seconds()+45.0
+	_heard(path,at,deadline,activity)
+	if not multiplayer.get_peers().is_empty():
+		_heard.rpc(path,at,deadline,activity)
+
+
+@rpc("authority","call_remote","reliable")
+func _heard(path: NodePath, at: Vector3, until: float, activity: String) -> void:
+	var actor := world.population.get_node_or_null(path) as Citizen
+	if actor:
+		actor.heard_at = at
+		actor.heard_until = until
+		actor.search_started = -1.0
+		actor.search_origin = activity
+		actor.navigation.clear()
+		actor.resting = false
+
+
+func footfall(loud: bool) -> void:
+	if multiplayer.is_server():
+		_footfall(multiplayer.get_unique_id(),loud)
+	elif loud:
+		_request_footfall.rpc_id(1,loud)
+
+
+@rpc("any_peer","call_remote","unreliable")
+func _request_footfall(loud: bool) -> void:
+	if multiplayer.is_server():
+		_footfall(multiplayer.get_remote_sender_id(),loud)
+
+
+func _footfall(peer: int, loud: bool) -> void:
+	var player: CharacterBody3D = world.players.get_node_or_null(str(peer))
+	var now: float = world.clock.seconds()
+	if not player or player.car_pose>0.03 or now<float(_footfalls.get(peer,0.0)):
+		return
+	_footfalls[peer] = now+0.38
+	hear(player.global_position,7.0 if loud else 2.8,peer)
+
+
+func _record_vision(source: Node3D, at: Vector3, reach: float, kind: String, local: Node3D,
+		allow: bool, space: PhysicsDirectSpaceState3D, vertices: PackedVector3Array) -> void:
+	var visible_here := local!=null and local.global_position.distance_squared_to(at)<28.0*28.0
+	var exclude: Array[RID] = []
+	if source is CollisionObject3D:
+		exclude.append(source.get_rid())
+	var path := PackedVector3Array()
+	if allow and reach>0.0:
+		path = Vision.outline(at,-source.global_basis.z,reach,space if visible_here else null,exclude)
+	vision_sources.append({"body":source,"at":at,"kind":kind,"reach":reach,"path":path})
+	if visible_here:
+		for i in range(1,path.size()-1):
+			vertices.append(to_local(path[0]))
+			vertices.append(to_local(path[i]))
+			vertices.append(to_local(path[i+1]))
 
 
 func _remove_security(site: Node3D) -> void:
@@ -226,18 +574,190 @@ func _check_alarms() -> void:
 
 func _detected(player: CharacterBody3D, floor_data: Dictionary) -> bool:
 	for camera: Node3D in floor_data.cameras:
+		if not _device_active(camera):
+			continue
 		var target := player.global_position+Vector3.UP*0.36
-		var ray := camera.global_position.direction_to(target)
-		if camera.global_position.distance_squared_to(target)<13.0*13.0 and ray.dot(-camera.global_basis.z)>0.57:
-			var query := PhysicsRayQueryParameters3D.create(camera.global_position,target,1)
-			query.exclude = [player.get_rid()]
-			if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
-				return true
+		var exclude: Array[RID] = [player.get_rid()]
+		if Vision.sees(camera.global_position,-camera.global_basis.z,target,13.0,get_world_3d().direct_space_state,exclude):
+			return true
 	var laser: Node3D = floor_data.laser
-	if laser:
+	if laser and _device_active(laser):
 		var local := laser.to_local(player.global_position)
 		return absf(local.x)<1.76 and absf(local.y)<0.68 and absf(local.z)<0.72
 	return false
+
+
+func _device(equipment: Node3D, site: Node3D, floor_index: int, slot: int, at: Vector3, kind: String) -> void:
+	var action := StringName("security_cut_%s_%d_%d" % [site.name,floor_index,slot])
+	var cable := Props.area(equipment,Vector3(0.42,0.42,0.56) if kind=="camera" else Vector3(0.34,0.32,0.32),at,action)
+	equipment.set_meta("action",action)
+	_devices[action] = {"equipment":equipment,"cable":cable,"kind":kind,"site":site,"floor":floor_index}
+	var until: float = _disabled.get(action,0.0)
+	if until>0.0:
+		_apply_disable(action,until)
+
+
+func _device_active(equipment: Node3D) -> bool:
+	return not _disabled.has(equipment.get_meta("action", &""))
+
+
+func device_prompt(action: StringName) -> String:
+	var data: Dictionary = _devices.get(action,{})
+	if data.is_empty():
+		return ""
+	if _disabled.has(action):
+		return "Kabel getrennt"
+	if not world.crime.masked(multiplayer.get_unique_id()):
+		return "Maske zum Manipulieren aufsetzen"
+	return "Kamera manipulieren" if data.kind=="camera" else "Laser manipulieren"
+
+
+func begin_timed(action: StringName) -> void:
+	if multiplayer.is_server():
+		_start_timed(multiplayer.get_unique_id(),action)
+	else:
+		_request_timed.rpc_id(1,action)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_timed(action: StringName) -> void:
+	if multiplayer.is_server():
+		_start_timed(multiplayer.get_remote_sender_id(),action)
+
+
+func _operation_target(peer: int, action: StringName) -> Node3D:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if not player or player.health<=0 or player.car_pose>0.03:
+		return null
+	if _devices.has(action):
+		if not world.crime.masked(peer):
+			return null
+		var cable: Node3D = _devices[action].cable if is_instance_valid(_devices[action].cable) else null
+		return cable if cable and not _disabled.has(action) and player.global_position.distance_squared_to(cable.global_position)<3.7*3.7 else null
+	return _valid_fixture(peer,action)
+
+
+func _start_timed(peer: int, action: StringName) -> void:
+	var target := _operation_target(peer,action)
+	if not target or _operations.has(peer):
+		return
+	var kind: String = "wire" if _devices.has(action) else target.kind
+	if kind not in ["wire","closet","safe","vent"] or (kind!="wire" and (target.opened or is_locked(target))):
+		return
+	var start: float = world.clock.seconds()
+	var duration := 1.65 if kind=="wire" else 1.15
+	_operations[peer] = {"action":action,"kind":kind,"until":start+duration}
+	if peer==multiplayer.get_unique_id():
+		_timed_panel(kind,start,duration)
+	else:
+		_timed_panel.rpc_id(peer,kind,start,duration)
+
+
+@rpc("authority","call_remote","reliable")
+func _timed_panel(kind: String, start: float, duration: float) -> void:
+	world.lock_dialog.begin_timed(kind,start,duration)
+	world._show_panel(world.lock_dialog)
+
+
+func _tick_operations() -> void:
+	var now: float = world.clock.seconds()
+	for peer in _operations.keys():
+		var job: Dictionary = _operations[peer]
+		if now<float(job.until):
+			continue
+		var target := _operation_target(peer,job.action)
+		if target:
+			if job.kind=="wire":
+				_disable_device(job.action,now+55.0)
+				hear(target.global_position,4.0,peer)
+			else:
+				world.field_site.interiors.use(peer,job.action,false,false,true)
+		_cancel(peer)
+
+
+func _disable_device(action: StringName, until: float) -> void:
+	_apply_disable(action,until)
+	if not multiplayer.get_peers().is_empty():
+		_apply_disable.rpc(action,until)
+
+
+@rpc("authority","call_remote","reliable")
+func _apply_disable(action: StringName, until: float) -> void:
+	if until>0.0:
+		_disabled[action] = until
+	else:
+		_disabled.erase(action)
+		_repair_jobs.erase(action)
+	var data: Dictionary = _devices.get(action,{})
+	if data.is_empty() or not is_instance_valid(data.equipment):
+		return
+	if data.kind=="laser":
+		data.equipment.get_meta("beam").visible = until<=0.0
+
+
+func _find_repairs() -> void:
+	var now: float = world.clock.seconds()
+	for action in _disabled.keys():
+		if now>=float(_disabled[action]):
+			_disable_device(action,0.0)
+			_repair_jobs.erase(action)
+			continue
+		var data: Dictionary = _devices.get(action,{})
+		var current: Dictionary = _repair_jobs.get(action,{})
+		if not current.is_empty():
+			var assigned: Citizen = current.actor if is_instance_valid(current.actor) else null
+			if assigned and assigned.health>0:
+				continue
+			_repair_jobs.erase(action)
+		if data.is_empty() or not is_instance_valid(data.cable):
+			continue
+		var at: Vector3 = data.cable.global_position
+		for actor: Citizen in get_tree().get_nodes_in_group("county_actor"):
+			if actor.health<=0 or actor.uniform or actor.resting or actor.call_progress>=0.0 or actor.has_meta("device_repair") or is_instance_valid(actor.seated_car) or absf(actor.global_position.y+1.0-at.y)>1.65:
+				continue
+			var eyes := actor.global_position+Vector3.UP*1.38
+			var excluded: Array[RID] = [actor.get_rid()]
+			if Vision.sees(eyes,-actor.global_basis.z,at,11.0,get_world_3d().direct_space_state,excluded):
+				var path: NodePath = world.population.get_path_to(actor)
+				_assign_repair(action,path)
+				if not multiplayer.get_peers().is_empty():
+					_assign_repair.rpc(action,path)
+				break
+
+
+@rpc("authority","call_remote","reliable")
+func _assign_repair(action: StringName, path: NodePath) -> void:
+	var actor := world.population.get_node_or_null(path) as Citizen
+	if actor:
+		actor.set_meta("device_repair",action)
+		_repair_jobs[action] = {"actor":actor,"finish":-1.0}
+
+
+func repair_device(actor: Citizen, delta: float) -> bool:
+	var action: StringName = actor.get_meta("device_repair",&"")
+	if action==&"":
+		return false
+	var data: Dictionary = _devices.get(action,{})
+	var job: Dictionary = _repair_jobs.get(action,{})
+	if job.is_empty() or not _disabled.has(action) or data.is_empty() or not is_instance_valid(data.cable) or actor.health<=0:
+		actor.remove_meta("device_repair")
+		_repair_jobs.erase(action)
+		return false
+	var at: Vector3 = data.cable.global_position
+	var foot := Vector3(at.x,data.site.global_position.y+data.site.floor_height(data.floor),at.z)
+	var motion := Vector3.ZERO
+	var now: float = world.clock.seconds()
+	if actor.global_position.distance_squared_to(foot)>1.2*1.2:
+		motion = world.population._follow_building_route(actor,foot,1.9,delta,now)
+	elif float(job.finish)<0.0:
+		job.finish = now+2.2
+	elif multiplayer.is_server() and now>=float(job.finish):
+		_disable_device(action,0.0)
+		_repair_jobs.erase(action)
+		actor.remove_meta("device_repair")
+		return false
+	actor.pose(delta,motion,"Repariert Sicherheitstechnik",false)
+	return true
 
 
 func begin_lock(action: StringName, gear: Node) -> void:
@@ -295,6 +815,7 @@ func _lock_stage(stage: int, total: int, start: float, center: float, width: flo
 
 
 func tap_lock() -> void:
+	preload("res://field_audio.gd").play_effect(self,&"lockpick",-14.0)
 	if multiplayer.is_server():
 		_tap(multiplayer.get_unique_id())
 	else:
@@ -316,6 +837,7 @@ func _tap(peer: int) -> void:
 	if not fixture or now-job.start>12.0:
 		_cancel(peer)
 		return
+	hear(fixture.global_position+Vector3.UP*0.72,3.8,peer)
 	if absf(lock_phase(now,job.start)-float(job.center))>float(job.width)+0.025:
 		job.stage = maxi(0,int(job.stage)-1)
 		_next_lock_stage(peer,true)
@@ -328,8 +850,12 @@ func _tap(peer: int) -> void:
 	_unlocked(unlocked)
 	if not multiplayer.get_peers().is_empty():
 		_unlocked.rpc(unlocked)
-	world.field_site.interiors.use(peer,job.action,false,false,true)
-	_cancel(peer)
+	if fixture.kind in ["closet","safe"]:
+		_locks.erase(peer)
+		_start_timed(peer,job.action)
+	else:
+		world.field_site.interiors.use(peer,job.action,false,false,true)
+		_cancel(peer)
 
 
 @rpc("authority","call_remote","reliable")
@@ -341,7 +867,7 @@ func cancel_lock() -> void:
 	if world._active_panel == world.lock_dialog:
 		world._show_panel(null)
 	if multiplayer.is_server():
-		_locks.erase(multiplayer.get_unique_id())
+		_cancel(multiplayer.get_unique_id())
 	else:
 		_request_cancel.rpc_id(1)
 
@@ -349,11 +875,12 @@ func cancel_lock() -> void:
 @rpc("any_peer","call_remote","reliable")
 func _request_cancel() -> void:
 	if multiplayer.is_server():
-		_locks.erase(multiplayer.get_remote_sender_id())
+		_cancel(multiplayer.get_remote_sender_id())
 
 
 func _cancel(peer: int) -> void:
 	_locks.erase(peer)
+	_operations.erase(peer)
 	if peer == multiplayer.get_unique_id():
 		_hide_lock()
 	else:
@@ -367,6 +894,13 @@ func _hide_lock() -> void:
 
 
 func reset_session() -> void:
+	_suspicion.clear()
+	_footfalls.clear()
+	for site in _test_profiles:
+		if is_instance_valid(site):
+			site.profile.difficulty = _test_profiles[site]
+	_test_profiles.clear()
+	_staff_memory.clear()
 	for actor in _staff.values():
 		actor.queue_free()
 	_staff.clear()
@@ -375,3 +909,7 @@ func reset_session() -> void:
 	_locks.clear()
 	_opened.clear()
 	_alarms.clear()
+	_disabled.clear()
+	_devices.clear()
+	_repair_jobs.clear()
+	_operations.clear()
