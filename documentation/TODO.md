@@ -125,6 +125,8 @@
 - [ ] Friendly Fire hinzufügen für Waffen
 - [ ] Durch Türen durchlaufen können ohne extra aufzustehen oder extra zu springen
 - [ ] Bei Heists sollen NPCS erst auf der Minimap angezeigt werden wenn sie in line of sight vom Spieler sind.
+- [ ] In Parkgaragen, auf Parkplätzen und Untergrund Garagen sollen Autos spawnen.
+- [ ] NPC Autos sollen Hupen, falls sie auf der Straße von Spielern blockiert werden.
    at: (scene/main/node.cpp:1907)
 ERROR: Failed to get path from RPC: World/CountyPopulation/Response23.
    at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
