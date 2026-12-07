@@ -18,6 +18,15 @@ for /f "usebackq delims=" %%G in (`powershell.exe -NoProfile -STA -Command "Add-
 if not defined engine exit /b 1
 
 :play
+echo Checking Godot asset imports...
+start "" /wait "%engine%" --headless --path "." --import
+set "result=%errorlevel%"
+if not "%result%"=="0" (
+    echo Godot could not import the project. Check the errors above.
+    pause
+    popd
+    exit /b %result%
+)
 "%engine%" --path "." %*
 set "result=%errorlevel%"
 if not "%result%"=="0" pause

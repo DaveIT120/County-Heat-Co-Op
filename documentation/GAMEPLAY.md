@@ -1,6 +1,6 @@
 # County Heat Co-Op gameplay guide
 
-The game runs in Godot 4.3 or later with the Compatibility renderer. Open `project.godot` or run `Start Game.bat`. The latter accepts `GODOT_EXE` when you keep Godot in a custom location.
+The game runs in Godot 4.3 or later with the Compatibility renderer. Open `project.godot` or run `Start Game.bat`. The launcher accepts `GODOT_EXE` when you keep Godot in a custom location. It checks Godot's asset imports before starting from source, including after a fresh clone or pull. If you launch Godot directly from the command line, run `godot --headless --path . --import` first. The generated `.godot` cache is local to each checkout.
 
 ## Controls
 
