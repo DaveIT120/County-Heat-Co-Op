@@ -121,3 +121,45 @@
 - [x] Polizeirouten über Bordsteine und Hintereingänge sowie durch Räume, Flure und Treppen
 - [x] Durchgehende Wände um Tiefgaragen und unter den Einfahrtsrampen
 - [ ] Tragbare Taschen mit eigenem Stauraum für große Beute. Die Bedienung soll dem Kofferraum folgen.
+- [ ] ERROR: Node not found: "World/CountyPopulation/Response23" (relative to "/root").
+- [ ] Friendly Fire hinzufügen für Waffen
+- [ ] Durch Türen durchlaufen können ohne extra aufzustehen oder extra zu springen
+- [ ] Bei Heists sollen NPCS erst auf der Minimap angezeigt werden wenn sie in line of sight vom Spieler sind.
+   at: (scene/main/node.cpp:1907)
+ERROR: Failed to get path from RPC: World/CountyPopulation/Response23.
+   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
+ERROR: Invalid packet received. Requested node was not found.
+   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
+ERROR: Node not found: "World/CountyPopulation/Response24" (relative to "/root").
+   at: (scene/main/node.cpp:1907)
+ERROR: Failed to get path from RPC: World/CountyPopulation/Response24.
+   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
+ERROR: Invalid packet received. Requested node was not found.
+   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
+ERROR: Node not found: "World/CountyPopulation/Response25" (relative to "/root").
+   at: (scene/main/node.cpp:1907)
+ERROR: Failed to get path from RPC: World/CountyPopulation/Response25.
+   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
+ERROR: Invalid packet received. Requested node was not found.
+   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
+ERROR: Node not found: "World/CountyPopulation/Response26" (relative to "/root").
+   at: (scene/main/node.cpp:1907)
+ERROR: Failed to get path from RPC: World/CountyPopulation/Response26.
+   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
+ERROR: Invalid packet received. Requested node was not found.
+   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
+ERROR: Node not found: "World/CountyPopulation/Response27" (relative to "/root").
+   at: (scene/main/node.cpp:1907)
+ERROR: Failed to get path from RPC: World/CountyPopulation/Response27.
+   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
+ERROR: Invalid packet received. Requested node was not found.
+   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
+ERROR: Node not found: "World/CountyPopulation/Response28" (relative to "/root").
+   at: (scene/main/node.cpp:1907)
+ERROR: Failed to get path from RPC: World/CountyPopulation/Response28.
+   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
+ERROR: Invalid packet received. Requested node was not found.
+   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
+
+after playing some time this issue appeared and the guest got flung out the game while we were robbing a building to 72%
+
