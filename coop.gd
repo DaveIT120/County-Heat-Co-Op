@@ -25,6 +25,7 @@ var save_status := Label.new()
 var save_request := 0
 var saving := false
 var lobby_ready := 0
+var motion_peer := 0
 var guest_checkpoint := {}
 
 
@@ -47,7 +48,6 @@ var _hud_tick := 0.0
 var city: Node3D
 
 @onready var players: Node3D = $Players
-@onready var spawner: MultiplayerSpawner = $PlayerSpawner
 @onready var menu: Control = $Interface/Menu
 @onready var chat := $Interface/CheatChat
 @onready var address: LineEdit = $Interface/Menu/Fields/Address
@@ -118,7 +118,6 @@ func _ready() -> void:
 	var fps_counter := preload("res://fps_counter.gd").new()
 	fps_counter.name = "FPSCounter"
 	$Interface.add_child(fps_counter)
-	spawner.spawn_function = _make_player
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
 	multiplayer.connected_to_server.connect(_connected)
 	multiplayer.connection_failed.connect(_connection_failed)
@@ -548,6 +547,7 @@ func _show_panel(panel: Control) -> void:
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player:
 		local_player.set("input_enabled", panel == null)
+		local_player.map_movement = panel==world_map
 
 
 func set_scope_only(active: bool) -> void:
@@ -619,6 +619,7 @@ func _make_player(peer_id: int) -> Node:
 	player.name = str(peer_id)
 	player.set_multiplayer_authority(peer_id)
 	player.set("input_enabled", _active_panel == null)
+	player.set("map_movement",_active_panel==world_map)
 	player.set("field_site", field_site)
 	player.position = Vector3(-1.5 if peer_id == 1 else 1.5, 1, 8)
 	if peer_id != 1:
@@ -627,6 +628,7 @@ func _make_player(peer_id: int) -> Node:
 
 
 func _clear_players() -> void:
+	motion_peer = 0
 	if _active_panel == field_menu:
 		_show_panel(null)
 	for player in players.get_children():
@@ -742,7 +744,7 @@ func _start_coop() -> void:
 			status.text = "Spielstand konnte nicht geladen werden."
 			return
 	in_game = true
-	spawner.spawn(1)
+	players.add_child(_make_player(1))
 	if not data.is_empty():
 		Checkpoint.restore_county(self,data.world)
 		Checkpoint.restore_character(players.get_node("1"),data.host)
@@ -753,7 +755,25 @@ func _start_coop() -> void:
 
 func _spawn_guest(peer_id: int) -> void:
 	if not players.has_node(str(peer_id)):
-		spawner.spawn(peer_id)
+		players.add_child(_make_player(peer_id))
+		_prepare_roster.rpc_id(peer_id,peer_id)
+
+
+@rpc("authority","call_remote","reliable")
+func _prepare_roster(peer_id: int) -> void:
+	if peer_id!=multiplayer.get_unique_id():
+		return
+	for id: int in [1,peer_id]:
+		if not players.has_node(str(id)):
+			players.add_child(_make_player(id))
+	_roster_ready.rpc_id(1)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _roster_ready() -> void:
+	var peer_id := multiplayer.get_remote_sender_id()
+	if multiplayer.is_server() and in_game and peer_id==lobby_ready and motion_peer!=peer_id and players.has_node(str(peer_id)):
+		motion_peer = peer_id
 		if guest_checkpoint.has("crime"):
 			crime.states[peer_id] = guest_checkpoint.crime
 		if guest_checkpoint.has("wallet"):
@@ -776,10 +796,9 @@ func _spawn_guest(peer_id: int) -> void:
 @rpc("authority","call_remote","reliable")
 func _begin_guest(data: Dictionary,stock: Dictionary,locks: Dictionary) -> void:
 	var peer := multiplayer.get_unique_id()
-	while not players.has_node(str(peer)):
-		await get_tree().process_frame
-		if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
-			return
+	if not players.has_node("1") or not players.has_node(str(peer)):
+		return
+	motion_peer = 1
 	in_game = true
 	security._opened = locks
 	for key in stock:
@@ -795,6 +814,7 @@ func _peer_disconnected(peer_id: int) -> void:
 	if multiplayer.is_server():
 		security._locks.erase(peer_id)
 		lobby_ready = 0
+		motion_peer = 0
 		lobby_start.disabled = true
 		for vehicle in get_tree().get_nodes_in_group("county_vehicle"):
 			vehicle.release_peer(peer_id)

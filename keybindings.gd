@@ -2,6 +2,12 @@ extends RefCounted
 
 const SAVE_PATH := "user://keybindings.cfg"
 const SLOT_ACTIONS := [&"select_primary", &"select_secondary", &"select_throwable", &"select_melee", &"select_fists"]
+const VEHICLE_MOVEMENT := {&"vehicle_forward":&"move_forward",&"vehicle_reverse":&"move_back",
+	&"vehicle_left":&"move_left",&"vehicle_right":&"move_right"}
+const SHARED := [&"pause_menu",&"coop_menu",&"command_chat",&"command_chat_alt",&"interact",&"field_inventory",
+	&"world_map",&"property_info",&"toggle_mask",&"wardrobe",&"customize_weapon"]
+const PLAYER := 1
+const VEHICLE := 2
 const ACTIONS := {
 	&"move_forward": ["Vorwärts", KEY_W],
 	&"move_back": ["Rückwärts", KEY_S],
@@ -37,7 +43,11 @@ const ACTIONS := {
 	&"wardrobe": ["Kleidung und Ausrüstung", KEY_O],
 	&"toss_coin": ["1-Dollar-Münze werfen", KEY_K],
 	&"holster": ["Waffe ziehen / wegstecken", KEY_H],
-	&"vehicle_brake": ["Fahrzeugbremse", KEY_X],
+	&"vehicle_forward": ["Beschleunigen", KEY_W],
+	&"vehicle_reverse": ["Bremsen / Rückwärtsfahren", KEY_S],
+	&"vehicle_left": ["Links lenken", KEY_A],
+	&"vehicle_right": ["Rechts lenken", KEY_D],
+	&"vehicle_brake": ["Handbremse", KEY_X],
 	&"vehicle_autopilot": ["Auto zum Kartenmarker fahren", KEY_J],
 	&"preview_damage": ["Trefferfeedback testen", KEY_F4],
 }
@@ -60,29 +70,47 @@ func load_bindings() -> void:
 	# Save files represent the whole layout. Validate together so that swaps
 	# between two default keys are restored in either action order.
 	var layout := {}
-	for binding in pending.values():
-		var key := signature(binding)
-		if key in layout:
+	for action in pending:
+		if _taken(layout,action,pending[action]):
 			return
-		layout[key] = true
+		_reserve(layout,action,pending[action])
 	for action in editable_actions():
 		if pending.has(action):
 			continue
-		var binding := InputMap.action_get_events(action)[0]
-		if layout.has(signature(binding)):
-			binding = _unused_letter(layout)
+		var binding: InputEvent = InputMap.action_get_events(action)[0]
+		if VEHICLE_MOVEMENT.has(action):
+			binding = pending.get(VEHICLE_MOVEMENT[action],binding)
+		if _taken(layout,action,binding):
+			binding = InputMap.action_get_events(action)[0]
+		if _taken(layout,action,binding):
+			binding = _unused_key(layout,action)
 		pending[action] = binding
-		layout[signature(binding)] = true
+		_reserve(layout,action,binding)
 	for action in pending:
 		set_binding(action, pending[action])
 
 
-func _unused_letter(layout: Dictionary) -> InputEventKey:
+static func context(action: StringName) -> int:
+	if SHARED.has(action):
+		return PLAYER | VEHICLE
+	return VEHICLE if String(action).begins_with("vehicle_") else PLAYER
+
+
+static func _taken(layout: Dictionary,action: StringName,event: InputEvent) -> bool:
+	return (int(layout.get(signature(event),0)) & context(action))!=0
+
+
+static func _reserve(layout: Dictionary,action: StringName,event: InputEvent) -> void:
+	var key := signature(event)
+	layout[key] = int(layout.get(key,0)) | context(action)
+
+
+func _unused_key(layout: Dictionary,action: StringName) -> InputEventKey:
 	var binding := InputEventKey.new()
-	for code in range(KEY_A, KEY_Z + 1):
+	for code in range(KEY_A,KEY_Z+1)+range(KEY_F1,KEY_F35+1):
 		binding.physical_keycode = code
-		if not layout.has(signature(binding)):
-			return binding
+		if not _taken(layout,action,binding):
+			break
 	return binding
 
 
@@ -155,7 +183,7 @@ static func opens_command_chat(event: InputEvent) -> bool:
 
 static func conflict_for(action: StringName, event: InputEvent) -> StringName:
 	for other in editable_actions():
-		if other != action and signature(InputMap.action_get_events(other)[0]) == signature(event):
+		if other != action and (context(other) & context(action))!=0 and signature(InputMap.action_get_events(other)[0]) == signature(event):
 			return other
 	return &""
 

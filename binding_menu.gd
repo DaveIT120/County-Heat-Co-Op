@@ -16,18 +16,25 @@ var _waiting_for: StringName
 
 func _ready() -> void:
 	_bindings.load_bindings()
-	for action in Bindings.editable_actions():
-		var row := HBoxContainer.new()
-		var label := Label.new()
-		label.text = Bindings.ACTIONS[action][0]
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var button := Button.new()
-		button.custom_minimum_size.x = 150
-		button.pressed.connect(_listen.bind(action))
-		row.add_child(label)
-		row.add_child(button)
-		rows.add_child(row)
-		_buttons[action] = button
+	for group: int in [Bindings.PLAYER,Bindings.VEHICLE,Bindings.PLAYER | Bindings.VEHICLE]:
+		var heading := Label.new()
+		heading.text = {1:"Zu Fuß",2:"Fahrzeug",3:"Allgemein"}[group]
+		heading.add_theme_font_size_override("font_size",20)
+		rows.add_child(heading)
+		for action in Bindings.editable_actions():
+			if Bindings.context(action)!=group:
+				continue
+			var row := HBoxContainer.new()
+			var label := Label.new()
+			label.text = Bindings.ACTIONS[action][0]
+			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var button := Button.new()
+			button.custom_minimum_size.x = 150
+			button.pressed.connect(_listen.bind(action))
+			row.add_child(label)
+			row.add_child(button)
+			rows.add_child(row)
+			_buttons[action] = button
 	$Fields/Actions/Back.pressed.connect(func(): back_requested.emit())
 	$Fields/Actions/Reset.pressed.connect(_reset)
 	cancel.pressed.connect(_clear_capture)

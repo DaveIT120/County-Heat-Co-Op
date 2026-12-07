@@ -41,10 +41,6 @@ script = ExtResource("5")
 
 [node name="Players" type="Node3D" parent="."]
 
-[node name="PlayerSpawner" type="MultiplayerSpawner" parent="."]
-spawn_path = NodePath("../Players")
-spawn_limit = 2
-
 [node name="Interface" type="CanvasLayer" parent="."]
 layer = 5
 

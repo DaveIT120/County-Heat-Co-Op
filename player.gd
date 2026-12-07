@@ -35,6 +35,7 @@ var _water_check := 0.0
 var flying := false
 var hud: PlayerHUD
 var input_enabled := true
+var map_movement := false
 var third_person := false
 var field_site: Node3D
 var gear: Gear
@@ -126,13 +127,13 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority() or not input_enabled or health <= 0 or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
-	if event.is_action_pressed("vehicle_autopilot"):
+	if is_instance_valid(vehicle) and vehicle.driver_id==multiplayer.get_unique_id() and event.is_action_pressed("vehicle_autopilot"):
 		field_site.get_parent().waypoints.toggle_drive(self)
 		get_viewport().set_input_as_handled()
 		return
 	if gear.locked():
 		return
-	if gear.handle_input(event):
+	if (car_pose<=0.03 or event.is_action("interact")) and gear.handle_input(event):
 		return
 	if car_pose > 0.03 and not event is InputEventMouseMotion:
 		return
@@ -278,7 +279,7 @@ func _physics_process(delta: float) -> void:
 	var jump := false
 	var crouch_pressed := false
 	var slide_pressed := false
-	if input_enabled and not gear.locked() and not gear.activity_blocks_movement() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+	if _movement_enabled() and not gear.locked() and not gear.activity_blocks_movement():
 		axes = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		jump = Input.is_action_just_pressed("jump")
 		crouch_pressed = Input.is_action_just_pressed("crouch")
@@ -332,6 +333,10 @@ func set_throwables(item_name: String, count: int) -> void:
 	hud.queue_redraw()
 
 
+func _movement_enabled() -> bool:
+	return map_movement or input_enabled and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+
+
 func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := false, slide_pressed := false) -> void:
 	if gear.deploying and (not axes.is_zero_approx() or jump or crouch_pressed or slide_pressed):
 		gear.pack_mount()
@@ -353,7 +358,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	velocity.z = motion.z
 	if flying:
 		var lift := 0.0
-		if input_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if _movement_enabled():
 			lift = Input.get_action_strength("jump") - Input.get_action_strength("fly_down")
 		velocity = (direction + Vector3.UP * lift).limit_length() * 45.0
 		if axes.y < 0 and Input.is_action_pressed("fly_boost"):
@@ -361,7 +366,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	elif swimming:
 		velocity.x = direction.x*3.0
 		velocity.z = direction.z*3.0
-		var lift := Input.get_action_strength("jump") - Input.get_action_strength("fly_down") if input_enabled else 0.0
+		var lift := Input.get_action_strength("jump") - Input.get_action_strength("fly_down") if _movement_enabled() else 0.0
 		var float_height: float = _pool.global_position.y + _pool.surface + 0.38
 		var buoyancy := clampf((float_height-global_position.y)*5.0,-0.5,2.4)
 		velocity.y = move_toward(velocity.y,buoyancy+lift*3.7,delta*24.0)
@@ -452,6 +457,8 @@ func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, sli
 	if flying:
 		_wants_crouch = false
 		_slide_remaining = 0.0
+	elif sprinting:
+		_wants_crouch = false
 	elif crouch_pressed:
 		_wants_crouch = not _wants_crouch
 	if slide_pressed and not flying and _slide_cooldown <= 0.0 and is_on_floor() and not direction.is_zero_approx():
@@ -517,12 +524,13 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge,
 		gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
 	gear.fire_after_pose()
-	if multiplayer.get_peers().is_empty():
+	var target_peer: int = field_site.get_parent().motion_peer
+	if target_peer==0 or not target_peer in multiplayer.get_peers():
 		return
 	_sync_time += delta
 	if _sync_time >= SYNC_INTERVAL:
 		_sync_time -= SYNC_INTERVAL
-		_receive_motion.rpc(global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
+		_receive_motion.rpc_id(target_peer,global_position, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
 			car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item, progress, gear.throw_charge,
 			gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
 
@@ -560,10 +568,10 @@ func _ride(delta: float, car: Car) -> void:
 	_view_yaw = car_heading + _car_look_yaw
 	if driving:
 		var control := Vector3.ZERO
-		if input_enabled and _seat_elapsed >= 1.0:
-			var axes := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		if _movement_enabled() and _seat_elapsed >= 1.0:
+			var axes := Input.get_vector("vehicle_left","vehicle_right","vehicle_forward","vehicle_reverse")
 			control = Vector3(axes.x, -axes.y, Input.get_action_strength("vehicle_brake"))
-		car.submit_controls(field_site.get_parent().waypoints.controls(car,control) if input_enabled else control)
+		car.submit_controls(field_site.get_parent().waypoints.controls(car,control) if _movement_enabled() else control)
 	elif _seat_elapsed >= 1.0:
 		camera.rotation = Vector3(_seat_pitch,0,0)
 		collider.disabled = false
