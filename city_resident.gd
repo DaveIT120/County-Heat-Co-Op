@@ -158,6 +158,14 @@ func investigation_marker() -> Vector3:
 	return global_position+Vector3.UP*1.95
 
 
+func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, heavy := false) -> bool:
+	return suffer(amount if uniform else 100 if heavy else maxi(amount,34),from,attacker,shove)
+
+
+func receive_shot(amount: int, from: Vector3, attacker: int, shove: float) -> bool:
+	return suffer(amount if uniform else health,from,attacker,shove)
+
+
 func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 	if health <= 0 or not visible:
 		return false
@@ -186,6 +194,8 @@ func take_death_items() -> Array:
 		items.append({"id":&"heavy_vest" if response_uniform=="swat" else &"light_vest","quantity":1})
 	elif not uniform:
 		items.append({"id":&"cash_bundle","quantity":1})
+		if posmod(int(profile.get("seed",0)),5)==1:
+			items.append({"id":&"gold_watch","quantity":1})
 	civilian_sidearm = &""
 	return items
 

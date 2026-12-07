@@ -102,10 +102,10 @@ func close() -> void:
 	_gun_shop = false
 
 
-func complete_trade(van: Node3D) -> void:
+func complete_trade(van: Node3D,payout: int) -> void:
 	if dealer!=van or not is_instance_valid(_dealer_preview):
 		return
-	_dealer_preview.finish()
+	_dealer_preview.finish(payout)
 	if is_instance_valid(_deal_button):
 		_deal_button.disabled = true
 		_deal_button.text = "Deal abgeschlossen"

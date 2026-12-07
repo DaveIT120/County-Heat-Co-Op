@@ -515,6 +515,19 @@ func locked() -> bool:
 
 
 func activity_pose() -> Vector2:
+	var controlled := _controlled_activity_pose()
+	if controlled.x>=0.0:
+		return controlled
+	if _pickup_time>0.0:
+		return Vector2(1.0-_pickup_time/SMALL_PICKUP_TIME,_pickup_height)
+	return controlled
+
+
+func activity_blocks_movement() -> bool:
+	return _controlled_activity_pose().x>=0.0
+
+
+func _controlled_activity_pose() -> Vector2:
 	if not site:
 		return service_pose
 	var world := site.get_parent()
@@ -523,8 +536,6 @@ func activity_pose() -> Vector2:
 		return mask
 	if world.lock_dialog.visible and world.lock_dialog.pose.x>=0.0:
 		return world.lock_dialog.pose
-	if _pickup_time>0.0:
-		return Vector2(1.0-_pickup_time/SMALL_PICKUP_TIME,_pickup_height)
 	return service_pose
 
 
@@ -836,9 +847,10 @@ func discard(index: int) -> void:
 
 
 func transfer_state(entry: Dictionary) -> Dictionary:
+	var state: Dictionary = _weapons.get(entry.item,{}).duplicate(true)
 	if entry.has("provenance"):
-		return {"loot_token":entry.provenance}
-	return _weapons.get(entry.item,{}).duplicate(true)
+		state["loot_token"] = entry.provenance
+	return state
 
 
 func drop_death_items() -> void:

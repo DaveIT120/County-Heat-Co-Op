@@ -43,7 +43,7 @@ func deposit(gear,index: int) -> void:
 		item = slot.item
 		quantity = slot.quantity
 		state = gear.transfer_state(slot)
-	if not _fits(item, quantity):
+	if not _can_deposit(gear.player.get_multiplayer_authority(),item,quantity,state):
 		gear.notice("Nur kleine Gegenstände passen ins Handschuhfach." if cabin else "Kofferraum voll.")
 		return
 	if index == -1:
@@ -82,6 +82,10 @@ func _store(peer: int,item: StringName,quantity: int,state: Dictionary) -> void:
 	if Catalog.WEAPONS.has(item):
 		inventory.slots.back()["weapon_state"] = state
 	_publish()
+
+
+func _can_deposit(_peer: int,item: StringName,quantity: int,_state: Dictionary) -> bool:
+	return _fits(item,quantity)
 
 
 func _fits(item: StringName, quantity: int) -> bool:
@@ -128,7 +132,9 @@ func _unload(peer: int,cell: Vector2i,expected_revision: int) -> void:
 			_offer.rpc_id(peer,slot.item,slot.quantity,slot.get("provenance",{}))
 		return
 	inventory.slots.remove_at(index)
-	var state: Dictionary = {"loot_token":slot.provenance} if slot.has("provenance") else slot.get("weapon_state",{})
+	var state: Dictionary = slot.get("weapon_state",{}).duplicate(true)
+	if slot.has("provenance"):
+		state["loot_token"] = slot.provenance
 	site.spawn_collectible(slot.item,slot.quantity,state,car.to_global(Vector3(0,0.75,2.7)))
 	_publish()
 

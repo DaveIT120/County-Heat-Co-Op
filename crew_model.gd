@@ -13,6 +13,7 @@ var _hips: Node3D
 var _torso: Node3D
 var _head: Node3D
 var _mask: MeshInstance3D
+var _dealer_cash: Node3D
 var _arms: Array[Node3D] = []
 var _forearms: Array[Node3D] = []
 var _thighs: Array[Node3D] = []
@@ -213,7 +214,7 @@ func holster_sidearm(id: StringName) -> Node3D:
 	return holster
 
 
-func dealer_pose(lean: float) -> void:
+func dealer_pose(lean: float, reach := 0.0, offering := false) -> void:
 	_torso.rotation.x = lean*0.20
 	_head.rotation.x = -lean*0.12
 	for i in 2:
@@ -221,6 +222,17 @@ func dealer_pose(lean: float) -> void:
 		_forearms[i].rotation.x = lerpf(-0.92,-0.37,lean)
 		_thighs[i].rotation.x = -1.35
 		_shins[i].rotation.x = 1.43
+
+	_arms[1].rotation.x = lerpf(_arms[1].rotation.x,-1.61,reach)
+	_arms[1].rotation.y = -0.22*reach
+	_forearms[1].rotation.x = lerpf(_forearms[1].rotation.x,-0.05,reach)
+	if offering and not is_instance_valid(_dealer_cash):
+		_dealer_cash = Props.pivot(_forearms[1],Vector3(0,-0.273,-0.043))
+		_dealer_cash.rotation.x = PI/2.0
+		_dealer_cash.scale = Vector3.ONE*0.68
+		Items.build(_dealer_cash,&"cash_bundle")
+	if is_instance_valid(_dealer_cash):
+		_dealer_cash.visible = offering
 
 
 func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0,

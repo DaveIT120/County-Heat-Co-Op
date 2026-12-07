@@ -26,14 +26,14 @@ func used_cells() -> int:
 	return used
 
 
-func capacity_for(item: StringName) -> int:
+func capacity_for(item: StringName, provenance: Variant = null, seller := 0) -> int:
 	var spec := Catalog.item(item)
 	if spec.is_empty() or (not allow_bulky and Catalog.Valuables.bulky(item)):
 		return 0
 	var stack: int = spec.stack if Catalog.AMMO.has(item) or item == &"lockpick" else 1
 	var space := 0
 	for slot in slots:
-		if slot.item == item:
+		if slot.item == item and (provenance==null or slot.get("provenance",{})==provenance) and slot.get("seller",0)==seller:
 			space += maxi(0, stack - int(slot.quantity))
 	var occupied := _occupied()
 	var size: Vector2i = spec.get("size", Vector2i.ONE)
@@ -46,14 +46,14 @@ func capacity_for(item: StringName) -> int:
 	return space
 
 
-func add(item: StringName, quantity: int, provenance := {}) -> int:
+func add(item: StringName, quantity: int, provenance := {}, seller := 0) -> int:
 	var spec := Catalog.item(item)
 	if spec.is_empty() or quantity <= 0 or (not allow_bulky and Catalog.Valuables.bulky(item)):
 		return 0
 	var stack: int = spec.stack if Catalog.AMMO.has(item) or item == &"lockpick" else 1
 	var remains := quantity
 	for slot in slots:
-		if slot.item == item and slot.get("provenance",{}) == provenance:
+		if slot.item == item and slot.get("provenance",{}) == provenance and slot.get("seller",0)==seller:
 			var placed := mini(remains, maxi(0, stack - int(slot.quantity)))
 			slot.quantity += placed
 			remains -= placed
@@ -67,6 +67,8 @@ func add(item: StringName, quantity: int, provenance := {}) -> int:
 		slots.append({"item": item, "quantity": placed, "cell": placement.position, "size": placement.size})
 		if not provenance.is_empty():
 			slots.back()["provenance"] = provenance.duplicate()
+		if seller>0:
+			slots.back()["seller"] = seller
 		_mark(occupied, placement)
 		remains -= placed
 	return quantity - remains

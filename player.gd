@@ -278,7 +278,7 @@ func _physics_process(delta: float) -> void:
 	var jump := false
 	var crouch_pressed := false
 	var slide_pressed := false
-	if input_enabled and not gear.locked() and gear.activity_pose().x<0.0 and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+	if input_enabled and not gear.locked() and not gear.activity_blocks_movement() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		axes = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		jump = Input.is_action_just_pressed("jump")
 		crouch_pressed = Input.is_action_just_pressed("crouch")

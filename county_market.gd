@@ -192,20 +192,39 @@ func quote(van: Node3D, peer: int) -> Dictionary:
 		if int(entry.get("seller",0))!=peer:
 			continue
 		var token: Dictionary = entry.get("provenance",{})
-		if token.is_empty() or sold.has(token.id):
+		if not token.is_empty() and sold.has(token.id):
 			continue
+		var amount: int = entry.quantity
 		var rarity: int = Catalog.item(entry.item).rarity
-		var gross := loot_value(entry.item,token.difficulty)
-		var distance: float = van.global_position.distance_to(token.at)
-		var fee := maxf(0.045,van.tax-distance/6500.0)
+		var gross := 0
+		var fee: float = van.tax
+		if not token.is_empty():
+			gross = loot_value(entry.item,token.difficulty)*amount
+			var distance: float = van.global_position.distance_to(token.at)
+			fee = maxf(0.045,van.tax-distance/6500.0)
+			total.xp += roundi(15+rarity*8+float(token.difficulty)*7.0)
+		elif Catalog.WEAPONS.has(entry.item):
+			gross = roundi(price(entry.item)*0.55)*amount
+		elif Catalog.AMMO.has(entry.item):
+			gross = amount*2
+		elif Catalog.Valuables.ITEMS.has(entry.item):
+			gross = loot_value(entry.item,0.0)*amount
+		else:
+			gross = (12+rarity*11)*amount
 		total.gross += gross
-		total.money += roundi(gross*(1.0-fee))
-		total.xp += roundi(15+rarity*8+float(token.difficulty)*7.0)
-		total.count += 1
+		total.money += maxi(1,roundi(gross*(1.0-fee)))
+		total.count += amount
 	return total
 
 
 func deal(action: StringName) -> void:
+	var van: Node3D = vans.get(action)
+	if not van:
+		return
+	if van.handing_over_payment():
+		if world.field_menu.visible:
+			world.field_menu._error.text = "Der Händler ist gleich wieder bereit."
+		return
 	if multiplayer.is_server():
 		_sell(multiplayer.get_unique_id(),action)
 	else:
@@ -220,7 +239,7 @@ func _request_deal(action: StringName) -> void:
 
 func _sell(peer: int, action: StringName) -> void:
 	var van: Node3D = vans.get(action)
-	if not van or not van.at_driver_window(world.field_site._pickup_player(peer)):
+	if not van or van.handing_over_payment() or not van.at_driver_window(world.field_site._pickup_player(peer)):
 		return
 	var offer := quote(van,peer)
 	if offer.count==0:
@@ -228,26 +247,28 @@ func _sell(peer: int, action: StringName) -> void:
 	for index in range(van.trunk.inventory.slots.size()-1,-1,-1):
 		var slot: Dictionary = van.trunk.inventory.slots[index]
 		if slot.get("seller")==peer:
-			sold[slot.provenance.id] = true
+			var token: Dictionary = slot.get("provenance",{})
+			if not token.is_empty():
+				sold[token.id] = true
 			van.trunk.inventory.slots.remove_at(index)
 	var wallet := account(peer)
 	wallet.money += offer.money
 	wallet.xp += offer.xp
 	_publish(peer,wallet)
 	van.trunk._publish()
-	_complete_sale(peer,action)
+	_complete_sale(peer,action,offer.money)
 	if not multiplayer.get_peers().is_empty():
-		_complete_sale.rpc(peer,action)
+		_complete_sale.rpc(peer,action,offer.money)
 
 
 @rpc("authority","call_remote","reliable")
-func _complete_sale(peer: int, action: StringName) -> void:
+func _complete_sale(peer: int, action: StringName, payout: int) -> void:
 	var van: Node3D = vans.get(action)
 	if not van:
 		return
 	van.close_after_sale()
 	if peer==multiplayer.get_unique_id():
-		world.field_menu.complete_trade(van)
+		world.field_menu.complete_trade(van,payout)
 
 
 func _publish(peer: int, wallet: Dictionary) -> void:
@@ -272,6 +293,7 @@ func reset_session() -> void:
 	accounts.clear()
 	sold.clear()
 	for van in vans.values():
+		van.reset_payment()
 		van.trunk.inventory.slots.clear()
 		van.trunk.revision = 0
 

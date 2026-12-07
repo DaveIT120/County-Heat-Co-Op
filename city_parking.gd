@@ -65,5 +65,16 @@ func parking_slots() -> Array[Dictionary]:
 		var points := PackedVector3Array()
 		for local in [Vector3(0,0.24,26),Vector3(-10,0.30,16),Vector3(-13.2,0.30,z),Vector3(-18.15,0.32,z)]:
 			points.append(to_global(local))
-		result.append({"route":points,"yaw":global_rotation.y+PI/2.0})
+		result.append({"route":points,"yaw":global_rotation.y+PI/2.0,"garage":self})
 	return result
+
+
+func pedestrian_exit(at: Vector3, seed: int) -> PackedVector3Array:
+	var local := to_local(at)
+	var lane := -11.9-float(posmod(seed,3))*0.73
+	var edge := -14.5+float(posmod(floori(seed/3.0),5))*1.07
+	return PackedVector3Array([
+		to_global(Vector3(lane,ENTRY_HEIGHT,clampf(local.z,-15.0,16.0))),
+		to_global(Vector3(lane,ENTRY_HEIGHT,17.1)),
+		to_global(Vector3(edge,0.24,21.5+float(posmod(seed,4))*0.65))
+	])

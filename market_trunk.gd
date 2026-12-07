@@ -10,29 +10,32 @@ func _ready() -> void:
 	inventory.height = 4
 
 
-func deposit(gear, index: int) -> void:
-	var transfer: Dictionary
-	if index==-1:
-		transfer = gear.carried_state()
-	elif index>=0 and index<gear.inventory.slots.size():
-		transfer = gear.transfer_state(gear.inventory.slots[index])
-	if not transfer.has("loot_token"):
-		gear.notice("Der Händler nimmt nur Beute aus Gebäuden an.")
-		return
-	super.deposit(gear,index)
+func _can_deposit(peer: int, item: StringName, quantity: int, state: Dictionary) -> bool:
+	var spec := Catalog.item(item)
+	if spec.is_empty() or quantity<1 or quantity>int(spec.stack):
+		return false
+	var token: Dictionary = state.get("loot_token",{})
+	if not token.is_empty():
+		var market: Node3D = get_parent().market
+		if market.sold.has(token.id):
+			return false
+		if inventory.slots.any(func(slot): return slot.get("provenance",{}).get("id")==token.id):
+			return false
+	return inventory.capacity_for(item,token,peer)>=quantity
 
 
-func accept_loot(peer: int, item: StringName, state: Dictionary) -> bool:
+func accept_loot(peer: int, item: StringName, state: Dictionary, quantity := 1) -> bool:
 	var van := get_parent()
 	var clean: Dictionary = van.world_site()._pickup_weapon_state(item,state)
 	var token: Dictionary = clean.get("loot_token",{})
-	if token.is_empty() or van.market.world.crime._loot_owner.get(token.id)!=peer or van.market.sold.has(token.id) or not _fits(item,1):
+	if state.has("loot_token") and (token.is_empty() or van.market.world.crime._loot_owner.get(token.id)!=peer):
 		return false
-	if inventory.slots.any(func(slot): return slot.get("provenance",{}).get("id")==token.id):
+	if not _can_deposit(peer,item,quantity,clean):
 		return false
-	if inventory.add(item,1,token)!=1:
+	if inventory.add(item,quantity,token,peer)!=quantity:
 		return false
-	inventory.slots.back()["seller"] = peer
+	if Catalog.WEAPONS.has(item):
+		inventory.slots.back()["weapon_state"] = clean
 	_publish()
 	return true
 
@@ -40,9 +43,10 @@ func accept_loot(peer: int, item: StringName, state: Dictionary) -> bool:
 func _store(peer: int,item: StringName,quantity: int,state: Dictionary) -> void:
 	var site = get_parent().world_site()
 	var player = site._pickup_player(peer)
-	if not player or quantity!=1:
+	var spec := Catalog.item(item)
+	if not player or spec.is_empty() or quantity<1 or quantity>int(spec.stack):
 		return
-	if not accessible(player) or not accept_loot(peer,item,state):
+	if not accessible(player) or not accept_loot(peer,item,state,quantity):
 		site.spawn_collectible(item,quantity,site._pickup_weapon_state(item,state),player.global_position+Vector3.UP*0.25)
 
 

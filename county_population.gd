@@ -137,7 +137,7 @@ func _routine(record: Dictionary, day: int) -> Array:
 	var routine := [[0,"sleep"],[rng.randi_range(345,450),"bath"],[rng.randi_range(452,470),"home"],
 		[work,"work" if rng.randf()<0.70 else "park"],
 		[work_end,"market"],[cook_start,"cook"],[cook_end,"home"],
-		[leisure,"park" if rng.randf()<0.65 else "parking"],
+		[leisure,"park" if rng.randf()<0.65 else "errand"],
 		[evening,"home"],[rng.randi_range(1215,1330),"sleep"]]
 	if second_shop:
 		routine.append([work_end+31,"errand"])
@@ -299,11 +299,24 @@ func _stream() -> void:
 			_set_occupancy.rpc(occupancy)
 	candidates.sort_custom(func(a,b): return a[0]<b[0])
 	var wanted := {}
-	for item in candidates.slice(0,MAX_ACTIVE):
+	var active_feet := PackedVector3Array()
+	for data: Dictionary in _active.values():
+		var resident: Citizen = data.avatar
+		if resident.health>0 and not is_instance_valid(resident.seated_car):
+			active_feet.append(resident.global_position)
+	for item in candidates:
+		if wanted.size()>=MAX_ACTIVE:
+			break
 		var index: int = item[1]
-		wanted[index] = true
 		if not _active.has(index):
+			var at := _resident_spawn_position(_homes[index],item[2])
+			if not _resident_spawn_room(at,active_feet):
+				continue
 			_spawn(index,item[2])
+			var resident: Citizen = _active[index].avatar
+			if not is_instance_valid(resident.seated_car):
+				active_feet.append(resident.global_position)
+		wanted[index] = true
 		var data: Dictionary = _active[index]
 		var task := activity_at(data.record,clock.minutes)
 		if data.task != task:
@@ -313,6 +326,16 @@ func _stream() -> void:
 			continue
 		_remove(_active[index])
 		_active.erase(index)
+
+
+func _resident_spawn_room(at: Vector3, neighbors: PackedVector3Array) -> bool:
+	var nearby := 0
+	for other in neighbors:
+		if absf(other.y-at.y)<1.50 and _xy(other).distance_squared_to(_xy(at))<5.0*5.0:
+			nearby += 1
+			if nearby>=4:
+				return false
+	return true
 
 
 func _count_visit(occupancy: Dictionary, site: Node3D, change: int) -> void:
@@ -337,6 +360,15 @@ func _set_occupancy(value: Dictionary) -> void:
 			site.profile.difficulty = clampf(float(site.get_meta("unoccupied_difficulty"))+float(value.get(id,0))*0.5,0.1,10.0)
 
 
+func _resident_spawn_position(record: Dictionary, scheduled: Dictionary) -> Vector3:
+	var site: Node3D = scheduled.get("site",record.home)
+	if scheduled.get("trip",false):
+		return scheduled.get("at",_inside(record.home))
+	if site.get_meta("kind","")=="park":
+		return _entrance(site)
+	return _inside(site) if site.get("footprint")!=null else site.global_position
+
+
 func _spawn(index: int, scheduled := {}) -> void:
 	var record: Dictionary = _homes[index]
 	record.home.ground_room_pinned = true
@@ -346,9 +378,7 @@ func _spawn(index: int, scheduled := {}) -> void:
 	add_child(model)
 	model.build(record.home.profile)
 	var site: Node3D = scheduled.get("site",record.home)
-	var at: Vector3 = scheduled.get("at",_inside(record.home)) if scheduled.get("trip",false) else _inside(site) if site.get("footprint")!=null else site.global_position
-	if not scheduled.get("trip",false) and site.get_meta("kind","")=="park":
-		at = _entrance(site)
+	var at := _resident_spawn_position(record,scheduled)
 	model.global_position = at
 	var saved: Dictionary = _actor_states.get(NodePath(String(model.name)),{})
 	if not saved.is_empty():
@@ -512,6 +542,10 @@ func _update_resident(data: Dictionary, delta: float, pedestrians: PackedVector2
 			var target: Node3D = data.car_destination
 			_park(data)
 			data.car_destination = null
+			var parking_garage: Node3D = data.get("parking",{}).get("garage")
+			if parking_garage:
+				for point: Vector3 in parking_garage.pedestrian_exit(avatar.global_position,int(avatar.profile.seed)):
+					data.walking.append(_walk(point))
 			_travel(data,target)
 			if data.task != activity_at(data.record,clock.minutes):
 				_plan(data,activity_at(data.record,clock.minutes))
@@ -1475,7 +1509,11 @@ func publish_actor(actor: Citizen) -> void:
 		for i in loot.size():
 			var item: Dictionary = loot[i]
 			var offset := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/maxi(1,loot.size()))*0.38
-			world.field_site.spawn_collectible(item.id,item.quantity,{},actor.global_position+offset+Vector3.UP*0.55)
+			var drop: StringName = world.field_site.spawn_collectible(item.id,item.quantity,{},actor.global_position+offset+Vector3.UP*0.55)
+			if not actor.uniform:
+				world.field_site.tag_civilian_evidence(drop)
+		if not actor.uniform and not loot.is_empty() and world.crime.wanted(actor.last_attacker)==0:
+			_report_incident(actor.global_position,0,false,path)
 		_publish_corpse(actor.global_position,actor.rotation.y,actor._jacket,actor.knock)
 		actor.hide()
 	var state := {"health":actor.health,"reaction":actor.reaction,"knock":actor.knock}
@@ -1600,7 +1638,7 @@ func _tick_incidents() -> void:
 			var target := second if fight.side else first
 			if target.global_position.distance_to(attacker.global_position) < 2.3 and _can_see(attacker,target.global_position+Vector3.UP):
 				attacker.strike = 0.30
-				target.suffer(10,attacker.global_position,0,1.4)
+				target.receive_strike(10,attacker.global_position,0,1.4)
 
 
 func _can_see(actor: Citizen, target: Vector3) -> bool:
@@ -2220,6 +2258,9 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 	target += data.car.global_basis.x*(index*1.55)
 	officer.armed = false
 	officer.response_look = Vector3.INF
+	if index==0 and not suspect and data.role in ["police","swat","military"] and (not subject or subject.health<=0 or not _fight_rival(subject)):
+		if _collect_scene_evidence(officer,data,now,delta):
+			return
 	if officer.health > 0 and data.role == "medical" and subject != null and subject.health > 0:
 		target = subject.global_position
 		if multiplayer.is_server() and officer.global_position.distance_to(target) < 2.1:
@@ -2286,6 +2327,33 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 	var motion := _follow_building_route(officer,target,4.7 if suspect else 3.0,delta,now) if officer.global_position.distance_to(target)>0.88 else Vector3.ZERO
 	var activity := "Versorgt Verletzte" if data.role=="medical" else "Im Einsatz" if officer.armed else "Ermittelt"
 	officer.pose(delta,motion,duty if not duty.is_empty() else activity,false)
+
+
+func _collect_scene_evidence(officer: Citizen, data: Dictionary, now: float, delta: float) -> bool:
+	if not multiplayer.is_server() or officer.health<=0 or is_instance_valid(officer.seated_car):
+		return false
+	var field: Node3D = world.field_site
+	if field._civilian_evidence.is_empty():
+		return false
+	var evidence: StringName = data.get("evidence",&"")
+	if now>=float(data.get("evidence_scan",0.0)):
+		evidence = field.evidence_target(officer,evidence,data.target,now)
+		data.evidence = evidence
+		data.evidence_scan = now+0.60
+	var pickup: Node3D = field._pickups.get(evidence)
+	if not is_instance_valid(pickup):
+		return false
+	if field.secure_evidence(evidence,officer):
+		data.evidence = &""
+		data.evidence_scan = 0.0
+		officer.pose(delta,Vector3.ZERO,"Sichert ein Beweisstück",false)
+		return true
+	var target := pickup.global_position
+	if officer.global_position.distance_squared_to(target)>0.20:
+		var movement := _follow_building_route(officer,target,2.7,delta,now)
+		officer.pose(delta,movement,"Sammelt Beweismittel ein",false)
+		return true
+	return false
 
 
 func _update_sirens() -> void:

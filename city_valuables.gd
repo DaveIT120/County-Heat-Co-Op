@@ -5,7 +5,7 @@ const MELEE := [&"knife", &"brass_knuckles"]
 # Display name, stack, trunk footprint, rarity, description.
 const ITEMS := {
 	&"safe_key":["Safe key",1,Vector2i.ONE,2,"Opens keyed safes around the county."],
-	&"cash_bundle":["Cash bundle",1,Vector2i.ONE,2,"A banded stack of banknotes."],
+	&"cash_bundle":["Gestohlenes Geld",1,Vector2i.ONE,2,"Ein Bündel Banknoten für den Schwarzmarkt."],
 	&"gold_watch":["Gold watch",1,Vector2i.ONE,3,"A collectible gold wristwatch."],
 	&"lockpick":["Lockpick",8,Vector2i.ONE,2,"A small lockpick."],
 	&"knife":["Knife",1,Vector2i.ONE,2,"A melee weapon for slot 4."],

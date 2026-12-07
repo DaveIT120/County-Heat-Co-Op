@@ -42,6 +42,7 @@ var _pickup_tick := 0.0
 var _pickup_pose_revision := 0
 var _awake_pickups: Dictionary = {}
 var _market_drops := {}
+var _civilian_evidence := {}
 var _market_tick := 0.0
 var _police_shots: Array[Dictionary] = []
 var _tracers: Array[Node3D] = []
@@ -332,6 +333,7 @@ func reset_session() -> void:
 	_pickup_claims.clear()
 	_police_shots.clear()
 	_market_drops.clear()
+	_civilian_evidence.clear()
 	_pending_pickups.clear()
 	_pickup_tick = 0.0
 	_dropped_count = 0
@@ -487,12 +489,12 @@ func _launch_pickup(player: CharacterBody3D, item: StringName, quantity: int, st
 	var sanitized := _pickup_weapon_state(item, state)
 	var market: Node3D = get_parent().market
 	var peer := player.get_multiplayer_authority()
-	if not throwing and sanitized.has("loot_token"):
+	if not throwing and not Catalog.item(item).is_empty():
 		for van in market.vans.values():
-			if van.contains_cargo(player.global_position) and van.trunk.accept_loot(peer,item,sanitized):
+			if van.contains_cargo(player.global_position) and van.trunk.accept_loot(peer,item,sanitized,quantity):
 				return
 	_receive_pickup(action, item, quantity, sanitized, pose)
-	if sanitized.has("loot_token"):
+	if not Catalog.item(item).is_empty():
 		_market_drops[action] = [peer,Time.get_ticks_msec()+8000]
 	var body: Pickup = _pickups[action]
 	if throwing:
@@ -521,14 +523,54 @@ func spawn_collectible(item: StringName, quantity: int, state: Dictionary, at: V
 	return id
 
 
+func tag_civilian_evidence(action: StringName) -> void:
+	_civilian_evidence[action] = {"claim":0,"until":0.0}
+
+
+func evidence_target(officer: Node3D, current: StringName, near: Vector3, now: float) -> StringName:
+	var id := officer.get_instance_id()
+	var best := &""
+	var best_distance := 44.0*44.0
+	for action: StringName in _civilian_evidence:
+		var record: Dictionary = _civilian_evidence[action]
+		if record.claim!=id and now<float(record.until):
+			continue
+		var body: Pickup = _pickups.get(action)
+		if not body or _pickup_claims.has(action):
+			continue
+		if body.global_position.distance_squared_to(near)>34.0*34.0:
+			continue
+		var distance := officer.global_position.distance_squared_to(body.global_position)
+		if action==current:
+			distance *= 0.35
+		if distance<best_distance:
+			best = action
+			best_distance = distance
+	if best!=&"":
+		_civilian_evidence[best] = {"claim":id,"until":now+2.0}
+	return best
+
+
+func secure_evidence(action: StringName, officer: Node3D) -> bool:
+	var body: Pickup = _pickups.get(action)
+	if not multiplayer.is_server() or not _civilian_evidence.has(action) or not body or _pickup_claims.has(action):
+		return false
+	var reach := officer.global_position+Vector3.UP*0.55
+	if reach.distance_squared_to(body.global_position)>1.65*1.65 or not _ray(reach,body.global_position).is_empty():
+		return false
+	_consume_pickup(action,body.quantity)
+	return true
+
+
 func _pickup_weapon_state(item: StringName, state: Dictionary) -> Dictionary:
+	var clean := {}
+	var request: Variant = state.get("loot_token")
+	if request is Dictionary:
+		var token: Dictionary = get_parent().crime._loot_tokens.get(request.get("id",0),{})
+		if token.get("item")==item:
+			clean["loot_token"] = token
 	if not Catalog.WEAPONS.has(item):
-		var request: Variant = state.get("loot_token")
-		if request is Dictionary:
-			var token: Dictionary = get_parent().crime._loot_tokens.get(request.get("id",0),{})
-			if token.get("item")==item:
-				return {"loot_token":token}
-		return {}
+		return clean
 	var requested: Variant = state.get("parts")
 	var parts := Catalog.decode_parts(Catalog.encode_parts(requested)) if requested is Dictionary else Catalog.factory_parts(item)
 	var capacity := Catalog.capacity(item, parts.magazine)
@@ -540,7 +582,8 @@ func _pickup_weapon_state(item: StringName, state: Dictionary) -> Dictionary:
 			var value: Variant = saved.get(sight)
 			if value is int and value in Catalog.zoom_steps(sight):
 				zooms[sight] = value
-	return {"parts": parts, "loaded": clampi(loaded, 0, capacity) if loaded is int else capacity, "zoom": zooms}
+	clean.merge({"parts":parts,"loaded":clampi(loaded,0,capacity) if loaded is int else capacity,"zoom":zooms})
+	return clean
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -626,9 +669,9 @@ func _market_deposits() -> void:
 		if _pickup_claims.has(id):
 			continue
 		for van in get_parent().market.vans.values():
-			if van.contains_cargo(body.global_position) and van.trunk.accept_loot(reservation[0],body.item,body.weapon_state):
+			if van.contains_cargo(body.global_position) and van.trunk.accept_loot(reservation[0],body.item,body.weapon_state,body.quantity):
 				_market_drops.erase(id)
-				_consume_pickup(id,1)
+				_consume_pickup(id,body.quantity)
 				break
 
 
@@ -745,6 +788,8 @@ func _sync_pickup_quantity(action: StringName, quantity: int) -> void:
 func _forget_pickup(action: StringName) -> void:
 	var body: Pickup = _pickups[action]
 	_pickups.erase(action)
+	_civilian_evidence.erase(action)
+	_market_drops.erase(action)
 	_awake_pickups.erase(action)
 	_pickup_claims.erase(action)
 	body.hide()
@@ -932,7 +977,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			var region := impact.y-float(collider.global_position.y)
 			var damage := 52 if region > 1.31 else 31 if region > 0.76 else 19
 			var health_before: int = collider.health
-			if collider.suffer(damage,from,peer,1.35):
+			if collider.receive_shot(damage,from,peer,1.35):
 				confirmed = true
 				if population != null:
 					population.actor_hurt(collider,peer)
@@ -1071,7 +1116,7 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 			wheels.append(collider.index)
 		vehicle.receive_bullet_damage(int(wheels.is_empty()),wheels,officer.duty_weapon)
 	elif collider and collider.is_in_group("county_actor"):
-		collider.suffer(24,from,0,1.25)
+		collider.receive_shot(24,from,0,1.25)
 	var endpoints := PackedVector3Array([end])
 	var normals := PackedVector3Array([hit.get("normal",Vector3.ZERO)])
 	var targets := PackedInt32Array([-1])

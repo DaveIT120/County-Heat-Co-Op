@@ -221,4 +221,8 @@ Shotguns load one shell at a time. Firing interrupts the reload and keeps the sh
 
 Use **K** to toss a $1 coin from your balance. The HUD shows your current balance beside the clock. Coins and thrown objects can draw civilians to their impact point. Civilians search the last sighting or sound and spend at least ten seconds checking the area after they arrive. Masked melee hits make a surviving civilian start their call or defend themselves immediately.
 
-Load stolen goods into the rear of the black market van, then speak to the dealer at the front driver-side window to settle the sale. The dealer lowers the window when you approach and briefly closes it after a sale. Vans drive to a different parking garage after every 48 in-game hours and keep their cargo in transit.
+Load stolen goods into the rear of the black market van, then speak to the dealer at the front driver-side window to settle the sale. The dealer lowers the window when you approach, hands over the payment, and then briefly closes the window. Vans drive to a different parking garage after every 48 in-game hours and keep their cargo in transit.
+
+The market also buys weapons, ammunition, clothes, vehicle parts and unmarked valuables. Stolen bundles are labeled **Gestohlenes Geld**. Documented building loot still earns difficulty-based XP and distance-based fees. Small valuables can be picked up while moving.
+
+Three light hits, one heavy hit or one shot takes down an unprotected civilian. Officers secure weapons, ammo and valuables dropped by civilians even at incidents outside robberies. Parking garages stay available to drivers. Residents spend their leisure time at parks or shops and disperse along the sidewalk after leaving their cars.

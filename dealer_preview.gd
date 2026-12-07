@@ -6,8 +6,12 @@ const Props := preload("res://prop_mesh.gd")
 
 var _dealer: Node3D
 var _glass: Node3D
+var _receiving_hand: Node3D
+var _received_cash: Node3D
+var _receipt: Label
 var _progress := 0.0
 var _closing := -1.0
+var _payout := 0
 
 
 func _ready() -> void:
@@ -44,8 +48,25 @@ func _ready() -> void:
 	camera.look_at(Vector3(0,0.48,0))
 	camera.make_current()
 
+	_receiving_hand = Props.pivot(view,Vector3(0.38,0.16,-1.20))
+	var skin := Props.material("#ca8e6e")
+	Props.box(_receiving_hand,Vector3(0.11,0.083,0.14),Vector3.ZERO,skin)
+	Props.box(_receiving_hand,Vector3(0.105,0.075,0.27),Vector3(0,-0.016,-0.18),skin)
+	_received_cash = Props.pivot(_receiving_hand,Vector3(0,0.053,0.025))
+	_received_cash.scale = Vector3.ONE*0.69
+	preload("res://item_models.gd").build(_received_cash,&"cash_bundle")
+	_receiving_hand.hide()
+	_receipt = Label.new()
+	_receipt.position = Vector2(10,8)
+	_receipt.add_theme_color_override("font_color",Color("#b9f1a5"))
+	_receipt.add_theme_color_override("font_shadow_color",Color("#1a2025"))
+	_receipt.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_receipt)
+	_receipt.hide()
 
-func finish() -> void:
+
+func finish(payout: int) -> void:
+	_payout = payout
 	_closing = 0.0
 
 
@@ -53,8 +74,16 @@ func _process(delta: float) -> void:
 	var target := 1.0
 	if _closing>=0.0:
 		_closing += delta
-		target = 0.0 if _closing<1.38 else 1.0
+		target = 0.0 if _closing>=Van.CLOSE_WINDOW and _closing<Van.REOPEN_WINDOW else 1.0
+		var reached := _closing>=Van.CASH_PASSED
+		var catch_ratio := smoothstep(0.31,Van.CASH_PASSED,_closing)*(1.0-smoothstep(Van.CASH_PASSED,1.11,_closing))
+		_receiving_hand.visible = catch_ratio>0.01
+		_receiving_hand.position = Vector3(0.38,0.16,-1.20).lerp(Vector3(-0.15,0.44,-0.70),catch_ratio)
+		_received_cash.visible = reached
+		if reached and not _receipt.visible:
+			_receipt.text = "+$%d erhalten" % _payout
+			_receipt.show()
 	_progress = move_toward(_progress,target,delta*2.8)
-	_dealer.dealer_pose(_progress)
+	_dealer.dealer_pose(_progress,Van.cash_reach(_closing),_closing>=0.12 and _closing<Van.CASH_PASSED)
 	_glass.scale.y = maxf(0.003,1.0-_progress)
 	_glass.position.y = 0.47-_progress*0.3

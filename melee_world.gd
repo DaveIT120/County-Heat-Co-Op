@@ -85,7 +85,7 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 		site.hit_feedback(peer,&"melee")
 	elif collider.is_in_group("county_actor"):
 		var damage := (22 if heavy else 10) + (11 if using_tool else 0)
-		if collider.suffer(damage,from,peer,3.8 if heavy else 2.4):
+		if collider.receive_strike(damage,from,peer,3.8 if heavy else 2.4,heavy):
 			site.hit_feedback(peer,&"melee")
 			if population != null:
 				population.actor_hurt(collider,peer)

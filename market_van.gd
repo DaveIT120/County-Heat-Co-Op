@@ -2,6 +2,9 @@ extends AnimatableBody3D
 
 const Props := preload("res://prop_mesh.gd")
 const Crew := preload("res://crew_model.gd")
+const CASH_PASSED := 0.74
+const CLOSE_WINDOW := 1.13
+const REOPEN_WINDOW := 2.26
 const WINDOW := Vector3(-1.11,1.43,-1.45)
 const JACKET := Color("#706143")
 const Storage := preload("res://market_trunk.gd")
@@ -12,7 +15,7 @@ var dealer_action: StringName
 var _vendor: Node3D
 var _driver_glass: Node3D
 var _window_open := 0.0
-var _closed_until := 0.0
+var _sale_at := -100.0
 var tax := 0.24
 var wrecked := false
 var speed := 0.0
@@ -85,8 +88,20 @@ func at_driver_window(player: Node3D) -> bool:
 	return at.x < -1.16 and at.x > -2.80 and absf(at.z-WINDOW.z)<1.02 and absf(at.y-WINDOW.y)<1.40
 
 
+func handing_over_payment() -> bool:
+	return market.world.clock.seconds()-_sale_at<REOPEN_WINDOW
+
+
 func close_after_sale() -> void:
-	_closed_until = market.world.clock.seconds()+2.1
+	_sale_at = market.world.clock.seconds()
+
+
+func reset_payment() -> void:
+	_sale_at = -100.0
+
+
+static func cash_reach(elapsed: float) -> float:
+	return smoothstep(0.06,0.54,elapsed)*(1.0-smoothstep(CASH_PASSED,1.05,elapsed))
 
 
 func _process(delta: float) -> void:
@@ -100,9 +115,10 @@ func _process(delta: float) -> void:
 	_vendor.visible = near_van
 	if not near_van:
 		return
-	var open: bool = near_window and market.world.clock.seconds()>=_closed_until
+	var elapsed: float = market.world.clock.seconds()-_sale_at
+	var open: bool = near_window and (elapsed<CLOSE_WINDOW or elapsed>=REOPEN_WINDOW)
 	_window_open = move_toward(_window_open,1.0 if open else 0.0,delta*2.9)
 	_driver_glass.scale.y = maxf(0.002,1.0-_window_open)
 	_driver_glass.position.y = 1.39-_window_open*0.365
 	_vendor.rotation.y = PI*0.5*_window_open
-	_vendor.dealer_pose(_window_open)
+	_vendor.dealer_pose(_window_open,cash_reach(elapsed),elapsed>=0.12 and elapsed<CASH_PASSED)
