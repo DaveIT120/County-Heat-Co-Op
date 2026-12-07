@@ -32,7 +32,6 @@ var guest_checkpoint := {}
 
 
 var _active_panel: Control
-var _coop_from_pause := false
 var service_dialog: ServiceDialog
 var minimap: CountyMap
 var world_map: CountyMap
@@ -128,10 +127,10 @@ func _ready() -> void:
 	host_button.pressed.connect(_host)
 	join_button.pressed.connect(_join)
 	leave_button.pressed.connect(_leave)
-	$Interface/Menu/Fields/Actions/Resume.pressed.connect(_show_menu.bind(false))
+	$Interface/Menu/Fields/Actions/Resume.pressed.connect(_exit_lobby)
 	$Interface/Pause/Fields/Resume.pressed.connect(_show_panel.bind(null))
 	$Interface/Pause/Fields/Settings.pressed.connect(_show_panel.bind(settings_menu))
-	$Interface/Pause/Fields/Coop.pressed.connect(_open_coop_from_pause)
+	$Interface/Pause/Fields/Coop.pressed.connect(open_lobby)
 	$Interface/Pause/Fields/Quit.pressed.connect(get_tree().quit)
 	$Interface/Settings/Fields/Keybindings.pressed.connect(_show_panel.bind(binding_menu))
 	$Interface/Settings/Fields/Back.pressed.connect(_settings_back)
@@ -160,7 +159,6 @@ func _setup_frontend() -> void:
 	fields.add_child(lobby_back)
 	lobby_back.text = "Zurück"
 	lobby_back.pressed.connect(_exit_lobby)
-	$Interface/Menu/Fields/Actions/Resume.hide()
 	var pause_fields := $Interface/Pause/Fields
 	save_button.text = "Spielstand speichern"
 	save_button.pressed.connect(save_checkpoint)
@@ -173,6 +171,8 @@ func _setup_frontend() -> void:
 
 
 func new_checkpoint() -> void:
+	if _return_to_active_lobby():
+		return
 	_start_solo("Lokales Spiel")
 	in_game = true
 	_show_panel(null)
@@ -180,6 +180,8 @@ func new_checkpoint() -> void:
 
 
 func continue_checkpoint() -> void:
+	if _return_to_active_lobby():
+		return
 	var data := Checkpoint.read(home.selected_file())
 	if data.is_empty():
 		home.message.text = "Spielstand konnte nicht geladen werden."
@@ -204,6 +206,7 @@ func _return_home() -> void:
 	saving = false
 	lobby_ready = 0
 	home.refresh()
+	home.message.text = ""
 	_show_panel(home)
 
 
@@ -282,9 +285,19 @@ func open_lobby() -> void:
 
 
 func _exit_lobby() -> void:
-	if not in_game and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
-		_leave()
-	_show_panel(pause_menu if in_game else home)
+	if in_game:
+		_show_panel(null)
+		return
+	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		home.message.text = "Koop-Sitzung bleibt verbunden. Öffne Multiplayer, um zur Lobby zurückzukehren."
+	_show_panel(home)
+
+
+func _return_to_active_lobby() -> bool:
+	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		return false
+	open_lobby()
+	return true
 
 
 func _process(delta: float) -> void:
@@ -359,12 +372,14 @@ func _close_property() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _active_panel==menu and (event.is_action_pressed("pause_menu") or event.is_action_pressed("coop_menu")):
+		_exit_lobby()
+		get_viewport().set_input_as_handled()
+		return
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if not in_game:
 		if event.is_action_pressed("pause_menu"):
-			if _active_panel==menu:
-				_exit_lobby()
-			elif _active_panel==binding_menu:
+			if _active_panel==binding_menu:
 				_show_panel(settings_menu)
 			else:
 				_show_panel(home)
@@ -489,35 +504,17 @@ func _input(event: InputEvent) -> void:
 			_show_panel(settings_menu)
 		elif _active_panel == settings_menu:
 			_show_panel(pause_menu)
-		elif _active_panel == menu and _coop_from_pause:
-			_show_panel(pause_menu)
 		else:
 			_show_panel(null if _active_panel == pause_menu else pause_menu)
 		get_viewport().set_input_as_handled()
-	elif (_active_panel == null or _active_panel == menu) and event.is_action_pressed("coop_menu"):
-		if _active_panel == null:
-			_show_menu(true)
-		else:
-			_show_panel(pause_menu if _coop_from_pause else null)
+	elif _active_panel == null and event.is_action_pressed("coop_menu"):
+		open_lobby()
 		get_viewport().set_input_as_handled()
 	elif _active_panel == null and Bindings.opens_command_chat(event):
 		if local_player:
 			_show_panel(chat)
 			chat.open_for(local_player)
 			get_viewport().set_input_as_handled()
-
-
-func _show_menu(visible_menu: bool) -> void:
-	_coop_from_pause = false
-	if visible_menu:
-		open_lobby()
-	else:
-		_show_panel(null)
-
-
-func _open_coop_from_pause() -> void:
-	_coop_from_pause = true
-	open_lobby()
 
 
 func _cancels_activity(event: InputEvent) -> bool:
@@ -653,7 +650,8 @@ func _set_session_active(active: bool) -> void:
 	lobby_start.visible = active and multiplayer.is_server() and not in_game
 	lobby_start.disabled = lobby_ready==0
 	lobby_save.visible = not active or multiplayer.is_server() and not in_game
-	lobby_back.visible = not active or in_game
+	lobby_back.visible = not in_game
+	$Interface/Menu/Fields/Actions/Resume.visible = in_game
 
 
 func _start_solo(message: String) -> void:
@@ -842,6 +840,7 @@ func _begin_guest(data: Dictionary,stock: Dictionary,locks: Dictionary) -> void:
 			field_site._set_loot_visible(field_site._loot[key],stock[key]>0)
 	if not data.is_empty():
 		Checkpoint.restore_character(players.get_node(str(peer)),data)
+	status.text = "Mit %s verbunden." % address.text
 	_show_panel(null)
 
 

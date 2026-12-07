@@ -143,7 +143,7 @@ Take standard parts from the **WERKSTATT** pallet next to the spawn car and high
 
 - `county_landscape.gd`, `county_ground.gdshader`, and `county_roads.gd` build the terrain, woods, roads and viaduct. Use the landscape ground-height sample to place new points of interest.
 - `hud.gd` tracks local health, the active slot, caliber, ammunition, throwables and directional hit feedback. Update it from gameplay state.
-- `coop.gd` manages host and guest, player spawning and menus. ENet uses UDP 7000. Use the host's Hamachi IPv4 address or `127.0.0.1` for two copies on one machine. Use the same build on both peers.
+- `coop.gd` manages host and guest, player spawning and menus. ENet uses UDP 7000. Use the host's Hamachi IPv4 address or `127.0.0.1` for two copies on one machine. Use the same build on both peers. Escape or **Weiterspielen** closes the session dialog and returns to gameplay once the host has started. Before the start, Escape or **Zurück** hides the lobby and keeps the connection. Reopen **Multiplayer** from the main menu or press **Tab** during gameplay. **Verlassen** in the session dialog disconnects.
 - `cheat_chat.gd` supports local command completion, reserve supplies and flight. Do not treat the command editor as an inventory or multiplayer authority.
 - Verify features in the normal scene, then test both host and guest before publishing. See the [shared Git workflow](AGENTS.md).
 
