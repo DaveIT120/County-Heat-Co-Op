@@ -145,6 +145,13 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		_neon(sign_label)
 		_furnish(kind,w,d,front,accent)
 		_street_sign(kind,w,front,h,accent)
+	if kind in ["cafe","jeweler","fuel","garage"]:
+		if multilevel:
+			_box(Vector3(-w*0.22,0.58,-d*0.23),Vector3(w*0.34,1.16,1.05),accent,true)
+		var register := Vector3(-w*0.12,1.16,-d*0.23)
+		_box(register+Vector3.UP*0.06,Vector3(0.43,0.12,0.34),DARK)
+		_box(register+Vector3(0,0.23,0.08),Vector3(0.37,0.25,0.07),"#536e71")
+		set_meta("cashier_station",Vector3(register.x,0.10,register.z-0.98))
 	set_meta("exterior_visual",_batch(440.0 if storeys<10 else 1040.0))
 	if not panes.is_empty():
 		if glazing == null:

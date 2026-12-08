@@ -215,6 +215,19 @@ func facing_heading() -> float:
 	return _view_yaw if is_multiplayer_authority() else _remote_yaw + _remote_head_yaw
 
 
+func has_drawn_firearm() -> bool:
+	if health<=0 or car_pose>=0.03:
+		return false
+	if is_multiplayer_authority():
+		return gear.equipped and gear.held_item==&"" and Catalog.WEAPONS.has(gear.weapon_id)
+	return (_remote_kit & 1)!=0 and Catalog.WEAPONS.has(_remote_weapon)
+
+
+func view_direction() -> Vector3:
+	var pitch := camera.rotation.x if is_multiplayer_authority() else _remote_pitch
+	return Vector3.FORWARD.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,facing_heading())
+
+
 func tracer_eye_origin() -> Vector3:
 	var posture := _posture if is_multiplayer_authority() else _remote_posture
 	return global_position + Vector3.UP * (0.64 - posture.x * POSTURE_DROP - posture.y * 0.11)

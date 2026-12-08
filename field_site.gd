@@ -1025,6 +1025,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		targets.append(target)
 		confirmed = confirmed or target >= 0 or vehicle != null or collider == _officer
 		_find_threatened_peers(peer, from, impact, threatened)
+	get_parent().security.register_warning_shot(shooter,from,endpoints)
 	_notify_threatened(threatened,from)
 	get_parent().security.hear(from,8.0 if suppressed else 21.0,peer)
 	if confirmed:

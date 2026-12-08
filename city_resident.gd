@@ -302,7 +302,7 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 		return
 	_select_detail(delta)
 	resting = lying_down
-	if not seated:
+	if not seated and not has_meta("cashier"):
 		var spacing := _keep_distance(delta)
 		if not spacing.is_zero_approx():
 			move_and_collide(spacing)

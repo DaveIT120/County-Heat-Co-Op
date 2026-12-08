@@ -1309,7 +1309,7 @@ func react_with_sidearm(actor: Citizen, delta: float) -> bool:
 	if actor.armed and actor.impact_left<=0.0 and actor.reaction<0.25 and now>=actor.next_response_action and multiplayer.is_server():
 		actor.next_response_action = now+randf_range(1.0,1.55)
 		world.field_site.police_shot(actor,target,suspect)
-	if not actor.armed and investigate(actor,delta):
+	if not actor.armed and not actor.has_meta("cashier") and investigate(actor,delta):
 		return true
 	actor.pose(delta,Vector3.ZERO,"Verteidigt sich",false)
 	return true
@@ -1716,7 +1716,7 @@ func _suspect_sight(officer: Citizen, suspect: CharacterBody3D, suspect_car: Nod
 		var escort := officer.seated_car as Vehicle
 		from = escort.to_global(Vector3(0,1.39,-0.65))
 		excluded.append(escort.get_rid())
-	var center: Vector3 = suspect.collider.global_position
+	var center: Vector3 = suspect.tracer_eye_origin() if officer.has_meta("cashier") else suspect.collider.global_position
 	if is_instance_valid(suspect_car):
 		center = suspect_car.to_global(Vector3(0,1.1,0))
 	for rise in [0.23,0.0,-0.24]:

@@ -10,6 +10,11 @@ var world: Node3D
 var _nearby := {}
 var _staff := {}
 var _staff_memory := {}
+const CASHIER_SECONDS := 20.0
+const WARNING_BONUS := 3.0
+var empty_registers := {}
+var _register_deadlines := {}
+var _register_display := {}
 var _installed := {}
 var _alarms := {}
 var _locks := {}
@@ -91,6 +96,10 @@ func _set_test_site(id: String) -> void:
 
 
 func sync_test_sites(peer: int) -> void:
+	for id in empty_registers:
+		_register_status.rpc_id(peer,id,0)
+	for id in _register_deadlines:
+		_register_status.rpc_id(peer,id,_register_display[id])
 	for site in _test_profiles:
 		if is_instance_valid(site):
 			_set_test_site.rpc_id(peer,String(site.name))
@@ -113,6 +122,8 @@ func _physics_process(delta: float) -> void:
 		_next_scan = 0.24
 		_stream_sites()
 		_check_alarms()
+		if multiplayer.is_server():
+			_check_registers()
 		_scan_vision()
 		if multiplayer.is_server():
 			_find_repairs()
@@ -142,6 +153,10 @@ func _stream_sites() -> void:
 			for player in world.players.get_children():
 				visitors.append(player.global_position)
 			world.city.renew_property(site,world.clock.layout_epoch(),visitors)
+		if site.has_meta("cashier_station"):
+			var cashier_id := "Staff_%s_00_00" % site.name
+			if world.population._actor_states.get(NodePath(cashier_id),{}).get("health",100)>0:
+				people[cashier_id] = [site,0,0]
 		for floor_index in _nearby[site]:
 			if floor_index>0 and not site.loaded_rooms.has(floor_index-1):
 				continue
@@ -162,6 +177,8 @@ func _stream_sites() -> void:
 		var site: Node3D = actor.get_meta("staff_site")
 		if not people.has(id) and actor.call_progress<0.0 and not _nearby.has(site):
 			_staff_memory[id] = {"at":actor.global_position,"yaw":actor.rotation.y,"shift":actor.get_meta("staff_shift",-1)}
+			if multiplayer.is_server() and _register_deadlines.erase(id):
+				_publish_register(id,-1)
 			actor.queue_free()
 			_staff.erase(id)
 	for id in people:
@@ -232,6 +249,10 @@ func _spawn_staff(id: String, data: Array) -> void:
 		identity.description = "Bewohner"
 	else:
 		identity.description = "Angestellte"
+	var cashier := floor_index==0 and int(data[2])==0 and site.has_meta("cashier_station")
+	if cashier:
+		identity.description = "Kassenpersonal"
+		actor.set_meta("cashier",true)
 	actor.build(identity)
 	var schedule := _staff_activity(site,floor_index,seed)
 	var previous: Dictionary = _staff_memory.get(id,{})
@@ -246,6 +267,9 @@ func _spawn_staff(id: String, data: Array) -> void:
 	actor.rotation.y = previous.yaw if resume else site.rotation.y
 	if not resume and floor_index>0 and not schedule.seated:
 		actor.rotation.y = site.global_rotation.y+PI/2
+	if cashier:
+		actor.global_position = site.to_global(site.get_meta("cashier_station"))
+		actor.rotation.y = site.global_rotation.y+(0.0 if site.get_meta("kind")=="market" else PI)
 	actor.set_meta("staff_shift",schedule.shift)
 	actor.set_meta("staff_site",site)
 	actor.set_meta("staff_floor",floor_index)
@@ -262,6 +286,9 @@ func _update_staff(delta: float) -> void:
 	for actor: Citizen in _staff.values():
 		actor.seated_at = Vector3.INF
 	for actor: Citizen in _staff.values():
+		if actor.has_meta("cashier"):
+			_pose_cashier(actor,delta)
+			continue
 		if world.population.react_with_sidearm(actor,delta):
 			continue
 		if actor.call_progress>=0.0:
@@ -723,7 +750,7 @@ func _find_repairs() -> void:
 			continue
 		var at: Vector3 = data.cable.global_position
 		for actor: Citizen in get_tree().get_nodes_in_group("county_actor"):
-			if actor.health<=0 or actor.uniform or actor.resting or actor.call_progress>=0.0 or actor.has_meta("device_repair") or is_instance_valid(actor.seated_car) or absf(actor.global_position.y+1.0-at.y)>1.65:
+			if actor.has_meta("cashier") or actor.health<=0 or actor.uniform or actor.resting or actor.call_progress>=0.0 or actor.has_meta("device_repair") or is_instance_valid(actor.seated_car) or absf(actor.global_position.y+1.0-at.y)>1.65:
 				continue
 			var eyes := actor.global_position+Vector3.UP*1.38
 			var excluded: Array[RID] = [actor.get_rid()]
@@ -1040,6 +1067,9 @@ func reset_session() -> void:
 			site.profile.difficulty = _test_profiles[site]
 	_test_profiles.clear()
 	_staff_memory.clear()
+	_register_deadlines.clear()
+	_register_display.clear()
+	empty_registers.clear()
 	for actor in _staff.values():
 		actor.queue_free()
 	_staff.clear()
@@ -1052,3 +1082,103 @@ func reset_session() -> void:
 	_devices.clear()
 	_repair_jobs.clear()
 	_operations.clear()
+
+func _counter_forward(site: Node3D) -> Vector3:
+	return site.global_basis.z.normalized() * (-1.0 if site.get_meta("kind")=="market" else 1.0)
+
+
+func _threatens_cashier(player: CharacterBody3D, actor: Citizen) -> bool:
+	if not player.has_drawn_firearm() or not world.crime.masked(player.get_multiplayer_authority()):
+		return false
+	var site: Node3D = actor.get_meta("staff_site")
+	var offset := player.global_position-actor.global_position
+	var depth := offset.dot(_counter_forward(site))
+	if depth<1.38 or depth>4.6 or absf(offset.dot(site.global_basis.x))>1.8:
+		return false
+	var eyes: Vector3 = player.tracer_eye_origin()
+	var face := actor.global_position+Vector3.UP*1.50
+	if absf(eyes.y-face.y)>1.15 or player.view_direction().dot(eyes.direction_to(face))<0.88:
+		return false
+	var ray := PhysicsRayQueryParameters3D.create(eyes,face,1|Citizen.ACTOR_LAYER,[player.get_rid(),actor.get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+func _check_registers() -> void:
+	var now: float = world.clock.seconds()
+	for actor: Citizen in _staff.values():
+		if not actor.has_meta("cashier"):
+			continue
+		var id := String(actor.name)
+		if empty_registers.has(id):
+			continue
+		var robber: CharacterBody3D
+		if actor.health>0:
+			for player in world.players.get_children():
+				if _threatens_cashier(player,actor):
+					robber = player
+					break
+		if not robber:
+			if _register_deadlines.erase(id):
+				_publish_register(id,-1)
+			continue
+		if actor.civilian_sidearm!=&"":
+			if actor.defense_peer==0:
+				world.population.vision_alert(actor,robber.get_multiplayer_authority(),robber.global_position)
+			continue
+		if not _register_deadlines.has(id):
+			_register_deadlines[id] = now+CASHIER_SECONDS
+		var remaining := ceili(float(_register_deadlines[id])-now)
+		if remaining>0:
+			_publish_register(id,remaining)
+			continue
+		empty_registers[id] = true
+		_register_deadlines.erase(id)
+		_publish_register(id,0)
+		var site: Node3D = actor.get_meta("staff_site")
+		var at: Vector3 = site.to_global(site.get_meta("cashier_station"))
+		at += _counter_forward(site)*1.12-site.global_basis.x*0.52+Vector3.UP*1.17
+		world.field_site.spawn_collectible(&"cash_bundle",1,{},at)
+
+
+func register_warning_shot(shooter: CharacterBody3D, origin: Vector3, ends: PackedVector3Array) -> void:
+	for id in _register_deadlines:
+		var actor: Citizen = _staff.get(id)
+		if not is_instance_valid(actor) or actor.health<=0 or not _threatens_cashier(shooter,actor):
+			continue
+		var chest := actor.global_position+Vector3.UP*1.26
+		for end in ends:
+			if origin.distance_squared_to(end)<0.01:
+				continue
+			var nearest := Geometry3D.get_closest_point_to_segment(chest,origin,end)
+			if nearest.distance_squared_to(chest)<=1.15*1.15 and origin.distance_to(nearest)>1.0:
+				_register_deadlines[id] = float(_register_deadlines[id])-WARNING_BONUS
+				break
+
+
+func _publish_register(id: String, seconds: int) -> void:
+	if _register_display.get(id,-1)==seconds:
+		return
+	_register_status(id,seconds)
+	if not multiplayer.get_peers().is_empty():
+		_register_status.rpc(id,seconds)
+
+
+@rpc("authority","call_remote","reliable")
+func _register_status(id: String, seconds: int) -> void:
+	if seconds<0:
+		_register_display.erase(id)
+	else:
+		_register_display[id] = seconds
+
+
+func _pose_cashier(actor: Citizen, delta: float) -> void:
+	if world.population.react_with_sidearm(actor,delta):
+		return
+	var id := String(actor.name)
+	var seconds: int = _register_display.get(id,-1)
+	var activity := "An der Kasse"
+	if seconds==0 or empty_registers.has(id):
+		activity = "Kasse leer"
+	elif seconds>0:
+		activity = "Packt das Geld zusammen · %d s" % seconds
+	actor.pose(delta,Vector3.ZERO,activity,false)

@@ -332,6 +332,8 @@ func _grocery(w: float,d: float) -> void:
 					var z := (n-4)*length/10
 					box(Vector3(x+side*0.29,y+0.20,z),Vector3(0.33,0.31,length/14),packages[posmod(n/2+tier+aisle,5)])
 	var checkout := Vector3(w*0.30,0,d*0.34)
+	var site := room.get_parent() as Node3D
+	site.set_meta("cashier_station",room.position+checkout+Vector3(0,0.10,0.90))
 	box(checkout+Vector3.UP*0.56,Vector3(2.4,1.12,0.82),wood,true)
 	box(checkout+Vector3.UP*1.14,Vector3(2.5,0.10,0.90),INK)
 	box(checkout+Vector3(0.7,1.41,0),Vector3(0.50,0.44,0.15),"#536e71")
