@@ -199,6 +199,15 @@ func _populate() -> void:
 		grid.held.connect(gear.hold_slot)
 		grid.dropped.connect(_drop_slot)
 		supplies.add_child(grid)
+		var trash := _label(supplies,"Papierkorb · Stapel zum Löschen hierher ziehen",14)
+		trash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		trash.custom_minimum_size.y = 36
+		trash.add_theme_color_override("font_color",Color("#eea498"))
+		grid.trash_target = trash
+		grid.trashed.connect(func(index):
+			if not gear.busy() and index>=0 and index<gear.inventory.slots.size():
+				_selection = -1
+				gear.remove_for_transfer(index))
 		_details = VBoxContainer.new()
 		supplies.add_child(_details)
 		_select_item(_selection)

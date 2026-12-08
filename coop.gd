@@ -14,6 +14,7 @@ const CountyMarket := preload("res://county_market.gd")
 
 const Checkpoint := preload("res://county_checkpoint.gd")
 var home := preload("res://county_start_menu.gd").new()
+var keypad := preload("res://bank_keypad.gd").new()
 var cables := preload("res://cable_dialog.gd").new()
 var in_game := false
 var lobby_start := Button.new()
@@ -137,6 +138,9 @@ func _ready() -> void:
 	binding_menu.back_requested.connect(_show_panel.bind(settings_menu))
 	binding_menu.bindings_changed.connect(_refresh_hint)
 	field_menu.close_requested.connect(_show_panel.bind(null))
+	$Interface.add_child(keypad)
+	keypad.closed.connect(func(): _show_panel(null))
+	keypad.submitted.connect(security.submit_vault)
 	$Interface.add_child(cables)
 	cables.linked.connect(security.connect_wire)
 	cables.cancelled.connect(security.cancel_lock)
@@ -412,6 +416,11 @@ func _input(event: InputEvent) -> void:
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == keypad:
+		if event.is_action_pressed("pause_menu"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
 	if _active_panel == cables:
 		if event.is_action_pressed("pause_menu"):
 			security.cancel_lock()
@@ -533,6 +542,7 @@ func _show_panel(panel: Control) -> void:
 		service_dialog.close()
 	_active_panel = panel
 	home.visible = panel==home
+	keypad.visible = panel==keypad
 	cables.visible = panel==cables
 	menu.visible = panel == menu
 	pause_menu.visible = panel == pause_menu

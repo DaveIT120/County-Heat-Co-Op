@@ -159,7 +159,7 @@ func _receive_lead(peer: int, at: Vector3, time: float) -> void:
 func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked := false) -> void:
 	if not multiplayer.is_server() or not masked(peer):
 		return
-	if is_instance_valid(witness) and witness.has_meta("cashier"):
+	if is_instance_valid(witness) and (witness.has_meta("cashier") or world.security.is_subdued(witness)):
 		return
 	if wanted(peer)>0:
 		spot(peer,at)
@@ -263,6 +263,8 @@ func _robbed(id: String, until: float) -> void:
 		robbed_until.erase(id)
 		var site := world.city.get_node_or_null(NodePath(id)) as Node3D
 		if site:
+			if site.has_meta("bank_vault"):
+				world.security.restock_bank(site)
 			site.mark_for_refurbishment()
 
 
@@ -279,6 +281,9 @@ func loot_manifest(site: Node3D) -> Dictionary:
 	var floor_index: int = entry.next
 	site.ensure_ground_room()
 	var room: Node3D = site.ground_room if floor_index==0 else site._load_upper_room(floor_index-1)
+	if floor_index==0 and site.has_meta("bank_vault"):
+		var vault: Node3D = site.get_meta("bank_vault")
+		entry.items[vault.action] = [0,vault.global_position]
 	if room:
 		for fixture in room.get_children():
 			if fixture.get("reward")!=null and fixture.reward not in [&"",&"safe_key",&"lockpick"]:
@@ -378,8 +383,9 @@ func _tick_host() -> void:
 		for id in calls.keys():
 			var call: Dictionary = calls[id]
 			var actor := instance_from_id(id) as Node3D
-			var finished := now-float(call.start)>=CALL_TIME
-			if not is_instance_valid(actor) or actor.health<=0 or not masked(peer) or wanted(peer)>0 or finished:
+			var silenced: bool = is_instance_valid(actor) and world.security.is_subdued(actor)
+			var finished := not silenced and now-float(call.start)>=CALL_TIME
+			if not is_instance_valid(actor) or actor.health<=0 or not masked(peer) or wanted(peer)>0 or silenced or finished:
 				calls.erase(id)
 				if is_instance_valid(actor):
 					actor.call_progress = -1.0

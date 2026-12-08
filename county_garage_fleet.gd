@@ -44,7 +44,7 @@ func _make_sedan(data: Dictionary) -> Node:
 	car.name = "Sedan_" + data.home
 	car.transform = data.pose
 	car.ready.connect(_finish_spawn.bind(car,record,data.state))
-	car.tree_exiting.connect(_show_proxy.bind(car,record))
+	car.tree_exiting.connect(_clear_sedan.bind(car,record))
 	return car
 
 
@@ -52,7 +52,6 @@ func _finish_spawn(car: Sedan, record: Dictionary, state: Dictionary) -> void:
 	record.car = car
 	if record.home:
 		record.home.parked_car = car
-		record.home.garage_proxy.hide()
 	car._initial_transform = record.initial
 	car.build(record.seed)
 	restore_state(car,state)
@@ -69,27 +68,11 @@ func restore_state(car: Node3D,state: Dictionary) -> void:
 	car.traffic_mode = not car.player_owned
 
 
-func _show_proxy(car: Sedan, record: Dictionary) -> void:
+func _clear_sedan(car: Sedan, record: Dictionary) -> void:
 	if record.car==car:
 		record.car = null
-	var home = record.home
-	if not is_instance_valid(home):
-		return
-	if home.parked_car == car:
-		home.parked_car = null
-	if home.garage_proxy.is_inside_tree():
-		if multiplayer.is_server():
-			_position_proxy(record.id,record.pose,not record.state.get("wrecked",false))
-		else:
-			home.garage_proxy.show()
-
-
-@rpc("authority","call_remote","reliable")
-func _position_proxy(id: String, pose: Transform3D, shown: bool) -> void:
-	if _records.has(id) and _records[id].home:
-		var proxy: MeshInstance3D = _records[id].home.garage_proxy
-		proxy.global_transform = pose
-		proxy.visible = shown and not is_instance_valid(_records[id].home.parked_car)
+	if is_instance_valid(record.home) and record.home.parked_car==car:
+		record.home.parked_car = null
 
 
 func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -> void:
@@ -151,11 +134,8 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 func _retire(record: Dictionary, car: Sedan) -> void:
 	record.pose = car.global_transform
 	record.state = car_state(car)
-	var id: String = record.id
 	car.get_parent().remove_child(car)
 	car.queue_free()
-	if record.home and not multiplayer.get_peers().is_empty():
-		_position_proxy.rpc(id,record.pose,not record.state.wrecked)
 
 
 func reset_session() -> void:
@@ -167,7 +147,6 @@ func reset_session() -> void:
 		if is_instance_valid(car):
 			car.get_parent().remove_child(car)
 			car.queue_free()
-		_position_proxy(id,record.pose,true)
 
 
 func car_state(car: Node3D) -> Dictionary:

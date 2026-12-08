@@ -115,6 +115,8 @@ static func item_ids() -> PackedStringArray:
 
 
 static func item(id: StringName) -> Dictionary:
+	if String(id).begins_with("vault_note_") and String(id).length()==15 and String(id).right(4).is_valid_int():
+		return {"name":"Tresornotiz","stack":1,"rarity":1,"description":"Handschriftlicher Tresorcode: %s" % String(id).right(4)}
 	if Valuables.ITEMS.has(id):
 		var v: Array = Valuables.ITEMS[id]
 		return {"name":v[0],"stack":v[1],"size":v[2],"rarity":v[3],"value":v[5],"description":"%s  ·  Richtwert: %d" % [v[4],v[5]]}

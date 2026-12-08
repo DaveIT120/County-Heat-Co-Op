@@ -13,12 +13,15 @@ var _staff_memory := {}
 const CASHIER_SECONDS := 20.0
 const WARNING_BONUS := 3.0
 var empty_registers := {}
+var bank_records := {}
+var subdued_until := {}
 var _register_deadlines := {}
 var _register_display := {}
 var _installed := {}
 var _alarms := {}
 var _locks := {}
 var _opened := {}
+var local_intimidation_target: Citizen
 var _next_scan := 0.0
 var _cones: MeshInstance3D
 var _cone_material: StandardMaterial3D
@@ -59,6 +62,8 @@ func is_locked(fixture: Node3D) -> bool:
 	if not world.crime.viable(property) or fixture.opened or _opened.has(_lock_key(fixture,property)):
 		return false
 	var difficulty: float = property.profile.difficulty
+	if fixture.has_meta("bank_gate"):
+		return true
 	match fixture.kind:
 		"safe": return true
 		"closet": return difficulty >= 4.5
@@ -96,6 +101,9 @@ func _set_test_site(id: String) -> void:
 
 
 func sync_test_sites(peer: int) -> void:
+	for id in subdued_until:
+		if subdued_until[id]>world.clock.seconds():
+			_subdue.rpc_id(peer,id,subdued_until[id])
 	for id in _register_display:
 		_register_status.rpc_id(peer,id,_register_display[id])
 	for site in _test_profiles:
@@ -119,6 +127,8 @@ func _physics_process(delta: float) -> void:
 	if _next_scan<=0.0:
 		_next_scan = 0.24
 		_stream_sites()
+		var local := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
+		local_intimidation_target = _intimidation_target(local)
 		_check_alarms()
 		if multiplayer.is_server():
 			_check_registers()
@@ -285,6 +295,8 @@ func _update_staff(delta: float) -> void:
 	for actor: Citizen in _staff.values():
 		actor.seated_at = Vector3.INF
 	for actor: Citizen in _staff.values():
+		if pose_subdued(actor,delta):
+			continue
 		if actor.has_meta("cashier"):
 			_pose_cashier(actor,delta)
 			continue
@@ -395,7 +407,7 @@ func _scan_vision() -> void:
 	for player in world.players.get_children():
 		nearby.append(player.global_position)
 	for body in get_tree().get_nodes_in_group("county_actor"):
-		if body.has_meta("cashier") or body.health<=0 or body.resting or is_instance_valid(body.seated_car) or body.call_progress>=0.0:
+		if is_subdued(body) or body.has_meta("cashier") or body.health<=0 or body.resting or is_instance_valid(body.seated_car) or body.call_progress>=0.0:
 			continue
 		if not body.uniform and not nearby.any(func(at): return at.distance_squared_to(body.global_position)<48.0*48.0):
 			continue
@@ -496,7 +508,7 @@ func hear(at: Vector3, radius: float, _source_peer := 0) -> void:
 	var now: float = world.clock.seconds()
 	var space := get_world_3d().direct_space_state
 	for actor: Node3D in get_tree().get_nodes_in_group("county_actor"):
-		if actor.has_meta("cashier") or actor.health<=0 or actor.uniform or actor.call_progress>=0.0 or is_instance_valid(actor.seated_car):
+		if is_subdued(actor) or actor.has_meta("cashier") or actor.health<=0 or actor.uniform or actor.call_progress>=0.0 or is_instance_valid(actor.seated_car):
 			continue
 		var ears := actor.global_position+Vector3.UP*1.35
 		var distance := ears.distance_to(at)
@@ -749,7 +761,7 @@ func _find_repairs() -> void:
 			continue
 		var at: Vector3 = data.cable.global_position
 		for actor: Citizen in get_tree().get_nodes_in_group("county_actor"):
-			if actor.has_meta("cashier") or actor.health<=0 or actor.uniform or actor.resting or actor.call_progress>=0.0 or actor.has_meta("device_repair") or is_instance_valid(actor.seated_car) or absf(actor.global_position.y+1.0-at.y)>1.65:
+			if is_subdued(actor) or actor.has_meta("cashier") or actor.health<=0 or actor.uniform or actor.resting or actor.call_progress>=0.0 or actor.has_meta("device_repair") or is_instance_valid(actor.seated_car) or absf(actor.global_position.y+1.0-at.y)>1.65:
 				continue
 			var eyes := actor.global_position+Vector3.UP*1.38
 			var excluded: Array[RID] = [actor.get_rid()]
@@ -1069,6 +1081,9 @@ func reset_session() -> void:
 	_register_deadlines.clear()
 	_register_display.clear()
 	empty_registers.clear()
+	local_intimidation_target = null
+	subdued_until.clear()
+	bank_records.clear()
 	for actor in _staff.values():
 		actor.queue_free()
 	_staff.clear()
@@ -1105,7 +1120,7 @@ func _threatens_cashier(player: CharacterBody3D, actor: Citizen) -> bool:
 func _check_registers() -> void:
 	var now: float = world.clock.seconds()
 	for actor: Citizen in _staff.values():
-		if not actor.has_meta("cashier"):
+		if not actor.has_meta("cashier") or is_subdued(actor):
 			continue
 		var id := String(actor.name)
 		var robber: CharacterBody3D
@@ -1182,3 +1197,153 @@ func _pose_cashier(actor: Citizen, delta: float) -> void:
 	elif seconds>0:
 		activity = "Packt das Geld zusammen · %d s" % seconds
 	actor.pose(delta,Vector3.ZERO,activity,false,false,seconds>=0 and actor.health>0)
+
+func _intimidation_target(player: CharacterBody3D) -> Citizen:
+	if not player or player.health<=0 or player.car_pose>.03:
+		return null
+	var shop: Node3D = world.city.nearest_building(player.global_position,4.0)
+	if not shop or not shop.has_meta("cashier_station") or not shop.inside_footprint(player.global_position,0.0):
+		return null
+	var eyes: Vector3 = player.tracer_eye_origin()
+	var ray := PhysicsRayQueryParameters3D.create(eyes,eyes+player.view_direction()*5.0,1|Citizen.ACTOR_LAYER,[player.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	var actor := hit.get("collider") as Citizen
+	if not actor or actor.health<=0 or is_instance_valid(actor.seated_car) or not shop.inside_footprint(actor.global_position,0.0):
+		return null
+	return actor
+
+
+func try_intimidate(player: CharacterBody3D) -> bool:
+	var target := _intimidation_target(player)
+	if not target:
+		return false
+	if multiplayer.is_server():
+		_intimidate(target)
+	else:
+		_request_intimidation.rpc_id(1,String(target.name))
+	return true
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_intimidation(id: String) -> void:
+	if multiplayer.is_server():
+		var player := world.players.get_node_or_null(str(multiplayer.get_remote_sender_id())) as CharacterBody3D
+		var target := _intimidation_target(player)
+		if target and String(target.name)==id:
+			_intimidate(target)
+
+
+func _intimidate(target: Citizen) -> void:
+	var deadline: float = world.clock.seconds()+120.0
+	var id := String(target.name)
+	_subdue(id,deadline)
+	if not multiplayer.get_peers().is_empty():
+		_subdue.rpc(id,deadline)
+	if not target.has_meta("cashier"):
+		return
+	_register_deadlines.erase(id)
+	_publish_register(id,-1)
+	var shop: Node3D = target.get_meta("staff_site")
+	if shop.get_meta("kind")!="bank":
+		return
+	var key := String(shop.name)
+	if not bank_records.has(key):
+		bank_records[key] = {"code":"%04d" % randi_range(0,9999),"collected":false}
+	var record: Dictionary = bank_records[key]
+	if record.collected:
+		return
+	for body in world.field_site._pickups.values():
+		if body.weapon_state.get("bank","")==key and String(body.item)=="vault_note_"+str(record.code):
+			return
+	var at := target.global_position+_counter_forward(shop)*1.12-shop.global_basis.x*.52+Vector3.UP*1.25
+	world.field_site.spawn_collectible(StringName("vault_note_"+str(record.code)),1,{"bank":key},at)
+
+
+@rpc("authority","call_remote","reliable")
+func _subdue(id: String, deadline: float) -> void:
+	subdued_until[id] = deadline
+
+
+func is_subdued(actor: Node3D) -> bool:
+	return float(subdued_until.get(String(actor.name),-1.0))>world.clock.seconds()
+
+
+func pose_subdued(actor: Citizen, delta: float) -> bool:
+	if actor.health<=0 or not is_subdued(actor):
+		return false
+	actor.armed = false
+	actor.defense_peer = 0
+	actor.response_look = Vector3.INF
+	actor.pose(delta,Vector3.ZERO,"Eingeschüchtert",false,true)
+	return true
+
+
+func restock_bank(bank: Node3D) -> void:
+	var vault: Node3D = bank.get_meta("bank_vault")
+	var gate: Node3D = vault.get_meta("gate")
+	bank_records.erase(String(bank.name))
+	_opened.erase(_lock_key(gate,bank))
+	for fixture in [gate,vault]:
+		world.field_site.interiors.states.erase(fixture.action)
+		fixture.apply(0)
+
+
+func note_collected(body: Node3D) -> void:
+	var bank: String = body.weapon_state.get("bank","")
+	if bank_records.has(bank) and String(body.item)=="vault_note_"+str(bank_records[bank].code):
+		bank_records[bank].collected = true
+
+
+func open_keypad(vault: Node3D) -> void:
+	if vault.opened:
+		return
+	world._show_panel(world.keypad)
+	world.keypad.begin(vault.action)
+
+
+func submit_vault(action: StringName, digits: String) -> void:
+	if multiplayer.is_server():
+		_unlock_vault(multiplayer.get_unique_id(),action,digits)
+	else:
+		_request_vault.rpc_id(1,action,digits)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_vault(action: StringName,digits: String) -> void:
+	if multiplayer.is_server():
+		_unlock_vault(multiplayer.get_remote_sender_id(),action,digits)
+
+
+func _unlock_vault(peer: int, action: StringName,digits: String) -> void:
+	var vault := _valid_fixture(peer,action)
+	var result := "Maske aufsetzen und am Tresor bleiben."
+	if vault and vault.kind=="vault":
+		var site := owner_of(vault)
+		var gate: Node3D = vault.get_meta("gate")
+		var record: Dictionary = bank_records.get(String(site.name),{})
+		if vault.opened:
+			result = ""
+		elif is_locked(gate):
+			result = "Zuerst das Gitter aufschließen."
+		elif not record.get("collected",false):
+			result = "Zuerst die Tresornotiz aufheben."
+		elif digits!=record.code:
+			result = "Falscher Code."
+		else:
+			world.field_site.interiors.activate(vault,peer)
+			result = ""
+	if peer==multiplayer.get_unique_id():
+		_vault_result(action,result)
+	else:
+		_vault_result.rpc_id(peer,action,result)
+
+
+@rpc("authority","call_remote","reliable")
+func _vault_result(action: StringName, result: String) -> void:
+	if world._active_panel!=world.keypad or world.keypad.target!=action:
+		return
+	if result.is_empty():
+		world._show_panel(null)
+	else:
+		world.keypad.message.text = result
+		world.keypad.entry.select_all()

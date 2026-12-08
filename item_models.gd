@@ -10,7 +10,18 @@ const Optics := preload("res://weapon_optics.gd")
 
 
 static func build(root: Node3D, id: StringName, held := false) -> void:
-	if id==&"dollar_coin":
+	if String(id).begins_with("vault_note_"):
+		Props.box(root,Vector3(.16,.008,.11),Vector3.ZERO,Props.material("#eee2b8"))
+		var ink := Label3D.new()
+		ink.text = String(id).right(4)
+		ink.font_size = 36
+		ink.pixel_size = .0011
+		ink.modulate = Color("#283245")
+		ink.outline_size = 0
+		ink.position.y = .005
+		ink.rotation.x = -PI/2
+		root.add_child(ink)
+	elif id==&"dollar_coin":
 		var gold := Props.material("#d5a649",0.67,0.34)
 		Props.cylinder(root,0.032,0.008,Vector3.ZERO,gold)
 		Props.cylinder(root,0.022,0.002,Vector3.UP*0.004,Props.material("#9b742d",0.52))

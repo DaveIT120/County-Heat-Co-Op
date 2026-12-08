@@ -119,7 +119,8 @@ func handle_input(event: InputEvent) -> bool:
 	elif event.is_action_pressed("reload"):
 		reload()
 	elif event.is_action_pressed("inspect_weapon"):
-		inspect()
+		if not site.get_parent().security.try_intimidate(player):
+			inspect()
 	elif event.is_action_pressed("holster"):
 		set_equipped(not equipped)
 	elif wants_aim() and (event.is_action_pressed("zoom_in") or event.is_action_pressed("zoom_out")):
@@ -339,6 +340,8 @@ func _context_label() -> String:
 		return Catalog.weapon(weapon_id).name
 	if _message_time > 0:
 		return _message
+	if site and is_instance_valid(site.get_parent().security.local_intimidation_target):
+		return "[%s] Einschüchtern" % Bindings.display_name(&"inspect_weapon")
 	if _focus==&"gun_shop" or (str(_focus).begins_with("black_market_") or str(_focus).begins_with("dealer_")):
 		var title := "Waffenladen" if _focus==&"gun_shop" else "Schwarzmarkt-Kofferraum"
 		if str(_focus).begins_with("dealer_"):
@@ -495,7 +498,10 @@ func take_loot(item: StringName, quantity: int, weapon_state := {}, pickup_at :=
 			_seen[item] = true
 			_start_action(&"pickup")
 	else:
-		notice("%s  +%d" % [Catalog.item(item).name, accepted])
+		if String(item).begins_with("vault_note_"):
+			notice(Catalog.item(item).description)
+		else:
+			notice("%s  +%d" % [Catalog.item(item).name, accepted])
 		if item in [&"cash_bundle",&"gold_watch",&"safe_key",&"lockpick"] and player.car_pose<0.03:
 			_small_pickup = item
 			_pickup_time = SMALL_PICKUP_TIME

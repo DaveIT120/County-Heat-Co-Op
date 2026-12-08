@@ -102,6 +102,7 @@ func prompt() -> String:
 	if security and security.is_locked(self):
 		return "Schloss öffnen"
 	match kind:
+		"vault": return "Tresor offen" if opened else "Tresorcode eingeben"
 		"vent": return "Lüftungsgitter abschrauben"
 		"door": return "Tür schließen" if opened else "Tür öffnen"
 		"painting": return "Unhook painting"

@@ -17,11 +17,17 @@ func interact(action: StringName,gear) -> void:
 	if fixture == null:
 		return
 	var security = get_parent().get_parent().security
+	if fixture.kind=="vault":
+		security.open_keypad(fixture)
+		return
 	var crime = get_parent().get_parent().crime
 	if fixture.kind != "door" and fixture.reward != &"" and crime.viable(security.owner_of(fixture)) and not crime.masked(multiplayer.get_unique_id()):
 		gear.notice("Maske aufsetzen, um die Beute zu nehmen.")
 		return
 	if security and security.is_locked(fixture) and not (fixture.kind == "safe" and has_key):
+		if fixture.has_meta("bank_gate") and not has_pick:
+			gear.notice("Dietrich benötigt.")
+			return
 		security.begin_lock(action,gear)
 		return
 	if fixture.kind in ["closet","vent"] or (fixture.kind=="safe" and not security.is_locked(fixture)):
@@ -41,6 +47,8 @@ func use(peer: int,action: StringName,has_key: bool,has_pick := false,solved := 
 	var actor = get_parent()._pickup_player(peer)
 	var prop = get_tree().get_first_node_in_group(action)
 	if actor == null or prop == null or not str(action).begins_with("interior_"):
+		return
+	if prop.kind=="vault":
 		return
 	if actor.global_position.distance_to(prop.global_position) > 4.5:
 		return
@@ -90,6 +98,8 @@ func activate(prop, peer := 0) -> void:
 
 
 func open_response_door(prop: Node3D) -> void:
+	if prop.has_meta("bank_gate"):
+		return
 	if not multiplayer.is_server() or states.get(prop.action,0)==1:
 		prop.apply(1)
 		return

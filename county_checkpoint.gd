@@ -90,7 +90,7 @@ static func county(world) -> Dictionary:
 		elif not record.state.is_empty():
 			garages[key] = [record.pose,record.state]
 	return {"minutes":world.clock.minutes,"elapsed":world.clock.seconds(),"loot":loot,"drops":drops,
-		"interiors":site.interiors.states,"locks":world.security._opened,"empty_registers":world.security.empty_registers,"robbed":world.crime.robbed_until,
+		"interiors":site.interiors.states,"locks":world.security._opened,"empty_registers":world.security.empty_registers,"banks":world.security.bank_records,"subdued":world.security.subdued_until,"robbed":world.crime.robbed_until,
 		"progress":world.crime._loot_progress,"tokens":world.crime._loot_tokens,"serial":world.crime._next_loot_token,
 		"sold":world.market.sold,"host_crime":world.crime._state(1),"windows":site._broken_windows,
 		"wallet":world.market.account(1),"garages":garages,"car":world.population.fleet.car_state(car),"pose":car.global_transform}
@@ -102,6 +102,8 @@ static func restore_county(world,data: Dictionary) -> void:
 	world.crime.robbed_until = data.robbed
 	world.security._opened = data.locks
 	world.security.empty_registers = data.get("empty_registers",{})
+	world.security.bank_records = data.get("banks",{})
+	world.security.subdued_until = data.get("subdued",{})
 	world.crime._loot_progress = data.get("progress",{})
 	world.crime._loot_tokens = data.get("tokens",{})
 	world.crime._next_loot_token = data.get("serial",0)

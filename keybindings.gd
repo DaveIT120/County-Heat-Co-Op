@@ -34,7 +34,7 @@ const ACTIONS := {
 	&"zoom_in": ["Visier stärker zoomen", MOUSE_BUTTON_WHEEL_UP, true],
 	&"zoom_out": ["Visier schwächer zoomen", MOUSE_BUTTON_WHEEL_DOWN, true],
 	&"reload": ["Nachladen", KEY_R],
-	&"inspect_weapon": ["Waffe inspizieren", KEY_F],
+	&"inspect_weapon": ["Einschüchtern / Waffe inspizieren", KEY_F],
 	&"customize_weapon": ["Waffe anpassen / im Inventar ablegen", KEY_G],
 	&"field_inventory": ["Inventar", KEY_I],
 	&"world_map": ["Gesamtkarte", KEY_M],

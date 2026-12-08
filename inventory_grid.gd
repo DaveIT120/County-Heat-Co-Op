@@ -1,6 +1,8 @@
 extends Control
 
 signal selected(index: int)
+signal trashed(index: int)
+var trash_target: Control
 signal moved
 signal held(index: int)
 signal dropped(index: int)
@@ -100,12 +102,15 @@ func _gui_input(event: InputEvent) -> void:
 				_anchor = cell - inventory.slots[_pressed].cell
 		elif _pressed >= 0:
 			active = _pressed
+			var trash := _dragging and is_instance_valid(trash_target) and trash_target.get_global_rect().has_point(get_global_transform()*event.position)
 			var drop := _dragging and drop_boundary != null and not drop_boundary.get_global_rect().has_point(get_global_transform() * event.position)
-			var changed := _dragging and not drop and inventory.move_slot(active, cell - _anchor)
+			var changed := _dragging and not trash and not drop and inventory.move_slot(active, cell - _anchor)
 			_pressed = -1
 			_dragging = false
 			selected.emit(active)
-			if drop:
+			if trash:
+				trashed.emit(active)
+			elif drop:
 				dropped.emit(active)
 			elif changed:
 				moved.emit()

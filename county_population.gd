@@ -545,6 +545,8 @@ func _update_resident(data: Dictionary, delta: float, pedestrians: PackedVector2
 			_exit_driver(data)
 		avatar.pose(delta,Vector3.ZERO,"",false)
 		return
+	if world.security.pose_subdued(avatar,delta):
+		return
 	if react_with_sidearm(avatar,delta):
 		return
 	if avatar.call_progress>=0.0:
@@ -1252,6 +1254,8 @@ func vision_alert(body: Node3D, peer: int, at: Vector3, attacked := false) -> vo
 	if not multiplayer.is_server():
 		return
 	var actor := body as Citizen
+	if actor and world.security.is_subdued(actor):
+		return
 	if actor==null or actor.uniform:
 		world.crime.evidence(peer,at,actor,true)
 	elif actor.civilian_sidearm==&"":
@@ -2137,6 +2141,9 @@ func _board_pursuit(data: Dictionary, now: float, delta: float) -> void:
 			continue
 		if driver == null:
 			driver = officer
+		if world.security.pose_subdued(officer,delta):
+			everyone = false
+			continue
 		var door := _response_door(car,seat)
 		if not is_instance_valid(officer.seated_car):
 			if officer.global_position.distance_to(door)<1.55:
@@ -2308,6 +2315,8 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 		officer.armed = false
 		officer.response_look = Vector3.INF
 		officer.pose(delta,Vector3.ZERO,"",false)
+		return
+	if world.security.pose_subdued(officer,delta):
 		return
 	var subject := get_node_or_null(data.subject) as Citizen if not data.subject.is_empty() else null
 	var suspect := world.players.get_node_or_null(str(data.peer)) as CharacterBody3D if not data.has("dismissed_at") and world.crime.wanted(data.peer)>0 else null

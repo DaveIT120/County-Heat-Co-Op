@@ -770,6 +770,7 @@ func _consume_pickup(action: StringName, accepted: int, peer := 0) -> void:
 		return
 	var remaining: int = _pickups[action].quantity - accepted
 	if peer>0:
+		get_parent().security.note_collected(_pickups[action])
 		get_parent().crime.loot_taken(peer,_pickups[action].weapon_state)
 	_sync_pickup_quantity(action, remaining)
 	if not multiplayer.get_peers().is_empty():

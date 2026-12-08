@@ -35,6 +35,15 @@ func top_speed() -> float:
 	return response_limit(response_model) if emergency=="police" else super.top_speed()
 
 
+func take_driver_seat(peer: int) -> void:
+	var theft := emergency=="police" and not player_owned
+	if theft:
+		player_owned = true
+	super.take_driver_seat(peer)
+	if theft:
+		world_site().get_parent().crime.vehicle_alarm(peer,global_position)
+
+
 func needs_pick() -> bool:
 	return emergency=="" and traffic_mode and not player_owned and driver_id==0 and not is_instance_valid(traffic_driver) and absf(speed)<=0.8
 

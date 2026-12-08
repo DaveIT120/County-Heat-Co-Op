@@ -33,7 +33,6 @@ var ground_room_pinned := false
 var ground_height := 0.0
 var parked_car: Node3D
 var garage_bay: Marker3D
-var garage_proxy: MeshInstance3D
 var parking_ramp := Rect2()
 var basement_side := 0
 var _refit_pending := false
@@ -77,7 +76,10 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 	var accent: String = ROOFS[variation % ROOFS.size()] if home else ACCENTS[kind]
 	front_door = add_door(self, Vector3(0,0.07,front), 0.0, 2.37, 2.55)
 	# All buildings share an unobstructed central doorway opening onto a shallow apron.
-	_box(Vector3(0,0.015,apron/2),Vector3(w+0.72,0.13,d+apron),"#a7a49a",true)
+	if kind=="bank":
+		preload("res://bank_interior.gd").build(self,w,d,apron)
+	else:
+		_box(Vector3(0,0.015,apron/2),Vector3(w+0.72,0.13,d+apron),"#a7a49a",true)
 	for side in [-1,1]:
 		if side == garage_side:
 			var door_z := front - 3.10
@@ -238,6 +240,8 @@ func mark_for_refurbishment() -> void:
 
 func loot_pool() -> String:
 	var kind: String = get_meta("kind")
+	if kind=="bank":
+		return "Geldkoffer im Tresor"
 	return Property.loot_list(profile, kind, layout_seed())
 
 
@@ -250,6 +254,8 @@ func _build_ground_room() -> void:
 	var interior := preload("res://city_interior.gd").new()
 	if tower_layout:
 		interior.furnish_tower_lobby(ground_room,footprint,ground_height,layout_seed())
+	elif get_meta("kind")=="bank":
+		return
 	elif get_meta("kind")=="house":
 		interior.furnish_house_ground(ground_room,footprint,ground_height,layout_seed())
 	else:
@@ -354,10 +360,7 @@ func _home_garage(w: float,front: float,apron: float,wall: String,roof: String) 
 	garage_bay.position = Vector3(x,0.10,front-3.42)
 	garage_bay.rotation.y = PI
 	add_child(garage_bay)
-	garage_proxy = preload("res://sedan_proxy.gd").new()
-	garage_proxy.transform = garage_bay.transform
-	add_child(garage_proxy)
-	garage_proxy.build(int(profile.seed))
+
 
 
 func _garden(w: float, front: float, variation: int) -> void:
@@ -1205,16 +1208,14 @@ func _route_step(steps: Array[Dictionary], at: Vector3, door: Node3D = null, out
 
 func _furnish(kind: String, w: float, d: float, front: float, accent: String) -> void:
 	# Keep the middle aisle open from curb to counter.
-	if kind != "market":
+	if kind not in ["market","bank"]:
 		_box(Vector3(-w*0.22,0.58,-d*0.23),Vector3(w*0.34,1.16,1.05),accent,true)
 	match kind:
 		"bank", "police":
 			_box(Vector3(0,3.28,front+1.5),Vector3(w+0.6,0.34,3.4),TRIM,true)
 			for side in [-1,1]:
 				_box(Vector3(side*(w/2-0.9),1.58,front+2.65),Vector3(0.55,3.16,0.55),TRIM,true)
-			if kind == "bank":
-				_box(Vector3(w*0.24,1.5,-front+0.3),Vector3(3.2,3.0,0.4),DARK,true)
-			else:
+			if kind == "police":
 				add_to_group("police_stations")
 				_box(Vector3(w*0.3,6.1,-2),Vector3(0.15,3.3,0.15),DARK)
 		"jeweler":
