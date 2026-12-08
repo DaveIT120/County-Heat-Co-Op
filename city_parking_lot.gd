@@ -37,3 +37,11 @@ func parking_slots() -> Array[Dictionary]:
 				points.append(to_global(local))
 			result.append({"route":points,"yaw":global_rotation.y-side*PI/2.0})
 	return result
+
+func public_car_bays() -> Array[Transform3D]:
+	var bays: Array[Transform3D] = []
+	var slots := parking_slots()
+	for index in [1,4,8]:
+		var slot: Dictionary = slots[index]
+		bays.append(Transform3D(Basis(Vector3.UP,slot.yaw),slot.route[-1]))
+	return bays

@@ -471,7 +471,7 @@ func _fixture(kind: String, at: Vector3, yaw: float) -> void:
 	prop.position = at
 	prop.rotation.y = yaw
 	room.add_child(prop)
-	prop.build(kind,seed_value)
+	prop.build(kind,seed_value,room.get_parent().get_meta("kind","house"))
 
 
 func _side_table_loot(at: Vector3) -> void:

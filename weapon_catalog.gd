@@ -117,7 +117,7 @@ static func item_ids() -> PackedStringArray:
 static func item(id: StringName) -> Dictionary:
 	if Valuables.ITEMS.has(id):
 		var v: Array = Valuables.ITEMS[id]
-		return {"name":v[0],"stack":v[1],"size":v[2],"rarity":v[3],"description":v[4]}
+		return {"name":v[0],"stack":v[1],"size":v[2],"rarity":v[3],"value":v[5],"description":"%s  ·  Richtwert: %d" % [v[4],v[5]]}
 	if WEAPONS.has(id):
 		var spec := weapon(id)
 		return {"name": spec.name, "stack": 1, "size": Vector2i(3 if spec.style in [&"belt", &"mounted", &"launcher", &"flamethrower"] else 2, 1),

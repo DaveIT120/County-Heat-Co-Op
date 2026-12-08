@@ -32,17 +32,27 @@ func _draw() -> void:
 			&"cash_bundle":
 				draw_rect(Rect2(10,10,26,13),Color("#78a479"))
 				draw_rect(Rect2(21,10,5,13),Color("#e4d7ae"))
-			&"painting":
+			&"painting", &"small_painting":
 				draw_rect(Rect2(8,6,31,21),BRASS)
 				draw_rect(Rect2(10,8,27,17),Color("#79a4ac"))
 				draw_rect(Rect2(10,19,27,6),Color("#446a60"))
 			&"briefcase":
 				draw_rect(Rect2(17,7,13,6),BRASS,false,2)
 				draw_rect(Rect2(8,12,31,14),Color("#875f45"))
-			_:
+			&"gold_watch":
 				draw_rect(Rect2(19,5,9,23),DARK)
 				draw_circle(Vector2(23,16),8,BRASS)
 				draw_line(Vector2(23,10),Vector2(23,17),INK,2)
+			_:
+				var spec := Catalog.item(item)
+				var colors := [STEEL, Color("#77b58a"), Color("#78aad5"), Color("#bd90d9"), BRASS]
+				var tint: Color = colors[clampi(int(spec.rarity)-1,0,4)]
+				var name_parts := str(spec.name).replace("-", " ").split(" ", false)
+				var initials := name_parts[0].left(3).to_upper()
+				if name_parts.size()>1 and not name_parts[1].begins_with("("):
+					initials = (name_parts[0].left(1)+name_parts[1].left(1)).to_upper()
+				draw_rect(Rect2(5,5,37,22),tint,false,1)
+				draw_string(ThemeDB.fallback_font,Vector2(5,21),initials,HORIZONTAL_ALIGNMENT_CENTER,37,13,tint)
 	elif VehicleParts.is_part(item):
 		_vehicle_part()
 	else:

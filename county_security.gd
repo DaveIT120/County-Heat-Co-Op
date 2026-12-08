@@ -45,7 +45,7 @@ func owner_of(fixture: Node3D) -> Node3D:
 	while node:
 		if node.is_in_group("county_property"):
 			return node
-		node = node.get_parent()
+		node = node.get_parent_node_3d()
 	return null
 
 
@@ -534,7 +534,16 @@ func _record_vision(source: Node3D, at: Vector3, reach: float, kind: String, loc
 	var path := PackedVector3Array()
 	if allow and reach>0.0:
 		path = Vision.outline(at,-source.global_basis.z,reach,space if visible_here else null,exclude)
-	vision_sources.append({"body":source,"at":at,"kind":kind,"reach":reach,"path":path})
+	var seen := kind=="camera"
+	if local and not seen and local.global_position.distance_squared_to(at)<80.0*80.0:
+		var eye: Vector3 = local.tracer_eye_origin()
+		var camera := get_viewport().get_camera_3d()
+		for height in [1.32,0.84]:
+			var target := at+Vector3.UP*float(height)
+			if camera and camera.is_position_in_frustum(target) and Vision._sight_ray(eye,target,space,exclude).is_empty():
+				seen = true
+				break
+	vision_sources.append({"seen":seen,"body":source,"at":at,"kind":kind,"reach":reach,"path":path})
 	if visible_here:
 		for i in range(1,path.size()-1):
 			vertices.append(to_local(path[0]))

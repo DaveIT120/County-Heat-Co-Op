@@ -971,6 +971,25 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		var hit := _shot_ray(from, far) if cover.is_empty() else cover
 		var impact: Vector3 = hit.get("position", far)
 		var collider: Node = hit.get("collider")
+		for other in get_parent().players.get_children():
+			if other==shooter or not cover.is_empty():
+				continue
+			var contact := _player_bullet_impact(other,from,impact)
+			if not contact.is_finite():
+				continue
+			var height: float = contact.y-other.collider.global_position.y
+			var region := &"head" if height>0.48 else &"right_leg" if height< -0.35 else &"torso"
+			var damage := 52 if region==&"head" else 19 if region==&"right_leg" else 31
+			var victim: int = other.get_multiplayer_authority()
+			if victim==multiplayer.get_unique_id():
+				_friendly_hit(damage,from,spec.ammo,region)
+			else:
+				_friendly_hit.rpc_id(victim,damage,from,spec.ammo,region)
+			impact = contact
+			collider = null
+			hit = {}
+			confirmed = true
+			break
 		if collider is StaticBody3D and collider.is_in_group("county_window"):
 			break_window(collider,hit.shape)
 		if collider and collider.is_in_group("county_actor"):
@@ -1101,7 +1120,7 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 	var hit := _shot_ray(from,end,excluded)
 	var collider: Node = hit.get("collider")
 	end = hit.get("position",end)
-	var player_impact := _police_player_impact(player,from,end)
+	var player_impact := _player_bullet_impact(player,from,end)
 	if player_impact.is_finite():
 		end = player_impact
 		hit.clear()
@@ -1130,13 +1149,24 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 		_shot_effect.rpc(from,endpoints,normals,targets,false,true,Vector3.INF,Vector3.FORWARD,0,false,officer.duty_weapon)
 
 
-func _police_player_impact(player: CharacterBody3D, from: Vector3, to: Vector3) -> Vector3:
+@rpc("authority","call_remote","reliable")
+func _friendly_hit(damage: int, origin: Vector3, caliber: StringName, region: StringName) -> void:
+	var local := _pickup_player(multiplayer.get_unique_id())
+	if local:
+		local.apply_damage(damage,origin,caliber,region)
+
+
+func _player_bullet_impact(player: CharacterBody3D, from: Vector3, to: Vector3) -> Vector3:
 	if not is_instance_valid(player) or player.health<=0 or player.car_pose>0.03:
 		return Vector3.INF
 	# Players use collision layer zero for co-op movement. Use their live capsule for the bullet.
 	var shape: CapsuleShape3D = player.collider.shape
 	var center: Vector3 = player.collider.global_position
-	var axis := Vector3.UP*maxf(0.0,shape.height*0.5-shape.radius)
+	var height := shape.height
+	if not player.is_multiplayer_authority() and player._remote_posture.x>0.5:
+		height = player.CROUCH_HEIGHT
+		center.y -= (shape.height-height)*0.5
+	var axis := Vector3.UP*maxf(0.0,height*0.5-shape.radius)
 	var closest := Geometry3D.get_closest_points_between_segments(from,to,center-axis,center+axis)
 	if closest[0].distance_squared_to(closest[1]) <= shape.radius*shape.radius:
 		return closest[0]

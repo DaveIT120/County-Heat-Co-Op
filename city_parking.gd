@@ -78,3 +78,11 @@ func pedestrian_exit(at: Vector3, seed: int) -> PackedVector3Array:
 		to_global(Vector3(lane,ENTRY_HEIGHT,17.1)),
 		to_global(Vector3(edge,0.24,21.5+float(posmod(seed,4))*0.65))
 	])
+
+func public_car_bays() -> Array[Transform3D]:
+	var bays: Array[Transform3D] = []
+	for level in int(get_meta("decks")):
+		for z in [-9.5,5.5]:
+			var at := Vector3(-18.2,ENTRY_HEIGHT+level*RISE+0.08,z)
+			bays.append(global_transform*Transform3D(Basis(Vector3.UP,PI/2),at))
+	return bays

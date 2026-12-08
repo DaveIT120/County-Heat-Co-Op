@@ -382,6 +382,8 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		velocity.y -= gravity * delta
 	var impact_speed := -velocity.y
 	var airborne := not is_on_floor()
+	if not airborne and not flying and not swimming and velocity.y<=0.0:
+		_step_threshold(velocity.slide(Vector3.UP)*delta)
 	move_and_slide()
 	if airborne and is_on_floor() and not flying and not swimming and impact_speed > 9.5:
 		var damage := roundi(pow(impact_speed - 9.5, 1.37) * 2.2)
@@ -431,6 +433,30 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	if third_person:
 		model.visible = camera_arm.get_hit_length() > 0.85
 	_render_and_sync(delta, planar_motion, is_on_floor(), turn_rate)
+
+
+func _step_threshold(motion: Vector3) -> void:
+	if motion.is_zero_approx():
+		return
+	var contact := KinematicCollision3D.new()
+	if not test_move(global_transform,motion,contact) or contact.get_normal().y>=cos(floor_max_angle):
+		return
+	if not contact.get_collider() is StaticBody3D:
+		return
+	var raised := global_transform
+	var lift := Vector3.UP*0.25
+	if test_move(raised,lift):
+		return
+	raised.origin += lift
+	var probe: Vector3 = motion.normalized()*(motion.length()+collider.shape.radius)
+	if test_move(raised,probe):
+		return
+	raised.origin += probe
+	var landing := KinematicCollision3D.new()
+	if test_move(raised,-lift,landing) and landing.get_normal().y>=cos(floor_max_angle):
+		var rise := lift.y+landing.get_travel().y
+		if rise>0.001:
+			global_position.y += rise+0.001
 
 
 func _step_is_on_pavement() -> bool:

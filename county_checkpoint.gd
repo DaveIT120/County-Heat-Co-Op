@@ -84,7 +84,7 @@ static func county(world) -> Dictionary:
 	var garages := {}
 	for key in world.population.fleet._records:
 		var record: Dictionary = world.population.fleet._records[key]
-		var sedan = record.home.parked_car
+		var sedan = record.car
 		if is_instance_valid(sedan):
 			garages[key] = [sedan.global_transform,world.population.fleet.car_state(sedan)]
 		elif not record.state.is_empty():

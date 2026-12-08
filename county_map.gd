@@ -296,7 +296,10 @@ func _draw_stair_run(chart: Rect2, flight: Dictionary) -> void:
 
 
 func _draw_security(chart: Rect2) -> void:
+	var heist: bool = _interior!=null or world.crime.masked(multiplayer.get_unique_id())
 	for source in world.security.vision_sources:
+		if heist and not source.seen:
+			continue
 		var at: Vector3 = source.at
 		var police: bool = source.kind in ["police","patrol"]
 		if _interior:
@@ -316,6 +319,8 @@ func _draw_security(chart: Rect2) -> void:
 				var area := (poly[index]-poly[0]).cross(poly[index+1]-poly[0])
 				if absf(area)>0.001:
 					_overlay.draw_colored_polygon(PackedVector2Array([poly[0],poly[index],poly[index+1]]),Color(1.0,0.2,0.22,0.27))
+		if _interior and source.kind=="civilian":
+			_overlay.draw_circle(position,3.0,Color("#ebb686"))
 		if police:
 			_overlay.draw_circle(position,6.0,PANEL_COLOR)
 			Pins.draw(_overlay,position,"police",Color("#91baff"),0.72)

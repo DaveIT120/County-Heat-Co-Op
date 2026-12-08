@@ -47,7 +47,7 @@ func build_vent(width: float, height: float, epoch: int) -> void:
 	var state = get_tree().get_first_node_in_group("city_loot_state")
 	if state and state.states.has(action):
 		apply(state.states[action])
-func build(type: String, seed_value: int) -> void:
+func build(type: String, seed_value: int, property_kind := "house") -> void:
 	kind = type
 	var cell := Vector3i((global_position*10).round())
 	action = StringName("interior_%s_%d_%d_%d_%d" % [kind,cell.x,cell.y,cell.z,get_parent().get_meta("layout_epoch",0)])
@@ -55,14 +55,16 @@ func build(type: String, seed_value: int) -> void:
 	add_to_group(action)
 	var timber := Props.material("#866249")
 	var steel := Props.material("#566165",0.45)
-	reward = Property.reward(kind, seed_value)
+	reward = Property.reward(kind, seed_value,property_kind)
 	match kind:
 		"loose":
 			Valuables.model(self,reward)
-			_loose_target = Props.area(self,Vector3(0.23,0.12,0.20),Vector3.ZERO,action)
+			var reach := Vector3(0.38,0.23,0.28) if Valuables.ITEMS[reward][2].x>1 else Vector3(0.23,0.16,0.20)
+			_loose_target = Props.area(self,reach,Vector3.ZERO,action)
 		"painting":
 			Valuables.model(self,reward)
-			Props.solid_box(self,Vector3(0.88,0.60,0.085),Vector3.ZERO)
+			var frame := Vector3(0.44,0.30,0.045) if reward==&"small_painting" else Vector3(0.88,0.60,0.085)
+			Props.solid_box(self,frame,Vector3.ZERO)
 		"vase":
 			var glaze := Props.material("#5e919c",0.22,0.22)
 			Props.ellipsoid(self,Vector3(0.24,0.36,0.24),Vector3.UP*0.34,glaze)
@@ -103,7 +105,7 @@ func prompt() -> String:
 		"vent": return "Lüftungsgitter abschrauben"
 		"door": return "Tür schließen" if opened else "Tür öffnen"
 		"painting": return "Unhook painting"
-		"loose": return "Golduhr nehmen" if reward==&"gold_watch" else "Geldbündel nehmen"
+		"loose": return "%s nehmen" % Valuables.ITEMS[reward][0]
 		"vase": return "Break vase"
 		"safe": return "Close safe" if opened else "Open safe"
 	return "Close closet" if opened else "Search closet"

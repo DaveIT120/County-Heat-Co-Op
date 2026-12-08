@@ -182,8 +182,9 @@ func _buy(peer: int, item: StringName) -> void:
 
 
 static func loot_value(item: StringName, difficulty: float) -> int:
-	var rarity: int = Catalog.item(item).rarity
-	return roundi((60+rarity*55)*(1.0+difficulty*0.45))
+	var spec := Catalog.item(item)
+	var base: int = spec.get("value",60+int(spec.rarity)*55)
+	return roundi(base*(1.0+difficulty*0.45))
 
 
 func quote(van: Node3D, peer: int) -> Dictionary:

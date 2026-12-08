@@ -532,6 +532,15 @@ func _slabs(left: float, right: float, back: float, front: float, y: float, thic
 		_box(Vector3((left+right)*0.5,y,(back+front)*0.5),Vector3(right-left,thickness,front-back),"#a7a49a",true)
 
 
+func public_car_bays() -> Array[Transform3D]:
+	var bays: Array[Transform3D] = []
+	if parking_ramp.has_area():
+		for side in [-1,1]:
+			var at := Vector3(side*(footprint.x/2-2.85),PARKING_LEVEL+0.08,side*1.55)
+			bays.append(global_transform*Transform3D(Basis(Vector3.UP,side*PI/2),at))
+	return bays
+
+
 func _underground_parking(w: float, d: float) -> void:
 	var slot := parking_ramp
 	var center := slot.get_center().x

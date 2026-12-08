@@ -22,14 +22,45 @@ static func make(seed_value: int, kind: String) -> Dictionary:
 		"description": job, "sidearm":sidearm, "seed": seed_value}
 
 
-static func reward(fixture: String, seed_value: int) -> StringName:
-	match fixture:
-		"painting": return &"painting"
-		"closet": return &"safe_key"
-		"vase": return &"gold_watch" if seed_value % 2 else &"cash_bundle"
-		"loose": return &"cash_bundle" if seed_value%2 else &"gold_watch"
-		"safe": return &"briefcase" if seed_value % 2 else &"antique_clock"
-	return &""
+# Hospitals, galleries and casinos share loot with existing professional and collector sites.
+const POOLS := {
+	"house":[&"gold_watch",&"jewelry_box",&"laptop",&"game_console",&"silver_cutlery",&"television",&"vintage_guitar",&"collector_card",&"cash_bundle",&"antique_clock"],
+	"villa":[&"pearl_necklace",&"jewelry_box",&"wall_safe",&"ming_vase",&"bronze_statue",&"scarab_amulet",&"antique_coin",&"electric_bike",&"small_painting"],
+	"police":[&"police_badge",&"evidence_usb",&"radio_handset",&"locked_dossier",&"bodycam_dock",&"police_armor",&"medical_case"],
+	"garage":[&"torque_wrench",&"luxury_car_key",&"drill_set",&"catalytic_converter",&"chainsaw",&"sport_engine",&"electric_bike"],
+	"office":[&"laptop",&"server_drives",&"locked_dossier",&"medical_case",&"surgery_set",&"ultrasound",&"defibrillator",&"blood_cooler",&"microscope"],
+	"bank":[&"gold_ingot",&"deposit_box",&"coin_album",&"cash_bundle",&"briefcase",&"antique_coin"],
+	"jeweler":[&"diamond_ring",&"ruby_necklace",&"gold_watch",&"gold_ingot",&"pearl_necklace",&"scarab_amulet"],
+	"hotel":[&"casino_chips",&"aged_whisky",&"hotel_safe",&"roulette_wheel",&"vintage_guitar",&"cash_bundle"],
+	"market":[&"cigarette_carton",&"till_drawer",&"collector_card",&"grow_box",&"game_console",&"cash_bundle"],
+	"fuel":[&"cigarette_carton",&"till_drawer",&"cash_bundle",&"torque_wrench",&"drill_set"],
+	"cafe":[&"aged_whisky",&"cash_bundle",&"till_drawer",&"silver_cutlery"]
+}
+
+
+static func reward(fixture: String, seed_value: int, kind := "house") -> StringName:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value,fixture,kind])
+	if fixture=="painting":
+		return &"small_painting" if rng.randf()<0.7 else &"painting"
+	if fixture=="closet" and rng.randf()<0.48:
+		return &"safe_key"
+	if fixture not in ["closet","safe","loose","vase"]:
+		return &""
+	var pool: Array = POOLS.get(kind,POOLS.house)
+	var candidates: Array[StringName] = []
+	var weights := PackedFloat32Array()
+	for id: StringName in pool:
+		if fixture=="vase" and Valuables.ITEMS[id][2]!=Vector2i.ONE:
+			continue
+		if fixture=="loose" and Valuables.bulky(id):
+			continue
+		candidates.append(id)
+		var tier: int = Valuables.ITEMS[id][3]
+		weights.append(pow(0.82 if fixture=="safe" else 0.48,tier-1))
+	if candidates.is_empty():
+		return &"cash_bundle"
+	return candidates[rng.rand_weighted(weights)]
 
 
 static func extra_fixture(difficulty: float) -> String:
@@ -45,7 +76,7 @@ static func loot_list(profile: Dictionary, kind: String, layout_seed: int) -> St
 		fixtures[1] = "safe"
 	var names := PackedStringArray()
 	for fixture in fixtures:
-		var id := reward(fixture, layout_seed)
+		var id := reward(fixture, layout_seed,kind)
 		if id != &"" and not Valuables.ITEMS[id][0] in names:
 			names.append(Valuables.ITEMS[id][0])
 	return ", ".join(names)
