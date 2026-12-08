@@ -98,6 +98,8 @@ func apply(value: int) -> void:
 			_loose_target.set_deferred("collision_layer",0 if opened else 2)
 
 func prompt() -> String:
+	if kind=="deposit_locker":
+		return "Schließfach %02d · %s" % [get_meta("number"),"leer" if opened else "Schloss knacken"]
 	var security = get_tree().get_first_node_in_group("county_security")
 	if security and security.is_locked(self):
 		return "Schloss öffnen"

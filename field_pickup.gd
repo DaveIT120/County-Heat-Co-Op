@@ -47,6 +47,8 @@ func build(action: StringName, id: StringName, amount: int, state: Dictionary, s
 	var collider_size := bounds.size.max(Vector3.ONE * 0.075)
 	_floor_clearance = collider_size.y*0.5+0.018
 	model.position -= bounds.get_center()
+	if String(id).begins_with("vault_note_"):
+		model.position.y -= (collider_size.y-bounds.size.y)*0.5
 	Props.solid_box(self, collider_size, Vector3.ZERO)
 	if id!=&"dollar_coin":
 		Props.area(self, collider_size + Vector3.ONE * 0.12, Vector3.ZERO, action)

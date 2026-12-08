@@ -241,7 +241,7 @@ func mark_for_refurbishment() -> void:
 func loot_pool() -> String:
 	var kind: String = get_meta("kind")
 	if kind=="bank":
-		return "Geldkoffer im Tresor"
+		return "Geldkoffer im Tresor · Wertgegenstände in den Schließfächern"
 	return Property.loot_list(profile, kind, layout_seed())
 
 
@@ -255,6 +255,7 @@ func _build_ground_room() -> void:
 	if tower_layout:
 		interior.furnish_tower_lobby(ground_room,footprint,ground_height,layout_seed())
 	elif get_meta("kind")=="bank":
+		preload("res://bank_interior.gd").furnish_lockers(ground_room,self)
 		return
 	elif get_meta("kind")=="house":
 		interior.furnish_house_ground(ground_room,footprint,ground_height,layout_seed())

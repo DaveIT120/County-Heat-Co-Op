@@ -17,6 +17,8 @@ func interact(action: StringName,gear) -> void:
 	if fixture == null:
 		return
 	var security = get_parent().get_parent().security
+	if fixture.kind=="deposit_locker" and fixture.opened:
+		return
 	if fixture.kind=="vault":
 		security.open_keypad(fixture)
 		return
@@ -25,7 +27,7 @@ func interact(action: StringName,gear) -> void:
 		gear.notice("Maske aufsetzen, um die Beute zu nehmen.")
 		return
 	if security and security.is_locked(fixture) and not (fixture.kind == "safe" and has_key):
-		if fixture.has_meta("bank_gate") and not has_pick:
+		if (fixture.has_meta("bank_gate") or fixture.kind=="deposit_locker") and not has_pick:
 			gear.notice("Dietrich benötigt.")
 			return
 		security.begin_lock(action,gear)
@@ -78,7 +80,7 @@ func activate(prop, peer := 0) -> void:
 		if world.crime.viable(world.security.owner_of(prop)) and not world.crime.masked(peer):
 			return
 	var previous: int = states.get(prop.action,0)
-	if previous == 1 and not prop.door:
+	if previous == 1 and (not prop.door or prop.kind=="deposit_locker"):
 		return
 	var value := 2 if previous == 1 else 1
 	_apply(prop.action,value)

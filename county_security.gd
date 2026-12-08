@@ -62,7 +62,7 @@ func is_locked(fixture: Node3D) -> bool:
 	if not world.crime.viable(property) or fixture.opened or _opened.has(_lock_key(fixture,property)):
 		return false
 	var difficulty: float = property.profile.difficulty
-	if fixture.has_meta("bank_gate"):
+	if fixture.has_meta("bank_gate") or fixture.kind=="deposit_locker":
 		return true
 	match fixture.kind:
 		"safe": return true
@@ -1255,7 +1255,7 @@ func _intimidate(target: Citizen) -> void:
 	for body in world.field_site._pickups.values():
 		if body.weapon_state.get("bank","")==key and String(body.item)=="vault_note_"+str(record.code):
 			return
-	var at := target.global_position+_counter_forward(shop)*1.12-shop.global_basis.x*.52+Vector3.UP*1.25
+	var at := shop.to_global(shop.get_meta("note_drop"))
 	world.field_site.spawn_collectible(StringName("vault_note_"+str(record.code)),1,{"bank":key},at)
 
 
@@ -1281,6 +1281,14 @@ func pose_subdued(actor: Citizen, delta: float) -> bool:
 func restock_bank(bank: Node3D) -> void:
 	var vault: Node3D = bank.get_meta("bank_vault")
 	var gate: Node3D = vault.get_meta("gate")
+	const Bank := preload("res://bank_interior.gd")
+	for number in range(1,Bank.LOCKER_COUNT+1):
+		var action := Bank.locker_action(bank,number)
+		world.field_site.interiors.states.erase(action)
+		_opened.erase(StringName("%s@%d" % [action,bank.room_generation()]))
+		var locker := get_tree().get_first_node_in_group(action)
+		if locker:
+			locker.apply(0)
 	bank_records.erase(String(bank.name))
 	_opened.erase(_lock_key(gate,bank))
 	for fixture in [gate,vault]:
