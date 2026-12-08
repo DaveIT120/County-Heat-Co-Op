@@ -297,7 +297,7 @@ func _keep_distance(delta: float) -> Vector3:
 	return _spacing_velocity.limit_length(1.0)*delta
 
 
-func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, seated := false) -> void:
+func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, seated := false, surrender := false) -> void:
 	if health<=0 and not visible:
 		return
 	_select_detail(delta)
@@ -329,7 +329,7 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 	_proxy.scale.y = 1.0
 	_proxy.rotation.x = -PI/2.0 if laying else 0.0
 	if _proxy.visible and not laying:
-		_proxy.pose(delta,Vector2(local_motion.x,local_motion.z).length(),armed,seated)
+		_proxy.pose(delta,Vector2(local_motion.x,local_motion.z).length(),armed,seated,surrender)
 	if is_instance_valid(body) and body.visible:
 		if is_instance_valid(_holster):
 			_holster.visible = health>0 and not armed
@@ -349,6 +349,8 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 				mode = Vector2(fposmod(idle_time*0.32,1.0),-5)
 				prop = &"wire_cutters"
 		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,float(seated),duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0),mode,prop)
+		if surrender:
+			body.raise_hands()
 		body.rotation.x = lerpf(body.rotation.x,-PI/2.0 if laying else 0.0,1.0-exp(-7.0*delta))
 		body.rotation.z = ejected*0.9
 		body.position = Vector3(0,0.19 if laying else 0.57 if seated else 0.84,0)

@@ -159,6 +159,8 @@ func _receive_lead(peer: int, at: Vector3, time: float) -> void:
 func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked := false) -> void:
 	if not multiplayer.is_server() or not masked(peer):
 		return
+	if is_instance_valid(witness) and witness.has_meta("cashier"):
+		return
 	if wanted(peer)>0:
 		spot(peer,at)
 		if not attacked:

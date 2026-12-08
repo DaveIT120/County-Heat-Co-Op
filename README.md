@@ -1,12 +1,14 @@
 # County Heat Co-Op
 
-A private two-player PvE heist game for co-op play over Hamachi.
+A two-player PvE heist game for co-op play over Hamachi.
 
 ## Play the prototype
 
 On Windows, double-click **Start Game.bat**. If prompted, select your Godot 4 executable. Set the optional `GODOT_EXE` environment variable to its full path to remember a custom installation.
 
-Import `project.godot` in Godot 4.3 or later and press F6 with `world.tscn` open, or F5 to run the project.
+On Linux, install Godot 4.5 or later and run `sh start.sh` from the repository root. The launcher finds `godot4` or `godot` on your PATH, imports the assets, and starts the game. For a standalone download, run `GODOT_EXE="/full/path/to/Godot" sh start.sh`.
+
+On either platform, you can also import `project.godot` in the Godot editor and press F5.
 
 Move with WASD, look with the mouse, and jump with Space. Press **V** to switch between first and third person. The 4,096 × 4,096 metre county has winding highways, narrower side roads, hillside switchbacks and a connected downtown street network. Head north from spawn to pass beneath the east–west viaduct. Follow its ramps to travel across the upper deck. Falling off the map returns you to spawn.
 

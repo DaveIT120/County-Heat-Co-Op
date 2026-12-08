@@ -96,9 +96,7 @@ func _set_test_site(id: String) -> void:
 
 
 func sync_test_sites(peer: int) -> void:
-	for id in empty_registers:
-		_register_status.rpc_id(peer,id,0)
-	for id in _register_deadlines:
+	for id in _register_display:
 		_register_status.rpc_id(peer,id,_register_display[id])
 	for site in _test_profiles:
 		if is_instance_valid(site):
@@ -177,7 +175,8 @@ func _stream_sites() -> void:
 		var site: Node3D = actor.get_meta("staff_site")
 		if not people.has(id) and actor.call_progress<0.0 and not _nearby.has(site):
 			_staff_memory[id] = {"at":actor.global_position,"yaw":actor.rotation.y,"shift":actor.get_meta("staff_shift",-1)}
-			if multiplayer.is_server() and _register_deadlines.erase(id):
+			if multiplayer.is_server() and actor.has_meta("cashier"):
+				_register_deadlines.erase(id)
 				_publish_register(id,-1)
 			actor.queue_free()
 			_staff.erase(id)
@@ -396,7 +395,7 @@ func _scan_vision() -> void:
 	for player in world.players.get_children():
 		nearby.append(player.global_position)
 	for body in get_tree().get_nodes_in_group("county_actor"):
-		if body.health<=0 or body.resting or is_instance_valid(body.seated_car) or body.call_progress>=0.0:
+		if body.has_meta("cashier") or body.health<=0 or body.resting or is_instance_valid(body.seated_car) or body.call_progress>=0.0:
 			continue
 		if not body.uniform and not nearby.any(func(at): return at.distance_squared_to(body.global_position)<48.0*48.0):
 			continue
@@ -497,7 +496,7 @@ func hear(at: Vector3, radius: float, _source_peer := 0) -> void:
 	var now: float = world.clock.seconds()
 	var space := get_world_3d().direct_space_state
 	for actor: Node3D in get_tree().get_nodes_in_group("county_actor"):
-		if actor.health<=0 or actor.uniform or actor.call_progress>=0.0 or is_instance_valid(actor.seated_car):
+		if actor.has_meta("cashier") or actor.health<=0 or actor.uniform or actor.call_progress>=0.0 or is_instance_valid(actor.seated_car):
 			continue
 		var ears := actor.global_position+Vector3.UP*1.35
 		var distance := ears.distance_to(at)
@@ -1109,8 +1108,6 @@ func _check_registers() -> void:
 		if not actor.has_meta("cashier"):
 			continue
 		var id := String(actor.name)
-		if empty_registers.has(id):
-			continue
 		var robber: CharacterBody3D
 		if actor.health>0:
 			for player in world.players.get_children():
@@ -1118,12 +1115,15 @@ func _check_registers() -> void:
 					robber = player
 					break
 		if not robber:
-			if _register_deadlines.erase(id):
-				_publish_register(id,-1)
+			_register_deadlines.erase(id)
+			_publish_register(id,-1)
 			continue
 		if actor.civilian_sidearm!=&"":
 			if actor.defense_peer==0:
 				world.population.vision_alert(actor,robber.get_multiplayer_authority(),robber.global_position)
+			continue
+		if empty_registers.has(id):
+			_publish_register(id,0)
 			continue
 		if not _register_deadlines.has(id):
 			_register_deadlines[id] = now+CASHIER_SECONDS
@@ -1181,4 +1181,4 @@ func _pose_cashier(actor: Citizen, delta: float) -> void:
 		activity = "Kasse leer"
 	elif seconds>0:
 		activity = "Packt das Geld zusammen · %d s" % seconds
-	actor.pose(delta,Vector3.ZERO,activity,false)
+	actor.pose(delta,Vector3.ZERO,activity,false,false,seconds>=0 and actor.health>0)

@@ -28,7 +28,7 @@ func build(jacket: Color) -> void:
 	visibility_range_end = 145.0
 
 
-func pose(delta: float, pace: float, aiming: bool, seated: bool) -> void:
+func pose(delta: float, pace: float, aiming: bool, seated: bool, surrender := false) -> void:
 	if not _hands_ready:
 		_hands_ready = true
 		const Props := preload("res://prop_mesh.gd")
@@ -38,6 +38,10 @@ func pose(delta: float, pace: float, aiming: bool, seated: bool) -> void:
 			_arms.append(arm)
 	_phase = fposmod(_phase+delta*(4.0+pace*1.65),TAU)
 	for index in _arms.size():
+		var side := -1.0 if index==0 else 1.0
+		_arms[index].position.x = side*(0.32 if surrender else 0.26)
+		_arms[index].position.y = 1.52 if surrender else 1.10
+		_arms[index].rotation.z = -side*0.35 if surrender else 0.0
 		var phase := sin(_phase+PI*index)*minf(pace/5.0,1.0)*0.68
 		_arms[index].rotation.x = -1.32 if aiming else -0.75 if seated else phase
 		_arms[index].position.z = -0.24 if aiming else -0.13 if seated else sin(phase)*0.12

@@ -206,6 +206,12 @@ func set_carried_item(item: StringName) -> void:
 		Items.build(_carry_model, item, true)
 
 
+func raise_hands() -> void:
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		_reach_hand(i,Vector3(side*0.40,0.70,-0.10),1.0)
+
+
 func holster_sidearm(id: StringName) -> Node3D:
 	var holster := Props.pivot(_hips, Vector3(0.183, -0.082, -0.015))
 	holster.rotation.x = -PI * 0.47
