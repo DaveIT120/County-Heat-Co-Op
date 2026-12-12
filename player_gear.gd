@@ -512,7 +512,7 @@ func take_loot(item: StringName, quantity: int, weapon_state := {}, pickup_at :=
 			notice(Catalog.item(item).description)
 		else:
 			notice("%s  +%d" % [Catalog.item(item).name, accepted])
-		if item in [&"cash_bundle",&"gold_watch",&"safe_key",&"lockpick"] and player.car_pose<0.03:
+		if Catalog.Valuables.ITEMS.has(item) and Catalog.item(item).size==Vector2i.ONE and item not in Catalog.Valuables.MELEE and player.car_pose<0.03:
 			_small_pickup = item
 			_pickup_time = SMALL_PICKUP_TIME
 			_pickup_height = -9.0 if pickup_at.is_finite() and pickup_at.y>player.global_position.y-0.42 else -10.0

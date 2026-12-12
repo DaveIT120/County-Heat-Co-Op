@@ -19,6 +19,9 @@ const SITES := {
 }
 
 var atlas := Image.create(HALF * 2, HALF * 2, false, Image.FORMAT_RGB8)
+const STOP_LINE_OFFSET := 16.4
+const STOP_CENTER_OFFSET := 19.0
+var paved_routes: Array[Dictionary] = []
 var frontages: Array[Dictionary] = []
 var crossings: Array[Dictionary] = []
 var public_lots: Array[Rect2] = []
@@ -36,6 +39,7 @@ func build() -> void:
 		lot.position = Vector3(site.get_center().x, 0, site.get_center().y)
 		lot.set_meta("footprint_metres", site.size)
 		add_child(lot)
+	travel.stop_center_offset = STOP_CENTER_OFFSET
 	_city_streets()
 	travel.build_sidewalks()
 	# Trunk road and regional branches share explicit junctions.
@@ -119,6 +123,7 @@ func _route(points: Array, radius: int, urban := false, sidewalks_only := false)
 		for point in samples:
 			_stamp(Vector2i(point.round()) + Vector2i.ONE * HALF, radius + 4, Color(0,0.5,1))
 		return
+	paved_routes.append({"curve": curve, "radius": radius, "urban": urban})
 	if not urban:
 		# Extend the sidewalk through trunk-road junctions while preserving existing asphalt.
 		for point in samples:
@@ -179,6 +184,8 @@ func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void
 	add_child(bridge)
 	var deck := SurfaceTool.new()
 	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var paint := SurfaceTool.new()
+	paint.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for x in range(-half_length, half_length, 4):
 		deck.set_color(Color("#434b50"))
 		var left := _deck_height(x, half_length, height)
@@ -186,6 +193,10 @@ func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void
 		# Box sections meet at shared edges, including through the ramp transitions.
 		var a := Vector3(x, left, -width * 0.5)
 		var b := Vector3(x + 4, right, -width * 0.5)
+		_deck_mark(paint, x, left, right, -width * 0.5 + 0.32, 0.12, Color("#e9e6d9"))
+		_deck_mark(paint, x, left, right, width * 0.5 - 0.32, 0.12, Color("#e9e6d9"))
+		if posmod(x + half_length,12) == 0:
+			_deck_mark(paint, x, left, right, 0.0, 0.14, Color("#eab746"))
 		var c := a + Vector3.BACK * width
 		var d := b + Vector3.BACK * width
 		var drop := Vector3.DOWN * 0.65
@@ -232,6 +243,13 @@ func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void
 	surface.material_override = concrete
 	bridge.add_child(surface)
 	surface.create_trimesh_collision()
+	paint.generate_normals()
+	var markings := MeshInstance3D.new()
+	markings.name = "DeckMarkings"
+	markings.mesh = paint.commit()
+	markings.material_override = concrete
+	markings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bridge.add_child(markings)
 	var pier := BoxMesh.new()
 	pier.size = Vector3(2.4, height - 0.4, width - 3.0)
 	var material := StandardMaterial3D.new()
@@ -246,6 +264,16 @@ func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void
 		support.position = Vector3(half_length * fraction, (height - 0.4) * 0.5, 0)
 		bridge.add_child(support)
 		support.create_trimesh_collision()
+
+
+func _deck_mark(paint: SurfaceTool, x: float, left: float, right: float, lane: float, width: float, color: Color) -> void:
+	var a := Vector3(x, left + 0.011, lane - width * 0.5)
+	var b := Vector3(x + 4.0, right + 0.011, lane - width * 0.5)
+	var c := a + Vector3.BACK * width
+	var d := b + Vector3.BACK * width
+	paint.set_color(color)
+	for point in [a,b,c,b,d,c]:
+		paint.add_vertex(point)
 
 
 func reserved_road_under_pier(x: float, z: float, width: float) -> bool:

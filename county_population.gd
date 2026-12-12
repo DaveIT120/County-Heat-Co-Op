@@ -25,6 +25,7 @@ var _destinations := {"park": [], "market": [], "parking": [], "work": [], "poli
 var _refresh := 0.0
 var _dispatches: Array[Dictionary] = []
 var _air_units := {}
+var map_vehicle_poses := {}
 var _pending_units: Array[Dictionary] = []
 var _dispatch_sequence := 0
 var _next_spawn_check := -1.0
@@ -128,13 +129,14 @@ func _routine(record: Dictionary, day: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([record.home.profile.seed, day])
 	var work := rng.randi_range(472,565)
-	var work_end := work+rng.randi_range(180,240)
+	var work_end := work+rng.randi_range(55,95)
 	var second_shop := rng.randf()<0.45
 	var cook_start := work_end+(69 if second_shop else 35)
-	var cook_end := cook_start+120
+	var cook_end := cook_start+rng.randi_range(16,26)
 	var leisure := maxi(cook_end+20,rng.randi_range(910,990))
 	var evening := maxi(leisure+40,rng.randi_range(1035,1110))
-	var routine := [[0,"sleep"],[rng.randi_range(345,450),"bath"],[rng.randi_range(452,470),"home"],
+	var bath_start := rng.randi_range(396,438)
+	var routine := [[0,"sleep"],[bath_start,"bath"],[bath_start+rng.randi_range(8,16),"home"],
 		[work,"work" if rng.randf()<0.70 else "park"],
 		[work_end,"market"],[cook_start,"cook"],[cook_end,"home"],
 		[leisure,"park" if rng.randf()<0.65 else "errand"],
@@ -239,6 +241,8 @@ func _stream() -> void:
 	var candidates := []
 	var projected := {}
 	var occupancy := {}
+	var county_map_open: bool = is_instance_valid(world.world_map) and world.world_map.visible
+	map_vehicle_poses.clear()
 	for index in _homes.size():
 		var home: Node3D = _homes[index].home
 		var score := INF
@@ -268,7 +272,7 @@ func _stream() -> void:
 				car_near = car_near or _xy(visitor).distance_squared_to(_xy(car_point))<140.0*140.0
 		if car_near and not timeline.trip and not timeline.parked:
 			projected[String(home.name)] = home.garage_bay.global_transform
-		elif car_near:
+		elif car_near or county_map_open and resident.is_empty() and car_point.is_finite() and (timeline.trip or timeline.parked):
 			var record: Dictionary = _homes[index]
 			var cell := Vector2i((_xy(car_point)/10.0).floor())
 			if record.get("road_cell")!=cell:
@@ -283,7 +287,9 @@ func _stream() -> void:
 				var lane := Vector2(-tangent.y,tangent.x)*shoulder
 				var road_point: Vector2 = edge.at+tangent*clampf(tangent.dot(_xy(car_point)-edge.at),-10.0,10.0)
 				var pose := Transform3D(Basis(Vector3.UP,atan2(-tangent.x,-tangent.y)),_ground(road_point+lane))
-				projected[String(home.name)] = pose
+				map_vehicle_poses[String(home.name)] = pose
+				if car_near:
+					projected[String(home.name)] = pose
 				if timeline.trip:
 					timeline.at = pose.origin
 		if score >= 150.0*150.0:
@@ -506,9 +512,13 @@ func _append_inside(data: Dictionary, home: Node3D, room: Node3D) -> void:
 	if not room or not room.has_meta(room_name+"_waypoint"):
 		return
 	var waypoint: Vector3 = room.get_meta(room_name+"_waypoint")
-	var entry: Vector3 = room.get_meta(room_name+"_entry")
-	_room_entry(data,room,entry)
-	data.walking.append(_walk(room.to_global(waypoint)))
+	if home.uses_generated_rooms():
+		for step in home.pursuit_route(_inside(home),room.to_global(waypoint)):
+			data.walking.append(_walk(step.p,false,step.tower.tower_door(step.floor,step.key) if step.has("tower") else step.door))
+	else:
+		var entry: Vector3 = room.get_meta(room_name+"_entry")
+		_room_entry(data,room,entry)
+		data.walking.append(_walk(room.to_global(waypoint)))
 
 
 func _room_entry(data: Dictionary, room: Node3D, entry: Vector3) -> void:
@@ -610,6 +620,8 @@ func _update_resident(data: Dictionary, delta: float, pedestrians: PackedVector2
 			data.obstructed = 0.0
 	elif is_instance_valid(data.car_destination):
 		_depart(data,data.car_destination)
+	elif data.task in ["home","work","cook","market","errand"] and _visit_room_station(data,avatar,delta):
+		return
 	elif data.task in ["work","cook"] and is_instance_valid(data.location) and data.location.get("ground_room")!=null:
 		var room: Node3D = data.location.ground_room
 		var station := "study_waypoint" if data.task=="work" else "cook_waypoint"
@@ -642,6 +654,27 @@ func _update_resident(data: Dictionary, delta: float, pedestrians: PackedVector2
 	var resting: bool = data.task == "sleep" and data.walking.is_empty()
 	var activity: String = ACTIVITY.calling if data.until>clock.seconds() else data.get("park_activity",{}).get("label",ACTIVITY[data.task]) if data.task=="park" else ACTIVITY[data.task]
 	avatar.pose(delta,motion,activity,resting)
+
+
+func _visit_room_station(data: Dictionary,actor: Citizen,delta: float) -> bool:
+	var site := data.location as Node3D
+	if not is_instance_valid(site) or not site.uses_generated_rooms() or not site.pursuit_contains(actor.global_position):
+		return false
+	var schedule: Dictionary = world.security._staff_activity(site,0,int(actor.profile.seed))
+	var target: Vector3 = schedule.at
+	if not target.is_finite():
+		return false
+	var seated: bool = schedule.seated and actor.global_position.distance_to(target)<.63
+	if seated and get_tree().get_nodes_in_group("county_actor").any(func(worker):
+		return worker!=actor and worker.health>0 and worker.seated_at.distance_squared_to(target)<.55*.55):
+		target = world.security._staff_spot(site,site.floor_for(actor.global_position),int(actor.profile.seed),schedule.shift)
+		seated = false
+	var arrived := actor.global_position.distance_to(target)<.57
+	if seated:
+		actor.seated_at = target
+	var motion := _follow_building_route(actor,target,2.1,delta,clock.seconds()) if not arrived else Vector3.ZERO
+	actor.pose(delta,motion,schedule.label if arrived else "Unterwegs",false,seated)
+	return true
 
 
 func _park_activity(data: Dictionary, avatar: Citizen) -> String:
@@ -963,12 +996,12 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	if car.headlights_on != clock.night:
 		car.headlights_on = clock.night
 		car._refresh_dashboard()
-	if waypoint.controlled and not urgent and not data.committed:
-		if not clock.cars_may_cross(waypoint.east) and distance < 13.0:
-			car.speed = 0.0
-			return false
-		if distance < 10.0:
-			data.committed = true
+	var stop_for_red: bool = waypoint.controlled and not urgent and not data.committed and not clock.cars_may_cross(waypoint.east)
+	if stop_for_red and distance <= 0.45:
+		car.speed = 0.0
+		return false
+	if waypoint.controlled and not stop_for_red and distance < 1.0:
+		data.committed = true
 	var direction := location.direction_to(target)
 	for person in pedestrians:
 		if _in_lane(location,direction,person,12.0,2.4):
@@ -997,6 +1030,8 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 				data.blocked = 0.0
 			return false
 	var limit := minf(speed,3.5) if waypoint.get("parking",false) else minf(speed,8.0) if bypass else speed
+	if stop_for_red:
+		limit = minf(limit, sqrt(2.0 * 8.0 * maxf(0.0, distance - 0.35)))
 	car.speed = move_toward(car.speed,limit,delta*8.0)
 	var next := location.move_toward(target,car.speed*delta)
 	var destination := _traffic_destination(car,next)
@@ -1025,7 +1060,7 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	if hit and hit.get_normal().y < 0.66:
 		car.speed = 0.0
 		data.blocked = float(data.get("blocked",0.0))+delta
-		if hit.get_collider().is_in_group("county_vehicle") and not response and hit.get_collider().emergency=="" and lost_speed>3.8:
+		if hit.get_collider() is Vehicle and not response and hit.get_collider().emergency=="" and lost_speed>3.8:
 			car._damage(lost_speed,0.2)
 			hit.get_collider()._damage(lost_speed*0.63,0.1)
 			traffic_collision(car,hit.get_collider(),lost_speed)
@@ -1033,7 +1068,7 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 			_retry_parking(data)
 	else:
 		data.blocked = 0.0
-	if _xy(car.global_position).distance_to(target) < 0.44:
+	if not stop_for_red and _xy(car.global_position).distance_to(target) < 0.44:
 		data.step += 1
 		data.committed = false
 	return false
@@ -1964,7 +1999,7 @@ func _passenger_engagement(data: Dictionary, officer: Citizen, suspect_car: Node
 			target = data.get("wheel_target",Vector3.INF)
 	officer.armed = target.is_finite()
 	officer.response_look = target
-	if officer.armed and now>=officer.next_response_action and multiplayer.is_server():
+	if officer.armed and multiplayer.is_server() and officer.can_fire_on_sight(suspect_car.get_instance_id(), now) and now>=officer.next_response_action:
 		officer.next_response_action = now+randf_range(0.7,1.25)
 		# Refresh the wheel ray at the instant of the shot, since both vehicles are moving.
 		target = world.field_site.police_wheel_target(car,suspect_car)
@@ -2389,7 +2424,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 		if officer.armed:
 			if assignment in ["","breach"] and officer.global_position.distance_to(target)<5.4 and _pursuit_same_area(officer.global_position,target):
 				target = officer.global_position
-			if now >= officer.next_response_action and multiplayer.is_server():
+			if multiplayer.is_server() and officer.can_fire_on_sight(suspect.get_instance_id() if suspect else subject.get_instance_id(), now) and now >= officer.next_response_action:
 				officer.next_response_action = now+randf_range(0.82,1.24)+index*0.12
 				world.field_site.queue_police_shot(officer,visible_point,suspect)
 	var motion := _follow_building_route(officer,target,4.7 if suspect else 3.0,delta,now) if officer.global_position.distance_to(target)>0.88 else Vector3.ZERO

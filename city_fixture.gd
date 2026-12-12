@@ -11,6 +11,7 @@ var opened := false
 var doorway_width := 0.0
 var _swing: StaticBody3D
 var _loose_target: Area3D
+var _loot_marker: MeshInstance3D
 
 func build_door(width: float, height: float, season := 0) -> void:
 	kind = "door"
@@ -70,25 +71,54 @@ func build(type: String, seed_value: int, property_kind := "house") -> void:
 			Props.ellipsoid(self,Vector3(0.24,0.36,0.24),Vector3.UP*0.34,glaze)
 			Props.taper(self,0.15,0.095,0.19,1,Vector3.UP*0.68,glaze)
 			Props.solid_box(self,Vector3(0.44,0.75,0.44),Vector3.UP*0.37)
-		"closet","safe":
+		"closet","safe","cabinet","drawer":
 			var safe := kind == "safe"
 			var mat := steel if safe else timber
-			var h := 1.0 if safe else 1.95
+			var h := 1.95 if kind=="closet" else 1.0
 			for side in [-1,1]:
-				Props.box(self,Vector3(0.075,h,0.7),Vector3(side*0.50,h/2,0),mat)
+				_container_panel(Vector3(0.075,h,0.7),Vector3(side*0.50,h/2,0),mat)
 			for y in [0.05,h-0.05,h*0.48]:
-				Props.box(self,Vector3(1,0.085,0.7),Vector3(0,y,0),mat)
-			Props.box(self,Vector3(1,h,0.06),Vector3(0,h/2,-0.33),mat)
+				_container_panel(Vector3(1,0.085,0.7),Vector3(0,y,0),mat)
+			_container_panel(Vector3(1,h,0.06),Vector3(0,h/2,-0.33),mat)
 			door = Props.pivot(self,Vector3(-0.5,0,0.37))
-			Props.box(door,Vector3(1,h,0.08),Vector3(0.5,h/2,0),mat)
+			_swing = StaticBody3D.new()
+			_swing.set_meta("interaction",action)
+			door.add_child(_swing)
+			Props.box(_swing,Vector3(1,h,0.08),Vector3(0.5,h/2,0),mat)
+			Props.solid_box(_swing,Vector3(1,h,0.08),Vector3(0.5,h/2,0))
 			Props.box(door,Vector3(0.09,0.18,0.09),Vector3(0.83,h*0.52,0.075),Props.material("#ccae72"))
-			Props.solid_box(self,Vector3(1.05,h,0.73),Vector3.UP*h/2)
+			set_meta("loot_shelf",h*.48+.10)
+			show_unsearched_loot(h+.22)
 	var state = get_tree().get_first_node_in_group("city_loot_state")
 	if state and state.states.has(action):
 		apply(state.states[action])
 
+
+func _container_panel(size: Vector3, at: Vector3, material: Material) -> void:
+	Props.box(self,size,at,material)
+	Props.solid_box(self,size,at)
+
+
+func show_unsearched_loot(height: float) -> void:
+	if not Valuables.ITEMS.has(reward):
+		return
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = .047
+	mesh.bottom_radius = .025
+	mesh.height = .42
+	var material := StandardMaterial3D.new()
+	var tint := preload("res://weapon_catalog.gd").rarity_color(int(Valuables.ITEMS[reward][3]))
+	material.albedo_color = Color(tint,.57)
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_loot_marker = Props.piece(self,mesh,Vector3(0,height,0.29),material)
+	_loot_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_loot_marker.visibility_range_end = 24.0
+
 func apply(value: int) -> void:
 	opened = value == 1
+	if _loot_marker:
+		_loot_marker.visible = value==0
 	if door:
 		door.rotation.y = -1.65 if opened else 0.0
 	else:
@@ -110,5 +140,7 @@ func prompt() -> String:
 		"painting": return "Unhook painting"
 		"loose": return "%s nehmen" % Valuables.ITEMS[reward][0]
 		"vase": return "Break vase"
-		"safe": return "Close safe" if opened else "Open safe"
-	return "Close closet" if opened else "Search closet"
+		"safe": return "Tresor schließen" if opened else "Tresor öffnen"
+		"drawer": return "Schublade schließen" if opened else "Schublade öffnen"
+		"cabinet": return "Fach schließen" if opened else "Fach öffnen"
+	return "Schrank schließen" if opened else "Schrank öffnen"

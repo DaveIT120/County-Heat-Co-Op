@@ -79,7 +79,7 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 	var collider: Node = hit.collider
 	var index: int = collider.get_meta("target_index", -1)
 	if collider is StaticBody3D and collider.is_in_group("county_window"):
-		site.break_window(collider,hit.shape)
+		site.break_window(collider,hit.shape,peer)
 		if not using_tool:
 			_feedback(peer,5,from,&"glass")
 		site.hit_feedback(peer,&"melee")
@@ -163,7 +163,8 @@ func _receive_feedback(damage: int, from: Vector3, kind: StringName) -> void:
 	var player: CharacterBody3D = site._pickup_player(multiplayer.get_unique_id())
 	if player == null:
 		return
-	player.apply_damage(damage, from, &"", &"right_arm" if kind == &"glass" else &"torso")
+	var loss := mini(damage,maxi(0,player.health-1)) if kind==&"glass" else damage
+	player.apply_damage(loss, from, &"", &"right_arm" if kind == &"glass" else &"torso")
 	if kind == &"parried":
 		player.gear.fists.stagger()
 	if kind not in [&"",&"fists_damage"]:

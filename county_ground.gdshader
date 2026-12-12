@@ -16,19 +16,7 @@ void fragment() {
 	float dirt = 1.0 - smoothstep(2.4, 3.8, distance_to_trail + 0.4 * sin(p.y * 0.7));
 	vec3 ground = mix(meadow, vec3(0.35, 0.27, 0.17), dirt);
 	vec3 road = texture(road_atlas, (p + vec2(2048.5)) / 4096.0).rgb;
-	float grain = sin(p.x * 2.3) * cos(p.y * 1.7) * 0.009 / (1.0 + length(fwidth(p)));
-	ground = mix(ground, vec3(0.35, 0.32, 0.24) + variation * 0.025, road.b);
-	vec2 joints = abs(mod(p, 2.4) - 1.2);
-	float joint = 1.0 - smoothstep(0.015, 0.05 + length(fwidth(p)), min(joints.x, joints.y));
-	ground = mix(ground, vec3(0.53, 0.51, 0.47) - 0.07 * joint, road.b * min(1.0, road.g * 2.0));
-	vec2 uv = (p + vec2(2048.5)) / 4096.0;
-	float curb = max(max(texture(road_atlas, uv+vec2(0.00024,0)).r, texture(road_atlas, uv-vec2(0.00024,0)).r),
-		max(texture(road_atlas, uv+vec2(0,0.00024)).r, texture(road_atlas, uv-vec2(0,0.00024)).r));
-	ground = mix(ground, vec3(0.65,0.63,0.57), curb * road.b * road.g);
-	ground = mix(ground, vec3(0.065, 0.074, 0.079) + grain, smoothstep(0.05, 0.95, road.r));
-	ALBEDO = mix(ground, vec3(0.75, 0.62, 0.32), smoothstep(0.5, 0.95, road.g));
-	float paint = road.r * road.b;
-	float aa = clamp(fwidth(paint), 0.035, 0.45);
-	ALBEDO = mix(ALBEDO, vec3(0.69,0.68,0.61), smoothstep(0.5-aa,0.5+aa,paint));
+	// Blue-only atlas areas are construction lots. Roads and sidewalks have their own geometry.
+	ALBEDO = mix(ground, vec3(0.35, 0.32, 0.24) + variation * 0.025, road.b * (1.0 - road.r) * (1.0 - smoothstep(0.1, 0.45, road.g)));
 	ROUGHNESS = 1.0;
 }

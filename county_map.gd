@@ -45,6 +45,25 @@ var _render_tick := 0.0
 var _map_ground := []
 
 
+const MapVehicle := preload("res://field_car.gd")
+const MapSedan := preload("res://citizen_car.gd")
+const VendorVan := preload("res://market_van.gd")
+const MAP_INK := Color("#233335")
+const FOOTPRINT_COLORS := {
+	"house":Color("#8fb769"), "villa":Color("#9bbc73"), "cafe":Color("#d49e72"),
+	"market":Color("#d5a974"), "parking":Color("#9cabae"), "hotel":Color("#849bc0"),
+	"office":Color("#8dacc2"), "bank":Color("#a8a6c3"), "police":Color("#749dc7"),
+	"garage":Color("#8d9f9e"), "dealer":Color("#8da8c0"), "jeweler":Color("#b69db6")
+}
+var _buildings: Array[Node] = []
+var _vehicles: Array[Node] = []
+var _scan_vehicles := 0.0
+var _unloaded_cars: Array[Transform3D] = []
+
+
+const RoomLayout := preload("res://county_room_layout.gd")
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP if expanded else Control.MOUSE_FILTER_IGNORE
 	_surface = TextureRect.new()
@@ -53,6 +72,7 @@ func _ready() -> void:
 	_surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas = ShaderMaterial.new()
 	_canvas.shader = MapShader
+	_canvas.set_shader_parameter("relief",world.get_node("Landscape").map_relief)
 	_surface.material = _canvas
 	add_child(_surface)
 	_overlay = Control.new()
@@ -60,6 +80,7 @@ func _ready() -> void:
 	add_child(_overlay)
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.draw.connect(_draw_overlay)
+	_buildings = get_tree().get_nodes_in_group("county_property")
 	for building in world.get_node("Landscape/City").get_children():
 		var kind: String = building.get_meta("kind","")
 		if POIS.has(kind):
@@ -96,13 +117,33 @@ func _process(delta: float) -> void:
 		_interior_scan -= delta
 		return
 	_render_tick = 1.0/24.0
+	_scan_vehicles -= delta if expanded else 1.0/24.0
+	if _scan_vehicles <= 0.0:
+		_scan_vehicles = 0.30
+		_vehicles = get_tree().get_nodes_in_group("county_vehicle")
+		_vehicles.append_array(get_tree().get_nodes_in_group("transit_vehicle"))
+		for van in world.market.vans.values():
+			if is_instance_valid(van) and not _vehicles.has(van):
+				_vehicles.append(van)
+		_unloaded_cars.clear()
+		for record in world.population.fleet._records.values():
+			if not is_instance_valid(record.car) and not record.state.get("wrecked",false):
+				_unloaded_cars.append(world.population.map_vehicle_poses.get(record.id,record.pose))
+		for helicopter in world.population._air_units.values():
+			_vehicles.append(helicopter)
 	var player := _local_player()
 	_interior_scan -= delta
 	if _interior_scan<=0.0:
 		_interior_scan = 0.16
-		var site: Node3D = world.city.nearest_building(player.global_position,2.0) if player else null
-		if show_county_view or not site or not site.has_method("floor_for") or not site.pursuit_contains(player.global_position) or site.to_local(player.global_position).y<0.0:
+		var site: Node3D = world.city.nearest_building(player.global_position,6.0) if player else null
+		if show_county_view or not site:
 			site = null
+		else:
+			var local: Vector3 = site.to_local(player.global_position)
+			var annex: Rect2 = site.garage_plan_rect()
+			var in_annex := annex.has_point(_xz(local)) and local.y<2.8
+			if local.y<0.0 or not (in_annex or site.pursuit_contains(player.global_position)):
+				site = null
 		var floor_index: int = site.floor_for(player.global_position-Vector3.UP*0.68) if site else 0
 		if site!=_interior or floor_index!=_floor:
 			_interior = site
@@ -132,21 +173,21 @@ func _draw() -> void:
 
 func _draw_overlay() -> void:
 	var chart := _square()
+	if chart.size.x < 32.0:
+		return
 	if is_instance_valid(_interior):
 		_draw_interior(chart)
 		return
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
-	_text(chart.position + Vector2(9, 20), "N", 14, Ink)
+	_text(chart.position + Vector2(9, 20), "N", 14, MAP_INK)
+	_draw_footprints(chart)
 	_draw_route(chart)
+	_draw_vehicles(chart)
 	_draw_landmarks(chart)
 	var player := _local_player()
 	for peer in world.players.get_children():
 		if peer != player:
 			_marker(chart, _xz(peer.global_position), Ally, "Mitspieler" if expanded else "")
-	var car: Node3D = world.field_site.car
-	if is_instance_valid(car) and not car.despawned:
-		var car_color := Color("#8ee0ad") if not car.wrecked else Color("#dc916c")
-		_marker(chart, _xz(car.global_position), car_color, "")
 	_marker(chart, FIELD.RANGE_CENTER, Color("#f3a978"), "Schießstand" if expanded else "")
 	_draw_security(chart)
 	if expanded:
@@ -170,8 +211,97 @@ func _draw_overlay() -> void:
 	var bar_m := 500.0 if _span > 1300.0 else 100.0 if expanded else 50.0
 	var pixels := chart.size.x * bar_m / _span
 	var start := chart.end - Vector2(13.0 + pixels, 12.0)
-	_overlay.draw_line(start, start + Vector2(pixels, 0), Ink, 2.0)
-	_text(start - Vector2(0, 5), "%d m" % roundi(bar_m), 10, Ink)
+	_overlay.draw_line(start, start + Vector2(pixels, 0), MAP_INK, 2.0)
+	_text(start - Vector2(0, 5), "%d m" % roundi(bar_m), 10, MAP_INK)
+
+
+func _draw_footprints(chart: Rect2) -> void:
+	var scale_factor := chart.size.x / _span
+	for site in _buildings:
+		if not is_instance_valid(site):
+			continue
+		var point := chart.get_center() + (_xz(site.global_position)-_center) * scale_factor
+		var half: Vector2 = site.footprint * 0.5
+		if not chart.grow(-minf(chart.size.x * 0.45, maxf(2.0, half.length() * scale_factor + 2.0))).has_point(point):
+			continue
+		var color: Color = FOOTPRINT_COLORS.get(site.get_meta("kind",""),Color("#96a582"))
+		if world.crime.remaining(site) > 0.0:
+			color = Color("#a3a6a0")
+		var roof := PackedVector2Array()
+		var shadow := PackedVector2Array()
+		var depth := Vector2(2.0,2.0) * clampf(scale_factor * float(site.storeys + 1),0.35,2.0)
+		for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+			var at := point + _xz(site.global_basis * Vector3(corner.x * half.x,0,corner.y * half.y)) * scale_factor
+			roof.append(at)
+			shadow.append(at + depth)
+		_overlay.draw_colored_polygon(shadow,Color(0.19,0.22,0.17,0.24))
+		_overlay.draw_colored_polygon(roof,color)
+		if half.length() * scale_factor > 5.0:
+			roof.append(roof[0])
+			_overlay.draw_polyline(roof,color.darkened(0.25),1.0,true)
+
+
+func _draw_vehicles(chart: Rect2) -> void:
+	var scale_factor := chart.size.x / _span
+	for pose in _unloaded_cars:
+		var point := chart.get_center() + (_xz(pose.origin)-_center) * scale_factor
+		if chart.grow(-6.0).has_point(point):
+			var forward := _xz(-pose.basis.z).normalized()
+			if not forward.is_zero_approx():
+				_draw_vehicle_shape(point,forward,clampf(scale_factor*2.4,2.4,5.5),clampf(scale_factor*0.98,1.35,2.4),Color("#707d65"))
+
+	for vehicle in _vehicles:
+		if not is_instance_valid(vehicle) or vehicle is MapVehicle and vehicle.despawned:
+			continue
+		var point := chart.get_center() + (_xz(vehicle.global_position)-_center) * scale_factor
+		if not chart.grow(-10.0).has_point(point):
+			continue
+		var forward := _xz(-vehicle.global_basis.z).normalized()
+		if forward.is_zero_approx():
+			forward = Vector2.UP
+		var side := forward.orthogonal()
+		var color := Color("#2874bb")
+		var half_length := clampf(2.4 * scale_factor,3.8,7.0)
+		var half_width := clampf(0.98 * scale_factor,2.0,3.5)
+		var helicopter := false
+		if vehicle is MapVehicle:
+			color = vehicle.body_color.lightened(0.24)
+			if vehicle is MapSedan:
+				if vehicle.emergency == "medical":
+					color = Color("#d04e55")
+				elif vehicle.emergency == "police":
+					match vehicle.response_model:
+						"swat": color = Color("#484b62")
+						"military": color = Color("#647c43")
+						_: color = Color("#3564bb")
+			if vehicle.wrecked:
+				color = Color("#784e40")
+		elif vehicle.is_in_group("transit_vehicle"):
+			half_length = clampf(vehicle.length_m * 0.5 * scale_factor,6.0,10.0)
+			half_width += 0.75
+			color = vehicle.map_color
+		elif vehicle is VendorVan:
+			half_length += 1.6
+			color = Color("#40414b")
+		else:
+			helicopter = true
+			half_length = 6.6
+			half_width = 1.7
+		_draw_vehicle_shape(point,forward,half_length,half_width,color)
+		if helicopter:
+			_overlay.draw_line(point-side*6.4,point+side*6.4,MAP_INK,1.2,true)
+
+
+func _draw_vehicle_shape(point: Vector2, forward: Vector2, half_length: float, half_width: float, color: Color) -> void:
+	var side := forward.orthogonal()
+	var hood := point + forward * half_length
+	var tail := point - forward * half_length
+	var hull := PackedVector2Array([hood-side*half_width*0.70,hood+side*half_width*0.70,
+		hood-forward+side*half_width,tail+side*half_width,tail-side*half_width,hood-forward-side*half_width])
+	_overlay.draw_colored_polygon(hull,color)
+	hull.append(hull[0])
+	_overlay.draw_polyline(hull,color.darkened(0.45),0.9,true)
+	_overlay.draw_line(hood-forward*1.65-side*half_width*0.67,hood-forward*1.65+side*half_width*0.67,Color("#d5eced"),1.1,true)
 
 
 func _draw_route(chart: Rect2) -> void:
@@ -192,9 +322,13 @@ func _draw_route(chart: Rect2) -> void:
 		_overlay.draw_colored_polygon(PackedVector2Array([pin+Vector2.UP*8,pin+Vector2.RIGHT*6,pin+Vector2.DOWN*8,pin+Vector2.LEFT*6]),color)
 
 
+func _plan_scale(chart: Rect2) -> float:
+	var annex := 10.2 if _floor==0 and _interior.garage_side!=0 else 0.0
+	return chart.size.x/(maxf(_interior.footprint.x+annex,_interior.footprint.y)+4.0)
+
+
 func _plan_point(chart: Rect2, point: Vector3) -> Vector2:
-	var maximum: float = maxf(_interior.footprint.x,_interior.footprint.y)+4.0
-	return chart.get_center()+_xz(point)*chart.size.x/maximum
+	return chart.get_center()+_xz(point)*_plan_scale(chart)
 
 
 func _plan_box(chart: Rect2, from: Vector2, to: Vector2, color: Color) -> Rect2:
@@ -210,7 +344,32 @@ func _draw_interior(chart: Rect2) -> void:
 	var half: Vector2 = site.footprint/2
 	var bounds := _plan_box(chart,-half,half,Color("#26383c"))
 	_overlay.draw_rect(bounds,Color("#a3b8b2"),false,1.4)
-	if _floor>0 and site.tower_layout:
+	var annex: Rect2 = site.garage_plan_rect()
+	if _floor==0 and annex.has_area():
+		var bay := _plan_box(chart,annex.position,annex.end,Color("#5b6869"))
+		_overlay.draw_rect(bay,Color("#a3b8b2"),false,1.4)
+		var entry := _plan_point(chart,Vector3(half.x*site.garage_side,0,half.y-3.1))
+		_overlay.draw_line(entry-Vector2(0,0.615)*_plan_scale(chart),entry+Vector2(0,0.615)*_plan_scale(chart),Accent,2.4)
+		if expanded:
+			_text(bay.position+Vector2(4,14),"Garage",10,Ink)
+	if site.uses_generated_rooms():
+		_draw_generated_floor(chart,site.generated_floor(_floor))
+		if site.has_room_duct():
+			var shaft: Rect2 = site.room_duct()
+			var icon := _plan_box(chart,shaft.position,shaft.end,Color("#106b66"))
+			_overlay.draw_rect(icon,Color("#8ef4d4"),false,1.0)
+			if expanded:
+				_text(icon.position+Vector2(2,icon.size.y*.78),"↕",10,Ink)
+		if _floor>0:
+			_draw_stair_run(chart,site.tower_flight(_floor))
+		if _floor<site.storeys and (site.tower_layout or _floor==0):
+			_draw_stair_run(chart,site.tower_flight(_floor+1))
+		for door in [site.front_door,site.rear_door] if _floor==0 else []:
+			if is_instance_valid(door):
+				var mark := _plan_point(chart,site.to_local(door.global_position))
+				var amount: float = door.doorway_width*_plan_scale(chart)
+				_overlay.draw_line(mark-Vector2(amount/2,0),mark+Vector2(amount/2,0),Accent,2.4)
+	elif _floor>0 and site.tower_layout:
 		_draw_tower_floor(chart,site)
 	elif _floor>0:
 		var partition: float = site._hall_partition()
@@ -232,14 +391,14 @@ func _draw_interior(chart: Rect2) -> void:
 				continue
 			var marker := _plan_point(chart,site.to_local(door.global_position))
 			_overlay.draw_line(marker-Vector2(5,0),marker+Vector2(5,0),Accent,3)
-	if site.storeys>0 and not site.tower_layout:
+	if not site.uses_generated_rooms() and site.storeys>0 and not site.tower_layout:
 		var lane: float = site._stair_lane()
 		var run: float = site.stair_run()/2
 		var stair := _plan_box(chart,Vector2(lane-0.95,-run),Vector2(lane+0.95,run),Color("#6e7c77"))
 		for tick in 8:
 			var y := stair.position.y+stair.size.y*(tick+1)/9.0
 			_overlay.draw_line(Vector2(stair.position.x,y),Vector2(stair.end.x,y),Color("#d3d9d4"),1.0)
-	elif _floor==0 and site.tower_layout:
+	elif not site.uses_generated_rooms() and _floor==0 and site.tower_layout:
 		_draw_stair_run(chart,site.tower_flight(1))
 	_draw_security(chart)
 	if world.crime.viable(site):
@@ -248,15 +407,50 @@ func _draw_interior(chart: Rect2) -> void:
 			_overlay.draw_circle(spot,10,Color(1.0,0.82,0.12,0.32))
 			_overlay.draw_arc(spot,10,0,TAU,24,Color("#ffdb4f"),1.7)
 	for player in world.players.get_children():
-		if not site.pursuit_contains(player.global_position) or site.floor_for(player.global_position-Vector3.UP*0.68)!=_floor:
+		var location: Vector3 = site.to_local(player.global_position)
+		var in_annex := _floor==0 and annex.has_point(_xz(location)) and location.y<2.8
+		if not in_annex and (not site.pursuit_contains(player.global_position) or site.floor_for(player.global_position-Vector3.UP*0.68)!=_floor):
 			continue
-		var point := _plan_point(chart,site.to_local(player.global_position))
-		_overlay.draw_circle(point,4,Accent if player==_local_player() else Ally)
+		var point := _plan_point(chart,location)
+		var ratio := _plan_scale(chart)
+		var width: float = maxf(2.0,2.0*player.collider.shape.radius*ratio)
+		_overlay.draw_rect(Rect2(point-Vector2.ONE*width/2,Vector2.ONE*width),Accent if player==_local_player() else Ally)
 	var label := "EG" if _floor==0 else "%d. OG" % _floor
 	_text(chart.position+Vector2(8,16),label,13,Ink)
 	if expanded:
 		_text(Vector2(24,31),site.profile.title,23,Ink)
 		_text(Vector2(24,size.y-16),"[%s] Stadtkarte" % Bindings.display_name(&"coop_menu"),13,Ink)
+
+
+func _draw_generated_floor(chart: Rect2,layout: Dictionary) -> void:
+	if layout.is_empty():
+		return
+	for spec in layout.rooms:
+		var rect: Rect2 = spec.rect
+		var tint := Color(RoomLayout.FINISH[spec.use][0]).darkened(0.52)
+		var patch := _plan_box(chart,rect.position,rect.end,tint)
+		var label: String = RoomLayout.LABELS[spec.use]
+		if expanded and patch.size.x>maxf(30.0,label.length()*5.28) and patch.size.y>19.0:
+			_text(patch.position+Vector2(4,14),label,10,Ink)
+	for edge in layout.walls:
+		var from := _plan_point(chart,Vector3(edge.from.x,0,edge.from.y))
+		var to := _plan_point(chart,Vector3(edge.to.x,0,edge.to.y))
+		if edge.kind=="wall":
+			_overlay.draw_line(from,to,Color("#a3b8b2"),1.4)
+			continue
+		var middle := from.lerp(to,0.5)
+		var fraction: float = edge.width/(edge.from.distance_to(edge.to)*2.0)
+		var a := from.lerp(to,0.5-fraction)
+		var b := from.lerp(to,0.5+fraction)
+		_overlay.draw_line(from,a,Color("#a3b8b2"),1.4)
+		_overlay.draw_line(b,to,Color("#a3b8b2"),1.4)
+		if edge.kind!="open":
+			var color := Color("#6fe3c0") if edge.kind=="vent" else Color("#dc6a60") if edge.get("secure",false) else Accent
+			_overlay.draw_line(a,b,color,1.9)
+		if edge.has("vent_at"):
+			var vent: Vector2 = edge.vent_at
+			var point := _plan_point(chart,Vector3(vent.x,0,vent.y))
+			_overlay.draw_rect(Rect2(point-Vector2(2,2),Vector2(4,4)),Color("#6fe3c0"))
 
 
 func _draw_tower_floor(chart: Rect2, site: Node3D) -> void:
@@ -377,7 +571,7 @@ func _text(at: Vector2, caption: String, font_size: int, color: Color) -> void:
 
 
 func _legend(left: float, top: float) -> void:
-	var labels := ["Du", "Mitspieler", "Sedan", "Schießstand"]
+	var labels := ["Du", "Mitspieler", "Fahrzeuge", "Schießstand"]
 	var colors := [Accent, Ally, Color("#8ee0ad"), Color("#f3a978")]
 	for index in labels.size():
 		var at := Vector2(left, top + index * 22)

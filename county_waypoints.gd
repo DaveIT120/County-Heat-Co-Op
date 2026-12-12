@@ -111,8 +111,12 @@ func controls(car: CharacterBody3D, manual: Vector3) -> Vector3:
 	var reverse_heading := angle_difference((-facing).angle(),to.angle())
 	var steer := clampf((-reverse_heading if reverse else heading)*2.6,-1.0,1.0)
 	var speed_target := 9.5 if absf(heading)<0.22 else 6.0 if absf(heading)<0.65 else 2.8
-	if next.controlled and not world.clock.cars_may_cross(next.east) and length<7.0:
-		return Vector3(steer,0,1)
+	if next.controlled and not world.clock.cars_may_cross(next.east):
+		if length < 0.72:
+			return Vector3(steer,0,1)
+		speed_target = minf(speed_target,sqrt(12.0*(length-0.60)))
+		if absf(car.speed)>speed_target+0.25:
+			return Vector3(steer,0,1)
 	var eye := car.global_position+Vector3.UP*0.72
 	var ahead := -car.global_basis.z if not reverse else car.global_basis.z
 	var ray := PhysicsRayQueryParameters3D.create(eye,eye+ahead*(2.2+absf(car.speed)*0.45),1|16,[car.get_rid()])

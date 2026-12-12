@@ -27,6 +27,7 @@ const POOLS := {
 	"house":[&"gold_watch",&"jewelry_box",&"laptop",&"game_console",&"silver_cutlery",&"television",&"vintage_guitar",&"collector_card",&"cash_bundle",&"antique_clock"],
 	"villa":[&"pearl_necklace",&"jewelry_box",&"wall_safe",&"ming_vase",&"bronze_statue",&"scarab_amulet",&"antique_coin",&"electric_bike",&"small_painting"],
 	"police":[&"police_badge",&"evidence_usb",&"radio_handset",&"locked_dossier",&"bodycam_dock",&"police_armor",&"medical_case"],
+	"dealer":[&"luxury_car_key",&"gold_watch",&"drill_set",&"electric_bike"],
 	"garage":[&"torque_wrench",&"luxury_car_key",&"drill_set",&"catalytic_converter",&"chainsaw",&"sport_engine",&"electric_bike"],
 	"office":[&"laptop",&"server_drives",&"locked_dossier",&"medical_case",&"surgery_set",&"ultrasound",&"defibrillator",&"blood_cooler",&"microscope"],
 	"bank":[&"gold_ingot",&"deposit_box",&"coin_album",&"cash_bundle",&"briefcase",&"antique_coin"],
@@ -45,7 +46,7 @@ static func reward(fixture: String, seed_value: int, kind := "house") -> StringN
 		return &"small_painting" if rng.randf()<0.7 else &"painting"
 	if fixture=="closet" and rng.randf()<0.48:
 		return &"safe_key"
-	if fixture not in ["closet","safe","loose","vase"]:
+	if fixture not in ["closet","safe","loose","vase","cabinet","drawer"]:
 		return &""
 	var pool: Array = POOLS.get(kind,POOLS.house)
 	var candidates: Array[StringName] = []
@@ -53,7 +54,7 @@ static func reward(fixture: String, seed_value: int, kind := "house") -> StringN
 	for id: StringName in pool:
 		if fixture=="vase" and Valuables.ITEMS[id][2]!=Vector2i.ONE:
 			continue
-		if fixture=="loose" and Valuables.bulky(id):
+		if fixture in ["loose","closet","safe","cabinet","drawer"] and Valuables.bulky(id):
 			continue
 		candidates.append(id)
 		var tier: int = Valuables.ITEMS[id][3]

@@ -7,17 +7,16 @@ const LANDMARKS := [
 	["fuel","garage","cafe"], ["police","fuel","market"],
 	["market","cafe","jeweler"], ["fuel","garage"], ["cafe","market"]
 ]
-const SIZE := {"house": Vector2(10,9), "villa": Vector2(17,12), "cafe": Vector2(13,10),
+const SIZE := {"house": Vector2(16,14), "villa": Vector2(21,17), "cafe": Vector2(13,10),
 	"jeweler": Vector2(14,11), "bank": Vector2(21,15), "police": Vector2(33,22),
-	"fuel": Vector2(15,9), "garage": Vector2(16,12), "dealer": Vector2(19,18), "market": Vector2(18,12),
-	"apartment": Vector2(17,19), "office": Vector2(20,23), "hotel": Vector2(23,23), "terrace": Vector2(14,14)}
+	"fuel": Vector2(15,9), "garage": Vector2(22,17), "dealer": Vector2(27,21), "market": Vector2(18,12),
+	"apartment": Vector2(23,21), "office": Vector2(27,24), "hotel": Vector2(29,25), "terrace": Vector2(18,16)}
 var occupied: Array[Rect2] = []
 var multilevel_buildings: Array[Node3D] = []
 var office_towers := 0
 var room_timer := 0.0
 var buildings: Array[Node3D] = []
 var residences: Array[Node3D] = []
-var _layout_cursor := 0
 var _house_count := 0
 var _next_render_check := 0.0
 var _last_render_center := Vector2.INF
@@ -67,24 +66,13 @@ func build(land, roads) -> void:
 				var side_axis := face.orthogonal()
 				var half := (side_axis.abs() * (size_xz.x + 2.0) + face.abs() * (size_xz.y + apron + 1.0)) * 0.5
 				var lot := Rect2(center + face * apron * 0.5 - half, half * 2).grow(2.0)
-				var garage_side := 0
-				if kind in ["house","villa"]:
-					lot = lot.merge(Rect2(lot.position-face*6.2,lot.size))
-					if _house_count % 10 != 9:
-						garage_side = _garage_side(lot, face, roads)
-						if garage_side == 0:
-							continue
-						var extension: Vector2 = Vector2(face.y,-face.x)*5.2*garage_side
-						lot = lot.merge(Rect2(lot.position+extension,lot.size))
-				if not _available(lot, roads):
+				var placement := _rural_parcel(center,lot,face,kind,roads,land)
+				if placement.is_empty():
 					continue
-				var y: float = land._ground_y(center.x, center.y)
-				var flat := true
-				for corner in [lot.position, lot.end, Vector2(lot.end.x,lot.position.y), Vector2(lot.position.x,lot.end.y)]:
-					if absf(land._ground_y(corner.x, corner.y) - y) > 0.13:
-						flat = false
-				if not flat:
-					continue
+				center = placement.center
+				lot = placement.lot
+				var garage_side: int = placement.garage
+				var y: float = placement.y
 				var building := Building.new()
 				building.name = "%s_%d_%03d" % [kind, district, count]
 				building.position = Vector3(center.x, y, center.y)
@@ -102,6 +90,34 @@ func build(land, roads) -> void:
 			multilevel_buildings.append(building)
 	_fill_public_spaces(roads)
 	preload("res://city_public_spaces.gd").new().bridge_park(self,bridge_lawn.get_center())
+
+
+func _rural_parcel(center: Vector2,lot: Rect2,face: Vector2,kind: String,roads,land) -> Dictionary:
+	for setback in [0.0,6.0,12.0,20.0]:
+		for lateral in [0.0,-5.0,5.0]:
+			var shift: Vector2 = -face*setback+face.orthogonal()*lateral
+			var at := center+shift
+			var candidate := Rect2(lot.position+shift,lot.size)
+			var garage_side := 0
+			if kind in ["house","villa"]:
+				candidate = candidate.merge(Rect2(candidate.position-face*6.2,candidate.size))
+				if _house_count % 10 != 9:
+					garage_side = _garage_side(candidate,face,roads)
+					if garage_side==0:
+						continue
+					var extension := Vector2(face.y,-face.x)*5.2*garage_side
+					candidate = candidate.merge(Rect2(candidate.position+extension,candidate.size))
+			if not _available(candidate,roads):
+				continue
+			var y: float = land._ground_y(at.x,at.y)
+			var flat := true
+			for corner in [candidate.position,candidate.end,Vector2(candidate.end.x,candidate.position.y),Vector2(candidate.position.x,candidate.end.y)]:
+				if absf(land._ground_y(corner.x,corner.y)-y)>0.13:
+					flat = false
+					break
+			if flat:
+				return {"center":at,"lot":candidate,"garage":garage_side,"y":y}
+	return {}
 
 
 func _district_frontage(roads,target: Vector2,kind: String,levels := 0) -> void:
@@ -215,27 +231,30 @@ func _physics_process(delta: float) -> void:
 	if room_timer > 0:
 		return
 	room_timer = 0.25
-	var visitors := PackedVector3Array()
-	var population = get_parent().get_parent().population
-	for player in get_node("../../Players").get_children():
-		visitors.append(player.global_position)
-	if is_instance_valid(population):
-		for unit: Dictionary in population._dispatches:
-			for responder in unit.crew:
-				if is_instance_valid(responder) and responder.health>0 and not is_instance_valid(responder.seated_car):
-					visitors.append(responder.global_position)
+	var visitors := _layout_visitors()
 	for building in buildings:
 		building.stream_ground_room(visitors)
 	for building in multilevel_buildings:
 		building.update_rooms(visitors)
 	var clock = get_parent().get_parent().clock
 	if clock and multiplayer.is_server():
-		for i in mini(9,buildings.size()):
-			var residence := buildings[_layout_cursor]
-			var crime = get_parent().get_parent().crime
-			if residence.has_method("renew_layout") and (not crime or crime.remaining(residence) <= 0.0):
-				renew_property(residence,clock.layout_epoch(),visitors)
-			_layout_cursor = (_layout_cursor+1)%buildings.size()
+		for building in buildings:
+			if building._refit_pending:
+				renew_property(building,clock.layout_epoch(),visitors)
+
+
+func _layout_visitors() -> PackedVector3Array:
+	var visitors := PackedVector3Array()
+	var world := get_parent().get_parent()
+	for player in world.players.get_children():
+		visitors.append(player.global_position)
+	var population = world.population
+	if is_instance_valid(population):
+		for unit: Dictionary in population._dispatches:
+			for responder in unit.crew:
+				if is_instance_valid(responder) and responder.health>0 and not is_instance_valid(responder.seated_car):
+					visitors.append(responder.global_position)
+	return visitors
 
 
 func _update_render_distance() -> void:
@@ -264,8 +283,41 @@ func _update_render_distance() -> void:
 			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-func renew_property(site: Node3D, epoch: int, visitors: PackedVector3Array) -> void:
+func redesign_near(peer: int) -> String:
 	if not multiplayer.is_server():
+		return ""
+	var world := get_parent().get_parent()
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if not player or player.health<=0:
+		return "Kein aktiver Spieler."
+	var site := nearest_building(player.global_position,12.0)
+	if not site or not site.uses_generated_rooms():
+		return "Kein Gebäude mit Zufallsgrundriss in Reichweite."
+	var before: int = site.room_generation()
+	world.crime.finish_restock(str(site.name))
+	renew_property(site,world.clock.layout_epoch(),_layout_visitors())
+	if site.room_generation()!=before:
+		return "%s wurde neu aufgebaut." % site.profile.title
+	return "Neuaufbau vorgemerkt: %s. Halte den Bereich um das Gebäude frei." % site.profile.title
+
+
+@rpc("any_peer","call_remote","reliable")
+func request_redesign() -> void:
+	if multiplayer.is_server():
+		var peer := multiplayer.get_remote_sender_id()
+		_redesign_result.rpc_id(peer,redesign_near(peer))
+
+
+@rpc("authority","call_remote","reliable")
+func _redesign_result(result: String) -> void:
+	get_parent().get_parent().chat.record_result("/redesign",result)
+
+
+func renew_property(site: Node3D, epoch: int, visitors: PackedVector3Array) -> void:
+	if not multiplayer.is_server() or not site._refit_pending:
+		return
+	var crime = get_parent().get_parent().crime
+	if crime and crime.remaining(site)>0.0:
 		return
 	var before: int = site.room_generation()
 	site.renew_layout(epoch,visitors)
@@ -434,21 +486,22 @@ func _build_blocks(roads, rng: RandomNumberGenerator) -> void:
 func _place_frontage(kind: String, center: Vector2, facing: Vector2, dims: Vector2, variation: int, lot: Rect2, roads) -> void:
 	# A curved sidewalk can clip the corner of the parcel at its nominal setback.
 	# Try the nearest clear position on the same frontage before dropping the building.
-	for setback in range(0,17,2):
-		var offset := -facing * setback
-		var candidate := Rect2(lot.position + offset, lot.size)
-		var garage_side := 0
-		if kind == "terrace":
-			candidate = candidate.merge(Rect2(candidate.position-facing*6.2,candidate.size))
-			if _house_count % 10 != 9:
-				garage_side = _garage_side(candidate,facing,roads)
-				if garage_side == 0:
-					continue
-				var extension := Vector2(facing.y,-facing.x)*5.2*garage_side
-				candidate = candidate.merge(Rect2(candidate.position+extension,candidate.size))
-		if _available(candidate,roads):
-			_place(kind,center + offset,facing,dims,variation,candidate,roads,0,garage_side)
-			return
+	for setback in range(0,27,3):
+		for lateral in [0.0,-4.0,4.0,-8.0,8.0]:
+			var offset: Vector2 = -facing*setback+facing.orthogonal()*lateral
+			var candidate := Rect2(lot.position+offset,lot.size)
+			var garage_side := 0
+			if kind == "terrace":
+				candidate = candidate.merge(Rect2(candidate.position-facing*6.2,candidate.size))
+				if _house_count % 10 != 9:
+					garage_side = _garage_side(candidate,facing,roads)
+					if garage_side == 0:
+						continue
+					var extension := Vector2(facing.y,-facing.x)*5.2*garage_side
+					candidate = candidate.merge(Rect2(candidate.position+extension,candidate.size))
+			if _available(candidate,roads):
+				_place(kind,center+offset,facing,dims,variation,candidate,roads,0,garage_side)
+				return
 
 
 func _available(lot: Rect2, roads) -> bool:

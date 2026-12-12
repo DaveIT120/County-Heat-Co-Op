@@ -23,6 +23,10 @@ var strike := 0.0
 var seated_car: Node3D
 var seat_side := 0
 var next_response_action := 0.0
+var reaction_target := 0
+var reaction_last_seen := -INF
+var reaction_ready_at := 0.0
+
 var ejected := 0.0
 var call_progress := -1.0
 var navigation: Array[Dictionary] = []
@@ -53,6 +57,14 @@ var _detail_tick := 0.0
 static var _detail_frame := -1
 static var _detail_builds := 0
 
+
+
+func can_fire_on_sight(target: int, now: float) -> bool:
+	if target != reaction_target or now - reaction_last_seen > 0.45:
+		reaction_target = target
+		reaction_ready_at = now + randf_range(0.35, 1.35)
+	reaction_last_seen = now
+	return now >= reaction_ready_at
 
 func build(identity: Dictionary, police := false) -> void:
 	set_physics_process(false)
@@ -337,14 +349,16 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 		var mode := Vector2(-1,0)
 		var prop := &""
 		match activity:
-			"Trinkt Wasser":
+			"Trinkt Wasser","Trinkt Kaffee":
 				mode = Vector2(fposmod(idle_time*0.29,1.0),-6)
 				prop = &"water_bottle"
 			"Dehnt sich":
 				mode = Vector2(fposmod(idle_time*0.19,1.0),-7)
-			"Liest auf der Bank":
+			"Liest auf der Bank","Liest am Regal":
 				mode = Vector2(fposmod(idle_time*0.13,1.0),-8)
 				prop = &"park_book"
+			"Bedient die Waschmaschine","Kontrolliert das Regal","Richtet das Bett":
+				mode = Vector2(fposmod(idle_time*0.36,1.0),-4)
 			"Repariert Sicherheitstechnik":
 				mode = Vector2(fposmod(idle_time*0.32,1.0),-5)
 				prop = &"wire_cutters"

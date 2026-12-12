@@ -89,8 +89,12 @@ static func county(world) -> Dictionary:
 			garages[key] = [sedan.global_transform,world.population.fleet.car_state(sedan)]
 		elif not record.state.is_empty():
 			garages[key] = [record.pose,record.state]
+	var layouts := []
+	for building in world.city.buildings:
+		if building.room_generation()!=0 or building._refit_pending:
+			layouts.append([str(building.name),building.layout_epoch,building._refit_revision,building._refit_pending])
 	return {"minutes":world.clock.minutes,"elapsed":world.clock.seconds(),"loot":loot,"drops":drops,
-		"interiors":site.interiors.states,"locks":world.security._opened,"empty_registers":world.security.empty_registers,"banks":world.security.bank_records,"subdued":world.security.subdued_until,"robbed":world.crime.robbed_until,
+		"layouts":layouts,"interiors":site.interiors.states,"locks":world.security._opened,"empty_registers":world.security.empty_registers,"banks":world.security.bank_records,"subdued":world.security.subdued_until,"robbed":world.crime.robbed_until,
 		"progress":world.crime._loot_progress,"tokens":world.crime._loot_tokens,"serial":world.crime._next_loot_token,
 		"sold":world.market.sold,"host_crime":world.crime._state(1),"windows":site._broken_windows,
 		"wallet":world.market.account(1),"garages":garages,"car":world.population.fleet.car_state(car),"pose":car.global_transform}
@@ -100,6 +104,11 @@ static func restore_county(world,data: Dictionary) -> void:
 	world.clock.sync_clock(data.minutes,data.elapsed)
 	world.market._set_account(1,data.wallet)
 	world.crime.robbed_until = data.robbed
+	for entry in data.get("layouts",[]):
+		var building: Node3D = world.city.get_node_or_null(NodePath(entry[0]))
+		if building:
+			building.apply_layout(entry[1],entry[2])
+			building._refit_pending = entry[3]
 	world.security._opened = data.locks
 	world.security.empty_registers = data.get("empty_registers",{})
 	world.security.bank_records = data.get("banks",{})

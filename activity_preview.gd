@@ -24,12 +24,12 @@ func _draw() -> void:
 			draw_line(at+Vector2(gap,0),at+Vector2(26,0),SIGNAL,4,true)
 			for side in [-1,1]:
 				draw_line(at+Vector2(5,-3),at+Vector2(side*(15-12*progress),27),STEEL,4,true)
-		"closet","safe","vent":
+		"closet","cabinet","drawer","safe","vent":
 			var frame := Rect2(at+Vector2(-42,-33),Vector2(84,66))
-			draw_rect(frame,STEEL if action!="closet" else WOOD,false,3)
+			draw_rect(frame,STEEL if action not in ["closet","cabinet","drawer"] else WOOD,false,3)
 			draw_rect(frame.grow(-5),Color("#28323b"))
 			var opening := 1.0-smoothstep(0.28,1.0,progress)*0.81
-			draw_rect(Rect2(frame.position+Vector2.ONE*4,Vector2((frame.size.x-8)*opening,frame.size.y-8)),STEEL if action!="closet" else WOOD)
+			draw_rect(Rect2(frame.position+Vector2.ONE*4,Vector2((frame.size.x-8)*opening,frame.size.y-8)),STEEL if action not in ["closet","cabinet","drawer"] else WOOD)
 			draw_circle(frame.position+Vector2(4+(frame.size.x-16)*opening,frame.size.y*0.5),4,Color("#263139"))
 		_:
 			draw_rect(Rect2(at+Vector2(4,-25),Vector2(49,50)),STEEL)

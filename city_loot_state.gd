@@ -32,7 +32,7 @@ func interact(action: StringName,gear) -> void:
 			return
 		security.begin_lock(action,gear)
 		return
-	if fixture.kind in ["closet","vent"] or (fixture.kind=="safe" and not security.is_locked(fixture)):
+	if not fixture.opened and (fixture.kind in ["closet","cabinet","drawer","vent"] or (fixture.kind=="safe" and not security.is_locked(fixture))):
 		security.begin_timed(action)
 		return
 	if multiplayer.is_server():
@@ -90,6 +90,11 @@ func activate(prop, peer := 0) -> void:
 		world.security.hear(prop.global_position+Vector3.UP*0.52,10.5,peer)
 	if previous == 0 and prop.reward != &"":
 		var at: Vector3 = prop.global_position if prop.kind=="loose" else prop.to_global(Vector3(0,0.27,0.55))
+		if prop.has_meta("loot_shelf"):
+			var shelf: float = prop.get_meta("loot_shelf")
+			var item: Dictionary = preload("res://weapon_catalog.gd").item(prop.reward)
+			if not preload("res://city_valuables.gd").bulky(prop.reward) and item.size==Vector2i.ONE:
+				at = prop.to_global(Vector3(0,shelf,.10))
 		var token: Dictionary = world.crime.stamp_loot(world.security.owner_of(prop),prop)
 		var pickup: StringName = get_parent().spawn_collectible(prop.reward,1,{"loot_token":token} if not token.is_empty() else {},at)
 		if prop.kind=="loose" and peer>0:

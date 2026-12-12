@@ -13,6 +13,7 @@ var _hips: Node3D
 var _torso: Node3D
 var _head: Node3D
 var _mask: MeshInstance3D
+var _mask_equipped := false
 var _dealer_cash: Node3D
 var _arms: Array[Node3D] = []
 var _forearms: Array[Node3D] = []
@@ -121,6 +122,7 @@ func build(jacket_color: Color, police := false, response_uniform := "") -> void
 
 
 func set_masked(masked: bool) -> void:
+	_mask_equipped = masked
 	_mask.visible = masked
 
 
@@ -254,6 +256,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_turn_weight = move_toward(_turn_weight, clampf(absf(turn_rate) / 5.0, 0.0, 1.0), delta * 9.0)
 	_hold_weight = move_toward(_hold_weight, float((kit & 1) != 0 or _carried_id != &""), delta * 8.0)
 	_aim_weight = move_toward(_aim_weight, float((kit & Catalog.AIM_KIT) != 0), delta * 9.0)
+	_mask.visible = _mask_equipped
 	var servicing := service.x>=0.0 and (seat<0.04 or service.y==-8.0)
 	_held_pistol.visible = not servicing and (kit & 1) != 0 and _carried_id == &"" and (seat < 0.4 or passenger_aim) and Catalog.WEAPONS.has(weapon)
 	if _held_pistol.visible and (_weapon_id != weapon or _kit != kit):
@@ -316,13 +319,20 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		_clear_new_clip()
 		_clip_released = false
 	if servicing and service.y in [-1.0,-2.0]:
-		var lift := smoothstep(0.0,0.58,service.x)*(1.0-smoothstep(0.75,1.0,service.x))
-		if service.y==-2.0:
-			lift = 1.0-smoothstep(0.20,0.88,service.x)
+		var phase := service.x if service.y == -1.0 else 1.0 - service.x
+		var raise := smoothstep(0.04, 0.43, phase)
+		var lower := smoothstep(0.46, 0.76, phase)
+		var release := smoothstep(0.77, 0.99, phase)
 		for i in 2:
-			var side := -1.0 if i==0 else 1.0
-			_reach_hand(i,Vector3(side*0.12,0.69+lift*0.10,-0.26),maxf(0.18,lift))
-		_head.rotation.x = lerpf(_head.rotation.x,-0.1,lift)
+			var side := -1.0 if i == 0 else 1.0
+			var grip := Vector3(side * (0.17 + raise * 0.045 - lower * 0.07), 0.49 + raise * 0.28 - lower * 0.20, -0.29 + raise * 0.14)
+			_reach_hand(i, grip, 1.0 - release)
+		_head.rotation.x = lerpf(_head.rotation.x, 0.15, raise * (1.0 - release))
+		if is_instance_valid(_service_model):
+			_service_model.visible = phase < 0.77
+			_mask.visible = phase >= 0.77
+			_service_model.global_basis = _torso.global_basis * Basis(Vector3.RIGHT, lerpf(-0.75, 0.0, lower)) * 0.64
+			_service_model.global_position = _torso.to_global(Vector3(0, 0.49 + raise * 0.30 - lower * 0.25, -0.29 + raise * 0.13))
 	elif servicing and service.y==-6.0:
 		var sip := smoothstep(0.04,0.34,service.x)*(1.0-smoothstep(0.57,0.89,service.x))
 		_reach_hand(1,Vector3(0.10,0.34+sip*0.43,-0.27),1.0)

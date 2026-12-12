@@ -209,6 +209,10 @@ func _draw_awareness(center: Vector2, scale_factor: float) -> void:
 		draw_line(bar-side*16,bar+side*(32.0*value-16.0),ink,3,true)
 		if marker.calling:
 			_label(dot-direction*22-Vector2(3,-4),"!",18,HIT)
+		elif marker.get("camera",false):
+			var lens := dot-direction*22
+			draw_rect(Rect2(lens-Vector2(7,4),Vector2(11,8)),ink,false,1.4)
+			draw_colored_polygon(PackedVector2Array([lens+Vector2(4,0),lens+Vector2(8,-4),lens+Vector2(8,4)]),ink)
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		for actor in hearing_cues:

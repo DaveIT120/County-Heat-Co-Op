@@ -95,7 +95,7 @@ func begin_timed(kind: String, started: float, length: float) -> void:
 	_timed = true
 	_pose_kind = -5.0 if kind=="wire" else -4.0
 	_preview.action = kind
-	_title.text = {"wire":"Kabel trennen","vent":"Lüftungsgitter öffnen","safe":"Tresor öffnen"}.get(kind,"Schrank öffnen")
+	_title.text = {"wire":"Kabel trennen","vent":"Lüftungsgitter öffnen","safe":"Tresor öffnen","cabinet":"Fach öffnen","drawer":"Schublade öffnen"}.get(kind,"Schrank öffnen")
 	_status.text = "Aktion läuft"
 	_started = started
 	_finish_at = started+length

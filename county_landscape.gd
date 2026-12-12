@@ -7,6 +7,7 @@ const CLEARINGS := [Vector2.ZERO, Vector2(510, -620), Vector2(-810, 410), Vector
 var hills := FastNoiseLite.new()
 var roads := preload("res://county_roads.gd").new()
 var road_texture: ImageTexture
+var map_relief: ImageTexture
 var _fallen_saplings: Dictionary = {}
 var _parking_cuts := {}
 
@@ -27,6 +28,7 @@ func _ready() -> void:
 	add_child(streets)
 	streets.build(roads)
 	_build_ground()
+	preload("res://county_road_meshes.gd").new().build(self, roads)
 	_grow_woodland()
 
 
@@ -86,6 +88,12 @@ func _build_ground() -> void:
 	var grass := ShaderMaterial.new()
 	grass.shader = preload("res://county_ground.gdshader")
 	road_texture = ImageTexture.create_from_image(roads.atlas)
+	var relief := Image.create(256,256,false,Image.FORMAT_R8)
+	for z in relief.get_height():
+		for x in relief.get_width():
+			var altitude := _height(x*16.0 - HALF_WIDTH, z*16.0 - HALF_WIDTH)
+			relief.set_pixel(x,z,Color(clampf(altitude / 115.0,0.0,1.0),0,0))
+	map_relief = ImageTexture.create_from_image(relief)
 	grass.set_shader_parameter("road_atlas", road_texture)
 	ground.material_override = grass
 	preload("res://city_sidewalks.gd").new().build(self, roads)

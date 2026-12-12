@@ -277,13 +277,19 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_lens_material.set_shader_parameter("sniper", sniper)
 		_lens_material.set_shader_parameter("lens_zoom", 1.0 if sniper else float(magnification))
 	if servicing and service.y in [-1.0,-2.0]:
-		var lift := smoothstep(0.0,0.58,service.x)*(1.0-smoothstep(0.75,1.0,service.x))
-		if service.y==-2.0:
-			lift = 1.0-smoothstep(0.20,0.88,service.x)
-		_right.position = Vector3(0.15,-0.28+lift*0.21,-0.53+lift*0.27)
-		_left.position = Vector3(-0.15,-0.28+lift*0.21,-0.53+lift*0.27)
-		_right.rotation = Vector3(-0.16-lift*0.72,-0.26,0.21)
-		_left.rotation = Vector3(-0.16-lift*0.72,0.26,-0.21)
+		var phase := service.x if service.y == -1.0 else 1.0 - service.x
+		var raise := smoothstep(0.04, 0.43, phase)
+		var lower := smoothstep(0.46, 0.76, phase)
+		var release := smoothstep(0.77, 0.99, phase)
+		var grip := Vector3(0.17 + raise * 0.10 - lower * 0.05, -0.29 + raise * 0.52 - lower * 0.25, -0.55 + raise * 0.26 + lower * 0.12)
+		_right.position = grip.lerp(Vector3(0.27,-0.36,-0.40),release)
+		_left.position = Vector3(-_right.position.x,_right.position.y,_right.position.z)
+		_right.rotation = Vector3(-0.16 - raise * 0.75 + lower * 0.56,-0.36,0.31)
+		_left.rotation = Vector3(_right.rotation.x,0.36,-0.31)
+		if is_instance_valid(_service_prop):
+			_service_prop.visible = phase < 0.77
+			_service_prop.position = _right.basis.inverse() * Vector3(-grip.x, 0.025, -0.015)
+			_service_prop.basis = _right.basis.inverse() * Basis(Vector3.RIGHT, lerpf(-0.75, 0.0, lower)) * 0.65
 		_connect_arms(0.15)
 		return
 	if servicing and service.y in [-9.0,-10.0]:

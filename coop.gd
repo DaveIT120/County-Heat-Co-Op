@@ -42,6 +42,8 @@ var crime: CountyCrime
 var security: CountySecurity
 var market: CountyMarket
 var waypoints: Node3D
+var transit: Node3D
+var phone: Control
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
@@ -89,6 +91,14 @@ func _ready() -> void:
 	market.name = "CountyMarket"
 	add_child(market)
 	market.setup(self)
+	transit = preload("res://county_transit.gd").new()
+	transit.name = "CountyTransit"
+	add_child(transit)
+	transit.setup(self)
+	phone = preload("res://county_phone.gd").new()
+	phone.world = self
+	$Interface.add_child(phone)
+	phone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	waypoints = preload("res://county_waypoints.gd").new()
 	waypoints.world = self
 	add_child(waypoints)
@@ -434,6 +444,11 @@ func _input(event: InputEvent) -> void:
 			security.cancel_lock()
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == phone:
+		if event.is_action_pressed("phone") or event.is_action_pressed("pause_menu"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
 	if _active_panel == world_map:
 		if event.is_action_pressed("coop_menu"):
 			world_map.show_county_view = not world_map.show_county_view
@@ -479,6 +494,14 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == null and local_gear and not local_gear.busy():
+		if event.is_action_pressed("phone"):
+			_show_panel(phone)
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("interact") and not transit.prompt(local_player,multiplayer.get_unique_id()).is_empty():
+			transit.interact()
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed("toss_coin") and local_player.car_pose<0.03 and not local_gear.carrying_cargo():
 			market.toss_coin(-get_viewport().get_camera_3d().global_basis.z)
 			get_viewport().set_input_as_handled()
@@ -554,6 +577,7 @@ func _show_panel(panel: Control) -> void:
 	world_map.visible = panel == world_map or panel == property_panel and _property_from_map
 	world_map.mouse_filter = Control.MOUSE_FILTER_STOP if panel == world_map else Control.MOUSE_FILTER_IGNORE
 	property_panel.visible = panel == property_panel
+	phone.visible = panel == phone
 	minimap.visible = panel == null
 	if panel != chat:
 		chat.hide()
@@ -617,13 +641,14 @@ func _finish_service_dialog(item: StringName) -> void:
 
 
 func _refresh_hint() -> void:
-	hint.text = "%s  Menü     %s  Koop     %s  Perspektive     %s  Inventar     %s  Kleidung     %s  Karte" % [
+	hint.text = "%s  Menü     %s  Koop     %s  Perspektive     %s  Inventar     %s  Kleidung     %s  Karte     %s  Handy" % [
 		Bindings.display_name(&"pause_menu"),
 		Bindings.display_name(&"coop_menu"),
 		Bindings.display_name(&"toggle_camera"),
 		Bindings.display_name(&"field_inventory"),
 		Bindings.display_name(&"wardrobe"),
 		Bindings.display_name(&"world_map"),
+		Bindings.display_name(&"phone"),
 	]
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player and local_player.get("hud"):
@@ -672,6 +697,7 @@ func _start_solo(message: String) -> void:
 	crime.reset_session()
 	market.reset_session()
 	security.reset_session()
+	transit.reset_session()
 	clock.sync_clock(CountyClock.START)
 	players.add_child(_make_player(1))
 	_set_session_active(false)
@@ -690,6 +716,7 @@ func _host() -> void:
 	crime.reset_session()
 	market.reset_session()
 	security.reset_session()
+	transit.reset_session()
 	clock.sync_clock(CountyClock.START)
 	multiplayer.multiplayer_peer = peer
 	in_game = false
@@ -714,6 +741,7 @@ func _join() -> void:
 	crime.reset_session()
 	market.reset_session()
 	security.reset_session()
+	transit.reset_session()
 	multiplayer.multiplayer_peer = peer
 	in_game = false
 	_set_session_active(true)
