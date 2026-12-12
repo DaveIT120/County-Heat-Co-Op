@@ -211,7 +211,7 @@ func _sync_cameras() -> void:
 	camera_arm.position.y = _arm_height - drop
 	camera.rotation.y = angle_difference(rotation.y, _view_yaw)
 	if _seat_engaged and car_pose >= 0.999 and is_instance_valid(vehicle):
-		var eyes: Vector3 = vehicle.driver_view_position(_eye_offset+Vector3(0.23,0.035,0.035)*over_shoulder)
+		var eyes: Vector3 = vehicle.driver_view_position(_eye_offset,over_shoulder)
 		camera.global_transform = Transform3D(vehicle.global_basis.orthonormalized()*Basis(Vector3.UP,_car_look_yaw)*Basis(Vector3.RIGHT,_seat_pitch),eyes)
 	var pitch := clampf(camera.rotation.x, deg_to_rad(-65.0), deg_to_rad(50.0))
 	var look_basis := Basis.from_euler(Vector3(pitch, camera.rotation.y, 0))
