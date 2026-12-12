@@ -7,6 +7,7 @@ const HEIGHT := 0.22
 
 func build(land: Node3D, roads) -> void:
 	var mask: Image = roads.atlas
+	var level_city: Rect2 = roads.CITY_BOUNDS.grow(45.0)
 	var concrete := ShaderMaterial.new()
 	concrete.shader = preload("res://sidewalk_concrete.gdshader")
 	for z in range(-512,512,TILE):
@@ -35,7 +36,9 @@ func build(land: Node3D, roads) -> void:
 						if heights[triangle[0]] + heights[triangle[1]] + heights[triangle[2]] <= 0:
 							continue
 						for v: int in triangle:
-							mesh.add_vertex(Vector3(x+v%stride+0.5, heights[v], z+v/stride+0.5))
+							var at := Vector2(x + v % stride + 0.5, z + v / stride + 0.5)
+							var base: float = 0.0 if level_city.has_point(at) else land._ground_y(at.x,at.y)
+							mesh.add_vertex(Vector3(at.x, base + heights[v], at.y))
 			mesh.generate_normals()
 			mesh.index()
 			var surface := MeshInstance3D.new()

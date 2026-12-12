@@ -16,6 +16,292 @@ static var soft_mesh: SphereMesh
 static var security_glazing: StandardMaterial3D
 
 
+const Generated := preload("res://county_room_layout.gd")
+static var generated_finishes := {}
+
+
+var _door_clearances: Array[Rect2] = []
+var _exterior_clearances: Array[Rect2] = []
+var _furnishing := false
+
+
+func _clearance_area(at: Vector2,width: float,along_x: bool) -> Rect2:
+	var size := Vector2(width+.30,2.7) if along_x else Vector2(2.7,width+.30)
+	return Rect2(at-size/2,size)
+
+
+func _clear_floor_area(at: Vector2,size: Vector2) -> bool:
+	var footprint := Rect2(at-size/2,size)
+	return not _door_clearances.any(func(zone):return zone.intersects(footprint))
+
+
+func _reserve_doorways(property: Node3D, layout: Dictionary, ground: bool) -> void:
+	var entries: Array = [property.front_door,property.rear_door] if ground else [property.balcony_doors.get(property.floor_for(room.global_position+Vector3.UP*.15))]
+	for entry in entries:
+		if not is_instance_valid(entry):
+			continue
+		var point: Vector3 = room.to_local(entry.global_position)
+		_exterior_clearances.append(_clearance_area(Vector2(point.x,point.z),5.2 if entry.has_meta("open_entry") else entry.doorway_width,true))
+	if ground and property.garage_side!=0:
+		_exterior_clearances.append(_clearance_area(Vector2(property.footprint.x/2.0*property.garage_side,property.footprint.y/2.0-3.1),1.23,false))
+	_door_clearances.assign(_exterior_clearances)
+	if property.has_room_duct():
+		var shaft: Rect2 = property.room_duct()
+		_door_clearances.append(_clearance_area(Vector2(shaft.get_center().x,shaft.end.y),Generated.VENT,true))
+	for edge in layout.walls:
+		var along_x: bool = is_equal_approx(edge.from.y,edge.to.y)
+		if edge.kind!="wall":
+			_door_clearances.append(_clearance_area(edge.from.lerp(edge.to,.5),edge.width,along_x))
+		if edge.has("vent_at"):
+			_door_clearances.append(_clearance_area(edge.vent_at,Generated.VENT,along_x))
+
+
+func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed_number: int, ground: bool) -> void:
+	room = building
+	seed_value = seed_number
+	wood = WOOD[posmod(seed_number,WOOD.size())]
+	cloth = FABRIC[posmod(seed_number,FABRIC.size())]
+	var doors := {}
+	room.set_meta("tower_doors",doors)
+	if layout.is_empty():
+		return
+	var y := 0.083 if ground else 0.018
+	var property := room.get_parent() as Node3D
+	_reserve_doorways(property,layout,ground)
+	if property.has_room_duct():
+		var shaft: Rect2 = property.room_duct()
+		var cover := Fixture.new()
+		cover.position = Vector3(shaft.get_center().x,y,shaft.end.y)
+		room.add_child(cover)
+		cover.build_vent(shaft.size.x-.12,Generated.VENT_HEIGHT,room.get_meta("layout_epoch",0))
+	for edge in layout.walls:
+		var mid: Vector2 = edge.from.lerp(edge.to,0.5)
+		var openings: Array[Dictionary] = []
+		if edge.kind!="wall":
+			openings.append({"at":mid,"kind":edge.kind,"width":edge.width})
+		if edge.has("vent_at"):
+			openings.push_front({"at":edge.vent_at,"kind":"vent","width":Generated.VENT})
+		var start: Vector2 = edge.from
+		var axis: Vector2 = start.direction_to(edge.to)
+		var along_x := absf(axis.x)>0.5
+		for aperture in openings:
+			var first: Vector2 = aperture.at-axis*float(aperture.width)/2
+			var last: Vector2 = aperture.at+axis*float(aperture.width)/2
+			_generated_wall(start,first,height,0.0,along_x)
+			var clear_height := Generated.VENT_HEIGHT if aperture.kind=="vent" else 2.30
+			_generated_wall(first,last,height-clear_height,clear_height,along_x)
+			var at := Vector3(aperture.at.x,y,aperture.at.y)
+			var rotation := 0.0 if along_x else PI/2.0
+			if aperture.kind=="door":
+				var portal: Node3D = room.add_door(room,at,rotation,aperture.width-0.025,clear_height-y-0.015,room.get_meta("layout_epoch",0))
+				if edge.get("secure",false):
+					portal.set_meta("restricted_room",true)
+				doors[edge.id] = portal
+			elif aperture.kind=="vent":
+				var vent := Fixture.new()
+				vent.position = at
+				vent.rotation.y = rotation
+				room.add_child(vent)
+				vent.build_vent(aperture.width,clear_height-y,room.get_meta("layout_epoch",0))
+			start = last
+		_generated_wall(start,edge.to,height,0.0,along_x)
+	_furnishing = true
+	for i in layout.rooms.size():
+		var spec: Dictionary = layout.rooms[i]
+		var rect: Rect2 = spec.rect
+		var finish := _generated_finish(spec.use)
+		var surfaces: Array[Rect2] = [rect]
+		if property.has_room_duct():
+			surfaces = property.subtract_duct(rect)
+		for surface in surfaces:
+			var tile := PlaneMesh.new()
+			tile.size = (surface.size-Vector2.ONE*0.06).max(Vector2.ONE*0.005)
+			var center := surface.get_center()
+			preload("res://prop_mesh.gd").piece(room,tile,Vector3(center.x,y+0.003,center.y),finish).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if spec.use!="stairs":
+			_furnish_generated_room(spec,layout.walls,i,y)
+	_furnishing = false
+	room.set_meta("door_keepouts",_door_clearances)
+
+
+func _generated_wall(from: Vector2,to: Vector2,height: float,lower: float,along_x: bool) -> void:
+	if from.distance_to(to)<0.025 or height<.02:
+		return
+	var fixed := from.y if along_x else from.x
+	var ranges: Array[Vector2] = [Vector2(from.x,to.x) if along_x else Vector2(from.y,to.y)]
+	if lower<1.90:
+		for zone in _exterior_clearances:
+			var start := zone.position.y if along_x else zone.position.x
+			var end := zone.end.y if along_x else zone.end.x
+			if fixed<start-.08 or fixed>end+.08:
+				continue
+			var clear_low := (zone.position.x if along_x else zone.position.y)-.08
+			var clear_high := (zone.end.x if along_x else zone.end.y)+.08
+			var remaining: Array[Vector2] = []
+			for span in ranges:
+				if span.x<clear_low:
+					remaining.append(Vector2(span.x,minf(span.y,clear_low)))
+				if span.y>clear_high:
+					remaining.append(Vector2(maxf(span.x,clear_high),span.y))
+			ranges = remaining
+	for span in ranges:
+		if span.y-span.x<=.025:
+			continue
+		var mid := (span.x+span.y)*.5
+		var at := Vector3(mid,lower,fixed) if along_x else Vector3(fixed,lower,mid)
+		_tower_wall(at,span.y-span.x+.012,height,along_x,"#dbd8cb")
+
+
+func _generated_finish(use: String) -> Material:
+	if not generated_finishes.has(use):
+		var finish := ShaderMaterial.new()
+		finish.shader = preload("res://county_room_finish.gdshader")
+		finish.set_shader_parameter("tint",Color(Generated.FINISH[use][0]))
+		finish.set_shader_parameter("pattern",Generated.FINISH[use][1])
+		generated_finishes[use] = finish
+	return generated_finishes[use]
+
+
+func _furnish_generated_room(spec: Dictionary,walls: Array,index: int,y: float) -> void:
+	var rect: Rect2 = spec.rect
+	var center := rect.get_center()
+	var back := Vector2(center.x,rect.position.y+(1.68 if spec.use in ["bedroom","guest","lounge"] else 0.88))
+	var front := Vector2(center.x,rect.end.y-(1.68 if spec.use in ["bedroom","guest","lounge"] else 0.88))
+	var candidates := [back,front]
+	var portals: Array[Vector2] = []
+	var vent_approaches: Array[Vector2] = []
+	for edge in walls:
+		if edge.kind in ["door","open","vent"] and index in [edge.a,edge.b]:
+			var opening: Vector2 = edge.from.lerp(edge.to,0.5)
+			if edge.kind=="vent":
+				vent_approaches.append(opening)
+			else:
+				portals.append(opening)
+		if edge.has("vent_at") and index in [edge.a,edge.b]:
+			vent_approaches.append(edge.vent_at)
+	var site := room.get_parent() as Node3D
+	for doorway in [site.front_door,site.rear_door] if is_zero_approx(room.position.y) else [site.balcony_doors.get(site.floor_for(room.global_position+Vector3.UP*.15))]:
+		if is_instance_valid(doorway):
+			var door: Vector3 = room.to_local(doorway.global_position)
+			var point := Vector2(door.x,door.z)
+			if rect.grow(.15).has_point(point):
+				portals.append(point)
+	if site.has_room_duct():
+		var shaft: Rect2 = site.room_duct()
+		var access := Vector2(shaft.get_center().x,shaft.end.y)
+		if rect.has_point(access):
+			vent_approaches.append(access)
+	var clearance := func(point: Vector2) -> float:
+		var best := INF
+		for portal in portals:
+			best = minf(best,point.distance_squared_to(portal))
+		for opening in vent_approaches:
+			best = minf(best,point.distance_squared_to(opening)*0.45)
+		return best
+	var bulk := Vector2(2.42,2.76) if spec.use in ["bedroom","guest","lounge","reception"] else Vector2(3.0,1.3)
+	var back_ok := _clear_floor_area(back,bulk)
+	var front_ok := _clear_floor_area(front,bulk)
+	var face := 1.0 if back_ok and (not front_ok or clearance.call(back)>=clearance.call(front)) else -1.0
+	var point: Vector2 = candidates[0] if face>0.0 else candidates[1]
+	var at := Vector3(point.x,y,point.y)
+	var profile_kind: String = room.get_parent().get_meta("kind","")
+	var furnished: bool = _clear_floor_area(point,bulk) and clearance.call(point)>1.70
+	if spec.use in ["showroom","workshop"]:
+		if spec.use=="workshop":
+			for x in [-1.0,1.0]:
+				var station := Vector3(x*(rect.size.x/2-1.6)+center.x,y,center.y)
+				box(station+Vector3.UP*0.60,Vector3(1.58,1.1,0.77),"#7e4550",true)
+				box(station+Vector3.UP*1.14,Vector3(1.65,0.10,0.83),"#b5afb0")
+		return
+	_place_storage(rect,spec.use,point,y)
+	if not furnished:
+		return
+	match spec.use:
+		"bedroom","guest":
+			at.z = clampf(at.z,rect.position.y+1.65,rect.end.y-1.6)
+			if _clear_floor_area(Vector2(at.x,at.z),Vector2(3.1,2.95)):
+				bedroom(at,rect.size.x,false)
+				_anchor("bed",at+Vector3(0,0.06,1.73))
+			else:
+				_anchor("bed",Vector3(center.x,y+0.06,center.y))
+		"kitchen","staff_kitchen":
+			kitchen(at)
+			_anchor("cook",at+Vector3(0,0.06,1.0))
+		"washroom":
+			box(at+Vector3(0,.39,0),Vector3(.66,.65,.82),LINEN,true)
+			box(at+Vector3(0,.81,-.31),Vector3(.57,.37,.31),LINEN,true)
+			box(at+Vector3(1.03,.47,0),Vector3(.76,.88,.62),LINEN,true)
+			_anchor("bath",at+Vector3(0,0.06,1.0))
+			var washer := Vector3(rect.end.x-.7,y,rect.end.y-.62)
+			if _clear_floor_area(Vector2(washer.x,washer.z),Vector2(.74,.74)):
+				box(washer+Vector3.UP*.46,Vector3(.72,.92,.72),"#c7cdcc",true)
+				box(washer+Vector3(0,.52,-.37),Vector3(.42,.43,.045),"#637884")
+				_activity("Bedient die Waschmaschine",washer-Vector3.BACK*.9)
+		"study","open_office","sales","manager":
+			at.z = rect.position.y+1.06 if face>0 else rect.end.y-1.66
+			study(at)
+			_anchor("study",at+Vector3(0,0.12,.98))
+		"dining","meeting":
+			if rect.size.y>=4.5:
+				dining(at+Vector3(0,0,face*0.66))
+		"lounge","reception":
+			lounge(at)
+			_activity("Sitzt auf dem Sofa",at+Vector3(0,.1,.33),true)
+		"cafe_room":
+			for side in [-1,1]:
+				var table := Vector3(center.x+side*rect.size.x*.25,y,center.y)
+				if _clear_floor_area(Vector2(table.x,table.z),Vector2(1.9,2.6)):
+					dining(table)
+					_activity("Trinkt Kaffee",table+Vector3(0,.1,1.25),true)
+		"server","archive","stock","parts","tools":
+			var tint := "#40535b" if spec.use=="server" else "#7c8079"
+			for dx in [-0.85,0.85]:
+				box(at+Vector3(dx,1.04,0),Vector3(.74,1.96,.52),tint,true)
+				for row in 5:
+					box(at+Vector3(dx,.26+row*.36,.27),Vector3(.58,.04,.03),"#95a4a8")
+			_activity("Liest am Regal" if spec.use=="archive" else "Kontrolliert das Regal",at+Vector3.BACK*.72)
+	if spec.use in ["server","parts","manager"] and clearance.call(Vector2(at.x-1.33,at.z))>2.5:
+		_fixture("safe",at+Vector3(-1.32,0,0),0.0)
+	elif spec.use in ["study","sales","lounge","bedroom","guest"]:
+		var x := rect.position.x+.55
+		var spot := Vector2(x,center.y)
+		if clearance.call(spot)>2.0:
+			_side_table_loot(Vector3(x,y,center.y))
+	if profile_kind in ["house","villa","terrace","office","apartment","hotel"] and spec.use in ["meeting","lounge","bedroom"]:
+		# Exterior walls are always solid at this panel height.
+		var size: Vector2 = room.get_parent().footprint
+		if is_equal_approx(rect.position.y,-size.y/2.0):
+			_fixture("painting",Vector3(center.x,2.77,rect.position.y+.16),0.0)
+
+
+func _place_storage(rect: Rect2,use: String,main: Vector2,y: float) -> void:
+	var kind := "drawer" if use in ["study","sales","manager","office","meeting"] else "cabinet" if use in ["stock","parts","tools","archive","kitchen","staff_kitchen","cafe_room"] else "closet"
+	for x in [rect.position.x+.70,rect.end.x-.70]:
+		for z in [rect.position.y+.60,rect.end.y-.60]:
+			var at := Vector2(x,z)
+			if at.distance_squared_to(main)<2.05 or not _clear_floor_area(at,Vector2(1.2,1.9)):
+				continue
+			var direction := PI if z>rect.get_center().y else 0.0
+			_fixture(kind,Vector3(x,y,z),direction)
+			return
+
+
+func _activity(label: String,at: Vector3,seated := false) -> void:
+	if not _clear_floor_area(Vector2(at.x,at.z),Vector2(.70,.70)):
+		return
+	var stations: Array = room.get_meta("activity_stations",[])
+	stations.append({"label":label,"at":at,"seated":seated})
+	room.set_meta("activity_stations",stations)
+
+
+func _anchor(name: String,at: Vector3) -> void:
+	if not room.has_meta(name+"_waypoint"):
+		room.set_meta(name+"_waypoint",at)
+		room.set_meta(name+"_entry",at)
+		var labels := {"study":"Arbeitet","bath":"Wäscht sich","cook":"Kocht","bed":"Richtet das Bett"}
+		_activity(labels.get(name,"Macht Pause"),at,name=="study")
+
+
 func furnish_tower_lobby(building: Node3D, size: Vector2, height: float, seed_number: int) -> void:
 	room = building
 	seed_value = seed_number
@@ -49,8 +335,8 @@ func furnish_tower(building: Node3D, size: Vector2, plan: Dictionary, height: fl
 		if edge.kind=="security_glass":
 			_security_window(floor_point,length,height,along_x,wall)
 			continue
-		var open_width := 1.16 if edge.kind=="vent" else 1.46
-		var clear_height := 1.27 if edge.kind=="vent" else 2.26
+		var open_width := Generated.VENT if edge.kind=="vent" else 1.46
+		var clear_height := Generated.VENT_HEIGHT if edge.kind=="vent" else 2.26
 		for side in [-1,1]:
 			_tower_wall(floor_point+along*float(side)*(length+open_width)/4,(length-open_width)/2,height,along_x,wall)
 		_tower_wall(floor_point+Vector3.UP*clear_height,open_width,height-clear_height,along_x,wall)
@@ -340,6 +626,8 @@ func _grocery(w: float,d: float) -> void:
 
 
 func box(p: Vector3, dims: Vector3, color: String, solid := false) -> void:
+	if _furnishing and p.y-dims.y/2<2.10 and not _clear_floor_area(Vector2(p.x,p.z),Vector2(dims.x,dims.z)):
+		return
 	room._box(p,dims,color,solid)
 
 
@@ -469,14 +757,19 @@ func bookcase(p: Vector3) -> void:
 			box(p+Vector3(-0.78+i*0.25,0.24+row*0.58+height/2,0.24),Vector3(0.19,height,0.10),FABRIC[(seed_value+i+row)%FABRIC.size()])
 
 func _fixture(kind: String, at: Vector3, yaw: float) -> void:
+	if _furnishing and at.y<2.1 and not _clear_floor_area(Vector2(at.x,at.z),Vector2(1.05,.82)):
+		return
 	var prop := preload("res://city_fixture.gd").new()
 	prop.position = at
 	prop.rotation.y = yaw
 	room.add_child(prop)
-	prop.build(kind,seed_value,room.get_parent().get_meta("kind","house"))
+	var roll := hash([seed_value,at,kind]) if kind in ["closet","safe","cabinet","drawer"] else seed_value
+	prop.build(kind,roll,room.get_parent().get_meta("kind","house"))
 
 
 func _side_table_loot(at: Vector3) -> void:
+	if _furnishing and not _clear_floor_area(Vector2(at.x,at.z),Vector2(1.05,.82)):
+		return
 	box(at+Vector3.UP*0.60,Vector3(0.43,0.13,0.43),wood,true)
 	box(at+Vector3.UP*0.28,Vector3(0.14,0.52,0.14),wood,true)
 	_fixture("loose",at+Vector3.UP*0.72,0.0)

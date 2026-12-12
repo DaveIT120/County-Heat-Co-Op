@@ -68,7 +68,7 @@ func is_locked(fixture: Node3D) -> bool:
 		"safe": return true
 		"closet": return difficulty >= 4.5
 		"door":
-			return fixture in [property.front_door,property.rear_door] and property.get_meta("kind","") in Property.HOMES and difficulty>=2.6
+			return fixture.has_meta("restricted_room") or (fixture in [property.front_door,property.rear_door] and property.get_meta("kind","") in Property.HOMES and difficulty>=2.6)
 	return false
 
 
@@ -206,6 +206,14 @@ func staff_count(site: Node3D, _floor: int) -> int:
 
 
 func _staff_spot(site: Node3D, floor_index: int, seed: int, time: int) -> Vector3:
+	if site.uses_generated_rooms():
+		var plan: Dictionary = site.generated_floor(floor_index)
+		if not plan.is_empty():
+			var available: Array = plan.rooms.filter(func(spec): return spec.use not in ["stairs","server","showroom","workshop"])
+			if not available.is_empty():
+				var rect: Rect2 = available[posmod(seed+time,available.size())].rect
+				var at := rect.get_center()
+				return site.to_global(Vector3(at.x,site.floor_height(floor_index),at.y))
 	if floor_index>0 and site.tower_layout:
 		return site.tower_station(floor_index,seed+time,"break")
 	if floor_index>0:
@@ -221,9 +229,20 @@ func _staff_spot(site: Node3D, floor_index: int, seed: int, time: int) -> Vector
 
 func _staff_activity(site: Node3D, floor_index: int, seed: int) -> Dictionary:
 	var minute: float = world.clock.minutes+posmod(seed,52)
-	var phase := fposmod(minute,540.0)
-	var kind := "study" if phase<210.0 else "kitchen" if phase<330.0 else "break"
-	var slot := floori(minute/540.0)*3+(0 if kind=="study" else 1 if kind=="kitchen" else 2)
+	var slot := floori(minute/(23.0+posmod(seed,13)))
+	var phase := posmod(slot,4)
+	var kind := "study" if phase==0 else "kitchen" if phase==1 else "break"
+	if site.uses_generated_rooms():
+		var level := floor_index
+		if site.storeys>0 and posmod(slot,3)==2:
+			level = maxi(0,floor_index-1) if floor_index==site.storeys else floor_index+1
+		var room: Node3D = site.ground_room if level==0 else site.loaded_rooms.get(level-1)
+		var anchors: Array = room.get_meta("activity_stations",[]) if is_instance_valid(room) else []
+		if not anchors.is_empty():
+			var station: Dictionary = anchors[posmod(seed+slot,anchors.size())]
+			return {"at":room.to_global(station.at),"kind":"station","label":station.label,"shift":slot,"seated":station.seated,"floor":level}
+		var fallback := _staff_spot(site,level,seed,slot)
+		return {"at":fallback,"kind":"break","label":"Schaut sich um","shift":slot,"seated":false,"floor":level}
 	var goal := _staff_spot(site,floor_index,seed,slot)
 	var matched := false
 	if floor_index>0 and site.tower_layout:
@@ -320,7 +339,8 @@ func _update_staff(delta: float) -> void:
 				schedule.seated = false
 			else:
 				desks[desk] = actor
-		if not _nearby.get(site,{}).has(floor_index) and actor.call_progress<0.0:
+		var nearby_floors: Dictionary = _nearby.get(site,{})
+		if not nearby_floors.has(floor_index) and not nearby_floors.has(site.floor_for(actor.global_position)) and not nearby_floors.has(schedule.get("floor",floor_index)) and actor.call_progress<0.0:
 			if actor.get_meta("staff_shift",-1)!=schedule.shift:
 				actor.global_position = target
 				actor.set_meta("staff_shift",schedule.shift)
@@ -329,7 +349,7 @@ func _update_staff(delta: float) -> void:
 		actor.set_meta("staff_shift",schedule.shift)
 		var motion := Vector3.ZERO
 		if actor.call_progress<0.0 and actor.global_position.distance_to(target)>0.40:
-			if floor_index>0:
+			if floor_index>0 or site.uses_generated_rooms():
 				motion = world.population._follow_building_route(actor,target,1.52,delta,moment)
 			else:
 				motion = actor.walk_to(target,1.52,delta)
@@ -338,7 +358,8 @@ func _update_staff(delta: float) -> void:
 			actor.seated_at = target
 		if arrived and schedule.kind in ["study","kitchen"]:
 			actor.rotation.y = site.global_rotation.y
-		actor.pose(delta,motion,"Unterwegs" if not arrived else "Kocht" if schedule.kind=="kitchen" else "Arbeitet" if schedule.kind=="study" else "Pause",false,arrived and schedule.seated)
+		var label: String = schedule.get("label","Kocht" if schedule.kind=="kitchen" else "Arbeitet" if schedule.kind=="study" else "Pause")
+		actor.pose(delta,motion,"Unterwegs" if not arrived else label,false,arrived and schedule.seated)
 
 
 func _desk_key(at: Vector3) -> Vector3i:
@@ -358,14 +379,25 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 	site.add_child(root)
 	var y: float = site.floor_height(floor_index)
 	var z: float = site.footprint.y/2-1.6
+	var layout: Dictionary = site.generated_floor(floor_index)
+	var monitored: Array = []
+	if not layout.is_empty():
+		monitored = layout.rooms.filter(func(spec): return spec.use not in ["stairs","bedroom","washroom","guest"])
 	var cameras: Array[Node3D] = []
 	var gray := Props.material("#464f54")
 	var lens := Props.material("#b7cfd5")
 	for i in (2 if difficulty>=8.0 else 1):
 		var side := -1.0 if i==0 else 1.0
-		var camera := Props.pivot(root,Vector3(side*site.footprint.x*0.32,y+2.18,z))
-		camera.rotation.y = side*0.54
-		camera.set_meta("sweep",side*0.54)
+		var at := Vector2(side*site.footprint.x*0.32,z)
+		var heading := side*0.54
+		if i<monitored.size():
+			var monitored_room: Rect2 = monitored[i].rect
+			at = monitored_room.end-Vector2(.44,.45)
+			var aim := at.direction_to(monitored_room.get_center())
+			heading = atan2(-aim.x,-aim.y)
+		var camera := Props.pivot(root,Vector3(at.x,y+2.18,at.y))
+		camera.rotation.y = heading
+		camera.set_meta("sweep",heading)
 		Props.box(camera,Vector3(0.23,0.17,0.42),Vector3.ZERO,gray)
 		Props.box(camera,Vector3(0.16,0.10,0.035),Vector3.FORWARD*0.22,lens)
 		Props.box(camera,Vector3(0.09,0.14,0.09),Vector3.UP*0.13,gray)
@@ -376,9 +408,19 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 		var glow := Props.material("#f74c58")
 		glow.emission_enabled = true
 		glow.emission = Color("#ff3154")
-		laser = Props.pivot(root,Vector3(0,y+0.74,z-0.8))
 		var wall_inset := 0.13 if floor_index==0 else 0.10
 		var half_span: float = site.footprint.x*0.5-wall_inset-0.055
+		var at := Vector2(0,z-.8)
+		if not monitored.is_empty():
+			var selected: Dictionary = monitored.back()
+			for candidate in monitored:
+				if candidate.use in ["server","parts","stock"]:
+					selected = candidate
+					break
+			var monitored_room: Rect2 = selected.rect
+			at = monitored_room.get_center()
+			half_span = monitored_room.size.x/2-.16
+		laser = Props.pivot(root,Vector3(at.x,y+0.74,at.y))
 		var beam := Props.box(laser,Vector3(half_span*2.0,0.014,0.014),Vector3.ZERO,glow)
 		laser.set_meta("beam",beam)
 		laser.set_meta("half_span",half_span)
@@ -450,36 +492,50 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 	var masked: bool = world.crime.masked(peer)
 	if masked:
 		for source in vision_sources:
-			if source.kind=="camera":
-				continue
 			var actor: Node3D = source.body
-			var eyes := actor.global_position+Vector3.UP*(1.12 if source.kind=="patrol" else 1.39)
-			var exclude: Array[RID] = [actor.get_rid()]
-			if not Vision.sees(eyes,-actor.global_basis.z,player.global_position+Vector3.UP*0.1,source.reach,space,exclude):
+			var camera: bool = source.kind=="camera"
+			var eyes := actor.global_position
+			var target := player.global_position+Vector3.UP*(0.36 if camera else 0.1)
+			var exclude: Array[RID] = [player.get_rid()]
+			if not camera:
+				eyes.y += 1.12 if source.kind=="patrol" else 1.39
+				exclude.append(actor.get_rid())
+			if not Vision.sees(eyes,-actor.global_basis.z,target,source.reach,space,exclude):
 				continue
-			if source.kind!="civilian" or world.crime.wanted(peer)>0:
-				world.population.vision_alert(actor,peer,player.global_position)
+			if world.crime.wanted(peer)>0 or (source.kind!="civilian" and not camera):
+				if camera:
+					world.crime.spot(peer,player.global_position)
+				else:
+					world.population.vision_alert(actor,peer,player.global_position)
 				continue
 			var id := actor.get_instance_id()
 			visible[id] = true
-			scores[id] = {"value":minf(1.0,float(scores.get(id,{}).get("value",0.0))+0.14),"at":actor.global_position,"suspect":player.global_position-Vector3.UP*0.85,"seen":true}
-			if scores[id].value>=1.0:
+			var progress := minf(1.0,float(scores.get(id,{}).get("value",0.0))+0.14)
+			if progress>=1.0 and camera:
+				world.crime.alarm(peer,player.global_position)
+				scores.erase(id)
+				continue
+			scores[id] = {"value":progress,"at":actor.global_position,
+				"suspect":player.global_position-Vector3.UP*0.85,"seen":true,"camera":camera}
+			if progress>=1.0:
 				world.population.vision_alert(actor,peer,player.global_position)
 	for id in scores.keys():
-		if not masked:
+		var watch: Dictionary = scores[id]
+		var source := instance_from_id(id) as Node3D
+		var camera: bool = watch.get("camera",false)
+		if not masked or not is_instance_valid(source) or (camera and (not _device_active(source) or world.crime.wanted(peer)>0)):
 			scores.erase(id)
 			continue
-		var watch: Dictionary = scores[id]
-		var actor := instance_from_id(id) as Citizen
+		var actor := source as Citizen
 		if not visible.has(id):
 			watch.value -= 0.12
-			if watch.get("seen",false) and is_instance_valid(actor) and actor.call_progress<0.0 and actor.defense_peer==0:
+			if watch.get("seen",false) and actor and actor.call_progress<0.0 and actor.defense_peer==0:
 				_start_search(actor,watch.suspect,"Sucht nach dem Verdächtigen")
 			watch.seen = false
-		if watch.value<=0.0 or not is_instance_valid(actor) or actor.call_progress>=0.0:
+		if watch.value<=0.0 or (actor and actor.call_progress>=0.0):
 			scores.erase(id)
 		else:
-			warning.append({"at":watch.at,"value":watch.value,"calling":false})
+			warning.append({"at":watch.at,"value":watch.value,"calling":false,"camera":camera})
 	_suspicion[peer] = scores
 	for call in world.crime.calling_cues(peer):
 		warning.append(call)
@@ -505,8 +561,8 @@ func _awareness(warning: Array[Dictionary], questions: Array[NodePath]) -> void:
 		player.hud.queue_redraw()
 
 
-func hear(at: Vector3, radius: float, _source_peer := 0) -> void:
-	if not multiplayer.is_server():
+func hear(at: Vector3, radius: float, source_peer := 0) -> void:
+	if not multiplayer.is_server() or (source_peer>0 and not world.crime.masked(source_peer)):
 		return
 	var now: float = world.clock.seconds()
 	var space := get_world_3d().direct_space_state
@@ -618,19 +674,12 @@ func _check_alarms() -> void:
 		var now: float = world.clock.seconds()
 		if now<float(_alarms.get(key,-1.0)):
 			continue
-		if _detected(player,floor_data):
+		if _laser_detects(player,floor_data):
 			_alarms[key] = now+13.0
 			world.crime.alarm(id,player.global_position)
 
 
-func _detected(player: CharacterBody3D, floor_data: Dictionary) -> bool:
-	for camera: Node3D in floor_data.cameras:
-		if not _device_active(camera):
-			continue
-		var target := player.global_position+Vector3.UP*0.36
-		var exclude: Array[RID] = [player.get_rid()]
-		if Vision.sees(camera.global_position,-camera.global_basis.z,target,13.0,get_world_3d().direct_space_state,exclude):
-			return true
+func _laser_detects(player: CharacterBody3D, floor_data: Dictionary) -> bool:
 	var laser: Node3D = floor_data.laser
 	if laser and _device_active(laser):
 		var local := laser.to_local(player.global_position)
@@ -693,7 +742,7 @@ func _start_timed(peer: int, action: StringName) -> void:
 	if not target or _operations.has(peer):
 		return
 	var kind: String = "wire" if _devices.has(action) else target.kind
-	if kind not in ["wire","closet","safe","vent"] or (kind!="wire" and (target.opened or is_locked(target))):
+	if kind not in ["wire","closet","cabinet","drawer","safe","vent"] or (kind!="wire" and (target.opened or is_locked(target))):
 		return
 	var start: float = world.clock.seconds()
 	var duration := 1.65 if kind=="wire" else 1.15

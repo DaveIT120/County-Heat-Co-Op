@@ -10,6 +10,8 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 | Sprint or boost forward in flight | Hold Shift |
 | Toggle crouch / slide in the current movement direction | C / Ctrl |
 | Open or close the county map | M |
+| Open the phone and view transit lines, stops and live arrivals | P |
+| Board or leave a stopped bus or tram | E at the open door |
 | Show the nearby property's loot pool, or the property under the map cursor | L |
 | Put on or remove the mask | Hold N |
 | Aim through the sights | Hold right mouse |
@@ -30,6 +32,12 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 | Swim, rise and dive | WASD, Space, Ctrl |
 
 Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` registers gameplay actions and saves them in `user://keybindings.cfg`. New actions must have a default, show up in the binding UI, and use `InputMap` rather than a hard-coded input event. New defaults that collide with an existing saved key receive a free key while the saved choice is preserved. Debug builds also expose the **F4** damage preview.
+
+## Transit and roads
+
+Bus **B1** runs a downtown loop. Tram **T1** runs between West and Gewerbe. Open the phone to see the service in motion and the estimated arrivals at its stops. Press **E** by the open door to board for **$2**, then press **E** at a stop to disembark. The host manages seats and fares in co-op.
+
+The county map shows vehicle heading and type, including vehicles streamed out of the 3D world. The minimap uses the same street layer while outdoors. Raised sidewalks, asphalt and white stop lines are placed in world geometry. Traffic obeys the signals at the same stop lines. The yellow centerlines, white edges, and approach markings follow the [FHWA pavement-marking conventions](https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/mutcd11thedition.pdf#page=580) and [stop-line placement](https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/mutcd11thedition.pdf#page=613).
 
 ## Movement, camera, and rigs
 
@@ -163,7 +171,7 @@ At the rear of a stopped County Sedan, press **E** to open its shared 6×4 trunk
 
 The HUD shows the county day and time, and the FPS counter under the minimap shows the local frame rate. One real second advances one in-game minute. Use `/time day` for noon or `/time night` for 22:00. Both players share the new time, and active calls keep their existing timers. The host synchronizes the clock, which drives the sky, lighting, resident routines and intersection signals.
 
-Near a property, the HUD shows its name and difficulty from 0.1 to 10. Press **L** there or point at a property on the expanded map and press **L** to view its ground-floor loot pool. Houses use the resident's name. Difficulty affects the loot containers and how far a witness can notice suspicious activity. Every two in-game days, a new layout, furniture and loot are generated from the property seed and the current two-day period. A building waits until players have left before changing.
+Near a property, the HUD shows its name and difficulty from 0.1 to 10. Press **L** there or point at a property on the expanded map and press **L** to view its ground-floor loot pool. Houses use the resident's name. Difficulty affects the loot containers and how far a witness can notice suspicious activity. A robbed building is restocked and refitted after 48 in-game hours, once visitors have left. Its saved layout revision determines the rooms and contents.
 
 Each residence has a seeded owner and a daily schedule. Residents can sleep, use the bathroom, go to work, cook, shop, walk to parks and drive to parking garages. Office shifts last for three to four in-game hours, and cooking lasts roughly two. Distant residents and vehicle trips advance from the schedule without a full model. Moving between floors keeps the staff on their existing shift.
 
@@ -189,13 +197,13 @@ Nearby floors load their staff, cameras and lasers according to property difficu
 
 While the player is masked and has zero stars, red cones show where witnesses and sweeping security cameras can see. A masked player who enters a cone can trigger an emergency call, armed self-defense or an alarm. The map and minimap display the current floor inside a building. Police officers and patrol cars update their map positions as they move.
 
-Every 48 in-game hours the game regenerates the room divisions, furniture, valuables and rear entrance position from the property seed. It checks room openings and the stair connections before accepting the layout. Occupied buildings update when the players have left. Use **/testsite** near a property to set its difficulty to **2.5** for the session.
+Homes, apartments, offices, hotels, workshops and dealerships use seeded rectangular rooms with shared doors and physical ventilation openings. The floor map uses the same generation data. Workshops have work and storage spaces, and dealerships have a showroom, sales office and staff kitchenette. Open both grilles to travel between floors through a shaft. Crouch inside and use the Jump and Slide bindings to climb or descend. Stairs and connected doors remain the standard route. Banks retain their dedicated vault and locker layouts. Use **/testsite** near a property to set its difficulty to **2.5** for the session.
 
 Large offices, apartments and hotels have connected rooms, alternate corridors and stair flights that can change location and direction by floor. The floor map shows walls, doors, stairs and marked vent openings. Use **E** on a vent cover, then crouch through the actual opening. Taking property loot leaves its occupants in place while the site is occupied. Sight, including sight of a masked intruder, triggers witness calls.
 
 ## Raids, trade, and witnesses
 
-Hold the mask control outside a building to remove the mask when you have zero wanted stars. The raid meter counts collectibles actually picked up. Near 100%, the floor map and minimap mark yellow search areas around remaining pieces on that floor. Loot keeps the difficulty and name of its source when picked up, dropped, or stored in a car. Large pieces occupy both hands and fit in a trunk. The equipment hotkeys leave them in your hands.
+Hold the mask control outside a building to remove the mask when you have zero wanted stars. The raid meter counts collectibles actually picked up. Once 15% or less of the property's loot remains, the floor map and minimap mark the remaining search areas for the displayed floor. Loot keeps the difficulty and name of its source when picked up, dropped, or stored in a car. Large pieces occupy both hands and fit in a trunk. The equipment hotkeys leave them in your hands.
 
 The black van at each public parking garage accepts collected property loot. Interact at its rear to load items from inventory, throw them through the rear opening, or drop them inside the cargo area. Review the price and fee, then confirm **Deal abschließen** to receive money and XP. Higher source difficulty increases both rewards. Vendors farther from the source charge a smaller share. Every 120 XP grants one level. The County Guns counter near spawn sells weapons with level requirements. Free range equipment is still available at the range.
 
@@ -226,3 +234,9 @@ Load stolen goods into the rear of the black market van, then speak to the deale
 The market also buys weapons, ammunition, clothes, vehicle parts and unmarked valuables. Stolen bundles are labeled **Gestohlenes Geld**. Documented building loot still earns difficulty-based XP and distance-based fees. Small valuables can be picked up while moving.
 
 Three light hits, one heavy hit or one shot takes down an unprotected civilian. Officers secure weapons, ammo and valuables dropped by civilians even at incidents outside robberies. Parking garages stay available to drivers. Residents spend their leisure time at parks or shops and disperse along the sidewalk after leaving their cars.
+
+Use **/redesign** near a property with a generated floor plan to skip that property's 48-hour cooldown and roll a new layout. An occupied property rebuilds as soon as the area is clear. In co-op the host applies the change to both players.
+
+Cameras fill a directional detection meter while they see a masked player. Looking away or breaking line of sight drains it. A full meter sounds the alarm. Laser beams still trigger immediately. Crawl through opened room grilles and climb the physical ladder in vertical ducts.
+
+Cafés have a stockroom behind the dining area. Searchable cupboards, drawers, safes and lockers show a rarity beam until first opened and release one collectible. Small valuables go into the inventory with the short pickup gesture. Ordinary noise from an unmasked player does not start a search. Glass damage from fists stops at 1 HP. Stair flights in the generated towers alternate across the building, so the route crosses each floor between flights.

@@ -131,7 +131,7 @@ func _receive_mask_pose(peer: int, start: float, wearing: bool) -> void:
 
 
 func viable(site: Node3D) -> bool:
-	return is_instance_valid(site) and site.get_meta("kind","") in ["house","villa","terrace","apartment","office","hotel","market","bank","jeweler","cafe","garage","fuel"]
+	return is_instance_valid(site) and site.get_meta("kind","") in ["house","villa","terrace","apartment","office","hotel","market","bank","jeweler","cafe","garage","dealer","fuel"]
 
 
 func can_fire(peer: int, at: Vector3) -> bool:
@@ -268,12 +268,20 @@ func _robbed(id: String, until: float) -> void:
 			site.mark_for_refurbishment()
 
 
+func finish_restock(id: String) -> void:
+	if not multiplayer.is_server():
+		return
+	_robbed(id,0.0)
+	if not multiplayer.get_peers().is_empty():
+		_robbed.rpc(id,0.0)
+
+
 func remaining(site: Node3D) -> float:
 	return maxf(0.0,float(robbed_until.get(String(site.name),0.0))-world.clock.minutes) if is_instance_valid(site) else 0.0
 
 
 func loot_manifest(site: Node3D) -> Dictionary:
-	var key := "%s/%d" % [site.name,site.layout_epoch]
+	var key := "%s/%d" % [site.name,site.room_generation()]
 	var entry: Dictionary = _loot_manifest.get(key,{"next":0,"items":{}})
 	_loot_manifest[key] = entry
 	if entry.next>site.storeys:
@@ -310,7 +318,7 @@ func loot_taken(peer: int, state: Dictionary) -> void:
 	var site := world.city.get_node_or_null(NodePath(token.get("site",""))) as Node3D if not token.is_empty() else null
 	if not site or site.layout_epoch!=token.epoch:
 		return
-	var key := "%s/%d" % [site.name,site.layout_epoch]
+	var key := "%s/%d" % [site.name,site.room_generation()]
 	_record_loot(key,token.fixture)
 	if not multiplayer.get_peers().is_empty():
 		_record_loot.rpc(key,token.fixture)
@@ -325,7 +333,7 @@ func _record_loot(key: String, fixture: StringName) -> void:
 
 
 func raid_details(site: Node3D, floor_index := -1) -> Dictionary:
-	var key := "%s/%d" % [site.name,site.layout_epoch]
+	var key := "%s/%d" % [site.name,site.room_generation()]
 	var entry: Dictionary = _loot_manifest.get(key,{})
 	if entry.is_empty():
 		return {"progress":-1.0,"areas":PackedVector3Array()}
@@ -333,7 +341,7 @@ func raid_details(site: Node3D, floor_index := -1) -> Dictionary:
 	var total: int = entry.items.size()
 	var progress := float(collected.size())/maxi(total,1) if entry.next>site.storeys and total>0 else -1.0
 	var areas := PackedVector3Array()
-	if progress>=0.0 and collected.size()>0 and total-collected.size()<=maxi(1,floori(total*0.05)):
+	if progress>=0.0 and collected.size()>0 and total-collected.size()<=maxi(1,floori(total*0.15)):
 		for fixture in entry.items:
 			if entry.items[fixture][0]==floor_index and not collected.has(fixture):
 				areas.append(entry.items[fixture][1])
@@ -418,9 +426,7 @@ func _tick_host() -> void:
 			_send_response(peer,state)
 	for id in robbed_until.keys():
 		if world.clock.minutes >= float(robbed_until[id]):
-			_robbed(id,0.0)
-			if not multiplayer.get_peers().is_empty():
-				_robbed.rpc(id,0.0)
+			finish_restock(id)
 
 
 func _publish(peer: int) -> void:

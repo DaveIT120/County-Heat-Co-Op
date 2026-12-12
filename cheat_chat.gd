@@ -3,7 +3,7 @@ extends PanelContainer
 const Catalog := preload("res://weapon_catalog.gd")
 const Fleet := preload("res://county_garage_fleet.gd")
 const AMMO_ALIASES := ["primary_ammo", "secondary_ammo"]
-const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>  ·  /testsite  ·  /spawn <vehiclename>"
+const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>  ·  /testsite  ·  /redesign  ·  /spawn <vehiclename>"
 @onready var entry: LineEdit = $Fields/Entry
 @onready var hint: Label = $Fields/Hint
 @onready var history: Label = $Fields/History
@@ -36,7 +36,7 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/fly", "/time", "/testsite", "/spawn"])
+	var candidates := PackedStringArray(["/give", "/fly", "/time", "/testsite", "/redesign", "/spawn"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
@@ -80,6 +80,13 @@ func _submit(value: String) -> void:
 		else:
 			security.request_test_site.rpc_id(1)
 			result = "Testgebäude beim Host angefragt."
+	elif words.size()==1 and words[0]=="/redesign":
+		var city: Node3D = player.field_site.get_parent().city
+		if multiplayer.is_server():
+			result = city.redesign_near(multiplayer.get_unique_id())
+		else:
+			city.request_redesign.rpc_id(1)
+			result = "Neuaufbau beim Host angefragt."
 	elif not words.is_empty() and words[0]=="/spawn":
 		var model := words[1] if words.size()==2 else ""
 		if model=="sport":

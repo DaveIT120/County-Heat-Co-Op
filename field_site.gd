@@ -899,7 +899,7 @@ func _shot_ray(from: Vector3, to: Vector3, exclude: Array[RID] = []) -> Dictiona
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
-func break_window(window: StaticBody3D, shape_index: int) -> void:
+func break_window(window: StaticBody3D, shape_index: int, source_peer := 0) -> void:
 	if not multiplayer.is_server() or not window.is_in_group("county_window"):
 		return
 	var path := get_parent().get_path_to(window)
@@ -907,7 +907,7 @@ func break_window(window: StaticBody3D, shape_index: int) -> void:
 	if pane < 0 or _broken_windows.get(path,{}).has(pane):
 		return
 	_set_window(path,pane,true)
-	get_parent().security.hear(window.pane_position(pane),13.5)
+	get_parent().security.hear(window.pane_position(pane),13.5,source_peer)
 	if not multiplayer.get_peers().is_empty():
 		_set_window.rpc(path,pane,true)
 
@@ -992,7 +992,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			confirmed = true
 			break
 		if collider is StaticBody3D and collider.is_in_group("county_window"):
-			break_window(collider,hit.shape)
+			break_window(collider,hit.shape,peer)
 		if collider and collider.is_in_group("county_actor"):
 			var region := impact.y-float(collider.global_position.y)
 			var damage := 52 if region > 1.31 else 31 if region > 0.76 else 19

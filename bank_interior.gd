@@ -122,6 +122,7 @@ static func furnish_lockers(room: Node3D, site: Node3D) -> void:
 				locker.door = Props.pivot(locker,Vector3(-.395,0,.29))
 				Props.box(locker.door,Vector3(.79,.52,.045),Vector3(.395,0,0),steel)
 				Props.box(locker.door,Vector3(.115,.055,.05),Vector3(.66,0,.04),trim)
+				locker.show_unsearched_loot(.44)
 				if state and state.states.get(locker.action,0)==1:
 					locker.apply(1)
 

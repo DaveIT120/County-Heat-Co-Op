@@ -4,6 +4,7 @@ var graph := AStar2D.new()
 var point_ids := {}
 var lanes := {}
 var intersections := {}
+var stop_center_offset := 19.0
 var street_segments: Array[Dictionary] = []
 var sidewalks := AStar2D.new()
 var pedestrian_crossings := {}
@@ -110,18 +111,18 @@ func route(from: Vector2, to: Vector2) -> Array[Dictionary]:
 		_add_point(result,origin+outgoing*11.0+right(outgoing)*2.65)
 		for i in range(1,edge.size()-1):
 			var point := edge[i]
-			if point.distance_to(origin) <= 13.0 or point.distance_to(end) <= 15.0:
+			if point.distance_to(origin) <= 13.0 or point.distance_to(end) <= stop_center_offset + 2.0:
 				continue
 			_add_point(result,point+right(edge[i-1].direction_to(edge[i+1]))*2.65)
-		_add_point(result,end-incoming*14.5+right(incoming)*2.65)
+		if intersections.has(end):
+			_add_point(result,end-incoming*stop_center_offset+right(incoming)*2.65,true,absf(incoming.x)>absf(incoming.y))
 		var turn := 0
 		if id+2 < path.size():
 			var next: PackedVector2Array = lanes[Vector2i(path[id+1],path[id+2])]
 			var next_direction := next[0].direction_to(next[1])
 			var bend := incoming.cross(next_direction)
 			turn = int(signf(bend)) if absf(bend) > 0.30 else 0
-		var controlled := intersections.has(end)
-		_add_point(result,end-incoming*3.0+right(incoming)*2.65, controlled, absf(incoming.x)>absf(incoming.y),turn)
+		_add_point(result,end-incoming*3.0+right(incoming)*2.65,false,false,turn)
 	var last_direction: Vector2 = graph.get_point_position(destination).direction_to(finish.at)
 	if last_direction.is_zero_approx():
 		last_direction = finish.direction

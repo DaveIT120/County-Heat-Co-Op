@@ -3,22 +3,29 @@ render_mode unshaded;
 
 uniform vec2 center_m = vec2(0.0);
 uniform float span_m = 4096.0;
+uniform sampler2D relief : filter_linear, repeat_disable;
 
 void fragment() {
 	vec2 position_m = center_m + (UV - vec2(0.5)) * span_m;
 	vec2 location = position_m / 4096.0 + vec2(0.5);
-	if (location.x < 0.0 || location.x > 1.0 || location.y < 0.0 || location.y > 1.0) {
-		COLOR = vec4(0.061, 0.088, 0.099, 1.0);
-	} else {
-		vec3 data = texture(TEXTURE, location).rgb;
-		float metro = (1.0 - smoothstep(0.88, 1.06, abs(position_m.x) / 690.0)) *
-			(1.0 - smoothstep(0.86, 1.04, abs(position_m.y) / 490.0));
-		vec3 ground = mix(vec3(0.15, 0.24, 0.21), vec3(0.214, 0.263, 0.244), metro);
-		vec2 chart = abs(fract(position_m / (span_m > 1200.0 ? 500.0 : 50.0) + vec2(0.5)) - vec2(0.5));
-		float grid = 1.0 - smoothstep(0.006, 0.019, min(chart.x, chart.y));
-		ground += grid * 0.028;
-		vec3 shape = mix(ground, vec3(0.29, 0.37, 0.41), smoothstep(0.16, 0.77, data.b));
-		shape = mix(shape, vec3(0.73, 0.68, 0.56), smoothstep(0.05, 0.74, data.r));
-		COLOR = vec4(shape, 1.0);
+	vec3 data = texture(TEXTURE, location).rgb;
+	float altitude = texture(relief,location).r;
+	float slope = altitude - texture(relief,location + vec2(-0.006, -0.006)).r;
+	float terrace = floor(altitude * 7.0) / 7.0;
+	vec3 ground = mix(vec3(0.88, 0.88, 0.83),vec3(0.53, 0.57, 0.52), smoothstep(0.03,0.72,terrace));
+	ground += clamp(slope * 0.73,-0.10,0.075);
+	float apron = data.b * (1.0-data.r);
+	ground = mix(ground,vec3(0.77,0.78,0.72),apron * smoothstep(0.0,0.65,data.g) * 0.7);
+	float px = clamp(length(fwidth(location)) * 0.65, 0.00029, 0.00155);
+	float border = max(max(texture(TEXTURE,location+vec2(px,0)).r,texture(TEXTURE,location-vec2(px,0)).r),
+		max(texture(TEXTURE,location+vec2(0,px)).r,texture(TEXTURE,location-vec2(0,px)).r));
+	float line = smoothstep(0.045,0.45,border);
+	vec3 shape = mix(ground,vec3(0.39,0.43,0.39),line);
+	shape = mix(shape,vec3(0.982,0.979,0.940),smoothstep(0.04,0.74,data.r));
+	float center_line = data.r * data.g * (1.0-data.b);
+	shape = mix(shape,vec3(0.87,0.70,0.28),smoothstep(0.07,0.61,center_line) * (1.0 - smoothstep(360.0,1250.0,span_m)));
+	if (any(lessThan(location,vec2(0.0))) || any(greaterThan(location,vec2(1.0)))) {
+		shape = vec3(0.16,0.24,0.25);
 	}
+	COLOR = vec4(shape,1.0);
 }

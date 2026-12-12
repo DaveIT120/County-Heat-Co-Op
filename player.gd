@@ -44,6 +44,9 @@ var running := false
 var _step_distance := 0.0
 var car_pose := 0.0
 var vehicle: Car
+var transit_seat := Vector2i(-1, -1)
+var _transit_heading := 0.0
+var _transit_prompt: Label
 var _seat_engaged := false
 var _seat_elapsed := 0.0
 var _seat_origin: Vector3
@@ -120,6 +123,16 @@ func _ready() -> void:
 		hud = PlayerHUD.new()
 		hud.player = self
 		layer.add_child(hud)
+		_transit_prompt = Label.new()
+		_transit_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_transit_prompt.add_theme_color_override("font_shadow_color", Color.BLACK)
+		_transit_prompt.add_theme_constant_override("shadow_offset_x", 2)
+		_transit_prompt.add_theme_constant_override("shadow_offset_y", 2)
+		layer.add_child(_transit_prompt)
+		_transit_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_transit_prompt.offset_left = -240.0
+		_transit_prompt.offset_right = 240.0
+		_transit_prompt.offset_top = -126.0
 		gear = Gear.new()
 		gear.player = self
 		gear.site = field_site
@@ -138,9 +151,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if gear.locked():
 		return
-	if (car_pose<=0.03 or event.is_action("interact")) and gear.handle_input(event):
+	if transit_seat.x < 0 and (car_pose<=0.03 or event.is_action("interact")) and gear.handle_input(event):
 		return
 	if car_pose > 0.03 and not event is InputEventMouseMotion:
+		return
+	if transit_seat.x >= 0 and not event is InputEventMouseMotion:
 		return
 	if gear.busy() and not event is InputEventMouseMotion:
 		return
@@ -291,6 +306,13 @@ func _physics_process(delta: float) -> void:
 		hud.queue_redraw()
 		teleport_on_foot(spawn_transform.origin)
 
+	var transit: Node3D = field_site.get_parent().transit
+	var transit_text: String = transit.prompt(self,multiplayer.get_unique_id()) if input_enabled else ""
+	_transit_prompt.text = "[%s] %s" % [Bindings.display_name(&"interact"), transit_text] if not transit_text.is_empty() else ""
+	if transit_seat.x >= 0:
+		_ride_transit(delta, transit.lines[transit_seat.x].car)
+		return
+
 	if field_site and (not is_instance_valid(vehicle) or vehicle.driver_id != multiplayer.get_unique_id() and car_pose <= 0.0 and not _seat_engaged):
 		vehicle = field_site.driven_car(multiplayer.get_unique_id())
 	if is_instance_valid(vehicle) and (vehicle.driver_id == multiplayer.get_unique_id() or car_pose > 0.0 or _seat_engaged):
@@ -384,6 +406,9 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		velocity = (direction + Vector3.UP * lift).limit_length() * 45.0
 		if axes.y < 0 and Input.is_action_pressed("fly_boost"):
 			velocity *= 4.0
+	elif _in_room_duct():
+		var axis := Input.get_action_strength("jump")-Input.get_action_strength("fly_down") if _movement_enabled() else 0.0
+		velocity.y = _duct_site.duct_climb_speed(global_position,axis)
 	elif swimming:
 		velocity.x = direction.x*3.0
 		velocity.z = direction.z*3.0
@@ -446,6 +471,22 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	if third_person:
 		model.visible = camera_arm.get_hit_length() > 0.85
 	_render_and_sync(delta, planar_motion, is_on_floor(), turn_rate)
+
+
+var _duct_site: Node3D
+
+
+func _in_room_duct() -> bool:
+	if not _crouched or not field_site:
+		_duct_site = null
+		return false
+	if not is_instance_valid(_duct_site) or not _duct_site.inside_footprint(global_position):
+		_duct_site = field_site.get_parent().city.nearest_building(global_position,1.0)
+	if not is_instance_valid(_duct_site) or not _duct_site.has_room_duct():
+		return false
+	var local := _duct_site.to_local(global_position)
+	var core: Rect2 = _duct_site.room_duct()
+	return core.grow(-0.15).has_point(Vector2(local.x,local.z)) and local.y>0.42
 
 
 func _step_threshold(motion: Vector3) -> void:
@@ -517,7 +558,7 @@ func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, sli
 	elif _slide_remaining > 0.0:
 		_slide_speed = move_toward(_slide_speed, CROUCH_SPEED, 10.1 * delta)
 	var sliding := _slide_remaining > 0.0
-	if _wants_crouch or sliding or gear.deploying:
+	if _wants_crouch or sliding or gear.deploying or _in_room_duct():
 		_set_collider_crouched(true)
 	elif _crouched and _can_stand():
 		_set_collider_crouched(false)
@@ -587,6 +628,34 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		_receive_motion.rpc_id(target_peer,global_position,world_velocity, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
 			car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item, progress, gear.throw_charge,
 			gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
+
+
+func set_transit_seat(assignment: Vector2i, exit_at: Vector3) -> void:
+	transit_seat = assignment
+	collider.set_deferred("disabled", assignment.x >= 0)
+	if assignment.x >= 0:
+		gear.pack_mount()
+		_reset_posture()
+		_transit_heading = INF
+	elif exit_at.is_finite():
+		teleport_on_foot(exit_at)
+	car_pose = 1.0 if assignment.x >= 0 else 0.0
+
+
+func _ride_transit(delta: float, car: Node3D) -> void:
+	var previous_yaw := rotation.y
+	if is_finite(_transit_heading):
+		_view_yaw += angle_difference(_transit_heading, car.rotation.y)
+	else:
+		_view_yaw = car.rotation.y
+	_transit_heading = car.rotation.y
+	rotation.y = car.rotation.y
+	global_position = car.seat(transit_seat.y)
+	velocity = Vector3.ZERO
+	running = false
+	_shot_facing_time = 0.0
+	_sync_cameras()
+	_render_and_sync(delta, Vector2.ZERO, true, angle_difference(previous_yaw, rotation.y) / delta)
 
 
 func _ride(delta: float, car: Car) -> void:
@@ -674,7 +743,7 @@ func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pi
 	_remote_kit = kit
 	_remote_throw_charge = clampf(charge, -1.0, 1.0)
 	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 1)) if fists.is_finite() else Vector3.ZERO
-	_remote_service = service.clamp(Vector2(-1, 0), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
+	_remote_service = service.clamp(Vector2(-1, -10), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
 	_remote_service_item = part
 	_remote_posture = posture.clamp(Vector2.ZERO, Vector2.ONE) if posture.is_finite() else Vector2.ZERO
 	_remote_car_look = clampf(car_look, -PI, PI) if is_finite(car_look) else 0.0
