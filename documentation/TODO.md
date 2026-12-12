@@ -124,9 +124,11 @@
 - [ ] ERROR: Node not found: "World/CountyPopulation/Response23" (relative to "/root").
 - [ ] Friendly Fire hinzufügen für Waffen
 - [ ] Durch Türen durchlaufen können ohne extra aufzustehen oder extra zu springen
-- [ ] Bei Heists sollen NPCS erst auf der Minimap angezeigt werden wenn sie in line of sight vom Spieler sind.
-- [ ] In Parkgaragen, auf Parkplätzen und Untergrund Garagen sollen Autos spawnen.
+- [x] Bei Heists sollen NPCS erst auf der Minimap angezeigt werden wenn sie in line of sight vom Spieler sind.
+- [x] In Parkgaragen, auf Parkplätzen und Untergrund Garagen sollen Autos spawnen.
 - [ ] NPC Autos sollen Hupen, falls sie auf der Straße von Spielern blockiert werden.
+- [ ] Werkstatt hinzufügen um Auto zu reparieren, tunen oder umzufärben. Man kann auch Ersatzteile selber kaufen um das Auto selber zu reparieren, was sehr viel weniger kostet.
+- [ ] Mehr Auto Varianten hinzufügen und entsprechend auch in den Straßenverkehr einfügen und zu Parkplätzen.
    at: (scene/main/node.cpp:1907)
 ERROR: Failed to get path from RPC: World/CountyPopulation/Response23.
    at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
