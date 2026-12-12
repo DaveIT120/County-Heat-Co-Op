@@ -5,7 +5,7 @@ const Space := preload("res://vehicle_spawn_space.gd")
 const CAR_LIMIT := 18
 const LOAD_DISTANCE := 92.0
 const UNLOAD_DISTANCE := 128.0
-const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"supercar":5}
+const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"rambo":5,"bigvan":9}
 var _cheat_serial := 0
 
 var world: Node3D
@@ -34,12 +34,18 @@ func setup(host: Node3D, homes: Array[Dictionary]) -> void:
 			for i in bays.size():
 				var id := "%s_Bay%d" % [site.name,i]
 				var dealership: bool = site.get_meta("kind","")=="dealer"
-				_register(id,bays[i],hash(String(site.name))+i,null,dealership)
+				var seed_value := hash(String(site.name))+i
+				if dealership and i==2:
+					seed_value += posmod(SPAWN_MODELS.bigvan-seed_value,12)
+				var pose: Transform3D = bays[i]
+				if Sedan.civilian_variant(seed_value)=="bigvan" and site.has_method("parking_contains") and site.parking_contains(pose.origin):
+					pose = pose.translated_local(Vector3.FORWARD*0.60)
+				_register(id,pose,seed_value,null,dealership)
 
 
 func _register(id: String, pose: Transform3D, seed_value: int, home: Node3D, dealership := false) -> void:
 	_records[id] = {"id":id,"home":home,"initial":pose,"pose":pose,"seed":seed_value,"car":null,"state":{},
-		"dealership":dealership}
+		"dealership":dealership,"large":Sedan.civilian_variant(seed_value)=="bigvan"}
 
 
 func _make_sedan(data: Dictionary) -> Node:
@@ -135,7 +141,7 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 			break
 		var id: String = candidate[1]
 		var record: Dictionary = _records[id]
-		if not Space.clear_at(self,record.pose,world.players):
+		if not Space.clear_at(self,record.pose,world.players,null,record.large):
 			continue
 		if occupied >= CAR_LIMIT:
 			var distant: Array = optional.pop_back()
@@ -172,7 +178,7 @@ func cheat_spawn(peer: int, model: String) -> String:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if not player or player.health<=0 or player.car_pose>0.03:
 		return "Zum Spawnen außerhalb eines Fahrzeugs stehen."
-	var pose := _cheat_spawn_pose(player)
+	var pose := _cheat_spawn_pose(player,model=="bigvan")
 	if not pose.origin.is_finite():
 		return "Kein freier Platz für das Fahrzeug."
 	if $Vehicles.get_child_count()>=CAR_LIMIT:
@@ -194,7 +200,7 @@ func cheat_spawn(peer: int, model: String) -> String:
 	return "%s gespawnt." % model if vehicle else "Fahrzeug konnte nicht gespawnt werden."
 
 
-func _cheat_spawn_pose(player: CharacterBody3D) -> Transform3D:
+func _cheat_spawn_pose(player: CharacterBody3D, large := false) -> Transform3D:
 	var forward := -player.global_basis.z.slide(Vector3.UP).normalized()
 	var right := forward.cross(Vector3.UP)
 	var facing := Basis(Vector3.UP,atan2(-forward.x,-forward.z))
@@ -205,7 +211,7 @@ func _cheat_spawn_pose(player: CharacterBody3D) -> Transform3D:
 		if ground.is_empty() or ground.normal.y<0.7:
 			continue
 		var pose := Transform3D(facing,ground.position+Vector3.UP*0.12)
-		if Space.clear_at(self,pose,world.players):
+		if Space.clear_at(self,pose,world.players,null,large):
 			return pose
 	return Transform3D(Basis.IDENTITY,Vector3.INF)
 

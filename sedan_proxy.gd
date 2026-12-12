@@ -9,7 +9,7 @@ static var material: StandardMaterial3D
 func build(serial: int, variant := "", color := Color.TRANSPARENT) -> void:
 	var paint := color if color.a>0 else Color(PAINT[posmod(serial,PAINT.size())])
 	var index := variant+paint.to_html()
-	if variant in ["sport","offroad","van","pickup","supercar"]:
+	if variant in ["sport","offroad","van","pickup","supercar","bigvan"]:
 		meshes[index] = CivilianBody.mesh_for(variant,paint,true)
 	elif not meshes.has(index):
 		var surface := SurfaceTool.new()
