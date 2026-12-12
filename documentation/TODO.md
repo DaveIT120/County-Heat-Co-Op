@@ -129,41 +129,7 @@
 - [ ] NPC Autos sollen Hupen, falls sie auf der Straße von Spielern blockiert werden.
 - [ ] Werkstatt hinzufügen um Auto zu reparieren, tunen oder umzufärben. Man kann auch Ersatzteile selber kaufen um das Auto selber zu reparieren, was sehr viel weniger kostet.
 - [ ] Mehr Auto Varianten hinzufügen und entsprechend auch in den Straßenverkehr einfügen und zu Parkplätzen.
-   at: (scene/main/node.cpp:1907)
-ERROR: Failed to get path from RPC: World/CountyPopulation/Response23.
-   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
-ERROR: Invalid packet received. Requested node was not found.
-   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
-ERROR: Node not found: "World/CountyPopulation/Response24" (relative to "/root").
-   at: (scene/main/node.cpp:1907)
-ERROR: Failed to get path from RPC: World/CountyPopulation/Response24.
-   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
-ERROR: Invalid packet received. Requested node was not found.
-   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
-ERROR: Node not found: "World/CountyPopulation/Response25" (relative to "/root").
-   at: (scene/main/node.cpp:1907)
-ERROR: Failed to get path from RPC: World/CountyPopulation/Response25.
-   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
-ERROR: Invalid packet received. Requested node was not found.
-   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
-ERROR: Node not found: "World/CountyPopulation/Response26" (relative to "/root").
-   at: (scene/main/node.cpp:1907)
-ERROR: Failed to get path from RPC: World/CountyPopulation/Response26.
-   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
-ERROR: Invalid packet received. Requested node was not found.
-   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
-ERROR: Node not found: "World/CountyPopulation/Response27" (relative to "/root").
-   at: (scene/main/node.cpp:1907)
-ERROR: Failed to get path from RPC: World/CountyPopulation/Response27.
-   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
-ERROR: Invalid packet received. Requested node was not found.
-   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
-ERROR: Node not found: "World/CountyPopulation/Response28" (relative to "/root").
-   at: (scene/main/node.cpp:1907)
-ERROR: Failed to get path from RPC: World/CountyPopulation/Response28.
-   at: _process_get_node (modules/multiplayer/scene_rpc_interface.cpp:145)
-ERROR: Invalid packet received. Requested node was not found.
-   at: (modules/multiplayer/scene_rpc_interface.cpp:208)
-
-after playing some time this issue appeared and the guest got flung out the game while we were robbing a building to 72%
-
+- [ ] Profile Funktionen ins spiel bringen damit man speicherstände auf ein Account binden kann
+- [ ] Gebäude Layout Rework
+- [ ] Straßen Physisch Rework
+- [ ] Character Customization (Race etc gebunden ans Profil)
