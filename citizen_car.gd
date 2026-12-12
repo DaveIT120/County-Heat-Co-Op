@@ -9,6 +9,14 @@ var siren_on := false
 var emergency := ""
 var response_model := ""
 var _distance_mesh: MeshInstance3D
+var sale_control: Area3D
+var _sale_label: Label3D
+const MODEL_NAMES := {"sport":"Sportwagen", "offroad":"Geländewagen", "van":"Transporter", "pickup":"Pickup", "supercar":"Supersportwagen"}
+var sale_price := 0
+
+
+static func civilian_variant(serial: int) -> String:
+	return ["","sport","offroad","van","pickup","supercar"][posmod(serial,6)]
 
 
 func _ready() -> void:
@@ -36,12 +44,76 @@ func top_speed() -> float:
 
 
 func take_driver_seat(peer: int) -> void:
-	var theft := emergency=="police" and not player_owned
+	var theft := (emergency=="police" or sale_price>0) and not player_owned
 	if theft:
 		player_owned = true
 	super.take_driver_seat(peer)
 	if theft:
-		world_site().get_parent().crime.vehicle_alarm(peer,global_position)
+		var world := world_site().get_parent()
+		if sale_price>0:
+			world.security.trigger_car_alarm(peer,global_position)
+		else:
+			world.crime.vehicle_alarm(peer,global_position)
+
+
+func setup_sale() -> void:
+	const PRICES := {"sport":2400,"offroad":1650,"van":1450,"pickup":1300,"supercar":3500}
+	sale_price = PRICES.get(civilian_style,950)
+	sale_control = Props.area(self,Vector3(0.42,0.48,0.48),Vector3(0.97,1.07,-0.92),&"buy_dealer_car")
+	_sale_label = Label3D.new()
+	_sale_label.text = sale_caption()
+	_sale_label.font_size = 28
+	_sale_label.pixel_size = 0.004
+	_sale_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_sale_label.visibility_range_end = 12.0
+	add_child(_sale_label)
+	_sale_label.position = Vector3(0.97,1.31,-0.92)
+	_refresh_sale_control()
+
+
+func sale_caption() -> String:
+	return "%s · $%d" % [MODEL_NAMES.get(civilian_style,"Limousine"),sale_price]
+
+
+func is_for_sale() -> bool:
+	return sale_price>0 and not player_owned and not wrecked and not despawned and driver_id==0 and absf(speed)<0.6
+
+
+func complete_sale() -> void:
+	player_owned = true
+	traffic_mode = false
+	_traffic_end()
+	_publish_state()
+
+
+func _refresh_sale_control() -> void:
+	if is_instance_valid(sale_control):
+		var available := is_for_sale()
+		sale_control.set_deferred("collision_layer",2 if available else 0)
+		_sale_label.visible = available
+
+
+func _use_control(peer: int, action: StringName, pick := false) -> void:
+	if action==&"buy_dealer_car":
+		world_site().get_parent().market.purchase_display_car(peer,self)
+		return
+	super._use_control(peer,action,pick)
+
+
+func _publish_condition() -> void:
+	super._publish_condition()
+	_refresh_sale_control()
+
+
+func _publish_state() -> void:
+	super._publish_state()
+	_refresh_sale_control()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float, hotwire := false, owned := false) -> void:
+	super._receive_state(peer,running,lamps,radio_station,door_timer,hotwire,owned)
+	_refresh_sale_control()
 
 
 func needs_pick() -> bool:
@@ -49,7 +121,8 @@ func needs_pick() -> bool:
 
 
 func build(serial: int, police := false, medical := false, variant := "") -> void:
-	body_color = Color("#d9dedb" if police or medical else PAINT[posmod(serial,PAINT.size())])
+	var color: String = PAINT[posmod(serial,PAINT.size())] if civilian_style!="supercar" else "#e8a51c"
+	set_body_paint(Color("#d9dedb" if police or medical else color))
 	response_model = variant
 	if variant in ["swat","military"]:
 		body_color = Color("#293039" if variant=="swat" else "#586646")
@@ -111,7 +184,7 @@ func _build_response_body(van: bool) -> void:
 func _build_distance_model(serial: int) -> void:
 	_limit_detail(self)
 	var proxy := preload("res://sedan_proxy.gd").new()
-	proxy.build(serial,response_model)
+	proxy.build(serial,response_model if emergency!="" else civilian_style,body_color)
 	proxy.visibility_range_begin = DETAIL_DISTANCE
 	proxy.visibility_range_end = 220.0
 	proxy.set_meta("vehicle_distance_model",true)
@@ -120,6 +193,12 @@ func _build_distance_model(serial: int) -> void:
 	var frame_clock := get_tree().get_first_node_in_group("county_clock")
 	if frame_clock and frame_clock.crowded_combat:
 		combat_detail(true)
+
+
+func set_body_paint(color: Color) -> void:
+	super.set_body_paint(color)
+	if is_instance_valid(_distance_mesh):
+		_distance_mesh.build(0,response_model if emergency!="" else civilian_style,color)
 
 
 func combat_detail(crowded: bool) -> void:

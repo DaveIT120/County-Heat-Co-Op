@@ -5,6 +5,8 @@ const Space := preload("res://vehicle_spawn_space.gd")
 const CAR_LIMIT := 18
 const LOAD_DISTANCE := 92.0
 const UNLOAD_DISTANCE := 128.0
+const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"supercar":5}
+var _cheat_serial := 0
 
 var world: Node3D
 var _records := {}
@@ -31,16 +33,22 @@ func setup(host: Node3D, homes: Array[Dictionary]) -> void:
 			var bays: Array = site.public_car_bays()
 			for i in bays.size():
 				var id := "%s_Bay%d" % [site.name,i]
-				_register(id,bays[i],hash(id),null)
+				var dealership: bool = site.get_meta("kind","")=="dealer"
+				_register(id,bays[i],hash(String(site.name))+i,null,dealership)
 
 
-func _register(id: String, pose: Transform3D, seed_value: int, home: Node3D) -> void:
-	_records[id] = {"id":id,"home":home,"initial":pose,"pose":pose,"seed":seed_value,"car":null,"state":{}}
+func _register(id: String, pose: Transform3D, seed_value: int, home: Node3D, dealership := false) -> void:
+	_records[id] = {"id":id,"home":home,"initial":pose,"pose":pose,"seed":seed_value,"car":null,"state":{},
+		"dealership":dealership}
 
 
 func _make_sedan(data: Dictionary) -> Node:
+	if data.has("cheat_seed"):
+		_register(data.home,data.pose,data.cheat_seed,null)
+		_records[data.home].cheat_id = data.home
 	var record: Dictionary = _records[data.home]
 	var car := Sedan.new()
+	car.civilian_style = Sedan.civilian_variant(record.seed)
 	car.name = "Sedan_" + data.home
 	car.transform = data.pose
 	car.ready.connect(_finish_spawn.bind(car,record,data.state))
@@ -55,12 +63,17 @@ func _finish_spawn(car: Sedan, record: Dictionary, state: Dictionary) -> void:
 	car._initial_transform = record.initial
 	car.build(record.seed)
 	restore_state(car,state)
+	if record.has("cheat_id"):
+		car.player_owned = true
+		car.traffic_mode = false
+	if record.dealership:
+		car.setup_sale()
 
 
 func restore_state(car: Node3D,state: Dictionary) -> void:
 	if state.is_empty():
 		return
-	car._receive_condition(state.condition,state.fuel,false,state.tires,state.tire_parts,state.parts,state.burning,state.wrecked)
+	car._receive_condition(state.condition,state.fuel,false,state.tires,state.tire_parts,state.parts,state.burning,state.wrecked,false,state.get("paint",Color.TRANSPARENT))
 	car.trunk.snapshot(state.trunk,state.trunk_revision)
 	car.glovebox.snapshot(state.glovebox,state.glovebox_revision)
 	car.needs_hotwire = state.get("hotwire",false)
@@ -73,6 +86,8 @@ func _clear_sedan(car: Sedan, record: Dictionary) -> void:
 		record.car = null
 	if is_instance_valid(record.home) and record.home.parked_car==car:
 		record.home.parked_car = null
+	if record.has("cheat_id"):
+		_records.erase(record.cheat_id)
 
 
 func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -> void:
@@ -86,7 +101,7 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 	var occupied := 0
 	var nearby := []
 	var optional := []
-	for id in _records:
+	for id in _records.keys():
 		var record: Dictionary = _records[id]
 		var car: Sedan = record.car
 		if not is_instance_valid(car) and projected.has(id) and not record.state.get("owned",false) and not record.state.get("wrecked",false):
@@ -95,6 +110,7 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 		var distance := INF
 		for visitor in visitors:
 			distance = minf(distance,visitor.distance_squared_to(pose.origin))
+		var priority := distance * 0.25 if record.dealership and not record.state.get("owned",false) and (not is_instance_valid(car) or not car.player_owned) else distance
 		if is_instance_valid(car):
 			if car.despawned:
 				_retire(record,car)
@@ -105,11 +121,13 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 			if car.driver_id != 0 or car.burning or protected.has(car) or distance < UNLOAD_DISTANCE*UNLOAD_DISTANCE:
 				occupied += 1
 				if car.driver_id == 0 and not car.burning and not protected.has(car):
-					optional.append([distance,record,car])
+					optional.append([priority,record,car])
 				continue
 			_retire(record,car)
+			if record.has("cheat_id"):
+				continue
 		if distance < LOAD_DISTANCE*LOAD_DISTANCE and not record.state.get("wrecked",false):
-			nearby.append([distance,id])
+			nearby.append([priority,id])
 	nearby.sort_custom(func(a,b): return a[0]<b[0])
 	optional.sort_custom(func(a,b): return a[0]<b[0])
 	for candidate in nearby:
@@ -124,11 +142,72 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 			_retire(distant[1],distant[2])
 			occupied -= 1
 		var data := {"home":id,"pose":record.pose,"state":record.state}
-		if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
-			$Vehicles.add_child(_make_sedan(data))
-		else:
-			_spawner.spawn(data)
+		_spawn_vehicle(data)
 		occupied += 1
+
+
+func _spawn_vehicle(data: Dictionary) -> Node:
+	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		var car := _make_sedan(data)
+		$Vehicles.add_child(car)
+		return car
+	return _spawner.spawn(data)
+
+
+@rpc("any_peer","call_remote","reliable")
+func request_cheat_spawn(model: String) -> void:
+	if multiplayer.is_server():
+		var peer := multiplayer.get_remote_sender_id()
+		_cheat_spawn_feedback.rpc_id(peer,model,cheat_spawn(peer,model))
+
+
+@rpc("authority","call_remote","reliable")
+func _cheat_spawn_feedback(model: String, result: String) -> void:
+	world.chat.record_result("/spawn "+model,result)
+
+
+func cheat_spawn(peer: int, model: String) -> String:
+	if not multiplayer.is_server() or not SPAWN_MODELS.has(model):
+		return "Unbekanntes Fahrzeug."
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if not player or player.health<=0 or player.car_pose>0.03:
+		return "Zum Spawnen außerhalb eines Fahrzeugs stehen."
+	var pose := _cheat_spawn_pose(player)
+	if not pose.origin.is_finite():
+		return "Kein freier Platz für das Fahrzeug."
+	if $Vehicles.get_child_count()>=CAR_LIMIT:
+		var replacement: Sedan
+		var distance := 0.0
+		for candidate: Sedan in $Vehicles.get_children():
+			if candidate.player_owned or candidate.driver_id!=0 or candidate.burning or is_instance_valid(candidate.traffic_driver):
+				continue
+			var current := candidate.global_position.distance_squared_to(player.global_position)
+			if current>distance:
+				distance = current
+				replacement = candidate
+		if not replacement:
+			return "Alle Fahrzeugplätze sind belegt."
+		_retire(_records[String(replacement.name).trim_prefix("Sedan_")],replacement)
+	_cheat_serial += 1
+	var id := "Cheat_%d" % _cheat_serial
+	var vehicle := _spawn_vehicle({"home":id,"pose":pose,"state":{},"cheat_seed":SPAWN_MODELS[model]})
+	return "%s gespawnt." % model if vehicle else "Fahrzeug konnte nicht gespawnt werden."
+
+
+func _cheat_spawn_pose(player: CharacterBody3D) -> Transform3D:
+	var forward := -player.global_basis.z.slide(Vector3.UP).normalized()
+	var right := forward.cross(Vector3.UP)
+	var facing := Basis(Vector3.UP,atan2(-forward.x,-forward.z))
+	for offset: Vector2 in [Vector2(0,5),Vector2(-3.2,5),Vector2(3.2,5),Vector2(0,8)]:
+		var at := player.global_position+forward*offset.y+right*offset.x
+		var probe := PhysicsRayQueryParameters3D.create(at+Vector3.UP,at-Vector3.UP*3.0,1,[player.get_rid()])
+		var ground := get_world_3d().direct_space_state.intersect_ray(probe)
+		if ground.is_empty() or ground.normal.y<0.7:
+			continue
+		var pose := Transform3D(facing,ground.position+Vector3.UP*0.12)
+		if Space.clear_at(self,pose,world.players):
+			return pose
+	return Transform3D(Basis.IDENTITY,Vector3.INF)
 
 
 func _retire(record: Dictionary, car: Sedan) -> void:
@@ -139,7 +218,7 @@ func _retire(record: Dictionary, car: Sedan) -> void:
 
 
 func reset_session() -> void:
-	for id in _records:
+	for id in _records.keys():
 		var record: Dictionary = _records[id]
 		record.pose = record.initial
 		record.state = {}
@@ -151,6 +230,6 @@ func reset_session() -> void:
 
 func car_state(car: Node3D) -> Dictionary:
 	return {"condition":car.condition,"fuel":car.fuel,"tires":car._wheel_health(),"tire_parts":car._wheel_parts(),
-		"parts":car.installed_parts.duplicate(),"burning":car.burning,"wrecked":car.wrecked,"owned":car.player_owned,"hotwire":car.needs_hotwire,
+		"parts":car.installed_parts.duplicate(),"paint":car.body_color,"burning":car.burning,"wrecked":car.wrecked,"owned":car.player_owned,"hotwire":car.needs_hotwire,
 		"trunk":car.trunk.inventory.slots.duplicate(true),"trunk_revision":car.trunk.revision,
 		"glovebox":car.glovebox.inventory.slots.duplicate(true),"glovebox_revision":car.glovebox.revision}

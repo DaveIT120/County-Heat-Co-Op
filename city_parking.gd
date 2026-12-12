@@ -82,7 +82,7 @@ func pedestrian_exit(at: Vector3, seed: int) -> PackedVector3Array:
 func public_car_bays() -> Array[Transform3D]:
 	var bays: Array[Transform3D] = []
 	for level in int(get_meta("decks")):
-		for z in [-9.5,5.5]:
+		for z in [-9.5,-3.5,5.5,14.5]:
 			var at := Vector3(-18.2,ENTRY_HEIGHT+level*RISE+0.08,z)
 			bays.append(global_transform*Transform3D(Basis(Vector3.UP,PI/2),at))
 	return bays

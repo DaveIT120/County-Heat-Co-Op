@@ -46,7 +46,13 @@ var _durability := 0.0
 var _burn_sync := 0.0
 var _damage_fx: DamageEffect
 var _paint: StandardMaterial3D
+const WORKSHOP_PAINT := [Color("#ac3d39"),Color("#304f98"),Color("#427758"),Color("#e0c58f"),Color("#30343a"),Color("#dce2e5")]
 var body_color := Color("#466256")
+var civilian_style := ""
+const CivilianBody := preload("res://civilian_car_body.gd")
+var _civilian_shell: MeshInstance3D
+var _engine_display: Node3D
+var _faded_paint: StandardMaterial3D
 var traffic_mode := false
 var traffic_driver: Node3D
 var player_owned := false
@@ -108,23 +114,49 @@ func _build() -> void:
 	var paint := Props.material(body_color.to_html(), 0.40, 0.29)
 	_paint = paint
 	var faded_paint := Props.material(body_color.lightened(0.13).to_html(), 0.32, 0.42)
+	_faded_paint = faded_paint
 	var rubber := Props.material("#202226")
 	var trim := Props.material("#232d30", 0.23)
 	var steel := Props.material("#92978d", 0.66, 0.36)
-	var vinyl := Props.material("#615b4d")
+	var supercar := civilian_style=="supercar"
+	var vinyl := Props.material("#333338" if supercar else "#615b4d")
 	Props.box(self, Vector3(0.52, 0.19, 0.028), Vector3(0.43, 0.98, -0.425), trim)
 	Props.box(self, Vector3(0.12, 0.023, 0.022), Vector3(0.43, 1.025, -0.40), steel)
 	Props.solid_box(self, Vector3(1.70, 0.47, 3.65), Vector3(0, 0.47, 0))
 	Props.solid_box(self, Vector3(1.71, 0.14, 2.85), Vector3(0, 0.07, 0))
-	Props.box(self, Vector3(1.79, 0.37, 3.95), Vector3(0, 0.47, 0.0), paint)
-	_hood = Props.pivot(self, Vector3(0, 0.86, -0.69))
-	Props.box(_hood, Vector3(1.76, 0.06, 1.25), Vector3(0, 0, -0.62), faded_paint)
-	var engine := Props.pivot(self, Vector3(0.0, 0.62, -1.26))
+	if civilian_style.is_empty():
+		Props.box(self, Vector3(1.79, 0.37, 3.95), Vector3(0, 0.47, 0.0), paint)
+	else:
+		_civilian_shell = Props.piece(self,CivilianBody.mesh_for(civilian_style,body_color),Vector3.ZERO,CivilianBody.material())
+		_civilian_shell.name = "CivilianBody"
+		var windows := Props.piece(self,CivilianBody.glass_mesh_for(civilian_style),Vector3.ZERO,CivilianBody.glass_material())
+		windows.name = "CivilianGlass"
+		windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		Props.box(self,Vector3(1.58,0.09,1.78),Vector3(0,0.61,0.30),trim)
+		Props.box(self,Vector3(1.55,0.27,0.13),Vector3(0,0.74,-0.59),trim)
+		var dashboard := Props.box(self,Vector3(1.52,0.18,0.28),Vector3(0,0.87 if supercar else 0.95,-0.57),trim)
+		dashboard.rotation.x = -0.10
+		for side in [-1,1]:
+			Props.box(self,Vector3(0.13,0.24,0.26),Vector3(side*0.81,0.75,-0.67),trim)
+		if civilian_style=="supercar":
+			Props.box(self,Vector3(1.54,0.29,0.10),Vector3(0,0.78,0.64),trim)
+	if CivilianBody.NOSES.has(civilian_style):
+		_hood = Props.pivot(self,CivilianBody.hood_hinge(civilian_style))
+		Props.piece(_hood,CivilianBody.hood_mesh(civilian_style),Vector3.ZERO,paint)
+	else:
+		_hood = Props.pivot(self,Vector3(0,0.86,-0.69))
+		var hood_panel := Props.box(_hood,Vector3(1.76,0.06,1.25),Vector3(0,0,-0.62),faded_paint)
+		if not civilian_style.is_empty():
+			hood_panel.position.y = 0.03
+			hood_panel.rotation.x = -0.10
+	_engine_display = Props.pivot(self,Vector3.ZERO)
+	_engine_display.visible = not CivilianBody.NOSES.has(civilian_style)
+	var engine := Props.pivot(_engine_display, Vector3(0.0, 0.62, -1.26))
 	engine.scale = Vector3.ONE * 1.4
 	Items.build(engine, &"engine_block")
-	var hose := Props.pivot(self, Vector3(-0.49, 0.73, -1.37))
+	var hose := Props.pivot(_engine_display, Vector3(-0.49, 0.73, -1.37))
 	Items.build(hose, &"fuel_line")
-	var spark := Props.pivot(self, Vector3(0.47, 0.73, -1.29))
+	var spark := Props.pivot(_engine_display, Vector3(0.47, 0.73, -1.29))
 	Items.build(spark, &"spark_plug")
 	Props.area(self, Vector3(1.32, 0.32, 1.0), Vector3(0, 0.97, -1.38), &"car_hood")
 	_condition_display = _dashboard_label(Vector3(0, 2.19, -1.48), 32)
@@ -132,44 +164,50 @@ func _build() -> void:
 	_condition_display.outline_size = 5
 	_condition_display.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_condition_display.visible = false
-	Props.box(self, Vector3(1.72, 0.29, 0.76), Vector3(0, 0.75, 1.61), paint)
-	Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, -1.99), steel)
-	Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, 1.99), steel)
-	Props.box(self, Vector3(0.72, 0.23, 0.031), Vector3(0, 0.73, -1.949), trim)
-	for bar in range(5):
-		Props.box(self, Vector3(0.69, 0.013, 0.018), Vector3(0, 0.65 + bar * 0.04, -1.966), steel)
-	Props.box(self, Vector3(1.59, 0.095, 1.89), Vector3(0, 1.61, 0.292), faded_paint)
-	Props.box(self, Vector3(1.56, 0.13, 0.31), Vector3(0, 1.13, -0.65), trim)
-	Props.box(self, Vector3(1.58, 0.13, 0.22), Vector3(0, 1.10, 1.26), trim)
 	var glass := Props.material("#6eafbd36", 0.12, 0.16)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var windshield := Props.box(self, Vector3(1.44, 0.50, 0.017), Vector3(0, 1.37, -0.631), glass)
-	windshield.rotation.x = -0.33
-	var rear_window := Props.box(self, Vector3(1.43, 0.49, 0.02), Vector3(0, 1.36, 1.24), glass)
-	rear_window.rotation.x = 0.25
+	if civilian_style.is_empty():
+		Props.box(self, Vector3(1.72, 0.29, 0.76), Vector3(0, 0.75, 1.61), paint)
+		Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, -1.99), steel)
+		Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, 1.99), steel)
+		Props.box(self, Vector3(0.72, 0.23, 0.031), Vector3(0, 0.73, -1.949), trim)
+		for bar in range(5):
+			Props.box(self, Vector3(0.69, 0.013, 0.018), Vector3(0, 0.65 + bar * 0.04, -1.966), steel)
+		Props.box(self, Vector3(1.59, 0.095, 1.89), Vector3(0, 1.61, 0.292), faded_paint)
+		Props.box(self, Vector3(1.56, 0.13, 0.31), Vector3(0, 1.13, -0.65), trim)
+		Props.box(self, Vector3(1.58, 0.13, 0.22), Vector3(0, 1.10, 1.26), trim)
+		var windshield := Props.box(self, Vector3(1.44, 0.50, 0.017), Vector3(0, 1.37, -0.631), glass)
+		windshield.rotation.x = -0.33
+		var rear_window := Props.box(self, Vector3(1.43, 0.49, 0.02), Vector3(0, 1.36, 1.24), glass)
+		rear_window.rotation.x = 0.25
 	var rear_seat := Props.pivot(self, Vector3.ZERO)
+	rear_seat.visible = civilian_style not in ["pickup","van","supercar"]
+	if civilian_style=="sport":
+		rear_seat.position.y = -0.10
 	rear_seat.name = "RearSeat"
 	var rear_vinyl := Props.material("#867a61")
 	Props.box(rear_seat, Vector3(1.37, 0.13, 0.47), Vector3(0, 0.76, 0.86), rear_vinyl)
 	var rear_back := Props.box(rear_seat, Vector3(1.37, 0.40, 0.13), Vector3(0, 0.97, 1.06), rear_vinyl)
 	rear_back.rotation.x = 0.12
 	for side in [-1, 1]:
-		var pillar := Props.box(self, Vector3(0.073, 0.55, 0.073), Vector3(side * 0.758, 1.37, -0.625), paint)
-		pillar.rotation.x = -0.33
-		Props.box(self, Vector3(0.071, 0.55, 0.075), Vector3(side * 0.758, 1.37, 1.21), paint)
-		Props.box(self, Vector3(0.074, 0.49, 0.060), Vector3(side * 0.758, 1.37, 0.50), paint)
-		Props.box(self, Vector3(0.022, 0.40, 0.63), Vector3(side * 0.759, 1.38, 0.86), glass)
+		if civilian_style.is_empty():
+			var pillar := Props.box(self, Vector3(0.073, 0.55, 0.073), Vector3(side * 0.758, 1.37, -0.625), paint)
+			pillar.rotation.x = -0.33
+			Props.box(self, Vector3(0.071, 0.55, 0.075), Vector3(side * 0.758, 1.37, 1.21), paint)
+			Props.box(self, Vector3(0.074, 0.49, 0.060), Vector3(side * 0.758, 1.37, 0.50), paint)
+			Props.box(self, Vector3(0.022, 0.40, 0.63), Vector3(side * 0.759, 1.38, 0.86), glass)
 		Props.box(rear_seat, Vector3(0.21, 0.11, 0.12), Vector3(side * 0.46, 1.16, 1.07), vinyl)
 		Props.box(rear_seat, Vector3(0.075, 0.043, 0.09), Vector3(side * 0.23, 0.837, 0.96), trim)
 		Props.box(self, Vector3(0.55, 0.15, 0.53), Vector3(side * 0.44, 0.77, 0.17), vinyl)
-		var seatback := Props.box(self, Vector3(0.54, 0.53, 0.15), Vector3(side * 0.44, 1.00, 0.39), vinyl)
+		var low_seat := civilian_style=="supercar"
+		var seatback := Props.box(self,Vector3(0.54,0.43 if low_seat else 0.53,0.15),Vector3(side*0.44,0.96 if low_seat else 1.00,0.39),vinyl)
 		seatback.rotation.x = -0.15
-		Props.box(self, Vector3(0.25, 0.17, 0.15), Vector3(side * 0.44, 1.30, 0.42), vinyl)
+		Props.box(self,Vector3(0.25,0.14 if low_seat else 0.17,0.15),Vector3(side*0.44,1.18 if low_seat else 1.30,0.42),vinyl)
 		for z in [-1.25, 1.24]:
 			var wheel := Props.pivot(self, Vector3(side * 0.88, WHEEL_HEIGHT, z))
 			var tire := Props.cylinder(wheel, 0.34, 0.23, Vector3.ZERO, rubber)
 			tire.rotation.z = PI * 0.5
-			var hub := Props.cylinder(wheel, 0.182, 0.24, Vector3.ZERO, steel)
+			var hub := Props.cylinder(wheel,0.182,0.24,Vector3.ZERO,trim if civilian_style=="supercar" else steel)
 			hub.rotation.z = PI * 0.5
 			_wheels.append(wheel)
 			var target := Wheel.new()
@@ -194,7 +232,15 @@ func _build() -> void:
 		lamp.emission_enabled = true
 		lamp.emission = Color("#fff1c4")
 		_head_skins.append(lamp)
-		Props.box(self, Vector3(0.31, 0.19, 0.053), Vector3(side * 0.66, 0.76, -1.949), lamp)
+		if civilian_style=="sport":
+			var bezel := Props.cylinder(self,0.145,0.064,Vector3(side*0.72,0.746,-1.58),trim)
+			bezel.rotation.x = -0.76
+			var lens := Props.cylinder(self,0.128,0.032,Vector3(side*0.72,0.777,-1.61),lamp)
+			lens.rotation.x = -0.76
+		elif civilian_style=="supercar":
+			Props.piece(self,CivilianBody.supercar_lamp(side,true),Vector3.ZERO,lamp)
+		else:
+			Props.box(self, Vector3(0.31, 0.19, 0.053), Vector3(side * 0.66, 0.76, -1.949), lamp)
 		var light := SpotLight3D.new()
 		light.position = Vector3(side * 0.65, 0.76, -2.01)
 		light.rotation_degrees.x = -6
@@ -208,16 +254,26 @@ func _build() -> void:
 		tail.emission_enabled = true
 		tail.emission = Color("#f14828")
 		_tail_skins.append(tail)
-		Props.box(self, Vector3(0.30, 0.15, 0.053), Vector3(side * 0.66, 0.76, 1.949), tail)
+		if civilian_style=="sport":
+			Props.box(self,Vector3(0.30,0.065,0.038),Vector3(side*0.53,0.62,1.985),tail)
+		elif civilian_style=="supercar":
+			Props.piece(self,CivilianBody.supercar_lamp(side,false),Vector3.ZERO,tail)
+		else:
+			Props.box(self, Vector3(0.30, 0.15, 0.053), Vector3(side * 0.66, 0.76, 1.949), tail)
 
 	_driver_door = Props.pivot(self, Vector3(-0.88, 0.83, -0.57))
-	Props.box(_driver_door, Vector3(0.09, 0.47, 1.14), Vector3(0, 0, 0.56), paint)
-	Props.box(_driver_door, Vector3(0.045, 0.055, 0.23), Vector3(-0.065, 0.12, 0.83), steel)
+	var low_body := CivilianBody.NOSES.has(civilian_style)
+	var door_height := 0.29 if low_body else 0.47
+	var door_drop := -0.10 if low_body else 0.0
+	Props.box(_driver_door,Vector3(0.065,door_height,1.14),Vector3(0,door_drop,0.56),paint)
+	Props.box(_driver_door, Vector3(0.045, 0.055, 0.23), Vector3(-0.045,0.12+door_drop,0.83), steel)
 	Props.box(_driver_door, Vector3(0.04, 0.06, 0.19), Vector3(0.067, 0.15, 0.49), steel)
-	Props.box(self, Vector3(0.09, 0.47, 1.15), Vector3(0.88, 0.83, 0), paint)
+	Props.box(self,Vector3(0.065,door_height,1.15),Vector3(0.88,0.83+door_drop,0),paint)
 	Props.area(_driver_door, Vector3(0.24, 0.55, 0.97), Vector3(-0.13, 0.06, 0.57), &"enter_car")
 	Props.area(_driver_door, Vector3(0.16, 0.19, 0.34), Vector3(0.12, 0.15, 0.49), &"exit_car")
-	_steering = Props.pivot(self, Vector3(-0.43, 1.17, -0.46))
+	_steering = Props.pivot(self,Vector3(-0.43,0.96 if supercar else 1.17,-0.39 if supercar else -0.46))
+	if supercar:
+		_steering.scale = Vector3.ONE*0.76
 	var rim := TorusMesh.new()
 	rim.inner_radius = 0.127
 	rim.outer_radius = 0.168
@@ -233,18 +289,24 @@ func _build() -> void:
 		var hand := Props.box(_driver_hands, Vector3(0.067, 0.069, 0.083), Vector3(side * 0.13, 0.077, 0.016), glove)
 		hand.rotation.z = side * -0.5
 	_driver_hands.hide()
-	Props.box(self, Vector3(0.36, 0.14, 0.10), Vector3(0.06, 1.11, -0.487), trim)
-	_display = _dashboard_label(Vector3(0.06, 1.133, -0.426), 28)
+	var controls := Props.pivot(self,Vector3(0,-0.15,0) if supercar else Vector3.ZERO)
+	controls.name = "DashboardControls"
+	Props.box(controls,Vector3(0.36,0.10 if supercar else 0.14,0.10),Vector3(0.06,1.11,-0.487),trim)
+	_display = _dashboard_label(controls.position+Vector3(0.06,1.133,-0.426),28)
+	if supercar:
+		_display.pixel_size *= 0.76
 	for x in [-0.08, 0.19]:
-		var knob := Props.cylinder(self, 0.029, 0.029, Vector3(x, 1.069, -0.418), steel)
+		var knob := Props.cylinder(controls,0.020 if supercar else 0.029,0.029,Vector3(x,1.081 if supercar else 1.069,-0.418),steel)
 		knob.rotation.x = PI * 0.5
-	Props.area(self, Vector3(0.36, 0.15, 0.15), Vector3(0.06, 1.11, -0.414), &"car_radio")
-	Props.box(self, Vector3(0.112, 0.085, 0.084), Vector3(-0.70, 1.074, -0.48), steel)
-	Props.area(self, Vector3(0.15, 0.15, 0.13), Vector3(-0.71, 1.074, -0.42), &"car_lights")
+	Props.area(controls,Vector3(0.36,0.15,0.15),Vector3(0.06,1.11,-0.414),&"car_radio")
+	Props.box(controls,Vector3(0.073,0.045,0.045) if supercar else Vector3(0.112,0.085,0.084),Vector3(-0.70,1.074,-0.46),steel)
+	Props.area(controls,Vector3(0.15,0.15,0.13),Vector3(-0.71,1.074,-0.42),&"car_lights")
 	var ignition := Props.material("#b5793f")
-	Props.box(self, Vector3(0.076, 0.066, 0.079), Vector3(-0.19, 1.075, -0.463), ignition)
-	Props.area(self, Vector3(0.120, 0.13, 0.13), Vector3(-0.198, 1.075, -0.411), &"car_ignition")
-	_instruments = _dashboard_label(Vector3(-0.43, 1.263, -0.468), 26)
+	Props.box(controls,Vector3(0.046,0.046,0.047) if supercar else Vector3(0.076,0.066,0.079),Vector3(-0.19,1.075,-0.463),ignition)
+	Props.area(controls,Vector3(0.120,0.13,0.13),Vector3(-0.198,1.075,-0.411),&"car_ignition")
+	_instruments = _dashboard_label(Vector3(-0.43,1.09 if supercar else 1.263,-0.482 if supercar else -0.468),26)
+	if supercar:
+		_instruments.pixel_size *= 0.78
 	_radio = _source(Vector3(0.08, 1.09, -0.41), -17.0, 5.0)
 	_engine = _source(Vector3(0, 0.67, -1.21), -20.0, 16.0)
 	_engine.stream = Sounds.track(&"engine")
@@ -280,6 +342,13 @@ func driver_position() -> Vector3:
 	return to_global(Vector3(-0.43, 0.69, 0.13))
 
 
+func driver_view_position(eye_offset: Vector3) -> Vector3:
+	if civilian_style=="supercar":
+		eye_offset.y -= 0.20
+		eye_offset.z -= 0.17
+	return driver_position()+global_basis*eye_offset
+
+
 func crew_seat_position(index: int) -> Vector3:
 	return to_global(Vector3(-0.43 if index%2==0 else 0.43,0.69,0.13+float(index/2)*0.82))
 
@@ -298,6 +367,10 @@ func exit_position() -> Vector3:
 
 
 func top_speed() -> float:
+	match civilian_style:
+		"sport", "supercar": return MAX_SPEED*1.27
+		"offroad", "pickup": return MAX_SPEED*0.91
+		"van": return MAX_SPEED*0.80
 	return MAX_SPEED
 
 
@@ -471,6 +544,44 @@ func _request_service(item: StringName, wheel: int) -> void:
 	_finish_service.rpc_id(peer, item, error)
 
 
+func apply_workshop_service(service: StringName) -> bool:
+	match service:
+		&"repair":
+			if condition==Vector4(100,100,100,100) and _wheel_health()==Vector4(100,100,100,100):
+				return false
+			condition = Vector4(100,100,100,100)
+			for wheel in wheel_entities:
+				wheel.set_health(100.0)
+			burning = false
+			_refresh_damage_effect()
+		&"tune":
+			var upgraded := false
+			for system: StringName in [&"engine",&"ignition",&"line"]:
+				var part: StringName = installed_parts.get(system,VehicleParts.DEFAULTS[system])
+				if VehicleParts.level_of(part)<3:
+					installed_parts[system] = VehicleParts.id_for(VehicleParts.DEFAULTS[system],3)
+					upgraded = true
+			for wheel in wheel_entities:
+				if VehicleParts.level_of(wheel.part)<3:
+					wheel.part = VehicleParts.id_for(&"tires",3)
+					upgraded = true
+			if not upgraded:
+				return false
+			_update_part_bonuses()
+		&"paint":
+			set_body_paint(WORKSHOP_PAINT[(WORKSHOP_PAINT.find(body_color)+1)%WORKSHOP_PAINT.size()])
+		_:
+			return false
+	_publish_condition()
+	return true
+
+
+func set_body_paint(color: Color) -> void:
+	body_color = color
+	_faded_paint.albedo_color = color.lightened(0.13)
+	_refresh_damage_effect()
+
+
 func _apply_service(item: StringName, wheel := -1) -> void:
 	var part := VehicleParts.item(item)
 	if part.system == &"tires":
@@ -586,7 +697,7 @@ func sync_peer(peer: int) -> void:
 		trunk.snapshot.rpc_id(peer,trunk.inventory.slots,trunk.revision)
 		glovebox.snapshot.rpc_id(peer,glovebox.inventory.slots,glovebox.revision)
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned)
-		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned)
+		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color)
 		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
 
 
@@ -632,6 +743,8 @@ func _physics_process(delta: float) -> void:
 	_driver_door.rotation.y = -opening
 	var hood_angle := 1.12 if wrecked else 0.86 if hood_open else 0.0
 	_hood.rotation.x = lerpf(_hood.rotation.x, hood_angle, 1.0 - exp(-10.0 * delta))
+	if CivilianBody.NOSES.has(civilian_style):
+		_engine_display.visible = absf(_hood.rotation.x)>0.26
 	_condition_display.visible = hood_open and not wrecked
 	if hood_open:
 		_condition_display.text = condition_text()
@@ -658,7 +771,8 @@ func _drive(delta: float) -> void:
 	var grounded := _contact_count >= 2 or is_on_floor()
 	var normal := _ground_normal if grounded else Vector3.UP
 	var angle := normal.angle_to(Vector3.UP)
-	var grip := lerpf(1.0, 0.25, smoothstep(deg_to_rad(16.0), TRACTION_LIMIT, angle)) * lerpf(0.45, 1.0, tire_health / 100.0)
+	var slope_grip := 0.48 if civilian_style=="offroad" else 0.25
+	var grip := lerpf(1.0, slope_grip, smoothstep(deg_to_rad(16.0), TRACTION_LIMIT, angle)) * lerpf(0.45, 1.0, tire_health / 100.0)
 	var driver_controls := driver_id != 0 and _door_time <= 0.0 and _control_age < 0.35
 	var active := engine_on and driver_controls
 	var throttle := _controls.y if active else 0.0
@@ -695,7 +809,7 @@ func _drive(delta: float) -> void:
 			var target := (top_speed() if throttle >= 0 else REVERSE_SPEED) * throttle * power * tire_speed
 			var accel := 9.5 * grip if not is_zero_approx(throttle) else 4.2
 			speed = move_toward(speed, target, accel * delta)
-			speed = clampf(speed + slope_pull.dot(forward_on_ground) * delta, -REVERSE_SPEED * 1.35, top_speed() if is_in_group("county_emergency_car") else MAX_SPEED * 1.15)
+			speed = clampf(speed + slope_pull.dot(forward_on_ground) * delta, -REVERSE_SPEED * 1.35, top_speed() if is_in_group("county_emergency_car") else maxf(MAX_SPEED * 1.15, top_speed()))
 			_side_speed = lerpf(_side_speed, slope_pull.dot(right_on_ground) * (1.0 - grip) * 0.75, 1.0 - exp(-5.0 * delta))
 		var travel := forward_on_ground * speed + right_on_ground * _side_speed
 		velocity.x = travel.x
@@ -902,7 +1016,10 @@ func _play_blast() -> void:
 
 func _refresh_damage_effect() -> void:
 	_damage_fx.set_state(burning, wrecked)
-	_paint.albedo_color = Color("#292d2f") if wrecked else body_color
+	var color := Color("#292d2f") if wrecked else body_color
+	_paint.albedo_color = color
+	if is_instance_valid(_civilian_shell):
+		_civilian_shell.mesh = CivilianBody.mesh_for(civilian_style,color)
 
 
 func _stop_engine() -> void:
@@ -941,11 +1058,11 @@ func _publish_state() -> void:
 
 func _publish_condition() -> void:
 	if not multiplayer.get_peers().is_empty():
-		_receive_condition.rpc(condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned)
+		_receive_condition.rpc(condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: Vector4, tire_parts: Array, upgrades: Dictionary, fire: bool, wreck: bool, vanished := false) -> void:
+func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: Vector4, tire_parts: Array, upgrades: Dictionary, fire: bool, wreck: bool, vanished := false, paint_color := Color.TRANSPARENT) -> void:
 	condition = parts
 	fuel = fuel_value
 	hood_open = opened
@@ -956,7 +1073,10 @@ func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: 
 	_update_part_bonuses()
 	burning = fire
 	wrecked = wreck
-	_refresh_damage_effect()
+	if paint_color.a>0.0 and paint_color!=body_color:
+		set_body_paint(paint_color)
+	else:
+		_refresh_damage_effect()
 	if vanished and not despawned:
 		_hide_wreck()
 
@@ -966,7 +1086,7 @@ func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, d
 	needs_hotwire = hotwire
 	if owned:
 		player_owned = true
-	if peer != 0 and traffic_mode:
+	if (peer != 0 or owned) and traffic_mode:
 		player_owned = true
 		traffic_mode = false
 		_traffic_end()

@@ -13,9 +13,9 @@ const Fixture := preload("res://city_fixture.gd")
 const FloorPlan := preload("res://county_floor_plan.gd")
 const Tower := preload("res://county_tower_plan.gd")
 const SIGNS := {"bank":"COUNTY TRUST", "police":"COUNTY POLICE", "jeweler":"OPAL & ORE",
-	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS"}
+	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS", "dealer":"COUNTY AUTO SALES"}
 const ACCENTS := {"bank":"#555d4e", "police":"#344d73", "jeweler":"#22645b", "fuel":"#d45739",
-	"cafe":"#a44337", "market":"#527549", "garage":"#445e66"}
+	"cafe":"#a44337", "market":"#527549", "garage":"#445e66", "dealer":"#334f65"}
 var pieces: Array[Transform3D] = []
 var colors: Array[Color] = []
 static var cube: BoxMesh
@@ -74,7 +74,10 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 	var wall: String = WALLS[variation % WALLS.size()] if home else "#dfd4bd"
 	_wall_color = wall
 	var accent: String = ROOFS[variation % ROOFS.size()] if home else ACCENTS[kind]
-	front_door = add_door(self, Vector3(0,0.07,front), 0.0, 2.37, 2.55)
+	var drive_in := kind in ["garage","dealer"]
+	var opening := 2.6 if drive_in else 1.2
+	if not drive_in:
+		front_door = add_door(self, Vector3(0,0.07,front), 0.0, 2.37, 2.55)
 	# All buildings share an unobstructed central doorway opening onto a shallow apron.
 	if kind=="bank":
 		preload("res://bank_interior.gd").build(self,w,d,apron)
@@ -97,8 +100,8 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 			for end in [-1,1]:
 				_box(Vector3(wall_x,1.87,end*(d+span)*0.25),Vector3(0.26,1.3,(d-span)/2),wall,true)
 			panes.append(Transform3D(Basis(Vector3.UP,PI/2)*Basis.from_scale(Vector3(span,1.3,0.09)),Vector3(wall_x,1.87,0)))
-		var wing := w/2 - 1.2
-		var mid: float = side * (1.2 + wing/2)
+		var wing := w/2 - opening
+		var mid: float = side * (opening + wing/2)
 		_box(Vector3(mid,0.5,front),Vector3(wing,1.0,0.26),wall,true)
 		_box(Vector3(mid,(h+2.6)/2,front),Vector3(wing,h-2.6,0.26),wall,true)
 		for end in [-1,1]:
@@ -107,7 +110,8 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		var pane_pos := Vector3(mid,1.8,front)
 		panes.append(Transform3D(Basis.IDENTITY.scaled(pane_size),pane_pos))
 		_box(pane_pos,Vector3(0.09,1.6,0.15),TRIM)
-	_box(Vector3(0,(h+2.7)/2,front),Vector3(2.4,h-2.7,0.26),wall,true)
+	var clearance := 3.4 if drive_in else 2.7
+	_box(Vector3(0,(h+clearance)/2,front),Vector3(opening*2,h-clearance,0.26),wall,true)
 	if garage_side != 0:
 		_home_garage(w,front,apron,wall,accent)
 	if kind in ["house","villa","terrace"]:
@@ -252,6 +256,8 @@ func _build_ground_room() -> void:
 	ground_room.set_meta("layout_epoch", room_generation())
 	ground_room.profile = profile
 	var interior := preload("res://city_interior.gd").new()
+	if get_meta("kind") in ["garage","dealer"]:
+		return
 	if tower_layout:
 		interior.furnish_tower_lobby(ground_room,footprint,ground_height,layout_seed())
 	elif get_meta("kind")=="bank":
@@ -382,7 +388,7 @@ func _pool(at: Vector3, dims: Vector2) -> void:
 
 # Blade signs face traffic in both directions along the street.
 func _street_sign(kind: String, w: float, front: float, h: float, accent: String) -> void:
-	var titles := {"police":"POLICE","bank":"BANK","jeweler":"JEWELRY","fuel":"GAS","cafe":"CAFE","market":"GROCERY","garage":"SERVICE"}
+	var titles := {"police":"POLICE","bank":"BANK","jeweler":"JEWELRY","fuel":"GAS","cafe":"CAFE","market":"GROCERY","garage":"SERVICE","dealer":"AUTO SALES"}
 	var at := Vector3(w*0.36,h+0.9,front+0.8)
 	_box(at-Vector3.UP*0.95,Vector3(0.16,2.4,0.16),DARK)
 	_box(at,Vector3(0.28,1.35,3.8),accent)
@@ -545,10 +551,16 @@ func _slabs(left: float, right: float, back: float, front: float, y: float, thic
 
 func public_car_bays() -> Array[Transform3D]:
 	var bays: Array[Transform3D] = []
-	if parking_ramp.has_area():
+	if get_meta("kind","")=="dealer":
 		for side in [-1,1]:
-			var at := Vector3(side*(footprint.x/2-2.85),PARKING_LEVEL+0.08,side*1.55)
-			bays.append(global_transform*Transform3D(Basis(Vector3.UP,side*PI/2),at))
+			for row in range(-2,3):
+				var at := Vector3(side*5.7,0.18,row*3.1)
+				bays.append(global_transform*Transform3D(Basis(Vector3.UP,side*PI/2),at))
+	elif parking_ramp.has_area():
+		for side in [-1,1]:
+			for z in [-4.65,1.55]:
+				var at := Vector3(side*(footprint.x/2-2.85),PARKING_LEVEL+0.08,z)
+				bays.append(global_transform*Transform3D(Basis(Vector3.UP,side*PI/2),at))
 	return bays
 
 
@@ -1235,6 +1247,10 @@ func _furnish(kind: String, w: float, d: float, front: float, accent: String) ->
 				_box(Vector3(side*4,2,front+7),Vector3(0.35,4,0.35),DARK,true)
 				_box(Vector3(side*4,1.0,front+6.2),Vector3(1.3,2,0.8),TRIM,true)
 				_box(Vector3(side*4,1.35,front+6.65),Vector3(0.90,0.45,0.12),DARK)
+		"dealer":
+			for side in [-1,1]:
+				for row in range(-2,4):
+					_box(Vector3(side*5.7,0.096,(row-0.5)*3.1),Vector3(4.5,0.015,0.055),"#74939d")
 		"garage":
 			for n in 3:
 				_box(Vector3(w*0.27,0.8,n*2.0-2),Vector3(w*0.22,1.6,0.8),accent,true)

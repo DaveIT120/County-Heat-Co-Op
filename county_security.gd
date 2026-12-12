@@ -886,11 +886,15 @@ func _check_car_jobs() -> void:
 
 
 func _car_failed(peer: int, car: Node3D) -> void:
-	world.crime.vehicle_alarm(peer,car.global_position)
-	_car_sound(car.global_position)
-	if not multiplayer.get_peers().is_empty():
-		_car_sound.rpc(car.global_position)
+	trigger_car_alarm(peer,car.global_position)
 	_cancel(peer)
+
+
+func trigger_car_alarm(peer: int, at: Vector3) -> void:
+	world.crime.vehicle_alarm(peer,at)
+	_car_sound(at)
+	if not multiplayer.get_peers().is_empty():
+		_car_sound.rpc(at)
 
 
 @rpc("authority","call_remote","reliable")

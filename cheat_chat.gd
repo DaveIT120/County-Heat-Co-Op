@@ -1,8 +1,9 @@
 extends PanelContainer
 
 const Catalog := preload("res://weapon_catalog.gd")
+const Fleet := preload("res://county_garage_fleet.gd")
 const AMMO_ALIASES := ["primary_ammo", "secondary_ammo"]
-const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>  ·  /testsite"
+const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>  ·  /testsite  ·  /spawn <vehiclename>"
 @onready var entry: LineEdit = $Fields/Entry
 @onready var hint: Label = $Fields/Hint
 @onready var history: Label = $Fields/History
@@ -35,11 +36,12 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/fly", "/time", "/testsite"])
+	var candidates := PackedStringArray(["/give", "/fly", "/time", "/testsite", "/spawn"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
 			"/give": candidates = give_choices
+			"/spawn": candidates = PackedStringArray(Fleet.SPAWN_MODELS.keys())
 			"/time": candidates = PackedStringArray(["day","night"])
 			"/fly": candidates = PackedStringArray(["true", "false"])
 			_: candidates.clear()
@@ -78,6 +80,19 @@ func _submit(value: String) -> void:
 		else:
 			security.request_test_site.rpc_id(1)
 			result = "Testgebäude beim Host angefragt."
+	elif not words.is_empty() and words[0]=="/spawn":
+		var model := words[1] if words.size()==2 else ""
+		if model=="sport":
+			model = "sportscar"
+		if not Fleet.SPAWN_MODELS.has(model):
+			result = "Fahrzeug: " + ", ".join(Fleet.SPAWN_MODELS.keys())
+		else:
+			var fleet = player.field_site.get_parent().population.fleet
+			if multiplayer.is_server():
+				result = fleet.cheat_spawn(multiplayer.get_unique_id(),model)
+			else:
+				fleet.request_cheat_spawn.rpc_id(1,model)
+				result = "Fahrzeug beim Host angefragt."
 	elif words.size() == 2 and words[0] == "/fly" and words[1] in ["true", "false"]:
 		player.flying = words[1] == "true"
 		player.velocity = Vector3.ZERO
@@ -104,7 +119,11 @@ func _submit(value: String) -> void:
 			result = "+%d %s" % [accepted, item]
 			if accepted < amount:
 				result += " (angefordert: %d)" % amount
-	var lines := history.text.split("\n", false)
-	lines.append(value.strip_edges() + "   →   " + result)
-	history.text = "\n".join(lines.slice(maxi(0, lines.size() - 3)))
+	record_result(value.strip_edges(),result)
 	_fill("/")
+
+
+func record_result(command: String, result: String) -> void:
+	var lines := history.text.split("\n", false)
+	lines.append(command+"   →   "+result)
+	history.text = "\n".join(lines.slice(maxi(0,lines.size()-3)))

@@ -23,6 +23,7 @@ const POIS := {
 	"cafe":["Café","C",Color("#dda6ae")],
 	"market":["Supermarkt","M",Color("#b7db84")],
 	"garage":["Werkstatt","W",Color("#b3bfc4")],
+	"dealer":["Autohaus","A",Color("#91beeb")],
 	"hotel":["Luxushotel","H",Color("#efd6b5")],
 	"guns":["Waffenladen","",Color("#ffb780")],
 	"black_market":["Schwarzmarkt","",Color("#dca9fd")]
@@ -227,6 +228,8 @@ func _draw_interior(chart: Rect2) -> void:
 			var edges := _xz(shape[1])*0.5
 			_plan_box(chart,center-edges,center+edges,Color("#94aaab"))
 		for door in [site.front_door,site.rear_door]:
+			if not is_instance_valid(door):
+				continue
 			var marker := _plan_point(chart,site.to_local(door.global_position))
 			_overlay.draw_line(marker-Vector2(5,0),marker+Vector2(5,0),Accent,3)
 	if site.storeys>0 and not site.tower_layout:

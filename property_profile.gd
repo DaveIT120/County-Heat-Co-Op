@@ -6,7 +6,7 @@ const FAMILY := ["Bennett", "Brooks", "Carter", "Chen", "Costa", "Diaz", "Foster
 const CIVILIAN_SIDEARM_CHANCE := 0.18
 const SIDEARMS := [&"compact_pistol",&"double_revolver",&"pistol"]
 const JOBS := ["Werkstattmechaniker", "Gärtnerin", "Koch", "Buchhalterin", "Pfleger", "Studentin", "Ladenbesitzer", "Architektin"]
-const TITLES := {"office": "County Offices", "hotel": "County Grand Hotel", "market": "Greenway Groceries", "fuel": "Milepost Fuel", "bank": "County Trust", "jeweler": "Opal & Ore", "police": "County Police", "garage": "County Motor Works", "cafe": "Copper Cup"}
+const TITLES := {"office": "County Offices", "hotel": "County Grand Hotel", "market": "Greenway Groceries", "fuel": "Milepost Fuel", "bank": "County Trust", "jeweler": "Opal & Ore", "police": "County Police", "garage": "County Motor Works", "dealer": "County Auto Sales", "cafe": "Copper Cup"}
 const Valuables := preload("res://city_valuables.gd")
 
 

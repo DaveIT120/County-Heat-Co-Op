@@ -9,7 +9,7 @@ const LANDMARKS := [
 ]
 const SIZE := {"house": Vector2(10,9), "villa": Vector2(17,12), "cafe": Vector2(13,10),
 	"jeweler": Vector2(14,11), "bank": Vector2(21,15), "police": Vector2(33,22),
-	"fuel": Vector2(15,9), "garage": Vector2(16,12), "market": Vector2(18,12),
+	"fuel": Vector2(15,9), "garage": Vector2(16,12), "dealer": Vector2(19,18), "market": Vector2(18,12),
 	"apartment": Vector2(17,19), "office": Vector2(20,23), "hotel": Vector2(23,23), "terrace": Vector2(14,14)}
 var occupied: Array[Rect2] = []
 var multilevel_buildings: Array[Node3D] = []
@@ -41,6 +41,8 @@ func build(land, roads) -> void:
 		_district_frontage(roads,target,"hotel" if target.x != 125 else "office",34 + int(absf(target.x))%11)
 	for target: Vector2 in [Vector2(-315,155),Vector2(345,-190)]:
 		_district_frontage(roads,target,"market")
+	for target: Vector2 in [Vector2(-315,-100),Vector2(350,145)]:
+		_district_frontage(roads,target,"dealer")
 	_build_high_street(roads)
 	for district in CENTRES.size():
 		var centre: Vector2 = CENTRES[district]

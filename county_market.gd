@@ -3,6 +3,13 @@ extends Node3D
 const Props := preload("res://prop_mesh.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Van := preload("res://market_van.gd")
+const Parts := preload("res://vehicle_parts.gd")
+const WORKSHOP_PRICES := {&"repair": 300, &"tune": 450, &"paint": 90,
+	&"fasteners": 12, &"spark_plug": 24, &"drive_belt": 20, &"fuel_line": 32,
+	&"engine_block": 70, &"fuel_can": 20, &"tires": 35}
+const SERVICE_NAMES := {&"repair": "Reparieren", &"tune": "Tuning Stufe 3", &"paint": "Nächste Lackfarbe"}
+
+var _workshop_controls := {}
 
 var world: Node3D
 var vans := {}
@@ -26,6 +33,9 @@ func setup(host: Node3D) -> void:
 		van.build(self,key,0.24+0.025*index)
 		vans[key] = van
 	_move_dealers()
+	for building in world.city.get_children():
+		if building.get_meta("kind", "") == "garage":
+			_build_workshop(building)
 	shop = StaticBody3D.new()
 	shop.name = "CountyGuns"
 	add_child(shop)
@@ -42,6 +52,118 @@ func setup(host: Node3D) -> void:
 	sign.position.y = 1.65
 	var display := Props.pivot(shop,Vector3(0,1.02,0))
 	preload("res://weapon_models.gd").build(display,&"pistol")
+
+
+func _build_workshop(building: Node3D) -> void:
+	var bay := Props.pivot(building,Vector3(0,0.095,-0.75))
+	var stripe := Props.material("#d2a648")
+	for side in [-1,1]:
+		Props.box(bay,Vector3(0.10,0.02,5.6),Vector3(side*1.6,0.025,0),stripe)
+	var counter := Props.pivot(building,Vector3(-3.45,0.095,-1.7))
+	var board := Props.material("#304750")
+	var title := Label3D.new()
+	title.text = "WERKSTATT · SERVICE"
+	title.font_size = 30
+	title.pixel_size = 0.004
+	counter.add_child(title)
+	title.position = Vector3(0,2.4,0.17)
+	Props.box(counter,Vector3(2.8,1.9,0.18),Vector3.UP*1.14,board)
+	var i := 0
+	for service: StringName in WORKSHOP_PRICES:
+		var action := StringName("workshop_%s_%s" % [building.name,service])
+		var at := Vector3((i%2-0.5)*1.37,1.90-float(i/2)*0.35,0.15)
+		var control := Props.area(counter,Vector3(1.29,0.31,0.24),at,action)
+		_workshop_controls[action] = {"control":control,"bay":bay,"service":service}
+		var label := Label3D.new()
+		label.text = workshop_prompt(action)
+		label.font_size = 24
+		label.pixel_size = 0.0025
+		counter.add_child(label)
+		label.position = at+Vector3.BACK*0.13
+		i += 1
+
+
+func workshop_prompt(action: StringName) -> String:
+	var service: StringName = _workshop_controls[action].service
+	var title: String = SERVICE_NAMES.get(service,"")
+	if title.is_empty():
+		title = Parts.PARTS[service][Parts.NAME]
+	return "%s · $%d" % [title,WORKSHOP_PRICES[service]]
+
+
+func use_workshop(action: StringName) -> void:
+	if multiplayer.is_server():
+		_workshop_purchase(multiplayer.get_unique_id(),action)
+	else:
+		_request_workshop.rpc_id(1,action)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_workshop(action: StringName) -> void:
+	if multiplayer.is_server():
+		_workshop_purchase(multiplayer.get_remote_sender_id(),action)
+
+
+func _workshop_purchase(peer: int, action: StringName) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(peer)
+	var entry: Dictionary = _workshop_controls.get(action,{})
+	if not player or entry.is_empty() or player.health<=0 or player.car_pose>0.03 or player.global_position.distance_to(entry.control.global_position)>3.5:
+		return
+	var wallet := account(peer)
+	var service: StringName = entry.service
+	var cost: int = WORKSHOP_PRICES[service]
+	if wallet.money<cost:
+		_workshop_feedback(peer,"Nicht genug Geld.")
+		return
+	if Parts.PARTS.has(service):
+		world.field_site.spawn_collectible(service,1,{},player.global_position-Vector3.UP*0.32-player.global_basis.z*0.75)
+	else:
+		var vehicle: Node3D
+		for candidate in get_tree().get_nodes_in_group("county_vehicle"):
+			var at: Vector3 = entry.bay.to_local(candidate.global_position)
+			if absf(at.x)<1.6 and absf(at.z)<2.7 and absf(at.y)<1.0 and candidate.driver_id==0 and absf(candidate.speed)<0.6 and not candidate.wrecked and (candidate.player_owned or candidate==world.field_site.car):
+				vehicle = candidate
+				break
+		if not vehicle:
+			_workshop_feedback(peer,"Eigenes Fahrzeug in der markierten Bucht abstellen.")
+			return
+		if not vehicle.apply_workshop_service(service):
+			_workshop_feedback(peer,"Dieser Service ist bereits erledigt.")
+			return
+	wallet.money -= cost
+	_publish(peer,wallet)
+	_workshop_feedback(peer,"Bezahlt: $%d" % cost)
+
+
+func purchase_display_car(peer: int, car: Node3D) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(peer)
+	if not multiplayer.is_server() or not player or player.health<=0 or player.car_pose>0.03 or not car.is_for_sale():
+		return
+	if player.global_position.distance_to(car.sale_control.global_position)>3.5:
+		return
+	var wallet := account(peer)
+	var price: int = car.sale_price
+	if wallet.money<price:
+		_workshop_feedback(peer,"Nicht genug Geld.")
+		return
+	car.complete_sale()
+	wallet.money -= price
+	_publish(peer,wallet)
+	_workshop_feedback(peer,"Fahrzeug gekauft · $%d" % price)
+
+
+func _workshop_feedback(peer: int, message: String) -> void:
+	if peer==multiplayer.get_unique_id():
+		_show_workshop_feedback(message)
+	else:
+		_show_workshop_feedback.rpc_id(peer,message)
+
+
+@rpc("authority","call_remote","reliable")
+func _show_workshop_feedback(message: String) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(multiplayer.get_unique_id())
+	if player:
+		player.gear.notice(message)
 
 
 func _process(_delta: float) -> void:

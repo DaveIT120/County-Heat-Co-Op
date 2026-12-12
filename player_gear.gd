@@ -297,6 +297,12 @@ func _cancel_throw() -> void:
 func _interact() -> void:
 	if _focus == &"":
 		return
+	if _focus==&"buy_dealer_car":
+		site.focused_car.request_control(_focus)
+		return
+	if String(_focus).begins_with("workshop_"):
+		site.get_parent().market.use_workshop(_focus)
+		return
 	if _focus==&"gun_shop" or (str(_focus).begins_with("black_market_") or str(_focus).begins_with("dealer_")):
 		site.get_parent().open_market(self,_focus)
 		return
@@ -350,6 +356,10 @@ func _context_label() -> String:
 				return ""
 			title = "Mit Händler sprechen"
 		return "[%s] %s" % [Bindings.display_name(&"interact"),title]
+	if _focus==&"buy_dealer_car":
+		return "[%s] Kaufen · %s" % [Bindings.display_name(&"interact"),site.focused_car.sale_caption()]
+	if String(_focus).begins_with("workshop_"):
+		return "[%s] %s" % [Bindings.display_name(&"interact"),site.get_parent().market.workshop_prompt(_focus)]
 	if String(_focus).begins_with("security_cut_"):
 		return "[%s] %s" % [Bindings.display_name(&"interact"),site.get_parent().security.device_prompt(_focus)]
 	if _focus == &"car_trunk":
