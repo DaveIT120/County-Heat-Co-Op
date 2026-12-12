@@ -377,11 +377,14 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 		glow.emission_enabled = true
 		glow.emission = Color("#ff3154")
 		laser = Props.pivot(root,Vector3(0,y+0.74,z-0.8))
-		var beam := Props.box(laser,Vector3(3.54,0.014,0.014),Vector3.ZERO,glow)
+		var wall_inset := 0.13 if floor_index==0 else 0.10
+		var half_span: float = site.footprint.x*0.5-wall_inset-0.055
+		var beam := Props.box(laser,Vector3(half_span*2.0,0.014,0.014),Vector3.ZERO,glow)
 		laser.set_meta("beam",beam)
+		laser.set_meta("half_span",half_span)
 		for side in [-1,1]:
-			Props.box(laser,Vector3(0.11,0.11,0.09),Vector3.RIGHT*side*1.76,gray)
-		_device(laser,site,floor_index,2,Vector3.RIGHT*1.76,"laser")
+			Props.box(laser,Vector3(0.11,0.11,0.09),Vector3.RIGHT*side*half_span,gray)
+		_device(laser,site,floor_index,2,Vector3.RIGHT*half_span,"laser")
 	_installed[site][floor_index] = {"root":root,"cameras":cameras,"laser":laser}
 
 
@@ -631,7 +634,7 @@ func _detected(player: CharacterBody3D, floor_data: Dictionary) -> bool:
 	var laser: Node3D = floor_data.laser
 	if laser and _device_active(laser):
 		var local := laser.to_local(player.global_position)
-		return absf(local.x)<1.76 and absf(local.y)<0.68 and absf(local.z)<0.72
+		return absf(local.x)<float(laser.get_meta("half_span")) and absf(local.y)<0.68 and absf(local.z)<0.72
 	return false
 
 
