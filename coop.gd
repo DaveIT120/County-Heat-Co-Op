@@ -34,6 +34,7 @@ var guest_checkpoint := {}
 
 var _active_panel: Control
 var service_dialog: ServiceDialog
+var paint_dialog: Control
 var minimap: CountyMap
 var world_map: CountyMap
 var clock: CountyClock
@@ -113,6 +114,13 @@ func _ready() -> void:
 	$Interface.add_child(service_dialog)
 	service_dialog.completed.connect(_finish_service_dialog)
 	service_dialog.cancelled.connect(_show_panel.bind(null))
+	paint_dialog = preload("res://workshop_paint_dialog.gd").new()
+	$Interface.add_child(paint_dialog)
+	paint_dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	paint_dialog.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	paint_dialog.grow_vertical = Control.GROW_DIRECTION_BOTH
+	paint_dialog.cancelled.connect(_show_panel.bind(null))
+	paint_dialog.confirmed.connect(market.confirm_workshop_paint)
 	minimap = CountyMap.new()
 	minimap.world = self
 	$Interface.add_child(minimap)
@@ -418,6 +426,11 @@ func _input(event: InputEvent) -> void:
 			return
 		get_viewport().set_input_as_handled()
 		return
+	if _active_panel == paint_dialog:
+		if event.is_action_pressed("pause_menu"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
 	if _active_panel == service_dialog:
 		if event.is_action_pressed("jump") or event.is_action_released("jump"):
 			service_dialog.keyboard_action(event.is_action_pressed("jump"))
@@ -573,6 +586,7 @@ func _show_panel(panel: Control) -> void:
 	binding_menu.visible = panel == binding_menu
 	field_menu.visible = panel == field_menu
 	service_dialog.visible = panel == service_dialog
+	paint_dialog.visible = panel == paint_dialog
 	lock_dialog.visible = panel == lock_dialog
 	world_map.visible = panel == world_map or panel == property_panel and _property_from_map
 	world_map.mouse_filter = Control.MOUSE_FILTER_STOP if panel == world_map else Control.MOUSE_FILTER_IGNORE

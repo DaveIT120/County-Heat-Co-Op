@@ -560,7 +560,7 @@ func _request_service(item: StringName, wheel: int) -> void:
 	_finish_service.rpc_id(peer, item, error)
 
 
-func apply_workshop_service(service: StringName) -> bool:
+func apply_workshop_service(service: StringName, color_index := -1) -> bool:
 	match service:
 		&"repair":
 			if condition==Vector4(100,100,100,100) and _wheel_health()==Vector4(100,100,100,100):
@@ -585,7 +585,9 @@ func apply_workshop_service(service: StringName) -> bool:
 				return false
 			_update_part_bonuses()
 		&"paint":
-			set_body_paint(WORKSHOP_PAINT[(WORKSHOP_PAINT.find(body_color)+1)%WORKSHOP_PAINT.size()])
+			if color_index<0 or color_index>=WORKSHOP_PAINT.size() or body_color.is_equal_approx(WORKSHOP_PAINT[color_index]):
+				return false
+			set_body_paint(WORKSHOP_PAINT[color_index])
 		_:
 			return false
 	_publish_condition()
