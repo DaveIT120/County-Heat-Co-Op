@@ -4,6 +4,7 @@ const Props := preload("res://prop_mesh.gd")
 const MELEE := [&"knife", &"brass_knuckles"]
 # Display name, stack, trunk footprint, rarity, description, average value.
 const ITEMS := {
+	&"boltcutter":["Bolzenschneider",1,Vector2i(2,1),1,"Öffnet markierte Stellen am Militärzaun.",130],
 	&"blunt":["Blunt",1,Vector2i.ONE,1,"Kann im Inventar angezündet werden.",30],
 	&"weed":["Cannabis",1,Vector2i.ONE,2,"Versiegelter Beutel.",180],
 	&"lsd":["LSD",1,Vector2i.ONE,3,"Verpacktes Sammlerstück aus dem Versteck.",300],
@@ -81,6 +82,14 @@ static func model(root: Node3D,id: StringName) -> void:
 			var tint: String = {"weed":"#4d653b","lsd":"#a27abc","meth":"#80cad3","coke":"#e7e2d7"}[String(id)]
 			Props.box(root,Vector3(0.18,0.07,0.13),Vector3.ZERO,Props.material(tint))
 			Props.box(root,Vector3(0.03,0.073,0.133),Vector3.ZERO,dark)
+		&"boltcutter":
+			var grip := Props.material("#a74034")
+			for side in [-1,1]:
+				var arm := Props.box(root,Vector3(0.034,0.038,0.43),Vector3(side*0.056,0,0.10),dark)
+				arm.rotation.y = side*0.18
+				Props.box(arm,Vector3(0.048,0.052,0.13),Vector3.BACK*0.13,grip)
+				var jaw := Props.box(root,Vector3(0.05,0.055,0.14),Vector3(side*0.033,0,-0.16),brass)
+				jaw.rotation.y = -side*0.21
 		&"lockpick":
 			Props.box(root,Vector3(0.125,0.015,0.017),Vector3.ZERO,brass)
 			Props.box(root,Vector3(0.08,0.006,0.008),Vector3.RIGHT*0.095,dark)

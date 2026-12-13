@@ -33,6 +33,9 @@ var _flee_goal := Vector3.INF
 var _pursuer := Vector3.INF
 var _last_move := Vector3.ZERO
 var style := -1
+var approaching := false
+var _caller := 0
+var _call_expiry := -1.0
 
 
 func setup(host: Node3D, interaction: StringName, spawned_manually: bool) -> void:
@@ -90,7 +93,7 @@ func _set_presence(visible_now: bool, prices: Dictionary, fresh: bool, appearanc
 		actor.last_attacker = 0
 	actor.visible = visible_now
 	actor.collision_layer = Citizen.ACTOR_LAYER if visible_now and actor.health>0 else 0
-	_interaction.set_deferred("collision_layer",2 if visible_now and not pursued and not robbed else 0)
+	_interaction.set_deferred("collision_layer",2 if visible_now and not pursued and not robbed and not approaching else 0)
 	if not visible_now and world.field_menu.shady==self:
 		world.field_menu._populate()
 
@@ -115,6 +118,11 @@ func _physics_process(delta: float) -> void:
 				actor.pose(delta,_last_move*delta,"Flieht",false)
 		elif pursued and host:
 			_flee(delta)
+		elif approaching:
+			if host:
+				_run_to_caller(delta)
+			else:
+				actor.pose(delta,_last_move*delta,"Joggt",false)
 		else:
 			actor.pose(delta,_last_move*delta if pursued else Vector3.ZERO,"Flieht vor der Polizei" if pursued else "Raucht einen Blunt",false)
 	if not host:
@@ -132,6 +140,8 @@ func _physics_process(delta: float) -> void:
 	update_schedule()
 	if not hours_open:
 		return
+	if approaching and not pursued and not multiplayer.get_peers().is_empty():
+		_receive_pose.rpc(actor.global_transform,_last_move)
 	if pursued:
 		if world.clock.seconds()-_last_police>=12.0:
 			_publish_pursuit(false)
@@ -175,6 +185,10 @@ func update_schedule() -> void:
 		return
 	if not hours_open:
 		return
+	if approaching:
+		_had_customer = true
+		departure = -1.0
+		return
 	var had_interaction := not customers.is_empty()
 	for peer in customers.keys():
 		if not reachable(world.field_site._pickup_player(peer)):
@@ -191,9 +205,13 @@ func update_schedule() -> void:
 		_depart()
 
 
-func _night_hours() -> bool:
-	var minute := fposmod(world.clock.minutes,1440.0)
+static func in_business_hours(minutes: float) -> bool:
+	var minute := fposmod(minutes,1440.0)
 	return minute>=1320.0 or minute<300.0
+
+
+func _night_hours() -> bool:
+	return in_business_hours(world.clock.minutes)
 
 
 func _night_index() -> int:
@@ -225,7 +243,7 @@ func _depart() -> void:
 
 
 func can_trade(player: Node3D) -> bool:
-	return hours_open and not pursued and not robbed and reachable(player)
+	return hours_open and not pursued and not robbed and not approaching and reachable(player)
 
 
 func police_contact(origin: Vector3) -> void:
@@ -267,15 +285,20 @@ func _update_robbery_escape() -> void:
 
 
 func _observed_by_player() -> bool:
-	var target := actor.global_position+Vector3.UP*1.10
-	var space := get_world_3d().direct_space_state
-	for player in world.players.get_children():
+	return point_observed(world,actor.global_position+Vector3.UP*1.10,actor.get_rid())
+
+
+static func point_observed(host: Node3D, target: Vector3, ignored := RID()) -> bool:
+	var space := host.get_world_3d().direct_space_state
+	for player in host.players.get_children():
 		if player.health<=0:
 			continue
 		var eye: Vector3 = player.tracer_eye_origin()
 		if eye.distance_squared_to(target)>85.0*85.0 or player.view_direction().dot(eye.direction_to(target))<0.36:
 			continue
-		var exclude: Array[RID] = [actor.get_rid(),player.get_rid()]
+		var exclude: Array[RID] = [player.get_rid()]
+		if ignored.is_valid():
+			exclude.append(ignored)
 		if is_instance_valid(player.vehicle):
 			exclude.append(player.vehicle.get_rid())
 		var ray := PhysicsRayQueryParameters3D.create(eye,target,1,exclude)
@@ -318,6 +341,42 @@ func _flee(delta: float, activity := "Flieht vor der Polizei") -> void:
 	actor.pose(delta,motion,activity,false)
 
 
+func approach_caller(peer: int) -> void:
+	_caller = peer
+	_call_expiry = world.clock.seconds()+75.0
+	_set_approaching(true)
+
+
+func _run_to_caller(delta: float) -> void:
+	var player := world.players.get_node_or_null(str(_caller)) as CharacterBody3D
+	var now: float = world.clock.seconds()
+	if not is_instance_valid(player) or player.health<=0:
+		_depart()
+		return
+	if now>=_call_expiry:
+		world.market.dealer_call_feedback(_caller,"Der Händler konnte dich nicht erreichen.")
+		_depart()
+		return
+	var meet: Vector3 = world.market.dealer_meeting_point(player)
+	if actor.global_position.distance_squared_to(meet)<2.3*2.3:
+		var outside := meet.distance_squared_to(player.global_position)>4.0*4.0
+		world.market.dealer_call_feedback(_caller,"Der Händler wartet vor dem Eingang." if outside else "Der Händler ist da.")
+		_set_approaching(false)
+		if not multiplayer.get_peers().is_empty():
+			_set_approaching.rpc(false)
+		return
+	var motion: Vector3 = world.population._follow_building_route(actor,meet,4.2,delta,now)
+	_last_move = motion/maxf(delta,0.001)
+	actor.pose(delta,motion,"Joggt",false)
+
+
+@rpc("authority","call_remote","reliable")
+func _set_approaching(value: bool) -> void:
+	approaching = value
+	_last_move = Vector3.ZERO
+	_interaction.set_deferred("collision_layer",2 if hours_open and not pursued and not robbed and not approaching else 0)
+
+
 func _publish_pursuit(value: bool) -> void:
 	_set_pursued(value)
 	if not multiplayer.get_peers().is_empty():
@@ -328,7 +387,7 @@ func _publish_pursuit(value: bool) -> void:
 func _set_pursued(value: bool) -> void:
 	pursued = value
 	_last_move = Vector3.ZERO
-	_interaction.set_deferred("collision_layer",2 if hours_open and not pursued and not robbed else 0)
+	_interaction.set_deferred("collision_layer",2 if hours_open and not pursued and not robbed and not approaching else 0)
 	if pursued and world.field_menu.shady==self:
 		world._show_panel(null)
 

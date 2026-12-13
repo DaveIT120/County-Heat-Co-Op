@@ -171,9 +171,9 @@ func _build_start_court() -> void:
 
 func _build_melee_loot() -> void:
 	var table := _bench(Vector3(-42.6,0.12,4.6),1.75,0.75)
-	for index in 3:
-		var item: StringName = [&"knife",&"brass_knuckles",&"lockpick"][index]
-		var at := Vector3((index-1)*0.46,0.97,0.04)
+	for index in 4:
+		var item: StringName = [&"knife",&"brass_knuckles",&"lockpick",&"boltcutter"][index]
+		var at := Vector3((index-1.5)*0.40,0.97,0.04)
 		var prop := Props.pivot(table,at)
 		Items.build(prop,item)
 		_add_loot(table,prop,item,item,3 if item == &"lockpick" else 1,at,Vector3(0.35,0.19,0.32))
@@ -1213,6 +1213,9 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 	var side := aim.cross(Vector3.UP).normalized()
 	var up := side.cross(aim).normalized()
 	var spread := 0.16+range_to_target*(0.025 if officer.duty_weapon==&"light_carbine" else 0.034)
+	if officer.has_meta("stash_guard"):
+		var error_per_meter := 0.035 if officer.has_meta("armor") else 0.055
+		spread += 0.08+range_to_target*error_per_meter
 	if escort:
 		spread += 0.17+absf(escort.speed)*0.016
 	var drift := Vector2(randf_range(-spread,spread),randf_range(-spread,spread))
@@ -1229,7 +1232,8 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 	if player_impact.is_finite():
 		end = player_impact
 		hit.clear()
-		melee._feedback(player.get_multiplayer_authority(),24,from,&"police")
+		var caliber: StringName = Catalog.weapon(officer.duty_weapon).ammo if officer.has_meta("large_stash_guard") else &""
+		melee._feedback(player.get_multiplayer_authority(),24,from,&"police",caliber)
 	elif collider is StaticBody3D and collider.is_in_group("county_window"):
 		break_window(collider,hit.shape)
 	elif collider is Wheel or collider is Car:

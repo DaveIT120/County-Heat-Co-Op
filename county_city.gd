@@ -616,6 +616,8 @@ func _place_frontage(kind: String, center: Vector2, facing: Vector2, dims: Vecto
 
 
 func _available(lot: Rect2, roads) -> bool:
+	if lot.intersects(preload("res://county_military_base.gd").SITE.grow(15)):
+		return false
 	var edge := float(roads.HALF)-2.0
 	if not Rect2(-edge,-edge,edge*2.0,edge*2.0).encloses(lot):
 		return false

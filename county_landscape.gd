@@ -1,6 +1,7 @@
 extends Node3D
 
 const HALF_WIDTH := 2048
+const Airbase := preload("res://county_military_base.gd")
 const STEP := 32
 const TILE := 256
 const LEVEL_CENTER := Rect2(-705,-505,1410,1010)
@@ -13,6 +14,12 @@ var station: Node3D
 var _fallen_saplings: Dictionary = {}
 var _parking_cuts := {}
 var _rail_tree_cells := {}
+const ROAD_GRADE := 0.145
+const GRADE_CELL := 96.0
+const GRADE_BLEND := 54.0
+var _grade_cells := {}
+var _height_cache := {}
+var _grade_weights := {}
 
 
 func _ready() -> void:
@@ -22,6 +29,8 @@ func _ready() -> void:
 	roads.name = "CountyRoads"
 	add_child(roads)
 	roads.build()
+	_build_road_grades()
+	_limit_road_terrain()
 	var city := preload("res://county_city.gd").new()
 	city.name = "City"
 	add_child(city)
@@ -55,7 +64,103 @@ func _reserve_road_tunnel_verges() -> void:
 			reserve_rail_verge(end,curve.sample_baked(length-64.0),float(road.radius)+4.0)
 
 
+func _build_road_grades() -> void:
+	for route in roads.paved_routes:
+		if route.urban:
+			continue
+		var curve: Curve2D = route.curve
+		var count := maxi(2,ceili(curve.get_baked_length()/12.0))
+		var spacing := curve.get_baked_length()/count
+		var points := PackedVector2Array()
+		var natural := PackedFloat32Array()
+		for i in range(count+1):
+			var at := curve.sample_baked(i*spacing)
+			points.append(at)
+			natural.append(_natural_height(at.x,at.y))
+		var levels := PackedFloat32Array()
+		for i in points.size():
+			var height_sum := 0.0
+			var weight_sum := 0.0
+			for j in range(maxi(0,i-4),mini(i+5,points.size())):
+				var weight := 5.0-absf(i-j)
+				height_sum += natural[j]*weight
+				weight_sum += weight
+			levels.append(minf(natural[i]+1.8,height_sum/weight_sum) if natural[i]>0.05 else natural[i])
+		var max_rise := spacing*ROAD_GRADE
+		for i in range(1,levels.size()):
+			levels[i] = minf(levels[i],levels[i-1]+max_rise)
+		for i in range(levels.size()-2,-1,-1):
+			levels[i] = minf(levels[i],levels[i+1]+max_rise)
+		var width: float = float(route.radius)+STEP*1.35
+		var pad := Vector2.ONE*(width+GRADE_BLEND)
+		for i in count:
+			var a := points[i]
+			var b := points[i+1]
+			var low := Vector2i(((a.min(b)-pad)/GRADE_CELL).floor())
+			var high := Vector2i(((a.max(b)+pad)/GRADE_CELL).floor())
+			var section := [a,b,levels[i],levels[i+1],width]
+			for z in range(low.y,high.y+1):
+				for x in range(low.x,high.x+1):
+					var cell := Vector2i(x,z)
+					if not _grade_cells.has(cell):
+						_grade_cells[cell] = []
+					_grade_cells[cell].append(section)
+
+
+func _limit_road_terrain() -> void:
+	var size := floori(2.0*HALF_WIDTH/STEP)+1
+	for z in size:
+		for x in size:
+			_height(x*STEP-HALF_WIDTH,z*STEP-HALF_WIDTH)
+	var toward := [Vector2(-STEP,0),Vector2(0,-STEP),Vector2(-STEP,-STEP),Vector2(STEP,-STEP)]
+	# Compare the same grid vertices that the terrain collision triangles use.
+	for pass_number in 6:
+		var direction := 1 if pass_number%2==0 else -1
+		var first := 0 if direction>0 else size-1
+		var end := size if direction>0 else -1
+		for z in range(first,end,direction):
+			for x in range(first,end,direction):
+				var at := Vector2(x*STEP-HALF_WIDTH,z*STEP-HALF_WIDTH)
+				if not _grade_weights.has(at):
+					continue
+				for offset in toward:
+					var neighbor: Vector2 = at+offset*direction
+					if not _grade_weights.has(neighbor):
+						continue
+					var weight := minf(_grade_weights[at],_grade_weights[neighbor])
+					var max_rise: float = lerpf(0.52,ROAD_GRADE,weight)*offset.length()
+					_height_cache[at] = minf(_height_cache[at],_height_cache[neighbor]+max_rise)
+
+
 func _height(x: float, z: float) -> float:
+	var p := Vector2(x,z)
+	if Airbase.SITE.grow(35).has_point(p):
+		return Airbase.FLOOR
+	if _height_cache.has(p):
+		return _height_cache[p]
+	var height := _natural_height(x,z)
+	var closest := INF
+	var grade := height
+	var width := 0.0
+	for section in _grade_cells.get(Vector2i((p/GRADE_CELL).floor()),[]):
+		var a: Vector2 = section[0]
+		var b: Vector2 = section[1]
+		var point := Geometry2D.get_closest_point_to_segment(p,a,b)
+		var distance := p.distance_squared_to(point)
+		if distance<closest:
+			closest = distance
+			grade = lerpf(section[2],section[3],a.distance_to(point)/maxf(0.01,a.distance_to(b)))
+			width = section[4]
+	var weight := 1.0-smoothstep(width,width+GRADE_BLEND,sqrt(closest))
+	if weight>0.0:
+		_grade_weights[p] = weight
+		if height>0.01:
+			height = lerpf(height,grade,weight)
+	_height_cache[p] = height
+	return height
+
+
+func _natural_height(x: float, z: float) -> float:
 	var distance_to_clearing := INF
 	for clearing: Vector2 in CLEARINGS:
 		distance_to_clearing = minf(distance_to_clearing, Vector2(x, z).distance_to(clearing))
@@ -67,7 +172,10 @@ func _height(x: float, z: float) -> float:
 		distance_to_grade = minf(distance_to_grade, p.distance_to(p.clamp(span.position, span.end)))
 	for site: Rect2 in roads.SITES.values():
 		distance_to_grade = minf(distance_to_grade, p.distance_to(p.clamp(site.position, site.end)))
-	return (63.0 + 60.0 * hills.get_noise_2d(x, z)) * smoothstep(85.0, 450.0, distance_to_clearing) * smoothstep(48, 350, distance_to_grade)
+	var height := (63.0+60.0*hills.get_noise_2d(x,z))*smoothstep(85.0,450.0,distance_to_clearing)*smoothstep(48,350,distance_to_grade)
+	var pad := Airbase.SITE.grow(35)
+	var from_pad := p.distance_to(p.clamp(pad.position,pad.end))
+	return lerpf(Airbase.FLOOR,height,smoothstep(0.0,105.0,from_pad))
 
 
 func _build_ground() -> void:
@@ -114,7 +222,7 @@ func _build_ground() -> void:
 	var relief := Image.create(256,256,false,Image.FORMAT_R8)
 	for z in relief.get_height():
 		for x in relief.get_width():
-			var altitude := _height(x*16.0 - HALF_WIDTH, z*16.0 - HALF_WIDTH)
+			var altitude := _ground_y(x*16.0 - HALF_WIDTH, z*16.0 - HALF_WIDTH)
 			relief.set_pixel(x,z,Color(clampf(altitude / 115.0,0.0,1.0),0,0))
 	map_relief = ImageTexture.create_from_image(relief)
 	grass.set_shader_parameter("road_atlas", road_texture)
@@ -260,7 +368,7 @@ func _grow_woodland() -> void:
 			for attempt in 34:
 				var point := Vector2(x + rng.randf_range(4, TILE - 4), z + rng.randf_range(4, TILE - 4))
 				var trail_x := 42 * sin(point.y * 0.005) + 10 * sin(point.y * 0.019)
-				if absf(point.x - trail_x) < 8 or _in_clearing(point) or roads.reserved(point) or station.reserves_landscape(point) or _blocks_woodland(point):
+				if absf(point.x - trail_x) < 8 or _in_clearing(point) or roads.reserved(point) or station.reserves_landscape(point) or Airbase.SITE.grow(8).has_point(point) or _blocks_woodland(point):
 					continue
 				var s := rng.randf_range(0.78, 1.65)
 				var small := s < 1.02

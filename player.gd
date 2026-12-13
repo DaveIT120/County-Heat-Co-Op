@@ -711,7 +711,11 @@ func _ride(delta: float, car: Car) -> void:
 			var axes := Input.get_vector("vehicle_left","vehicle_right","vehicle_forward","vehicle_reverse")
 			var vertical := Input.get_axis("fly_down","jump") if car.is_in_group("player_helicopter") else Input.get_action_strength("vehicle_brake")
 			control = Vector3(axes.x,-axes.y,vertical)
-		if _movement_enabled() and not car.is_in_group("player_helicopter"):
+			if car.is_in_group("player_fighter"):
+				var turn := float(Input.is_physical_key_pressed(KEY_L))-float(Input.is_physical_key_pressed(KEY_J))
+				var pitch := float(Input.is_physical_key_pressed(KEY_K))-float(Input.is_physical_key_pressed(KEY_I))
+				control = Vector3(turn,Input.get_action_strength("vehicle_forward"),pitch)
+		if _movement_enabled() and not car.is_in_group("player_helicopter") and not car.is_in_group("player_fighter"):
 			control = field_site.get_parent().waypoints.controls(car,control)
 		car.submit_controls(control)
 	elif _seat_elapsed >= 1.0:

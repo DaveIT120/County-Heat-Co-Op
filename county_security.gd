@@ -12,6 +12,7 @@ var _staff := {}
 var _staff_memory := {}
 var _stash_guards_ready := false
 var _stash_alerts := {}
+var _stash_next_shot := {}
 const CASHIER_SECONDS := 20.0
 const WARNING_BONUS := 3.0
 var empty_registers := {}
@@ -306,14 +307,18 @@ func _spawn_staff(id: String, data: Array) -> void:
 	if cashier:
 		identity.description = "Kassenpersonal"
 		actor.set_meta("cashier",true)
+	var armored := stash_tier==3 and int(data[2])==0
 	if stash_tier>0:
 		identity.description = "Wachposten"
-		identity.sidearm = &"light_carbine" if stash_tier==3 else &"pistol"
-		if stash_tier==3:
+		identity.sidearm = &"light_carbine" if armored else &"pistol"
+		if armored:
 			identity.uniform = "swat"
 	actor.build(identity)
-	if stash_tier==3:
+	if armored:
 		actor.set_meta("armor",true)
+	if stash_tier==3:
+		actor.set_meta("large_stash_guard",true)
+		actor.set_meta("stash_aim_time",0.26+int(data[2])*0.10)
 	if stash_tier>0:
 		_place_stash_guard(actor,site,floor_index,int(data[2]))
 		_staff[id] = actor
@@ -425,6 +430,16 @@ func _update_staff(delta: float) -> void:
 
 func _desk_key(at: Vector3) -> Vector3i:
 	return Vector3i((at*2.0).round())
+
+
+func reserve_stash_shot(actor: Citizen, peer: int, now: float) -> bool:
+	var site: Node3D = actor.get_meta("staff_site")
+	var site_shots: Dictionary = _stash_next_shot.get(site.name,{})
+	if now<float(site_shots.get(peer,0.0)):
+		return false
+	site_shots[peer] = now+0.46
+	_stash_next_shot[site.name] = site_shots
+	return true
 
 
 func _update_stash_guard(actor: Citizen, delta: float) -> void:
@@ -564,7 +579,7 @@ func _scan_vision() -> void:
 	for player in world.players.get_children():
 		nearby.append(player.global_position)
 	for body in get_tree().get_nodes_in_group("county_actor"):
-		if not body.reports_to_police() or is_subdued(body) or body.has_meta("cashier") or body.health<=0 or body.resting or is_instance_valid(body.seated_car) or body.call_progress>=0.0:
+		if body.has_meta("airbase_post") or not body.reports_to_police() or is_subdued(body) or body.has_meta("cashier") or body.health<=0 or body.resting or is_instance_valid(body.seated_car) or body.call_progress>=0.0:
 			continue
 		if not body.uniform and not nearby.any(func(at): return at.distance_squared_to(body.global_position)<48.0*48.0):
 			continue
@@ -1270,6 +1285,7 @@ func reset_session() -> void:
 	_staff_memory.clear()
 	_stash_guards_ready = false
 	_stash_alerts.clear()
+	_stash_next_shot.clear()
 	_register_deadlines.clear()
 	_register_display.clear()
 	empty_registers.clear()

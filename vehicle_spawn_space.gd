@@ -3,12 +3,15 @@ extends RefCounted
 static var bounds := BoxShape3D.new()
 
 
-static func clear_at(context: Node3D, pose: Transform3D, players: Node3D, ignored: PhysicsBody3D = null, large := false, aircraft := false) -> bool:
+static func clear_at(context: Node3D, pose: Transform3D, players: Node3D, ignored: PhysicsBody3D = null, large := false, aircraft := false, fighter := false) -> bool:
 	bounds.size = Vector3(2.48,2.50,5.60) if large else Vector3(2.28,1.60,4.36)
 	var center := Vector3(0,1.33,0.39) if large else Vector3.UP*0.88
 	if aircraft:
 		bounds.size = Vector3(2.62,2.73,8.05)
 		center = Vector3(0,1.45,1.47)
+	if fighter:
+		bounds.size = Vector3(8.0,2.4,11.9)
+		center = Vector3.UP*1.35
 	var box := PhysicsShapeQueryParameters3D.new()
 	box.shape = bounds
 	box.transform = pose.translated_local(center)

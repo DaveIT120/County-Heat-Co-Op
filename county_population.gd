@@ -1236,7 +1236,7 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	if parking:
 		direction = Vector2(-sin(yaw),-cos(yaw))*(-1.0 if reverse else 1.0)
 		next = location+direction*minf(car.speed*delta,distance)
-	var destination := _traffic_destination(car,next)
+	var destination := _traffic_destination(car,next,true)
 	if waypoint.has("deck"):
 		destination.y = lerpf(car.global_position.y,float(waypoint.deck),clampf(location.distance_to(next)/maxf(0.05,distance),0.0,1.0))
 	if near_vehicle:
@@ -1430,13 +1430,21 @@ func _response_path_clear(car: Vehicle, start: Vector2, points: Array[Vector2]) 
 	return true
 
 
-func _traffic_destination(car: Vehicle, next: Vector2) -> Vector3:
+func _traffic_destination(car: Vehicle, next: Vector2, align := false) -> Vector3:
 	var destination := _ground(next)
-	var ground_ray := PhysicsRayQueryParameters3D.create(destination+Vector3.UP*0.65,destination-Vector3.UP*0.25,1)
+	var nearby := _xy(car.global_position).distance_squared_to(next)<4.0
+	var ray_start := destination
+	if nearby:
+		ray_start.y = maxf(ray_start.y,car.global_position.y)
+	var ground_ray := PhysicsRayQueryParameters3D.create(ray_start+Vector3.UP*0.65,destination-Vector3.UP*0.25,1)
 	ground_ray.exclude = [car.get_rid()]
 	var ground := car.get_world_3d().direct_space_state.intersect_ray(ground_ray)
 	if not ground.is_empty() and ground.normal.y > 0.55 and not ground.collider.is_in_group("county_vehicle"):
 		destination.y = float(ground.position.y) + 0.075
+		if align:
+			var surface: Vector3 = ground.normal
+			var up := car.global_basis.y.lerp(surface,0.22).normalized()
+			car.global_basis = Basis.looking_at(-car.global_basis.z.slide(up).normalized(),up)
 	return destination
 
 
@@ -1679,10 +1687,15 @@ func react_with_sidearm(actor: Citizen, delta: float, pursue := false) -> bool:
 	actor.response_look = target
 	if target.is_finite():
 		actor.defense_last_seen = suspect.global_position-Vector3.UP*0.85
+	var was_aiming := actor.armed
+	var large_stash := actor.has_meta("large_stash_guard")
 	actor.armed = target.is_finite() and actor.global_position.distance_squared_to(target)<28.0*28.0
+	if large_stash and actor.armed and not was_aiming:
+		actor.next_response_action = maxf(actor.next_response_action,now+float(actor.get_meta("stash_aim_time")))
 	if actor.armed and actor.impact_left<=0.0 and now>=actor.next_response_action and multiplayer.is_server():
-		actor.next_response_action = now+randf_range(1.0,1.55)
-		world.field_site.police_shot(actor,target,suspect)
+		if not large_stash or world.security.reserve_stash_shot(actor,actor.defense_peer,now):
+			actor.next_response_action = now+(randf_range(1.7,2.25) if large_stash else randf_range(1.0,1.55))
+			world.field_site.police_shot(actor,target,suspect)
 	if not actor.armed and not actor.has_meta("stationary") and not actor.has_meta("cashier") and investigate(actor,delta):
 		return true
 	var motion := Vector3.ZERO

@@ -3,13 +3,15 @@ extends Node3D
 const Sedan := preload("res://citizen_car.gd")
 const Car := preload("res://field_car.gd")
 const Helicopter := preload("res://field_helicopter.gd")
+const Fighter := preload("res://field_fighter.gd")
+const FIGHTER_SEED := -2
 const Space := preload("res://vehicle_spawn_space.gd")
 const CAR_LIMIT := 16
 const LOAD_DISTANCE := 92.0
 const UNLOAD_DISTANCE := 128.0
 const HELICOPTER_SEED := -1
 const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"rambo":5,"bigvan":9,
-	"helicopter":HELICOPTER_SEED}
+	"helicopter":HELICOPTER_SEED,"fighterjet":FIGHTER_SEED}
 var _cheat_serial := 0
 
 var world: Node3D
@@ -55,15 +57,16 @@ func _register(id: String, pose: Transform3D, seed_value: int, home: Node3D, dea
 
 
 func _make_vehicle(data: Dictionary) -> Node:
-	var aircraft: bool = data.get("cheat_seed") == HELICOPTER_SEED
+	var fighter: bool = data.get("cheat_seed")==FIGHTER_SEED
+	var aircraft: bool = fighter or data.get("cheat_seed")==HELICOPTER_SEED
 	if data.has("cheat_seed"):
 		_register(data.home,data.pose,data.cheat_seed,null)
 		_records[data.home].cheat_id = data.home
 	var record: Dictionary = _records[data.home]
-	var car: Car = Helicopter.new() if aircraft else Sedan.new()
+	var car: Car = Fighter.new() if fighter else Helicopter.new() if aircraft else Sedan.new()
 	if not aircraft:
 		car.civilian_style = Sedan.civilian_variant(record.seed)
-	car.name = ("Helicopter_" if aircraft else "Sedan_")+data.home
+	car.name = ("Fighter_" if fighter else "Helicopter_" if aircraft else "Sedan_")+data.home
 	car.set_meta("fleet_record",data.home)
 	if record.has("stash_site"):
 		car.set_meta("stash_site",record.stash_site)
@@ -194,7 +197,7 @@ func cheat_spawn(peer: int, model: String) -> String:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if not player or player.health<=0 or player.car_pose>0.03:
 		return "Zum Spawnen außerhalb eines Fahrzeugs stehen."
-	var pose := _cheat_spawn_pose(player,model=="bigvan",model=="helicopter")
+	var pose := _cheat_spawn_pose(player,model=="bigvan",model in ["helicopter","fighterjet"],model=="fighterjet")
 	if not pose.origin.is_finite():
 		return "Kein freier Platz für das Fahrzeug."
 	if $Vehicles.get_child_count()>=CAR_LIMIT:
@@ -216,7 +219,7 @@ func cheat_spawn(peer: int, model: String) -> String:
 	return "%s gespawnt." % model if vehicle else "Fahrzeug konnte nicht gespawnt werden."
 
 
-func _cheat_spawn_pose(player: CharacterBody3D, large := false, aircraft := false) -> Transform3D:
+func _cheat_spawn_pose(player: CharacterBody3D, large := false, aircraft := false, fighter := false) -> Transform3D:
 	var forward := -player.global_basis.z.slide(Vector3.UP).normalized()
 	var right := forward.cross(Vector3.UP)
 	var facing := Basis(Vector3.UP,atan2(-forward.x,-forward.z))
@@ -230,7 +233,7 @@ func _cheat_spawn_pose(player: CharacterBody3D, large := false, aircraft := fals
 		if ground.is_empty() or ground.normal.y<0.7:
 			continue
 		var pose := Transform3D(facing,ground.position+Vector3.UP*0.12)
-		if Space.clear_at(self,pose,world.players,null,large,aircraft):
+		if Space.clear_at(self,pose,world.players,null,large,aircraft,fighter):
 			return pose
 	return Transform3D(Basis.IDENTITY,Vector3.INF)
 

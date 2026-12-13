@@ -443,7 +443,7 @@ func _pose_blunt(phase: float) -> void:
 	if is_instance_valid(_service_prop):
 		var roll := _right.position.lerp(mouth,release)
 		preload("res://activity_prop.gd").pose_smoking(_service_prop,_rig.global_basis,_rig.to_global(roll),
-			_rig.to_global(_left.position+Vector3.UP*0.016),phase,false)
+			_rig.to_global(_left.position+Vector3.UP*0.016),phase,false,_rig.to_global(mouth))
 	_connect_arms(0.17)
 
 

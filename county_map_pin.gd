@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SHAPES := {
+	"military_base":[[Vector2(0,-6),Vector2(0,6)],[Vector2(-6,1),Vector2(0,-2),Vector2(6,1)],[Vector2(-3,5),Vector2(0,3),Vector2(3,5)]],
 	"stash":[[Vector2(-6,5),Vector2(-6,-1),Vector2(0,-6),Vector2(6,-1),Vector2(6,5),Vector2(-6,5)],[Vector2(-2,0),Vector2(2,0),Vector2(2,3),Vector2(-2,3),Vector2(-2,0)],[Vector2(-1,0),Vector2(-1,-1.5),Vector2(1,-1.5),Vector2(1,0)]],
 	"guns":[[Vector2(-6,-4),Vector2(6,-4),Vector2(6,-1),Vector2(1,-1),Vector2(0,5),Vector2(-4,5),Vector2(-3,0),Vector2(-6,0),Vector2(-6,-4)]],
 	"jeweler":[[Vector2(-6,-2),Vector2(-3,-5),Vector2(3,-5),Vector2(6,-2),Vector2(0,5),Vector2(-6,-2),Vector2(6,-2)]],

@@ -295,6 +295,9 @@ func _cancel_throw() -> void:
 
 
 func _interact() -> void:
+	if String(_focus).begins_with("military_fence_"):
+		site.get_parent().military_base.request_cut(_focus)
+		return
 	if String(_focus).begins_with("shady_dealer"):
 		var world = site.get_parent()
 		var shady = world.market.shady_dealers.get(_focus)
@@ -356,6 +359,8 @@ func _interact() -> void:
 
 
 func _context_label() -> String:
+	if String(_focus).begins_with("military_fence_"):
+		return "[%s] Zaun schneiden · Bolzenschneider" % Bindings.display_name(&"interact")
 	if String(_focus).begins_with("shady_dealer"):
 		var target = site.get_parent().security.local_intimidation_target
 		if is_instance_valid(target) and target.get_meta("shady_dealer",&"")==_focus and player.has_drawn_firearm() and site.get_parent().crime.masked(multiplayer.get_unique_id()):

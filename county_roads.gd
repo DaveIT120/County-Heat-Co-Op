@@ -64,12 +64,25 @@ func build() -> void:
 	_route([Vector2(-740,120),Vector2(-710,120),_junction(-610,117)],9)
 	_route([_junction(612,220),Vector2(714,160),Vector2(768,160)],9)
 	_route([Vector2(1048,160),Vector2(1120,160),Vector2(1250,20),Vector2(1150,-250)],9)
+	_route([Vector2(1320,-720),Vector2(1400,-824),Vector2(1440,-900),Vector2(1440,-929)],10)
+	_link_bridge(Vector2(-1020,120),Vector2(-740,120),9)
+	_link_bridge(Vector2(768,160),Vector2(1048,160),9)
+	_link_bridge(Vector2(-112,-40),Vector2(112,-40),11)
+	_link_bridge(Vector2(-508,-1610),Vector2(-252,-1610),8)
+	_link_bridge(Vector2(1200,836),Vector2(1200,1124),9)
 	_plan_bus_bays()
 	_build_viaduct("WestLink",WEST_LINK,10.5)
 	_build_viaduct("EastLink",EAST_LINK,11.0)
 	_build_viaduct("CentralViaduct", CENTRAL, 10.5)
 	_build_viaduct("NorthPass", NORTHERN, 13.0)
 	_build_viaduct("SouthCrossing", SOUTHERN, 9.0)
+
+
+func _link_bridge(start: Vector2, end: Vector2, width: int) -> void:
+	var curve := Curve2D.new()
+	curve.add_point(start)
+	curve.add_point(end)
+	travel.add_street([start,end],curve,width,true)
 
 
 func _plan_bus_bays() -> void:
@@ -198,8 +211,8 @@ func _route(points: Array, radius: int, urban := false, sidewalks_only := false)
 		var tangent := before.direction_to(after)
 		curve.add_point(points[i], -tangent * before.distance_to(points[i]) / 3, tangent * after.distance_to(points[i]) / 3)
 	var samples := curve.get_baked_points()
-	if urban and not sidewalks_only:
-		travel.add_street(points,curve,radius)
+	if not sidewalks_only:
+		travel.add_street(points,curve,radius,not urban)
 	if sidewalks_only:
 		for point in samples:
 			_stamp(Vector2i(point.round()) + Vector2i.ONE * HALF, radius + 4, Color(0,0.5,1))

@@ -498,7 +498,7 @@ func _pose_blunt(phase: float, idle: bool) -> void:
 		var at_lips := lift*(1.0-release) if idle else lift
 		var roll_at := to_global(rest+Vector3(0,0.03,-0.02)).lerp(mouth_roll,at_lips)
 		var orientation := global_basis.orthonormalized().slerp(head_basis,at_lips)
-		preload("res://activity_prop.gd").pose_smoking(_service_model,orientation,roll_at,lighter_at,phase,idle)
+		preload("res://activity_prop.gd").pose_smoking(_service_model,orientation,roll_at,lighter_at,phase,idle,lips)
 
 
 func _set_service_item(item: StringName) -> void:

@@ -23,6 +23,7 @@ const Ally := Color("#85cfec")
 
 # Common shops appear at neighbourhood zoom; robbery targets stay visible county-wide.
 const POIS := {
+	"military_base":["Militärflugplatz","",Color("#afd19c")],
 	"stash":["Stash-Haus","",Color("#cf92ea")],
 	"police":["Polizei","★",Color("#94b7ff")],
 	"jeweler":["Juwelier","J",Color("#8be1ce")],
@@ -129,6 +130,7 @@ func _ready() -> void:
 				landmarks[kind] = PackedVector2Array()
 			landmarks[kind].append(_xz(building.global_position))
 	landmarks["guns"] = PackedVector2Array([_xz(world.market.shop.global_position)])
+	landmarks["military_base"] = PackedVector2Array([preload("res://county_military_base.gd").SITE.get_center()])
 	resized.connect(_layout_square)
 	_layout_square()
 

@@ -9,7 +9,7 @@ var world: Node3D
 var land: Node3D
 var lanes: Array[Dictionary] = []
 var cars := {}
-var _targets := {}
+var _progress := {}
 var _tick := 0.0
 
 
@@ -84,83 +84,109 @@ func _portal_piece(root: StaticBody3D,at: Vector3,dims: Vector3,angle: float,mat
 	collider.rotation.x = angle
 
 
-func _position(lane: Dictionary, index: int, elapsed: float) -> Dictionary:
+func _initial_progress(lane: Dictionary, index: int, elapsed: float) -> float:
+	var length: float = lane.length
+	return fposmod(elapsed*SPEED+lane.offset*14.0+index*(length/lane.limit+SPACING),length+92.0)-46.0
+
+
+func _lane_position(lane: Dictionary, index: int, progress: float) -> Dictionary:
 	var curve: Curve2D = lane.curve
 	var length: float = lane.length
-	var reverse := index % 2 == 0
-	var distance := fposmod(elapsed*SPEED + lane.offset*14.0 + index*(length/lane.limit+SPACING),length+92.0)-46.0
-	if distance < 0.0 or distance > length:
-		return {}
-	if reverse:
-		distance = length-distance
-	var center := curve.sample_baked(distance)
+	var reverse := index%2==0
+	var distance := length-progress if reverse else progress
+	var point := curve.sample_baked(distance)
 	var heading := curve.sample_baked(maxf(0.0,distance-2.0)).direction_to(curve.sample_baked(minf(length,distance+2.0)))
 	if reverse:
 		heading = -heading
-	var at := center-heading.orthogonal()*2.9
-	return {"at":at,"direction":heading,"color":Color("#b8653c"),"priority":false}
+	return {"at":point+Vector2(-heading.y,heading.x)*2.65,"direction":heading}
 
 
 func _physics_process(delta: float) -> void:
 	if not world.in_game:
 		return
-	for id in _targets:
-		if not cars.has(id):
-			continue
-		var car: CharacterBody3D = cars[id]
-		var pose: Transform3D = _targets[id]
-		car.rotation.y = lerp_angle(car.rotation.y,pose.basis.get_euler().y,1.0-exp(-8.0*delta))
-		var next := car.global_position+(pose.origin-car.global_position).limit_length(delta*(SPEED+3.0))
-		var destination: Vector3 = world.population._traffic_destination(car,Vector2(next.x,next.z))
-		world.population._move_traffic_car(car,destination)
+	for id: Vector2i in cars.keys():
+		_advance(id,delta)
 	_tick += delta
-	if _tick < 0.18:
+	if _tick<0.18:
 		return
 	_tick = 0.0
 	var now: float = world.clock.seconds()
 	for i in lanes.size():
-		for j in int(lanes[i].limit):
+		var lane := lanes[i]
+		for j in int(lane.limit):
 			var id := Vector2i(i,j)
-			var state := _position(lanes[i],j,now)
-			var near := false
-			if not state.is_empty():
-				for player in world.players.get_children():
-					if Vector2(player.global_position.x,player.global_position.z).distance_squared_to(state.at)<RENDER_RANGE*RENDER_RANGE:
-						near = true
-						break
-			if not near:
-				if cars.has(id):
-					cars[id].queue_free()
-					cars.erase(id)
-					_targets.erase(id)
+			if cars.has(id):
 				continue
-			var at: Vector2 = state.at
-			var heading: Vector2 = state.direction
-			var desired := Vector3(at.x,land._ground_y(at.x,at.y)+0.085,at.y)
-			var yaw := atan2(-heading.x,-heading.y)
-			if not cars.has(id):
-				var vehicle := Sedan.new()
-				vehicle.name = "CountyCommuter%d_%d" % [i,j]
-				vehicle.set_meta("commuter",true)
-				vehicle.position = desired
-				vehicle.rotation.y = yaw
-				add_child(vehicle)
-				vehicle.build(i*19+j)
-				vehicle.set_physics_process(false)
-				vehicle.set_process(false)
-				vehicle.collision_mask = 1 | 16
-				cars[id] = vehicle
-				var driver := preload("res://crew_model.gd").new()
-				driver.npc_render = true
-				vehicle.add_child(driver)
-				driver.build(Color("#53747a"))
-				driver.position = vehicle.to_local(vehicle.crew_seat_position(0))
-				driver.animate(0.15,Vector2.ZERO,true,0.0,0.0,0.0,0,1.0,&"",0.0)
-			_targets[id] = Transform3D(Basis(Vector3.UP,yaw),desired)
+			var distance := _initial_progress(lane,j,now)
+			if distance<0.0 or distance>=lane.length:
+				continue
+			var pose := _lane_position(lane,j,distance)
+			if _near_player(pose.at):
+				_add_commuter(id,pose,distance)
+
+
+func _advance(id: Vector2i, delta: float) -> void:
+	var car: Sedan = cars[id]
+	var lane := lanes[id.x]
+	var current: float = _progress[id]
+	var state := _lane_position(lane,id.y,current)
+	if current>=float(lane.length)-0.02 or not _near_player(state.at,RENDER_RANGE+28.0):
+		_remove_commuter(id)
+		return
+	var future := _lane_position(lane,id.y,minf(lane.length,current+10.0))
+	var heading: Vector2 = state.direction
+	var bend := heading.dot(future.direction)
+	var target_speed := lerpf(7.5,SPEED,smoothstep(0.60,0.98,bend))
+	var next := minf(lane.length,current+target_speed*delta)
+	var next_state := _lane_position(lane,id.y,next)
+	car.rotation.y = lerp_angle(car.rotation.y,atan2(-heading.x,-heading.y),1.0-exp(-10.0*delta))
+	var destination: Vector3 = world.population._traffic_destination(car,next_state.at,true)
+	var before := car.global_position
+	world.population._move_traffic_car(car,destination)
+	car.speed = (car.global_position-before).slide(Vector3.UP).length()/maxf(delta,0.001)
+	var at := Vector2(car.global_position.x,car.global_position.z)
+	if at.distance_squared_to(next_state.at)<0.14*0.14:
+		_progress[id] = next
+
+
+func _near_player(at: Vector2, distance := RENDER_RANGE) -> bool:
+	for player in world.players.get_children():
+		if Vector2(player.global_position.x,player.global_position.z).distance_squared_to(at)<distance*distance:
+			return true
+	return false
+
+
+func _add_commuter(id: Vector2i, pose: Dictionary, distance: float) -> void:
+	var at: Vector2 = pose.at
+	var heading: Vector2 = pose.direction
+	var vehicle := Sedan.new()
+	vehicle.name = "CountyCommuter%d_%d" % [id.x,id.y]
+	vehicle.set_meta("commuter",true)
+	vehicle.position = Vector3(at.x,land._ground_y(at.x,at.y)+0.19,at.y)
+	vehicle.rotation.y = atan2(-heading.x,-heading.y)
+	add_child(vehicle)
+	vehicle.build(id.x*19+id.y)
+	vehicle.set_physics_process(false)
+	vehicle.set_process(false)
+	vehicle.collision_mask = 1 | 16
+	cars[id] = vehicle
+	_progress[id] = distance
+	var driver := preload("res://crew_model.gd").new()
+	driver.npc_render = true
+	vehicle.add_child(driver)
+	driver.build(Color("#53747a"))
+	driver.position = vehicle.to_local(vehicle.crew_seat_position(0))
+	driver.animate(0.15,Vector2.ZERO,true,0.0,0.0,0.0,0,1.0,&"",0.0)
+
+
+func _remove_commuter(id: Vector2i) -> void:
+	cars[id].queue_free()
+	cars.erase(id)
+	_progress.erase(id)
 
 
 func reset() -> void:
 	for car in cars.values():
 		car.queue_free()
 	cars.clear()
-	_targets.clear()
+	_progress.clear()

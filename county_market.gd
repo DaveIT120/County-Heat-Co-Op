@@ -19,6 +19,7 @@ const MAX_MANUAL_DEALERS := 8
 var shady: ShadyDealer
 var shady_dealers := {}
 var _dealer_serial := 0
+var _dealer_calls := {}
 var vans := {}
 var shop: Node3D
 var accounts := {}
@@ -466,20 +467,124 @@ func cheat_spawn_dealer(peer: int) -> String:
 	var pose: Transform3D = world.population._cheat_npc_pose(player)
 	if not pose.origin.is_finite():
 		return "Kein freier Platz für den Händler."
+	_spawn_mobile_dealer(pose)
+	return "Schwarzmarkthändler gespawnt."
+
+
+func _spawn_mobile_dealer(pose: Transform3D, caller := 0) -> ShadyDealer:
 	_dealer_serial += 1
 	var action := StringName("shady_dealer_%d" % _dealer_serial)
 	var vendor := _add_shady_dealer(action,pose,true)
 	vendor.start_manual()
+	if caller>0:
+		_dealer_calls[caller] = vendor
+		vendor.approach_caller(caller)
 	if not multiplayer.get_peers().is_empty():
-		_receive_shady_dealer.rpc(action,pose,vendor.offers,false,vendor.style)
-	return "Schwarzmarkthändler gespawnt."
+		_receive_shady_dealer.rpc(action,pose,vendor.offers,false,vendor.style,vendor.approaching)
+	return vendor
+
+
+func dealer_available() -> bool:
+	return ShadyDealer.in_business_hours(world.clock.minutes)
+
+
+func call_shady_dealer() -> void:
+	if multiplayer.is_server():
+		_call_shady_dealer(multiplayer.get_unique_id())
+	else:
+		_request_shady_call.rpc_id(1)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_shady_call() -> void:
+	if multiplayer.is_server():
+		_call_shady_dealer(multiplayer.get_remote_sender_id())
+
+
+func _call_shady_dealer(peer: int) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if not player or player.health<=0:
+		return
+	if not dealer_available():
+		dealer_call_feedback(peer,"Erreichbar von 22:00 bis 05:00 Uhr.")
+		return
+	var current: ShadyDealer = _dealer_calls.get(peer)
+	if is_instance_valid(current) and current.hours_open and not current.robbed:
+		dealer_call_feedback(peer,"Der Händler ist schon unterwegs." if current.approaching else "Der Händler ist bereits in der Nähe.")
+		return
+	if shady_dealers.size()>MAX_MANUAL_DEALERS:
+		dealer_call_feedback(peer,"Der Händler hat gerade keine Zeit.")
+		return
+	var meet := dealer_meeting_point(player)
+	var spawn := _outdoor_dealer_spawn(player,meet)
+	if not spawn.origin.is_finite():
+		dealer_call_feedback(peer,"Kein Treffpunkt in der Nähe. Versuch es von einem anderen Standort.")
+		return
+	_spawn_mobile_dealer(spawn,peer)
+	dealer_call_feedback(peer,"Der Händler ist unterwegs.")
+
+
+func dealer_meeting_point(player: CharacterBody3D) -> Vector3:
+	var at := player.global_position
+	var site: Node3D = world.city.nearest_building(at,1.0)
+	if is_instance_valid(site) and site.inside_footprint(at,0.25):
+		return site.to_global(Vector3(0,0.15,site.footprint.y*0.5+3.0))
+	return world.population._walk_surface(at-Vector3.UP*0.80)
+
+
+func _outdoor_dealer_spawn(player: CharacterBody3D, meet: Vector3) -> Transform3D:
+	var away: Vector3 = -player.view_direction().slide(Vector3.UP).normalized()
+	if away.is_zero_approx():
+		away = player.global_basis.z.slide(Vector3.UP).normalized()
+	var space := get_world_3d().direct_space_state
+	var shape := CapsuleShape3D.new()
+	shape.height = 1.68
+	shape.radius = 0.32
+	var clearance := PhysicsShapeQueryParameters3D.new()
+	clearance.shape = shape
+	clearance.collision_mask = 1|ShadyDealer.Citizen.ACTOR_LAYER
+	for distance in [18.0,26.0,37.0,51.0,66.0]:
+		for angle in [0.0,0.46,-0.46,0.92,-0.92,1.42,-1.42,2.1,-2.1,PI]:
+			var sample: Vector3 = meet+away.rotated(Vector3.UP,angle)*distance
+			var ground: Vector3 = world.population._ground(Vector2(sample.x,sample.z))
+			var surface := space.intersect_ray(PhysicsRayQueryParameters3D.create(ground+Vector3.UP*1.35,ground-Vector3.UP*0.65,1))
+			if surface.is_empty() or surface.normal.y<0.7 or not surface.collider is StaticBody3D or absf(surface.position.y-ground.y)>0.42:
+				continue
+			var at: Vector3 = surface.position+Vector3.UP*0.045
+			var site: Node3D = world.city.nearest_building(at,2.5)
+			if site and site.inside_footprint(at,0.75):
+				continue
+			if ShadyDealer.point_observed(world,at+Vector3.UP*1.10):
+				continue
+			clearance.transform = Transform3D(Basis.IDENTITY,at+Vector3.UP*0.84)
+			if not space.intersect_shape(clearance,1).is_empty():
+				continue
+			var path := PhysicsRayQueryParameters3D.create(at+Vector3.UP,meet+Vector3.UP,1)
+			if not space.intersect_ray(path).is_empty():
+				continue
+			var heading := at.direction_to(meet).slide(Vector3.UP).normalized()
+			return Transform3D(Basis.looking_at(heading),at)
+	return Transform3D(Basis.IDENTITY,Vector3.INF)
+
+
+func dealer_call_feedback(peer: int, message: String) -> void:
+	if peer==multiplayer.get_unique_id():
+		_dealer_call_result(message)
+	else:
+		_dealer_call_result.rpc_id(peer,message)
 
 
 @rpc("authority","call_remote","reliable")
-func _receive_shady_dealer(action: StringName, pose: Transform3D, prices: Dictionary, pursued: bool, appearance: int) -> void:
+func _dealer_call_result(message: String) -> void:
+	world.phone.show_call_status(message)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_shady_dealer(action: StringName, pose: Transform3D, prices: Dictionary, pursued: bool, appearance: int, approaching := false) -> void:
 	var vendor := _add_shady_dealer(action,pose,true)
 	vendor._set_presence(true,prices,true,appearance)
 	vendor._set_pursued(pursued)
+	vendor._set_approaching(approaching)
 
 
 @rpc("authority","call_remote","reliable")
@@ -490,6 +595,9 @@ func remove_shady_dealer(action: StringName) -> void:
 	if not is_instance_valid(vendor):
 		return
 	shady_dealers.erase(action)
+	for peer in _dealer_calls.keys():
+		if _dealer_calls[peer]==vendor:
+			_dealer_calls.erase(peer)
 	if world.field_menu.shady==vendor:
 		world._show_panel(null)
 	vendor.queue_free()
@@ -512,7 +620,7 @@ func sync_peer(peer: int) -> void:
 	for action in shady_dealers:
 		var vendor: ShadyDealer = shady_dealers[action]
 		if vendor.manual and vendor.hours_open:
-			_receive_shady_dealer.rpc_id(peer,action,vendor.actor.global_transform,vendor.offers,vendor.pursued,vendor.style)
+			_receive_shady_dealer.rpc_id(peer,action,vendor.actor.global_transform,vendor.offers,vendor.pursued,vendor.style,vendor.approaching)
 			if vendor.robbed:
 				vendor._set_robbed.rpc_id(peer)
 				if vendor._escaping:

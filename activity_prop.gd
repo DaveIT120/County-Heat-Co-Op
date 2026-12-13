@@ -60,14 +60,27 @@ static func _build_smoking_props(root: Node3D) -> void:
 
 	var haze := Props.pivot(root,Vector3.ZERO)
 	haze.name = "Smoke"
-	var mist := Props.material("#b7c1c3")
-	mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mist.albedo_color.a = 0.26
-	for i in 3:
-		Props.ellipsoid(haze,Vector3.ONE*(0.024+i*0.01),Vector3.ZERO,mist)
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color(0.82,0.84,0.85,0.45),Color(0.77,0.80,0.82,0.19),Color(0.77,0.80,0.82,0.0)])
+	gradient.offsets = PackedFloat32Array([0.0,0.38,1.0])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5,0.5)
+	texture.fill_to = Vector2(1.0,0.5)
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	for i in 6:
+		var mist := StandardMaterial3D.new()
+		mist.albedo_texture = texture
+		mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mist.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mist.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		var puff := Props.piece(haze,quad,Vector3.ZERO,mist)
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-static func pose_smoking(root: Node3D, basis: Basis, roll_at: Vector3, lighter_at: Vector3, phase: float, idle: bool) -> void:
+static func pose_smoking(root: Node3D, basis: Basis, roll_at: Vector3, lighter_at: Vector3, phase: float, idle: bool, exhale_at := Vector3.INF) -> void:
 	var roll := root.get_node("Roll") as Node3D
 	var lighter := root.get_node("Lighter") as Node3D
 	var smoke := root.get_node("Smoke") as Node3D
@@ -81,8 +94,15 @@ static func pose_smoking(root: Node3D, basis: Basis, roll_at: Vector3, lighter_a
 	var exhale := inverse_lerp(0.47 if idle else 0.67,0.76 if idle else 0.97,phase)
 	smoke.visible = exhale>0.0 and exhale<1.0
 	if smoke.visible:
-		smoke.global_transform = Transform3D(basis,roll_at)
+		smoke.global_transform = Transform3D(basis,exhale_at if exhale_at.is_finite() else roll_at)
 		for index in smoke.get_child_count():
-			var puff := smoke.get_child(index) as Node3D
-			var rise := exhale*(0.55+index*0.14)
-			puff.position = Vector3(sin(rise*8.0+index)*0.07,rise*0.40,-0.17-rise*0.22)
+			var puff := smoke.get_child(index) as MeshInstance3D
+			var age := (exhale-index*0.071)/0.64
+			puff.visible = age>0.0 and age<1.0
+			if not puff.visible:
+				continue
+			puff.position = Vector3(sin(age*3.4+index*1.72)*age*0.10,age*age*0.24,-0.035-age*0.44)
+			var radius := lerpf(0.048,0.22,age)
+			puff.scale = Vector3(radius,radius*0.77,1.0)
+			var tint := puff.material_override as StandardMaterial3D
+			tint.albedo_color.a = 0.72*sin(age*PI)

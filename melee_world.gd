@@ -149,22 +149,22 @@ func _hit_player(attacker: int, source: CharacterBody3D, target: CharacterBody3D
 		site.hit_feedback(attacker, &"melee")
 
 
-func _feedback(peer: int, damage: int, from: Vector3, kind: StringName) -> void:
+func _feedback(peer: int, damage: int, from: Vector3, kind: StringName, caliber := &"") -> void:
 	if damage>0 and kind!=&"fists_damage":
 		_last_fist_hit.erase(peer)
 	if peer == multiplayer.get_unique_id():
-		_receive_feedback(damage, from, kind)
+		_receive_feedback(damage, from, kind, caliber)
 	else:
-		_receive_feedback.rpc_id(peer, damage, from, kind)
+		_receive_feedback.rpc_id(peer, damage, from, kind, caliber)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_feedback(damage: int, from: Vector3, kind: StringName) -> void:
+func _receive_feedback(damage: int, from: Vector3, kind: StringName, caliber := &"") -> void:
 	var player: CharacterBody3D = site._pickup_player(multiplayer.get_unique_id())
 	if player == null:
 		return
 	var loss := mini(damage,maxi(0,player.health-1)) if kind==&"glass" else damage
-	player.apply_damage(loss, from, &"", &"right_arm" if kind == &"glass" else &"torso")
+	player.apply_damage(loss, from, caliber, &"right_arm" if kind == &"glass" else &"torso")
 	if kind == &"parried":
 		player.gear.fists.stagger()
 	if kind not in [&"",&"fists_damage"]:

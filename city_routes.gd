@@ -12,7 +12,7 @@ const EDGE_CELL := 44.0
 var _edge_cells := {}
 
 
-func add_street(points: Array, curve: Curve2D, width: int) -> void:
+func add_street(points: Array, curve: Curve2D, width: int, rural := false) -> void:
 	var previous := -1
 	for index in points.size():
 		var point: Vector2 = points[index]
@@ -25,11 +25,11 @@ func add_street(points: Array, curve: Curve2D, width: int) -> void:
 			var start := curve.get_closest_offset(graph.get_point_position(previous))
 			var end := curve.get_closest_offset(point)
 			var samples := PackedVector2Array()
-			var count := maxi(2,ceili((end-start)/6.0))
+			var count := maxi(2,ceili((end-start)/(3.0 if rural else 6.0)))
 			for step in range(count+1):
 				samples.append(curve.sample_baked(lerpf(start,end,float(step)/count)))
 			lanes[Vector2i(previous,id)] = samples
-			street_segments.append({"a": previous, "b": id, "curve": samples, "width": width})
+			street_segments.append({"a": previous, "b": id, "curve": samples, "width": width,"rural":rural})
 			for i in samples.size()-1:
 				var low := Vector2i((samples[i].min(samples[i+1])/EDGE_CELL).floor())
 				var high := Vector2i((samples[i].max(samples[i+1])/EDGE_CELL).floor())
@@ -83,13 +83,15 @@ func route(from: Vector2, to: Vector2) -> Array[Dictionary]:
 	var finish := start_edge(to)
 	if start.is_empty() or finish.is_empty():
 		return result
+	if start.segment.rural or finish.segment.rural:
+		return _county_route(start,finish)
 	if start.segment == finish.segment:
 		var curve: PackedVector2Array = start.segment.curve
 		var forward: bool = start.index<finish.index or (start.index==finish.index and start.direction.dot(finish.at-start.at)>=0.0)
 		var direction := 1 if forward else -1
 		_add_point(result,start.at+right(start.direction*direction)*2.65)
 		for i in range(start.index+1 if forward else start.index,finish.index+1 if forward else finish.index,direction):
-			var tangent := curve[i-1].direction_to(curve[i+1])*direction
+			var tangent := curve[maxi(0,i-1)].direction_to(curve[mini(i+1,curve.size()-1)])*direction
 			_add_point(result,curve[i]+right(tangent)*2.65)
 		_add_point(result,finish.at+right(finish.direction*direction)*2.65)
 		return result
@@ -128,6 +130,44 @@ func route(from: Vector2, to: Vector2) -> Array[Dictionary]:
 		last_direction = finish.direction
 	_add_point(result,finish.at+right(last_direction)*2.65)
 	return result
+
+
+func _county_route(start: Dictionary, finish: Dictionary) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var curve: PackedVector2Array = start.segment.curve
+	if start.segment==finish.segment:
+		var forward: bool = start.index<finish.index or (start.index==finish.index and start.direction.dot(finish.at-start.at)>=0.0)
+		var direction := 1 if forward else -1
+		_add_point(result,start.at+right(start.direction*direction)*2.65)
+		_append_county_samples(result,curve,start.index+1 if forward else start.index,finish.index+1 if forward else finish.index,direction)
+		_add_point(result,finish.at+right(finish.direction*direction)*2.65)
+		return result
+	var path := _best_path(start,finish)
+	if path.is_empty():
+		return result
+	var start_forward: bool = path[0]==start.segment.b
+	var first_direction := 1 if start_forward else -1
+	_add_point(result,start.at+right(start.direction*first_direction)*2.65)
+	_append_county_samples(result,curve,start.index+1 if start_forward else start.index,curve.size() if start_forward else -1,first_direction)
+	for i in path.size()-1:
+		var lane: PackedVector2Array = lanes[Vector2i(path[i],path[i+1])]
+		_append_county_samples(result,lane,0,lane.size(),1,intersections.has(lane[-1]))
+	curve = finish.segment.curve
+	var finish_forward: bool = path[-1]==finish.segment.a
+	var last_direction := 1 if finish_forward else -1
+	_append_county_samples(result,curve,0 if finish_forward else curve.size()-1,finish.index+1 if finish_forward else finish.index,-1 if not finish_forward else 1)
+	_add_point(result,finish.at+right(finish.direction*last_direction)*2.65)
+	return result
+
+
+func _append_county_samples(result: Array[Dictionary], curve: PackedVector2Array, first: int, end: int, direction: int, signalized := false) -> void:
+	var added_signal := false
+	for i in range(first,end,direction):
+		var tangent := curve[maxi(0,i-1)].direction_to(curve[mini(i+1,curve.size()-1)])*direction
+		var point := curve[i]+right(tangent)*2.65
+		var controlled := signalized and not added_signal and curve[i].distance_to(curve[-1])<=stop_center_offset
+		_add_point(result,point,controlled,absf(tangent.x)>absf(tangent.y))
+		added_signal = added_signal or controlled
 
 
 func _best_path(start: Dictionary, finish: Dictionary) -> PackedInt64Array:

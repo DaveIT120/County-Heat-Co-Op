@@ -2,93 +2,268 @@ extends Control
 
 const Bindings := preload("res://keybindings.gd")
 const CountyMap := preload("res://county_map.gd")
+const INK := Color("#eef7f3")
+const MUTED := Color("#a5c1bb")
+const MINT := Color("#a0eed0")
+const SCREEN := Color("#132a2e")
 
 var world: Node3D
 var _panel := PanelContainer.new()
 var _stack := VBoxContainer.new()
+var _page_area := MarginContainer.new()
+var _home := VBoxContainer.new()
 var _app := VBoxContainer.new()
+var _contacts := VBoxContainer.new()
 var _map: CountyMap
 var _summary := Label.new()
 var _departure := Label.new()
-var _departure_refresh := 0.0
-var _app_button := Button.new()
-var _home_button := Button.new()
+var _clock := Label.new()
+var _availability := Label.new()
+var _call_status := Label.new()
+var _call_button: Button
+var _home_button: Button
+var _back_button: Button
 var _route := {}
 var _destination := Vector2.INF
 var _owned_marker := Vector2.INF
+var _page := &"home"
+var _refresh := 0.0
 
 
 func _ready() -> void:
 	add_child(_panel)
-	var border := StyleBoxFlat.new()
-	border.bg_color = Color("#192931")
-	border.border_color = Color("#719495")
+	var border := _surface(Color("#0c171c"),27,13)
+	border.border_color = Color("#628681")
 	border.set_border_width_all(3)
-	border.set_corner_radius_all(23)
-	for edge in [SIDE_TOP,SIDE_BOTTOM,SIDE_LEFT,SIDE_RIGHT]:
-		border.set_content_margin(edge,13)
+	border.shadow_color = Color(0.0,0.0,0.0,0.55)
+	border.shadow_size = 12
 	_panel.add_theme_stylebox_override("panel",border)
 	_panel.add_child(_stack)
-	_stack.add_theme_constant_override("separation",7)
+	_stack.add_theme_constant_override("separation",10)
+
+	var status := HBoxContainer.new()
+	status.add_theme_constant_override("separation",8)
+	_stack.add_child(status)
+	_label_style(_clock,INK,16)
+	status.add_child(_clock)
+	var spacing := Control.new()
+	spacing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.add_child(spacing)
+	var close := _button("×",world._show_panel.bind(null),32)
+	close.tooltip_text = "Wegstecken [%s]" % Bindings.display_name(&"phone")
+	close.custom_minimum_size.x = 34
+	status.add_child(close)
+
+	var screen := PanelContainer.new()
+	screen.add_theme_stylebox_override("panel",_surface(SCREEN,18,14))
+	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_stack.add_child(screen)
+	screen.add_child(_page_area)
+	_page_area.add_child(_home)
+	_page_area.add_child(_app)
+	_page_area.add_child(_contacts)
+	_build_home()
+	_build_maps()
+	_build_contacts()
+
 	var nav := HBoxContainer.new()
+	nav.add_theme_constant_override("separation",8)
 	_stack.add_child(nav)
-	_app_button.text = "Öffentlicher Verkehr"
-	_app_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_app_button.pressed.connect(_show_app)
-	nav.add_child(_app_button)
-	_home_button.text = "Apps"
-	_home_button.hide()
-	_home_button.pressed.connect(_show_home)
-	nav.add_child(_home_button)
-	var close := Button.new()
-	close.text = "Wegstecken [%s]" % Bindings.display_name(&"phone")
-	close.pressed.connect(world._show_panel.bind(null))
-	nav.add_child(close)
-	_stack.add_child(_app)
-	_app.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_app.hide()
-	_map = CountyMap.new()
-	_map.world = world
-	_map.configure_transit()
-	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_map.custom_minimum_size = Vector2(0,262)
-	_map.destination_picked.connect(_choose_destination)
-	_map.destination_cleared.connect(_clear_destination)
-	_app.add_child(_map)
-	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary.add_theme_color_override("font_color",Color("#bde0dc"))
-	_app.add_child(_summary)
-	_app.add_child(_departure)
+	_back_button = _button("‹  Zurück",go_back,40)
+	_home_button = _button("⌂  Home",_show_home,40)
+	for button in [_back_button,_home_button]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nav.add_child(button)
+
 	resized.connect(_layout)
+	visibility_changed.connect(_refresh_status)
 	_show_home()
 	hide()
 
 
+func _build_home() -> void:
+	_home.add_theme_constant_override("separation",20)
+	var title := Label.new()
+	title.text = "Apps"
+	_label_style(title,INK,29)
+	_home.add_child(title)
+	var apps := HBoxContainer.new()
+	apps.add_theme_constant_override("separation",11)
+	_home.add_child(apps)
+	_app_tile(apps,"Karten",Color("#327d71"),&"maps",_show_app)
+	_app_tile(apps,"Kontakte",Color("#675085"),&"contacts",_show_contacts)
+
+
+func _build_maps() -> void:
+	_app.add_theme_constant_override("separation",9)
+	var title := Label.new()
+	title.text = "Karten"
+	_label_style(title,INK,24)
+	_app.add_child(title)
+	_map = CountyMap.new()
+	_map.world = world
+	_map.configure_transit()
+	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map.custom_minimum_size = Vector2(0,200)
+	_map.destination_picked.connect(_choose_destination)
+	_map.destination_cleared.connect(_clear_destination)
+	_app.add_child(_map)
+	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label_style(_summary,MUTED,14)
+	_app.add_child(_summary)
+	_label_style(_departure,MINT,14)
+	_app.add_child(_departure)
+
+
+func _build_contacts() -> void:
+	_contacts.add_theme_constant_override("separation",12)
+	var title := Label.new()
+	title.text = "Kontakte"
+	_label_style(title,INK,24)
+	_contacts.add_child(title)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel",_surface(Color("#213b41"),14,12))
+	_contacts.add_child(card)
+	var fields := VBoxContainer.new()
+	fields.add_theme_constant_override("separation",8)
+	card.add_child(fields)
+	var name_label := Label.new()
+	name_label.text = "Schwarzmarkthändler"
+	_label_style(name_label,INK,18)
+	fields.add_child(name_label)
+	_label_style(_availability,MUTED,14)
+	fields.add_child(_availability)
+	_call_button = _button("Anrufen",_dial,42)
+	fields.add_child(_call_button)
+	_call_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label_style(_call_status,MINT,15)
+	_contacts.add_child(_call_status)
+
+
+func _app_tile(parent: Container, title: String, tint: Color, icon: StringName, choose: Callable) -> void:
+	var tile := _button("",choose,106)
+	tile.tooltip_text = title
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(tile)
+	var graphic := Control.new()
+	graphic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	graphic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tile.add_child(graphic)
+	graphic.resized.connect(graphic.queue_redraw)
+	graphic.draw.connect(func(): _draw_app_icon(graphic,graphic.size*Vector2(0.5,0.39),tint,icon))
+	var label := Label.new()
+	label.text = title
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	label.offset_top = -34
+	label.offset_bottom = -7
+	_label_style(label,INK,15)
+	tile.add_child(label)
+
+
+func _draw_app_icon(canvas: Control, at: Vector2, tint: Color, icon: StringName) -> void:
+	canvas.draw_circle(at,24.0,tint,true,-1,true)
+	if icon==&"maps":
+		var shape := PackedVector2Array([Vector2(-12,-7),Vector2(-4,-10),Vector2(4,-6),Vector2(12,-10),
+			Vector2(12,7),Vector2(4,10),Vector2(-4,6),Vector2(-12,10),Vector2(-12,-7)])
+		for index in shape.size():
+			shape[index] += at
+		canvas.draw_polyline(shape,INK,1.8,true)
+		for x in [-4,4]:
+			var y := 2.0 if x>0 else -2.0
+			canvas.draw_line(at+Vector2(x,y-8),at+Vector2(x,y+8),INK,1.7,true)
+	else:
+		canvas.draw_circle(at+Vector2(0,-5),4.3,INK,true,-1,true)
+		canvas.draw_arc(at+Vector2(0,12),9.0,PI,TAU,16,INK,2.1,true)
+
+
+func _button(title: String, callback: Callable, height: float) -> Button:
+	var button := Button.new()
+	button.text = title
+	button.custom_minimum_size.y = height
+	button.pressed.connect(callback)
+	button.add_theme_font_size_override("font_size",15)
+	button.add_theme_color_override("font_color",INK)
+	button.add_theme_color_override("font_hover_color",MINT)
+	button.add_theme_stylebox_override("normal",_surface(Color("#263f47"),12,7))
+	button.add_theme_stylebox_override("hover",_surface(Color("#335860"),12,7))
+	button.add_theme_stylebox_override("pressed",_surface(Color("#3a6e68"),12,7))
+	button.add_theme_stylebox_override("disabled",_surface(Color("#202f37"),12,7))
+	return button
+
+
+func _surface(color: Color, radius: int, margin: float) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(radius)
+	for edge in [SIDE_TOP,SIDE_BOTTOM,SIDE_LEFT,SIDE_RIGHT]:
+		style.set_content_margin(edge,margin)
+	return style
+
+
+func _label_style(label: Label, color: Color, points: int) -> void:
+	label.add_theme_color_override("font_color",color)
+	label.add_theme_font_size_override("font_size",points)
+
+
 func _layout() -> void:
-	var width := minf(880.0,size.x-34.0) if _app.visible else 325.0
-	var height := minf(710.0,size.y-28.0) if _app.visible else 60.0
+	var width := minf(600.0 if _page==&"maps" else 350.0,maxf(170.0,size.x-28.0))
+	var height := minf(685.0 if _page==&"maps" else 530.0,maxf(200.0,size.y-28.0))
 	_panel.size = Vector2(width,height)
-	_panel.position = (size-_panel.size)*0.50
+	_panel.position = (size-_panel.size)*0.5
+
+
+func _switch_page(page: StringName) -> void:
+	_page = page
+	_home.visible = page==&"home"
+	_app.visible = page==&"maps"
+	_contacts.visible = page==&"contacts"
+	_home_button.disabled = page==&"home"
+	_layout()
+	_refresh_status()
+
+
+func go_back() -> void:
+	if _page==&"home":
+		world._show_panel(null)
+	else:
+		_show_home()
 
 
 func _show_home() -> void:
-	_home_button.hide()
-	_app.hide()
-	_app_button.disabled = false
-	_layout()
+	_switch_page(&"home")
 
 
 func _show_app() -> void:
-	_home_button.show()
-	_app.show()
-	_app_button.disabled = true
+	_switch_page(&"maps")
 	_map.center_on_player()
 	if _destination.is_finite():
 		_choose_destination(_destination)
 	else:
 		_departure.text = ""
 		_summary.text = "Haltestelle anklicken oder Ziel direkt auf der Karte setzen."
-	_layout()
+
+
+func _show_contacts() -> void:
+	_switch_page(&"contacts")
+
+
+func _dial() -> void:
+	_call_status.text = "Verbindung wird aufgebaut …"
+	world.market.call_shady_dealer()
+
+
+func show_call_status(message: String) -> void:
+	_call_status.text = message
+
+
+func _refresh_status() -> void:
+	var minute := floori(fposmod(world.clock.minutes,1440.0))
+	_clock.text = "%02d:%02d" % [minute/60,minute%60]
+	var available: bool = world.market.dealer_available()
+	_availability.text = "Erreichbar · 22:00–05:00" if available else "Nicht erreichbar · 22:00–05:00"
+	_call_button.disabled = not available
 
 
 func _choose_destination(at: Vector2) -> void:
@@ -134,12 +309,14 @@ func _clear_destination() -> void:
 
 
 func _process(delta: float) -> void:
-	if not visible or not _app.visible or _route.is_empty():
+	if not visible:
 		return
-	_departure_refresh -= delta
-	if _departure_refresh<=0.0:
-		_departure_refresh = 0.8
-		_refresh_departure()
+	_refresh -= delta
+	if _refresh<=0.0:
+		_refresh = 0.5
+		_refresh_status()
+		if _page==&"maps" and not _route.is_empty():
+			_refresh_departure()
 
 
 func _refresh_departure() -> void:

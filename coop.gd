@@ -46,6 +46,7 @@ var waypoints: Node3D
 var transit: Node3D
 var train_view := false
 var phone: Control
+var military_base: Node3D
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
@@ -93,6 +94,10 @@ func _ready() -> void:
 	market.name = "CountyMarket"
 	add_child(market)
 	market.setup(self)
+	military_base = preload("res://county_military_base.gd").new()
+	military_base.name = "MilitaryBase"
+	add_child(military_base)
+	military_base.setup(self)
 	transit = preload("res://county_transit.gd").new()
 	transit.name = "CountyTransit"
 	add_child(transit)
@@ -467,8 +472,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == phone:
-		if event.is_action_pressed("phone") or event.is_action_pressed("pause_menu"):
+		if event.is_action_pressed("phone"):
 			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("pause_menu"):
+			phone.go_back()
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == world_map:
@@ -735,6 +743,7 @@ func _start_solo(message: String) -> void:
 	market.reset_session()
 	security.reset_session()
 	transit.reset_session()
+	military_base.reset_session()
 	clock.sync_clock(CountyClock.START)
 	players.add_child(_make_player(1))
 	_set_session_active(false)
@@ -754,6 +763,7 @@ func _host() -> void:
 	market.reset_session()
 	security.reset_session()
 	transit.reset_session()
+	military_base.reset_session()
 	clock.sync_clock(CountyClock.START)
 	multiplayer.multiplayer_peer = peer
 	in_game = false
@@ -779,6 +789,7 @@ func _join() -> void:
 	market.reset_session()
 	security.reset_session()
 	transit.reset_session()
+	military_base.reset_session()
 	multiplayer.multiplayer_peer = peer
 	in_game = false
 	_set_session_active(true)
@@ -890,6 +901,7 @@ func _roster_ready() -> void:
 		field_site.sync_peer(peer_id)
 		crime.sync_peer(peer_id)
 		market.sync_peer(peer_id)
+		military_base.sync_peer(peer_id)
 		security.sync_test_sites(peer_id)
 		population.sync_response(peer_id)
 		clock.sync_clock.rpc_id(peer_id,clock.minutes,clock.seconds())

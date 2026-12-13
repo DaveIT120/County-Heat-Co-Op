@@ -20,6 +20,17 @@ static func furnish_ground(room: StaticBody3D, size: Vector2, tier: int, height:
 	_grow(room,grow_area,tier)
 	var storage := Rect2(left+1.1,grow_wall+0.72,right-left-2.2,size.y*0.5-grow_wall-1.6)
 	_storage(room,storage)
+	if tier==3:
+		_entry_cover(room,grow_wall)
+
+
+static func _entry_cover(room: StaticBody3D, wall: float) -> void:
+	var concrete := Props.material("#757b73")
+	var trim := Props.material("#3e4743")
+	for side in [-1,1]:
+		var at := Vector3(side*3.35,0.64,wall+4.0)
+		_solid(room,Vector3(2.4,1.28,0.51),at,concrete)
+		Props.box(room,Vector3(2.45,0.075,0.56),at+Vector3.UP*0.65,trim)
 
 
 static func furnish_upper_room(room: StaticBody3D, bounds: Rect2, number: int) -> void:
