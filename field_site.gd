@@ -19,6 +19,7 @@ const Tracer := preload("res://shot_tracer.gd")
 const IMPACT_SHADER := preload("res://bullet_hole.gdshader")
 const MAX_HOLES := 128
 const NEAR_DISTANCE := 1.45
+const HELIPAD_COURT := Rect2(-57,-19,22,11)
 const RANGE_CENTER := Vector2(548.0, -575.0)
 const RANGE_SIZE := Vector2(41.0, 52.0)
 const ENTER_RANGE := &"enter_shooting_range"
@@ -73,16 +74,17 @@ func _ready() -> void:
 	add_child(melee)
 	car = Car.new()
 	car.name = "CountySedan"
-	car.position = Vector3(-5.1, _ground(-5.1, 5.2) + 0.06, 5.2)
+	car.position = Vector3(-52.3,0.19,14.4)
 	add_child(car)
 	focused_car = car
+	_build_start_court()
 	_build_helipads()
 	_build_loot_bags()
 	_build_service_loot()
 	_build_melee_loot()
 	_build_spawn_button()
 	_officer = PoliceOfficer.instantiate() as StaticBody3D
-	_officer.position = Vector3(4.65, _ground(4.65, 3.8), 3.8)
+	_officer.position = Vector3(-38.1,0.12,7.3)
 	_officer.rotation.y = PI
 	add_child(_officer)
 	_range_geometry = Node3D.new()
@@ -130,7 +132,9 @@ func _build_helipads() -> void:
 	const Helicopter := preload("res://field_helicopter.gd")
 	var paint := Props.material("#434c50")
 	var marking := Props.material("#e8bf65")
-	var pads := [Vector2(-6.3,13.2),Vector2(4.5,13.2)]
+	var middle := HELIPAD_COURT.get_center()
+	var spacing := HELIPAD_COURT.size.x*0.25
+	var pads := [middle-Vector2(spacing,0),middle+Vector2(spacing,0)]
 	for index in pads.size():
 		var at: Vector2 = pads[index]
 		var pad := StaticBody3D.new()
@@ -154,8 +158,19 @@ func _ground(x: float, z: float) -> float:
 	return landscape._ground_y(x, z) if landscape else 0.0
 
 
+func _build_start_court() -> void:
+	var forecourt := StaticBody3D.new()
+	forecourt.name = "CopperCupYard"
+	forecourt.position = Vector3(-46.0,0.02,6.5)
+	add_child(forecourt)
+	var floor_size := Vector3(22.0,0.20,25.0)
+	Props.box(forecourt,floor_size,Vector3.ZERO,Props.material("#9b9990"))
+	Props.solid_box(forecourt,floor_size,Vector3.ZERO)
+
+
+
 func _build_melee_loot() -> void:
-	var table := _bench(Vector3(-2.2,_ground(-2.2,6.1),6.1),1.75,0.75)
+	var table := _bench(Vector3(-42.6,0.12,4.6),1.75,0.75)
 	for index in 3:
 		var item: StringName = [&"knife",&"brass_knuckles",&"lockpick"][index]
 		var at := Vector3((index-1)*0.46,0.97,0.04)
@@ -165,7 +180,7 @@ func _build_melee_loot() -> void:
 
 
 func _build_service_loot() -> void:
-	var center := Vector3(-8.1, _ground(-8.1, 4.1), 4.1)
+	var center := Vector3(-52.8,0.12,6.1)
 	var stand := Props.pivot(self, center)
 	stand.name = "VehicleSupplies"
 	Props.box(stand, Vector3(1.7, 0.16, 1.53), Vector3(0, 0.08, 0), Props.material("#665441"))
@@ -181,13 +196,13 @@ func _build_service_loot() -> void:
 
 
 func _build_spawn_button() -> void:
-	var table_x := 1.85
-	var table_z := 3.80
-	var table := _bench(Vector3(table_x, _ground(table_x, table_z), table_z), 1.48, 0.86)
+	var table_x := -38.8
+	var table_z := 10.7
+	var table := _bench(Vector3(table_x, 0.12, table_z), 1.48, 0.86)
 	table.name = "ShootingRangeTeleportTable"
 	_red_button(table, Vector3(0, 0.91, 0.05), ENTER_RANGE)
-	_post_sign(self, Vector3(table_x, _ground(table_x, table_z - 0.63), table_z - 0.63), "SHOOTING RANGE", 3.15)
-	_town_arrival = Vector3(table_x, _ground(table_x, table_z + 2.14), table_z + 2.14)
+	_post_sign(self, Vector3(table_x, 0.12, table_z - 0.63), "SHOOTING RANGE", 3.15)
+	_town_arrival = Vector3(table_x, 0.12, table_z + 2.14)
 
 
 func _range_position(x: float, z: float, y := 0.0) -> Vector3:
@@ -1047,7 +1062,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	for pellet in range(spec.pellets):
 		var ray_dir := (direction + right * randf_range(-spread, spread) + up * randf_range(-spread, spread)).normalized()
 		var far := from + ray_dir * float(spec.range)
-		var hit := _shot_ray(from, far) if cover.is_empty() else cover
+		var hit := _vehicle_occupant_shot(from,far,_shot_ray(from,far)) if cover.is_empty() else cover
 		var impact: Vector3 = hit.get("position", far)
 		var collider: Node = hit.get("collider")
 		for other in get_parent().players.get_children():
@@ -1073,9 +1088,10 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			break_window(collider,hit.shape,peer)
 		if collider and collider.is_in_group("county_actor"):
 			var region := impact.y-float(collider.global_position.y)
-			var damage := 52 if region > 1.31 else 31 if region > 0.76 else 19
+			var head := 0.99 if collider.is_in_group("county_seated_vehicle_actor") else 1.31
+			var damage := 52 if region>head else 31 if region>0.72 else 19
 			var health_before: int = collider.health
-			if collider.receive_shot(damage,from,peer,1.35):
+			if collider.receive_shot(damage,from,peer,1.35,impact):
 				confirmed = true
 				if population != null:
 					population.actor_hurt(collider,peer)
@@ -1197,7 +1213,7 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 		drift.x += (-1.0 if drift.x<0.0 else 1.0)*maxf(0.75,spread)
 	var direction := from.direction_to(target+side*drift.x+up*drift.y)
 	var end := from+direction*maxf(46.0,range_to_target+0.5)
-	var hit := _shot_ray(from,end,excluded)
+	var hit := _vehicle_occupant_shot(from,end,_shot_ray(from,end,excluded),excluded)
 	var collider: Node = hit.get("collider")
 	end = hit.get("position",end)
 	var player_impact := _player_bullet_impact(player,from,end)
@@ -1215,7 +1231,7 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 			wheels.append(collider.index)
 		vehicle.receive_bullet_damage(int(wheels.is_empty()),wheels,officer.duty_weapon)
 	elif collider and collider.is_in_group("county_actor"):
-		collider.receive_shot(24,from,0,1.25)
+		collider.receive_shot(24,from,0,1.25,end)
 	var endpoints := PackedVector3Array([end])
 	var normals := PackedVector3Array([hit.get("normal",Vector3.ZERO)])
 	var targets := PackedInt32Array([-1])
@@ -1234,6 +1250,50 @@ func _friendly_hit(damage: int, origin: Vector3, caliber: StringName, region: St
 	var local := _pickup_player(multiplayer.get_unique_id())
 	if local:
 		local.apply_damage(damage,origin,caliber,region)
+
+
+func _vehicle_occupant_shot(from: Vector3,to: Vector3,original: Dictionary,exclude: Array[RID] = []) -> Dictionary:
+	var direction := from.direction_to(to)
+	if direction.is_zero_approx():
+		return original
+	var first := original.get("collider") as Car
+	var original_end: Vector3 = original.get("position",to)
+	var closest := from.distance_to(to)
+	var initial_limit := from.distance_to(original_end)
+	var through_cabin := -1.0
+	var selected: Node3D
+	for actor in get_tree().get_nodes_in_group("county_seated_vehicle_actor"):
+		if actor.health<=0 or not actor.is_visible_in_tree() or exclude.has(actor.get_rid()):
+			continue
+		var vehicle := actor.seated_car as Car
+		if not is_instance_valid(vehicle) or exclude.has(vehicle.get_rid()):
+			continue
+		var obstruction := initial_limit
+		if vehicle==first:
+			if through_cabin<0.0:
+				var next_excluded: Array[RID] = exclude.duplicate()
+				next_excluded.append(vehicle.get_rid())
+				var blocked := _shot_ray(from,to,next_excluded)
+				through_cabin = from.distance_to(blocked.get("position",to))
+			obstruction = through_cabin
+		for region in [Vector2(1.13,0.19),Vector2(0.82,0.26)]:
+			var center: Vector3 = actor.global_position+vehicle.global_basis.y*region.x
+			var offset := center-from
+			var projection := offset.dot(direction)
+			var radial := offset.length_squared()-projection*projection
+			if radial>region.y*region.y:
+				continue
+			var distance := projection-sqrt(maxf(0.0,region.y*region.y-radial))
+			if distance<0.0 or distance>=minf(closest,obstruction):
+				continue
+			var point := from+direction*distance
+			if not vehicle.cabin_allows_shot(from,point):
+				continue
+			closest = distance
+			selected = actor
+	if selected:
+		return {"collider":selected,"position":from+direction*closest,"normal":-direction}
+	return original
 
 
 func _player_bullet_impact(player: CharacterBody3D, from: Vector3, to: Vector3) -> Vector3:
@@ -1329,7 +1389,7 @@ func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedV
 	Sounds.play_at(self,Sounds.shot(weapon,quiet),from,28.0 if quiet else 90.0,-13.0 if quiet else -2.0,randf_range(0.96,1.04))
 	for index in range(endpoints.size()):
 		var impact := endpoints[index]
-		if index<3:
+		if index<3 and not get_viewport().disable_3d:
 			_play_tracer(from,impact,0.0 if visible_muzzle else 0.18)
 		var target_id := targets[index]
 		if not normals[index].is_zero_approx():

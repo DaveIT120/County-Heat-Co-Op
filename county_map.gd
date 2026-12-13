@@ -1,5 +1,8 @@
 extends Control
 
+signal destination_picked(point: Vector2)
+signal destination_cleared
+
 const MapShader := preload("res://county_map.gdshader")
 const Bindings := preload("res://keybindings.gd")
 const Tower := preload("res://county_tower_plan.gd")
@@ -35,6 +38,9 @@ const POIS := {
 var landmarks := {}
 var world: Node3D
 var expanded := false
+var transit_mode := false
+var _transit_guide := {}
+var _pressed_at := Vector2.INF
 var show_county_view := false
 var _surface: TextureRect
 var _overlay: Control
@@ -51,7 +57,6 @@ var _map_ground := []
 
 const MapVehicle := preload("res://field_car.gd")
 const MapSedan := preload("res://citizen_car.gd")
-const VendorVan := preload("res://market_van.gd")
 const MAP_INK := Color("#233335")
 const FOOTPRINT_COLORS := {
 	"house":Color("#8fb769"), "villa":Color("#9bbc73"), "cafe":Color("#d49e72"),
@@ -59,10 +64,20 @@ const FOOTPRINT_COLORS := {
 	"office":Color("#8dacc2"), "bank":Color("#a8a6c3"), "police":Color("#749dc7"),
 	"garage":Color("#8d9f9e"), "dealer":Color("#8da8c0"), "jeweler":Color("#b69db6")
 }
-var _buildings: Array[Node] = []
+var _view_clip := Control.new()
+var _footprints := MultiMeshInstance2D.new()
+var _vehicle_icons := MultiMeshInstance2D.new()
+var _network := Control.new()
+var _network_dirty := true
+var _stop_texture: ImageTexture
+var _vehicle_batches: Array[Transform2D] = []
+var _vehicle_colors := PackedColorArray()
+const MAX_ICONS := 144
+var _chart := Rect2()
+var _last_shader_center := Vector2.INF
+var _last_shader_span := -1.0
 var _vehicles: Array[Node] = []
 var _scan_vehicles := 0.0
-var _unloaded_cars: Array[Transform3D] = []
 
 
 const RoomLayout := preload("res://county_room_layout.gd")
@@ -79,12 +94,32 @@ func _ready() -> void:
 	_canvas.set_shader_parameter("relief",world.get_node("Landscape").map_relief)
 	_surface.material = _canvas
 	add_child(_surface)
+	_view_clip.clip_contents = true
+	_view_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_view_clip)
+	_view_clip.add_child(_footprints)
+	_build_footprints()
+	_view_clip.add_child(_network)
+	_network.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_network.draw.connect(_draw_network)
 	_overlay = Control.new()
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_overlay)
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.draw.connect(_draw_overlay)
-	_buildings = get_tree().get_nodes_in_group("county_property")
+	# One textured instance batch for everything in motion.
+	_view_clip.add_child(_vehicle_icons)
+	_vehicle_icons.texture = _vehicle_texture()
+	_stop_texture = _make_stop_texture()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2,2)
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_2D
+	batch.use_colors = true
+	batch.mesh = quad
+	batch.instance_count = MAX_ICONS
+	batch.visible_instance_count = 0
+	_vehicle_icons.multimesh = batch
 	for building in world.get_node("Landscape/City").get_children():
 		var kind: String = building.get_meta("kind","")
 		if POIS.has(kind):
@@ -98,13 +133,18 @@ func _ready() -> void:
 
 func _layout_square() -> void:
 	var square := _square()
+	_chart = square
+	_network_dirty = true
+	_view_clip.position = square.position
+	_view_clip.size = square.size
 	_surface.position = square.position
 	_surface.size = square.size
 	queue_redraw()
 
 
 func _square() -> Rect2:
-	var side := maxf(1.0, minf(size.x - (68 if expanded else 12), size.y - (102 if expanded else 12)))
+	var borders := Vector2(30,46) if transit_mode else Vector2(68,102) if expanded else Vector2(12,12)
+	var side := maxf(1.0,minf(size.x-borders.x,size.y-borders.y))
 	var center := size * 0.5 + Vector2(0, 7.0 if expanded else 0.0)
 	return Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side)
 
@@ -114,29 +154,26 @@ func _process(delta: float) -> void:
 		_panning = false
 		return
 	_render_tick -= delta
-	if not expanded and _render_tick>0.0:
-		_interior_scan -= delta
-		return
-	_render_tick = 1.0/24.0
-	_scan_vehicles -= delta if expanded else 1.0/24.0
-	if _scan_vehicles <= 0.0:
-		_scan_vehicles = 0.30
-		_vehicles = get_tree().get_nodes_in_group("county_vehicle")
-		_vehicles.append_array(get_tree().get_nodes_in_group("transit_vehicle"))
-		for van in world.market.vans.values():
-			if is_instance_valid(van) and not _vehicles.has(van):
-				_vehicles.append(van)
-		_unloaded_cars.clear()
-		for record in world.population.fleet._records.values():
-			if not is_instance_valid(record.car) and not record.state.get("wrecked",false):
-				_unloaded_cars.append(world.population.map_vehicle_poses.get(record.id,record.pose))
-		for helicopter in world.population._air_units.values():
-			_vehicles.append(helicopter)
-	var player := _local_player()
 	_interior_scan -= delta
+	_scan_vehicles -= delta
+	if _render_tick > 0.0:
+		return
+	_render_tick = 1.0/14.0 if expanded else 1.0/12.0
+	if _scan_vehicles <= 0.0:
+		_scan_vehicles = 0.65
+		_vehicles.clear()
+		if not transit_mode:
+			_vehicles = get_tree().get_nodes_in_group("county_emergency_car" if expanded else "county_vehicle")
+			if expanded:
+				for helicopter in get_tree().get_nodes_in_group("player_helicopter"):
+					if helicopter not in _vehicles:
+						_vehicles.append(helicopter)
+			for helicopter in world.population._air_units.values():
+				_vehicles.append(helicopter)
+	var player := _local_player()
 	if _interior_scan<=0.0:
 		_interior_scan = 0.16
-		var site: Node3D = world.city.nearest_building(player.global_position,6.0) if player else null
+		var site: Node3D = world.city.nearest_building(player.global_position,6.0) if player and not show_county_view else null
 		if show_county_view or not site:
 			site = null
 		else:
@@ -163,8 +200,23 @@ func _process(delta: float) -> void:
 	if not expanded and player != null:
 		_center = _xz(player.global_position)
 		_span = NEAR_SPAN
-	_canvas.set_shader_parameter("center_m", _center)
-	_canvas.set_shader_parameter("span_m", _span)
+	_view_clip.visible = _interior == null
+	if _last_shader_center != _center or _last_shader_span != _span:
+		_network_dirty = true
+		_last_shader_center = _center
+		_last_shader_span = _span
+		_canvas.set_shader_parameter("center_m", _center)
+		_canvas.set_shader_parameter("span_m", _span)
+	var factor := _chart.size.x / _span
+	_footprints.scale = Vector2.ONE * factor
+	_footprints.position = _chart.size * 0.5 - _center * factor
+	_footprints.visible = factor > 0.08
+	_network.visible = expanded
+	if _network_dirty:
+		_network_dirty = false
+		_network.queue_redraw()
+	if _interior == null:
+		_update_vehicle_icons(_chart)
 	_overlay.queue_redraw()
 
 
@@ -173,7 +225,7 @@ func _draw() -> void:
 
 
 func _draw_overlay() -> void:
-	var chart := _square()
+	var chart := _chart
 	if chart.size.x < 32.0:
 		return
 	if is_instance_valid(_interior):
@@ -181,17 +233,23 @@ func _draw_overlay() -> void:
 		return
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
 	_text(chart.position + Vector2(9, 20), "N", 14, MAP_INK)
-	_draw_footprints(chart)
-	_draw_route(chart)
-	_draw_vehicles(chart)
-	_draw_landmarks(chart)
+	_draw_bridge(chart)
+	if not expanded:
+		_draw_transit_stops(_overlay,chart)
+	_marker(chart,Vector2(12,-36),Color("#a76a2a"),"Hauptbahnhof" if expanded and _span<1700 else "")
+	if not transit_mode:
+		_draw_route(chart)
+		_draw_landmarks(chart)
 	var player := _local_player()
 	for peer in world.players.get_children():
 		if peer != player:
 			_marker(chart, _xz(peer.global_position), Ally, "Mitspieler" if expanded else "")
-	_marker(chart, FIELD.RANGE_CENTER, Color("#f3a978"), "Schießstand" if expanded else "")
-	_draw_security(chart)
-	if expanded:
+	if not transit_mode:
+		_marker(chart,FIELD.RANGE_CENTER,Color("#f3a978"),"Schießstand" if expanded else "")
+		_draw_security(chart)
+	if transit_mode:
+		_text(Vector2(17,size.y-5),"Karte ziehen und zoomen  ·  Haltestelle anklicken oder Ziel mit Rechtsklick setzen",12,Ink)
+	elif expanded:
 		for site in Roads.SITES.values():
 			_marker(chart, site.get_center(), Color("#9cb5b6"), "")
 		for id in world.crime.robbed_until:
@@ -216,94 +274,231 @@ func _draw_overlay() -> void:
 	_text(start - Vector2(0, 5), "%d m" % roundi(bar_m), 10, MAP_INK)
 
 
-func _draw_footprints(chart: Rect2) -> void:
+func _build_footprints() -> void:
+	var buildings := get_tree().get_nodes_in_group("county_property")
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2.ONE
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_2D
+	batch.use_colors = true
+	batch.mesh = mesh
+	batch.instance_count = buildings.size()
+	for i in buildings.size():
+		var site := buildings[i] as Node3D
+		var dimensions: Vector2 = site.footprint
+		batch.set_instance_transform_2d(i,Transform2D(_xz(site.global_basis.x) * dimensions.x,_xz(site.global_basis.z) * dimensions.y,_xz(site.global_position)))
+		batch.set_instance_color(i,FOOTPRINT_COLORS.get(site.get_meta("kind",""),Color("#96a582")))
+	_footprints.multimesh = batch
+
+
+func _draw_bridge(chart: Rect2) -> void:
 	var scale_factor := chart.size.x / _span
-	for site in _buildings:
-		if not is_instance_valid(site):
-			continue
-		var point := chart.get_center() + (_xz(site.global_position)-_center) * scale_factor
-		var half: Vector2 = site.footprint * 0.5
-		if not chart.grow(-minf(chart.size.x * 0.45, maxf(2.0, half.length() * scale_factor + 2.0))).has_point(point):
-			continue
-		var color: Color = FOOTPRINT_COLORS.get(site.get_meta("kind",""),Color("#96a582"))
-		if world.crime.remaining(site) > 0.0:
-			color = Color("#a3a6a0")
-		var roof := PackedVector2Array()
-		var shadow := PackedVector2Array()
-		var depth := Vector2(2.0,2.0) * clampf(scale_factor * float(site.storeys + 1),0.35,2.0)
-		for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
-			var at := point + _xz(site.global_basis * Vector3(corner.x * half.x,0,corner.y * half.y)) * scale_factor
-			roof.append(at)
-			shadow.append(at + depth)
-		_overlay.draw_colored_polygon(shadow,Color(0.19,0.22,0.17,0.24))
-		_overlay.draw_colored_polygon(roof,color)
-		if half.length() * scale_factor > 5.0:
-			roof.append(roof[0])
-			_overlay.draw_polyline(roof,color.darkened(0.25),1.0,true)
+	var span: Rect2 = Roads.CENTRAL
+	var deck := Rect2(chart.get_center() + (span.position - _center) * scale_factor, span.size * scale_factor)
+	deck = deck.intersection(chart)
+	if not deck.has_area():
+		return
+	deck.size.y = maxf(2.0,deck.size.y)
+	_overlay.draw_rect(deck,Color("#80888d"))
+	if deck.size.y >= 5.0:
+		_overlay.draw_rect(deck,Color("#536067"),false,1.0)
 
 
-func _draw_vehicles(chart: Rect2) -> void:
+func _draw_network() -> void:
+	if not expanded or _chart.size.x<32:
+		return
+	var unit := _chart.size.x/_span
+	var origin := _chart.size*0.5
+	for line in world.transit.lines:
+		if _span>1750 and line.kind in ["bus","tram"] and not line.code.begins_with("R"):
+			continue
+		var pen := PackedVector2Array()
+		var tint: Color = Color(line.car.map_color,0.65)
+		if line.kind in ["regional","express"]:
+			var ground := PackedVector2Array()
+			var tunnel := PackedVector2Array()
+			for i in range(3,line.route.size()/2,3):
+				var a: Dictionary = line.route[i-3]
+				var b: Dictionary = line.route[i]
+				var from: Vector2 = origin+(a.at-_center)*unit
+				var to: Vector2 = origin+(b.at-_center)*unit
+				if b.height< -2.0:
+					var direction := from.direction_to(to)
+					var count := ceili(from.distance_to(to)/8.0)
+					for j in count:
+						tunnel.append(from+direction*float(j)*8.0)
+						tunnel.append(from.move_toward(to,float(j)*8.0+4.4))
+				else:
+					ground.append(from)
+					ground.append(to)
+			if not ground.is_empty():
+				_network.draw_multiline(ground,tint,2.1,true)
+			if not tunnel.is_empty():
+				_network.draw_multiline(tunnel,tint,1.8,true)
+		else:
+			for i in range(0,line.route.size()/(2 if line.tram else 1),4):
+				var point: Vector2 = line.route[i].at
+				pen.append(origin+(point-_center)*unit)
+			if pen.size()>1:
+				_network.draw_polyline(pen,tint,1.9 if line.tram else 1.15,true)
+
+	for service in world.transit.station.services:
+		var portal: Vector2 = origin+(service.portal-_center)*unit
+		_network.draw_circle(portal,3.8,Color("#4b5357"),true,-1,true)
+	var local_chart := Rect2(Vector2.ZERO,_chart.size)
+	_draw_transit_stops(_network,local_chart)
+	if transit_mode and not _transit_guide.is_empty():
+		_draw_itinerary(local_chart)
+
+
+func configure_transit() -> void:
+	transit_mode = true
+	expanded = true
+	show_county_view = true
+	_span = 1480.0
+
+
+func center_on_player() -> void:
+	var player := _local_player()
+	if player:
+		_center = _xz(player.global_position)
+		_limit_center()
+		_network_dirty = true
+
+
+func show_itinerary(guide: Dictionary) -> void:
+	_transit_guide = guide
+	_network_dirty = true
+
+
+func _draw_itinerary(chart: Rect2) -> void:
+	var scale_factor := chart.size.x/_span
+	var origin := chart.get_center()
+	for section in _transit_guide.paths:
+		var points := PackedVector2Array()
+		for position: Vector2 in section.points:
+			points.append(origin+(position-_center)*scale_factor)
+		for index in range(1,points.size()):
+			var from := points[index-1]
+			var to := points[index]
+			if not chart.has_point(from) and not chart.has_point(to):
+				continue
+			from = from.clamp(chart.position,chart.end)
+			to = to.clamp(chart.position,chart.end)
+			if section.walk:
+				_network.draw_dashed_line(from,to,Color("#344955"),2.9,5.0,true,true)
+			else:
+				_network.draw_line(from,to,Color("#f1f8f3"),5.9,true)
+				_network.draw_line(from,to,section.color,3.7,true)
+	var goal: Vector2 = origin+(_transit_guide.goal-_center)*scale_factor
+	var board: Vector2 = origin+(_transit_guide.board-_center)*scale_factor
+	if chart.grow(-8.0).has_point(board):
+		_network.draw_arc(board,8.0,0,TAU,24,Color("#287342"),2.0,true)
+	if chart.grow(-8.0).has_point(goal):
+		_network.draw_arc(goal,8.0,0,TAU,24,Color("#a73343"),2.7,true)
+
+
+
+func _draw_transit_stops(canvas: CanvasItem,chart: Rect2) -> void:
 	var scale_factor := chart.size.x / _span
-	for pose in _unloaded_cars:
-		var point := chart.get_center() + (_xz(pose.origin)-_center) * scale_factor
-		if chart.grow(-6.0).has_point(point):
-			var forward := _xz(-pose.basis.z).normalized()
-			if not forward.is_zero_approx():
-				_draw_vehicle_shape(point,forward,clampf(scale_factor*2.4,2.4,5.5),clampf(scale_factor*0.98,1.35,2.4),Color("#707d65"))
+	var bounds := chart.grow(-8.0)
+	var occupied := {}
+	for location: Vector2 in world.transit.map_stops:
+		var point := chart.get_center() + (location - _center) * scale_factor
+		var cell := Vector2i((point / (24.0 if _span>1250.0 else 17.0)).floor())
+		if bounds.has_point(point) and not occupied.has(cell):
+			occupied[cell] = true
+			var side := 13.0 if expanded else 10.0
+			canvas.draw_texture_rect(_stop_texture,Rect2(point-Vector2.ONE*side*0.5,Vector2.ONE*side),false)
 
+
+
+static func _make_stop_texture() -> ImageTexture:
+	var image := Image.create(18,18,false,Image.FORMAT_RGBA8)
+	var green := Color("#277646")
+	var yellow := Color("#f4dd52")
+	for row in 18:
+		for col in 18:
+			var distance := Vector2(col,row).distance_to(Vector2(8.5,8.5))
+			if distance>8.3:
+				continue
+			var h := (col in [5,6,11,12] and row>=4 and row<=13) or (row in [8,9] and col>=5 and col<=12)
+			image.set_pixel(col,row,green if h or distance>6.7 else yellow)
+	return ImageTexture.create_from_image(image)
+
+
+func _update_vehicle_icons(chart: Rect2) -> void:
+	var scale_factor := chart.size.x / _span
+	var center := chart.size * 0.5
+	var bounds := Rect2(Vector2.ZERO,chart.size).grow(-8.0)
+	var occupied := {}
+	_vehicle_batches.clear()
+	_vehicle_colors.clear()
+	# Emergency and transit markers are inserted before optional parked vehicles.
 	for vehicle in _vehicles:
-		if not is_instance_valid(vehicle) or vehicle is MapVehicle and vehicle.despawned:
+		if not is_instance_valid(vehicle) or not vehicle.is_inside_tree() or vehicle.is_queued_for_deletion() or vehicle is MapVehicle and vehicle.despawned:
 			continue
-		var point := chart.get_center() + (_xz(vehicle.global_position)-_center) * scale_factor
-		if not chart.grow(-10.0).has_point(point):
+		var point := center + (_xz(vehicle.global_position)-_center) * scale_factor
+		if not bounds.has_point(point):
 			continue
-		var forward := _xz(-vehicle.global_basis.z).normalized()
-		if forward.is_zero_approx():
-			forward = Vector2.UP
-		var side := forward.orthogonal()
-		var color := Color("#2874bb")
-		var half_length := clampf(2.4 * scale_factor,3.8,7.0)
-		var half_width := clampf(0.98 * scale_factor,2.0,3.5)
-		var helicopter := false
+		var color := Color("#6a85ae")
+		var length := clampf(2.4 * scale_factor,3.8,7.0)
+		var width := clampf(0.98 * scale_factor,2.0,3.5)
+		var helicopter := vehicle.is_in_group("player_helicopter") or not vehicle is MapVehicle
+		var priority := helicopter
 		if vehicle is MapVehicle:
 			color = vehicle.body_color.lightened(0.24)
-			helicopter = vehicle.is_in_group("player_helicopter")
-			if vehicle is MapSedan:
-				if vehicle.emergency == "medical":
+			if vehicle is MapSedan and vehicle.emergency!="":
+				priority = true
+				if vehicle.emergency=="medical":
 					color = Color("#d04e55")
-				elif vehicle.emergency == "police":
+				else:
 					match vehicle.response_model:
 						"swat": color = Color("#484b62")
 						"military": color = Color("#647c43")
 						_: color = Color("#3564bb")
+			elif vehicle.get_meta("commuter",false):
+				color = Color("#b8653c")
 			if vehicle.wrecked:
 				color = Color("#784e40")
-		elif vehicle.is_in_group("transit_vehicle"):
-			half_length = clampf(vehicle.length_m * 0.5 * scale_factor,6.0,10.0)
-			half_width += 0.75
-			color = vehicle.map_color
-		elif vehicle is VendorVan:
-			half_length += 1.6
-			color = Color("#40414b")
 		else:
-			helicopter = true
-			half_length = 6.6
-			half_width = 1.7
-		_draw_vehicle_shape(point,forward,half_length,half_width,color)
+			priority = true
+		var direction := _xz(-vehicle.global_basis.z)
+		_batch_icon(point,direction,length,width,color,occupied,priority)
 		if helicopter:
-			_overlay.draw_line(point-side*6.4,point+side*6.4,MAP_INK,1.2,true)
+			_batch_icon(point,direction.orthogonal(),5.8,0.82,MAP_INK,occupied,true)
+	for line in world.transit.lines:
+		var point: Vector2 = center+(line.display-_center)*scale_factor
+		if bounds.has_point(point):
+			var heading := _xz(Vector3.FORWARD.rotated(Vector3.UP,line.display_yaw))
+			_batch_icon(point,heading,clampf(line.car.length_m*0.5*scale_factor,5.0,10.0),2.8,line.car.map_color,occupied,true)
+	var batch := _vehicle_icons.multimesh
+	batch.visible_instance_count = _vehicle_batches.size()
+	for i in _vehicle_batches.size():
+		batch.set_instance_transform_2d(i,_vehicle_batches[i])
+		batch.set_instance_color(i,_vehicle_colors[i])
 
 
-func _draw_vehicle_shape(point: Vector2, forward: Vector2, half_length: float, half_width: float, color: Color) -> void:
-	var side := forward.orthogonal()
-	var hood := point + forward * half_length
-	var tail := point - forward * half_length
-	var hull := PackedVector2Array([hood-side*half_width*0.70,hood+side*half_width*0.70,
-		hood-forward+side*half_width,tail+side*half_width,tail-side*half_width,hood-forward-side*half_width])
-	_overlay.draw_colored_polygon(hull,color)
-	hull.append(hull[0])
-	_overlay.draw_polyline(hull,color.darkened(0.45),0.9,true)
-	_overlay.draw_line(hood-forward*1.65-side*half_width*0.67,hood-forward*1.65+side*half_width*0.67,Color("#d5eced"),1.1,true)
+func _batch_icon(point: Vector2, heading: Vector2, length: float, width: float, color: Color, occupied: Dictionary, priority: bool) -> void:
+	if _vehicle_batches.size() >= MAX_ICONS:
+		return
+	var cell := Vector2i((point / 9.0).floor())
+	if not priority and occupied.has(cell):
+		return
+	occupied[cell] = true
+	var forward := heading.normalized() if not heading.is_zero_approx() else Vector2.UP
+	_vehicle_batches.append(Transform2D(forward.orthogonal()*width,-forward*length,point))
+	_vehicle_colors.append(color)
+
+
+static func _vehicle_texture() -> ImageTexture:
+	var image := Image.create(12,20,false,Image.FORMAT_RGBA8)
+	for y in range(1,19):
+		var inset := 2 if y in [1,2,18] else 1
+		for x in range(inset,12-inset):
+			var shade := 0.37 if x in [inset,11-inset] or y in [1,18] else 0.75 if y in [5,6,13] else 1.0
+			image.set_pixel(x,y,Color(shade,shade,shade,1.0))
+	return ImageTexture.create_from_image(image)
 
 
 func _draw_route(chart: Rect2) -> void:
@@ -530,18 +725,21 @@ func _draw_security(chart: Rect2) -> void:
 func _draw_landmarks(chart: Rect2) -> void:
 	var hover := ""
 	var cursor := get_local_mouse_position()
-	# Draw stations last so the badge remains visible in a cluster.
+	# Keep the first category in each screen cell. Police and other services have priority.
 	var kinds := POIS.keys()
-	kinds.reverse()
+	var used := {}
+	var frame := chart.grow(-10)
 	for kind in kinds:
 		if _span > 850 and kind in ["cafe","market","garage"]:
 			continue
 		var style: Array = POIS[kind]
 		for location: Vector2 in _poi_locations(kind):
 			var point := chart.get_center() + (location-_center)*chart.size.x/_span
-			if not chart.grow(-10).has_point(point):
+			var block := Vector2i((point/19.0).floor())
+			if not frame.has_point(point) or used.has(block):
 				continue
-			_overlay.draw_circle(point,8,PANEL_COLOR)
+			used[block] = true
+			_overlay.draw_circle(point,7.5,PANEL_COLOR)
 			_overlay.draw_arc(point,7.5,0,TAU,24,style[2],1.2,true)
 			Pins.draw(_overlay,point,kind,style[2])
 			if expanded and point.distance_to(cursor)<10:
@@ -626,8 +824,6 @@ func _legend_target(row: int) -> Vector2:
 			for vehicle in _vehicles:
 				if is_instance_valid(vehicle) and not (vehicle is MapVehicle and vehicle.despawned):
 					positions.append(_xz(vehicle.global_position))
-			for pose in _unloaded_cars:
-				positions.append(_xz(pose.origin))
 		3: return FIELD.RANGE_CENTER
 		_: positions = _poi_locations(POIS.keys()[row-LEGEND_ROWS.size()])
 	var best := Vector2.INF
@@ -658,15 +854,30 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var chart := _square()
-			_panning = event.pressed and chart.has_point(event.position)
 			if event.pressed and _has_legend(chart):
 				var legend := _legend_rect(chart)
 				if legend.has_point(event.position):
 					_focus_legend_row(floori((event.position.y-legend.position.y)/LEGEND_ROW_HEIGHT),chart)
 					accept_event()
+					return
+			if event.pressed and _chart.has_point(event.position):
+				_pressed_at = event.position
+			elif transit_mode and _pressed_at.is_finite() and _pressed_at.distance_squared_to(event.position)<25.0 and _chart.has_point(event.position):
+				var at := _world_at(event.position)
+				var stop: Dictionary = world.transit.nearest_stop(at,12.0*_span/_chart.size.x)
+				if not stop.is_empty():
+					destination_picked.emit(stop.at)
+			if not event.pressed:
+				_pressed_at = Vector2.INF
+			_panning = event.pressed and _chart.has_point(event.position)
 		elif event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and _square().has_point(event.position):
 			var point: Vector2 = _center+(event.position-_square().get_center())*_span/_square().size.x
-			if world.waypoints.marker.is_finite() and world.waypoints.marker.distance_squared_to(point)<pow(13.0*_span/_square().size.x,2):
+			if transit_mode:
+				if not _transit_guide.is_empty() and _transit_guide.goal.distance_squared_to(point)<pow(13.0*_span/_chart.size.x,2):
+					destination_cleared.emit()
+				else:
+					destination_picked.emit(point)
+			elif world.waypoints.marker.is_finite() and world.waypoints.marker.distance_squared_to(point)<pow(13.0*_span/_square().size.x,2):
 				world.waypoints.clear()
 			else:
 				world.waypoints.place(point)
@@ -678,9 +889,16 @@ func _gui_input(event: InputEvent) -> void:
 			_limit_center()
 		accept_event()
 	elif event is InputEventMouseMotion and _panning:
+		if _pressed_at.is_finite() and event.position.distance_squared_to(_pressed_at)>25.0:
+			_pressed_at = Vector2.INF
 		_center -= event.relative * _span / _square().size.x
 		_limit_center()
 		accept_event()
+
+
+
+func _world_at(point: Vector2) -> Vector2:
+	return _center+(point-_chart.get_center())*_span/_chart.size.x
 
 
 func _limit_center() -> void:

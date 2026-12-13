@@ -3,13 +3,16 @@ extends Node3D
 const HALF_WIDTH := 2048
 const STEP := 32
 const TILE := 256
+const LEVEL_CENTER := Rect2(-705,-505,1410,1010)
 const CLEARINGS := [Vector2.ZERO, Vector2(510, -620), Vector2(-810, 410), Vector2(1200, 980)]
 var hills := FastNoiseLite.new()
 var roads := preload("res://county_roads.gd").new()
 var road_texture: ImageTexture
 var map_relief: ImageTexture
+var station: Node3D
 var _fallen_saplings: Dictionary = {}
 var _parking_cuts := {}
+var _rail_tree_cells := {}
 
 
 func _ready() -> void:
@@ -27,9 +30,29 @@ func _ready() -> void:
 	streets.name = "StreetFurniture"
 	add_child(streets)
 	streets.build(roads)
+	station = preload("res://county_station.gd").new()
+	station.name = "Hauptbahnhof"
+	add_child(station)
+	station.build_hall(self)
 	_build_ground()
 	preload("res://county_road_meshes.gd").new().build(self, roads)
+	_reserve_road_tunnel_verges()
 	_grow_woodland()
+
+
+
+func _reserve_road_tunnel_verges() -> void:
+	for road in roads.paved_routes:
+		if road.urban:
+			continue
+		var curve: Curve2D = road.curve
+		var length := curve.get_baked_length()
+		var start := curve.sample_baked(0)
+		var end := curve.sample_baked(length)
+		if maxf(absf(start.x),absf(start.y))>=2035:
+			reserve_rail_verge(start,curve.sample_baked(64.0),float(road.radius)+4.0)
+		if maxf(absf(end.x),absf(end.y))>=2035:
+			reserve_rail_verge(end,curve.sample_baked(length-64.0),float(road.radius)+4.0)
 
 
 func _height(x: float, z: float) -> float:
@@ -96,7 +119,6 @@ func _build_ground() -> void:
 	map_relief = ImageTexture.create_from_image(relief)
 	grass.set_shader_parameter("road_atlas", road_texture)
 	ground.material_override = grass
-	preload("res://city_sidewalks.gd").new().build(self, roads)
 	add_child(ground)
 	ground.create_trimesh_collision()
 
@@ -124,6 +146,28 @@ func register_parking_cut(pose: Transform3D, opening: Rect2) -> void:
 			if not _parking_cuts.has(cell):
 				_parking_cuts[cell] = []
 			_parking_cuts[cell].append(cut)
+
+
+
+func reserve_rail_verge(from: Vector2, to: Vector2, radius: float) -> void:
+	var bounds := Rect2(from.min(to),from.max(to)-from.min(to)).grow(radius)
+	var low := Vector2i((bounds.position/STEP).floor())
+	var high := Vector2i((bounds.end/STEP).floor())
+	for x in range(low.x,high.x+1):
+		for z in range(low.y,high.y+1):
+			var cell := Vector2i(x,z)
+			if not _rail_tree_cells.has(cell):
+				_rail_tree_cells[cell] = []
+			_rail_tree_cells[cell].append([from,to,radius*radius])
+
+
+func _blocks_woodland(point: Vector2) -> bool:
+	var cell := Vector2i((point/STEP).floor())
+	for verge in _rail_tree_cells.get(cell,[]):
+		var nearest := Geometry2D.get_closest_point_to_segment(point,verge[0],verge[1])
+		if nearest.distance_squared_to(point)<float(verge[2]):
+			return true
+	return false
 
 
 func _cut_terrain(triangle: PackedVector3Array, cuts: Array) -> Array[PackedVector3Array]:
@@ -166,6 +210,8 @@ func _halfplane(points: PackedVector3Array, plane: Vector3) -> PackedVector3Arra
 
 # Sample the same two triangles as the collision mesh, including on steep hills.
 func _ground_y(x: float, z: float) -> float:
+	if LEVEL_CENTER.has_point(Vector2(x,z)):
+		return 0.0
 	var x0 := floorf(x / STEP) * STEP
 	var z0 := floorf(z / STEP) * STEP
 	var u := (x - x0) / STEP
@@ -214,7 +260,7 @@ func _grow_woodland() -> void:
 			for attempt in 34:
 				var point := Vector2(x + rng.randf_range(4, TILE - 4), z + rng.randf_range(4, TILE - 4))
 				var trail_x := 42 * sin(point.y * 0.005) + 10 * sin(point.y * 0.019)
-				if absf(point.x - trail_x) < 8 or _in_clearing(point) or roads.reserved(point):
+				if absf(point.x - trail_x) < 8 or _in_clearing(point) or roads.reserved(point) or station.reserves_landscape(point) or _blocks_woodland(point):
 					continue
 				var s := rng.randf_range(0.78, 1.65)
 				var small := s < 1.02

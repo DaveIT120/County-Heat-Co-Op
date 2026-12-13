@@ -71,4 +71,3 @@ func offer(colors: PackedColorArray, current: Color, price: int) -> void:
 func _select(index: int) -> void:
 	_selected = index
 	_buy.disabled = false
-

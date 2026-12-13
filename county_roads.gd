@@ -19,6 +19,11 @@ const SITES := {
 }
 
 var atlas := Image.create(HALF * 2, HALF * 2, false, Image.FORMAT_RGB8)
+const BUS_LINES := [[11,-315,true],[12,-206,true],[13,-125,true],[14,34,true],[15,220,true],[16,320,true],
+		[17,-478,false],[18,-235,false],[19,151,false],[20,510,false]]
+const BUS_X := [-610,-478,-370,-235,-140,-65,64,151,257,392,510,612]
+const BUS_Z := [-411,-315,-206,-125,-65,34,117,220,320,416]
+var bus_bays := {}
 const STOP_LINE_OFFSET := 16.4
 const STOP_CENTER_OFFSET := 19.0
 var paved_routes: Array[Dictionary] = []
@@ -59,11 +64,87 @@ func build() -> void:
 	_route([Vector2(-740,120),Vector2(-710,120),_junction(-610,117)],9)
 	_route([_junction(612,220),Vector2(714,160),Vector2(768,160)],9)
 	_route([Vector2(1048,160),Vector2(1120,160),Vector2(1250,20),Vector2(1150,-250)],9)
+	_plan_bus_bays()
 	_build_viaduct("WestLink",WEST_LINK,10.5)
 	_build_viaduct("EastLink",EAST_LINK,11.0)
 	_build_viaduct("CentralViaduct", CENTRAL, 10.5)
 	_build_viaduct("NorthPass", NORTHERN, 13.0)
 	_build_viaduct("SouthCrossing", SOUTHERN, 9.0)
+
+
+func _plan_bus_bays() -> void:
+	for spec in BUS_LINES:
+		var positions: Array = BUS_X if spec[2] else BUS_Z
+		var width := 8.0 if spec[2] and spec[1] in [-206,34,320] else 7.0 if not spec[2] and spec[1] in [151,510] else 5.0
+		for i in positions.size()-1:
+			var start := _junction(positions[i],spec[1]) if spec[2] else _junction(spec[1],positions[i])
+			var end := _junction(positions[i+1],spec[1]) if spec[2] else _junction(spec[1],positions[i+1])
+			for pair in [[start,end],[end,start]]:
+				var key := Vector2i(travel.point_ids[pair[0]],travel.point_ids[pair[1]])
+				var lane: PackedVector2Array = travel.lanes[key]
+				var middle := lane.size()/2
+				_register_bus_bay(key,lane[middle],lane[middle-1].direction_to(lane[middle+1]),width,pair[0].distance_to(pair[1]))
+	for road in paved_routes:
+		if road.urban:
+			continue
+		var curve: Curve2D = road.curve
+		var length := curve.get_baked_length()
+		var a := curve.sample_baked(0)
+		var b := curve.sample_baked(length)
+		if maxf(maxf(absf(a.x),absf(a.y)),maxf(absf(b.x),absf(b.y))) < 2035.0:
+			continue
+		var intervals := maxi(2,floori(length/440.0))
+		for step in range(1,intervals):
+			var at := length*step/intervals
+			var heading := curve.sample_baked(at-2).direction_to(curve.sample_baked(at+2))
+			for side in [1,-1]:
+				_register_bus_bay("%d/%d/%d" % [curve.get_instance_id(),step,side],curve.sample_baked(at),heading*float(side),float(road.radius),100.0)
+
+
+func _register_bus_bay(key: Variant, center: Vector2, axis: Vector2, width: float, length: float) -> void:
+	if length<92.0 or axis.is_zero_approx():
+		return
+	var right := -axis.orthogonal()
+	var edge := width+4.0
+	for along in [-23.0,-13.0,0.0,13.0,23.0]:
+		var curb := center+axis*float(along)+right*(edge+0.9)
+		if _bay_conflict(curb):
+			return
+	var platform := center+right*(edge+1.55)
+	var bounds := Rect2(platform,Vector2.ZERO)
+	for along in [-24.0,24.0]:
+		for side in [-6.25,1.25]:
+			bounds = bounds.expand(platform+axis*along+right*side)
+	public_lots.append(bounds)
+	bus_bays[key] = {"center":center,"axis":axis,"right":right,"width":width,"edge":edge,"platform":platform,"bounds":bounds}
+	for y in range(floori(bounds.position.y),ceili(bounds.end.y)+1):
+		for x in range(floori(bounds.position.x),ceili(bounds.end.x)+1):
+			var relative := Vector2(x+0.5,y+0.5)-center
+			var along := absf(relative.dot(axis))
+			var lateral := relative.dot(right)
+			var outer := lerpf(edge,width,clampf((along-11.0)/13.0,0.0,1.0))
+			var pixel := Vector2i(x+HALF,y+HALF)
+			if not Rect2i(Vector2i.ZERO,atlas.get_size()).has_point(pixel):
+				continue
+			if lateral>=width-0.65 and lateral<=outer:
+				atlas.set_pixelv(pixel,Color.RED)
+			elif along<=11.0 and lateral>outer and lateral<=edge+2.6:
+				atlas.set_pixelv(pixel,Color(0.0,0.66,0.63))
+
+
+func _bay_conflict(at: Vector2) -> bool:
+	var pixel := Vector2i(at.round())+Vector2i.ONE*HALF
+	if not Rect2i(Vector2i.ZERO,atlas.get_size()).has_point(pixel):
+		return true
+	var colour := atlas.get_pixelv(pixel)
+	if colour.r>0.7 or colour.b>0.8:
+		return true
+	for span: Rect2 in SPANS:
+		if span.grow(6.0).has_point(at):
+			return true
+	if preload("res://county_station.gd").SITE.grow(4.0).has_point(at) or preload("res://county_station.gd").PLAZA.grow(5.0).has_point(at):
+		return true
+	return false
 
 
 func _city_streets() -> void:
@@ -155,6 +236,11 @@ func _stamp(center: Vector2i, radius: int, color: Color) -> void:
 	for y in range(-radius, radius + 1):
 		var span := roundi(sqrt(radius * radius - y * y))
 		atlas.fill_rect(Rect2i(center.x - span, center.y + y, span * 2 + 1, 1), color)
+
+
+func paved_at(at: Vector2) -> bool:
+	var pixel := Vector2i(at.floor())+Vector2i.ONE*HALF
+	return Rect2i(Vector2i.ZERO,atlas.get_size()).has_point(pixel) and atlas.get_pixelv(pixel).r>0.7
 
 
 func reserved(p: Vector2) -> bool:
@@ -250,6 +336,20 @@ func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void
 	markings.material_override = concrete
 	markings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bridge.add_child(markings)
+	if corridor==CENTRAL:
+		# Independent columns preserve the public station concourse under the bridge.
+		var pillars := StaticBody3D.new()
+		pillars.name = "StationBridgeSupports"
+		bridge.add_child(pillars)
+		var props := preload("res://prop_mesh.gd")
+		var metal: StandardMaterial3D = props.material("#68767c",0.23)
+		for position_x in [-41.8,41.8]:
+			var top := _deck_height(position_x,float(half_length),height)
+			for offset_z in [-8.7,8.7]:
+				var at := Vector3(position_x,top*0.5,offset_z)
+				props.cylinder(pillars,0.83,top,at,metal)
+				props.solid_box(pillars,Vector3(1.48,top,1.48),at)
+		return
 	var pier := BoxMesh.new()
 	pier.size = Vector3(2.4, height - 0.4, width - 3.0)
 	var material := StandardMaterial3D.new()

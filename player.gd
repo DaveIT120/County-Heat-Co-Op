@@ -44,6 +44,8 @@ var running := false
 var _step_distance := 0.0
 var car_pose := 0.0
 var vehicle: Car
+var phone_raised := false
+var _phone_was_third := false
 var transit_seat := Vector2i(-1, -1)
 var _transit_heading := 0.0
 var _transit_prompt: Label
@@ -155,7 +157,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if car_pose > 0.03 and not event is InputEventMouseMotion:
 		return
-	if transit_seat.x >= 0 and not event is InputEventMouseMotion:
+	if transit_seat.x>=0 and (not event is InputEventMouseMotion or field_site.get_parent().transit.cinematic.boarding()):
 		return
 	if gear.busy() and not event is InputEventMouseMotion:
 		return
@@ -307,7 +309,7 @@ func _physics_process(delta: float) -> void:
 		teleport_on_foot(spawn_transform.origin)
 
 	var transit: Node3D = field_site.get_parent().transit
-	var transit_text: String = transit.prompt(self,multiplayer.get_unique_id()) if input_enabled else ""
+	var transit_text: String = transit.prompt(self,multiplayer.get_unique_id()) if input_enabled and not field_site.get_parent().train_view else ""
 	_transit_prompt.text = "[%s] %s" % [Bindings.display_name(&"interact"), transit_text] if not transit_text.is_empty() else ""
 	if transit_seat.x >= 0:
 		_ride_transit(delta, transit.lines[transit_seat.x].car)
@@ -449,7 +451,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		else:
 			_step_distance = 0.0
 
-	if global_position.y < -8.0:
+	if global_position.y < -8.0 and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
 		global_transform = spawn_transform
 		health = 100
 		_reset_body_health()
@@ -630,6 +632,19 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 			gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
 
 
+func raise_phone(active: bool) -> void:
+	if active==phone_raised:
+		return
+	phone_raised = active
+	if active:
+		_phone_was_third = third_person
+		_set_third_person(false)
+		camera.fov = 52.0
+	else:
+		camera.fov = Catalog.BASE_FOV
+		_set_third_person(_phone_was_third)
+
+
 func set_transit_seat(assignment: Vector2i, exit_at: Vector3) -> void:
 	transit_seat = assignment
 	collider.set_deferred("disabled", assignment.x >= 0)
@@ -644,12 +659,13 @@ func set_transit_seat(assignment: Vector2i, exit_at: Vector3) -> void:
 
 func _ride_transit(delta: float, car: Node3D) -> void:
 	var previous_yaw := rotation.y
+	var heading: float = car.seat_heading(transit_seat.y)
 	if is_finite(_transit_heading):
-		_view_yaw += angle_difference(_transit_heading, car.rotation.y)
+		_view_yaw += angle_difference(_transit_heading, heading)
 	else:
-		_view_yaw = car.rotation.y
-	_transit_heading = car.rotation.y
-	rotation.y = car.rotation.y
+		_view_yaw = heading
+	_transit_heading = heading
+	rotation.y = heading
 	global_position = car.seat(transit_seat.y)
 	velocity = Vector3.ZERO
 	running = false
@@ -746,7 +762,7 @@ func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pi
 	_remote_kit = kit
 	_remote_throw_charge = clampf(charge, -1.0, 1.0)
 	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 1)) if fists.is_finite() else Vector3.ZERO
-	_remote_service = service.clamp(Vector2(-1, -10), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
+	_remote_service = service.clamp(Vector2(-1, -12), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
 	_remote_service_item = part
 	_remote_posture = posture.clamp(Vector2.ZERO, Vector2.ONE) if posture.is_finite() else Vector2.ZERO
 	_remote_car_look = clampf(car_look, -PI, PI) if is_finite(car_look) else 0.0

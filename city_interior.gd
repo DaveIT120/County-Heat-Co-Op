@@ -246,13 +246,13 @@ func _furnish_generated_room(spec: Dictionary,walls: Array,index: int,y: float) 
 				dining(at+Vector3(0,0,face*0.66))
 		"lounge","reception":
 			lounge(at)
-			_activity("Sitzt auf dem Sofa",at+Vector3(0,.1,.33),true)
+			_activity("Sitzt auf dem Sofa",at+Vector3(0,0.07,-0.41),true,PI,0.86)
 		"cafe_room":
 			for side in [-1,1]:
 				var table := Vector3(center.x+side*rect.size.x*.25,y,center.y)
 				if _clear_floor_area(Vector2(table.x,table.z),Vector2(1.9,2.6)):
 					dining(table)
-					_activity("Trinkt Kaffee",table+Vector3(0,.1,1.25),true)
+					_activity("Trinkt Kaffee",table+Vector3(0,0.07,0.86),true,0.0,0.86)
 		"server","archive","stock","parts","tools":
 			var tint := "#40535b" if spec.use=="server" else "#7c8079"
 			for dx in [-0.85,0.85]:
@@ -286,11 +286,11 @@ func _place_storage(rect: Rect2,use: String,main: Vector2,y: float) -> void:
 			return
 
 
-func _activity(label: String,at: Vector3,seated := false) -> void:
+func _activity(label: String,at: Vector3,seated := false,heading := 0.0,hip_height := 0.60) -> void:
 	if not _clear_floor_area(Vector2(at.x,at.z),Vector2(.70,.70)):
 		return
 	var stations: Array = room.get_meta("activity_stations",[])
-	stations.append({"label":label,"at":at,"seated":seated})
+	stations.append({"label":label,"at":at,"seated":seated,"heading":heading,"hip":hip_height})
 	room.set_meta("activity_stations",stations)
 
 

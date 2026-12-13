@@ -20,5 +20,8 @@ The project ships mono WAV edits of these recordings. The edits select individua
 | Melee swing and throwing | zapsplat.com, [Bamboo swoosh through air](https://freesound.org/people/zapsplat.com/sounds/719637/) | CC0 |
 | Door and lock handling | janacp, [Door unlocking.flac](https://freesound.org/people/janacp/sounds/372895/) | CC0 |
 | Radio | BaDoink, [Acoustic Guitar Loop](https://freesound.org/people/BaDoink/sounds/539128/) and [Rock Pattern Key of E](https://freesound.org/people/BaDoink/sounds/545902/) | CC0 |
+| Electric train arrival | Mihacappy, [trainarrive.wav](https://freesound.org/people/Mihacappy/sounds/828151/) | CC0 |
+| Train door warning and departure | Johan_G, [Stockholm commuter train from platform.wav](https://freesound.org/people/Johan_G/sounds/496169/) | CC0 |
+| Continuous rail and cabin sound | soundofsong, [on train.wav](https://freesound.org/people/soundofsong/sounds/650570/) | CC0 |
 
 [Creative Commons CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)

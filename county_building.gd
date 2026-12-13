@@ -6,7 +6,7 @@ const GLASS := "#507982"
 const DARK := "#363d40"
 const TRIM := "#e9e3cf"
 const PARKING_LEVEL := -4.65
-const RAMP_WIDTH := 4.65
+const RAMP_WIDTH := 8.6
 const Property := preload("res://property_profile.gd")
 const Props := preload("res://prop_mesh.gd")
 const Fixture := preload("res://city_fixture.gd")
@@ -70,7 +70,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 	var home := kind in ["house","villa"] or urban
 	var h := 3.5 if kind == "house" else 4.8
 	if basement_side != 0:
-		var bottom := -front+4.8
+		var bottom := -front+7.0
 		var center_x := float(basement_side)*(w/2+RAMP_WIDTH/2+0.38)
 		parking_ramp = Rect2(center_x-RAMP_WIDTH/2,bottom,RAMP_WIDTH,front+2.6-bottom)
 	var wall: String = WALLS[variation % WALLS.size()] if home else "#dfd4bd"
@@ -588,12 +588,46 @@ func public_car_bays() -> Array[Transform3D]:
 			for z in [0.2,3.8,7.4]:
 				var at := Vector3(side*(footprint.x/2.0-3.55),0.18,z)
 				bays.append(global_transform*Transform3D(Basis(Vector3.UP,side*PI/2),at))
-	elif parking_ramp.has_area():
-		for side in [-1,1]:
-			for z in [-4.65,1.55]:
-				var at := Vector3(side*(footprint.x/2-2.85),PARKING_LEVEL+0.08,z)
-				bays.append(global_transform*Transform3D(Basis(Vector3.UP,side*PI/2),at))
+	elif parking_ramp.has_area() and posmod(int(profile.get("seed",0)),5)==0:
+		var at := Vector3(-signf(basement_side)*(footprint.x/2-2.85),PARKING_LEVEL+0.08,-footprint.y/2+2.35)
+		bays.append(global_transform*Transform3D(Basis(Vector3.UP,PI/2),at))
 	return bays
+
+
+func parking_slots() -> Array[Dictionary]:
+	var slots: Array[Dictionary] = []
+	if not parking_ramp.has_area():
+		return slots
+	var ramp := parking_ramp
+	var x := ramp.get_center().x
+	var ramp_y := PARKING_LEVEL+0.09
+	var inbound := x+2.05
+	var outbound := x-2.05
+	var turnaround := ramp.position.y-2.45
+	var end_x := -signf(basement_side)*(footprint.x/2-2.7)
+	var aisle := end_x+signf(basement_side)*4.8
+	for z in range(ceili(-footprint.y/2+6.6),floori(footprint.y/2-3.0),4):
+		var spot := Vector3(end_x,ramp_y,float(z))
+		var arrival := PackedVector3Array()
+		var departure := PackedVector3Array()
+		for p in [Vector3(inbound,0.085,ramp.end.y+2.3),Vector3(inbound,0.085,ramp.end.y-0.18),Vector3(inbound,ramp_y,ramp.position.y+0.30),
+				Vector3(inbound,ramp_y,turnaround),Vector3(aisle,ramp_y,turnaround),Vector3(aisle,ramp_y,z),spot]:
+			arrival.append(to_global(p))
+		for p in [Vector3(aisle,ramp_y,z),Vector3(aisle,ramp_y,turnaround),Vector3(outbound,ramp_y,turnaround),
+				Vector3(outbound,ramp_y,ramp.position.y+0.30),Vector3(outbound,0.085,ramp.end.y-0.18),Vector3(outbound,0.085,ramp.end.y+2.3)]:
+			departure.append(to_global(p))
+		slots.append({"route":arrival,"exit_route":departure,"yaw":global_rotation.y+signf(basement_side)*PI/2.0,"garage":self,"underground":true})
+	return slots
+
+
+func pedestrian_exit(at: Vector3, _seed: int) -> PackedVector3Array:
+	var lane := parking_ramp.end.x-0.64
+	var floor := PARKING_LEVEL+0.12
+	var z := parking_ramp.position.y-2.5
+	var local := to_local(at)
+	return PackedVector3Array([to_global(Vector3(local.x,floor,z)),to_global(Vector3(lane,floor,z)),
+		to_global(Vector3(lane,floor,parking_ramp.position.y+0.22)),
+		to_global(Vector3(lane,0.12,parking_ramp.end.y+1.9))])
 
 
 func _underground_parking(w: float, d: float) -> void:
@@ -633,6 +667,7 @@ func _underground_parking(w: float, d: float) -> void:
 	var road := props.pivot(self,Vector3(center,(0.085+PARKING_LEVEL)*0.5,slot.get_center().y))
 	road.basis = slope
 	var run_length := Vector2(slot.size.y,rise).length()
+	Props.box(road,Vector3(0.10,0.018,run_length-0.5),Vector3.UP*0.012,metal)
 	var size := Vector3(RAMP_WIDTH+0.03,0.24,run_length)
 	props.box(road,size,Vector3.DOWN*0.12,asphalt)
 	_solid(Transform3D(slope,road.position-slope.y*0.12),size)
@@ -674,7 +709,7 @@ func parking_contains(at: Vector3, approach := false) -> bool:
 
 func parking_route(from: Vector3, to: Vector3, same_garage := false) -> PackedVector3Array:
 	var ramp := parking_ramp
-	var x := ramp.get_center().x
+	var x := ramp.get_center().x + (2.05 if same_garage else -2.05)
 	var mouth := Vector3(x,0.085,ramp.end.y+2.3)
 	var top := Vector3(x,0.085,ramp.end.y-0.18)
 	var bottom := Vector3(x,PARKING_LEVEL+0.10,ramp.position.y+0.34)

@@ -21,3 +21,15 @@ static func draw(canvas: Control, center: Vector2, kind: String, tint: Color, sc
 		for point: Vector2 in segment:
 			line.append(center+point*scale_factor)
 		canvas.draw_polyline(line,tint,1.35,true)
+
+
+static func draw_stop(canvas: CanvasItem, at: Vector2, size: float = 1.0) -> void:
+	var green := Color("#277646")
+	canvas.draw_circle(at,8.0*size,green,true,-1,true)
+	canvas.draw_circle(at,6.3*size,Color("#f4dd52"),true,-1,true)
+	var x := Vector2(2.55,0)*size
+	var y := Vector2(0,3.35)*size
+	for sign_x in [-1,1]:
+		var edge := at+x*float(sign_x)
+		canvas.draw_line(edge-y,edge+y,green,maxf(1.0,size*1.6),true)
+	canvas.draw_line(at-x,at+x,green,maxf(1.0,size*1.5),true)

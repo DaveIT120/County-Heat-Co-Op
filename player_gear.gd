@@ -212,7 +212,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_fire_pressed = false
 	_mount_aim_pressed = false
 	var first_person_aim: bool = aim and not player.third_person
-	rig.update_view(delta, (not player.third_person or customizing) and not driving, planar_speed, grounded, player.running,
+	rig.update_view(delta, (not player.third_person or customizing) and (not driving or player.phone_raised), planar_speed, grounded, player.running,
 		first_person_aim,throw_charge,magnification,fists.pose,activity_pose(),activity_tool(),player._posture,
 		smoothstep(0.02,0.43,deployment_time))
 	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0
@@ -553,6 +553,10 @@ func locked() -> bool:
 
 
 func activity_pose() -> Vector2:
+	if player.phone_raised:
+		return Vector2(1.0,-11.0)
+	if player.transit_seat.x>=0:
+		return Vector2(1.0,-12.0)
 	var controlled := _controlled_activity_pose()
 	if controlled.x>=0.0:
 		return controlled
@@ -586,6 +590,7 @@ func activity_tool() -> StringName:
 		-3.0: return &"lockpick"
 		-4.0: return &""
 		-5.0: return &"wire_cutters"
+		-11.0: return &"county_phone"
 		-9.0,-10.0: return _small_pickup if pose.x>0.38 else &""
 	return service_item
 

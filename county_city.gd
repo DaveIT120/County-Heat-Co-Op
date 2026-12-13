@@ -1,6 +1,8 @@
 extends Node3D
 
 const Building := preload("res://county_building.gd")
+const START_CAFE := Vector2(-27,8)
+const START_COURT := Rect2(-57,-6,22,25)
 const CENTRES := [Vector2.ZERO, Vector2(-1040,-150), Vector2(970,210), Vector2(510,-620), Vector2(-400,920), Vector2(-810,410)]
 const LANDMARKS := [
 	["cafe","jeweler","bank","police","fuel","cafe"],
@@ -22,16 +24,27 @@ var _next_render_check := 0.0
 var _last_render_center := Vector2.INF
 var _crowd_render := false
 const PROPERTY_CELL := 44.0
+var _garage_cells := {}
 var _property_cells := {}
 
 
 func build(land, roads) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 92315
+	_place("cafe",START_CAFE,Vector2.DOWN,SIZE.cafe,386,Rect2(-34,1,14,16),roads)
+	occupied.append(START_COURT)
+	roads.public_lots.append(START_COURT)
+	var helipads: Rect2 = preload("res://field_site.gd").HELIPAD_COURT
+	occupied.append(helipads)
+	roads.public_lots.append(helipads)
 	_reserve_parking(roads)
 	# Lawn between the central viaduct and the next east-side intersection.
-	var bridge_lawn := Rect2(15,-23,38,34)
+	var bridge_lawn := Rect2(87,-17,38,31)
 	occupied.append(bridge_lawn)
+	occupied.append(preload("res://county_station.gd").SITE)
+	occupied.append(preload("res://county_station.gd").PLAZA)
+	occupied.append(preload("res://county_station.gd").NORTH_PLAZA)
+	occupied.append(preload("res://county_station.gd").UPPER)
 	roads.public_lots.append(bridge_lawn)
 	_reserve_parking_lots(roads)
 	for target: Vector2 in [Vector2(-410,-185),Vector2(12,75),Vector2(425,195)]:
@@ -88,6 +101,8 @@ func build(land, roads) -> void:
 	for building in get_children():
 		if building.storeys > 0:
 			multilevel_buildings.append(building)
+		if building.parking_ramp.has_area():
+			_index_garage(building)
 	_fill_public_spaces(roads)
 	preload("res://city_public_spaces.gd").new().bridge_park(self,bridge_lawn.get_center())
 
@@ -147,6 +162,11 @@ func _reserve_parking(roads) -> void:
 				var extent := face.abs()*19 + face.orthogonal().abs()*22
 				var lot := Rect2(center-extent,extent*2).grow(2)
 				if not _available(lot,roads):
+					continue
+				var driveway_center := center+face*23.0
+				var driveway_extent := face.abs()*4.0+face.orthogonal().abs()*5.0
+				var driveway := Rect2(driveway_center-driveway_extent,driveway_extent*2.0)
+				if roads.bus_bays.values().any(func(bay): return driveway.intersects(bay.bounds.grow(0.35))):
 					continue
 				var garage := preload("res://city_parking.gd").new()
 				garage.name = "Parking%d" % (occupied.size()+1)
@@ -394,8 +414,29 @@ func nearest_building(point: Vector3, reach: float) -> Node3D:
 	return closest
 
 
+func _index_garage(building: Node3D) -> void:
+	var local_bounds := Rect2(-building.footprint*0.5,building.footprint).merge(building.parking_ramp).grow(4.0)
+	var minimum := Vector2.INF
+	var maximum := -Vector2.INF
+	for corner: Vector2 in [local_bounds.position,local_bounds.end,Vector2(local_bounds.end.x,local_bounds.position.y),Vector2(local_bounds.position.x,local_bounds.end.y)]:
+		var point := building.to_global(Vector3(corner.x,0,corner.y))
+		minimum = minimum.min(Vector2(point.x,point.z))
+		maximum = maximum.max(Vector2(point.x,point.z))
+	var low := Vector2i((minimum/PROPERTY_CELL).floor())
+	var high := Vector2i((maximum/PROPERTY_CELL).floor())
+	for x in range(low.x,high.x+1):
+		for z in range(low.y,high.y+1):
+			var key := Vector2i(x,z)
+			if not _garage_cells.has(key):
+				_garage_cells[key] = []
+			_garage_cells[key].append(building)
+
+
 func garage_at(point: Vector3, approach := false) -> Node3D:
-	for building in multilevel_buildings:
+	if point.y > (1.95 if approach else 0.70):
+		return null
+	var cell := Vector2i((Vector2(point.x,point.z)/PROPERTY_CELL).floor())
+	for building in _garage_cells.get(cell,[]):
 		if building.parking_contains(point,approach):
 			return building
 	return null
@@ -438,7 +479,7 @@ func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, varia
 	if kind in ["office","hotel","apartment"]:
 		var lateral := Vector2(facing.y,-facing.x)
 		for side in [1,-1]:
-			var extension: Vector2 = lateral*5.25*side
+			var extension: Vector2 = lateral*(Building.RAMP_WIDTH+0.8)*side
 			var extended := lot.merge(Rect2(lot.position+extension,lot.size))
 			if _available(extended,roads):
 				building.basement_side = side

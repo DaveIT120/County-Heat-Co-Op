@@ -61,24 +61,9 @@ func build(action: StringName, id: StringName, amount: int, state: Dictionary, s
 		Props.area(self, collider_size + Vector3.ONE * 0.12, Vector3.ZERO, action)
 	mass = 0.60 if id==&"basketball" else clampf(collider_size.length()*1.8,0.12,4.0)
 	if Catalog.Valuables.ITEMS.has(item):
-		var beam := MeshInstance3D.new()
-		var shape := CylinderMesh.new()
-		shape.top_radius = 0.054
-		shape.bottom_radius = 0.032
-		shape.height = 0.66
-		beam.mesh = shape
-		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var beam_material := StandardMaterial3D.new()
-		var tint := Catalog.rarity_color(int(Catalog.item(item).rarity))
-		beam_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		beam_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		beam_material.albedo_color = Color(tint,0.57)
-		beam.material_override = beam_material
+		var beam := preload("res://loot_beam.gd").new()
 		add_child(beam)
-		beam.top_level = true
-		beam.global_position = global_position + Vector3.UP*0.36
-		beam.visibility_range_end = 42.0
-		beam.set_script(preload("res://loot_beam.gd"))
+		beam.build(Catalog.rarity_color(int(Catalog.item(item).rarity)))
 
 
 func arm_throw() -> void:

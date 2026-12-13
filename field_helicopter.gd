@@ -181,4 +181,3 @@ func _physics_process(delta: float) -> void:
 func _refresh_dashboard() -> void:
 	super._refresh_dashboard()
 	_display.text = "%s ↑  %s ↓" % [Bindings.display_name(&"jump"),Bindings.display_name(&"fly_down")]
-

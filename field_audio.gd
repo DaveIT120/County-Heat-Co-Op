@@ -1,8 +1,12 @@
 extends RefCounted
 
 const ROOT := "res://assets/audio/"
-const LOOPS := [&"engine",&"siren",&"radio_a",&"radio_b"]
+const LOOPS := [&"engine",&"siren",&"radio_a",&"radio_b",&"train_roll"]
 const CLIPS := {
+	&"train_roll":["train_roll"],
+	&"train_arrive":["train_arrive"],
+	&"train_depart":["train_depart"],
+	&"train_door":["train_door"],
 	&"walk":["walk_1","walk_2","walk_3","walk_4"],
 	&"run":["run_1","run_2","run_3"],
 	&"gravel_walk":["gravel_walk_1","gravel_walk_2"],
