@@ -12,7 +12,7 @@ func _ready() -> void:
 
 func _can_deposit(peer: int, item: StringName, quantity: int, state: Dictionary) -> bool:
 	var spec := Catalog.item(item)
-	if spec.is_empty() or quantity<1 or quantity>int(spec.stack):
+	if item==&"basketball" or spec.is_empty() or quantity<1 or quantity>int(spec.stack):
 		return false
 	var token: Dictionary = state.get("loot_token",{})
 	if not token.is_empty():

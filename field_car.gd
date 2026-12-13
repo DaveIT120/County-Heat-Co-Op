@@ -97,7 +97,7 @@ func _ready() -> void:
 	glovebox.cabin = true
 	add_child(glovebox)
 	Props.area(self, Vector3(0.57, 0.27, 0.25), Vector3(0.43, 0.98, -0.44), &"car_glovebox")
-	Props.area(self,Vector3(1.65,0.65,0.69),Vector3(0,0.83,1.8),&"car_trunk")
+	Props.area(self,Vector3(1.65,0.65,0.69),cargo_position(),&"car_trunk")
 	floor_snap_length = 0.45
 	floor_max_angle = deg_to_rad(58.0)
 	_initial_transform = global_transform
@@ -119,10 +119,17 @@ func _build() -> void:
 	var trim := Props.material("#232d30", 0.23)
 	var steel := Props.material("#92978d", 0.66, 0.36)
 	var supercar := civilian_style=="supercar"
+	var low_cockpit := supercar or civilian_style=="sport"
+	var large := civilian_style=="bigvan"
 	var vinyl := Props.material("#333338" if supercar else "#615b4d")
 	Props.box(self, Vector3(0.52, 0.19, 0.028), Vector3(0.43, 0.98, -0.425), trim)
 	Props.box(self, Vector3(0.12, 0.023, 0.022), Vector3(0.43, 1.025, -0.40), steel)
-	Props.solid_box(self, Vector3(1.70, 0.47, 3.65), Vector3(0, 0.47, 0))
+	if large:
+		Props.solid_box(self,Vector3(2.20,0.69,5.17),Vector3(0,0.68,0.38))
+		Props.solid_box(self,Vector3(2.19,1.51,2.53),Vector3(0,1.76,1.66))
+		Props.solid_box(self,Vector3(1.98,1.05,1.52),Vector3(0,1.55,-0.54))
+	else:
+		Props.solid_box(self,Vector3(1.70,0.47,3.65),Vector3(0,0.47,0))
 	Props.solid_box(self, Vector3(1.71, 0.14, 2.85), Vector3(0, 0.07, 0))
 	if civilian_style.is_empty():
 		Props.box(self, Vector3(1.79, 0.37, 3.95), Vector3(0, 0.47, 0.0), paint)
@@ -134,7 +141,7 @@ func _build() -> void:
 		windows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		Props.box(self,Vector3(1.58,0.09,1.78),Vector3(0,0.61,0.30),trim)
 		Props.box(self,Vector3(1.55,0.27,0.13),Vector3(0,0.74,-0.59),trim)
-		var dashboard := Props.box(self,Vector3(1.52,0.18,0.28),Vector3(0,0.87 if supercar else 0.95,-0.57),trim)
+		var dashboard := Props.box(self,Vector3(1.52,0.18,0.28),Vector3(0,0.87 if low_cockpit else 0.95,-0.57),trim)
 		dashboard.rotation.x = -0.10
 		for side in [-1,1]:
 			Props.box(self,Vector3(0.13,0.24,0.26),Vector3(side*0.81,0.75,-0.67),trim)
@@ -181,9 +188,9 @@ func _build() -> void:
 		var rear_window := Props.box(self, Vector3(1.43, 0.49, 0.02), Vector3(0, 1.36, 1.24), glass)
 		rear_window.rotation.x = 0.25
 	var rear_seat := Props.pivot(self, Vector3.ZERO)
-	rear_seat.visible = civilian_style not in ["pickup","van","supercar"]
+	rear_seat.visible = civilian_style not in ["pickup","van","supercar","bigvan"]
 	if civilian_style=="sport":
-		rear_seat.position.y = -0.10
+		rear_seat.position.y = -0.20
 	rear_seat.name = "RearSeat"
 	var rear_vinyl := Props.material("#867a61")
 	Props.box(rear_seat, Vector3(1.37, 0.13, 0.47), Vector3(0, 0.76, 0.86), rear_vinyl)
@@ -199,12 +206,12 @@ func _build() -> void:
 		Props.box(rear_seat, Vector3(0.21, 0.11, 0.12), Vector3(side * 0.46, 1.16, 1.07), vinyl)
 		Props.box(rear_seat, Vector3(0.075, 0.043, 0.09), Vector3(side * 0.23, 0.837, 0.96), trim)
 		Props.box(self, Vector3(0.55, 0.15, 0.53), Vector3(side * 0.44, 0.77, 0.17), vinyl)
-		var low_seat := civilian_style=="supercar"
+		var low_seat := low_cockpit
 		var seatback := Props.box(self,Vector3(0.54,0.43 if low_seat else 0.53,0.15),Vector3(side*0.44,0.96 if low_seat else 1.00,0.39),vinyl)
 		seatback.rotation.x = -0.15
 		Props.box(self,Vector3(0.25,0.14 if low_seat else 0.17,0.15),Vector3(side*0.44,1.18 if low_seat else 1.30,0.42),vinyl)
-		for z in [-1.25, 1.24]:
-			var wheel := Props.pivot(self, Vector3(side * 0.88, WHEEL_HEIGHT, z))
+		for z in ([-1.43,1.95] if large else [-1.25,1.24]):
+			var wheel := Props.pivot(self,Vector3(side*(1.04 if large else 0.88),WHEEL_HEIGHT,z))
 			var tire := Props.cylinder(wheel, 0.34, 0.23, Vector3.ZERO, rubber)
 			tire.rotation.z = PI * 0.5
 			var hub := Props.cylinder(wheel,0.182,0.24,Vector3.ZERO,trim if civilian_style=="supercar" else steel)
@@ -239,10 +246,12 @@ func _build() -> void:
 			lens.rotation.x = -0.76
 		elif civilian_style=="supercar":
 			Props.piece(self,CivilianBody.supercar_lamp(side,true),Vector3.ZERO,lamp)
+		elif large:
+			Props.box(self,Vector3(0.38,0.18,0.053),Vector3(side*0.76,0.79,-2.27),lamp)
 		else:
 			Props.box(self, Vector3(0.31, 0.19, 0.053), Vector3(side * 0.66, 0.76, -1.949), lamp)
 		var light := SpotLight3D.new()
-		light.position = Vector3(side * 0.65, 0.76, -2.01)
+		light.position = Vector3(side*(0.76 if large else 0.65),0.79 if large else 0.76,-2.31 if large else -2.01)
 		light.rotation_degrees.x = -6
 		light.light_color = Color("#fff1cd")
 		light.light_energy = 4.2
@@ -258,21 +267,23 @@ func _build() -> void:
 			Props.box(self,Vector3(0.30,0.065,0.038),Vector3(side*0.53,0.62,1.985),tail)
 		elif civilian_style=="supercar":
 			Props.piece(self,CivilianBody.supercar_lamp(side,false),Vector3.ZERO,tail)
+		elif large:
+			Props.box(self,Vector3(0.19,0.34,0.055),Vector3(side*0.95,0.96,3.03),tail)
 		else:
 			Props.box(self, Vector3(0.30, 0.15, 0.053), Vector3(side * 0.66, 0.76, 1.949), tail)
 
-	_driver_door = Props.pivot(self, Vector3(-0.88, 0.83, -0.57))
-	var low_body := CivilianBody.NOSES.has(civilian_style)
-	var door_height := 0.29 if low_body else 0.47
-	var door_drop := -0.10 if low_body else 0.0
+	var door_width := 1.08 if large else 0.88
+	_driver_door = Props.pivot(self,Vector3(-door_width,0.83,-0.57))
+	var door_height := 0.29 if low_cockpit else 0.47
+	var door_drop := -0.10 if low_cockpit else 0.0
 	Props.box(_driver_door,Vector3(0.065,door_height,1.14),Vector3(0,door_drop,0.56),paint)
 	Props.box(_driver_door, Vector3(0.045, 0.055, 0.23), Vector3(-0.045,0.12+door_drop,0.83), steel)
 	Props.box(_driver_door, Vector3(0.04, 0.06, 0.19), Vector3(0.067, 0.15, 0.49), steel)
-	Props.box(self,Vector3(0.065,door_height,1.15),Vector3(0.88,0.83+door_drop,0),paint)
+	Props.box(self,Vector3(0.065,door_height,1.15),Vector3(door_width,0.83+door_drop,0),paint)
 	Props.area(_driver_door, Vector3(0.24, 0.55, 0.97), Vector3(-0.13, 0.06, 0.57), &"enter_car")
 	Props.area(_driver_door, Vector3(0.16, 0.19, 0.34), Vector3(0.12, 0.15, 0.49), &"exit_car")
-	_steering = Props.pivot(self,Vector3(-0.43,0.96 if supercar else 1.17,-0.39 if supercar else -0.46))
-	if supercar:
+	_steering = Props.pivot(self,Vector3(-0.43,0.96 if low_cockpit else 1.17,-0.39 if low_cockpit else -0.46))
+	if low_cockpit:
 		_steering.scale = Vector3.ONE*0.76
 	var rim := TorusMesh.new()
 	rim.inner_radius = 0.127
@@ -289,23 +300,23 @@ func _build() -> void:
 		var hand := Props.box(_driver_hands, Vector3(0.067, 0.069, 0.083), Vector3(side * 0.13, 0.077, 0.016), glove)
 		hand.rotation.z = side * -0.5
 	_driver_hands.hide()
-	var controls := Props.pivot(self,Vector3(0,-0.15,0) if supercar else Vector3.ZERO)
+	var controls := Props.pivot(self,Vector3(0,-0.15,0) if low_cockpit else Vector3.ZERO)
 	controls.name = "DashboardControls"
-	Props.box(controls,Vector3(0.36,0.10 if supercar else 0.14,0.10),Vector3(0.06,1.11,-0.487),trim)
+	Props.box(controls,Vector3(0.36,0.10 if low_cockpit else 0.14,0.10),Vector3(0.06,1.11,-0.487),trim)
 	_display = _dashboard_label(controls.position+Vector3(0.06,1.133,-0.426),28)
-	if supercar:
+	if low_cockpit:
 		_display.pixel_size *= 0.76
 	for x in [-0.08, 0.19]:
-		var knob := Props.cylinder(controls,0.020 if supercar else 0.029,0.029,Vector3(x,1.081 if supercar else 1.069,-0.418),steel)
+		var knob := Props.cylinder(controls,0.020 if low_cockpit else 0.029,0.029,Vector3(x,1.081 if low_cockpit else 1.069,-0.418),steel)
 		knob.rotation.x = PI * 0.5
 	Props.area(controls,Vector3(0.36,0.15,0.15),Vector3(0.06,1.11,-0.414),&"car_radio")
-	Props.box(controls,Vector3(0.073,0.045,0.045) if supercar else Vector3(0.112,0.085,0.084),Vector3(-0.70,1.074,-0.46),steel)
+	Props.box(controls,Vector3(0.073,0.045,0.045) if low_cockpit else Vector3(0.112,0.085,0.084),Vector3(-0.70,1.074,-0.46),steel)
 	Props.area(controls,Vector3(0.15,0.15,0.13),Vector3(-0.71,1.074,-0.42),&"car_lights")
 	var ignition := Props.material("#b5793f")
-	Props.box(controls,Vector3(0.046,0.046,0.047) if supercar else Vector3(0.076,0.066,0.079),Vector3(-0.19,1.075,-0.463),ignition)
+	Props.box(controls,Vector3(0.046,0.046,0.047) if low_cockpit else Vector3(0.076,0.066,0.079),Vector3(-0.19,1.075,-0.463),ignition)
 	Props.area(controls,Vector3(0.120,0.13,0.13),Vector3(-0.198,1.075,-0.411),&"car_ignition")
-	_instruments = _dashboard_label(Vector3(-0.43,1.09 if supercar else 1.263,-0.482 if supercar else -0.468),26)
-	if supercar:
+	_instruments = _dashboard_label(Vector3(-0.43,1.09 if low_cockpit else 1.263,-0.482 if low_cockpit else -0.468),26)
+	if low_cockpit:
 		_instruments.pixel_size *= 0.78
 	_radio = _source(Vector3(0.08, 1.09, -0.41), -17.0, 5.0)
 	_engine = _source(Vector3(0, 0.67, -1.21), -20.0, 16.0)
@@ -342,10 +353,15 @@ func driver_position() -> Vector3:
 	return to_global(Vector3(-0.43, 0.69, 0.13))
 
 
-func driver_view_position(eye_offset: Vector3) -> Vector3:
-	if civilian_style=="supercar":
-		eye_offset.y -= 0.20
-		eye_offset.z -= 0.17
+func driver_view_position(eye_offset: Vector3, over_shoulder := 0.0) -> Vector3:
+	if civilian_style=="sport":
+		# Shift toward the gap between the seats when looking through the rear glass.
+		eye_offset += Vector3(0.43*over_shoulder,-0.15,lerpf(-0.12,0.22,over_shoulder))
+	else:
+		eye_offset += Vector3(0.23,0.035,0.035)*over_shoulder
+		if civilian_style=="supercar":
+			eye_offset.y -= 0.20
+			eye_offset.z -= 0.17
 	return driver_position()+global_basis*eye_offset
 
 
@@ -358,12 +374,16 @@ func horizontal_heading() -> float:
 	return atan2(back.x, back.z)
 
 
+func cargo_position() -> Vector3:
+	return Vector3(0,0.83,2.99 if civilian_style=="bigvan" else 1.80)
+
+
 func door_position() -> Vector3:
-	return to_global(Vector3(-1.06, 0.75, 0.15))
+	return to_global(Vector3(-1.25 if civilian_style=="bigvan" else -1.06,0.75,0.15))
 
 
 func exit_position() -> Vector3:
-	return to_global(Vector3(-1.66, 0.91, 0.12))
+	return to_global(Vector3(-1.86 if civilian_style=="bigvan" else -1.66,0.91,0.12))
 
 
 func top_speed() -> float:
@@ -371,6 +391,7 @@ func top_speed() -> float:
 		"sport", "supercar": return MAX_SPEED*1.27
 		"offroad", "pickup": return MAX_SPEED*0.91
 		"van": return MAX_SPEED*0.80
+		"bigvan": return MAX_SPEED*0.65
 	return MAX_SPEED
 
 
@@ -544,7 +565,7 @@ func _request_service(item: StringName, wheel: int) -> void:
 	_finish_service.rpc_id(peer, item, error)
 
 
-func apply_workshop_service(service: StringName) -> bool:
+func apply_workshop_service(service: StringName, color_index := -1) -> bool:
 	match service:
 		&"repair":
 			if condition==Vector4(100,100,100,100) and _wheel_health()==Vector4(100,100,100,100):
@@ -569,7 +590,9 @@ func apply_workshop_service(service: StringName) -> bool:
 				return false
 			_update_part_bonuses()
 		&"paint":
-			set_body_paint(WORKSHOP_PAINT[(WORKSHOP_PAINT.find(body_color)+1)%WORKSHOP_PAINT.size()])
+			if color_index<0 or color_index>=WORKSHOP_PAINT.size() or body_color.is_equal_approx(WORKSHOP_PAINT[color_index]):
+				return false
+			set_body_paint(WORKSHOP_PAINT[color_index])
 		_:
 			return false
 	_publish_condition()

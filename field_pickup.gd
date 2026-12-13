@@ -30,7 +30,7 @@ func build(action: StringName, id: StringName, amount: int, state: Dictionary, s
 	angular_damp = 0.42
 	var surface := PhysicsMaterial.new()
 	surface.friction = 0.74
-	surface.bounce = 0.18
+	surface.bounce = 0.75 if item==&"basketball" else 0.18
 	physics_material_override = surface
 	_replica = shared_replica
 	_last_position = global_position
@@ -49,10 +49,17 @@ func build(action: StringName, id: StringName, amount: int, state: Dictionary, s
 	model.position -= bounds.get_center()
 	if String(id).begins_with("vault_note_"):
 		model.position.y -= (collider_size.y-bounds.size.y)*0.5
-	Props.solid_box(self, collider_size, Vector3.ZERO)
+	if id==&"basketball":
+		var ball := SphereShape3D.new()
+		ball.radius = 0.12
+		var collider := CollisionShape3D.new()
+		collider.shape = ball
+		add_child(collider)
+	else:
+		Props.solid_box(self,collider_size,Vector3.ZERO)
 	if id!=&"dollar_coin":
 		Props.area(self, collider_size + Vector3.ONE * 0.12, Vector3.ZERO, action)
-	mass = clampf(collider_size.length() * 1.8, 0.12, 4.0)
+	mass = 0.60 if id==&"basketball" else clampf(collider_size.length()*1.8,0.12,4.0)
 	if Catalog.Valuables.ITEMS.has(item):
 		var beam := preload("res://loot_beam.gd").new()
 		add_child(beam)

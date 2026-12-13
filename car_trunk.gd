@@ -19,11 +19,15 @@ func _ready() -> void:
 		inventory.width = 3
 		inventory.height = 1
 
+func _cargo_position() -> Vector3:
+	return Vector3(0,0.83,1.8) if is_black_market() else get_parent().cargo_position()
+
+
 func accessible(player: Node3D) -> bool:
 	var car = get_parent()
 	if cabin:
 		return player != null and not car.wrecked and car.driver_id == player.get_multiplayer_authority() and player.car_pose > 0.88
-	return player != null and not car.wrecked and absf(car.speed)<0.6 and player.global_position.distance_to(car.to_global(Vector3(0,0.8,2)))<4.2
+	return player != null and not car.wrecked and absf(car.speed)<0.6 and player.global_position.distance_to(car.to_global(_cargo_position()+Vector3(0,-0.03,0.2)))<4.2
 
 func deposit(gear,index: int) -> void:
 	if not accessible(gear.player):
@@ -135,7 +139,7 @@ func _unload(peer: int,cell: Vector2i,expected_revision: int) -> void:
 	var state: Dictionary = slot.get("weapon_state",{}).duplicate(true)
 	if slot.has("provenance"):
 		state["loot_token"] = slot.provenance
-	site.spawn_collectible(slot.item,slot.quantity,state,car.to_global(Vector3(0,0.75,2.7)))
+	site.spawn_collectible(slot.item,slot.quantity,state,car.to_global(_cargo_position()+Vector3(0,-0.08,0.9)))
 	_publish()
 
 

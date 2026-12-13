@@ -91,6 +91,8 @@ func _submit(value: String) -> void:
 		var model := words[1] if words.size()==2 else ""
 		if model=="sport":
 			model = "sportscar"
+		elif model=="supercar":
+			model = "rambo"
 		if not Fleet.SPAWN_MODELS.has(model):
 			result = "Fahrzeug: " + ", ".join(Fleet.SPAWN_MODELS.keys())
 		else:

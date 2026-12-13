@@ -381,10 +381,16 @@ func _context_label() -> String:
 			&"enter_car":
 				if site.focused_car.wrecked:
 					return "Fahrzeug ausgebrannt."
+				if site.focused_car.is_in_group("player_helicopter"):
+					return "[%s] Hubschrauber besteigen" % Bindings.display_name(&"interact") if site.focused_car.driver_id==0 else "Pilotensitz belegt"
 				if site.focused_car.needs_pick():
 					return "[%s] Autotür knacken" % Bindings.display_name(&"interact") if inventory.count(&"lockpick") else "Dietrich benötigt"
 				description = "Pull driver out" if is_instance_valid(site.focused_car.traffic_driver) else "Open driver's door" if site.focused_car.driver_id == 0 else "Driver's seat occupied"
-			&"exit_car": description = "Step out" if absf(site.focused_car.speed) < 1.0 else "Stop the car to step out"
+			&"exit_car":
+				if site.focused_car.is_in_group("player_helicopter"):
+					description = "Aussteigen" if site.focused_car.grounded_for_exit() else "Erst landen"
+				else:
+					description = "Step out" if absf(site.focused_car.speed)<1.0 else "Stop the car to step out"
 			&"car_ignition":
 				if site.focused_car.engine_on:
 					description = "Motor abstellen"
@@ -516,7 +522,7 @@ func take_loot(item: StringName, quantity: int, weapon_state := {}, pickup_at :=
 			_small_pickup = item
 			_pickup_time = SMALL_PICKUP_TIME
 			_pickup_height = -9.0 if pickup_at.is_finite() and pickup_at.y>player.global_position.y-0.42 else -10.0
-			var value: int = site.get_parent().market.loot_value(item,token.get("difficulty",0.0)) if token.has("difficulty") else 0
+			var value: int = site.get_parent().market.loot_value(item) if token.has("difficulty") else 0
 			player.hud.show_pickup(item,accepted,value)
 		elif not equipped and not busy() and player.car_pose < 0.03:
 			for index in range(inventory.slots.size()-1,-1,-1):

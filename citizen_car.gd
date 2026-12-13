@@ -11,11 +11,13 @@ var response_model := ""
 var _distance_mesh: MeshInstance3D
 var sale_control: Area3D
 var _sale_label: Label3D
-const MODEL_NAMES := {"sport":"Sportwagen", "offroad":"Geländewagen", "van":"Transporter", "pickup":"Pickup", "supercar":"Supersportwagen"}
+const MODEL_NAMES := {"sport":"Sportwagen", "offroad":"Geländewagen", "van":"Transporter", "pickup":"Pickup", "supercar":"Rambo", "bigvan":"Großraumtransporter"}
 var sale_price := 0
 
 
 static func civilian_variant(serial: int) -> String:
+	if posmod(serial,12)==9:
+		return "bigvan"
 	return ["","sport","offroad","van","pickup","supercar"][posmod(serial,6)]
 
 
@@ -57,9 +59,10 @@ func take_driver_seat(peer: int) -> void:
 
 
 func setup_sale() -> void:
-	const PRICES := {"sport":2400,"offroad":1650,"van":1450,"pickup":1300,"supercar":3500}
+	const PRICES := {"sport":2400,"offroad":1650,"van":1450,"pickup":1300,"supercar":3500,"bigvan":2100}
 	sale_price = PRICES.get(civilian_style,950)
-	sale_control = Props.area(self,Vector3(0.42,0.48,0.48),Vector3(0.97,1.07,-0.92),&"buy_dealer_car")
+	var sale_at := Vector3(1.19 if civilian_style=="bigvan" else 0.97,1.07,-0.92)
+	sale_control = Props.area(self,Vector3(0.42,0.48,0.48),sale_at,&"buy_dealer_car")
 	_sale_label = Label3D.new()
 	_sale_label.text = sale_caption()
 	_sale_label.font_size = 28
@@ -67,7 +70,7 @@ func setup_sale() -> void:
 	_sale_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_sale_label.visibility_range_end = 12.0
 	add_child(_sale_label)
-	_sale_label.position = Vector3(0.97,1.31,-0.92)
+	_sale_label.position = sale_at+Vector3.UP*0.24
 	_refresh_sale_control()
 
 

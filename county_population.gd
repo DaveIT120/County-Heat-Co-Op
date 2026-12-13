@@ -930,8 +930,11 @@ func _depart(data: Dictionary, destination: Node3D, on_road := false) -> void:
 	for point in exit_points:
 		drive.append(_garage_waypoint(point) if previous.get("underground",false) else _car_waypoint(point))
 	drive.append_array(roads.travel.route(_xy(exit_points[-1]),_xy(arrival[0])))
-	for point in arrival:
-		drive.append(_garage_waypoint(point) if parking.get("underground",false) else _car_waypoint(point))
+	if parking.get("underground",false):
+		for point in arrival:
+			drive.append(_garage_waypoint(point))
+	else:
+		_append_parking_route(drive,arrival)
 	data.parking = parking
 	data.parked = null
 	data.car = car
@@ -979,6 +982,22 @@ func _car_waypoint(at: Vector3) -> Dictionary:
 	return {"at":_xy(at),"controlled":false,"east":false,"turn":0,"parking":true}
 
 
+func _append_parking_route(path: Array[Dictionary], points: PackedVector3Array) -> void:
+	for i in points.size():
+		var corner := points[i]
+		if i==0 or i==points.size()-1:
+			path.append(_car_waypoint(corner))
+			continue
+		var before := points[i-1]
+		var after := points[i+1]
+		var inset := minf(2.75,minf(corner.distance_to(before),corner.distance_to(after))*0.45)
+		var entry := corner.move_toward(before,inset)
+		var exit := corner.move_toward(after,inset)
+		for step in range(5):
+			var t := float(step)*0.25
+			path.append(_car_waypoint(entry.lerp(corner,t).lerp(corner.lerp(exit,t),t)))
+
+
 func _driver_side(car: Node3D) -> Vector3:
 	return car.exit_position() - Vector3.UP*0.85
 
@@ -1000,8 +1019,6 @@ func _walk_surface(at: Vector3) -> Vector3:
 
 func _park(data: Dictionary) -> void:
 	var car: Vehicle = data.car
-	var parking: Dictionary = data.get("parking",{})
-	car.global_rotation.y = parking.get("yaw",car._initial_transform.basis.get_euler().y)
 	car.blink(0,0)
 	car._traffic_end()
 	data.parked = car
@@ -1045,8 +1062,6 @@ func _release_car(data: Dictionary) -> void:
 	for key in ["car","parked"]:
 		var car: Vehicle = data.get(key)
 		if _can_use_car(car):
-			if SpawnSpace.clear_at(self,car._initial_transform,world.players,car):
-				car.global_transform = car._initial_transform
 			car._traffic_end()
 		data[key] = null
 	data.get("parking",{}).erase("car")
@@ -1128,6 +1143,11 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	var waypoint: Dictionary = path[data.step]
 	var target: Vector2 = waypoint.at
 	var distance := location.distance_to(target)
+	var parking: bool = waypoint.get("parking",false) and not data.has("crew")
+	if parking and distance<0.44:
+		data.step += 1
+		data.committed = false
+		return false
 	var turn: int = waypoint.turn
 	if turn == 0 and data.step+1 < path.size():
 		turn = path[data.step+1].turn
@@ -1171,14 +1191,28 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	var limit := minf(speed,3.5) if waypoint.get("parking",false) else minf(speed,8.0) if bypass else speed
 	if stop_for_red:
 		limit = minf(limit, sqrt(2.0 * 8.0 * maxf(0.0, distance - 0.35)))
+	var yaw := car.rotation.y
+	var wanted_yaw := atan2(-direction.x,-direction.y)
+	var reverse := false
+	if parking:
+		if not waypoint.has("reverse"):
+			waypoint.reverse = absf(angle_difference(yaw,wanted_yaw))>deg_to_rad(105)
+		reverse = waypoint.reverse
+		if reverse:
+			wanted_yaw = wrapf(wanted_yaw+PI,-PI,PI)
+		yaw = rotate_toward(yaw,wanted_yaw,2.1*delta)
+		limit *= clampf(cos(angle_difference(yaw,wanted_yaw)),0.12,1.0)
+	else:
+		if distance>0.05:
+			yaw = lerp_angle(yaw,wanted_yaw,1.0-exp(-4.2*delta))
 	car.speed = move_toward(car.speed,limit,delta*8.0)
 	var next := location.move_toward(target,car.speed*delta)
+	if parking:
+		direction = Vector2(-sin(yaw),-cos(yaw))*(-1.0 if reverse else 1.0)
+		next = location+direction*minf(car.speed*delta,distance)
 	var destination := _traffic_destination(car,next)
 	if waypoint.has("deck"):
 		destination.y = lerpf(car.global_position.y,float(waypoint.deck),clampf(location.distance_to(next)/maxf(0.05,distance),0.0,1.0))
-	var yaw := car.rotation.y
-	if distance > 0.05:
-		yaw = lerp_angle(yaw,atan2(-direction.x,-direction.y),1.0-exp(-4.2*delta))
 	if near_vehicle:
 		var pose := Transform3D(Basis(Vector3.UP,yaw),car.global_position)
 		var forecast := KinematicCollision3D.new()
@@ -1190,6 +1224,11 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 					data.blocked = float(data.get("blocked",0.0))+delta
 				return false
 	car.rotation.y = yaw
+	if parking:
+		var step := destination-car.global_position
+		step.y = 0.0
+		car._step_over_low_obstacle(step)
+		destination.y = maxf(destination.y,car.global_position.y-Vehicle.STEP_HEIGHT*delta*3.0)
 	var lost_speed := car.speed
 	var hit := _move_traffic_car(car,destination)
 	if hit and hit.get_collider() is Citizen and lost_speed >= 1.5:
@@ -1406,8 +1445,11 @@ func _retry_parking(data: Dictionary) -> void:
 	else:
 		next.append(_car_waypoint(escape))
 	next.append_array(roads.travel.route(_xy(escape),_xy(parking.route[0])))
-	for point in parking.route:
-		next.append(_garage_waypoint(point) if parking.get("underground",false) else _car_waypoint(point))
+	if parking.get("underground",false):
+		for point in parking.route:
+			next.append(_garage_waypoint(point))
+	else:
+		_append_parking_route(next,parking.route)
 	data.parking = parking
 	data.driving = next
 	data.step = 0

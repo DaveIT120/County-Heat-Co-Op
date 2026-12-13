@@ -213,7 +213,7 @@ func _sync_cameras() -> void:
 	camera_arm.position.y = _arm_height - drop
 	camera.rotation.y = angle_difference(rotation.y, _view_yaw)
 	if _seat_engaged and car_pose >= 0.999 and is_instance_valid(vehicle):
-		var eyes: Vector3 = vehicle.driver_view_position(_eye_offset+Vector3(0.23,0.035,0.035)*over_shoulder)
+		var eyes: Vector3 = vehicle.driver_view_position(_eye_offset,over_shoulder)
 		camera.global_transform = Transform3D(vehicle.global_basis.orthonormalized()*Basis(Vector3.UP,_car_look_yaw)*Basis(Vector3.RIGHT,_seat_pitch),eyes)
 	var pitch := clampf(camera.rotation.x, deg_to_rad(-65.0), deg_to_rad(50.0))
 	var look_basis := Basis.from_euler(Vector3(pitch, camera.rotation.y, 0))
@@ -709,8 +709,11 @@ func _ride(delta: float, car: Car) -> void:
 		var control := Vector3.ZERO
 		if _movement_enabled() and _seat_elapsed >= 1.0:
 			var axes := Input.get_vector("vehicle_left","vehicle_right","vehicle_forward","vehicle_reverse")
-			control = Vector3(axes.x, -axes.y, Input.get_action_strength("vehicle_brake"))
-		car.submit_controls(field_site.get_parent().waypoints.controls(car,control) if _movement_enabled() else control)
+			var vertical := Input.get_axis("fly_down","jump") if car.is_in_group("player_helicopter") else Input.get_action_strength("vehicle_brake")
+			control = Vector3(axes.x,-axes.y,vertical)
+		if _movement_enabled() and not car.is_in_group("player_helicopter"):
+			control = field_site.get_parent().waypoints.controls(car,control)
+		car.submit_controls(control)
 	elif _seat_elapsed >= 1.0:
 		camera.rotation = Vector3(_seat_pitch,0,0)
 		collider.disabled = false

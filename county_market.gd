@@ -7,9 +7,11 @@ const Parts := preload("res://vehicle_parts.gd")
 const WORKSHOP_PRICES := {&"repair": 300, &"tune": 450, &"paint": 90,
 	&"fasteners": 12, &"spark_plug": 24, &"drive_belt": 20, &"fuel_line": 32,
 	&"engine_block": 70, &"fuel_can": 20, &"tires": 35}
-const SERVICE_NAMES := {&"repair": "Reparieren", &"tune": "Tuning Stufe 3", &"paint": "Nächste Lackfarbe"}
+const SERVICE_NAMES := {&"repair": "Reparieren", &"tune": "Tuning Stufe 3", &"paint": "Lackfarbe wählen"}
 
 var _workshop_controls := {}
+var _paint_action: StringName
+var _paint_vehicle: NodePath
 
 var world: Node3D
 var vans := {}
@@ -92,19 +94,48 @@ func workshop_prompt(action: StringName) -> String:
 
 
 func use_workshop(action: StringName) -> void:
+	if _workshop_controls.get(action,{}).get("service")==&"paint":
+		var car := _vehicle_in_bay(_workshop_controls[action].bay)
+		if not car:
+			_show_workshop_feedback("Eigenes Fahrzeug in der markierten Bucht abstellen.")
+			return
+		_paint_action = action
+		_paint_vehicle = car.get_path()
+		world.paint_dialog.offer(PackedColorArray(car.WORKSHOP_PAINT),car.body_color,WORKSHOP_PRICES[&"paint"])
+		world._show_panel(world.paint_dialog)
+		return
+	_send_workshop_purchase(action)
+
+
+func confirm_workshop_paint(index: int) -> void:
+	world._show_panel(null)
+	_send_workshop_purchase(_paint_action,index,_paint_vehicle)
+
+
+func _send_workshop_purchase(action: StringName, color_index := -1, target := NodePath()) -> void:
 	if multiplayer.is_server():
-		_workshop_purchase(multiplayer.get_unique_id(),action)
+		_workshop_purchase(multiplayer.get_unique_id(),action,color_index,target)
 	else:
-		_request_workshop.rpc_id(1,action)
+		_request_workshop.rpc_id(1,action,color_index,target)
 
 
 @rpc("any_peer","call_remote","reliable")
-func _request_workshop(action: StringName) -> void:
+func _request_workshop(action: StringName, color_index: int, target: NodePath) -> void:
 	if multiplayer.is_server():
-		_workshop_purchase(multiplayer.get_remote_sender_id(),action)
+		_workshop_purchase(multiplayer.get_remote_sender_id(),action,color_index,target)
 
 
-func _workshop_purchase(peer: int, action: StringName) -> void:
+func _vehicle_in_bay(bay: Node3D) -> Node3D:
+	for candidate in get_tree().get_nodes_in_group("county_vehicle"):
+		if candidate.is_in_group("player_helicopter"):
+			continue
+		var at: Vector3 = bay.to_local(candidate.global_position)
+		if absf(at.x)<1.6 and absf(at.z)<2.7 and absf(at.y)<1.0 and candidate.driver_id==0 and absf(candidate.speed)<0.6 and not candidate.wrecked and (candidate.player_owned or candidate==world.field_site.car):
+			return candidate
+	return null
+
+
+func _workshop_purchase(peer: int, action: StringName, color_index := -1, target := NodePath()) -> void:
 	var player: CharacterBody3D = world.field_site._pickup_player(peer)
 	var entry: Dictionary = _workshop_controls.get(action,{})
 	if not player or entry.is_empty() or player.health<=0 or player.car_pose>0.03 or player.global_position.distance_to(entry.control.global_position)>3.5:
@@ -118,16 +149,11 @@ func _workshop_purchase(peer: int, action: StringName) -> void:
 	if Parts.PARTS.has(service):
 		world.field_site.spawn_collectible(service,1,{},player.global_position-Vector3.UP*0.32-player.global_basis.z*0.75)
 	else:
-		var vehicle: Node3D
-		for candidate in get_tree().get_nodes_in_group("county_vehicle"):
-			var at: Vector3 = entry.bay.to_local(candidate.global_position)
-			if absf(at.x)<1.6 and absf(at.z)<2.7 and absf(at.y)<1.0 and candidate.driver_id==0 and absf(candidate.speed)<0.6 and not candidate.wrecked and (candidate.player_owned or candidate==world.field_site.car):
-				vehicle = candidate
-				break
-		if not vehicle:
+		var vehicle := _vehicle_in_bay(entry.bay)
+		if not vehicle or (service==&"paint" and target!=vehicle.get_path()):
 			_workshop_feedback(peer,"Eigenes Fahrzeug in der markierten Bucht abstellen.")
 			return
-		if not vehicle.apply_workshop_service(service):
+		if not vehicle.apply_workshop_service(service,color_index):
 			_workshop_feedback(peer,"Dieser Service ist bereits erledigt.")
 			return
 	wallet.money -= cost
@@ -303,10 +329,9 @@ func _buy(peer: int, item: StringName) -> void:
 	world.field_site.spawn_collectible(item,1,{},player.global_position-Vector3.UP*0.32-player.global_basis.z*0.75)
 
 
-static func loot_value(item: StringName, difficulty: float) -> int:
+static func loot_value(item: StringName) -> int:
 	var spec := Catalog.item(item)
-	var base: int = spec.get("value",60+int(spec.rarity)*55)
-	return roundi(base*(1.0+difficulty*0.45))
+	return spec.get("value",12+int(spec.get("rarity",0))*8)
 
 
 func quote(van: Node3D, peer: int) -> Dictionary:
@@ -322,7 +347,7 @@ func quote(van: Node3D, peer: int) -> Dictionary:
 		var gross := 0
 		var fee: float = van.tax
 		if not token.is_empty():
-			gross = loot_value(entry.item,token.difficulty)*amount
+			gross = loot_value(entry.item)*amount
 			var distance: float = van.global_position.distance_to(token.at)
 			fee = maxf(0.045,van.tax-distance/6500.0)
 			total.xp += roundi(15+rarity*8+float(token.difficulty)*7.0)
@@ -330,10 +355,8 @@ func quote(van: Node3D, peer: int) -> Dictionary:
 			gross = roundi(price(entry.item)*0.55)*amount
 		elif Catalog.AMMO.has(entry.item):
 			gross = amount*2
-		elif Catalog.Valuables.ITEMS.has(entry.item):
-			gross = loot_value(entry.item,0.0)*amount
 		else:
-			gross = (12+rarity*11)*amount
+			gross = loot_value(entry.item)*amount
 		total.gross += gross
 		total.money += maxi(1,roundi(gross*(1.0-fee)))
 		total.count += amount

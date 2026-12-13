@@ -13,8 +13,11 @@ const SPORT_NOSE := [Vector3(0.65,0.57,-1.99),Vector3(0.86,0.67,-1.80),
 	Vector3(0.94,0.82,-1.37),Vector3(0.92,0.86,-0.63)]
 const SUPERCAR_NOSE := [Vector3(0.82,0.53,-2.05),Vector3(0.99,0.58,-1.88),
 	Vector3(1.00,0.75,-1.31),Vector3(0.98,0.84,-0.80)]
-const NOSES := {"sport":SPORT_NOSE,"supercar":SUPERCAR_NOSE}
+const BIG_VAN_NOSE := [Vector3(0.98,0.89,-2.27),Vector3(1.08,0.96,-2.12),
+	Vector3(1.11,1.03,-1.47),Vector3(1.11,1.08,-0.69)]
+const NOSES := {"sport":SPORT_NOSE,"supercar":SUPERCAR_NOSE,"bigvan":BIG_VAN_NOSE}
 const CABINS := {
+	"bigvan": [1.035,0.96,1.08,2.13,-1.45,-1.01,0.43,0.51],
 	"supercar": [0.83,0.62,0.84,1.30,-0.88,-0.30,0.49,1.05],
 	"offroad": [0.83,0.79,1.00,1.92,-0.67,-0.46,1.66,1.78],
 	"van": [0.87,0.84,1.02,2.22,-0.91,-0.44,1.88,2.0],
@@ -32,11 +35,13 @@ static func mesh_for(style: String, paint: Color, distant := false) -> ArrayMesh
 			"supercar": _supercar(surface,paint,distant)
 			"offroad": _offroad(surface,paint,distant)
 			"van": _van(surface,paint,distant)
+			"bigvan": _big_van(surface,paint,distant)
 			"pickup": _pickup(surface,paint,distant)
 		if distant:
+			var large := style=="bigvan"
 			for side in [-1,1]:
-				for z in [-1.25,1.24]:
-					_box(surface,Vector3(0.24,0.65,0.65),Vector3(side*0.88,0.34,z),TRIM)
+				for z in ([-1.43,1.95] if large else [-1.25,1.24]):
+					_box(surface,Vector3(0.24,0.65,0.65),Vector3(side*(1.04 if large else 0.88),0.34,z),TRIM)
 			for side in [-1,1]:
 				if style=="sport":
 					_box(surface,Vector3(0.22,0.08,0.24),Vector3(side*0.70,0.77,-1.59),Color("#eee5c6"))
@@ -44,6 +49,9 @@ static func mesh_for(style: String, paint: Color, distant := false) -> ArrayMesh
 				elif style=="supercar":
 					_append_supercar_lamp(surface,side,true,Color("#eee5c6"))
 					_append_supercar_lamp(surface,side,false,Color("#bd333d"))
+				elif large:
+					_box(surface,Vector3(0.38,0.18,0.05),Vector3(side*0.76,0.79,-2.27),Color("#eee5c6"))
+					_box(surface,Vector3(0.19,0.34,0.05),Vector3(side*0.95,0.96,3.04),Color("#bd333d"))
 				else:
 					_box(surface,Vector3(0.31,0.10,0.04),Vector3(side*0.65,0.72,-1.98),Color("#eee5c6"))
 					_box(surface,Vector3(0.29,0.12,0.04),Vector3(side*0.65,0.72,1.98),Color("#bd333d"))
@@ -224,6 +232,29 @@ static func _van(s: SurfaceTool, paint: Color, distant: bool) -> void:
 		_box(s,Vector3(0.82,1.12,0.08),Vector3(side*0.425,1.59,2.0),paint)
 		_box(s,Vector3(0.05,0.13,0.033),Vector3(side*0.13,1.31,2.05),TRIM)
 	_box(s,Vector3(1.8,0.20,0.13),Vector3(0,0.50,2.03),TRIM)
+
+
+static func _big_van(s: SurfaceTool, paint: Color, distant: bool) -> void:
+	var sections: Array[Vector3] = []
+	sections.assign(BIG_VAN_NOSE)
+	sections.append_array([Vector3(1.12,1.09,0.48),Vector3(1.12,1.09,2.74),
+		Vector3(1.07,1.08,2.98),Vector3(1.02,1.07,3.03)])
+	_sculpted_body(s,sections,0.35,paint,distant)
+	_cabin(s,"bigvan",paint,distant,false)
+	# Tall cargo box with a chamfered cap and split rear doors.
+	_box(s,Vector3(2.20,0.14,2.49),Vector3(0,2.41,1.68),paint)
+	_box(s,Vector3(2.07,0.095,2.28),Vector3(0,2.506,1.68),paint.lightened(0.06))
+	_box(s,Vector3(2.07,1.42,0.12),Vector3(0,1.70,0.44),paint)
+	_box(s,Vector3(1.33,0.18,0.095),Vector3(0,0.69,-2.26),TRIM)
+	_box(s,Vector3(2.15,0.16,0.18),Vector3(0,0.47,2.95),TRIM)
+	for side in [-1,1]:
+		_box(s,Vector3(0.095,1.4,2.45),Vector3(side*1.07,1.72,1.68),paint)
+		_box(s,Vector3(0.023,0.09,2.45),Vector3(side*1.125,1.08,1.70),TRIM)
+		_box(s,Vector3(0.95,1.30,0.11),Vector3(side*0.48,1.72,2.95),paint.lightened(0.03))
+		_box(s,Vector3(0.042,0.14,0.035),Vector3(side*0.12,1.42,3.023),STEEL)
+		_box(s,Vector3(0.11,0.12,0.21),Vector3(side*1.11,0.52,2.9),TRIM)
+	_box(s,Vector3(0.021,1.35,0.025),Vector3(0,1.72,3.015),TRIM)
+	_box(s,Vector3(0.36,0.13,0.03),Vector3(0,0.68,3.047),STEEL)
 
 
 static func _pickup(s: SurfaceTool, paint: Color, distant: bool) -> void:

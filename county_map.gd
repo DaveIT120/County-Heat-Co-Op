@@ -9,6 +9,10 @@ const Tower := preload("res://county_tower_plan.gd")
 const Pins := preload("res://county_map_pin.gd")
 const WORLD_SPAN := 4096.0
 const NEAR_SPAN := 240.0
+const LEGEND_ROW_HEIGHT := 22.0
+const LANDMARK_FOCUS_SPAN := 600.0
+const LEGEND_ROWS := ["Du","Mitspieler","Fahrzeuge","Schießstand"]
+const LEGEND_COLORS := [Color("#f6c371"),Color("#85cfec"),Color("#8ee0ad"),Color("#f3a978")]
 const FIELD := preload("res://field_site.gd")
 const Roads := preload("res://county_roads.gd")
 const PANEL_COLOR := Color("#121b20fa")
@@ -123,9 +127,6 @@ func _ready() -> void:
 				landmarks[kind] = PackedVector2Array()
 			landmarks[kind].append(_xz(building.global_position))
 	landmarks["guns"] = PackedVector2Array([_xz(world.market.shop.global_position)])
-	landmarks["black_market"] = PackedVector2Array()
-	for van in world.market.vans.values():
-		landmarks["black_market"].append(_xz(van.global_position))
 	resized.connect(_layout_square)
 	_layout_square()
 
@@ -163,6 +164,10 @@ func _process(delta: float) -> void:
 		_vehicles.clear()
 		if not transit_mode:
 			_vehicles = get_tree().get_nodes_in_group("county_emergency_car" if expanded else "county_vehicle")
+			if expanded:
+				for helicopter in get_tree().get_nodes_in_group("player_helicopter"):
+					if helicopter not in _vehicles:
+						_vehicles.append(helicopter)
 			for helicopter in world.population._air_units.values():
 				_vehicles.append(helicopter)
 	var player := _local_player()
@@ -257,8 +262,8 @@ func _draw_overlay() -> void:
 		if building:
 			var status: String = world.crime.timer_text(building) if world.crime.remaining(building)>0.0 else "%.1f / 10" % building.profile.difficulty
 			_text(Vector2(24,55),"%s  ·  %s" % [building.profile.title,status],14,Color("#a3a8a6") if world.crime.remaining(building)>0.0 else Accent)
-		if size.x - chart.end.x > 146.0:
-			_legend(chart.end.x + 23.0, chart.position.y + 21.0)
+		if _has_legend(chart):
+			_draw_legend(chart)
 	if player != null:
 		var forward := Vector3.FORWARD.rotated(Vector3.UP, player.facing_heading())
 		_marker(chart, _xz(player.global_position), Accent, "Du" if expanded else "", _xz(forward))
@@ -439,12 +444,19 @@ func _update_vehicle_icons(chart: Rect2) -> void:
 		var color := Color("#6a85ae")
 		var length := clampf(2.4 * scale_factor,3.8,7.0)
 		var width := clampf(0.98 * scale_factor,2.0,3.5)
-		var priority := false
+		var helicopter := vehicle.is_in_group("player_helicopter") or not vehicle is MapVehicle
+		var priority := helicopter
 		if vehicle is MapVehicle:
-			color = vehicle.body_color.lightened(0.20)
-			if vehicle is MapSedan and vehicle.emergency != "":
+			color = vehicle.body_color.lightened(0.24)
+			if vehicle is MapSedan and vehicle.emergency!="":
 				priority = true
-				color = Color("#d04e55") if vehicle.emergency=="medical" else Color("#3564bb")
+				if vehicle.emergency=="medical":
+					color = Color("#d04e55")
+				else:
+					match vehicle.response_model:
+						"swat": color = Color("#484b62")
+						"military": color = Color("#647c43")
+						_: color = Color("#3564bb")
 			elif vehicle.get_meta("commuter",false):
 				color = Color("#b8653c")
 			if vehicle.wrecked:
@@ -453,6 +465,8 @@ func _update_vehicle_icons(chart: Rect2) -> void:
 			priority = true
 		var direction := _xz(-vehicle.global_basis.z)
 		_batch_icon(point,direction,length,width,color,occupied,priority)
+		if helicopter:
+			_batch_icon(point,direction.orthogonal(),5.8,0.82,MAP_INK,occupied,true)
 	for line in world.transit.lines:
 		var point: Vector2 = center+(line.display-_center)*scale_factor
 		if bounds.has_point(point):
@@ -719,7 +733,7 @@ func _draw_landmarks(chart: Rect2) -> void:
 		if _span > 850 and kind in ["cafe","market","garage"]:
 			continue
 		var style: Array = POIS[kind]
-		for location: Vector2 in landmarks.get(kind,[]):
+		for location: Vector2 in _poi_locations(kind):
 			var point := chart.get_center() + (location-_center)*chart.size.x/_span
 			var block := Vector2i((point/19.0).floor())
 			if not frame.has_point(point) or used.has(block):
@@ -756,20 +770,82 @@ func _text(at: Vector2, caption: String, font_size: int, color: Color) -> void:
 	_overlay.draw_string(ThemeDB.fallback_font, at, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
-func _legend(left: float, top: float) -> void:
-	var labels := ["Du", "Mitspieler", "Fahrzeuge", "Schießstand"]
-	var colors := [Accent, Ally, Color("#8ee0ad"), Color("#f3a978")]
-	for index in labels.size():
-		var at := Vector2(left, top + index * 22)
-		_overlay.draw_circle(at - Vector2(0, 4), 3.5, colors[index])
-		_text(at + Vector2(11, 0), labels[index], 13, Ink)
-	var row := labels.size()
-	for kind in POIS:
-		var style: Array = POIS[kind]
-		var at := Vector2(left,top+row*22)
-		Pins.draw(_overlay,at-Vector2(0,4),kind,style[2])
-		_text(at+Vector2(11,0),style[0],13,Ink)
-		row += 1
+func _has_legend(chart: Rect2) -> bool:
+	return expanded and not is_instance_valid(_interior) and size.x-chart.end.x>146.0
+
+
+func _legend_rect(chart: Rect2) -> Rect2:
+	return Rect2(Vector2(chart.end.x+14.0,chart.position.y+6.0),
+		Vector2(size.x-chart.end.x-24.0,LEGEND_ROW_HEIGHT*(LEGEND_ROWS.size()+POIS.size())))
+
+
+func _draw_legend(chart: Rect2) -> void:
+	var rect := _legend_rect(chart)
+	var pointer := get_local_mouse_position()
+	var kinds := POIS.keys()
+	for row in LEGEND_ROWS.size()+kinds.size():
+		var origin := rect.position+Vector2(0,row*LEGEND_ROW_HEIGHT)
+		if Rect2(origin,Vector2(rect.size.x,LEGEND_ROW_HEIGHT)).has_point(pointer):
+			_overlay.draw_rect(Rect2(origin,Vector2(rect.size.x,LEGEND_ROW_HEIGHT)),Color("#30424a"))
+		var at := origin+Vector2(9,15)
+		if row<LEGEND_ROWS.size():
+			_overlay.draw_circle(at-Vector2(0,4),3.5,LEGEND_COLORS[row])
+			_text(at+Vector2(11,0),LEGEND_ROWS[row],13,Ink)
+		else:
+			var kind: String = kinds[row-LEGEND_ROWS.size()]
+			var style: Array = POIS[kind]
+			Pins.draw(_overlay,at-Vector2(0,4),kind,style[2])
+			_text(at+Vector2(11,0),style[0],13,Ink)
+
+
+func _poi_locations(kind: String) -> PackedVector2Array:
+	if kind=="black_market":
+		var positions := PackedVector2Array()
+		for van in world.market.vans.values():
+			if is_instance_valid(van):
+				positions.append(_xz(van.global_position))
+		return positions
+	return landmarks.get(kind,PackedVector2Array())
+
+
+func _legend_target(row: int) -> Vector2:
+	var player := _local_player()
+	if not player:
+		return Vector2.INF
+	var origin := _xz(player.global_position)
+	var positions := PackedVector2Array()
+	match row:
+		0: return origin
+		1:
+			for peer: Node3D in world.players.get_children():
+				if peer!=player:
+					positions.append(_xz(peer.global_position))
+		2:
+			for vehicle in _vehicles:
+				if is_instance_valid(vehicle) and not (vehicle is MapVehicle and vehicle.despawned):
+					positions.append(_xz(vehicle.global_position))
+		3: return FIELD.RANGE_CENTER
+		_: positions = _poi_locations(POIS.keys()[row-LEGEND_ROWS.size()])
+	var best := Vector2.INF
+	var shortest := INF
+	for point in positions:
+		var distance := origin.distance_squared_to(point)
+		if distance<shortest:
+			shortest = distance
+			best = point
+	return best
+
+
+func _focus_legend_row(row: int, chart: Rect2) -> void:
+	var target := _legend_target(row)
+	if not target.is_finite():
+		return
+	_center = target
+	_span = minf(_span,LANDMARK_FOCUS_SPAN)
+	_limit_center()
+	var cursor := chart.get_center()+(target-_center)*chart.size.x/_span
+	warp_mouse(cursor)
+	_overlay.queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -777,6 +853,13 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			var chart := _square()
+			if event.pressed and _has_legend(chart):
+				var legend := _legend_rect(chart)
+				if legend.has_point(event.position):
+					_focus_legend_row(floori((event.position.y-legend.position.y)/LEGEND_ROW_HEIGHT),chart)
+					accept_event()
+					return
 			if event.pressed and _chart.has_point(event.position):
 				_pressed_at = event.position
 			elif transit_mode and _pressed_at.is_finite() and _pressed_at.distance_squared_to(event.position)<25.0 and _chart.has_point(event.position):

@@ -63,7 +63,7 @@ func parking_slots() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for z in range(-13,15,3):
 		var points := PackedVector3Array()
-		for local in [Vector3(0,0.24,26),Vector3(-10,0.30,16),Vector3(-13.2,0.30,z),Vector3(-18.15,0.32,z)]:
+		for local in [Vector3(0,0.24,26),Vector3(0,0.30,16),Vector3(-13.2,0.30,16),Vector3(-13.2,0.30,z),Vector3(-18.15,0.32,z)]:
 			points.append(to_global(local))
 		result.append({"route":points,"yaw":global_rotation.y+PI/2.0,"garage":self})
 	return result
