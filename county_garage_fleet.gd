@@ -216,6 +216,41 @@ func cheat_spawn(peer: int, model: String) -> String:
 	return "%s gespawnt." % model if vehicle else "Fahrzeug konnte nicht gespawnt werden."
 
 
+@rpc("any_peer","call_remote","reliable")
+func request_owned(id: String) -> void:
+	summon_owned(multiplayer.get_remote_sender_id(),id)
+
+
+func summon_owned(peer: int,id: String) -> void:
+	if not multiplayer.is_server() or not world.in_game:
+		return
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	var vehicles: Dictionary = world.market.account(peer).get("vehicles",{})
+	if not player or player.health<=0 or player.car_pose>0.03 or not vehicles.has(id) or not _records.has(id):
+		return
+	if vehicles[id].profile!=player.appearance.get("id",""):
+		return
+	var record: Dictionary = _records[id]
+	var car: Car = record.car
+	if is_instance_valid(car) and (car.driver_id!=0 or car.burning or car.wrecked):
+		world.market._workshop_feedback(peer,"Das Fahrzeug ist besetzt oder beschädigt.")
+		return
+	if not is_instance_valid(car) and ($Vehicles.get_child_count()>=CAR_LIMIT or record.state.get("wrecked",false)):
+		world.market._workshop_feedback(peer,"Das Fahrzeug kann im Moment nicht gerufen werden.")
+		return
+	var pose := _cheat_spawn_pose(player,record.large)
+	if not pose.origin.is_finite():
+		world.market._workshop_feedback(peer,"Kein freier Platz für das Fahrzeug.")
+		return
+	record.pose = pose
+	if is_instance_valid(car):
+		car.global_transform = pose
+		car.velocity = Vector3.ZERO
+		car.speed = 0.0
+	else:
+		_spawn_vehicle({"home":id,"pose":pose,"state":record.state})
+
+
 func _cheat_spawn_pose(player: CharacterBody3D, large := false, aircraft := false) -> Transform3D:
 	var forward := -player.global_basis.z.slide(Vector3.UP).normalized()
 	var right := forward.cross(Vector3.UP)

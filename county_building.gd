@@ -206,7 +206,7 @@ func _build_stash_pad(w: float, d: float, tier: int) -> void:
 	var slope := Basis(Vector3.RIGHT,atan2(rise,STASH_RAMP))
 	var middle := Vector3(0,0.08-rise*0.5,d*0.5+STASH_APRON+STASH_RAMP*0.5)
 	var ramp := Vector3(5.4,0.17,Vector2(STASH_RAMP,rise).length()+0.18)
-	pieces.append(Transform3D(slope.scaled_local(ramp),middle))
+	pieces.append(Transform3D(slope*Basis.from_scale(ramp),middle))
 	colors.append(Color("#85877c"))
 	_solid(Transform3D(slope,middle),ramp)
 	if tier==3:

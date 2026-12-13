@@ -52,10 +52,11 @@ var _carried_id: StringName
 var _service_anchor: Node3D
 var _service_model: Node3D
 var _service_id: StringName
+const Profiles := preload("res://county_profiles.gd")
 var npc_render := false
 
 
-func build(jacket_color: Color, police := false, response_uniform := "") -> void:
+func build(jacket_color: Color, police := false, response_uniform := "", appearance := {}) -> void:
 	_plain_color = jacket_color
 	_shirt_material = _material(jacket_color)
 	var pants := Props.material("#46533b" if response_uniform=="military" else "#252a30" if response_uniform=="swat" else "#25272a" if response_uniform=="mafia" else "#223347" if police else "#355880")
@@ -63,6 +64,10 @@ func build(jacket_color: Color, police := false, response_uniform := "") -> void
 	var leather := Props.material("#272727")
 	var sole := Props.material("#252622" if police else "#d2c8a9")
 	var skin := Props.material("#c98e69")
+	if not appearance.is_empty() and not police:
+		pants.albedo_color = Profiles.color(appearance,"pants")
+		leather.albedo_color = Profiles.color(appearance,"shoes")
+		skin.albedo_color = Profiles.color(appearance,"skin")
 
 	_hips = _pivot(self, Vector3(0, -0.02, 0))
 	_torso = _pivot(_hips, Vector3.ZERO)
@@ -75,7 +80,17 @@ func build(jacket_color: Color, police := false, response_uniform := "") -> void
 	_vest_root = Props.pivot(_torso, Vector3.ZERO)
 
 	_head = _pivot(_torso, Vector3(0, 0.45, 0))
-	_build_face(skin, police)
+	_build_face(skin, police,appearance)
+	if not police:
+		var style := int(appearance.get("style",0))
+		if style==2:
+			var lapel := _material(_plain_color.darkened(0.25))
+			var collar := Props.material("#ebe6de")
+			Props.box(_torso,Vector3(0.10,0.12,0.012),Vector3(0,0.35,-0.133),collar)
+			for side in [-1,1]:
+				var edge := Props.box(_torso,Vector3(0.04,0.16,0.014),Vector3(side*0.063,0.32,-0.14),lapel)
+				edge.rotation.z = side*0.30
+		_torso.scale.x = [1.0,0.89,1.13][int(appearance.get("build",0))]
 	_mask = Props.box(_head,Vector3(0.246,0.091,0.086),Vector3(0,0.086,-0.099),Props.material("#25292d"))
 	_mask.hide()
 	_glasses = Props.pivot(_head, Vector3(0, 0.190, -0.111))
@@ -96,7 +111,7 @@ func build(jacket_color: Color, police := false, response_uniform := "") -> void
 		Props.box(arm, Vector3(0.138, 0.167, 0.146), Vector3(0, -0.060, 0), _shirt_material)
 		Props.box(arm, Vector3(0.117, 0.092, 0.119), Vector3(0, -0.154, 0), skin)
 		var elbow := _pivot(arm, Vector3(0, -0.191, 0))
-		Props.box(elbow, Vector3(0.108, 0.209, 0.112), Vector3(0, -0.101, 0), skin)
+		Props.box(elbow, Vector3(0.108, 0.209, 0.112), Vector3(0, -0.101, 0), _shirt_material if int(appearance.get("style",0))>0 else skin)
 		Props.box(elbow, Vector3(0.115, 0.101, 0.123), Vector3(0, -0.226, -0.005), skin)
 		_arms.append(arm)
 		_forearms.append(elbow)
@@ -137,12 +152,17 @@ func _set_tactical_vest(military: bool) -> void:
 		Props.box(_vest_root,Vector3(0.096,0.105,0.067),Vector3(side*0.107,0.15,-0.17),strap)
 
 
-func _build_face(skin: Material, police: bool) -> void:
+func _build_face(skin: StandardMaterial3D, police: bool, appearance: Dictionary) -> void:
 	var hair := Props.material("#392a24")
 	var cream := Props.material("#f3deca")
 	var iris := Props.material("#493529", 0.05)
 	var lips := Props.material("#844e43")
 	var warm_skin := Props.material("#b87656")
+	if not appearance.is_empty() and not police:
+		hair.albedo_color = Profiles.color(appearance,"hair")
+		iris.albedo_color = Profiles.color(appearance,"eyes")
+		warm_skin.albedo_color = skin.albedo_color.darkened(0.13)
+		_head.scale.x = [1.0,0.9,1.08][int(appearance.get("face",0))]
 	Props.box(_head, Vector3(0.237, 0.232, 0.219), Vector3(0, 0.156, 0), skin)
 	Props.box(_head, Vector3(0.173, 0.059, 0.185), Vector3(0, 0.052, -0.020), skin)
 	for side in [-1, 1]:
@@ -153,8 +173,10 @@ func _build_face(skin: Material, police: bool) -> void:
 		brow.rotation.z = side * -0.09
 	Props.box(_head, Vector3(0.037, 0.041, 0.036), Vector3(0, 0.143, -0.124), skin)
 	Props.box(_head, Vector3(0.061, 0.008, 0.007), Vector3(0, 0.091, -0.114), lips)
-	if not police:
+	if not police and int(appearance.get("cut",0))!=2:
 		Props.box(_head, Vector3(0.244, 0.063, 0.246), Vector3(0, 0.257, 0.004), hair)
+		if int(appearance.get("cut",0))==1:
+			return
 		Props.box(_head, Vector3(0.227, 0.043, 0.196), Vector3(0.005, 0.292, 0.019), hair)
 		Props.box(_head, Vector3(0.071, 0.049, 0.023), Vector3(0.073, 0.238, -0.111), hair)
 	Props.box(_head, Vector3(0.238, 0.084, 0.032), Vector3(0, 0.211, 0.103), hair)
@@ -239,7 +261,7 @@ func set_outfit(outfit: Dictionary) -> void:
 		return
 	var hawaiian: bool = outfit.get(&"shirt") == &"hawaiian_shirt"
 	_flowers.visible = hawaiian
-	_shirt_material.albedo_color = Color(Clothes.HAWAII) if hawaiian else _plain_color
+	_shirt_material.albedo_color = Color(Clothes.HAWAII) if hawaiian else Color(Outfits.item(outfit.get(&"shirt",&"")).get("color",_plain_color))
 	_glasses.visible = outfit.get(&"eyewear") == &"sunglasses"
 	var vest: StringName = outfit.get(&"vest", &"")
 	if vest != _outfit.get(&"vest", &""):

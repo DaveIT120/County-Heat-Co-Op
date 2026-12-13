@@ -59,6 +59,10 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		_ammo(root, id)
 	elif id == &"hawaiian_shirt":
 		_shirt(root, held)
+	elif Outfits.item(id).get("slot")==&"shirt":
+		var textile := Props.material(Outfits.item(id).color)
+		Props.box(root,Vector3(0.20,0.07,0.15),Vector3.ZERO,textile)
+		Props.box(root,Vector3(0.16,0.016,0.15),Vector3(0,0.037,0.01),textile)
 	elif id == &"sunglasses":
 		if not held:
 			root.rotation.x = PI * 0.5

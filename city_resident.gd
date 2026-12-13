@@ -208,7 +208,8 @@ func _select_detail(delta: float) -> void:
 		body = Crew.new()
 		body.npc_render = true
 		add_child(body)
-		body.build(_jacket,uniform,response_uniform)
+		var variation := {} if uniform else preload("res://county_profiles.gd").appearance(hash(str(name)))
+		body.build(_jacket if uniform else preload("res://county_profiles.gd").color(variation,"shirt"),uniform,response_uniform,variation)
 		if dealer_style>=0:
 			body.dress_dealer(dealer_style)
 		if civilian_sidearm != &"":

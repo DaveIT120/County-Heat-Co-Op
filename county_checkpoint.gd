@@ -3,12 +3,12 @@ extends RefCounted
 const DIR := "user://checkpoints/"
 
 
-static func files() -> PackedStringArray:
+static func files(profile_id := "") -> PackedStringArray:
 	var paths := PackedStringArray()
 	var dir := DirAccess.open(DIR)
 	if dir:
 		for file in dir.get_files():
-			if file.ends_with(".save"):
+			if file.ends_with(".save") and (profile_id.is_empty() or str(read(file).get("host",{}).get("profile","")) in ["",profile_id]):
 				paths.append(file)
 	paths.sort()
 	paths.reverse()
@@ -46,7 +46,7 @@ static func read(name: String) -> Dictionary:
 
 static func character(player) -> Dictionary:
 	var gear = player.gear
-	return {"position":player.vehicle.exit_position() if is_instance_valid(player.vehicle) else player.global_position,
+	return {"profile":str(player.appearance.get("id","")),"position":player.vehicle.exit_position() if is_instance_valid(player.vehicle) else player.global_position,
 		"yaw":player.rotation.y,"health":player.health,"slots":gear.inventory.slots.duplicate(true),"outfit":gear.outfit.duplicate(),
 		"weapons":gear._weapons.duplicate(true),"assigned":gear._assigned.duplicate(),"weapon":gear.weapon_id,
 		"equipped":gear.equipped,"held":gear.held_slot()}
@@ -94,7 +94,7 @@ static func county(world) -> Dictionary:
 		if building.room_generation()!=0 or building._refit_pending:
 			layouts.append([str(building.name),building.layout_epoch,building._refit_revision,building._refit_pending])
 	return {"minutes":world.clock.minutes,"elapsed":world.clock.seconds(),"loot":loot,"drops":drops,
-		"layouts":layouts,"interiors":site.interiors.states,"locks":world.security._opened,"empty_registers":world.security.empty_registers,"banks":world.security.bank_records,"subdued":world.security.subdued_until,"robbed":world.crime.robbed_until,
+		"layouts":layouts,"property_owners":world.property_owners,"interiors":site.interiors.states,"locks":world.security._opened,"empty_registers":world.security.empty_registers,"banks":world.security.bank_records,"subdued":world.security.subdued_until,"robbed":world.crime.robbed_until,
 		"progress":world.crime._loot_progress,"tokens":world.crime._loot_tokens,"serial":world.crime._next_loot_token,
 		"sold":world.market.sold,"host_crime":world.crime._state(1),"windows":site._broken_windows,
 		"wallet":world.market.account(1),"garages":garages,"car":world.population.fleet.car_state(car),"pose":car.global_transform}
@@ -102,6 +102,7 @@ static func county(world) -> Dictionary:
 
 static func restore_county(world,data: Dictionary) -> void:
 	world.clock.sync_clock(data.minutes,data.elapsed)
+	world.property_owners = data.get("property_owners",{})
 	world.market._set_account(1,data.wallet)
 	world.crime.robbed_until = data.robbed
 	for entry in data.get("layouts",[]):

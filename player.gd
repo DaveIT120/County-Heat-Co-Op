@@ -26,6 +26,7 @@ const Gear := preload("res://player_gear.gd")
 const Car := preload("res://field_car.gd")
 const Sounds := preload("res://field_audio.gd")
 
+var appearance := {}
 var jacket_color := Color("#ce833c")
 var health := 100
 var _respawn_after := 0.0
@@ -113,7 +114,7 @@ func _ready() -> void:
 	_remote_yaw = rotation.y
 	_view_yaw = rotation.y
 	collider.shape = collider.shape.duplicate()
-	model.build(jacket_color)
+	model.build(jacket_color,false,"",appearance)
 	if is_multiplayer_authority():
 		camera_arm.add_excluded_object(get_rid())
 		_sync_cameras()

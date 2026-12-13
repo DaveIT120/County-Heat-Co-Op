@@ -66,7 +66,7 @@ static func _grow(room: StaticBody3D, area: Rect2, tier: int) -> void:
 						var direction := Vector3(cos(angle),0,sin(angle))
 						var leaf := position+Vector3.UP*height*(0.49+layer*0.23)+direction*radius*0.55
 						var basis := Basis(Vector3.UP,-angle)*Basis(Vector3.BACK,0.37)
-						canopy.append(Transform3D(basis.scaled_local(Vector3(radius,0.025,radius*0.26)),leaf))
+						canopy.append(Transform3D(basis*Basis.from_scale(Vector3(radius,0.025,radius*0.26)),leaf))
 	var leaf_mesh := PrismMesh.new()
 	leaf_mesh.material = Props.material("#416d32",0.0,0.87)
 	_batch(room,leaf_mesh,canopy)
