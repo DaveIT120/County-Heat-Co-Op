@@ -84,6 +84,8 @@ var _head_skins: Array[StandardMaterial3D] = []
 var _tail_skins: Array[StandardMaterial3D] = []
 var _radio: AudioStreamPlayer3D
 var _engine: AudioStreamPlayer3D
+var _last_audio_position := Vector3.INF
+var _traffic_audio_speed := 0.0
 var _latch: AudioStreamPlayer3D
 var _blast_audio: AudioStreamPlayer3D
 
@@ -768,6 +770,24 @@ func _set_controls(control: Vector3) -> void:
 
 func _physics_process(delta: float) -> void:
 	_door_time = maxf(0.0, _door_time - delta)
+	if traffic_mode and driver_id==0:
+		var camera := get_viewport().get_camera_3d()
+		var nearby := camera!=null and camera.global_position.distance_squared_to(global_position)<55.0*55.0
+		var ground_speed := 0.0
+		if _last_audio_position.is_finite() and delta>0.0:
+			var movement := global_position-_last_audio_position
+			if movement.length_squared()<9.0:
+				ground_speed = Vector2(movement.x,movement.z).length()/delta
+		_last_audio_position = global_position
+		_traffic_audio_speed = lerpf(_traffic_audio_speed,ground_speed,1.0-exp(-8.0*delta))
+		var moving := nearby and not wrecked and _traffic_audio_speed>0.45
+		_engine.pitch_scale = 0.72+minf(_traffic_audio_speed,21.0)*0.035
+		_engine.max_distance = 55.0
+		_engine.volume_db = -23.0
+		if moving and not _engine.playing:
+			_engine.play()
+		elif not moving and _engine.playing:
+			_engine.stop()
 	if traffic_mode and driver_id == 0 and not is_instance_valid(traffic_driver) and not burning:
 		return
 	if multiplayer.is_server():
@@ -802,7 +822,8 @@ func _physics_process(delta: float) -> void:
 	_steering.rotation.z = lerpf(_steering.rotation.z, _controls.x * -0.48, 1.0 - exp(-10.0 * delta))
 	_driver_hands.visible = driver_id != 0 and _door_time < 0.45
 	_instruments.text = "%02d km/h   %s\nKAR %d%%  TANK %d%%" % [roundi(absf(speed) * 3.6), "RUN" if engine_on else "OFF", ceilf(condition.x), ceilf(fuel)]
-	_engine.pitch_scale = 0.65 + absf(speed) * 0.047
+	if not traffic_mode or driver_id!=0:
+		_engine.pitch_scale = 0.65 + absf(speed) * 0.047
 	for tail in _tail_skins:
 		tail.emission_energy_multiplier = 1.3 if brake_lights else 0.26 if headlights_on else 0.0
 
@@ -1162,6 +1183,9 @@ func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steer
 
 func _refresh_dashboard() -> void:
 	_display.text = STATIONS[station]
+	if not traffic_mode:
+		_engine.max_distance = 16.0
+		_engine.volume_db = -20.0
 	if engine_on and not _engine.playing:
 		_engine.play()
 	elif not engine_on:

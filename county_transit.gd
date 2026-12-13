@@ -5,7 +5,7 @@ const Props := preload("res://prop_mesh.gd")
 const FARE := 2
 const DWELL := 11.0
 const SEATS := 8
-const LINE_STATE_WIDTH := 11
+const LINE_STATE_WIDTH := 12
 const Clock := preload("res://county_clock.gd")
 const Sounds := preload("res://field_audio.gd")
 const TrainCinematic := preload("res://county_train_cinematic.gd")
@@ -154,7 +154,7 @@ func _regional_bus(curve: Curve2D, code: String) -> void:
 						_append_bus_bay(route,stops,_roads.bus_bays[key],"Überland %s · %d" % [code,number])
 					continue
 			_add_waypoint(route,center,direction)
-	_spawn_line(code,"Überlandbus "+code,"bus",route,stops,8.0)
+	_spawn_line(code,"Überlandbus "+code,"bus",route,stops,9.5)
 
 
 func _append_bus_bay(route: Array[Dictionary], stops: Array[Dictionary], bay: Dictionary, title: String) -> void:
@@ -289,6 +289,7 @@ func _arrive(line: Dictionary, point: Dictionary) -> void:
 		line.speed = 0.0
 		line.stop = point.stop
 		if line.has("rail"):
+			line.rail_visit = int(line.get("rail_visit",0))+1
 			_set_rail_departure(line)
 		else:
 			line.dwell = _stop_dwell(line.stops[line.stop])
@@ -361,7 +362,7 @@ func _line(code: String, title: String, tram: bool, junctions: Array, names: Arr
 		track.mesh = rails.commit()
 		track.material_override = Props.material("#777d81", 0.65, 0.42)
 		add_child(track,true)
-	_spawn_line(code,title,"tram" if tram else "bus",route,stops,9.5 if tram else 8.0)
+	_spawn_line(code,title,"tram" if tram else "bus",route,stops,11.0 if tram else 9.5)
 
 
 func _spawn_line(code: String, title: String, kind: String, route: Array[Dictionary], stops: Array[Dictionary], speed: float, color := Color.TRANSPARENT, consist := 0) -> void:
@@ -516,6 +517,7 @@ func _physics_process(delta: float) -> void:
 				snapshot[offset+8] = line.get("rail_distance",0.0)
 				snapshot[offset+9] = line.get("departure",0.0)
 				snapshot[offset+10] = line.get("delay",0.0)
+				snapshot[offset+11] = line.get("rail_visit",0)
 			_receive_lines.rpc(snapshot)
 	if wagon_dialog.visible and _wagon_line>=0:
 		var line := lines[_wagon_line]
@@ -574,32 +576,73 @@ func _rail_sound(line: Dictionary,nearby: bool) -> void:
 	var closing: bool = state>=0 and line.dwell>0.60 and line.dwell<4.2
 	var was_closing: bool = line.get("sound_closing",false)
 	line.sound_closing = closing
-	var voice: AudioStreamPlayer3D = line.get("roll_audio")
-	var wanted: bool = nearby and world.in_game and state<0 and line.speed>1.3
-	if wanted:
-		if not voice:
-			voice = AudioStreamPlayer3D.new()
-			voice.bus = &"Effects"
-			voice.max_distance = 88.0
-			voice.unit_size = 8.0
-			voice.stream = Sounds.track(&"train_roll")
-			line.car.add_child(voice)
-			line.roll_audio = voice
-		voice.volume_db = lerpf(-29.0,-14.5,clampf(float(line.speed)/float(line.limit),0.0,1.0))
-		voice.pitch_scale = lerpf(0.82,1.12,clampf(float(line.speed)/float(line.limit),0.0,1.0))
-		if not voice.playing:
-			voice.play()
-	elif voice and voice.playing:
-		voice.stop()
-	if not nearby or not world.in_game or previous==-2:
+	var train: Node3D = line.car
+	var exterior: float = 1.0-cinematic.cabin_mix(train)
+	var audible: bool = nearby and world.in_game and exterior>0.015
+	var roll: AudioStreamPlayer3D = line.get("roll_audio")
+	var cue: AudioStreamPlayer3D = line.get("exterior_cue")
+	var running: bool = audible and state<0 and line.speed>1.3
+	if running:
+		if not roll:
+			roll = _train_emitter(train)
+			roll.stream = Sounds.track(&"train_roll")
+			line.roll_audio = roll
+		var speed_mix := clampf(float(line.speed)/float(line.limit),0.0,1.0)
+		roll.volume_db = lerpf(-24.0,-11.0,speed_mix)+linear_to_db(exterior)
+		roll.pitch_scale = lerpf(0.82,1.12,speed_mix)
+		if not roll.playing:
+			roll.play()
+	elif roll and roll.playing:
+		roll.stop()
+	if not audible:
+		if cue and cue.playing:
+			cue.stop()
 		return
-	var position := Vector3(line.position.x,line.height+1.0,line.position.y)
-	if state>=0 and previous<0:
-		Sounds.play_at(self,&"train_arrive",position,100.0,-11.0)
-	elif state<0 and previous>=0:
-		Sounds.play_at(self,&"train_depart",position,100.0,-11.0)
-	elif closing and not was_closing:
-		Sounds.play_at(self,&"train_door",position,76.0,-11.0)
+	var event := &""
+	if previous>=0 and state<0:
+		event = &"train_depart"
+	elif previous!=-2 and closing and not was_closing:
+		event = &"train_door"
+	if not event.is_empty():
+		if not cue:
+			cue = _train_emitter(train)
+			line.exterior_cue = cue
+		cue.stream = Sounds.track(event)
+		cue.play()
+	if (roll and roll.playing) or (cue and cue.playing):
+		var source := _nearest_train_audio_point(train)
+		if roll and roll.playing:
+			roll.global_position = source
+		if cue and cue.playing:
+			cue.global_position = source
+			cue.volume_db = -8.0+linear_to_db(exterior)
+
+
+func _train_emitter(train: Node3D) -> AudioStreamPlayer3D:
+	var source := AudioStreamPlayer3D.new()
+	source.bus = &"Effects"
+	source.max_distance = 120.0
+	source.unit_size = 12.0
+	train.add_child(source)
+	return source
+
+
+func _nearest_train_audio_point(train: Node3D) -> Vector3:
+	var camera := get_viewport().get_camera_3d()
+	if camera==null:
+		return train.global_position+Vector3.UP
+	var listener := camera.global_position
+	var best: Vector3 = train.global_position+Vector3.UP
+	var gap := best.distance_squared_to(listener)
+	for i in range(1,train.coaches.size()):
+		var before: Vector3 = train.coaches[i-1].global_position+Vector3.UP
+		var after: Vector3 = train.coaches[i].global_position+Vector3.UP
+		var point := Geometry3D.get_closest_point_to_segment(listener,before,after)
+		var distance := point.distance_squared_to(listener)
+		if distance<gap:
+			best = point
+			gap = distance
+	return best
 
 
 func _drive(line: Dictionary, delta: float) -> void:
@@ -701,6 +744,9 @@ func reset_session() -> void:
 		line.height = point.get("height",INF)
 		line.display_height = line.height
 		if line.has("rail"):
+			line.rail_visit = 0
+			line.sound_stop = -2
+			line.sound_closing = false
 			line.rail_distance = point.track_m
 			line.display_distance = line.rail_distance
 			_set_rail_departure(line)
@@ -1108,16 +1154,16 @@ func _receive_ride(peer: int, assignment: Vector2i, exit_at: Vector3) -> void:
 	else:
 		riders.erase(peer)
 	if player and peer == multiplayer.get_unique_id():
-		var rail := assignment.x>=0 and lines[assignment.x].has("rail")
-		var rail_exit: bool = not rail and cinematic.active() and exit_at.is_finite()
+		var boarding := assignment.x>=0
+		var rail_exit: bool = not boarding and cinematic.active() and exit_at.is_finite()
 		if rail_exit:
 			cinematic.start_exit(exit_at)
-		elif not rail:
+		elif not boarding:
 			cinematic.finish()
 		player.set_transit_seat(assignment,exit_at)
-		if rail:
+		if boarding:
 			cinematic.start(player,lines[assignment.x].car,assignment.y)
-		world.set_train_view(rail or rail_exit)
+		world.set_train_view(boarding or rail_exit)
 		if rail_exit:
 			player.input_enabled = false
 
@@ -1138,3 +1184,4 @@ func _receive_lines(snapshot: PackedFloat32Array) -> void:
 			line.rail_distance = snapshot[offset+8]
 			line.departure = snapshot[offset+9]
 			line.delay = snapshot[offset+10]
+			line.rail_visit = int(snapshot[offset+11])

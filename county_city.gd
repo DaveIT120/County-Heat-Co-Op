@@ -337,7 +337,11 @@ func _redesign_result(result: String) -> void:
 func renew_property(site: Node3D, epoch: int, visitors: PackedVector3Array) -> void:
 	if not multiplayer.is_server() or not site._refit_pending:
 		return
-	var crime = get_parent().get_parent().crime
+	var world := get_parent().get_parent()
+	if world.property_owners.has(str(site.name)):
+		site._refit_pending = false
+		return
+	var crime = world.crime
 	if crime and crime.remaining(site)>0.0:
 		return
 	var before: int = site.room_generation()

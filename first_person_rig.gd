@@ -34,6 +34,7 @@ var _service_prop: Node3D
 var _service_id: StringName
 var _reload_shell: MeshInstance3D
 var _sleeve: StandardMaterial3D
+var _skin: Array[StandardMaterial3D] = []
 var _upper_arms: Array[MeshInstance3D] = []
 var _forearms: Array[MeshInstance3D] = []
 var _cuffs: Array[MeshInstance3D] = []
@@ -149,6 +150,7 @@ func _ready() -> void:
 func _hand(side: float) -> Node3D:
 	var hand := Props.pivot(_rig, Vector3(side * 0.19, -0.30, -0.59))
 	var skin := Props.material("#c98e69")
+	_skin.append(skin)
 	Props.box(hand, Vector3(0.087, 0.074, 0.097), Vector3.ZERO, skin)
 	_upper_arms.append(Props.box(_rig, Vector3(0.088, 0.083, 1.0), Vector3.ZERO, skin))
 	_forearms.append(Props.box(_rig, Vector3(0.077, 0.070, 1.0), Vector3.ZERO, skin))
@@ -183,8 +185,13 @@ func set_equipped(equipped: bool) -> void:
 	_weapon.visible = equipped
 
 
+func set_skin(tint: Color) -> void:
+	for material in _skin:
+		material.albedo_color = tint
+
+
 func set_shirt(outfit: Dictionary, plain_color: Color) -> void:
-	_sleeve.albedo_color = Color(Clothes.HAWAII) if outfit.get(&"shirt") == &"hawaiian_shirt" else plain_color
+	_sleeve.albedo_color = Color(Clothes.HAWAII) if outfit.get(&"shirt") == &"hawaiian_shirt" else Color(preload("res://outfit_catalog.gd").item(outfit.get(&"shirt",&"")).get("color",plain_color))
 
 
 func set_carried_item(item: StringName) -> void:

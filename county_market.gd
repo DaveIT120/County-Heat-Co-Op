@@ -21,6 +21,8 @@ var shady_dealers := {}
 var _dealer_serial := 0
 var _dealer_calls := {}
 var vans := {}
+const Wardrobe := preload("res://outfit_catalog.gd")
+var clothing_shop: StaticBody3D
 var shop: Node3D
 var accounts := {}
 var sold := {}
@@ -62,6 +64,52 @@ func setup(host: Node3D) -> void:
 	sign.position = Vector3(0,1.65,-0.004)
 	var display := Props.pivot(shop,Vector3(0,1.02,0))
 	preload("res://weapon_models.gd").build(display,&"pistol")
+	clothing_shop = StaticBody3D.new()
+	clothing_shop.name = "CountyClothing"
+	add_child(clothing_shop)
+	clothing_shop.position = shop.position+Vector3(-3.2,0,2.1)
+	var paint := Props.material("#654361")
+	Props.box(clothing_shop,Vector3(2.4,1.05,0.78),Vector3.UP*0.52,paint)
+	Props.solid_box(clothing_shop,Vector3(2.4,1.05,0.78),Vector3.UP*0.52)
+	Props.area(clothing_shop,Vector3(2.45,1.35,1.10),Vector3.UP*1.04,&"clothing_shop")
+	var clothing_sign := Label3D.new()
+	clothing_sign.text = "COUNTY CLOTHING"
+	clothing_sign.font_size = 34
+	clothing_sign.pixel_size = 0.0045
+	clothing_shop.add_child(clothing_sign)
+	clothing_sign.position = Vector3(0,1.7,0.05)
+	Props.box(clothing_shop,Vector3(2.5,0.36,0.07),Vector3(0,1.7,0),paint)
+
+
+func clothing_unlocked(wallet: Dictionary,id: StringName) -> bool:
+	return id in Wardrobe.STARTER or id in wallet.get("wardrobe",[])
+
+
+func buy_clothing(id: StringName) -> void:
+	if multiplayer.is_server():
+		_purchase_clothing(multiplayer.get_unique_id(),id)
+	else:
+		_request_clothing.rpc_id(1,id)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_clothing(id: StringName) -> void:
+	_purchase_clothing(multiplayer.get_remote_sender_id(),id)
+
+
+func _purchase_clothing(peer: int,id: StringName) -> void:
+	if not multiplayer.is_server() or not world.in_game or not Wardrobe.STORE.has(id):
+		return
+	var player: CharacterBody3D = world.field_site._pickup_player(peer)
+	if not player or player.health<=0 or player.global_position.distance_to(clothing_shop.global_position)>4.0:
+		return
+	var wallet := account(peer)
+	var price_value: int = Wardrobe.STORE[id]
+	if not clothing_unlocked(wallet,id) or wallet.money<price_value:
+		return
+	wallet.money -= price_value
+	_publish(peer,wallet)
+	world.field_site.spawn_collectible(id,1,{},player.global_position-Vector3.UP*0.25-player.global_basis.z*0.66)
 
 
 func _build_workshop(building: Node3D) -> void:
@@ -180,6 +228,14 @@ func purchase_display_car(peer: int, car: Node3D) -> void:
 	if wallet.money<price:
 		_workshop_feedback(peer,"Nicht genug Geld.")
 		return
+	var profile_id := str(player.appearance.get("id",""))
+	if profile_id.is_empty() or not car.has_meta("fleet_record"):
+		_workshop_feedback(peer,"Erstelle ein Profil, um Fahrzeuge zu kaufen.")
+		return
+	var id := str(car.get_meta("fleet_record"))
+	var vehicles: Dictionary = wallet.get("vehicles",{}).duplicate(true)
+	vehicles[id] = {"profile":profile_id,"name":str(car.sale_caption()).get_slice(" · ",0)}
+	wallet.vehicles = vehicles
 	car.complete_sale()
 	wallet.money -= price
 	_publish(peer,wallet)
@@ -343,7 +399,7 @@ static func loot_value(item: StringName) -> int:
 
 
 func quote(van: Node3D, peer: int) -> Dictionary:
-	var total := {"money":0,"xp":0,"gross":0,"count":0,"fee":0,"rows":[]}
+	var total := {"money":0,"xp":0,"gross":0,"count":0,"fee":0,"rows":[],"unlocks":[]}
 	for entry in van.trunk.inventory.slots:
 		if int(entry.get("seller",0))!=peer:
 			continue
@@ -351,6 +407,13 @@ func quote(van: Node3D, peer: int) -> Dictionary:
 		if not token.is_empty() and sold.has(token.id):
 			continue
 		var amount: int = entry.quantity
+		if Wardrobe.PATTERNS.has(entry.item):
+			var unlocked: StringName = Wardrobe.PATTERNS[entry.item]
+			if not unlocked in total.unlocks:
+				total.unlocks.append(unlocked)
+			total.rows.append({"name":Wardrobe.item(unlocked).name+" (Katalog)","count":amount,"gross":0})
+			total.count += amount
+			continue
 		var rarity: int = Catalog.item(entry.item).rarity
 		var gross := 0
 		var fee: float = van.tax
@@ -411,6 +474,11 @@ func _sell(peer: int, action: StringName) -> void:
 	var wallet := account(peer)
 	wallet.money += offer.money
 	wallet.xp += offer.xp
+	var unlocked: Array = wallet.get("wardrobe",[])
+	for id in offer.unlocks:
+		if not id in unlocked:
+			unlocked.append(id)
+	wallet.wardrobe = unlocked
 	_publish(peer,wallet)
 	van.trunk._publish()
 	_complete_sale(peer,action,offer)

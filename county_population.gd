@@ -76,6 +76,8 @@ func build(host: Node3D, landscape: Node3D, county: Node3D, county_clock: Node) 
 		if kind=="park":
 			_destinations.park.append(building)
 	for home in city.residences:
+		if home.get_meta("underground_bar",false):
+			continue
 		var options := {}
 		for task in ["park","market","errand","parking","work"]:
 			var nearby: Array = _destinations["market" if task=="errand" else task].duplicate()
@@ -2053,6 +2055,7 @@ func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer :
 	add_child(corpse)
 	corpse.add_to_group("county_corpses")
 	corpse.build(at,yaw,jacket,push,point)
+	preload("res://field_audio.gd").play_at(self,&"object_impact",at,18.0,-13.0,0.73)
 	if peer>0:
 		var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 		if player:

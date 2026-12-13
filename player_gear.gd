@@ -73,6 +73,8 @@ func _ready() -> void:
 	rig = Rig.new()
 	add_child(rig)
 	rig.set_shirt(outfit, player.jacket_color)
+	if not player.appearance.is_empty():
+		rig.set_skin(preload("res://county_profiles.gd").color(player.appearance,"skin"))
 	rig.action_finished.connect(_finish_action)
 	rig.animation_cue.connect(_animation_sound)
 	_audio = AudioStreamPlayer.new()
@@ -307,12 +309,22 @@ func _interact() -> void:
 		return
 	if _focus == &"":
 		return
+	if str(_focus).begins_with("furniture_"):
+		site.get_parent().furniture.begin(str(_focus).trim_prefix("furniture_"))
+		return
+	if _focus in [&"bar_enter",&"bar_exit"]:
+		if not carrying_cargo():
+			site.get_parent().bar.use(player,_focus==&"bar_enter")
+		return
 	if String(_focus).begins_with("LootBag"):
 		var bag := get_tree().get_first_node_in_group(_focus)
 		if bag and bag.storage.accessible(player):
 			var world = site.get_parent()
 			world.field_menu.open(self,false,false,bag.storage)
 			world._show_panel(world.field_menu)
+		return
+	if _focus==&"clothing_shop":
+		site.get_parent().open_clothing()
 		return
 	if _focus==&"buy_dealer_car":
 		site.focused_car.request_control(_focus)
@@ -382,6 +394,12 @@ func _context_label() -> String:
 				return ""
 			title = "Mit Händler sprechen"
 		return "[%s] %s" % [Bindings.display_name(&"interact"),title]
+	if _focus in [&"bar_enter",&"bar_exit"]:
+		return "[%s] %s" % [Bindings.display_name(&"interact"),"Bar betreten" if _focus==&"bar_enter" else "Bar verlassen"]
+	if str(_focus).begins_with("furniture_"):
+		return "[%s] Möbelpaket aufnehmen" % Bindings.display_name(&"interact")
+	if _focus==&"clothing_shop":
+		return "[%s] Kleidungskatalog" % Bindings.display_name(&"interact")
 	if _focus==&"buy_dealer_car":
 		return "[%s] Kaufen · %s" % [Bindings.display_name(&"interact"),site.focused_car.sale_caption()]
 	if String(_focus).begins_with("workshop_"):

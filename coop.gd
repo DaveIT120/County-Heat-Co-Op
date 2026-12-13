@@ -13,6 +13,9 @@ const CountyLockDialog := preload("res://county_lock_dialog.gd")
 const CountyMarket := preload("res://county_market.gd")
 
 const Checkpoint := preload("res://county_checkpoint.gd")
+const Profiles := preload("res://county_profiles.gd")
+var profiles := Profiles.new()
+var _guest_profile := {}
 var home := preload("res://county_start_menu.gd").new()
 var keypad := preload("res://bank_keypad.gd").new()
 var cables := preload("res://cable_dialog.gd").new()
@@ -50,6 +53,16 @@ var military_base: Node3D
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
+var _buy_property := Button.new()
+var _order_furniture := OptionButton.new()
+var furniture := preload("res://county_furniture.gd").new()
+var _selected_property: Node3D
+var property_owners := {}
+var bar := preload("res://county_underground_bar.gd").new()
+var garage_menu := PopupPanel.new()
+var _garage_list := VBoxContainer.new()
+var clothing_menu := PopupPanel.new()
+var _clothing_list := VBoxContainer.new()
 var _property_from_map := false
 var _hud_tick := 0.0
 var city: Node3D
@@ -71,8 +84,13 @@ var city: Node3D
 
 
 func _ready() -> void:
+	profiles.load_profiles()
 	preload("res://county_audio_settings.gd").setup($Interface/Settings/Fields)
 	city = $Landscape.get_node("City")
+	add_child(bar)
+	bar.build(self)
+	add_child(furniture)
+	furniture.world = self
 	clock = CountyClock.new()
 	clock.name = "CountyClock"
 	clock.add_to_group("county_clock")
@@ -157,6 +175,17 @@ func _ready() -> void:
 	$Interface/Pause/Fields/Settings.pressed.connect(_show_panel.bind(settings_menu))
 	$Interface/Pause/Fields/Coop.pressed.connect(open_lobby)
 	$Interface/Pause/Fields/Quit.pressed.connect(get_tree().quit)
+	var garage_button := Button.new()
+	garage_button.text = "Meine Fahrzeuge"
+	$Interface/Pause/Fields.add_child(garage_button)
+	garage_button.pressed.connect(_open_garage)
+	$Interface.add_child(garage_menu)
+	garage_menu.add_child(_garage_list)
+	$Interface.add_child(clothing_menu)
+	clothing_menu.add_child(_clothing_list)
+	clothing_menu.popup_hide.connect(func():
+		if _active_panel==null:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
 	$Interface/Settings/Fields/Keybindings.pressed.connect(_show_panel.bind(binding_menu))
 	$Interface/Settings/Fields/Back.pressed.connect(_settings_back)
 	binding_menu.back_requested.connect(_show_panel.bind(settings_menu))
@@ -173,6 +202,66 @@ func _ready() -> void:
 	_setup_frontend()
 	_show_panel(home)
 	_refresh_hint()
+
+
+func open_clothing() -> void:
+	const Wardrobe := preload("res://outfit_catalog.gd")
+	for control in _clothing_list.get_children():
+		_clothing_list.remove_child(control)
+		control.queue_free()
+	var wallet: Dictionary = market.account(multiplayer.get_unique_id())
+	var title := Label.new()
+	title.text = "Kleidungskatalog"
+	_clothing_list.add_child(title)
+	for id in Wardrobe.STORE:
+		var price: int = Wardrobe.STORE[id]
+		var unlocked: bool = market.clothing_unlocked(wallet,id)
+		var purchase := Button.new()
+		purchase.text = "%s · $%d" % [Wardrobe.item(id).name,price] if unlocked else "Gesperrt · "+str(Wardrobe.item(id).name)
+		purchase.disabled = not unlocked or wallet.money<price
+		purchase.pressed.connect(_buy_clothing_from_catalog.bind(id))
+		_clothing_list.add_child(purchase)
+	var close := Button.new()
+	close.text = "Schließen"
+	close.pressed.connect(clothing_menu.hide)
+	_clothing_list.add_child(close)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	clothing_menu.popup_centered(Vector2i(320,270))
+
+
+func _buy_clothing_from_catalog(id: StringName) -> void:
+	clothing_menu.hide()
+	market.buy_clothing(id)
+
+
+func _open_garage() -> void:
+	for control in _garage_list.get_children():
+		_garage_list.remove_child(control)
+		control.queue_free()
+	var peer := multiplayer.get_unique_id()
+	var vehicles: Dictionary = market.account(peer).get("vehicles",{})
+	var title := Label.new()
+	title.text = "Meine Fahrzeuge" if not vehicles.is_empty() else "Hier erscheinen deine gekauften Fahrzeuge."
+	_garage_list.add_child(title)
+	for id in vehicles:
+		var summon := Button.new()
+		summon.text = str(vehicles[id].name)+" rufen"
+		summon.pressed.connect(_summon_vehicle.bind(id))
+		_garage_list.add_child(summon)
+	var close := Button.new()
+	close.text = "Schließen"
+	close.pressed.connect(garage_menu.hide)
+	_garage_list.add_child(close)
+	garage_menu.popup_centered(Vector2i(320,210))
+
+
+func _summon_vehicle(id: String) -> void:
+	garage_menu.hide()
+	_show_panel(null)
+	if multiplayer.is_server():
+		population.fleet.summon_owned(multiplayer.get_unique_id(),id)
+	else:
+		population.fleet.request_owned.rpc_id(1,id)
 
 
 func _setup_frontend() -> void:
@@ -199,6 +288,9 @@ func _setup_frontend() -> void:
 
 
 func new_checkpoint() -> void:
+	if profiles.current().is_empty():
+		home.edit_profile()
+		return
 	if _return_to_active_lobby():
 		return
 	_start_solo("Lokales Spiel")
@@ -275,6 +367,7 @@ func _collect_guest(token: int) -> void:
 func _guest_data(token: int,data: Dictionary) -> void:
 	if multiplayer.is_server() and saving and token==save_request:
 		saving = false
+		data.profile = str(_guest_profile.get("id",""))
 		data.wallet = market.account(multiplayer.get_remote_sender_id())
 		data.crime = crime._state(multiplayer.get_remote_sender_id())
 		_write_checkpoint(data)
@@ -305,7 +398,7 @@ func open_lobby() -> void:
 	local_ips.text = "Lokale IP: %s   ·   UDP %d" % [", ".join(ips),PORT]
 	lobby_save.clear()
 	lobby_save.add_item("Neue Koop-Sitzung")
-	for file in Checkpoint.files():
+	for file in Checkpoint.files(profiles.active_id):
 		lobby_save.add_item(file.get_slice("_",0).replace("T","  "))
 		lobby_save.set_item_metadata(lobby_save.item_count-1,file)
 	_set_session_active(not multiplayer.multiplayer_peer is OfflineMultiplayerPeer)
@@ -378,6 +471,15 @@ func _create_property_panel() -> void:
 	_property_text.custom_minimum_size.x = 385
 	_property_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layout.add_child(_property_text)
+	_buy_property.pressed.connect(_purchase_selected_property)
+	layout.add_child(_buy_property)
+	_order_furniture.add_item("Möbel bestellen")
+	for key in furniture.STOCK:
+		var spec: Array = furniture.STOCK[key]
+		_order_furniture.add_item("%s · $%d" % [spec[0],spec[1]])
+		_order_furniture.set_item_metadata(_order_furniture.item_count-1,key)
+	_order_furniture.item_selected.connect(_order_selected_furniture)
+	layout.add_child(_order_furniture)
 	var close := Button.new()
 	close.text = "Schließen"
 	close.pressed.connect(_close_property)
@@ -388,11 +490,76 @@ func _open_property(building: Node3D, from_map: bool) -> void:
 	if building == null:
 		return
 	_property_from_map = from_map
+	_selected_property = building
 	var info: Dictionary = building.profile
 	_property_text.text = "%s\nSchwierigkeit %.1f / 10\n\nBeutepool\n%s" % [info.title,info.difficulty,building.loot_pool()]
 	if crime.remaining(building)>0.0:
 		_property_text.text += "\n\n"+crime.timer_text(building)
+	var owner: Dictionary = property_owners.get(str(building.name),{})
+	if not owner.is_empty():
+		_property_text.text += "\n\nOwned by "+str(owner.name)
+	var peer := multiplayer.get_unique_id()
+	_buy_property.visible = not from_map and owner.is_empty() and _property_price(building)>0 and not crime.masked(peer) and crime.wanted(peer)==0
+	_buy_property.text = "Haus kaufen · $%d" % _property_price(building)
+	_order_furniture.visible = not from_map and furniture.can_order(peer,str(building.name))
+	_order_furniture.disabled = not str(owner.get("delivery","")).is_empty()
+	_order_furniture.set_item_text(0,"Lieferung offen" if _order_furniture.disabled else "Möbel bestellen")
+	_order_furniture.select(0)
 	_show_panel(property_panel)
+
+
+func _property_price(building: Node3D) -> int:
+	if building.get_meta("underground_bar",false) or building.get_meta("kind","") not in preload("res://property_profile.gd").HOMES:
+		return 0
+	return 350+roundi(float(building.profile.difficulty)*110.0)
+
+
+func _order_selected_furniture(index: int) -> void:
+	if index>0 and is_instance_valid(_selected_property):
+		furniture.order(str(_selected_property.name),_order_furniture.get_item_metadata(index))
+	_order_furniture.select(0)
+
+
+func _purchase_selected_property() -> void:
+	if not is_instance_valid(_selected_property):
+		return
+	var key := str(_selected_property.name)
+	if multiplayer.is_server():
+		_buy_home(multiplayer.get_unique_id(),key)
+	else:
+		_request_home.rpc_id(1,key)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_home(key: String) -> void:
+	_buy_home(multiplayer.get_remote_sender_id(),key)
+
+
+func _buy_home(peer: int,key: String) -> void:
+	if not multiplayer.is_server() or not in_game or property_owners.has(key) or crime.masked(peer) or crime.wanted(peer)>0:
+		return
+	var player := players.get_node_or_null(str(peer)) as Node3D
+	var site := city.get_node_or_null(NodePath(key)) as Node3D
+	if not player or not site or not site.is_in_group("county_property") or city.nearest_building(player.global_position,12.0)!=site:
+		return
+	var price := _property_price(site)
+	var profile: Dictionary = player.appearance
+	var wallet: Dictionary = market.account(peer)
+	if price<=0 or profile.is_empty() or wallet.money<price:
+		market._workshop_feedback(peer,"Hauskauf erfordert ein Profil und ausreichend Guthaben.")
+		return
+	wallet.money -= price
+	market._publish(peer,wallet)
+	_receive_property_owners(property_owners.merged({key:{"id":profile.id,"name":profile.name,"color":Profiles.color(profile,"shirt")}}))
+	if not multiplayer.get_peers().is_empty():
+		_receive_property_owners.rpc(property_owners)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_property_owners(owners: Dictionary) -> void:
+	property_owners = owners
+	if _active_panel==property_panel and is_instance_valid(_selected_property):
+		_open_property(_selected_property,_property_from_map)
 
 
 func _close_property() -> void:
@@ -414,7 +581,16 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		if not (_active_panel==binding_menu and binding_menu.is_listening()):
 			return
-	if transit.cinematic.transitioning() and event.is_action_pressed("interact"):
+	if furniture.placing():
+		if event.is_action_pressed("interact"):
+			furniture.place()
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("pause_menu"):
+			furniture.cancel()
+			get_viewport().set_input_as_handled()
+			return
+	if bar.is_processing() or transit.cinematic.transitioning() and event.is_action_pressed("interact"):
 		get_viewport().set_input_as_handled()
 		return
 	var local_gear: Node = local_player.get("gear") if local_player else null
@@ -710,6 +886,11 @@ func _make_player(peer_id: int) -> Node:
 	player.position = Vector3(-47.5 if peer_id == 1 else -45.4,1.0,15.6)
 	if peer_id != 1:
 		player.set("jacket_color", Color("#44a6ae"))
+	var is_local := peer_id==multiplayer.get_unique_id()
+	var appearance: Dictionary = profiles.current() if is_local else _guest_profile if multiplayer.is_server() else {}
+	if not appearance.is_empty():
+		player.appearance = appearance.duplicate()
+		player.jacket_color = Profiles.color(appearance,"shirt")
 	return player
 
 
@@ -741,6 +922,7 @@ func _start_solo(message: String) -> void:
 	population.reset_session()
 	crime.reset_session()
 	market.reset_session()
+	property_owners = {}
 	security.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
@@ -815,12 +997,13 @@ func _configure_link(peer_id: int) -> void:
 
 func _connected() -> void:
 	status.text = "Mit %s verbunden. Warte auf den Host." % address.text
-	_ready_for_lobby.rpc_id(1)
+	_ready_for_lobby.rpc_id(1,profiles.current())
 
 
 @rpc("any_peer","call_remote","reliable")
-func _ready_for_lobby() -> void:
+func _ready_for_lobby(appearance := {}) -> void:
 	if multiplayer.is_server() and lobby_ready!=multiplayer.get_remote_sender_id():
+		_guest_profile = Profiles.sanitize(appearance)
 		lobby_ready = multiplayer.get_remote_sender_id()
 		if in_game:
 			_spawn_guest(lobby_ready)
@@ -868,6 +1051,8 @@ func _start_coop() -> void:
 		Checkpoint.restore_county(self,data.world)
 		Checkpoint.restore_character(players.get_node("1"),data.host)
 	guest_checkpoint = data.get("guest",{})
+	if str(guest_checkpoint.get("profile","")) not in ["",str(_guest_profile.get("id",""))]:
+		guest_checkpoint = {}
 	_spawn_guest(lobby_ready)
 	_show_panel(null)
 
@@ -875,16 +1060,20 @@ func _start_coop() -> void:
 func _spawn_guest(peer_id: int) -> void:
 	if not players.has_node(str(peer_id)):
 		players.add_child(_make_player(peer_id))
-		_prepare_roster.rpc_id(peer_id,peer_id)
+		_prepare_roster.rpc_id(peer_id,peer_id,profiles.current())
 
 
 @rpc("authority","call_remote","reliable")
-func _prepare_roster(peer_id: int) -> void:
+func _prepare_roster(peer_id: int,host_profile := {}) -> void:
 	if peer_id!=multiplayer.get_unique_id():
 		return
 	for id: int in [1,peer_id]:
 		if not players.has_node(str(id)):
-			players.add_child(_make_player(id))
+			var player := _make_player(id)
+			if id==1 and not host_profile.is_empty():
+				player.appearance = Profiles.sanitize(host_profile)
+				player.jacket_color = Profiles.color(player.appearance,"shirt")
+			players.add_child(player)
 	_roster_ready.rpc_id(1)
 
 
@@ -898,6 +1087,7 @@ func _roster_ready() -> void:
 		if guest_checkpoint.has("wallet"):
 			market._set_account(peer_id,guest_checkpoint.wallet)
 		city.sync_layouts(peer_id)
+		_receive_property_owners.rpc_id(peer_id,property_owners)
 		field_site.sync_peer(peer_id)
 		crime.sync_peer(peer_id)
 		market.sync_peer(peer_id)

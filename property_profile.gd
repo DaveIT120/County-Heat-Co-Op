@@ -44,6 +44,8 @@ static func reward(fixture: String, seed_value: int, kind := "house") -> StringN
 	rng.seed = hash([seed_value,fixture,kind])
 	if fixture=="painting":
 		return &"small_painting" if rng.randf()<0.7 else &"painting"
+	if fixture=="closet" and kind in HOMES and rng.randf()<0.24:
+		return &"island_sample" if rng.randf()<0.6 else &"tailor_sample"
 	if fixture=="closet" and rng.randf()<0.48:
 		return &"safe_key"
 	if fixture not in ["closet","safe","loose","vase","cabinet","drawer"]:

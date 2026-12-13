@@ -268,7 +268,10 @@ func _draw_overlay() -> void:
 		var building := pointed_property()
 		if building:
 			var status: String = world.crime.timer_text(building) if world.crime.remaining(building)>0.0 else "%.1f / 10" % building.profile.difficulty
-			_text(Vector2(24,55),"%s  ·  %s" % [building.profile.title,status],14,Color("#a3a8a6") if world.crime.remaining(building)>0.0 else Accent)
+			var owner: Dictionary = world.property_owners.get(str(building.name),{})
+			if not owner.is_empty():
+				status = "Owned by "+str(owner.name)
+			_text(Vector2(24,55),"%s  ·  %s" % [building.profile.title,status],14,owner.get("color",Accent))
 		if _has_legend(chart):
 			_draw_legend(chart)
 	if player != null:

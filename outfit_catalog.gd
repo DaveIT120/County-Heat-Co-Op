@@ -1,7 +1,14 @@
 extends RefCounted
 
 const SLOTS := {&"shirt": "Oberteil", &"eyewear": "Brille", &"vest": "Schutzweste"}
+const SHIRTS := [&"", &"hawaiian_shirt", &"crew_tee", &"burgundy_tee", &"county_blazer"]
+const STORE := {&"crew_tee":35,&"burgundy_tee":45,&"sunglasses":60,&"hawaiian_shirt":85,&"county_blazer":180}
+const STARTER := [&"crew_tee",&"burgundy_tee",&"sunglasses"]
+const PATTERNS := {&"island_sample":&"hawaiian_shirt",&"tailor_sample":&"county_blazer"}
 const ITEMS := {
+	&"crew_tee":{"name":"Marineblaues T-Shirt","slot":&"shirt","color":"#3f5470"},
+	&"burgundy_tee":{"name":"Bordeauxrotes T-Shirt","slot":&"shirt","color":"#842f48"},
+	&"county_blazer":{"name":"Dunkles Sakko","slot":&"shirt","color":"#242731"},
 	&"hawaiian_shirt": {"name": "Hawaii-Hemd", "slot": &"shirt"},
 	&"sunglasses": {"name": "Sonnenbrille", "slot": &"eyewear"},
 	&"light_vest": {"name": "Leichte Schutzweste", "slot": &"vest", "color": "#647460", "speed": 0.98,
@@ -38,13 +45,14 @@ static func encode(outfit: Dictionary) -> int:
 	var vest: int = maxi(0, VESTS.find(outfit.get(&"vest", &"")))
 	var shirt := int(outfit.get(&"shirt") == &"hawaiian_shirt")
 	var eyewear := int(outfit.get(&"eyewear") == &"sunglasses")
-	return vest | (shirt << 2) | (eyewear << 3)
+	var style := maxi(0,SHIRTS.find(outfit.get(&"shirt",&"")))
+	return vest | (shirt << 2) | (eyewear << 3) | (style << 4)
 
 
 static func decode(value: int) -> Dictionary:
 	return {
 		&"vest": VESTS[value & 3],
-		&"shirt": &"hawaiian_shirt" if value & 4 else &"",
+		&"shirt": SHIRTS[clampi(value >> 4,0,SHIRTS.size()-1)] if value>=16 else (&"hawaiian_shirt" if value & 4 else &""),
 		&"eyewear": &"sunglasses" if value & 8 else &"",
 	}
 

@@ -5,6 +5,8 @@ const MELEE := [&"knife", &"brass_knuckles"]
 # Display name, stack, trunk footprint, rarity, description, average value.
 const ITEMS := {
 	&"boltcutter":["Bolzenschneider",1,Vector2i(2,1),1,"Öffnet markierte Stellen am Militärzaun.",130],
+	&"island_sample":["Hawaii-Stoffmuster",1,Vector2i.ONE,2,"Beim Schwarzmarkt-Händler für den Kleidungskatalog abgeben.",0],
+	&"tailor_sample":["Muster des Schneiders",1,Vector2i.ONE,3,"Beim Schwarzmarkt-Händler für den Kleidungskatalog abgeben.",0],
 	&"blunt":["Blunt",1,Vector2i.ONE,1,"Kann im Inventar angezündet werden.",30],
 	&"weed":["Cannabis",1,Vector2i.ONE,2,"Versiegelter Beutel.",180],
 	&"lsd":["LSD",1,Vector2i.ONE,3,"Verpacktes Sammlerstück aus dem Versteck.",300],
@@ -74,6 +76,8 @@ static func model(root: Node3D,id: StringName) -> void:
 	var brass := Props.material("#cfa65b",0.55)
 	var dark := Props.material("#392e2b")
 	match id:
+		&"island_sample",&"tailor_sample":
+			Props.box(root,Vector3(0.20,0.05,0.15),Vector3.ZERO,Props.material("#9b3568" if id==&"island_sample" else "#333c5a"))
 		&"blunt":
 			var roll := Props.cylinder(root,0.013,0.126,Vector3.ZERO,Props.material("#76543d"))
 			roll.rotation.x = PI*0.5
