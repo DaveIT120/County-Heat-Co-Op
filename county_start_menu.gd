@@ -9,6 +9,10 @@ var _selector := MenuButton.new()
 var _editor := ConfirmationDialog.new()
 var _display_name := LineEdit.new()
 var _choices := {}
+var _editing := false
+var _preview := SubViewport.new()
+var _model: Node3D
+var _preview_line := Label.new()
 
 
 func build(world: Node) -> void:
@@ -43,12 +47,32 @@ func build(world: Node) -> void:
 	_selector.offset_right = -24.0
 	_selector.offset_top = 18.0
 	_selector.get_popup().id_pressed.connect(_select_profile)
-	add_child(_editor)
+	get_parent().add_child(_editor)
 	_editor.title = "Charakter erstellen"
 	_editor.get_ok_button().text = "Profil speichern"
 	_editor.confirmed.connect(_save_profile)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation",18)
+	_editor.add_child(columns)
+	var frame := SubViewportContainer.new()
+	frame.custom_minimum_size = Vector2(220,330)
+	frame.stretch = true
+	columns.add_child(frame)
+	frame.add_child(_preview)
+	_preview.own_world_3d = true
+	_preview.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	var camera := Camera3D.new()
+	camera.position = Vector3(1.7,1.10,-3.3)
+	camera.fov = 34.0
+	_preview.add_child(camera)
+	camera.look_at(Vector3(0,0.08,0))
+	camera.make_current()
+	var lamp := DirectionalLight3D.new()
+	lamp.rotation_degrees = Vector3(-28,148,0)
+	_preview.add_child(lamp)
 	var fields := VBoxContainer.new()
-	_editor.add_child(fields)
+	columns.add_child(fields)
+	fields.add_child(_preview_line)
 	_display_name.max_length = 28
 	_display_name.placeholder_text = "Profilname"
 	fields.add_child(_display_name)
@@ -66,19 +90,46 @@ func build(world: Node) -> void:
 			choice.add_item(value)
 		grid.add_child(choice)
 		_choices[key] = choice
+		choice.item_selected.connect(func(_index): _update_preview())
 	refresh()
 	if world.profiles.current().is_empty():
 		edit_profile.call_deferred()
 
 
-func edit_profile() -> void:
-	_display_name.clear()
-	_editor.popup_centered(Vector2i(380,470))
+func edit_profile(existing := false) -> void:
+	_editing = existing and not _world.profiles.current().is_empty()
+	var profile: Dictionary = _world.profiles.current() if _editing else {}
+	_display_name.text = str(profile.get("name",""))
+	_editor.title = "Charakter anpassen" if _editing else "Charakter erstellen"
+	_preview_line.text = ""
+	for key in _choices:
+		_choices[key].select(int(profile.get(key,0)))
+	_update_preview()
+	_editor.popup_centered(Vector2i(620,450))
+
+
+func _appearance_values() -> Dictionary:
+	var values := {}
+	for key in _choices:
+		values[key] = _choices[key].selected
+	return values
+
+
+func _update_preview() -> void:
+	if is_instance_valid(_model):
+		_preview.remove_child(_model)
+		_model.queue_free()
+	var choices := _appearance_values()
+	_model = preload("res://crew_model.gd").new()
+	_preview.add_child(_model)
+	_model.build(Profiles.color(choices,"shirt"),false,"",choices)
 
 
 func _select_profile(index: int) -> void:
 	if index==0:
 		edit_profile()
+	elif index==1 and not _world.profiles.current().is_empty():
+		edit_profile(true)
 	else:
 		var id: String = _selector.get_popup().get_item_metadata(index)
 		var result: Error = _world.profiles.activate(id)
@@ -89,13 +140,13 @@ func _select_profile(index: int) -> void:
 
 func _save_profile() -> void:
 	if _display_name.text.strip_edges().is_empty():
-		message.text = "Gib einen Profilnamen ein."
-		_editor.popup_centered.call_deferred(Vector2i(380,470))
+		_preview_line.text = "Gib einen Profilnamen ein."
+		_editor.popup_centered.call_deferred(Vector2i(620,450))
 		return
-	var values := {}
-	for key in _choices:
-		values[key] = _choices[key].selected
-	var result: Error = _world.profiles.create(_display_name.text,values)
+	var values := _appearance_values()
+	var result: Error = _world.profiles.revise(_display_name.text,values) if _editing else _world.profiles.create(_display_name.text,values)
+	if result==OK and (_editing or _world.in_game):
+		_world.apply_current_appearance()
 	message.text = "" if result==OK else "Profil konnte nicht gespeichert werden."
 	refresh()
 
@@ -106,6 +157,8 @@ func refresh() -> void:
 	var menu := _selector.get_popup()
 	menu.clear()
 	menu.add_item("Neues Profil",0)
+	if not profiles.current().is_empty():
+		menu.add_item("Aktiven Charakter anpassen",1)
 	for id in profiles.entries:
 		var entry: Dictionary = profiles.entries[id]
 		var index := menu.item_count

@@ -48,6 +48,18 @@ func create(display_name: String, choices: Dictionary) -> Error:
 	return result
 
 
+func revise(display_name: String, choices: Dictionary) -> Error:
+	var profile := sanitize(choices.merged({"id":active_id,"name":display_name},true))
+	if profile.is_empty() or not entries.has(active_id):
+		return ERR_INVALID_PARAMETER
+	var old: Dictionary = entries[active_id]
+	entries[active_id] = profile
+	var result := activate(active_id)
+	if result!=OK:
+		entries[active_id] = old
+	return result
+
+
 func activate(id: String) -> Error:
 	if not entries.has(id):
 		return ERR_INVALID_PARAMETER

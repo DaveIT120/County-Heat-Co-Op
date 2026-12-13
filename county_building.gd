@@ -283,9 +283,13 @@ func mark_for_refurbishment() -> void:
 
 
 func loot_pool() -> String:
+	if player_owned_layout:
+		return ""
 	var kind: String = get_meta("kind")
 	if kind=="bank":
 		return "Geldkoffer im Tresor · Wertgegenstände in den Schließfächern"
+	if get_meta("underground_bar",false):
+		return ""
 	if uses_generated_rooms():
 		ensure_ground_room()
 		var items: Array[String] = []
@@ -302,7 +306,46 @@ func loot_pool() -> String:
 	return Property.loot_list(profile, kind, layout_seed())
 
 
+func set_owned_layout(owned: bool) -> void:
+	if player_owned_layout==owned:
+		return
+	player_owned_layout = owned
+	if owned:
+		_refit_pending = false
+		ground_room_pinned = false
+	var rebuild := is_instance_valid(ground_room)
+	if rebuild:
+		remove_child(ground_room)
+		ground_room.queue_free()
+		ground_room = null
+	var floors := loaded_rooms.keys()
+	for room in loaded_rooms.values():
+		remove_child(room)
+		room.queue_free()
+	loaded_rooms.clear()
+	if rebuild:
+		_build_ground_room()
+	for index in floors:
+		_load_upper_room(index)
+
+
+func clear_bar_house() -> void:
+	if is_instance_valid(ground_room):
+		remove_child(ground_room)
+		ground_room.queue_free()
+		ground_room = null
+	for room in loaded_rooms.values():
+		remove_child(room)
+		room.queue_free()
+	loaded_rooms.clear()
+	ground_room_pinned = false
+
+
 func _build_ground_room() -> void:
+	if get_meta("underground_bar",false):
+		ground_room = _room_shell(0.0,0.0)
+		ground_room.profile = profile
+		return
 	var left := -footprint.x/2
 	var right := footprint.x/2-(STAIR_WIDTH if storeys>0 else 0.0)
 	ground_room = _room_shell(0.0 if uses_generated_rooms() or tower_layout or get_meta("kind") in ["house","stash"] else (left+right)*0.5,0)
@@ -407,6 +450,7 @@ var base_height := 0.0
 var room_size := Vector2.ZERO
 var interior_seed := 0
 var loaded_rooms := {}
+var player_owned_layout := false
 
 
 func garage_plan_rect() -> Rect2:
@@ -1203,6 +1247,9 @@ func _load_upper_room(index: int) -> Node3D:
 			room.set_meta("stash_floor",index+1)
 		var kind: String = get_meta("kind")
 		var interior := preload("res://city_interior.gd").new()
+		if get_meta("underground_bar",false):
+			loaded_rooms[index] = room
+			return room
 		if uses_generated_rooms():
 			interior.furnish_generated(room,generated_floor(index+1),STOREY,layout_seed()+37*(index+1),false)
 		elif tower_layout:

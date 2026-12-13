@@ -312,6 +312,13 @@ func _interact() -> void:
 	if str(_focus).begins_with("furniture_"):
 		site.get_parent().furniture.begin(str(_focus).trim_prefix("furniture_"))
 		return
+	if str(_focus).begins_with("bar_room_"):
+		site.get_parent().bar.use_room(_focus,player)
+		return
+	if str(_focus).begins_with("bar_cast_"):
+		if is_instance_valid(site.get_parent().bar.cast):
+			site.get_parent().bar.cast.open(_focus,player)
+		return
 	if _focus in [&"bar_enter",&"bar_exit"]:
 		if not carrying_cargo():
 			site.get_parent().bar.use(player,_focus==&"bar_enter")
@@ -394,6 +401,10 @@ func _context_label() -> String:
 				return ""
 			title = "Mit Händler sprechen"
 		return "[%s] %s" % [Bindings.display_name(&"interact"),title]
+	if str(_focus).begins_with("bar_room_"):
+		return "[%s] Tür" % Bindings.display_name(&"interact")
+	if str(_focus).begins_with("bar_cast_"):
+		return site.get_parent().bar.cast.prompt(_focus) if is_instance_valid(site.get_parent().bar.cast) else ""
 	if _focus in [&"bar_enter",&"bar_exit"]:
 		return "[%s] %s" % [Bindings.display_name(&"interact"),"Bar betreten" if _focus==&"bar_enter" else "Bar verlassen"]
 	if str(_focus).begins_with("furniture_"):
@@ -661,8 +672,17 @@ func set_equipped(value: bool) -> void:
 	_refresh()
 
 
+## In der Underground Bar dürfen keine Waffen gezogen werden.
+func in_weapon_free_zone() -> bool:
+	var world: Node = site.get_parent() if site else null
+	return world!=null and world.get("bar")!=null and world.bar.contains(player.global_position)
+
+
 func equip_weapon(id: StringName) -> void:
 	if carrying_cargo() or busy() or player.car_pose > 0.03 or not _weapons.has(id) or inventory.count(id) == 0:
+		return
+	if in_weapon_free_zone():
+		notice("In der Bar bleiben Waffen stecken.")
 		return
 	weapon_id = id
 	_set_carried_item(&"")
@@ -691,6 +711,11 @@ func hold_item(item: StringName) -> void:
 
 
 func hold_slot(index: int) -> void:
+	if index >= 0 and index < inventory.slots.size() and in_weapon_free_zone():
+		var slot_item: StringName = inventory.slots[index].item
+		if slot_item==&"grenade" or slot_item in Catalog.Valuables.MELEE:
+			notice("In der Bar bleiben Waffen stecken.")
+			return
 	if carrying_cargo() or busy() or player.car_pose > 0.03 or index < 0 or index >= inventory.slots.size():
 		return
 	var stack := inventory.slots[index]

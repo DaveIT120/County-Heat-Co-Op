@@ -37,6 +37,7 @@ var _event_until := 0.0
 var _caption := ""
 var _caption_tick := 0.0
 var _arrival_visit := 0
+var _announced_visit := -1
 var _cabin_closing := false
 var _walk_segment := -1
 var _step := 0
@@ -102,13 +103,16 @@ func start(rider: Node3D, train: Node3D, seat: int) -> void:
 	_view.fov = _entry_fov
 	_view.global_transform = initial
 	_view.make_current()
-	var seats := range(train.companion_capacity())
 	var service: Dictionary = world.transit.lines[rider.transit_seat.x]
 	_last_stop = int(service.stop)
 	_arrival_visit = int(service.get("rail_visit",0))
+	_announced_visit = -1
 	_cabin_closing = false
+	set_process(true)
+	_update_overlay(0.0)
 	if not service.has("rail"):
 		return
+	var seats := range(train.companion_capacity())
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([service.code,roundi(service.get("departure",0.0)),train.wagon_for_seat(seat)])
 	for i in random.randi_range(4,7):
@@ -119,8 +123,6 @@ func start(rider: Node3D, train: Node3D, seat: int) -> void:
 		actor.setup(i,train.companion_seat(seats[slot]))
 		seats.remove_at(slot)
 		_passengers.append(actor)
-	set_process(true)
-	_update_overlay(0.0)
 
 
 func boarding() -> bool:
@@ -322,7 +324,11 @@ func _update_caption(delta: float) -> void:
 			_caption_tick = 0.45
 			var target: int = world.transit.next_stop_index(line)
 			if target>=0:
-				_caption = "Nächster Halt · %s   |   Ankunft in %d s" % [line.stops[target].name,world.transit.eta(line,target)]
+				var arrival: int = world.transit.eta(line,target)
+				_caption = "Nächster Halt · %s   |   Ankunft in %d s" % [line.stops[target].name,arrival]
+				if line.has("rail") and arrival>=2 and arrival<=7 and _announced_visit!=visit:
+					_announced_visit = visit
+					_play_cabin_event(&"train_announcement")
 	_last_stop = current
 
 

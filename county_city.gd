@@ -335,7 +335,7 @@ func _redesign_result(result: String) -> void:
 
 
 func renew_property(site: Node3D, epoch: int, visitors: PackedVector3Array) -> void:
-	if not multiplayer.is_server() or not site._refit_pending:
+	if not multiplayer.is_server() or not site._refit_pending or site.get_meta("underground_bar",false):
 		return
 	var world := get_parent().get_parent()
 	if world.property_owners.has(str(site.name)):

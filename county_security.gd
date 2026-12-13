@@ -526,7 +526,8 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 		camera.rotation.y = heading
 		camera.set_meta("sweep",heading)
 		Props.box(camera,Vector3(0.23,0.17,0.42),Vector3.ZERO,gray)
-		Props.box(camera,Vector3(0.16,0.10,0.035),Vector3.FORWARD*0.22,lens)
+		var glass := Props.box(camera,Vector3(0.16,0.10,0.035),Vector3.FORWARD*0.22,lens)
+		camera.set_meta("lens_mesh",glass)
 		Props.box(camera,Vector3(0.09,0.14,0.09),Vector3.UP*0.13,gray)
 		_device(camera,site,floor_index,i,Vector3.ZERO,"camera")
 		cameras.append(camera)
@@ -820,9 +821,38 @@ func _device(equipment: Node3D, site: Node3D, floor_index: int, slot: int, at: V
 	var cable := Props.area(equipment,Vector3(0.42,0.42,0.56) if kind=="camera" else Vector3(0.34,0.32,0.32),at,action)
 	equipment.set_meta("action",action)
 	_devices[action] = {"equipment":equipment,"cable":cable,"kind":kind,"site":site,"floor":floor_index}
+	if kind=="camera":
+		var target := StaticBody3D.new()
+		target.collision_layer = 16
+		target.collision_mask = 0
+		target.set_meta("security_camera",action)
+		equipment.add_child(target)
+		Props.solid_box(target,Vector3(0.25,0.22,0.46),Vector3.ZERO)
+		_devices[action].shot_target = target
 	var until: float = _disabled.get(action,0.0)
 	if until>0.0:
+		equipment.set_meta("quiet_camera_restore",true)
 		_apply_disable(action,until)
+		equipment.remove_meta("quiet_camera_restore")
+
+
+func damage_camera(target: Node3D) -> bool:
+	if not multiplayer.is_server() or not target or not target.has_meta("security_camera"):
+		return false
+	var action: StringName = target.get_meta("security_camera")
+	if is_inf(float(_disabled.get(action,0.0))) or not _devices.has(action):
+		return false
+	_disable_device(action,INF)
+	return true
+
+
+func broken_cameras() -> Array:
+	return _disabled.keys().filter(func(action): return is_inf(float(_disabled[action])))
+
+
+func restore_broken_cameras(actions: Array) -> void:
+	for action in actions:
+		_apply_disable(StringName(action),INF)
 
 
 func _device_active(equipment: Node3D) -> bool:
@@ -834,7 +864,7 @@ func device_prompt(action: StringName) -> String:
 	if data.is_empty():
 		return ""
 	if _disabled.has(action):
-		return "Kabel getrennt"
+		return "Kamera zerstört" if is_inf(float(_disabled[action])) else "Kabel getrennt"
 	if not world.crime.masked(multiplayer.get_unique_id()):
 		return "Maske zum Manipulieren aufsetzen"
 	return "Kamera manipulieren" if data.kind=="camera" else "Laser manipulieren"
@@ -913,6 +943,8 @@ func _disable_device(action: StringName, until: float) -> void:
 func _apply_disable(action: StringName, until: float) -> void:
 	if until>0.0:
 		_disabled[action] = until
+		if is_inf(until):
+			_repair_jobs.erase(action)
 	else:
 		_disabled.erase(action)
 		_repair_jobs.erase(action)
@@ -921,11 +953,21 @@ func _apply_disable(action: StringName, until: float) -> void:
 		return
 	if data.kind=="laser":
 		data.equipment.get_meta("beam").visible = until<=0.0
+	elif is_inf(until):
+		var camera: Node3D = data.equipment
+		var glass: MeshInstance3D = camera.get_meta("lens_mesh")
+		glass.hide()
+		camera.rotation.x = -0.75
+		data.shot_target.set_deferred("collision_layer",0)
+		if camera.is_inside_tree() and not camera.has_meta("quiet_camera_restore"):
+			preload("res://field_audio.gd").play_at(self,&"glass",camera.global_position,14.0,-15.0)
 
 
 func _find_repairs() -> void:
 	var now: float = world.clock.seconds()
 	for action in _disabled.keys():
+		if is_inf(float(_disabled[action])):
+			continue
 		if now>=float(_disabled[action]):
 			_disable_device(action,0.0)
 			_repair_jobs.erase(action)

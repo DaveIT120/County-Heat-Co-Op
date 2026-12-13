@@ -35,6 +35,12 @@ static func build(root: Node3D, item: StringName) -> void:
 			Props.box(root,Vector3(0.18,0.23,0.032),Vector3.ZERO,Props.material("#8c5154"))
 			Props.box(root,Vector3(0.16,0.20,0.036),Vector3(0.01,0,0),Props.material("#e6d9bb"))
 		_:
+			# Gläser aus dem optionalen Bar-Figurenpaket (fehlt der Ordner, gibt es sie einfach nicht).
+			if String(item).begins_with("bar_drink_"):
+				if ResourceLoader.exists("res://bar_cast/bar_drinks.gd"):
+					load("res://bar_cast/bar_drinks.gd").build_glass(root,item)
+					root.scale *= 1.45
+				return
 			Items.build(root,item,true)
 
 

@@ -105,6 +105,28 @@ var _remote_car_look := 0.0
 @onready var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity"))
 
 
+func update_appearance(profile: Dictionary) -> void:
+	appearance = profile.duplicate()
+	jacket_color = preload("res://county_profiles.gd").color(profile,"shirt")
+	var replacement := preload("res://crew_model.gd").new()
+	replacement.transform = model.transform
+	replacement.visible = model.visible
+	remove_child(model)
+	model.queue_free()
+	model = replacement
+	add_child(model)
+	model.name = "CrewModel"
+	model.build(jacket_color,false,"",appearance)
+	var world := field_site.get_parent()
+	model.set_masked(world.crime.masked(get_multiplayer_authority()))
+	if is_multiplayer_authority():
+		model.set_outfit(gear.outfit)
+		gear.rig.set_shirt(gear.outfit,jacket_color)
+		gear.rig.set_skin(preload("res://county_profiles.gd").color(profile,"skin"))
+	else:
+		_remote_outfit = -1
+
+
 func _ready() -> void:
 	_reset_body_health()
 	# Sample the seat after vehicles have moved for this physics tick.
@@ -299,6 +321,10 @@ func _physics_process(delta: float) -> void:
 		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge,
 			_remote_fists, _remote_service, _remote_service_item, _posture, _car_look_yaw)
 		return
+	var bar: Node3D = field_site.get_parent().bar
+	if bar.controls(self):
+		bar.tick_player(self,delta)
+		return
 	if health <= 0:
 		_respawn_after -= delta
 		if _respawn_after > 0.0:
@@ -452,7 +478,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		else:
 			_step_distance = 0.0
 
-	if global_position.y < -8.0 and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
+	if global_position.y < -8.0 and not field_site.get_parent().bar.contains(global_position) and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
 		global_transform = spawn_transform
 		health = 100
 		_reset_body_health()

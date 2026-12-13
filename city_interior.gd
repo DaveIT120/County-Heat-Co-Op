@@ -94,7 +94,7 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 			var rotation := 0.0 if along_x else PI/2.0
 			if aperture.kind=="door":
 				var portal: Node3D = room.add_door(room,at,rotation,aperture.width-0.025,clear_height-y-0.015,room.get_meta("layout_epoch",0))
-				if edge.get("secure",false):
+				if edge.get("secure",false) and not property.player_owned_layout:
 					portal.set_meta("restricted_room",true)
 				doors[edge.id] = portal
 			elif aperture.kind=="vent":
@@ -118,7 +118,7 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 			tile.size = (surface.size-Vector2.ONE*0.06).max(Vector2.ONE*0.005)
 			var center := surface.get_center()
 			preload("res://prop_mesh.gd").piece(room,tile,Vector3(center.x,y+0.003,center.y),finish).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if spec.use!="stairs":
+		if spec.use!="stairs" and not property.player_owned_layout:
 			_furnish_generated_room(spec,layout.walls,i,y)
 	_furnishing = false
 	room.set_meta("door_keepouts",_door_clearances)

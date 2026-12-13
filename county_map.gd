@@ -42,6 +42,8 @@ var landmarks := {}
 var world: Node3D
 var expanded := false
 var transit_mode := false
+var delivery_mode := false
+var delivery := {}
 var _transit_guide := {}
 var _pressed_at := Vector2.INF
 var show_county_view := false
@@ -240,12 +242,17 @@ func _draw_overlay() -> void:
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
 	_text(chart.position + Vector2(9, 20), "N", 14, MAP_INK)
 	_draw_bridge(chart)
+	if delivery_mode:
+		_draw_owned_homes(chart)
+		_draw_delivery(chart)
+		return
 	if not expanded:
 		_draw_transit_stops(_overlay,chart)
 	_marker(chart,Vector2(12,-36),Color("#a76a2a"),"Hauptbahnhof" if expanded and _span<1700 else "")
 	if not transit_mode:
 		_draw_route(chart)
 		_draw_landmarks(chart)
+		_draw_owned_homes(chart)
 	var player := _local_player()
 	for peer in world.players.get_children():
 		if peer != player:
@@ -261,7 +268,7 @@ func _draw_overlay() -> void:
 			_marker(chart, site.get_center(), Color("#9cb5b6"), "")
 		for id in world.crime.robbed_until:
 			var abandoned := world.city.get_node_or_null(NodePath(id)) as Node3D
-			if abandoned and world.crime.remaining(abandoned)>0.0:
+			if abandoned and not abandoned.get_meta("private_property",false) and world.crime.remaining(abandoned)>0.0:
 				_marker(chart,_xz(abandoned.global_position),Color("#a3a8a6"),"")
 		_text(Vector2(24, 31), "Landkreiskarte", 23, Ink)
 		_text(Vector2(24,size.y-16),"%s Schließen  ·  Rechtsklick Marker  ·  Mausrad Zoom  ·  %s Beute" % [Bindings.display_name(&"world_map"),Bindings.display_name(&"property_info")],13,Ink)
@@ -315,6 +322,8 @@ func _draw_bridge(chart: Rect2) -> void:
 
 
 func _draw_network() -> void:
+	if delivery_mode:
+		return
 	if not expanded or _chart.size.x<32:
 		return
 	var unit := _chart.size.x/_span
@@ -359,6 +368,35 @@ func _draw_network() -> void:
 	_draw_transit_stops(_network,local_chart)
 	if transit_mode and not _transit_guide.is_empty():
 		_draw_itinerary(local_chart)
+
+
+func configure_delivery() -> void:
+	configure_transit()
+	delivery_mode = true
+
+
+func update_delivery(status: Dictionary) -> void:
+	delivery = status
+	if is_instance_valid(_overlay):
+		_overlay.queue_redraw()
+
+
+func _draw_delivery(chart: Rect2) -> void:
+	if delivery.is_empty() or not delivery.at.is_finite():
+		return
+	var unit := chart.size.x/_span
+	var center := chart.get_center()
+	var route: PackedVector2Array = delivery.path
+	var tint := Color("#22746c")
+	for i in range(1,route.size()):
+		var first := center+(route[i-1]-_center)*unit
+		var second := center+(route[i]-_center)*unit
+		if chart.has_point(first) or chart.has_point(second):
+			_overlay.draw_line(first.clamp(chart.position,chart.end),second.clamp(chart.position,chart.end),tint,2.4,true)
+	var point: Vector2 = center+(delivery.at-_center)*unit
+	if chart.grow(-10.0).has_point(point):
+		_overlay.draw_circle(point,10.0,PANEL_COLOR)
+		Pins.draw(_overlay,point,"delivery",Color("#7ce0c7"))
 
 
 func configure_transit() -> void:
@@ -628,6 +666,9 @@ func _draw_interior(chart: Rect2) -> void:
 	_text(chart.position+Vector2(8,16),label,13,Ink)
 	if expanded:
 		_text(Vector2(24,31),site.profile.title,23,Ink)
+		var owner: Dictionary = world.property_owners.get(str(site.name),{})
+		if not owner.is_empty():
+			_text(Vector2(24,54),"Owned by "+str(owner.name),13,owner.get("color",Accent))
 		_text(Vector2(24,size.y-16),"[%s] Stadtkarte" % Bindings.display_name(&"coop_menu"),13,Ink)
 
 
@@ -732,6 +773,22 @@ func _draw_security(chart: Rect2) -> void:
 			Pins.draw(_overlay,position,"police",Color("#91baff"),0.72)
 			if source.kind=="patrol":
 				_overlay.draw_arc(position,6.0,0,TAU,12,Color("#91baff"),1.0)
+
+
+func _draw_owned_homes(chart: Rect2) -> void:
+	for key in world.property_owners:
+		var site := world.city.get_node_or_null(NodePath(key)) as Node3D
+		if not site:
+			continue
+		var at := chart.get_center()+(_xz(site.global_position)-_center)*chart.size.x/_span
+		if not chart.grow(-10).has_point(at):
+			continue
+		var owner: Dictionary = world.property_owners[key]
+		var color: Color = owner.get("color",Accent)
+		_overlay.draw_circle(at,10.0,PANEL_COLOR)
+		Pins.draw(_overlay,at,"owned_home",color,1.15)
+		if expanded and at.distance_to(get_local_mouse_position())<12.0:
+			_text(at+Vector2(13,0),"Owned by "+str(owner.name),13,Ink)
 
 
 func _draw_landmarks(chart: Rect2) -> void:
