@@ -71,14 +71,15 @@ func _ready() -> void:
 	add_child(melee)
 	car = Car.new()
 	car.name = "CountySedan"
-	car.position = Vector3(-5.1, _ground(-5.1, 5.2) + 0.06, 5.2)
+	car.position = Vector3(-52.3,0.19,14.4)
 	add_child(car)
 	focused_car = car
+	_build_start_court()
 	_build_service_loot()
 	_build_melee_loot()
 	_build_spawn_button()
 	_officer = PoliceOfficer.instantiate() as StaticBody3D
-	_officer.position = Vector3(4.65, _ground(4.65, 3.8), 3.8)
+	_officer.position = Vector3(-38.1,0.12,7.3)
 	_officer.rotation.y = PI
 	add_child(_officer)
 	_range_geometry = Node3D.new()
@@ -102,8 +103,19 @@ func _ground(x: float, z: float) -> float:
 	return landscape._ground_y(x, z) if landscape else 0.0
 
 
+func _build_start_court() -> void:
+	var forecourt := StaticBody3D.new()
+	forecourt.name = "CopperCupYard"
+	forecourt.position = Vector3(-46.0,0.02,6.5)
+	add_child(forecourt)
+	var floor_size := Vector3(22.0,0.20,25.0)
+	Props.box(forecourt,floor_size,Vector3.ZERO,Props.material("#9b9990"))
+	Props.solid_box(forecourt,floor_size,Vector3.ZERO)
+
+
+
 func _build_melee_loot() -> void:
-	var table := _bench(Vector3(-2.2,_ground(-2.2,6.1),6.1),1.75,0.75)
+	var table := _bench(Vector3(-42.6,0.12,4.6),1.75,0.75)
 	for index in 3:
 		var item: StringName = [&"knife",&"brass_knuckles",&"lockpick"][index]
 		var at := Vector3((index-1)*0.46,0.97,0.04)
@@ -113,7 +125,7 @@ func _build_melee_loot() -> void:
 
 
 func _build_service_loot() -> void:
-	var center := Vector3(-8.1, _ground(-8.1, 4.1), 4.1)
+	var center := Vector3(-52.8,0.12,6.1)
 	var stand := Props.pivot(self, center)
 	stand.name = "VehicleSupplies"
 	Props.box(stand, Vector3(1.7, 0.16, 1.53), Vector3(0, 0.08, 0), Props.material("#665441"))
@@ -129,13 +141,13 @@ func _build_service_loot() -> void:
 
 
 func _build_spawn_button() -> void:
-	var table_x := 1.85
-	var table_z := 3.80
-	var table := _bench(Vector3(table_x, _ground(table_x, table_z), table_z), 1.48, 0.86)
+	var table_x := -38.8
+	var table_z := 10.7
+	var table := _bench(Vector3(table_x, 0.12, table_z), 1.48, 0.86)
 	table.name = "ShootingRangeTeleportTable"
 	_red_button(table, Vector3(0, 0.91, 0.05), ENTER_RANGE)
-	_post_sign(self, Vector3(table_x, _ground(table_x, table_z - 0.63), table_z - 0.63), "SHOOTING RANGE", 3.15)
-	_town_arrival = Vector3(table_x, _ground(table_x, table_z + 2.14), table_z + 2.14)
+	_post_sign(self, Vector3(table_x, 0.12, table_z - 0.63), "SHOOTING RANGE", 3.15)
+	_town_arrival = Vector3(table_x, 0.12, table_z + 2.14)
 
 
 func _range_position(x: float, z: float, y := 0.0) -> Vector3:
@@ -997,7 +1009,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			var region := impact.y-float(collider.global_position.y)
 			var damage := 52 if region > 1.31 else 31 if region > 0.76 else 19
 			var health_before: int = collider.health
-			if collider.receive_shot(damage,from,peer,1.35):
+			if collider.receive_shot(damage,from,peer,1.35,impact):
 				confirmed = true
 				if population != null:
 					population.actor_hurt(collider,peer)
@@ -1137,7 +1149,7 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 			wheels.append(collider.index)
 		vehicle.receive_bullet_damage(int(wheels.is_empty()),wheels,officer.duty_weapon)
 	elif collider and collider.is_in_group("county_actor"):
-		collider.receive_shot(24,from,0,1.25)
+		collider.receive_shot(24,from,0,1.25,end)
 	var endpoints := PackedVector3Array([end])
 	var normals := PackedVector3Array([hit.get("normal",Vector3.ZERO)])
 	var targets := PackedInt32Array([-1])
@@ -1251,7 +1263,7 @@ func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedV
 	Sounds.play_at(self,Sounds.shot(weapon,quiet),from,28.0 if quiet else 90.0,-13.0 if quiet else -2.0,randf_range(0.96,1.04))
 	for index in range(endpoints.size()):
 		var impact := endpoints[index]
-		if index<3:
+		if index<3 and not get_viewport().disable_3d:
 			_play_tracer(from,impact,0.0 if visible_muzzle else 0.18)
 		var target_id := targets[index]
 		if not normals[index].is_zero_approx():

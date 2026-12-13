@@ -971,6 +971,11 @@ func _update_damage_state(delta: float) -> void:
 
 
 func _explode() -> void:
+	if multiplayer.is_server():
+		var center := global_position+Vector3.UP*0.76
+		for actor in get_tree().get_nodes_in_group("county_actor"):
+			if actor.global_position.distance_squared_to(center)<8.0*8.0:
+				actor.receive_blast(center,8.0,driver_id)
 	wrecked = true
 	burning = false
 	hood_open = false

@@ -240,7 +240,7 @@ func _staff_activity(site: Node3D, floor_index: int, seed: int) -> Dictionary:
 		var anchors: Array = room.get_meta("activity_stations",[]) if is_instance_valid(room) else []
 		if not anchors.is_empty():
 			var station: Dictionary = anchors[posmod(seed+slot,anchors.size())]
-			return {"at":room.to_global(station.at),"kind":"station","label":station.label,"shift":slot,"seated":station.seated,"floor":level}
+			return {"at":room.to_global(station.at),"kind":"station","label":station.label,"shift":slot,"seated":station.seated,"floor":level,"yaw":room.global_rotation.y+float(station.get("heading",0.0)),"hip":station.get("hip",0.60)}
 		var fallback := _staff_spot(site,level,seed,slot)
 		return {"at":fallback,"kind":"break","label":"Schaut sich um","shift":slot,"seated":false,"floor":level}
 	var goal := _staff_spot(site,floor_index,seed,slot)
@@ -348,14 +348,16 @@ func _update_staff(delta: float) -> void:
 			continue
 		actor.set_meta("staff_shift",schedule.shift)
 		var motion := Vector3.ZERO
-		if actor.call_progress<0.0 and actor.global_position.distance_to(target)>0.40:
+		if actor.call_progress<0.0 and actor.global_position.distance_to(target)>(0.81 if schedule.seated else 0.40):
 			if floor_index>0 or site.uses_generated_rooms():
 				motion = world.population._follow_building_route(actor,target,1.52,delta,moment)
 			else:
 				motion = actor.walk_to(target,1.52,delta)
-		var arrived := actor.global_position.distance_to(target)<0.48
+		var arrived := actor.global_position.distance_to(target)<(0.82 if schedule.seated else 0.48)
 		if arrived and schedule.seated:
 			actor.seated_at = target
+			actor.rotation.y = float(schedule.get("yaw",site.global_rotation.y))
+			actor.chair_hip_height = float(schedule.get("hip",0.60))
 		if arrived and schedule.kind in ["study","kitchen"]:
 			actor.rotation.y = site.global_rotation.y
 		var label: String = schedule.get("label","Kocht" if schedule.kind=="kitchen" else "Arbeitet" if schedule.kind=="study" else "Pause")
@@ -472,7 +474,7 @@ func _scan_vision() -> void:
 	if multiplayer.is_server():
 		for player in world.players.get_children():
 			_player_awareness(player,space)
-	if not vertices.is_empty() and allow:
+	if not vertices.is_empty() and allow and not get_viewport().disable_3d:
 		var mesh := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -516,7 +518,7 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 				scores.erase(id)
 				continue
 			scores[id] = {"value":progress,"at":actor.global_position,
-				"suspect":player.global_position-Vector3.UP*0.85,"seen":true,"camera":camera}
+				"suspect":player.global_position-Vector3.UP*0.85,"seen":true,"camera":camera,"hold_until":world.clock.seconds()+3.4}
 			if progress>=1.0:
 				world.population.vision_alert(actor,peer,player.global_position)
 	for id in scores.keys():
@@ -528,7 +530,8 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 			continue
 		var actor := source as Citizen
 		if not visible.has(id):
-			watch.value -= 0.12
+			if world.clock.seconds() >= float(watch.get("hold_until",0.0)):
+				watch.value -= 0.035
 			if watch.get("seen",false) and actor and actor.call_progress<0.0 and actor.defense_peer==0:
 				_start_search(actor,watch.suspect,"Sucht nach dem Verdächtigen")
 			watch.seen = false
@@ -631,8 +634,8 @@ func _record_vision(source: Node3D, at: Vector3, reach: float, kind: String, loc
 	var path := PackedVector3Array()
 	if allow and reach>0.0:
 		path = Vision.outline(at,-source.global_basis.z,reach,space if visible_here else null,exclude)
-	var seen := kind=="camera"
-	if local and not seen and local.global_position.distance_squared_to(at)<80.0*80.0:
+	var seen := kind=="camera" or (not allow and kind in ["police","patrol"])
+	if allow and local and not seen and local.global_position.distance_squared_to(at)<80.0*80.0:
 		var eye: Vector3 = local.tracer_eye_origin()
 		var camera := get_viewport().get_camera_3d()
 		for height in [1.32,0.84]:
@@ -641,7 +644,7 @@ func _record_vision(source: Node3D, at: Vector3, reach: float, kind: String, loc
 				seen = true
 				break
 	vision_sources.append({"seen":seen,"body":source,"at":at,"kind":kind,"reach":reach,"path":path})
-	if visible_here:
+	if visible_here and not get_viewport().disable_3d:
 		for i in range(1,path.size()-1):
 			vertices.append(to_local(path[0]))
 			vertices.append(to_local(path[i]))

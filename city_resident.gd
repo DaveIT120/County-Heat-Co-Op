@@ -21,8 +21,11 @@ var knock := Vector3.ZERO
 var last_attacker := 0
 var strike := 0.0
 var seated_car: Node3D
+var chair_hip_height := 0.59
 var seat_side := 0
 var next_response_action := 0.0
+var fatal_point := Vector3.INF
+var fatal_impulse := Vector3.ZERO
 var reaction_target := 0
 var reaction_last_seen := -INF
 var reaction_ready_at := 0.0
@@ -109,8 +112,15 @@ func pose_driver(delta: float) -> void:
 	if not is_instance_valid(seated_car):
 		return
 	global_transform = seated_car.global_transform
-	global_position = seated_car.crew_seat_position(seat_side)-seated_car.global_basis.y*0.56
+	var in_transit := seated_car.is_in_group("transit_vehicle")
+	if in_transit:
+		global_position = seated_car.seat(seat_side)-seated_car.global_basis.y*0.56
+		rotation.y = seated_car.seat_heading(seat_side)
+	else:
+		global_position = seated_car.crew_seat_position(seat_side)-seated_car.global_basis.y*0.56
 	_select_detail(delta)
+	_proxy.position.x = 0.0
+	_proxy.position.z = 0.0
 	_proxy.scale.y = 0.75
 	if _proxy.visible:
 		_proxy.pose(delta,0.0,armed,true)
@@ -121,7 +131,7 @@ func pose_driver(delta: float) -> void:
 		body.position = Vector3(0.19 if aiming else 0.0,0.56,0.0)
 		body.rotation.x = 0.0
 		body.animate(delta,Vector2.ZERO,true,look.x,look.y,0.0,kit,1.0,duty_weapon,0.0,-1.0,
-			Vector3.ZERO,Vector2(-1,0),&"",Vector2.ZERO,look.y,aiming)
+			Vector3.ZERO,Vector2(1.0,-12.0) if in_transit else Vector2(-1,0),&"",Vector2.ZERO,look.y,aiming)
 
 
 func _response_angles() -> Vector2:
@@ -137,7 +147,7 @@ func _select_detail(delta: float) -> void:
 	_detail_tick = 0.35
 	var camera := get_viewport().get_camera_3d()
 	var detail_distance := 28.0 if not is_instance_valid(body) or not body.visible else 33.0
-	var close: bool = is_instance_valid(camera) and camera.global_position.distance_squared_to(global_position)<detail_distance*detail_distance and not get_meta("battle_proxy",false)
+	var close: bool = is_instance_valid(camera) and not get_viewport().disable_3d and camera.global_position.distance_squared_to(global_position)<detail_distance*detail_distance and not get_meta("battle_proxy",false)
 	var frame := Engine.get_process_frames()
 	if frame!=_detail_frame:
 		_detail_frame = frame
@@ -174,8 +184,28 @@ func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, hea
 	return suffer(amount if uniform else 100 if heavy else maxi(amount,34),from,attacker,shove)
 
 
-func receive_shot(amount: int, from: Vector3, attacker: int, shove: float) -> bool:
-	return suffer(amount if uniform else health,from,attacker,shove)
+func receive_shot(amount: int, from: Vector3, attacker: int, shove: float, point := Vector3.INF) -> bool:
+	var damage := amount if uniform else health
+	if damage>=health:
+		fatal_point = point
+		var hit := point if point.is_finite() else global_position+Vector3.UP*1.1
+		fatal_impulse = from.direction_to(hit)*(2.1+shove*1.65)
+	return suffer(damage,from,attacker,shove)
+
+
+func receive_blast(center: Vector3, reach: float, attacker: int) -> void:
+	if health<=0:
+		return
+	var body_center := global_position+Vector3.UP*0.96
+	var distance := body_center.distance_to(center)
+	if distance>reach:
+		return
+	var strength := 1.0-distance/reach
+	var damage := roundi(148.0*strength)
+	if damage>=health:
+		fatal_point = body_center
+		fatal_impulse = center.direction_to(body_center)*lerpf(4.0,12.0,strength)+Vector3.UP*lerpf(2.0,6.0,strength)
+	suffer(damage,center,attacker,4.0*strength)
 
 
 func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
@@ -223,12 +253,17 @@ func hit_by_vehicle(car: PhysicsBody3D, direction: Vector3, speed: float) -> boo
 	impact_length = clampf(0.40+force*0.105,0.55,2.7)
 	impact_left = impact_length
 	impact_velocity = heading*force*0.52 + Vector3.UP*minf(2.6,force*0.14)
-	rotation.y = atan2(-heading.x,-heading.z)
+	var fatal := speed*3.6>=50.0
+	if fatal:
+		fatal_point = global_position+Vector3.UP*0.68
+		fatal_impulse = heading*minf(15.0,speed*0.69)+Vector3.UP*minf(4.8,speed*0.23)
+	else:
+		rotation.y = atan2(-heading.x,-heading.z)
 	impact_car = car
 	add_collision_exception_with(car)
 	collision_layer = 0
 	set_physics_process(true)
-	suffer(roundi(force*2.7),car.global_position,car.get("driver_id"),0)
+	suffer(health if fatal else roundi(force*2.7),car.global_position,int(car.get("driver_id")),0)
 	var population = get_parent()
 	population.actor_hurt(self,car.driver_id)
 	population.world.crime.pedestrian_hit(car.driver_id,global_position)
@@ -338,6 +373,13 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 		local_motion *= 1.7
 	var kit := (1 | preload("res://weapon_catalog.gd").AIM_KIT) if armed and health > 0 else 0
 	var laying := lying_down or health == 0
+	var chair_offset := Vector3.ZERO
+	if seated and seated_at.is_finite():
+		chair_offset = to_local(seated_at)
+		chair_offset.y = 0.0
+		chair_offset = chair_offset.limit_length(0.82)
+	_proxy.position.x = chair_offset.x
+	_proxy.position.z = chair_offset.z
 	_proxy.scale.y = 1.0
 	_proxy.rotation.x = -PI/2.0 if laying else 0.0
 	if _proxy.visible and not laying:
@@ -367,7 +409,7 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 			body.raise_hands()
 		body.rotation.x = lerpf(body.rotation.x,-PI/2.0 if laying else 0.0,1.0-exp(-7.0*delta))
 		body.rotation.z = ejected*0.9
-		body.position = Vector3(0,0.19 if laying else 0.57 if seated else 0.84,0)
+		body.position = chair_offset + Vector3(0,0.19 if laying else chair_hip_height if seated else 0.84,0)
 	if impact_left > 0:
 		var fall := smoothstep(0.0,0.27,impact_length-impact_left)
 		var recovery := 1.0 if health==0 else smoothstep(0.0,0.46,impact_left)

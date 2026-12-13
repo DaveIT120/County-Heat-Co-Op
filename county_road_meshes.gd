@@ -2,6 +2,8 @@ extends RefCounted
 
 const Props := preload("res://prop_mesh.gd")
 const ROAD_HEIGHT := 0.075
+const WALK_HEIGHT := 0.225
+const WALK_WIDTH := 2.65
 const PAINT_HEIGHT := ROAD_HEIGHT + 0.012
 const WHITE := Color("#e9e6d9")
 const YELLOW := Color("#eab746")
@@ -9,9 +11,13 @@ const YELLOW := Color("#eab746")
 var _land: Node3D
 var _roads: Node3D
 var _tiles := {}
+var _bus_cells := {}
+var _street_cells := {}
+var _crossing_cells := {}
 var _level_city: Rect2
 var _marking_city: Rect2
 var _asphalt := Props.material("#41484a", 0.0, 0.98)
+var _walk_surface: StandardMaterial3D
 
 
 func build(land: Node3D, roads: Node3D) -> void:
@@ -19,6 +25,25 @@ func build(land: Node3D, roads: Node3D) -> void:
 	_roads = roads
 	_level_city = roads.CITY_BOUNDS.grow(15.0)
 	_marking_city = roads.CITY_BOUNDS.grow(20.0)
+	_walk_surface = _asphalt.duplicate()
+	_walk_surface.albedo_color = Color("#89877e")
+	_index_street_edges()
+	for crossing in roads.crossings:
+		for side in [-1,1]:
+			var at: Vector2 = crossing.centre+crossing.along*float(crossing.offset)*side
+			var normal: Vector2 = crossing.along.orthogonal()
+			for edge in [-1.0,1.0]:
+				var curb := at+normal*float(crossing.width)*float(edge)
+				_index(_crossing_cells,curb,curb,5.6,curb)
+	for bay in roads.bus_bays.values():
+		var origin: Vector2i = Vector2i((bay.center/64.0).floor())
+		for x in range(origin.x-1,origin.x+2):
+			for z in range(origin.y-1,origin.y+2):
+				var cell := Vector2i(x,z)
+				if not _bus_cells.has(cell):
+					_bus_cells[cell] = []
+				_bus_cells[cell].append(bay)
+		_bus_bay(bay)
 	for route in roads.paved_routes:
 		_pave(route.curve, route.radius, route.urban)
 	for crossing in roads.crossings:
@@ -32,6 +57,37 @@ func build(land: Node3D, roads: Node3D) -> void:
 	for tile in _tiles.values():
 		_commit(root, tile.road, _asphalt, "Asphalt", true)
 		_commit(root, tile.paint, paint, "Markings", false)
+		_commit(root, tile.walk, _walk_surface, "CountySidewalk", true)
+
+
+func _bus_bay(bay: Dictionary) -> void:
+	var center: Vector2 = bay.center
+	var axis: Vector2 = bay.axis
+	var normal: Vector2 = bay.right
+	var width: float = bay.width
+	var edge: float = bay.edge
+	var tile := _tile(center)
+	for i in range(-24,24):
+		var a := center+axis*float(i)
+		var b := a+axis
+		var outer_a := lerpf(edge,width,clampf((absf(i)-11.0)/13.0,0.0,1.0))
+		var outer_b := lerpf(edge,width,clampf((absf(i+1)-11.0)/13.0,0.0,1.0))
+		var low := width-1.10
+		for strip in 6:
+			var start := float(strip)/6.0
+			var end := float(strip+1)/6.0
+			_quad_strip(tile.road,a+normal*lerpf(low,outer_a,start),b+normal*lerpf(low,outer_b,start),
+				a+normal*lerpf(low,outer_a,end),b+normal*lerpf(low,outer_b,end),ROAD_HEIGHT+0.004)
+		var curb_a := a+normal*outer_a
+		var curb_b := b+normal*outer_b
+		_walk_box(tile.walk,curb_a,curb_b,curb_a+normal*WALK_WIDTH,curb_b+normal*WALK_WIDTH,
+			WALK_HEIGHT,WALK_HEIGHT)
+
+
+func _quad_strip(surface: SurfaceTool,a: Vector2,b: Vector2,c: Vector2,d: Vector2,lift: float) -> void:
+	surface.set_color(WHITE)
+	for point in [a,b,c,b,d,c]:
+		surface.add_vertex(_point(point,lift))
 
 
 func _pave(curve: Curve2D, width: float, urban: bool) -> void:
@@ -54,7 +110,12 @@ func _pave(curve: Curve2D, width: float, urban: bool) -> void:
 				var low := width * float(i) / strips
 				var high := width * float(i + 1) / strips
 				_strip(tile.road, a, b, normal_a, normal_b, low, high, ROAD_HEIGHT)
-			if not _near_crossing(mid) and not _on_bridge_ramp(mid, forward):
+			var bridge := _on_bridge_ramp(mid,forward)
+			if not bridge and (urban or _marking_city.has_point(mid) or _settlement_pavement(mid)):
+				for side in [-1.0,1.0]:
+					_pave_sidewalk(tile.walk,curve.get_instance_id(),a,b,normal_a*float(side),normal_b*float(side),width)
+
+			if not _near_crossing(mid) and not bridge:
 				if int(distance) % 12 < 4:
 					_strip(tile.paint, a, b, normal_a, normal_b, -0.07, 0.07, PAINT_HEIGHT, YELLOW)
 				if width >= 7.0 or not urban:
@@ -62,6 +123,95 @@ func _pave(curve: Curve2D, width: float, urban: bool) -> void:
 						var edge := (width - 0.4) * float(side)
 						_strip(tile.paint, a, b, normal_a, normal_b, edge - 0.06, edge + 0.06, PAINT_HEIGHT, WHITE)
 		distance = end
+
+
+func _index_street_edges() -> void:
+	for route in _roads.paved_routes:
+		var curve: Curve2D = route.curve
+		var points := curve.get_baked_points()
+		var width: float = route.radius
+		var id := curve.get_instance_id()
+		for i in range(0,points.size()-1,2):
+			var a := points[i]
+			var b := points[mini(i+2,points.size()-1)]
+			_index(_street_cells,a,b,width+0.12,[id,a,b,width])
+
+
+func _index(cells: Dictionary,a: Vector2,b: Vector2,padding: float,value: Variant) -> void:
+	var low := Vector2i(((a.min(b)-Vector2.ONE*padding)/24.0).floor())
+	var high := Vector2i(((a.max(b)+Vector2.ONE*padding)/24.0).floor())
+	for x in range(low.x,high.x+1):
+		for z in range(low.y,high.y+1):
+			var cell := Vector2i(x,z)
+			if not cells.has(cell):
+				cells[cell] = []
+			cells[cell].append(value)
+
+
+func _walk_open(at: Vector2,route_id: int) -> bool:
+	if _land.station.blocks_surface(at):
+		return false
+	for edge in _street_cells.get(Vector2i((at/24.0).floor()),[]):
+		if edge[0]!=route_id:
+			var nearest := Geometry2D.get_closest_point_to_segment(at,edge[1],edge[2])
+			if nearest.distance_squared_to(at)<pow(float(edge[3])+0.07,2.0):
+				return false
+	return true
+
+
+func _crossing_lift(at: Vector2) -> float:
+	var lift := WALK_HEIGHT
+	for crossing: Vector2 in _crossing_cells.get(Vector2i((at/24.0).floor()),[]):
+		lift = minf(lift,lerpf(ROAD_HEIGHT+0.018,WALK_HEIGHT,smoothstep(1.7,5.5,at.distance_to(crossing))))
+	return lift
+
+
+func _pave_sidewalk(surface: SurfaceTool,route_id: int,a: Vector2,b: Vector2,na: Vector2,nb: Vector2,width: float) -> void:
+	var inner_a := a+na*(width-0.045)
+	var inner_b := b+nb*(width-0.045)
+	var outer_a := a+na*(width+WALK_WIDTH)
+	var outer_b := b+nb*(width+WALK_WIDTH)
+	var curb := (inner_a+inner_b)*0.5
+	if _pullout_at(curb) or not _walk_open(curb+(na+nb)*0.20,route_id):
+		return
+	if not _walk_open((outer_a+outer_b)*0.5,route_id):
+		return
+	_walk_box(surface,inner_a,inner_b,outer_a,outer_b,_crossing_lift(inner_a),_crossing_lift(inner_b))
+
+
+func _walk_box(surface: SurfaceTool,a: Vector2,b: Vector2,c: Vector2,d: Vector2,first_height: float,last_height: float) -> void:
+	var inside_a := _point(a,first_height)
+	var inside_b := _point(b,last_height)
+	var outside_a := _point(c,first_height)
+	var outside_b := _point(d,last_height)
+	var drop := Vector3.DOWN*0.25
+	var mid_a := _point(a.lerp(c,0.5),first_height)
+	var mid_b := _point(b.lerp(d,0.5),last_height)
+	var shell := [inside_a,inside_b,mid_a,inside_b,mid_b,mid_a,mid_a,mid_b,outside_a,mid_b,outside_b,outside_a,
+		inside_a+drop,inside_b+drop,inside_a,inside_b+drop,inside_b,inside_a,
+		outside_a,outside_b,outside_a+drop,outside_b,outside_b+drop,outside_a+drop,
+		outside_a+drop,inside_b+drop,inside_a+drop,outside_a+drop,outside_b+drop,inside_b+drop]
+	if (b-a).cross(c-a)<0.0:
+		shell.reverse()
+	surface.set_color(WHITE)
+	for vertex in shell:
+		surface.add_vertex(vertex)
+
+
+func _pullout_at(at: Vector2) -> bool:
+	for bay in _bus_cells.get(Vector2i((at/64.0).floor()),[]):
+		var difference: Vector2 = at-bay.center
+		var lateral := difference.dot(bay.right)
+		if absf(difference.dot(bay.axis))<24.0 and absf(lateral-float(bay.width))<1.6:
+			return true
+	return false
+
+
+func _settlement_pavement(at: Vector2) -> bool:
+	for site: Rect2 in _roads.SITES.values():
+		if site.grow(62.0).has_point(at):
+			return true
+	return false
 
 
 func _near_crossing(at: Vector2) -> bool:
@@ -101,9 +251,11 @@ func _tile(at: Vector2) -> Dictionary:
 	if not _tiles.has(key):
 		var road := SurfaceTool.new()
 		var paint := SurfaceTool.new()
+		var walk := SurfaceTool.new()
 		road.begin(Mesh.PRIMITIVE_TRIANGLES)
 		paint.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_tiles[key] = {"road": road, "paint": paint}
+		walk.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_tiles[key] = {"road": road, "paint": paint,"walk":walk}
 	return _tiles[key]
 
 
@@ -118,8 +270,11 @@ func _strip(surface: SurfaceTool, a: Vector2, b: Vector2, na: Vector2, nb: Vecto
 
 
 func _point(at: Vector2, height: float) -> Vector3:
-	var terrain: float = 0.0 if _level_city.has_point(at) else _land._ground_y(at.x, at.y)
-	return Vector3(at.x, terrain + height, at.y)
+	var downtown := _level_city.has_point(at)
+	var terrain: float = 0.0 if downtown else _land._ground_y(at.x,at.y)
+	if not downtown:
+		height += 0.075
+	return Vector3(at.x,terrain+height,at.y)
 
 
 func _commit(parent: Node3D, surface: SurfaceTool, material: Material, label: String, solid: bool) -> void:

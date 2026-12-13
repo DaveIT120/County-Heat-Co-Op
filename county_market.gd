@@ -39,7 +39,7 @@ func setup(host: Node3D) -> void:
 	shop = StaticBody3D.new()
 	shop.name = "CountyGuns"
 	add_child(shop)
-	shop.position = Vector3(8.6,world.field_site._ground(8.6,3.8),3.8)
+	shop.position = Vector3(-41.8,0.12,13.4)
 	Props.box(shop,Vector3(2.2,0.96,0.76),Vector3.UP*0.48,Props.material("#233d45"))
 	Props.solid_box(shop,Vector3(2.2,0.96,0.76),Vector3.UP*0.48)
 	Props.area(shop,Vector3(2.3,1.2,1.2),Vector3.UP*0.94,&"gun_shop")
@@ -47,9 +47,9 @@ func setup(host: Node3D) -> void:
 	sign.text = "COUNTY GUNS"
 	sign.pixel_size = 0.005
 	sign.font_size = 40
-	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	Props.box(shop,Vector3(2.35,0.34,0.075),Vector3(0,1.65,-0.05),Props.material("#233d45"))
 	shop.add_child(sign)
-	sign.position.y = 1.65
+	sign.position = Vector3(0,1.65,-0.004)
 	var display := Props.pivot(shop,Vector3(0,1.02,0))
 	preload("res://weapon_models.gd").build(display,&"pistol")
 

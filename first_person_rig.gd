@@ -276,6 +276,16 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_lens_material.set_shader_parameter("opacity", fade)
 		_lens_material.set_shader_parameter("sniper", sniper)
 		_lens_material.set_shader_parameter("lens_zoom", 1.0 if sniper else float(magnification))
+	if servicing and service.y==-11.0:
+		_right.position = Vector3(0.085,-0.15,-0.57)
+		_left.position = Vector3(-0.085,-0.16,-0.59)
+		_right.rotation = Vector3(-0.2,-0.56,0.26)
+		_left.rotation = Vector3(-0.12,0.42,-0.12)
+		if is_instance_valid(_service_prop):
+			_service_prop.position = _right.basis.inverse()*Vector3(-0.09,0.126,0.005)
+			_service_prop.basis = _right.basis.inverse()*Basis(Vector3.RIGHT,0.05)
+		_connect_arms(0.23)
+		return
 	if servicing and service.y in [-1.0,-2.0]:
 		var phase := service.x if service.y == -1.0 else 1.0 - service.x
 		var raise := smoothstep(0.04, 0.43, phase)

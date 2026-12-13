@@ -2,7 +2,7 @@ extends Node3D
 
 const Sedan := preload("res://citizen_car.gd")
 const Space := preload("res://vehicle_spawn_space.gd")
-const CAR_LIMIT := 18
+const CAR_LIMIT := 16
 const LOAD_DISTANCE := 92.0
 const UNLOAD_DISTANCE := 128.0
 const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"supercar":5}

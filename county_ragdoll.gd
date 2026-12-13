@@ -4,7 +4,7 @@ const Props := preload("res://prop_mesh.gd")
 var _parts: Array[RigidBody3D] = []
 
 
-func build(at: Vector3, yaw: float, jacket: Color, push: Vector3) -> void:
+func build(at: Vector3, yaw: float, jacket: Color, push: Vector3, point := Vector3.INF) -> void:
 	global_position = at
 	rotation.y = yaw
 	var top := Props.material(jacket.to_html())
@@ -26,9 +26,17 @@ func build(at: Vector3, yaw: float, jacket: Color, push: Vector3) -> void:
 		Props.box(leg,Vector3(0.17,0.12,0.24),Vector3(0,-0.29,-0.035),soles)
 		_join(torso,arm,Vector3(side*0.23,1.28,0))
 		_join(torso,leg,Vector3(side*0.105,0.82,0))
+	var impact := point if point.is_finite() else torso.global_position
+	var nearest := torso
 	for body in _parts:
-		body.linear_velocity = push+Vector3.UP*0.22
-		body.angular_velocity = Vector3(1.7,-0.32,0.38).rotated(Vector3.UP,yaw)
+		body.linear_velocity = push*0.66+Vector3.UP*0.15
+		if body.global_position.distance_squared_to(impact)<nearest.global_position.distance_squared_to(impact):
+			nearest = body
+	var lever := (impact-nearest.global_position).limit_length(0.27)
+	nearest.apply_impulse(push*nearest.mass*0.62,lever)
+	var spin := Vector3.UP.cross(push)*clampf((impact.y-torso.global_position.y)*1.8,-1.5,1.5)
+	torso.angular_velocity = spin
+	head.angular_velocity = spin*1.23
 	_settle()
 
 

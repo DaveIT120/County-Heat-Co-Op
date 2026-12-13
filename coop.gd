@@ -43,6 +43,7 @@ var security: CountySecurity
 var market: CountyMarket
 var waypoints: Node3D
 var transit: Node3D
+var train_view := false
 var phone: Control
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
@@ -444,6 +445,11 @@ func _input(event: InputEvent) -> void:
 			security.cancel_lock()
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == transit.wagon_dialog:
+		if event.is_action_pressed("pause_menu"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
 	if _active_panel == phone:
 		if event.is_action_pressed("phone") or event.is_action_pressed("pause_menu"):
 			_show_panel(null)
@@ -575,24 +581,38 @@ func _show_panel(panel: Control) -> void:
 	service_dialog.visible = panel == service_dialog
 	lock_dialog.visible = panel == lock_dialog
 	world_map.visible = panel == world_map or panel == property_panel and _property_from_map
+	get_viewport().disable_3d = world_map.visible
 	world_map.mouse_filter = Control.MOUSE_FILTER_STOP if panel == world_map else Control.MOUSE_FILTER_IGNORE
 	property_panel.visible = panel == property_panel
 	phone.visible = panel == phone
-	minimap.visible = panel == null
+	transit.wagon_dialog.visible = panel == transit.wagon_dialog
+	minimap.visible = panel == null and not train_view
 	if panel != chat:
 		chat.hide()
 		chat.player = null
-	hint.visible = panel == null
+	hint.visible = panel == null and not train_view
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if panel == null else Input.MOUSE_MODE_VISIBLE
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player:
+		local_player.hud.visible = not world_map.visible and not train_view
+		local_player.raise_phone(panel==phone)
 		local_player.set("input_enabled", panel == null)
 		local_player.map_movement = panel==world_map
 
 
 func set_scope_only(active: bool) -> void:
-	hint.visible = _active_panel == null and not active
-	minimap.visible = _active_panel == null and not active
+	hint.visible = _active_panel == null and not active and not train_view
+	minimap.visible = _active_panel == null and not active and not train_view
+
+
+func set_train_view(active: bool) -> void:
+	train_view = active
+	$Interface/FPSCounter.visible = not active
+	set_scope_only(false)
+	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if local_player:
+		local_player.hud.visible = not active and not world_map.visible
+		local_player._transit_prompt.visible = not active
 
 
 func open_trunk(gear: Node, vehicle: Node = null) -> void:
@@ -662,7 +682,7 @@ func _make_player(peer_id: int) -> Node:
 	player.set("input_enabled", _active_panel == null)
 	player.set("map_movement",_active_panel==world_map)
 	player.set("field_site", field_site)
-	player.position = Vector3(-1.5 if peer_id == 1 else 1.5, 1, 8)
+	player.position = Vector3(-47.5 if peer_id == 1 else -45.4,1.0,15.6)
 	if peer_id != 1:
 		player.set("jacket_color", Color("#44a6ae"))
 	return player

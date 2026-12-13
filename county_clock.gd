@@ -139,11 +139,11 @@ func _update_combat_budget() -> void:
 		return
 	var armed := []
 	for actor: Node3D in get_tree().get_nodes_in_group("county_actor"):
-		if actor.uniform and actor.health>0 and actor.armed:
+		if actor.uniform and actor.health>0 and not is_instance_valid(actor.seated_car):
 			var distance := view.global_position.distance_squared_to(actor.global_position)
 			if distance<68.0*68.0:
 				armed.append([distance,actor])
-	if armed.size()>=12:
+	if armed.size()>=7:
 		_crowd_until = _elapsed+2.4
 	var crowded := _elapsed<_crowd_until
 	if crowded!=crowded_combat:
@@ -154,7 +154,7 @@ func _update_combat_budget() -> void:
 	var next: Array[Node3D] = []
 	if crowded_combat:
 		armed.sort_custom(func(a,b): return a[0]<b[0])
-		for entry in armed.slice(7):
+		for entry in armed.slice(4):
 			var actor: Node3D = entry[1]
 			actor.set_meta("battle_proxy",true)
 			next.append(actor)
