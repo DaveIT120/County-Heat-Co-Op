@@ -276,6 +276,9 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_lens_material.set_shader_parameter("opacity", fade)
 		_lens_material.set_shader_parameter("sniper", sniper)
 		_lens_material.set_shader_parameter("lens_zoom", 1.0 if sniper else float(magnification))
+	if servicing and service.y==-17.0:
+		_pose_blunt(service.x)
+		return
 	if servicing and service.y==-11.0:
 		_right.position = Vector3(0.085,-0.15,-0.57)
 		_left.position = Vector3(-0.085,-0.16,-0.59)
@@ -426,6 +429,22 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 
 func _aim_distance() -> float:
 	return 0.225 if Catalog.OPTICAL_ZOOM.has(_sight) else 0.43
+
+
+func _pose_blunt(phase: float) -> void:
+	var lift := smoothstep(0.02,0.24,phase)
+	var release := smoothstep(0.25,0.39,phase)
+	var ignite := smoothstep(0.20,0.42,phase)*(1.0-smoothstep(0.57,0.74,phase))
+	var mouth := Vector3(0.045,-0.18,-0.36)
+	_right.position = Vector3(0.19,-0.37,-0.56).lerp(mouth,lift).lerp(Vector3(0.24,-0.44,-0.53),release)
+	_left.position = Vector3(-0.22,-0.42,-0.54).lerp(mouth+Vector3(0.012,-0.079,-0.062),ignite)
+	_right.rotation = Vector3(-0.21,-0.46,0.21)
+	_left.rotation = Vector3(-0.09,0.11,-0.17)
+	if is_instance_valid(_service_prop):
+		var roll := _right.position.lerp(mouth,release)
+		preload("res://activity_prop.gd").pose_smoking(_service_prop,_rig.global_basis,_rig.to_global(roll),
+			_rig.to_global(_left.position+Vector3.UP*0.016),phase,false)
+	_connect_arms(0.17)
 
 
 func _update_service_prop(item: StringName) -> void:

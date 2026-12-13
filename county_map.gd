@@ -9,6 +9,7 @@ const Tower := preload("res://county_tower_plan.gd")
 const Pins := preload("res://county_map_pin.gd")
 const WORLD_SPAN := 4096.0
 const NEAR_SPAN := 240.0
+const DEALER_MARKER_RANGE := 80.0
 const LEGEND_ROW_HEIGHT := 22.0
 const LANDMARK_FOCUS_SPAN := 600.0
 const LEGEND_ROWS := ["Du","Mitspieler","Fahrzeuge","Schießstand"]
@@ -22,6 +23,7 @@ const Ally := Color("#85cfec")
 
 # Common shops appear at neighbourhood zoom; robbery targets stay visible county-wide.
 const POIS := {
+	"stash":["Stash-Haus","",Color("#cf92ea")],
 	"police":["Polizei","★",Color("#94b7ff")],
 	"jeweler":["Juwelier","J",Color("#8be1ce")],
 	"bank":["Bank","B",Color("#ebc97e")],
@@ -180,7 +182,8 @@ func _process(delta: float) -> void:
 			var local: Vector3 = site.to_local(player.global_position)
 			var annex: Rect2 = site.garage_plan_rect()
 			var in_annex := annex.has_point(_xz(local)) and local.y<2.8
-			if local.y<0.0 or not (in_annex or site.pursuit_contains(player.global_position)):
+			var ceiling: float = site.ground_height if site.storeys==0 else site.floor_height(site.storeys)+site.STOREY-0.035
+			if local.y<0.0 or local.y>=ceiling or not (in_annex or site.pursuit_contains(player.global_position)):
 				site = null
 		var floor_index: int = site.floor_for(player.global_position-Vector3.UP*0.68) if site else 0
 		if site!=_interior or floor_index!=_floor:
@@ -230,6 +233,7 @@ func _draw_overlay() -> void:
 		return
 	if is_instance_valid(_interior):
 		_draw_interior(chart)
+		_draw_shady_dealers(chart,_local_player())
 		return
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
 	_text(chart.position + Vector2(9, 20), "N", 14, MAP_INK)
@@ -247,6 +251,7 @@ func _draw_overlay() -> void:
 	if not transit_mode:
 		_marker(chart,FIELD.RANGE_CENTER,Color("#f3a978"),"Schießstand" if expanded else "")
 		_draw_security(chart)
+		_draw_shady_dealers(chart,player)
 	if transit_mode:
 		_text(Vector2(17,size.y-5),"Karte ziehen und zoomen  ·  Haltestelle anklicken oder Ziel mit Rechtsklick setzen",12,Ink)
 	elif expanded:
@@ -434,6 +439,8 @@ func _update_vehicle_icons(chart: Rect2) -> void:
 	var occupied := {}
 	_vehicle_batches.clear()
 	_vehicle_colors.clear()
+	if bounds.size.x<=0.0 or bounds.size.y<=0.0:
+		return
 	# Emergency and transit markers are inserted before optional parked vehicles.
 	for vehicle in _vehicles:
 		if not is_instance_valid(vehicle) or not vehicle.is_inside_tree() or vehicle.is_queued_for_deletion() or vehicle is MapVehicle and vehicle.despawned:
@@ -748,6 +755,35 @@ func _draw_landmarks(chart: Rect2) -> void:
 		var pos := cursor.clamp(chart.position+Vector2(4,24),chart.end-Vector2(88,4))
 		_overlay.draw_rect(Rect2(pos+Vector2(5,-23),Vector2(82,20)),PANEL_COLOR)
 		_text(pos+Vector2(10,-8),hover,12,Ink)
+
+
+func _shady_dealer_positions(player: Node3D) -> PackedVector3Array:
+	var positions := PackedVector3Array()
+	if not player:
+		return positions
+	var origin := _xz(player.global_position)
+	for vendor in world.market.shady_dealers.values():
+		var at: Vector3 = vendor.actor.global_position
+		if not vendor.hours_open or origin.distance_squared_to(_xz(at))>DEALER_MARKER_RANGE*DEALER_MARKER_RANGE:
+			continue
+		if _interior:
+			var local: Vector3 = _interior.to_local(at)
+			if not _interior.inside_footprint(at) or local.y<0.0 or local.y>=_interior.ground_height+_interior.storeys*_interior.STOREY or _interior.floor_for(at)!=_floor:
+				continue
+		positions.append(at)
+	return positions
+
+
+func _draw_shady_dealers(chart: Rect2, player: Node3D) -> void:
+	var purple := Color("#ce86f4")
+	for at in _shady_dealer_positions(player):
+		if _interior:
+			var point := _plan_point(chart,_interior.to_local(at))
+			if chart.grow(-5.0).has_point(point):
+				_overlay.draw_circle(point,4.0,PANEL_COLOR)
+				_overlay.draw_circle(point,2.5,purple)
+		else:
+			_marker(chart,_xz(at),purple,"")
 
 
 func _marker(chart: Rect2, position_m: Vector2, color: Color, label: String, forward := Vector2.ZERO) -> void:

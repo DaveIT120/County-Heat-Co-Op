@@ -1,5 +1,6 @@
 extends Node
 
+const Citizen := preload("res://city_resident.gd")
 const MASK_TIME := 1.15
 const CALL_TIME := 3.2
 const ABANDONED_FOR := 2880.0
@@ -131,7 +132,7 @@ func _receive_mask_pose(peer: int, start: float, wearing: bool) -> void:
 
 
 func viable(site: Node3D) -> bool:
-	return is_instance_valid(site) and site.get_meta("kind","") in ["house","villa","terrace","apartment","office","hotel","market","bank","jeweler","cafe","garage","dealer","fuel"]
+	return is_instance_valid(site) and site.get_meta("kind","") in ["house","villa","terrace","apartment","office","hotel","market","bank","jeweler","cafe","garage","dealer","fuel","stash"]
 
 
 func can_fire(peer: int, at: Vector3) -> bool:
@@ -159,7 +160,7 @@ func _receive_lead(peer: int, at: Vector3, time: float) -> void:
 func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked := false) -> void:
 	if not multiplayer.is_server() or not masked(peer):
 		return
-	if is_instance_valid(witness) and (witness.has_meta("cashier") or world.security.is_subdued(witness)):
+	if is_instance_valid(witness) and ((witness is Citizen and not witness.reports_to_police()) or witness.has_meta("cashier") or world.security.is_subdued(witness)):
 		return
 	if wanted(peer)>0:
 		spot(peer,at)

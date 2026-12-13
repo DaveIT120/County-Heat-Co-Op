@@ -435,6 +435,7 @@ func _spawn_court_balls() -> void:
 
 
 func sync_peer(peer: int) -> void:
+
 	for path in _broken_windows:
 		for pane in _broken_windows[path]:
 			_set_window.rpc_id(peer,path,pane,true)
@@ -582,6 +583,11 @@ func _launch_pickup(player: CharacterBody3D, item: StringName, quantity: int, st
 	var sanitized := _pickup_weapon_state(item, state)
 	var market: Node3D = get_parent().market
 	var peer := player.get_multiplayer_authority()
+	var sale: Variant = state.get("shady_sale",&"")
+	if not throwing and quantity==1 and (sale is String or sale is StringName):
+		var vendor = market.shady_dealers.get(StringName(sale))
+		if is_instance_valid(vendor) and vendor.accept_sale(peer,player,item):
+			return
 	if not throwing and item!=&"basketball" and not Catalog.item(item).is_empty():
 		for van in market.vans.values():
 			if van.contains_cargo(player.global_position) and van.trunk.accept_loot(peer,item,sanitized,quantity):
@@ -1198,8 +1204,9 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 		return
 	var from := officer.global_position+Vector3.UP*1.35
 	var excluded: Array[RID] = [officer.get_rid()]
+	var rail := bool(escort and escort.has_method("has_mafia_rails") and escort.has_mafia_rails() and officer.is_mafia_rider())
 	if escort:
-		from = police_passenger_origin(escort)
+		from = escort.mafia_rail_shot_origin(officer.seat_side) if rail else police_passenger_origin(escort)
 		excluded.append_array(_police_vehicle_exclusions(escort))
 	var range_to_target := from.distance_to(target)
 	var aim := from.direction_to(target)
@@ -1217,6 +1224,8 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 	var collider: Node = hit.get("collider")
 	end = hit.get("position",end)
 	var player_impact := _player_bullet_impact(player,from,end)
+	if rail and not player_impact.is_finite():
+		player_impact = _rail_driver_impact(player,from,direction,collider,end,excluded)
 	if player_impact.is_finite():
 		end = player_impact
 		hit.clear()
@@ -1294,6 +1303,25 @@ func _vehicle_occupant_shot(from: Vector3,to: Vector3,original: Dictionary,exclu
 	if selected:
 		return {"collider":selected,"position":from+direction*closest,"normal":-direction}
 	return original
+
+
+func _rail_driver_impact(player: CharacterBody3D, from: Vector3, direction: Vector3, obstacle: Node, stop: Vector3, excluded: Array[RID]) -> Vector3:
+	if not is_instance_valid(player) or player.health<=0:
+		return Vector3.INF
+	var car := driven_car(player.get_multiplayer_authority())
+	if not is_instance_valid(car):
+		return Vector3.INF
+	var center := car.driver_position()+car.global_basis.y*0.46
+	var along := (center-from).dot(direction)
+	var near := from+direction*along
+	if along<0.0 or near.distance_squared_to(center)>0.30*0.30 or not car.cabin_allows_shot(from,near):
+		return Vector3.INF
+	if obstacle==car:
+		var ignored := excluded.duplicate()
+		ignored.append_array(_police_vehicle_exclusions(car))
+		var blocked := _shot_ray(from,near,ignored)
+		return near if blocked.is_empty() else Vector3.INF
+	return near if from.distance_squared_to(stop)>=along*along else Vector3.INF
 
 
 func _player_bullet_impact(player: CharacterBody3D, from: Vector3, to: Vector3) -> Vector3:

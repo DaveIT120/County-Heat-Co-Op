@@ -14,6 +14,11 @@ var _paint_action: StringName
 var _paint_vehicle: NodePath
 
 var world: Node3D
+const ShadyDealer := preload("res://county_shady_dealer.gd")
+const MAX_MANUAL_DEALERS := 8
+var shady: ShadyDealer
+var shady_dealers := {}
+var _dealer_serial := 0
 var vans := {}
 var shop: Node3D
 var accounts := {}
@@ -25,6 +30,8 @@ var _routes := {}
 
 func setup(host: Node3D) -> void:
 	world = host
+	var at := Vector3(10.2,world.field_site._ground(10.2,15.2),15.2)
+	shady = _add_shady_dealer(&"shady_dealer",Transform3D(Basis.IDENTITY,at),false)
 	_garages = get_tree().get_nodes_in_group("parking_garages")
 	_garages.sort_custom(func(a,b): return str(a.name)<str(b.name))
 	for index in maxi(0,_garages.size()-1):
@@ -438,7 +445,60 @@ func _set_account(peer: int, wallet: Dictionary) -> void:
 			world.field_menu._populate()
 
 
+func _add_shady_dealer(action: StringName, pose: Transform3D, manual: bool) -> ShadyDealer:
+	var vendor := ShadyDealer.new()
+	vendor.name = action
+	add_child(vendor)
+	vendor.global_transform = pose
+	vendor.setup(world,action,manual)
+	shady_dealers[action] = vendor
+	return vendor
+
+
+func cheat_spawn_dealer(peer: int) -> String:
+	if not multiplayer.is_server():
+		return "Spawnen ist nur über den Host möglich."
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if not player or player.health<=0 or player.car_pose>0.03:
+		return "Zum Spawnen außerhalb eines Fahrzeugs stehen."
+	if shady_dealers.size()>MAX_MANUAL_DEALERS:
+		return "Alle Händlerplätze sind belegt."
+	var pose: Transform3D = world.population._cheat_npc_pose(player)
+	if not pose.origin.is_finite():
+		return "Kein freier Platz für den Händler."
+	_dealer_serial += 1
+	var action := StringName("shady_dealer_%d" % _dealer_serial)
+	var vendor := _add_shady_dealer(action,pose,true)
+	vendor.start_manual()
+	if not multiplayer.get_peers().is_empty():
+		_receive_shady_dealer.rpc(action,pose,vendor.offers,false,vendor.style)
+	return "Schwarzmarkthändler gespawnt."
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_shady_dealer(action: StringName, pose: Transform3D, prices: Dictionary, pursued: bool, appearance: int) -> void:
+	var vendor := _add_shady_dealer(action,pose,true)
+	vendor._set_presence(true,prices,true,appearance)
+	vendor._set_pursued(pursued)
+
+
+@rpc("authority","call_remote","reliable")
+func remove_shady_dealer(action: StringName) -> void:
+	if action==&"shady_dealer":
+		return
+	var vendor: ShadyDealer = shady_dealers.get(action)
+	if not is_instance_valid(vendor):
+		return
+	shady_dealers.erase(action)
+	if world.field_menu.shady==vendor:
+		world._show_panel(null)
+	vendor.queue_free()
+
+
 func reset_session() -> void:
+	for action in shady_dealers.keys():
+		remove_shady_dealer(action)
+	shady.reset()
 	accounts.clear()
 	sold.clear()
 	for van in vans.values():
@@ -448,6 +508,15 @@ func reset_session() -> void:
 
 
 func sync_peer(peer: int) -> void:
+	shady.sync_peer(peer)
+	for action in shady_dealers:
+		var vendor: ShadyDealer = shady_dealers[action]
+		if vendor.manual and vendor.hours_open:
+			_receive_shady_dealer.rpc_id(peer,action,vendor.actor.global_transform,vendor.offers,vendor.pursued,vendor.style)
+			if vendor.robbed:
+				vendor._set_robbed.rpc_id(peer)
+				if vendor._escaping:
+					vendor._begin_robbery_escape.rpc_id(peer)
 	_set_account.rpc_id(peer,peer,account(peer))
 	for van in vans.values():
 		van.trunk.snapshot.rpc_id(peer,van.trunk.inventory.slots,van.trunk.revision)

@@ -125,8 +125,10 @@ func needs_pick() -> bool:
 
 func build(serial: int, police := false, medical := false, variant := "") -> void:
 	var color: String = PAINT[posmod(serial,PAINT.size())] if civilian_style!="supercar" else "#e8a51c"
-	set_body_paint(Color("#d9dedb" if police or medical else color))
+	set_body_paint(Color("#151618" if variant=="mafia" else "#d9dedb" if police or medical else color))
 	response_model = variant
+	if has_mafia_rails():
+		_build_mafia_rails()
 	if variant in ["swat","military"]:
 		body_color = Color("#293039" if variant=="swat" else "#586646")
 		_build_response_body(variant=="swat")
@@ -152,6 +154,41 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 	siren.bus = &"Sirens"
 	add_child(siren)
 	_build_distance_model(serial)
+
+
+func has_mafia_rails() -> bool:
+	return response_model=="mafia" and civilian_style=="bigvan"
+
+
+func mafia_rail_side(seat: int) -> float:
+	return -1.0 if seat==1 else 1.0
+
+
+func mafia_rail_stance(seat: int) -> Vector3:
+	return to_global(Vector3(mafia_rail_side(seat)*1.47,0.56,2.13))
+
+
+func mafia_rail_shot_origin(seat: int) -> Vector3:
+	return to_global(Vector3(mafia_rail_side(seat)*1.62,1.77,1.83))
+
+
+func _build_mafia_rails() -> void:
+	var steel := Props.material("#61696b",0.73,0.36)
+	var steps := Props.material("#323739",0.35)
+	for side in [-1,1]:
+		var rail := Props.pivot(self,Vector3(side*1.27,0.0,2.13))
+		rail.name = "RearGrabBarLeft" if side<0 else "RearGrabBarRight"
+		Props.cylinder(rail,0.037,0.94,Vector3(0,1.38,0),steel)
+		for y in [0.94,1.82]:
+			Props.box(rail,Vector3(0.23,0.066,0.066),Vector3(-side*0.095,y,0),steel)
+		Props.box(rail,Vector3(0.40,0.085,0.55),Vector3(side*0.08,0.49,0),steps)
+		for z in [-0.16,0,0.16]:
+			Props.box(rail,Vector3(0.30,0.017,0.038),Vector3(side*0.11,0.539,z),steel)
+
+
+func _retire_wreck(serial: int) -> void:
+	if response_model!="mafia":
+		super._retire_wreck(serial)
 
 
 func _build_response_body(van: bool) -> void:

@@ -58,7 +58,7 @@ var npc_render := false
 func build(jacket_color: Color, police := false, response_uniform := "") -> void:
 	_plain_color = jacket_color
 	_shirt_material = _material(jacket_color)
-	var pants := Props.material("#46533b" if response_uniform=="military" else "#252a30" if response_uniform=="swat" else "#223347" if police else "#355880")
+	var pants := Props.material("#46533b" if response_uniform=="military" else "#252a30" if response_uniform=="swat" else "#25272a" if response_uniform=="mafia" else "#223347" if police else "#355880")
 	var seam := Props.material("#36465a" if police else "#6984a0")
 	var leather := Props.material("#272727")
 	var sole := Props.material("#252622" if police else "#d2c8a9")
@@ -85,6 +85,8 @@ func build(jacket_color: Color, police := false, response_uniform := "") -> void
 		var helmet := Props.material("#46523a" if response_uniform=="military" else "#24292e")
 		Props.ellipsoid(_head,Vector3(0.30,0.21,0.31),Vector3(0,0.244,0.008),helmet)
 		_set_tactical_vest(response_uniform=="military")
+	elif response_uniform=="mafia":
+		_build_mafia_mask()
 	elif police:
 		_build_uniform()
 
@@ -156,6 +158,64 @@ func _build_face(skin: Material, police: bool) -> void:
 		Props.box(_head, Vector3(0.227, 0.043, 0.196), Vector3(0.005, 0.292, 0.019), hair)
 		Props.box(_head, Vector3(0.071, 0.049, 0.023), Vector3(0.073, 0.238, -0.111), hair)
 	Props.box(_head, Vector3(0.238, 0.084, 0.032), Vector3(0, 0.211, 0.103), hair)
+
+
+func dress_dealer(style: int) -> void:
+	var outfit := Props.pivot(_torso,Vector3.ZERO)
+	outfit.name = "DealerOutfit"
+	var headwear := Props.pivot(_head,Vector3.ZERO)
+	headwear.name = "DealerHeadwear"
+	var fabric := _material(_plain_color.darkened(0.18))
+	var seam := _material(_plain_color.lightened(0.17))
+	var trim := Props.material("#262627")
+	match style:
+		0:
+			# The hood wraps around the sides and back and leaves the face open.
+			Props.ellipsoid(headwear,Vector3(0.167,0.154,0.087),Vector3(0,0.169,0.067),fabric)
+			Props.ellipsoid(headwear,Vector3(0.172,0.064,0.140),Vector3(0,0.285,0.015),fabric)
+			for side in [-1,1]:
+				var hood := Props.ellipsoid(headwear,Vector3(0.049,0.128,0.125),Vector3(side*0.135,0.159,0.007),fabric)
+				hood.rotation.z = side*0.13
+				var binding := Props.box(headwear,Vector3(0.026,0.173,0.025),Vector3(side*0.126,0.160,-0.109),seam)
+				binding.rotation.z = side*0.15
+				Props.box(outfit,Vector3(0.012,0.115,0.011),Vector3(side*0.057,0.338,-0.135),seam)
+			Props.box(outfit,Vector3(0.215,0.086,0.027),Vector3(0,0.133,-0.135),fabric)
+		1:
+			var bill := Props.ellipsoid(headwear,Vector3(0.129,0.016,0.104),Vector3(0,0.251,-0.142),fabric)
+			bill.rotation.x = 0.12
+			Props.ellipsoid(headwear,Vector3(0.134,0.078,0.127),Vector3(0,0.268,0.003),fabric)
+			Props.box(headwear,Vector3(0.053,0.027,0.010),Vector3(0.021,0.277,-0.121),Props.material("#d2b579"))
+			Props.box(outfit,Vector3(0.018,0.34,0.016),Vector3(0,0.226,-0.133),trim)
+			for side in [-1,1]:
+				var pocket := Props.box(outfit,Vector3(0.074,0.021,0.016),Vector3(side*0.125,0.151,-0.133),seam)
+				pocket.rotation.z = side*0.40
+		2:
+			Props.ellipsoid(headwear,Vector3(0.139,0.106,0.128),Vector3(0,0.266,0.006),trim)
+			Props.box(headwear,Vector3(0.259,0.048,0.237),Vector3(0,0.236,0.003),fabric)
+			for stripe in range(-3,4):
+				Props.box(headwear,Vector3(0.007,0.035,0.009),Vector3(stripe*0.032,0.237,-0.119),seam)
+			for band in 4:
+				Props.box(outfit,Vector3(0.408,0.056,0.017),Vector3(0,0.108+band*0.077,-0.133),seam)
+			_glasses.show()
+		3:
+			var collar := Props.box(outfit,Vector3(0.24,0.10,0.058),Vector3(0,0.371,0.098),fabric)
+			collar.rotation.x = -0.21
+			var strap := Props.box(outfit,Vector3(0.049,0.423,0.023),Vector3(0.017,0.211,-0.138),trim)
+			strap.rotation.z = -0.69
+			Props.box(outfit,Vector3(0.165,0.108,0.085),Vector3(-0.109,0.109,-0.183),trim)
+			Props.box(outfit,Vector3(0.114,0.009,0.012),Vector3(-0.109,0.136,-0.227),seam)
+
+
+func _build_mafia_mask() -> void:
+	var cloth := Props.material("#1d1c20")
+	var balaclava := Props.pivot(_head,Vector3.ZERO)
+	balaclava.name = "Balaclava"
+	Props.box(balaclava,Vector3(0.241,0.117,0.028),Vector3(0,0.104,-0.116),cloth)
+	Props.box(balaclava,Vector3(0.246,0.061,0.241),Vector3(0,0.244,0.004),cloth)
+	Props.ellipsoid(balaclava,Vector3(0.122,0.051,0.114),Vector3(0,0.258,0.006),cloth)
+	Props.box(balaclava,Vector3(0.245,0.204,0.034),Vector3(0,0.156,0.112),cloth)
+	for side in [-1,1]:
+		Props.box(balaclava,Vector3(0.034,0.193,0.216),Vector3(side*0.112,0.150,0.012),cloth)
 
 
 func _build_uniform() -> void:
@@ -245,7 +305,10 @@ func dealer_pose(lean: float, reach := 0.0, offering := false) -> void:
 
 func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0,
 		fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, car_look := 0.0,
-		passenger_aim := false) -> void:
+		passenger_aim := false, weapon_hand := 1) -> void:
+	if _held_pistol.get_parent()!=_forearms[weapon_hand]:
+		_held_pistol.reparent(_forearms[weapon_hand],false)
+		_held_pistol.position = Vector3(0.012 if weapon_hand==1 else -0.012,-0.240,-0.032)
 	var speed := planar_motion.length()
 	# Blend the stride in body space while the movement direction leads the body.
 	var direction := planar_motion / speed if speed > 0.05 else Vector2.UP
@@ -323,7 +386,9 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		for i in 2:
 			var side := -1.0 if i==0 else 1.0
 			_reach_hand(i,Vector3(side*0.14,0.035,-0.23),0.94)
-	if servicing and service.y==-11.0:
+	if servicing and service.y in [-17.0,-18.0]:
+		_pose_blunt(service.x,service.y==-18.0)
+	elif servicing and service.y==-11.0:
 		_reach_hand(1,Vector3(0.10,0.57,-0.33),1.0)
 		_reach_hand(0,Vector3(-0.12,0.57,-0.33),0.74)
 		if is_instance_valid(_service_model):
@@ -413,6 +478,27 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		var draw_back := lerpf(0.25, 1.0, charge)
 		_arms[1].rotation = _arms[1].rotation.lerp(Vector3(0.39, 0.22, 0.59), draw_back)
 		_forearms[1].rotation.x = lerpf(_forearms[1].rotation.x, 1.65, draw_back)
+
+
+func _pose_blunt(phase: float, idle: bool) -> void:
+	var lift := smoothstep(0.10,0.32,phase) if idle else smoothstep(0.02,0.24,phase)
+	var release := smoothstep(0.43,0.57,phase) if idle else smoothstep(0.25,0.39,phase)
+	var rest := Vector3(0.24,0.21,-0.24)
+	var lips := _head.to_global(Vector3(0.015,0.091,-0.119))
+	var head_basis := _head.global_basis.orthonormalized()
+	var mouth_roll := lips-head_basis.z*0.063
+	var hand_at := to_local(mouth_roll+head_basis*Vector3(0.035,-0.03,-0.022))
+	var hand := rest.lerp(hand_at,lift).lerp(rest,release)
+	_reach_hand(1,hand,0.98)
+	var lighter_at := mouth_roll+head_basis*Vector3(-0.012,-0.076,-0.050)
+	var ignite := smoothstep(0.20,0.42,phase)*(1.0-smoothstep(0.57,0.74,phase))
+	if not idle:
+		_reach_hand(0,Vector3(-0.18,0.18,-0.24).lerp(to_local(lighter_at),ignite),0.98)
+	if is_instance_valid(_service_model):
+		var at_lips := lift*(1.0-release) if idle else lift
+		var roll_at := to_global(rest+Vector3(0,0.03,-0.02)).lerp(mouth_roll,at_lips)
+		var orientation := global_basis.orthonormalized().slerp(head_basis,at_lips)
+		preload("res://activity_prop.gd").pose_smoking(_service_model,orientation,roll_at,lighter_at,phase,idle)
 
 
 func _set_service_item(item: StringName) -> void:
@@ -562,6 +648,22 @@ func pose_train_passenger(delta: float, activity: int, lift: float, prop: Node3D
 	var tilt := lerpf(0.05,1.25,lift) if drinking else -0.22-lift*0.23
 	prop.global_transform = Transform3D(global_basis*Basis(Vector3.RIGHT,tilt),grip)
 
+
+
+func pose_mafia_rider(delta: float, side: float, aim: Vector2, firing: bool, weapon: StringName) -> void:
+	var kit := (1|Catalog.AIM_KIT) if firing else 0
+	var grip := 0 if side>0.0 else 1
+	animate(delta,Vector2.ZERO,true,aim.x,aim.y,0.0,kit,0.0,weapon,0.0,-1.0,
+		Vector3.ZERO,Vector2(-1,0),&"",Vector2.ZERO,0.0,false,1-grip)
+	_reach_hand(grip,Vector3(-side*0.20,0.31,0.02),1.0)
+	if firing:
+		_reach_hand(1-grip,Vector3(side*0.27,0.29,-0.32),0.93)
+		_held_pistol.global_basis = global_basis*Basis.from_euler(Vector3(aim.x,aim.y,-side*0.08))
+	else:
+		_reach_hand(1-grip,Vector3(side*0.13,0.15,-0.23),0.72)
+	_torso.rotation.z = -side*0.10
+	_thighs[0].rotation.x = 0.12
+	_thighs[1].rotation.x = 0.12
 
 
 func _reach_hand(index: int, target: Vector3, weight: float) -> void:

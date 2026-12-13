@@ -2,8 +2,9 @@ extends PanelContainer
 
 const Catalog := preload("res://weapon_catalog.gd")
 const Fleet := preload("res://county_garage_fleet.gd")
+const Population := preload("res://county_population.gd")
 const AMMO_ALIASES := ["primary_ammo", "secondary_ammo"]
-const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>  ·  /testsite  ·  /redesign  ·  /spawn <vehiclename>"
+const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>  ·  /testsite  ·  /redesign  ·  /spawn <fahrzeug|npc>"
 @onready var entry: LineEdit = $Fields/Entry
 @onready var hint: Label = $Fields/Hint
 @onready var history: Label = $Fields/History
@@ -41,7 +42,7 @@ func _suggest(value: String) -> void:
 		prefix = words[0] + " "
 		match words[0]:
 			"/give": candidates = give_choices
-			"/spawn": candidates = PackedStringArray(Fleet.SPAWN_MODELS.keys())
+			"/spawn": candidates = PackedStringArray(Fleet.SPAWN_MODELS.keys()+Population.SPAWN_NPCS)
 			"/time": candidates = PackedStringArray(["day","night"])
 			"/fly": candidates = PackedStringArray(["true", "false"])
 			_: candidates.clear()
@@ -93,15 +94,17 @@ func _submit(value: String) -> void:
 			model = "sportscar"
 		elif model=="supercar":
 			model = "rambo"
-		if not Fleet.SPAWN_MODELS.has(model):
-			result = "Fahrzeug: " + ", ".join(Fleet.SPAWN_MODELS.keys())
+		elif model=="dealer":
+			model = "shady_dealer"
+		if not Fleet.SPAWN_MODELS.has(model) and model not in Population.SPAWN_NPCS:
+			result = "Fahrzeug oder NPC: " + ", ".join(Fleet.SPAWN_MODELS.keys()+Population.SPAWN_NPCS)
 		else:
 			var fleet = player.field_site.get_parent().population.fleet
 			if multiplayer.is_server():
 				result = fleet.cheat_spawn(multiplayer.get_unique_id(),model)
 			else:
 				fleet.request_cheat_spawn.rpc_id(1,model)
-				result = "Fahrzeug beim Host angefragt."
+				result = "%s beim Host angefragt." % model
 	elif words.size() == 2 and words[0] == "/fly" and words[1] in ["true", "false"]:
 		player.flying = words[1] == "true"
 		player.velocity = Vector3.ZERO

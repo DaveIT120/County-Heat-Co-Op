@@ -6,6 +6,8 @@ const GLASS := "#507982"
 const DARK := "#363d40"
 const TRIM := "#e9e3cf"
 const PARKING_LEVEL := -4.65
+const STASH_APRON := 8.0
+const STASH_RAMP := 8.0
 const RAMP_WIDTH := 8.6
 const Property := preload("res://property_profile.gd")
 const Props := preload("res://prop_mesh.gd")
@@ -16,7 +18,7 @@ const Tower := preload("res://county_tower_plan.gd")
 const SIGNS := {"bank":"COUNTY TRUST", "police":"COUNTY POLICE", "jeweler":"OPAL & ORE",
 	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS", "dealer":"COUNTY AUTO SALES"}
 const ACCENTS := {"bank":"#555d4e", "police":"#344d73", "jeweler":"#22645b", "fuel":"#d45739",
-	"cafe":"#a44337", "market":"#527549", "garage":"#445e66", "dealer":"#334f65"}
+	"cafe":"#a44337", "market":"#527549", "stash":"#494738", "garage":"#445e66", "dealer":"#334f65"}
 var pieces: Array[Transform3D] = []
 var colors: Array[Color] = []
 static var cube: BoxMesh
@@ -61,6 +63,10 @@ func _box(p: Vector3, size: Vector3, tint: String, solid := false) -> void:
 func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> void:
 	set_meta("kind",kind)
 	profile = Property.make(absi(String(name).hash()) + variation, kind)
+	if kind=="stash":
+		set_meta("stash_tier",variation)
+		profile.title = ["Abgelegenes Lagerhaus","Abgelegenes Labor","Großes Lagerhaus"][variation-1]
+		profile.difficulty = [2.0,5.0,8.5][variation-1]
 	footprint = dimensions
 	interior_seed = variation
 	var w := footprint.x
@@ -88,8 +94,12 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		preload("res://bank_interior.gd").build(self,w,d,apron)
 	else:
 		_box(Vector3(0,0.015,apron/2),Vector3(w+0.72,0.13,d+apron),"#a7a49a",true)
+	if kind=="stash":
+		_build_stash_pad(w,d,variation)
 	for side in [-1,1]:
-		if side == garage_side:
+		if kind=="stash":
+			_box(Vector3(side*w/2,h/2,0),Vector3(0.26,h,d),wall,true)
+		elif side == garage_side:
 			var door_z := front - 3.10
 			var back_length := door_z - 0.62 + front
 			var front_length := front - door_z - 0.62
@@ -107,6 +117,9 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 			panes.append(Transform3D(Basis(Vector3.UP,PI/2)*Basis.from_scale(Vector3(span,1.3,0.09)),Vector3(wall_x,1.87,0)))
 		var wing := w/2 - opening
 		var mid: float = side * (opening + wing/2)
+		if kind=="stash":
+			_box(Vector3(mid,h*0.5,front),Vector3(wing,h,0.26),wall,true)
+			continue
 		_box(Vector3(mid,0.5,front),Vector3(wing,1.0,0.26),wall,true)
 		_box(Vector3(mid,(h+2.6)/2,front),Vector3(wing,h-2.6,0.26),wall,true)
 		for end in [-1,1]:
@@ -121,7 +134,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		_home_garage(w,front,apron,wall,accent)
 	if kind in ["house","villa","terrace"]:
 		_garden(w, front, variation)
-	var multilevel := urban or kind in ["house","villa"]
+	var multilevel := urban or kind in ["house","villa"] or (kind=="stash" and variation>1)
 	if not multilevel:
 		_box(Vector3(0,h+0.12,0),Vector3(w+0.6,0.24,d+0.7),accent,true)
 	if multilevel:
@@ -145,7 +158,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		Props.piece(self,roof,Vector3(0,h+storeys*STOREY+1.43,0),Props.material(accent))
 		_box(Vector3(w*0.23,h+storeys*STOREY+1.6,-d*0.2),Vector3(0.8,2.9,0.85),"#936957")
 
-	elif not multilevel:
+	elif not multilevel and kind!="stash":
 		_box(Vector3(0,h-0.55,front+0.24),Vector3(w-0.3,1.0,0.38),accent)
 		var sign_label := Label3D.new()
 		sign_label.text = SIGNS[kind]
@@ -182,6 +195,26 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 	if tower_layout:
 		_rebuild_tower_structure()
 	_build_rear_wall()
+
+
+func _build_stash_pad(w: float, d: float, tier: int) -> void:
+	var grade: Vector3 = get_meta("stash_pad",Vector3.ZERO)
+	if grade.y<=0.0:
+		return
+	_box(Vector3(0,-grade.y*0.5,STASH_APRON*0.5),Vector3(w+0.65,grade.y,d+STASH_APRON),"#696d65",true)
+	var rise := grade.z+0.12
+	var slope := Basis(Vector3.RIGHT,atan2(rise,STASH_RAMP))
+	var middle := Vector3(0,0.08-rise*0.5,d*0.5+STASH_APRON+STASH_RAMP*0.5)
+	var ramp := Vector3(5.4,0.17,Vector2(STASH_RAMP,rise).length()+0.18)
+	pieces.append(Transform3D(slope.scaled_local(ramp),middle))
+	colors.append(Color("#85877c"))
+	_solid(Transform3D(slope,middle),ramp)
+	if tier==3:
+		var bay := Vector3(w*0.26,0,d*0.5+3.05)
+		_box(bay+Vector3.UP*3.18,Vector3(4.95,0.22,5.9),"#414841",true)
+		for edge in [-1,1]:
+			_box(bay+Vector3(edge*2.35,1.57,2.60),Vector3(0.20,3.14,0.23),"#676d62",true)
+		_box(bay+Vector3(2.35,1.50,-0.05),Vector3(0.18,3.0,5.3),"#777b6e",true)
 
 
 func _build_rear_wall() -> void:
@@ -264,17 +297,21 @@ func loot_pool() -> String:
 				if not items.has(label):
 					items.append(label)
 		return " · ".join(items) if not items.is_empty() else "Keine Beute im Erdgeschoss"
+	if kind=="stash":
+		return ["Cannabis","Cannabis · LSD · Methamphetamin","Cannabis · LSD · Methamphetamin · Kokain"][int(get_meta("stash_tier"))-1]
 	return Property.loot_list(profile, kind, layout_seed())
 
 
 func _build_ground_room() -> void:
 	var left := -footprint.x/2
 	var right := footprint.x/2-(STAIR_WIDTH if storeys>0 else 0.0)
-	ground_room = _room_shell(0.0 if uses_generated_rooms() or tower_layout or get_meta("kind")=="house" else (left+right)*0.5,0)
+	ground_room = _room_shell(0.0 if uses_generated_rooms() or tower_layout or get_meta("kind") in ["house","stash"] else (left+right)*0.5,0)
 	ground_room.set_meta("layout_epoch", room_generation())
 	ground_room.profile = profile
 	var interior := preload("res://city_interior.gd").new()
-	if uses_generated_rooms():
+	if get_meta("kind")=="stash":
+		preload("res://stash_interior.gd").furnish_ground(ground_room,footprint,get_meta("stash_tier"),ground_height,STAIR_WIDTH if storeys>0 else 0.0)
+	elif uses_generated_rooms():
 		interior.furnish_generated(ground_room,generated_floor(0),ground_height,layout_seed(),true)
 	elif tower_layout:
 		interior.furnish_tower_lobby(ground_room,footprint,ground_height,layout_seed())
@@ -498,6 +535,8 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 		storeys = 2
 	elif kind == "villa":
 		storeys = 1
+	elif kind == "stash":
+		storeys = variation-1
 	base_height = base
 	room_size = Vector2(w,d)
 	interior_seed = variation
@@ -519,7 +558,10 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 				_box(Vector3(lane,y-0.09,side*(run+landing)/2),Vector3(STAIR_WIDTH,0.18,landing),TRIM,true)
 			_box(Vector3(side*w/2,y+STOREY/2,0),Vector3(0.20,STOREY,d),wall,true)
 			var balcony: bool = side == 1 and (kind in ["villa","terrace","apartment"] or kind == "hotel" and level%3 == 0)
-			_window_wall(w,side*d/2,y,wall,balcony)
+			if kind=="stash":
+				_box(Vector3(0,y+STOREY*0.5,side*d*0.5),Vector3(w,STOREY,0.26),wall,true)
+			else:
+				_window_wall(w,side*d/2,y,wall,balcony)
 		if not tower_layout:
 			_box(Vector3(w/2-STAIR_WIDTH,y+0.48,0),Vector3(0.11,0.96,run),accent,true)
 	var top := base+storeys*STOREY
@@ -583,7 +625,11 @@ func _slabs(left: float, right: float, back: float, front: float, y: float, thic
 
 func public_car_bays() -> Array[Transform3D]:
 	var bays: Array[Transform3D] = []
-	if get_meta("kind","")=="dealer":
+	if has_meta("stash_tier"):
+		for side in [-1,1]:
+			var at := Vector3(side*footprint.x*0.26,0.17,footprint.y*0.5+3.18)
+			bays.append(global_transform*Transform3D(Basis(Vector3.UP,PI),at))
+	elif get_meta("kind","")=="dealer":
 		for side in [-1,1]:
 			for z in [0.2,3.8,7.4]:
 				var at := Vector3(side*(footprint.x/2.0-3.55),0.18,z)
@@ -1152,6 +1198,9 @@ func _load_upper_room(index: int) -> Node3D:
 		var room = _room_shell(0,base_height+index*STOREY)
 		room.profile = profile
 		room.set_meta("layout_epoch",room_generation())
+		if has_meta("stash_tier"):
+			room.set_meta("stash_tier",get_meta("stash_tier"))
+			room.set_meta("stash_floor",index+1)
 		var kind: String = get_meta("kind")
 		var interior := preload("res://city_interior.gd").new()
 		if uses_generated_rooms():
@@ -1187,6 +1236,13 @@ func _hall_partition() -> float:
 
 
 func _floor_passage(steps: Array[Dictionary], from: Vector3, to: Vector3, floor_index: int) -> void:
+	if floor_index==0 and has_meta("stash_tier"):
+		var wall_z := footprint.y*preload("res://stash_interior.gd").GROW_WALL_FRACTION
+		var gate := Vector3(-STAIR_WIDTH*0.5 if storeys>0 else 0.0,floor_height(0),wall_z)
+		if (from.z-wall_z)*(to.z-wall_z)<0.0:
+			_route_step(steps,gate+Vector3.BACK*signf(from.z-wall_z)*0.85)
+			_route_step(steps,gate+Vector3.BACK*signf(to.z-wall_z)*0.85)
+		return
 	if floor_index == 0:
 		if absf(from.x-to.x)<0.75:
 			return

@@ -110,7 +110,9 @@ func _physics_process(delta: float) -> void:
 		var car: CharacterBody3D = cars[id]
 		var pose: Transform3D = _targets[id]
 		car.rotation.y = lerp_angle(car.rotation.y,pose.basis.get_euler().y,1.0-exp(-8.0*delta))
-		car.move_and_collide((pose.origin-car.global_position).limit_length(delta*(SPEED+3.0)))
+		var next := car.global_position+(pose.origin-car.global_position).limit_length(delta*(SPEED+3.0))
+		var destination: Vector3 = world.population._traffic_destination(car,Vector2(next.x,next.z))
+		world.population._move_traffic_car(car,destination)
 	_tick += delta
 	if _tick < 0.18:
 		return

@@ -56,6 +56,8 @@ static var _spacing_shape := SphereShape3D.new()
 var avoidance_side := 1.0
 var _proxy: MeshInstance3D
 var _jacket: Color
+var dealer_style := -1
+const DEALER_JACKETS := [Color("#3c3048"),Color("#52604b"),Color("#2b485b"),Color("#744439")]
 var _detail_tick := 0.0
 static var _detail_frame := -1
 static var _detail_builds := 0
@@ -65,7 +67,7 @@ static var _detail_builds := 0
 func can_fire_on_sight(target: int, now: float) -> bool:
 	if target != reaction_target or now - reaction_last_seen > 0.45:
 		reaction_target = target
-		reaction_ready_at = now + randf_range(0.35, 1.35)
+		reaction_ready_at = now + randf_range(0.10, 0.24)
 	reaction_last_seen = now
 	return now >= reaction_ready_at
 
@@ -86,7 +88,7 @@ func build(identity: Dictionary, police := false) -> void:
 	collider.shape = capsule
 	collider.position.y = 0.84
 	add_child(collider)
-	_jacket = Color("#566349" if response_uniform=="military" else "#303740" if response_uniform=="swat" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
+	_jacket = Color("#566349" if response_uniform=="military" else "#303740" if response_uniform=="swat" else "#28282d" if response_uniform=="mafia" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
 	_proxy = Proxy.new()
 	add_child(_proxy)
 	_proxy.build(_jacket)
@@ -114,6 +116,9 @@ func occupy_vehicle(inside: bool, car: Node3D = null, side := 0) -> void:
 
 func pose_driver(delta: float) -> void:
 	if not is_instance_valid(seated_car):
+		return
+	if is_mafia_rider():
+		_pose_mafia_rider(delta)
 		return
 	global_transform = seated_car.global_transform
 	var in_transit := seated_car.is_in_group("transit_vehicle")
@@ -143,10 +148,44 @@ func pose_driver(delta: float) -> void:
 			Vector3.ZERO,activity,item,Vector2.ZERO,look.y,aiming)
 
 
+func is_mafia_rider() -> bool:
+	return seat_side>0 and is_instance_valid(seated_car) and seated_car.has_method("has_mafia_rails") and seated_car.has_mafia_rails()
+
+
+func _pose_mafia_rider(delta: float) -> void:
+	global_transform = seated_car.global_transform
+	global_position = seated_car.mafia_rail_stance(seat_side)
+	collision_layer = ACTOR_LAYER if health>0 else 0
+	if is_in_group("county_seated_vehicle_actor"):
+		remove_from_group("county_seated_vehicle_actor")
+	_select_detail(delta)
+	_proxy.scale.y = 1.0
+	if _proxy.visible:
+		_proxy.pose(delta,0.0,armed,false)
+	if is_instance_valid(body) and body.visible:
+		body.position = Vector3.UP*0.84
+		body.rotation.x = 0.0
+		var aim := _response_angles() if armed and response_look.is_finite() else Vector2.ZERO
+		body.pose_mafia_rider(delta,seated_car.mafia_rail_side(seat_side),aim,armed,duty_weapon)
+
+
 func _response_angles() -> Vector2:
 	var local := global_basis.inverse()*(response_look-(global_position+Vector3.UP*1.35))
 	return Vector2(clampf(atan2(local.y,Vector2(local.x,local.z).length()),-0.8,0.8),
 		clampf(atan2(-local.x,-local.z),-1.28,1.28))
+
+
+func set_dealer_style(style: int) -> void:
+	if style==dealer_style or style<0 or style>=DEALER_JACKETS.size():
+		return
+	dealer_style = style
+	_jacket = DEALER_JACKETS[style]
+	_proxy.build(_jacket)
+	if is_instance_valid(body):
+		remove_child(body)
+		body.queue_free()
+		body = null
+	_detail_tick = 0.0
 
 
 func _select_detail(delta: float) -> void:
@@ -170,6 +209,8 @@ func _select_detail(delta: float) -> void:
 		body.npc_render = true
 		add_child(body)
 		body.build(_jacket,uniform,response_uniform)
+		if dealer_style>=0:
+			body.dress_dealer(dealer_style)
 		if civilian_sidearm != &"":
 			_holster = body.holster_sidearm(civilian_sidearm)
 	if is_instance_valid(body):
@@ -220,7 +261,8 @@ func receive_blast(center: Vector3, reach: float, attacker: int) -> void:
 func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 	if health <= 0 or not visible:
 		return false
-	health = maxi(0,health-amount)
+	var damage := maxi(1,roundi(amount*0.65)) if has_meta("armor") else amount
+	health = maxi(0,health-damage)
 	last_attacker = attacker
 	reaction = 0.63
 	var direction := global_position - from
@@ -251,6 +293,10 @@ func take_death_items() -> Array:
 	return items
 
 
+func reports_to_police() -> bool:
+	return response_uniform!="mafia" and not has_meta("shady_dealer") and not has_meta("stash_guard")
+
+
 func hit_by_vehicle(car: PhysicsBody3D, direction: Vector3, speed: float) -> bool:
 	if not multiplayer.is_server() or health <= 0 or impact_left > 0 or is_instance_valid(seated_car):
 		return false
@@ -273,9 +319,10 @@ func hit_by_vehicle(car: PhysicsBody3D, direction: Vector3, speed: float) -> boo
 	collision_layer = 0
 	set_physics_process(true)
 	suffer(health if fatal else roundi(force*2.7),car.global_position,int(car.get("driver_id")),0)
-	var population = get_parent()
-	population.actor_hurt(self,car.driver_id)
-	population.world.crime.pedestrian_hit(car.driver_id,global_position)
+	if reports_to_police():
+		var population = get_parent()
+		population.actor_hurt(self,car.driver_id)
+		population.world.crime.pedestrian_hit(car.driver_id,global_position)
 	return true
 
 
@@ -370,7 +417,7 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 		return
 	_select_detail(delta)
 	resting = lying_down
-	if not seated and not has_meta("cashier"):
+	if not seated and not has_meta("cashier") and not has_meta("stationary"):
 		var spacing := _keep_distance(delta)
 		if not spacing.is_zero_approx():
 			move_and_collide(spacing)
@@ -381,16 +428,20 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 	if knock.length_squared() > 0.01 and visible:
 		move_and_collide(knock*delta)
 		knock = knock.move_toward(Vector3.ZERO,delta*8.0)
-	if movement.length_squared() > 0.00005:
-		var heading := atan2(-movement.x,-movement.z)
-		rotation.y = lerp_angle(rotation.y,heading,1.0-exp(-10.0*delta))
+	var fleeing := activity.begins_with("Flieht")
+	var flat := movement.slide(Vector3.UP)
+	if flat.length_squared()>0.00005:
+		var heading := atan2(-flat.x,-flat.z)
+		rotation.y = heading if fleeing else lerp_angle(rotation.y,heading,1.0-exp(-10.0*delta))
 	elif response_look.is_finite():
 		var heading := global_position.direction_to(response_look)
 		rotation.y = lerp_angle(rotation.y,atan2(-heading.x,-heading.z),1.0-exp(-10.0*delta))
 	var look := sin(idle_time*0.63)*0.46 if movement.length_squared() < 0.00005 and not armed else 0.0
 	look += reaction*0.38
 	var local_motion := global_basis.inverse() * movement / maxf(delta,0.001)
-	if activity=="Joggt":
+	if fleeing:
+		local_motion = Vector3.FORWARD*(flat.length()/maxf(delta,0.001)*2.0)
+	elif activity=="Joggt":
 		local_motion *= 1.7
 	var kit := (1 | preload("res://weapon_catalog.gd").AIM_KIT) if armed and health > 0 else 0
 	var laying := lying_down or health == 0
@@ -412,6 +463,9 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 		var mode := Vector2(-1,0)
 		var prop := &""
 		match activity:
+			"Raucht einen Blunt":
+				mode = Vector2(fposmod(idle_time/8.0,1.0),-18)
+				prop = &"blunt"
 			"Trinkt Wasser","Trinkt Kaffee":
 				mode = Vector2(fposmod(idle_time*0.29,1.0),-6)
 				prop = &"water_bottle"

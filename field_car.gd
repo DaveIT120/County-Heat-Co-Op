@@ -881,7 +881,7 @@ func _step_over_low_obstacle(motion: Vector3) -> void:
 	if not test_move(global_transform, motion, hit) or hit.get_normal().y > 0.4:
 		return
 	var collider: Object = hit.get_collider()
-	if collider != null and (collider.has_method("knock_down") or collider.has_meta("saplings")):
+	if collider is Node and (collider.is_in_group("county_actor") or collider.is_in_group("county_vehicle") or collider.has_method("knock_down") or collider.has_meta("saplings")):
 		return
 	var raised := global_transform
 	var lift := Vector3.UP * STEP_HEIGHT

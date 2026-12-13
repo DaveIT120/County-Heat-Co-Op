@@ -45,6 +45,8 @@ func setup(host: Node3D, homes: Array[Dictionary]) -> void:
 				if Sedan.civilian_variant(seed_value)=="bigvan" and site.has_method("parking_contains") and site.parking_contains(pose.origin):
 					pose = pose.translated_local(Vector3.FORWARD*0.60)
 				_register(id,pose,seed_value,null,dealership)
+				if site.has_meta("stash_tier"):
+					_records[id].stash_site = site
 
 
 func _register(id: String, pose: Transform3D, seed_value: int, home: Node3D, dealership := false) -> void:
@@ -63,6 +65,8 @@ func _make_vehicle(data: Dictionary) -> Node:
 		car.civilian_style = Sedan.civilian_variant(record.seed)
 	car.name = ("Helicopter_" if aircraft else "Sedan_")+data.home
 	car.set_meta("fleet_record",data.home)
+	if record.has("stash_site"):
+		car.set_meta("stash_site",record.stash_site)
 	car.transform = data.pose
 	car.ready.connect(_finish_spawn.bind(car,record,data.state))
 	car.tree_exiting.connect(_clear_vehicle.bind(car,record))
@@ -181,7 +185,11 @@ func _cheat_spawn_feedback(model: String, result: String) -> void:
 
 
 func cheat_spawn(peer: int, model: String) -> String:
-	if not multiplayer.is_server() or not SPAWN_MODELS.has(model):
+	if not multiplayer.is_server():
+		return "Spawnen ist nur über den Host möglich."
+	if model in world.population.SPAWN_NPCS:
+		return world.population.cheat_spawn_npc(peer,model)
+	if not SPAWN_MODELS.has(model):
 		return "Unbekanntes Fahrzeug."
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if not player or player.health<=0 or player.car_pose>0.03:

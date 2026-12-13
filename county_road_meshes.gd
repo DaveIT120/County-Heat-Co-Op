@@ -4,6 +4,7 @@ const Props := preload("res://prop_mesh.gd")
 const ROAD_HEIGHT := 0.075
 const WALK_HEIGHT := 0.225
 const WALK_WIDTH := 2.65
+const CURB_BEVEL := 0.62
 const PAINT_HEIGHT := ROAD_HEIGHT + 0.012
 const WHITE := Color("#e9e6d9")
 const YELLOW := Color("#eab746")
@@ -58,7 +59,8 @@ func build(land: Node3D, roads: Node3D) -> void:
 	for tile in _tiles.values():
 		_commit(root, tile.road, _asphalt, "Asphalt", true)
 		_commit(root, tile.paint, paint, "Markings", false)
-		_commit(root, tile.walk, _walk_surface, "CountySidewalk", true)
+		_commit(root, tile.walk, _walk_surface, "CountySidewalk", false)
+		_commit_pavement(root,tile.walk_collision)
 
 
 func _bus_bay(bay: Dictionary) -> void:
@@ -81,7 +83,7 @@ func _bus_bay(bay: Dictionary) -> void:
 				a+normal*lerpf(low,outer_a,end),b+normal*lerpf(low,outer_b,end),ROAD_HEIGHT+0.004)
 		var curb_a := a+normal*outer_a
 		var curb_b := b+normal*outer_b
-		_walk_box(tile.walk,curb_a,curb_b,curb_a+normal*WALK_WIDTH,curb_b+normal*WALK_WIDTH,
+		_walk_box(tile,curb_a,curb_b,curb_a+normal*WALK_WIDTH,curb_b+normal*WALK_WIDTH,
 			WALK_HEIGHT+0.014,WALK_HEIGHT+0.014)
 
 
@@ -114,7 +116,7 @@ func _pave(curve: Curve2D, width: float, urban: bool, walk_offset: float) -> voi
 			var bridge := _on_bridge_ramp(mid,forward)
 			if not bridge and (urban or _marking_city.has_point(mid) or _settlement_pavement(mid)):
 				for side in [-1.0,1.0]:
-					_pave_sidewalk(tile.walk,curve.get_instance_id(),a,b,normal_a*float(side),normal_b*float(side),width,walk_offset)
+					_pave_sidewalk(tile,curve.get_instance_id(),a,b,normal_a*float(side),normal_b*float(side),width,walk_offset)
 
 			if not _near_crossing(mid) and not bridge:
 				if int(distance) % 12 < 4:
@@ -173,7 +175,7 @@ func _walk_layer(at: Vector2,offset: float) -> float:
 	return lift-offset*clampf((lift-above_road)/(WALK_HEIGHT-above_road),0.25,1.0)
 
 
-func _pave_sidewalk(surface: SurfaceTool,route_id: int,a: Vector2,b: Vector2,na: Vector2,nb: Vector2,width: float,walk_offset: float) -> void:
+func _pave_sidewalk(tile: Dictionary,route_id: int,a: Vector2,b: Vector2,na: Vector2,nb: Vector2,width: float,walk_offset: float) -> void:
 	var inner_a := a+na*(width-0.045)
 	var inner_b := b+nb*(width-0.045)
 	var outer_a := a+na*(width+WALK_WIDTH)
@@ -183,10 +185,10 @@ func _pave_sidewalk(surface: SurfaceTool,route_id: int,a: Vector2,b: Vector2,na:
 		return
 	if not _walk_open((outer_a+outer_b)*0.5,route_id):
 		return
-	_walk_box(surface,inner_a,inner_b,outer_a,outer_b,_walk_layer(inner_a,walk_offset),_walk_layer(inner_b,walk_offset))
+	_walk_box(tile,inner_a,inner_b,outer_a,outer_b,_walk_layer(inner_a,walk_offset),_walk_layer(inner_b,walk_offset))
 
 
-func _walk_box(surface: SurfaceTool,a: Vector2,b: Vector2,c: Vector2,d: Vector2,first_height: float,last_height: float) -> void:
+func _walk_box(tile: Dictionary,a: Vector2,b: Vector2,c: Vector2,d: Vector2,first_height: float,last_height: float) -> void:
 	var inside_a := _point(a,first_height)
 	var inside_b := _point(b,last_height)
 	var outside_a := _point(c,first_height)
@@ -200,9 +202,30 @@ func _walk_box(surface: SurfaceTool,a: Vector2,b: Vector2,c: Vector2,d: Vector2,
 		outside_a+drop,inside_b+drop,inside_a+drop,outside_a+drop,outside_b+drop,inside_b+drop]
 	if (b-a).cross(c-a)<0.0:
 		shell.reverse()
+	var surface: SurfaceTool = tile.walk
 	surface.set_color(WHITE)
 	for vertex in shell:
 		surface.add_vertex(vertex)
+	# Keep the squared-off curb visible and give the collision surface an approach from either side.
+	var inner_a := _point(a,minf(first_height,ROAD_HEIGHT-0.007))
+	var inner_b := _point(b,minf(last_height,ROAD_HEIGHT-0.007))
+	var cut_a := a.move_toward(c,CURB_BEVEL)
+	var cut_b := b.move_toward(d,CURB_BEVEL)
+	var far_a := c.move_toward(a,CURB_BEVEL)
+	var far_b := d.move_toward(b,CURB_BEVEL)
+	var verge_a := Vector3(c.x,_land._ground_y(c.x,c.y)-0.02,c.y)
+	var verge_b := Vector3(d.x,_land._ground_y(d.x,d.y)-0.02,d.y)
+	var rows := [[inner_a,inner_b],[_point(cut_a,first_height),_point(cut_b,last_height)],
+		[_point(far_a,first_height),_point(far_b,last_height)],[verge_a,verge_b]]
+	var collision: SurfaceTool = tile.walk_collision
+	for i in rows.size()-1:
+		var low: Array = rows[i]
+		var high: Array = rows[i+1]
+		var strip := [low[0],low[1],high[0],low[1],high[1],high[0]]
+		if (b-a).cross(c-a)<0.0:
+			strip.reverse()
+		for vertex in strip:
+			collision.add_vertex(vertex)
 
 
 func _pullout_at(at: Vector2) -> bool:
@@ -262,7 +285,9 @@ func _tile(at: Vector2) -> Dictionary:
 		road.begin(Mesh.PRIMITIVE_TRIANGLES)
 		paint.begin(Mesh.PRIMITIVE_TRIANGLES)
 		walk.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_tiles[key] = {"road": road, "paint": paint,"walk":walk}
+		var walk_collision := SurfaceTool.new()
+		walk_collision.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_tiles[key] = {"road": road, "paint": paint,"walk":walk,"walk_collision":walk_collision}
 	return _tiles[key]
 
 
@@ -282,6 +307,20 @@ func _point(at: Vector2, height: float) -> Vector3:
 	if not downtown:
 		height += 0.075
 	return Vector3(at.x,terrain+height,at.y)
+
+
+func _commit_pavement(parent: Node3D, surface: SurfaceTool) -> void:
+	var arrays := surface.commit_to_arrays()
+	if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null or arrays[Mesh.ARRAY_VERTEX].is_empty():
+		return
+	var pavement := StaticBody3D.new()
+	pavement.name = "CountyPavement"
+	var mesh := ConcavePolygonShape3D.new()
+	mesh.set_faces(arrays[Mesh.ARRAY_VERTEX])
+	var collider := CollisionShape3D.new()
+	collider.shape = mesh
+	pavement.add_child(collider)
+	parent.add_child(pavement,true)
 
 
 func _commit(parent: Node3D, surface: SurfaceTool, material: Material, label: String, solid: bool) -> void:

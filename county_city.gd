@@ -97,6 +97,7 @@ func build(land, roads) -> void:
 				occupied.append(lot)
 				roads.atlas.fill_rect(Rect2i(lot.position.floor() + Vector2.ONE * roads.HALF, lot.size.ceil()), Color.BLUE)
 				count += 1
+	_build_stashes(roads,land)
 	_build_blocks(roads,rng)
 	for building in get_children():
 		if building.storeys > 0:
@@ -474,7 +475,7 @@ func _build_high_street(roads) -> void:
 			_place_frontage(kind,center,face,dims,absi(43*n + 17*side),lot,roads)
 
 
-func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, variation: int, lot: Rect2, roads, levels := 0, garage_side := 0) -> void:
+func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, variation: int, lot: Rect2, roads, levels := 0, garage_side := 0, pad := Vector3.ZERO) -> void:
 	var building := Building.new()
 	if kind in ["office","hotel","apartment"]:
 		var lateral := Vector2(facing.y,-facing.x)
@@ -491,11 +492,14 @@ func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, varia
 		building.tower_levels = 30 + variation%13
 		office_towers += 1
 	building.name = "%s_%04d" % [kind, occupied.size()]
-	building.position = Vector3(pos.x,0,pos.y)
+	building.position = Vector3(pos.x,pad.x,pos.y)
+	if kind=="stash":
+		building.set_meta("stash_pad",pad)
+		stash_sites.append(building)
 	building.rotation.y = atan2(facing.x,facing.y)
 	add_child(building)
 	building.garage_side = garage_side
-	building.build(kind,size_xz,variation,3.0)
+	building.build(kind,size_xz,variation,Building.STASH_APRON if kind=="stash" else 3.0)
 	_register(building,kind)
 	occupied.append(lot)
 	roads.atlas.fill_rect(Rect2i(lot.position.floor()+Vector2.ONE*roads.HALF,lot.size.ceil()),Color.BLUE)
@@ -524,6 +528,72 @@ func _build_blocks(roads, rng: RandomNumberGenerator) -> void:
 			_place_frontage(kind,pos,facing,size_xz,rng.randi_range(0,999),lot,roads)
 
 
+var stash_sites: Array[Node3D] = []
+
+
+func _build_stashes(roads,land) -> void:
+	var rural: Array = roads.frontages.filter(func(f): return not f.urban and f.point.length()>1250.0)
+	var targets := [Vector2(-1570,220),Vector2(-1240,-1230),Vector2(420,-1700),
+		Vector2(1630,450),Vector2(1260,1410),Vector2(-1160,1510)]
+	var sizes := [Vector2(20,18),Vector2(26,22),Vector2(36,28)]
+	var tiers := [1,2,3,1,2,3]
+	for index in targets.size():
+		var target: Vector2 = targets[index]
+		rural.sort_custom(func(a,b): return target.distance_squared_to(a.point)<target.distance_squared_to(b.point))
+		var tier: int = tiers[index]
+		var dims: Vector2 = sizes[tier-1]
+		var placed := false
+		for frontage in rural:
+			if frontage.point.distance_squared_to(target)>620.0*620.0:
+				break
+			for side in [-1,1]:
+				if _place_stash_frontage(roads,land,frontage,dims,tier,side):
+					placed = true
+					break
+			if placed:
+				break
+
+
+func _place_stash_frontage(roads,land,frontage: Dictionary,dims: Vector2,tier: int,side: int) -> bool:
+	var facing: Vector2 = frontage.normal*side
+	var extent := facing.abs()*(dims.y*0.5+Building.STASH_APRON*0.5+0.4)+facing.orthogonal().abs()*(dims.x*0.5+1.6)
+	var apron_center := facing*Building.STASH_APRON*0.5
+	var ramp_margin := facing*(dims.y*0.5+Building.STASH_APRON+Building.STASH_RAMP-1.6)
+	var reach := maxf(extent.dot(facing.abs())+apron_center.length(),ramp_margin.length()+4.0)
+	for setback in [0.0,7.0,17.0,28.0]:
+		var center: Vector2 = frontage.point-facing*(float(frontage.radius)+reach+4.0+setback)
+		if stash_sites.any(func(site): return Vector2(site.position.x,site.position.z).distance_squared_to(center)<450.0*450.0):
+			continue
+		var lot := Rect2(center+apron_center-extent,2*extent).merge(Rect2(center+ramp_margin-Vector2.ONE*3.2,Vector2.ONE*6.4))
+		if not _available(lot,roads):
+			continue
+		var grade := _stash_grade(land,center,facing,dims)
+		if not grade.is_finite():
+			continue
+		_place("stash",center,facing,dims,tier,lot,roads,0,0,grade)
+		return true
+	return false
+
+
+func _stash_grade(land, center: Vector2, facing: Vector2, dims: Vector2) -> Vector3:
+	var side := facing.orthogonal()
+	var low := INF
+	var high := -INF
+	# Sample the building and apron in local coordinates so a hillside cannot cross the floor.
+	for i in range(-ceili(dims.x/2.0)-1,ceili(dims.x/2.0)+2,2):
+		for j in range(-ceili(dims.y/2.0)-1,ceili(dims.y/2.0+Building.STASH_APRON)+2,2):
+			var point := center+side*i+facing*j
+			var y: float = land._ground_y(point.x,point.y)
+			low = minf(low,y)
+			high = maxf(high,y)
+	var ramp_end := center+facing*(dims.y*0.5+Building.STASH_APRON+Building.STASH_RAMP)
+	var grade: float = land._ground_y(ramp_end.x,ramp_end.y)
+	var floor_y := maxf(high+0.12,grade-0.8)
+	if floor_y-low>9.0 or absf(floor_y-grade)>4.1:
+		return Vector3.INF
+	return Vector3(floor_y,floor_y-low+0.25,floor_y-grade)
+
+
 func _place_frontage(kind: String, center: Vector2, facing: Vector2, dims: Vector2, variation: int, lot: Rect2, roads) -> void:
 	# A curved sidewalk can clip the corner of the parcel at its nominal setback.
 	# Try the nearest clear position on the same frontage before dropping the building.
@@ -546,6 +616,9 @@ func _place_frontage(kind: String, center: Vector2, facing: Vector2, dims: Vecto
 
 
 func _available(lot: Rect2, roads) -> bool:
+	var edge := float(roads.HALF)-2.0
+	if not Rect2(-edge,-edge,edge*2.0,edge*2.0).encloses(lot):
+		return false
 	if lot.intersects(Rect2(-10,-5,22,22)):
 		return false
 	var field := preload("res://field_site.gd")

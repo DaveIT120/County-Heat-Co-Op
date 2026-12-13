@@ -16,6 +16,8 @@ const PlayerOverview := preload("res://player_overview.gd")
 var trunk: Node
 var _gun_shop := false
 var dealer: Node3D
+var shady: Node3D
+var _shady_selling := false
 var _dealer_preview: DealerPreview
 var _sale_receipt := {}
 var _deal_button: Button
@@ -85,6 +87,9 @@ func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: N
 
 
 func close() -> void:
+	if shady:
+		shady.request(&"leave")
+		shady = null
 	if trunk:
 		if trunk.changed.is_connected(_populate):
 			trunk.changed.disconnect(_populate)
@@ -134,6 +139,29 @@ func show_wardrobe(value: bool) -> void:
 	_populate()
 
 
+func open_shady(next_gear: Node, vendor: Node3D) -> void:
+	open(next_gear,false)
+	shady = vendor
+	_shady_selling = false
+	shady.request(&"open")
+	_populate()
+
+
+func _show_shady(selling: bool) -> void:
+	_shady_selling = selling
+	_populate()
+
+
+func _sell_drug(item: StringName) -> void:
+	for i in gear.inventory.slots.size():
+		if gear.inventory.slots[i].item==item:
+			if gear.site.drop_item(gear.player,item,1,{"shady_sale":shady.action}):
+				gear.inventory.remove_from_slot(i,1)
+				gear._refresh()
+				_populate()
+			return
+
+
 func _populate() -> void:
 	for child in _content.get_children():
 		_content.remove_child(child)
@@ -143,6 +171,27 @@ func _populate() -> void:
 	_tabs.get_child(1).disabled = wardrobe
 	_title.text = "Weapon customization" if customizing else "Kleidung & Ausrüstung" if wardrobe else "Inventar"
 	_error.text = ""
+	if shady:
+		_tabs.hide()
+		_title.text = "Schwarzmarkthändler"
+		if not shady.hours_open or shady.pursued:
+			_label(_content,"Der Händler ist fort.",15)
+			return
+		var peer := multiplayer.get_unique_id()
+		var remaining: int = shady.SELL_LIMIT-int(shady.sales.get(peer,0)) if _shady_selling else shady.BUY_LIMIT-int(shady.purchases.get(peer,0))
+		var buttons := HBoxContainer.new()
+		_content.add_child(buttons)
+		_button(buttons,"Kaufen",_show_shady.bind(false))
+		_button(buttons,"Verkaufen",_show_shady.bind(true))
+		_label(_content,"Heute noch %d Stück" % remaining,14)
+		for item in shady.offers:
+			if _shady_selling and shady.offers[item].y<=0:
+				continue
+			var price: int = shady.offers[item].y if _shady_selling else shady.offers[item].x
+			var callback: Callable = _sell_drug.bind(item) if _shady_selling else shady.request.bind(&"buy",item)
+			_button(_content,"%s · $%d" % [Catalog.item(item).name,price],callback)
+			_content.get_child(-1).disabled = remaining<=0 or (gear.inventory.count(item)==0 if _shady_selling else shady.world.market.account(peer).money<price)
+		return
 	if dealer:
 		_tabs.hide()
 		_title.text = "Schwarzmarkt · Händler"
@@ -312,9 +361,16 @@ func _select_item(index: int) -> void:
 			_button(row, "Hand", gear.hold_slot.bind(index))
 		if VehicleParts.is_part(item):
 			_button(row, "Am Auto nutzen", _use_vehicle_part.bind(item))
+		if item==&"blunt":
+			_button(row,"Anzünden",_light_blunt.bind(index))
 	_button(row, "Ablegen (%s)" % Bindings.display_name(&"customize_weapon"), drop_selected)
 	if data.size.x != data.size.y:
 		_button(row, "Drehen", _rotate_selected)
+
+
+func _light_blunt(index: int) -> void:
+	if gear.light_blunt(index):
+		close_requested.emit()
 
 
 func drop_selected() -> void:

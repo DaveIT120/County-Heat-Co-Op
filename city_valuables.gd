@@ -4,6 +4,11 @@ const Props := preload("res://prop_mesh.gd")
 const MELEE := [&"knife", &"brass_knuckles"]
 # Display name, stack, trunk footprint, rarity, description, average value.
 const ITEMS := {
+	&"blunt":["Blunt",1,Vector2i.ONE,1,"Kann im Inventar angezündet werden.",30],
+	&"weed":["Cannabis",1,Vector2i.ONE,2,"Versiegelter Beutel.",180],
+	&"lsd":["LSD",1,Vector2i.ONE,3,"Verpacktes Sammlerstück aus dem Versteck.",300],
+	&"meth":["Methamphetamin",1,Vector2i.ONE,3,"Versiegelte Packung.",380],
+	&"coke":["Kokain",1,Vector2i.ONE,4,"Versiegeltes Paket.",550],
 	&"safe_key":["Safe key",1,Vector2i.ONE,2,"Opens keyed safes around the county.",10],
 	&"lockpick":["Lockpick",8,Vector2i.ONE,2,"A small lockpick.",15],
 	&"knife":["Knife",1,Vector2i.ONE,2,"A melee weapon for slot 4.",35],
@@ -68,6 +73,14 @@ static func model(root: Node3D,id: StringName) -> void:
 	var brass := Props.material("#cfa65b",0.55)
 	var dark := Props.material("#392e2b")
 	match id:
+		&"blunt":
+			var roll := Props.cylinder(root,0.013,0.126,Vector3.ZERO,Props.material("#76543d"))
+			roll.rotation.x = PI*0.5
+			Props.ellipsoid(root,Vector3(0.010,0.010,0.006),Vector3.FORWARD*0.063,dark)
+		&"weed", &"lsd", &"meth", &"coke":
+			var tint: String = {"weed":"#4d653b","lsd":"#a27abc","meth":"#80cad3","coke":"#e7e2d7"}[String(id)]
+			Props.box(root,Vector3(0.18,0.07,0.13),Vector3.ZERO,Props.material(tint))
+			Props.box(root,Vector3(0.03,0.073,0.133),Vector3.ZERO,dark)
 		&"lockpick":
 			Props.box(root,Vector3(0.125,0.015,0.017),Vector3.ZERO,brass)
 			Props.box(root,Vector3(0.08,0.006,0.008),Vector3.RIGHT*0.095,dark)

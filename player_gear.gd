@@ -295,6 +295,13 @@ func _cancel_throw() -> void:
 
 
 func _interact() -> void:
+	if String(_focus).begins_with("shady_dealer"):
+		var world = site.get_parent()
+		var shady = world.market.shady_dealers.get(_focus)
+		if is_instance_valid(shady) and shady.can_trade(player):
+			world.field_menu.open_shady(self,shady)
+			world._show_panel(world.field_menu)
+		return
 	if _focus == &"":
 		return
 	if String(_focus).begins_with("LootBag"):
@@ -349,13 +356,18 @@ func _interact() -> void:
 
 
 func _context_label() -> String:
+	if String(_focus).begins_with("shady_dealer"):
+		var target = site.get_parent().security.local_intimidation_target
+		if is_instance_valid(target) and target.get_meta("shady_dealer",&"")==_focus and player.has_drawn_firearm() and site.get_parent().crime.masked(multiplayer.get_unique_id()):
+			return "[%s] Einschüchtern" % Bindings.display_name(&"inspect_weapon")
+		return "[%s] Mit Händler sprechen" % Bindings.display_name(&"interact")
 	if String(_focus).begins_with("LootBag"):
 		return "[%s] Beutetasche öffnen" % Bindings.display_name(&"interact")
 	if rig.action == &"pickup":
 		return Catalog.weapon(weapon_id).name
 	if _message_time > 0:
 		return _message
-	if site and is_instance_valid(site.get_parent().security.local_intimidation_target):
+	if site and site.get_parent().crime.masked(multiplayer.get_unique_id()) and is_instance_valid(site.get_parent().security.local_intimidation_target):
 		return "[%s] Einschüchtern" % Bindings.display_name(&"inspect_weapon")
 	if _focus==&"gun_shop" or (str(_focus).begins_with("black_market_") or str(_focus).begins_with("dealer_")):
 		var title := "Waffenladen" if _focus==&"gun_shop" else "Schwarzmarkt-Kofferraum"
@@ -445,6 +457,22 @@ func request_vehicle_service(item: StringName, wheel := -1) -> String:
 	player.face_service(site.focused_car.service_target(item, player.global_position, wheel))
 	site.get_parent().open_service_dialog(self, item)
 	return ""
+
+
+func light_blunt(index: int) -> bool:
+	if busy() or activity_pose().x>=0.0 or player.health<=0 or player.car_pose>0.03 or carrying_cargo():
+		return false
+	if index<0 or index>=inventory.slots.size() or inventory.slots[index].item!=&"blunt":
+		return false
+	if inventory.remove_from_slot(index,1)!=1:
+		return false
+	service_pose = Vector2(0,-17)
+	service_item = &"blunt"
+	_refresh()
+	var animation := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	animation.tween_property(self,"service_pose:x",1.0,4.0)
+	animation.tween_callback(end_service_pose)
+	return true
 
 
 func end_service_pose() -> void:

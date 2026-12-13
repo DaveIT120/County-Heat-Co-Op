@@ -10,6 +10,8 @@ var world: Node3D
 var _nearby := {}
 var _staff := {}
 var _staff_memory := {}
+var _stash_guards_ready := false
+var _stash_alerts := {}
 const CASHIER_SECONDS := 20.0
 const WARNING_BONUS := 3.0
 var empty_registers := {}
@@ -101,6 +103,10 @@ func _set_test_site(id: String) -> void:
 
 
 func sync_test_sites(peer: int) -> void:
+	for site_name in _stash_alerts:
+		var alert: Dictionary = _stash_alerts[site_name]
+		if alert.until>world.clock.seconds():
+			_set_stash_alert.rpc_id(peer,site_name,alert.peer,alert.until)
 	for id in subdued_until:
 		if subdued_until[id]>world.clock.seconds():
 			_subdue.rpc_id(peer,id,subdued_until[id])
@@ -140,6 +146,14 @@ func _physics_process(delta: float) -> void:
 
 
 func _stream_sites() -> void:
+	if not _stash_guards_ready:
+		_stash_guards_ready = true
+		for site in world.city.stash_sites:
+			for floor_index in range(site.storeys+1):
+				for slot in staff_count(site,floor_index):
+					var id := "StashGuard_%s_%02d_%02d" % [site.name,floor_index,slot]
+					if world.population._actor_states.get(NodePath(id),{}).get("health",100)>0:
+						_spawn_staff(id,[site,floor_index,slot])
 	var wanted := {}
 	for player in world.players.get_children():
 		var site: Node3D = world.city.nearest_building(player.global_position,12.0)
@@ -165,6 +179,8 @@ func _stream_sites() -> void:
 			var cashier_id := "Staff_%s_00_00" % site.name
 			if world.population._actor_states.get(NodePath(cashier_id),{}).get("health",100)>0:
 				people[cashier_id] = [site,0,0]
+		if site.has_meta("stash_tier"):
+			continue
 		for floor_index in _nearby[site]:
 			if floor_index>0 and not site.loaded_rooms.has(floor_index-1):
 				continue
@@ -183,6 +199,8 @@ func _stream_sites() -> void:
 	for id in _staff.keys():
 		var actor: Citizen = _staff[id]
 		var site: Node3D = actor.get_meta("staff_site")
+		if actor.has_meta("stash_guard"):
+			continue
 		if not people.has(id) and actor.call_progress<0.0 and not _nearby.has(site):
 			_staff_memory[id] = {"at":actor.global_position,"yaw":actor.rotation.y,"shift":actor.get_meta("staff_shift",-1)}
 			if multiplayer.is_server() and actor.has_meta("cashier"):
@@ -201,11 +219,17 @@ func _stream_sites() -> void:
 
 
 func staff_count(site: Node3D, _floor: int) -> int:
+	if site.has_meta("stash_tier"):
+		return [2,2,3][int(site.get_meta("stash_tier"))-1] if _floor==0 else (1 if site.storeys==1 else 2)
 	var quiet: bool = site.get_meta("kind","") in Property.HOMES
 	return 1+floori(float(site.profile.difficulty)/(4.0 if quiet else 2.4))
 
 
 func _staff_spot(site: Node3D, floor_index: int, seed: int, time: int) -> Vector3:
+	if site.has_meta("stash_tier") and floor_index==0:
+		var x := float(posmod(seed+time,5)-2)*0.85
+		var z: float = site.footprint.y*0.28
+		return site.to_global(Vector3(x,site.floor_height(floor_index),z))
 	if site.uses_generated_rooms():
 		var plan: Dictionary = site.generated_floor(floor_index)
 		if not plan.is_empty():
@@ -273,6 +297,7 @@ func _spawn_staff(id: String, data: Array) -> void:
 	actor.name = id
 	world.population.add_child(actor)
 	var identity := Property.make(seed,"house")
+	var stash_tier: int = site.get_meta("stash_tier",0)
 	if site.get_meta("kind","") in Property.HOMES:
 		identity.description = "Bewohner"
 	else:
@@ -281,7 +306,18 @@ func _spawn_staff(id: String, data: Array) -> void:
 	if cashier:
 		identity.description = "Kassenpersonal"
 		actor.set_meta("cashier",true)
+	if stash_tier>0:
+		identity.description = "Wachposten"
+		identity.sidearm = &"light_carbine" if stash_tier==3 else &"pistol"
+		if stash_tier==3:
+			identity.uniform = "swat"
 	actor.build(identity)
+	if stash_tier==3:
+		actor.set_meta("armor",true)
+	if stash_tier>0:
+		_place_stash_guard(actor,site,floor_index,int(data[2]))
+		_staff[id] = actor
+		return
 	var schedule := _staff_activity(site,floor_index,seed)
 	var previous: Dictionary = _staff_memory.get(id,{})
 	var resume: bool = previous.get("shift",-1)==schedule.shift
@@ -304,6 +340,26 @@ func _spawn_staff(id: String, data: Array) -> void:
 	_staff[id] = actor
 
 
+func _place_stash_guard(actor: Citizen, site: Node3D, floor_index: int, slot: int) -> void:
+	var depth: float = site.footprint.y
+	var gate: float = -site.STAIR_WIDTH*0.5 if site.storeys>0 else 0.0
+	var hall: float = site._hall_partition()+1.30
+	var point := Vector2(hall,-depth*0.22 if slot==0 else depth*0.29)
+	var turn := 0.0 if slot==0 else PI
+	if floor_index==0:
+		var wall := depth*preload("res://stash_interior.gd").GROW_WALL_FRACTION
+		var posts := [Vector2(2.0,wall+1.15),Vector2(gate,wall-2.0),Vector2(hall,depth*0.40)]
+		point = posts[slot]
+		turn = 0.0 if slot==2 else PI
+	actor.global_position = site.to_global(Vector3(point.x,site.floor_height(floor_index),point.y))
+	actor.rotation.y = site.global_rotation.y+turn
+	actor.set_meta("staff_site",site)
+	actor.set_meta("staff_floor",floor_index)
+	actor.set_meta("stash_guard",true)
+	actor.set_meta("stash_post",actor.global_transform)
+	actor.set_meta("stationary",true)
+
+
 func _update_staff(delta: float) -> void:
 	var moment: float = world.clock.seconds()
 	var desks := {}
@@ -314,6 +370,9 @@ func _update_staff(delta: float) -> void:
 	for actor: Citizen in _staff.values():
 		actor.seated_at = Vector3.INF
 	for actor: Citizen in _staff.values():
+		if actor.has_meta("stash_guard"):
+			_update_stash_guard(actor,delta)
+			continue
 		if pose_subdued(actor,delta):
 			continue
 		if actor.has_meta("cashier"):
@@ -368,7 +427,58 @@ func _desk_key(at: Vector3) -> Vector3i:
 	return Vector3i((at*2.0).round())
 
 
+func _update_stash_guard(actor: Citizen, delta: float) -> void:
+	var site: Node3D = actor.get_meta("staff_site")
+	var alert: Dictionary = _stash_alerts.get(site.name,{})
+	var fighting := false
+	if not alert.is_empty() and world.clock.seconds()<alert.until:
+		var suspect := world.players.get_node_or_null(str(alert.peer)) as CharacterBody3D
+		fighting = is_instance_valid(suspect) and suspect.health>0 and site.global_position.distance_squared_to(suspect.global_position)<105.0*105.0
+	if actor.health<=0:
+		actor.set_distance_detail(delta)
+		return
+	if not fighting and not _nearby.has(site):
+		_return_stash_guard(actor,delta)
+		return
+	if pose_subdued(actor,delta):
+		return
+	if fighting:
+		if actor.defense_peer!=alert.peer or actor.defense_until<world.clock.seconds():
+			world.population._receive_civilian_defense(world.population.get_path_to(actor),alert.peer,alert.until)
+		actor.defense_until = alert.until
+	else:
+		world.population.watch_hostile(actor)
+	if not world.population.react_with_sidearm(actor,delta,fighting):
+		_return_stash_guard(actor,delta)
+
+
+func _return_stash_guard(actor: Citizen, delta: float) -> void:
+	var post: Transform3D = actor.get_meta("stash_post")
+	if actor.global_position.distance_squared_to(post.origin)<0.15:
+		if _nearby.has(actor.get_meta("staff_site")):
+			actor.pose(delta,Vector3.ZERO,"Wachposten",false)
+		else:
+			actor.set_distance_detail(delta)
+		return
+	if pose_subdued(actor,delta):
+		return
+	var watched: bool = world.players.get_children().any(func(player): return player.global_position.distance_squared_to(actor.global_position)<78.0*78.0)
+	actor.armed = false
+	actor.response_look = Vector3.INF
+	if not watched:
+		actor.global_transform = post
+		actor.navigation.clear()
+		actor.set_distance_detail(delta)
+		return
+	var motion: Vector3 = world.population._follow_building_route(actor,post.origin,2.4,delta,world.clock.seconds())
+	actor.pose(delta,motion,"Kehrt zum Posten zurück",false)
+	if actor.global_position.distance_squared_to(post.origin)<0.15:
+		actor.global_basis = post.basis
+
+
 func _install_floor(site: Node3D, floor_index: int) -> void:
+	if site.has_meta("stash_tier"):
+		return
 	if not _installed.has(site):
 		_installed[site] = {}
 	if _installed[site].has(floor_index):
@@ -454,7 +564,7 @@ func _scan_vision() -> void:
 	for player in world.players.get_children():
 		nearby.append(player.global_position)
 	for body in get_tree().get_nodes_in_group("county_actor"):
-		if is_subdued(body) or body.has_meta("cashier") or body.health<=0 or body.resting or is_instance_valid(body.seated_car) or body.call_progress>=0.0:
+		if not body.reports_to_police() or is_subdued(body) or body.has_meta("cashier") or body.health<=0 or body.resting or is_instance_valid(body.seated_car) or body.call_progress>=0.0:
 			continue
 		if not body.uniform and not nearby.any(func(at): return at.distance_squared_to(body.global_position)<48.0*48.0):
 			continue
@@ -462,7 +572,7 @@ func _scan_vision() -> void:
 			"police" if body.uniform else "civilian",local,allow,space,vertices)
 	for unit in world.population._dispatches:
 		var car: Node3D = unit.car
-		if not is_instance_valid(car) or car.wrecked or unit.role.ends_with("medical"):
+		if not is_instance_valid(car) or car.wrecked or unit.role=="mafia" or unit.role.ends_with("medical"):
 			continue
 		_record_vision(car,car.global_position+Vector3.UP*0.09,13.0 if unit.arrival<0.0 and is_instance_valid(car.traffic_driver) and not car.player_owned else 0.0,
 			"patrol",local,allow,space,vertices)
@@ -504,7 +614,7 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 				exclude.append(actor.get_rid())
 			if not Vision.sees(eyes,-actor.global_basis.z,target,source.reach,space,exclude):
 				continue
-			if world.crime.wanted(peer)>0 or (source.kind!="civilian" and not camera):
+			if world.crime.wanted(peer)>0 or (not camera and (source.kind!="civilian" or actor is Citizen and actor.civilian_sidearm!=&"")):
 				if camera:
 					world.crime.spot(peer,player.global_position)
 				else:
@@ -905,6 +1015,7 @@ func begin_car(peer: int, car: Node3D, ignition: bool) -> void:
 		return
 	_locks[peer] = job
 	if ignition:
+		_alert_stash_for_hotwire(peer,car)
 		var order := [0,1,2,3]
 		order.shuffle()
 		job.order = order
@@ -915,6 +1026,25 @@ func begin_car(peer: int, car: Node3D, ignition: bool) -> void:
 			_open_cables.rpc_id(peer,order)
 	else:
 		_next_lock_stage(peer,false)
+
+
+func _alert_stash_for_hotwire(peer: int, car: Node3D) -> void:
+	var site := car.get_meta("stash_site",null) as Node3D
+	if not is_instance_valid(site):
+		return
+	var until: float = world.clock.seconds()+45.0
+	_set_stash_alert(site.name,peer,until)
+	if not multiplayer.get_peers().is_empty():
+		_set_stash_alert.rpc(site.name,peer,until)
+
+
+@rpc("authority","call_remote","reliable")
+func _set_stash_alert(site_name: StringName, peer: int, until: float) -> void:
+	_stash_alerts[site_name] = {"peer":peer,"until":until}
+	for actor: Citizen in _staff.values():
+		var site: Node3D = actor.get_meta("staff_site")
+		if actor.has_meta("stash_guard") and actor.health>0 and site.name==site_name and actor.defense_peer!=peer:
+			world.population._receive_civilian_defense(world.population.get_path_to(actor),peer,until)
 
 
 func _car_valid(peer: int, job: Dictionary) -> bool:
@@ -997,6 +1127,7 @@ func _wire(peer: int,left: int,right: int) -> void:
 	else:
 		_wire_done.rpc_id(peer,left,right)
 	if job.matched.size()==4:
+		_alert_stash_for_hotwire(peer,job.car)
 		job.car.needs_hotwire = false
 		job.car.engine_on = true
 		job.car._refresh_dashboard()
@@ -1137,6 +1268,8 @@ func reset_session() -> void:
 			site.profile.difficulty = _test_profiles[site]
 	_test_profiles.clear()
 	_staff_memory.clear()
+	_stash_guards_ready = false
+	_stash_alerts.clear()
 	_register_deadlines.clear()
 	_register_display.clear()
 	empty_registers.clear()
@@ -1258,16 +1391,22 @@ func _pose_cashier(actor: Citizen, delta: float) -> void:
 	actor.pose(delta,Vector3.ZERO,activity,false,false,seconds>=0 and actor.health>0)
 
 func _intimidation_target(player: CharacterBody3D) -> Citizen:
-	if not player or player.health<=0 or player.car_pose>.03:
+	if not player or player.health<=0 or player.car_pose>.03 or not world.crime.masked(player.get_multiplayer_authority()):
 		return null
 	var shop: Node3D = world.city.nearest_building(player.global_position,4.0)
-	if not shop or not shop.has_meta("cashier_station") or not shop.inside_footprint(player.global_position,0.0):
+	var in_shop: bool = shop and shop.has_meta("cashier_station") and shop.inside_footprint(player.global_position,0.0)
+	if not in_shop and not player.has_drawn_firearm():
 		return null
 	var eyes: Vector3 = player.tracer_eye_origin()
 	var ray := PhysicsRayQueryParameters3D.create(eyes,eyes+player.view_direction()*5.0,1|Citizen.ACTOR_LAYER,[player.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	var actor := hit.get("collider") as Citizen
-	if not actor or actor.health<=0 or is_instance_valid(actor.seated_car) or not shop.inside_footprint(actor.global_position,0.0):
+	if not actor or actor.health<=0 or is_instance_valid(actor.seated_car):
+		return null
+	var vendor = world.market.shady_dealers.get(actor.get_meta("shady_dealer",&""))
+	if is_instance_valid(vendor):
+		return actor if vendor.can_trade(player) and player.has_drawn_firearm() else null
+	if not in_shop or not shop.inside_footprint(actor.global_position,0.0):
 		return null
 	return actor
 
@@ -1277,22 +1416,29 @@ func try_intimidate(player: CharacterBody3D) -> bool:
 	if not target:
 		return false
 	if multiplayer.is_server():
-		_intimidate(target)
+		_intimidate(target,player.get_multiplayer_authority())
 	else:
-		_request_intimidation.rpc_id(1,String(target.name))
+		_request_intimidation.rpc_id(1,get_path_to(target))
 	return true
 
 
 @rpc("any_peer","call_remote","reliable")
-func _request_intimidation(id: String) -> void:
+func _request_intimidation(path: NodePath) -> void:
 	if multiplayer.is_server():
-		var player := world.players.get_node_or_null(str(multiplayer.get_remote_sender_id())) as CharacterBody3D
+		var peer := multiplayer.get_remote_sender_id()
+		var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 		var target := _intimidation_target(player)
-		if target and String(target.name)==id:
-			_intimidate(target)
+		if target and get_path_to(target)==path:
+			_intimidate(target,peer)
 
 
-func _intimidate(target: Citizen) -> void:
+func _intimidate(target: Citizen, peer: int) -> void:
+	if not multiplayer.is_server() or not world.crime.masked(peer):
+		return
+	var vendor = world.market.shady_dealers.get(target.get_meta("shady_dealer",&""))
+	if is_instance_valid(vendor):
+		vendor._rob(peer,false)
+		return
 	var deadline: float = world.clock.seconds()+120.0
 	var id := String(target.name)
 	_subdue(id,deadline)

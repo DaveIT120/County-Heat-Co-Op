@@ -495,7 +495,7 @@ func _input(event: InputEvent) -> void:
 					local_gear.select_slot(slot)
 					get_viewport().set_input_as_handled()
 					return
-		if field_menu.trunk or field_menu.dealer:
+		if field_menu.trunk or field_menu.dealer or field_menu.shady:
 			if event.is_action_pressed("pause_menu") or event.is_action_pressed("field_inventory") or (field_menu.dealer and event.is_action_pressed("interact")):
 				_show_panel(null)
 				get_viewport().set_input_as_handled()

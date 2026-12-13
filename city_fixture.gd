@@ -48,7 +48,7 @@ func build_vent(width: float, height: float, epoch: int) -> void:
 	var state = get_tree().get_first_node_in_group("city_loot_state")
 	if state and state.states.has(action):
 		apply(state.states[action])
-func build(type: String, seed_value: int, property_kind := "house") -> void:
+func build(type: String, seed_value: int, property_kind := "house", fixed_reward := &"") -> void:
 	kind = type
 	var cell := Vector3i((global_position*10).round())
 	action = StringName("interior_%s_%d_%d_%d_%d" % [kind,cell.x,cell.y,cell.z,get_parent().get_meta("layout_epoch",0)])
@@ -56,7 +56,7 @@ func build(type: String, seed_value: int, property_kind := "house") -> void:
 	add_to_group(action)
 	var timber := Props.material("#866249")
 	var steel := Props.material("#566165",0.45)
-	reward = Property.reward(kind, seed_value,property_kind)
+	reward = fixed_reward if fixed_reward!=&"" else Property.reward(kind,seed_value,property_kind)
 	match kind:
 		"loose":
 			Valuables.model(self,reward)
