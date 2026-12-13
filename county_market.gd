@@ -127,6 +127,8 @@ func _request_workshop(action: StringName, color_index: int, target: NodePath) -
 
 func _vehicle_in_bay(bay: Node3D) -> Node3D:
 	for candidate in get_tree().get_nodes_in_group("county_vehicle"):
+		if candidate.is_in_group("player_helicopter"):
+			continue
 		var at: Vector3 = bay.to_local(candidate.global_position)
 		if absf(at.x)<1.6 and absf(at.z)<2.7 and absf(at.y)<1.0 and candidate.driver_id==0 and absf(candidate.speed)<0.6 and not candidate.wrecked and (candidate.player_owned or candidate==world.field_site.car):
 			return candidate

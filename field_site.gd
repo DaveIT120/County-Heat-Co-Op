@@ -26,6 +26,7 @@ const LEAVE_RANGE := &"leave_shooting_range"
 
 var interiors := preload("res://city_loot_state.gd").new()
 var car: Car
+var helicopters: Array[Car] = []
 var focused_car: Car
 var melee: Melee
 var _officer: StaticBody3D
@@ -74,6 +75,7 @@ func _ready() -> void:
 	car.position = Vector3(-5.1, _ground(-5.1, 5.2) + 0.06, 5.2)
 	add_child(car)
 	focused_car = car
+	_build_helipads()
 	_build_service_loot()
 	_build_melee_loot()
 	_build_spawn_button()
@@ -95,6 +97,29 @@ func _ready() -> void:
 	_hole_mesh.size = Vector2(0.075, 0.075)
 	_hole_surface = ShaderMaterial.new()
 	_hole_surface.shader = IMPACT_SHADER
+
+
+func _build_helipads() -> void:
+	const Helicopter := preload("res://field_helicopter.gd")
+	var paint := Props.material("#434c50")
+	var marking := Props.material("#e8bf65")
+	var pads := [Vector2(-6.3,13.2),Vector2(4.5,13.2)]
+	for index in pads.size():
+		var at: Vector2 = pads[index]
+		var pad := StaticBody3D.new()
+		pad.name = "Helipad%d" % (index+1)
+		add_child(pad)
+		pad.position = Vector3(at.x,_ground(at.x,at.y),at.y)
+		Props.box(pad,Vector3(7.6,0.10,8.35),Vector3(0,0.045,0.3),paint)
+		Props.solid_box(pad,Vector3(7.6,0.10,8.35),Vector3(0,0.045,0.3))
+		for side in [-1,1]:
+			Props.box(pad,Vector3(0.17,0.02,2.4),Vector3(side*0.66,0.10,-0.1),marking)
+		Props.box(pad,Vector3(1.3,0.02,0.17),Vector3(0,0.10,-0.1),marking)
+		var helicopter := Helicopter.new()
+		helicopter.name = "CountyHelicopter%d" % (index+1)
+		helicopter.position = pad.position+Vector3(0,0.17,-0.65)
+		add_child(helicopter)
+		helicopters.append(helicopter)
 
 
 func _ground(x: float, z: float) -> float:
@@ -324,6 +349,8 @@ func reset_session() -> void:
 	interiors.reset()
 	melee.reset()
 	car.reset_session()
+	for helicopter in helicopters:
+		helicopter.reset_session()
 	_landscape.reset_saplings()
 	_officer.reset_pose()
 	_last_shot.clear()
@@ -354,6 +381,8 @@ func sync_peer(peer: int) -> void:
 		for pane in _broken_windows[path]:
 			_set_window.rpc_id(peer,path,pane,true)
 	car.sync_peer(peer)
+	for helicopter in helicopters:
+		helicopter.sync_peer(peer)
 	interiors.snapshot.rpc_id(peer,interiors.states)
 	if multiplayer.is_server():
 		_sync_dummy_hits.rpc_id(peer, _dummy_hits)

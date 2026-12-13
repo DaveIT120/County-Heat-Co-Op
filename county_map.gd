@@ -267,6 +267,7 @@ func _draw_vehicles(chart: Rect2) -> void:
 		var helicopter := false
 		if vehicle is MapVehicle:
 			color = vehicle.body_color.lightened(0.24)
+			helicopter = vehicle.is_in_group("player_helicopter")
 			if vehicle is MapSedan:
 				if vehicle.emergency == "medical":
 					color = Color("#d04e55")

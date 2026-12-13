@@ -693,8 +693,11 @@ func _ride(delta: float, car: Car) -> void:
 		var control := Vector3.ZERO
 		if _movement_enabled() and _seat_elapsed >= 1.0:
 			var axes := Input.get_vector("vehicle_left","vehicle_right","vehicle_forward","vehicle_reverse")
-			control = Vector3(axes.x, -axes.y, Input.get_action_strength("vehicle_brake"))
-		car.submit_controls(field_site.get_parent().waypoints.controls(car,control) if _movement_enabled() else control)
+			var vertical := Input.get_axis("fly_down","jump") if car.is_in_group("player_helicopter") else Input.get_action_strength("vehicle_brake")
+			control = Vector3(axes.x,-axes.y,vertical)
+		if _movement_enabled() and not car.is_in_group("player_helicopter"):
+			control = field_site.get_parent().waypoints.controls(car,control)
+		car.submit_controls(control)
 	elif _seat_elapsed >= 1.0:
 		camera.rotation = Vector3(_seat_pitch,0,0)
 		collider.disabled = false
