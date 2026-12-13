@@ -33,8 +33,6 @@ var _incident_cooldown := {}
 var _siren_source: Vehicle
 var _occupancy := {}
 var _resident_tick := 0
-var _shoulder_jobs := {}
-var _shoulder_scan := 0.0
 var _reports := {}
 var _parking: Array[Dictionary] = []
 var _collision_reports := {}
@@ -94,7 +92,6 @@ func _nearest(options: Array, from: Vector3) -> Node3D:
 
 
 func reset_session() -> void:
-	_shoulder_jobs.clear()
 	_set_occupancy({})
 	for data: Dictionary in _active.values():
 		_remove(data)
@@ -211,7 +208,6 @@ func _physics_process(delta: float) -> void:
 		_refresh = 0.55
 		_stream()
 	var crossing_people := _crossing_people()
-	_clear_unattended_lanes(delta)
 	_resident_tick += 1
 	var camera := get_viewport().get_camera_3d()
 	var close_distance := 28.0 if clock.crowded_combat else 53.0
@@ -776,8 +772,7 @@ func _depart(data: Dictionary, destination: Node3D, on_road := false) -> void:
 	for point in exit_points:
 		drive.append(_car_waypoint(point))
 	drive.append_array(roads.travel.route(_xy(exit_points[-1]),_xy(arrival[0])))
-	for point in arrival:
-		drive.append(_car_waypoint(point))
+	_append_parking_route(drive,arrival)
 	data.parking = parking
 	data.parked = null
 	data.car = car
@@ -823,6 +818,22 @@ func _car_waypoint(at: Vector3) -> Dictionary:
 	return {"at":_xy(at),"controlled":false,"east":false,"turn":0,"parking":true}
 
 
+func _append_parking_route(path: Array[Dictionary], points: PackedVector3Array) -> void:
+	for i in points.size():
+		var corner := points[i]
+		if i==0 or i==points.size()-1:
+			path.append(_car_waypoint(corner))
+			continue
+		var before := points[i-1]
+		var after := points[i+1]
+		var inset := minf(2.75,minf(corner.distance_to(before),corner.distance_to(after))*0.45)
+		var entry := corner.move_toward(before,inset)
+		var exit := corner.move_toward(after,inset)
+		for step in range(5):
+			var t := float(step)*0.25
+			path.append(_car_waypoint(entry.lerp(corner,t).lerp(corner.lerp(exit,t),t)))
+
+
 func _driver_side(car: Node3D) -> Vector3:
 	return car.exit_position() - Vector3.UP*0.85
 
@@ -844,8 +855,6 @@ func _walk_surface(at: Vector3) -> Vector3:
 
 func _park(data: Dictionary) -> void:
 	var car: Vehicle = data.car
-	var parking: Dictionary = data.get("parking",{})
-	car.global_rotation.y = parking.get("yaw",car._initial_transform.basis.get_euler().y)
 	car.blink(0,0)
 	car._traffic_end()
 	data.parked = car
@@ -889,8 +898,6 @@ func _release_car(data: Dictionary) -> void:
 	for key in ["car","parked"]:
 		var car: Vehicle = data.get(key)
 		if _can_use_car(car):
-			if SpawnSpace.clear_at(self,car._initial_transform,world.players,car):
-				car.global_transform = car._initial_transform
 			car._traffic_end()
 		data[key] = null
 	data.get("parking",{}).erase("car")
@@ -904,69 +911,6 @@ func _crossing_people() -> PackedVector2Array:
 		if data.crossing:
 			positions.append(_xy(data.avatar.global_position))
 	return positions
-
-
-func _clear_unattended_lanes(delta: float) -> void:
-	_shoulder_scan -= delta
-	if _shoulder_scan<=0.0:
-		_shoulder_scan = 0.65
-		for car: Vehicle in get_tree().get_nodes_in_group("county_vehicle").filter(func(node): return node is Vehicle):
-			if car.emergency!="" or car.player_owned or car.wrecked or car.driver_id!=0 or is_instance_valid(car.traffic_driver):
-				continue
-			var id := car.get_instance_id()
-			if _shoulder_jobs.has(id):
-				continue
-			var at := _xy(car.global_position)
-			var lane: Dictionary = roads.travel.start_edge(at)
-			if lane.is_empty() or at.distance_squared_to(lane.at)>pow(float(lane.segment.width)+0.4,2):
-				continue
-			if absf(car.global_position.y-_ground(at).y)>1.45:
-				continue
-			var forward: Vector2 = lane.direction
-			var normal := forward.orthogonal()
-			var nearer := 1.0 if normal.dot(at-lane.at)>=0.0 else -1.0
-			for side: float in [nearer,-nearer]:
-				for gap: float in [1.5,4.0,-3.0,7.0]:
-					var shoulder: Vector2 = lane.at+normal*side*(float(lane.segment.width)+1.55)+forward*gap
-					var pose := Transform3D(car.global_basis,_traffic_destination(car,shoulder))
-					if SpawnSpace.clear_at(self,pose,world.players,car) and _shoulder_path_clear(car,pose.origin):
-						_shoulder_jobs[id] = pose
-						break
-				if _shoulder_jobs.has(id):
-					break
-	for id in _shoulder_jobs.keys():
-		var car := instance_from_id(id) as Vehicle
-		if not car or car.player_owned or car.wrecked or car.driver_id!=0 or is_instance_valid(car.traffic_driver):
-			_shoulder_jobs.erase(id)
-			continue
-		var berth: Transform3D = _shoulder_jobs[id]
-		if car.global_position.distance_squared_to(berth.origin)<0.16:
-			if SpawnSpace.clear_at(self,berth,world.players,car):
-				car.global_transform = berth
-			car._traffic_end()
-			_shoulder_jobs.erase(id)
-			continue
-		var next := _xy(car.global_position).move_toward(_xy(berth.origin),delta*3.1)
-		var destination := _traffic_destination(car,next)
-		var step := destination-car.global_position
-		step.y = 0.0
-		car._step_over_low_obstacle(step)
-		destination.y = maxf(destination.y,car.global_position.y-Vehicle.STEP_HEIGHT*delta*3.0)
-		var hit := _move_traffic_car(car,destination)
-		if hit and hit.get_normal().y<0.6:
-			_shoulder_jobs.erase(id)
-
-
-func _shoulder_path_clear(car: Vehicle, destination: Vector3) -> bool:
-	var pose := car.global_transform
-	var motion := destination-pose.origin
-	if not car.test_move(pose,motion):
-		return true
-	var lift := Vector3.UP*Vehicle.STEP_HEIGHT
-	if car.test_move(pose,lift):
-		return false
-	pose.origin += lift
-	return not car.test_move(pose,motion)
 
 
 static func response_speed(role: String, chasing: bool) -> float:
@@ -989,6 +933,11 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	var waypoint: Dictionary = path[data.step]
 	var target: Vector2 = waypoint.at
 	var distance := location.distance_to(target)
+	var parking: bool = waypoint.get("parking",false) and not data.has("crew")
+	if parking and distance<0.44:
+		data.step += 1
+		data.committed = false
+		return false
 	var turn: int = waypoint.turn
 	if turn == 0 and data.step+1 < path.size():
 		turn = path[data.step+1].turn
@@ -1032,14 +981,28 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	var limit := minf(speed,3.5) if waypoint.get("parking",false) else minf(speed,8.0) if bypass else speed
 	if stop_for_red:
 		limit = minf(limit, sqrt(2.0 * 8.0 * maxf(0.0, distance - 0.35)))
+	var yaw := car.rotation.y
+	var wanted_yaw := atan2(-direction.x,-direction.y)
+	var reverse := false
+	if parking:
+		if not waypoint.has("reverse"):
+			waypoint.reverse = absf(angle_difference(yaw,wanted_yaw))>deg_to_rad(105)
+		reverse = waypoint.reverse
+		if reverse:
+			wanted_yaw = wrapf(wanted_yaw+PI,-PI,PI)
+		yaw = rotate_toward(yaw,wanted_yaw,2.1*delta)
+		limit *= clampf(cos(angle_difference(yaw,wanted_yaw)),0.12,1.0)
+	else:
+		if distance>0.05:
+			yaw = lerp_angle(yaw,wanted_yaw,1.0-exp(-4.2*delta))
 	car.speed = move_toward(car.speed,limit,delta*8.0)
 	var next := location.move_toward(target,car.speed*delta)
+	if parking:
+		direction = Vector2(-sin(yaw),-cos(yaw))*(-1.0 if reverse else 1.0)
+		next = location+direction*minf(car.speed*delta,distance)
 	var destination := _traffic_destination(car,next)
 	if waypoint.has("deck"):
 		destination.y = lerpf(car.global_position.y,float(waypoint.deck),clampf(location.distance_to(next)/maxf(0.05,distance),0.0,1.0))
-	var yaw := car.rotation.y
-	if distance > 0.05:
-		yaw = lerp_angle(yaw,atan2(-direction.x,-direction.y),1.0-exp(-4.2*delta))
 	if near_vehicle:
 		var pose := Transform3D(Basis(Vector3.UP,yaw),car.global_position)
 		var forecast := KinematicCollision3D.new()
@@ -1051,6 +1014,11 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 					data.blocked = float(data.get("blocked",0.0))+delta
 				return false
 	car.rotation.y = yaw
+	if parking:
+		var step := destination-car.global_position
+		step.y = 0.0
+		car._step_over_low_obstacle(step)
+		destination.y = maxf(destination.y,car.global_position.y-Vehicle.STEP_HEIGHT*delta*3.0)
 	var lost_speed := car.speed
 	var hit := _move_traffic_car(car,destination)
 	if hit and hit.get_collider() is Citizen and lost_speed >= 1.5:
@@ -1260,8 +1228,7 @@ func _retry_parking(data: Dictionary) -> void:
 	var escape := car.global_position+car.global_basis.z*3.1
 	var next: Array[Dictionary] = [_car_waypoint(escape)]
 	next.append_array(roads.travel.route(_xy(escape),_xy(parking.route[0])))
-	for point in parking.route:
-		next.append(_car_waypoint(point))
+	_append_parking_route(next,parking.route)
 	data.parking = parking
 	data.driving = next
 	data.step = 0

@@ -522,7 +522,7 @@ func take_loot(item: StringName, quantity: int, weapon_state := {}, pickup_at :=
 			_small_pickup = item
 			_pickup_time = SMALL_PICKUP_TIME
 			_pickup_height = -9.0 if pickup_at.is_finite() and pickup_at.y>player.global_position.y-0.42 else -10.0
-			var value: int = site.get_parent().market.loot_value(item,token.get("difficulty",0.0)) if token.has("difficulty") else 0
+			var value: int = site.get_parent().market.loot_value(item) if token.has("difficulty") else 0
 			player.hud.show_pickup(item,accepted,value)
 		elif not equipped and not busy() and player.car_pose < 0.03:
 			for index in range(inventory.slots.size()-1,-1,-1):

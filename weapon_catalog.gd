@@ -106,7 +106,7 @@ const Valuables := preload("res://city_valuables.gd")
 
 
 static func item_ids() -> PackedStringArray:
-	var ids := PackedStringArray(["grenade"])
+	var ids := PackedStringArray(["grenade","basketball"])
 	for catalog in [WEAPONS, AMMO, PARTS, Outfits.ITEMS, Valuables.ITEMS]:
 		ids.append_array(PackedStringArray(catalog.keys()))
 	ids.append_array(PackedStringArray(VehicleParts.item_ids()))
@@ -115,6 +115,8 @@ static func item_ids() -> PackedStringArray:
 
 
 static func item(id: StringName) -> Dictionary:
+	if id==&"basketball":
+		return {"name":"Basketball","stack":1,"size":Vector2i(2,2),"rarity":1,"description":"Kann mit beiden Händen getragen und geworfen werden."}
 	if String(id).begins_with("vault_note_") and String(id).length()==15 and String(id).right(4).is_valid_int():
 		return {"name":"Tresornotiz","stack":1,"rarity":1,"description":"Handschriftlicher Tresorcode: %s" % String(id).right(4)}
 	if Valuables.ITEMS.has(id):

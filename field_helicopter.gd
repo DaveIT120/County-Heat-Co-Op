@@ -4,6 +4,8 @@ const Bindings := preload("res://keybindings.gd")
 const FLIGHT_CEILING := 240.0
 const CLIMB_SPEED := 10.0
 const DESCENT_SPEED := 8.0
+const MAX_PITCH := deg_to_rad(15.0)
+const MAX_BANK := deg_to_rad(24.0)
 var _rotor: Node3D
 var _tail_rotor: Node3D
 var _rotor_speed := 0.0
@@ -30,9 +32,14 @@ func _build() -> void:
 	Props.box(self,Vector3(2.20,1.60,0.15),Vector3(0,1.40,1.48),_paint)
 	var nose := Props.box(self,Vector3(2.16,0.30,1.03),Vector3(0,0.75,-1.92),_paint)
 	nose.rotation.x = -0.13
-	var windshield := Props.box(self,Vector3(2.04,1.43,0.035),Vector3(0,1.53,-1.93),window)
-	windshield.rotation.x = -0.40
-	Props.box(self,Vector3(0.065,1.42,0.09),windshield.position,trim).rotation.x = -0.40
+	var windshield_base := Vector3(0,0.88,-2.36)
+	var windshield_top := Vector3(0,2.15,-1.76)
+	var rise := windshield_top-windshield_base
+	var windshield := Props.pivot(self,windshield_base.lerp(windshield_top,0.5))
+	windshield.rotation.x = atan2(rise.z,rise.y)
+	Props.box(windshield,Vector3(2.04,rise.length(),0.035),Vector3.ZERO,window)
+	for x in [-1.04,0.0,1.04]:
+		Props.box(windshield,Vector3(0.065,rise.length()+0.055,0.085),Vector3.RIGHT*x,trim)
 	for side in [-1,1]:
 		for z in [-1.64,1.46]:
 			Props.box(self,Vector3(0.095,1.62,0.10),Vector3(side*1.03,1.40,z),_paint)
@@ -130,10 +137,11 @@ func _drive(delta: float) -> void:
 	var control := _controls if powered and _door_time<=0.0 and _control_age<0.35 else Vector3.ZERO
 	var grounded := is_on_floor()
 	var forward_input := control.y if not grounded or control.z>0 else 0.0
-	_heading = wrapf(_heading-control.x*1.6*delta,-PI,PI)
-	rotation.y = _heading
-	var forward := -global_basis.z.normalized()
+	var turn_rate := lerpf(1.6,0.60,smoothstep(3.0,29.0,absf(speed)))
+	_heading = wrapf(_heading-control.x*turn_rate*delta,-PI,PI)
 	speed = move_toward(speed,forward_input*31.0,15.0*delta)
+	_update_attitude(control,forward_input,grounded,delta)
+	var forward := Vector3.FORWARD.rotated(Vector3.UP,_heading)
 	var vertical := -DESCENT_SPEED
 	if powered:
 		fuel = maxf(0.0,fuel-(0.09+0.20*control.length())*delta)
@@ -146,6 +154,19 @@ func _drive(delta: float) -> void:
 	move_and_slide()
 	if is_on_wall():
 		speed = 0.0
+
+
+func _update_attitude(control: Vector3, forward_input: float, grounded: bool, delta: float) -> void:
+	var pitch := 0.0
+	var bank := 0.0
+	var maneuvering := absf(forward_input)>0.01 or absf(control.x)>0.01
+	if maneuvering and not grounded and (control.z>0.0 or not test_move(global_transform,Vector3.DOWN*0.85)):
+		pitch = -forward_input*MAX_PITCH
+		# A pedal turn in a hover needs far less bank than a turn at speed.
+		var turn_load := lerpf(0.10,1.0,smoothstep(1.0,22.0,absf(speed)))
+		bank = -control.x*MAX_BANK*turn_load
+	var blend := 1.0-exp(-(8.0 if grounded or control.z<0.0 else 4.5)*delta)
+	rotation = Vector3(lerpf(rotation.x,pitch,blend),_heading,lerpf(rotation.z,bank,blend))
 
 
 func _physics_process(delta: float) -> void:

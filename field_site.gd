@@ -364,6 +364,7 @@ func reset_session() -> void:
 	_pending_pickups.clear()
 	_pickup_tick = 0.0
 	_dropped_count = 0
+	_spawn_court_balls.call_deferred()
 	for action in _loot.keys():
 		var entry: Dictionary = _loot[action]
 		entry.quantity = entry.initial
@@ -374,6 +375,19 @@ func reset_session() -> void:
 	_holes.clear()
 	_dummy_hits.fill(0)
 	_sync_dummy_hits(_dummy_hits)
+
+
+func _spawn_court_balls() -> void:
+	if not multiplayer.is_server():
+		return
+	for court: Node3D in get_tree().get_nodes_in_group("basketball_court"):
+		var action := StringName("ball_"+String(court.name))
+		if _pickups.has(action):
+			continue
+		var pose := Transform3D(Basis.IDENTITY,court.to_global(Vector3(0,0.26,0.62)))
+		_receive_pickup(action,&"basketball",1,{},pose)
+		if not multiplayer.get_peers().is_empty():
+			_receive_pickup.rpc(action,&"basketball",1,{},pose)
 
 
 func sync_peer(peer: int) -> void:
@@ -518,18 +532,18 @@ func _launch_pickup(player: CharacterBody3D, item: StringName, quantity: int, st
 	var sanitized := _pickup_weapon_state(item, state)
 	var market: Node3D = get_parent().market
 	var peer := player.get_multiplayer_authority()
-	if not throwing and not Catalog.item(item).is_empty():
+	if not throwing and item!=&"basketball" and not Catalog.item(item).is_empty():
 		for van in market.vans.values():
 			if van.contains_cargo(player.global_position) and van.trunk.accept_loot(peer,item,sanitized,quantity):
 				return
 	_receive_pickup(action, item, quantity, sanitized, pose)
-	if not Catalog.item(item).is_empty():
+	if item!=&"basketball" and not Catalog.item(item).is_empty():
 		_market_drops[action] = [peer,Time.get_ticks_msec()+8000]
 	var body: Pickup = _pickups[action]
 	if throwing:
 		body.throw_impact.connect(_thrown_impact.bind(item,peer),CONNECT_ONE_SHOT)
 		body.arm_throw()
-		var reach := 0.70 if Catalog.Valuables.bulky(item) else 1.0
+		var reach := 0.70 if Catalog.Valuables.bulky(item) and item!=&"basketball" else 1.0
 		body.linear_velocity = aim * lerpf(3.2, 12.5, clampf(charge, 0.0, 1.0)) * reach + Vector3.UP * 1.2
 		body.angular_velocity = right * lerpf(3.3, 10.0, clampf(charge, 0.0, 1.0)) + Vector3.UP * 3.0
 	else:

@@ -9,6 +9,24 @@ const VehicleParts := preload("res://vehicle_parts.gd")
 const Optics := preload("res://weapon_optics.gd")
 
 
+static func _basketball(root: Node3D) -> void:
+	var shape := SphereMesh.new()
+	shape.radius = 0.12
+	shape.height = 0.24
+	shape.radial_segments = 24
+	shape.rings = 12
+	Props.piece(root,shape,Vector3.ZERO,Props.material("#d87332"))
+	var seam := TorusMesh.new()
+	seam.inner_radius = 0.1185
+	seam.outer_radius = 0.1215
+	seam.rings = 24
+	seam.ring_segments = 4
+	var black := Props.material("#302420")
+	Props.piece(root,seam,Vector3.ZERO,black)
+	Props.piece(root,seam,Vector3.ZERO,black).rotation.x = PI/2.0
+	Props.piece(root,seam,Vector3.ZERO,black).rotation.z = PI/2.0
+
+
 static func build(root: Node3D, id: StringName, held := false) -> void:
 	if String(id).begins_with("vault_note_"):
 		Props.box(root,Vector3(.16,.008,.11),Vector3.ZERO,Props.material("#eee2b8"))
@@ -25,6 +43,8 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		var gold := Props.material("#d5a649",0.67,0.34)
 		Props.cylinder(root,0.032,0.008,Vector3.ZERO,gold)
 		Props.cylinder(root,0.022,0.002,Vector3.UP*0.004,Props.material("#9b742d",0.52))
+	elif id==&"basketball":
+		_basketball(root)
 	elif Catalog.Valuables.ITEMS.has(id):
 		Catalog.Valuables.model(root,id)
 	elif Catalog.AMMO.has(id):

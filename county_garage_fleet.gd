@@ -1,11 +1,15 @@
 extends Node3D
 
 const Sedan := preload("res://citizen_car.gd")
+const Car := preload("res://field_car.gd")
+const Helicopter := preload("res://field_helicopter.gd")
 const Space := preload("res://vehicle_spawn_space.gd")
 const CAR_LIMIT := 18
 const LOAD_DISTANCE := 92.0
 const UNLOAD_DISTANCE := 128.0
-const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"rambo":5,"bigvan":9}
+const HELICOPTER_SEED := -1
+const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"rambo":5,"bigvan":9,
+	"helicopter":HELICOPTER_SEED}
 var _cheat_serial := 0
 
 var world: Node3D
@@ -22,7 +26,7 @@ func setup(host: Node3D, homes: Array[Dictionary]) -> void:
 	_spawner.name = "GarageSpawner"
 	_spawner.spawn_path = NodePath("../Vehicles")
 	_spawner.spawn_limit = CAR_LIMIT
-	_spawner.spawn_function = _make_sedan
+	_spawner.spawn_function = _make_vehicle
 	add_child(_spawner)
 	for record in homes:
 		var home: Node3D = record.home
@@ -48,26 +52,30 @@ func _register(id: String, pose: Transform3D, seed_value: int, home: Node3D, dea
 		"dealership":dealership,"large":Sedan.civilian_variant(seed_value)=="bigvan"}
 
 
-func _make_sedan(data: Dictionary) -> Node:
+func _make_vehicle(data: Dictionary) -> Node:
+	var aircraft: bool = data.get("cheat_seed") == HELICOPTER_SEED
 	if data.has("cheat_seed"):
 		_register(data.home,data.pose,data.cheat_seed,null)
 		_records[data.home].cheat_id = data.home
 	var record: Dictionary = _records[data.home]
-	var car := Sedan.new()
-	car.civilian_style = Sedan.civilian_variant(record.seed)
-	car.name = "Sedan_" + data.home
+	var car: Car = Helicopter.new() if aircraft else Sedan.new()
+	if not aircraft:
+		car.civilian_style = Sedan.civilian_variant(record.seed)
+	car.name = ("Helicopter_" if aircraft else "Sedan_")+data.home
+	car.set_meta("fleet_record",data.home)
 	car.transform = data.pose
 	car.ready.connect(_finish_spawn.bind(car,record,data.state))
-	car.tree_exiting.connect(_clear_sedan.bind(car,record))
+	car.tree_exiting.connect(_clear_vehicle.bind(car,record))
 	return car
 
 
-func _finish_spawn(car: Sedan, record: Dictionary, state: Dictionary) -> void:
+func _finish_spawn(car: Car, record: Dictionary, state: Dictionary) -> void:
 	record.car = car
 	if record.home:
 		record.home.parked_car = car
 	car._initial_transform = record.initial
-	car.build(record.seed)
+	if car is Sedan:
+		car.build(record.seed)
 	restore_state(car,state)
 	if record.has("cheat_id"):
 		car.player_owned = true
@@ -87,7 +95,7 @@ func restore_state(car: Node3D,state: Dictionary) -> void:
 	car.traffic_mode = not car.player_owned
 
 
-func _clear_sedan(car: Sedan, record: Dictionary) -> void:
+func _clear_vehicle(car: Car, record: Dictionary) -> void:
 	if record.car==car:
 		record.car = null
 	if is_instance_valid(record.home) and record.home.parked_car==car:
@@ -109,7 +117,7 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 	var optional := []
 	for id in _records.keys():
 		var record: Dictionary = _records[id]
-		var car: Sedan = record.car
+		var car: Car = record.car
 		if not is_instance_valid(car) and projected.has(id) and not record.state.get("owned",false) and not record.state.get("wrecked",false):
 			record.pose = projected[id]
 		var pose: Transform3D = car.global_transform if is_instance_valid(car) else record.pose
@@ -154,7 +162,7 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 
 func _spawn_vehicle(data: Dictionary) -> Node:
 	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
-		var car := _make_sedan(data)
+		var car := _make_vehicle(data)
 		$Vehicles.add_child(car)
 		return car
 	return _spawner.spawn(data)
@@ -178,13 +186,13 @@ func cheat_spawn(peer: int, model: String) -> String:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if not player or player.health<=0 or player.car_pose>0.03:
 		return "Zum Spawnen außerhalb eines Fahrzeugs stehen."
-	var pose := _cheat_spawn_pose(player,model=="bigvan")
+	var pose := _cheat_spawn_pose(player,model=="bigvan",model=="helicopter")
 	if not pose.origin.is_finite():
 		return "Kein freier Platz für das Fahrzeug."
 	if $Vehicles.get_child_count()>=CAR_LIMIT:
-		var replacement: Sedan
+		var replacement: Car
 		var distance := 0.0
-		for candidate: Sedan in $Vehicles.get_children():
+		for candidate: Car in $Vehicles.get_children():
 			if candidate.player_owned or candidate.driver_id!=0 or candidate.burning or is_instance_valid(candidate.traffic_driver):
 				continue
 			var current := candidate.global_position.distance_squared_to(player.global_position)
@@ -193,30 +201,33 @@ func cheat_spawn(peer: int, model: String) -> String:
 				replacement = candidate
 		if not replacement:
 			return "Alle Fahrzeugplätze sind belegt."
-		_retire(_records[String(replacement.name).trim_prefix("Sedan_")],replacement)
+		_retire(_records[replacement.get_meta("fleet_record")],replacement)
 	_cheat_serial += 1
 	var id := "Cheat_%d" % _cheat_serial
 	var vehicle := _spawn_vehicle({"home":id,"pose":pose,"state":{},"cheat_seed":SPAWN_MODELS[model]})
 	return "%s gespawnt." % model if vehicle else "Fahrzeug konnte nicht gespawnt werden."
 
 
-func _cheat_spawn_pose(player: CharacterBody3D, large := false) -> Transform3D:
+func _cheat_spawn_pose(player: CharacterBody3D, large := false, aircraft := false) -> Transform3D:
 	var forward := -player.global_basis.z.slide(Vector3.UP).normalized()
 	var right := forward.cross(Vector3.UP)
 	var facing := Basis(Vector3.UP,atan2(-forward.x,-forward.z))
-	for offset: Vector2 in [Vector2(0,5),Vector2(-3.2,5),Vector2(3.2,5),Vector2(0,8)]:
+	var offsets := [Vector2(0,5),Vector2(-3.2,5),Vector2(3.2,5),Vector2(0,8)]
+	if aircraft:
+		offsets = [Vector2(0,7),Vector2(-5,7),Vector2(5,7),Vector2(0,11),Vector2(-5,2),Vector2(5,2)]
+	for offset: Vector2 in offsets:
 		var at := player.global_position+forward*offset.y+right*offset.x
 		var probe := PhysicsRayQueryParameters3D.create(at+Vector3.UP,at-Vector3.UP*3.0,1,[player.get_rid()])
 		var ground := get_world_3d().direct_space_state.intersect_ray(probe)
 		if ground.is_empty() or ground.normal.y<0.7:
 			continue
 		var pose := Transform3D(facing,ground.position+Vector3.UP*0.12)
-		if Space.clear_at(self,pose,world.players,null,large):
+		if Space.clear_at(self,pose,world.players,null,large,aircraft):
 			return pose
 	return Transform3D(Basis.IDENTITY,Vector3.INF)
 
 
-func _retire(record: Dictionary, car: Sedan) -> void:
+func _retire(record: Dictionary, car: Car) -> void:
 	record.pose = car.global_transform
 	record.state = car_state(car)
 	car.get_parent().remove_child(car)
@@ -228,7 +239,7 @@ func reset_session() -> void:
 		var record: Dictionary = _records[id]
 		record.pose = record.initial
 		record.state = {}
-		var car: Sedan = record.car
+		var car: Car = record.car
 		if is_instance_valid(car):
 			car.get_parent().remove_child(car)
 			car.queue_free()

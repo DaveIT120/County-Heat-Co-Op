@@ -329,10 +329,9 @@ func _buy(peer: int, item: StringName) -> void:
 	world.field_site.spawn_collectible(item,1,{},player.global_position-Vector3.UP*0.32-player.global_basis.z*0.75)
 
 
-static func loot_value(item: StringName, difficulty: float) -> int:
+static func loot_value(item: StringName) -> int:
 	var spec := Catalog.item(item)
-	var base: int = spec.get("value",60+int(spec.rarity)*55)
-	return roundi(base*(1.0+difficulty*0.45))
+	return spec.get("value",12+int(spec.get("rarity",0))*8)
 
 
 func quote(van: Node3D, peer: int) -> Dictionary:
@@ -348,7 +347,7 @@ func quote(van: Node3D, peer: int) -> Dictionary:
 		var gross := 0
 		var fee: float = van.tax
 		if not token.is_empty():
-			gross = loot_value(entry.item,token.difficulty)*amount
+			gross = loot_value(entry.item)*amount
 			var distance: float = van.global_position.distance_to(token.at)
 			fee = maxf(0.045,van.tax-distance/6500.0)
 			total.xp += roundi(15+rarity*8+float(token.difficulty)*7.0)
@@ -356,10 +355,8 @@ func quote(van: Node3D, peer: int) -> Dictionary:
 			gross = roundi(price(entry.item)*0.55)*amount
 		elif Catalog.AMMO.has(entry.item):
 			gross = amount*2
-		elif Catalog.Valuables.ITEMS.has(entry.item):
-			gross = loot_value(entry.item,0.0)*amount
 		else:
-			gross = (12+rarity*11)*amount
+			gross = loot_value(entry.item)*amount
 		total.gross += gross
 		total.money += maxi(1,roundi(gross*(1.0-fee)))
 		total.count += amount

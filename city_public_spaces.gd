@@ -167,7 +167,9 @@ func _ring(body: Node3D, p: Vector3, radius: float, thickness: float, mat: Mater
 	Props.piece(body,ring,p,mat)
 
 func _basketball(body: Node3D) -> void:
+	body.add_to_group("basketball_court")
 	Props.box(body,Vector3(29,0.06,16),Vector3.UP*0.03,court)
+	Props.solid_box(body,Vector3(29,0.06,16),Vector3.UP*0.03)
 	Props.box(body,Vector3(0.1,0.02,15),Vector3.UP*0.07,white)
 	_ring(body,Vector3.UP*0.08,1.8,0.055,white)
 	for side in [-1,1]:
@@ -181,4 +183,5 @@ func _basketball(body: Node3D) -> void:
 		Props.solid_box(body,Vector3(0.18,3.3,0.18),pole)
 		Props.box(body,Vector3(1.8,0.13,0.15),Vector3(side*14.1,3.3,0),iron)
 		Props.box(body,Vector3(0.13,1.05,1.8),Vector3(side*13.2,3.48,0),white)
+		Props.solid_box(body,Vector3(0.13,1.05,1.8),Vector3(side*13.2,3.48,0))
 		_ring(body,Vector3(side*12.88,3.05,0),0.24,0.035,orange)
