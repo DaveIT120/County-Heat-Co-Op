@@ -27,6 +27,7 @@ const LEAVE_RANGE := &"leave_shooting_range"
 var interiors := preload("res://city_loot_state.gd").new()
 var car: Car
 var helicopters: Array[Car] = []
+var loot_bags: Array[Node3D] = []
 var focused_car: Car
 var melee: Melee
 var _officer: StaticBody3D
@@ -76,6 +77,7 @@ func _ready() -> void:
 	add_child(car)
 	focused_car = car
 	_build_helipads()
+	_build_loot_bags()
 	_build_service_loot()
 	_build_melee_loot()
 	_build_spawn_button()
@@ -97,6 +99,31 @@ func _ready() -> void:
 	_hole_mesh.size = Vector2(0.075, 0.075)
 	_hole_surface = ShaderMaterial.new()
 	_hole_surface.shader = IMPACT_SHADER
+
+
+func _build_loot_bags() -> void:
+	const Bag := preload("res://loot_bag.gd")
+	for index in 2:
+		var x := -7.2+0.78*index
+		var bag := Bag.new()
+		bag.name = "LootBag%d" % (index+1)
+		bag.position = Vector3(x,_ground(x,6.5)+0.15,6.5)
+		add_child(bag)
+		loot_bags.append(bag)
+
+
+func held_loot_bag(peer: int) -> Node3D:
+	for bag in loot_bags:
+		if bag.holder==peer:
+			return bag
+	return null
+
+
+func stowed_loot_bag(path: NodePath) -> Node3D:
+	for bag in loot_bags:
+		if bag.vehicle_path==path:
+			return bag
+	return null
 
 
 func _build_helipads() -> void:
@@ -349,6 +376,8 @@ func reset_session() -> void:
 	interiors.reset()
 	melee.reset()
 	car.reset_session()
+	for bag in loot_bags:
+		bag.reset()
 	for helicopter in helicopters:
 		helicopter.reset_session()
 	_landscape.reset_saplings()
@@ -395,6 +424,8 @@ func sync_peer(peer: int) -> void:
 		for pane in _broken_windows[path]:
 			_set_window.rpc_id(peer,path,pane,true)
 	car.sync_peer(peer)
+	for bag in loot_bags:
+		bag.sync_peer(peer)
 	for helicopter in helicopters:
 		helicopter.sync_peer(peer)
 	interiors.snapshot.rpc_id(peer,interiors.states)
@@ -493,6 +524,8 @@ func take(action: StringName, gear: Node) -> void:
 
 
 func drop_item(player: CharacterBody3D, item: StringName, quantity: int, state := {}, direction := Vector3.ZERO, charge := -1.0) -> bool:
+	if item==&"loot_bag":
+		return false
 	if not _valid_drop(item, quantity, direction, charge):
 		return false
 	if multiplayer.is_server():
@@ -503,6 +536,8 @@ func drop_item(player: CharacterBody3D, item: StringName, quantity: int, state :
 
 
 func _valid_drop(item: StringName, quantity: int, direction: Vector3, charge: float) -> bool:
+	if item==&"loot_bag":
+		return false
 	return not Catalog.item(item).is_empty() and quantity > 0 and quantity <= 512 and direction.is_finite() and is_finite(charge) and (not Catalog.WEAPONS.has(item) or quantity == 1)
 
 

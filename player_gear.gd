@@ -99,7 +99,7 @@ func _ready() -> void:
 func handle_input(event: InputEvent) -> bool:
 	if _can_use_fists() and fists.input(event, self):
 		return true
-	if held_item != &"" and event.is_action(&"aim_weapon"):
+	if held_item != &"" and held_item!=&"loot_bag" and event.is_action(&"aim_weapon"):
 		if event.is_action_pressed(&"aim_weapon") and not busy() and player.car_pose < 0.03:
 			throw_charge = 0.0
 			_throw_released = false
@@ -297,6 +297,13 @@ func _cancel_throw() -> void:
 func _interact() -> void:
 	if _focus == &"":
 		return
+	if String(_focus).begins_with("LootBag"):
+		var bag := get_tree().get_first_node_in_group(_focus)
+		if bag and bag.storage.accessible(player):
+			var world = site.get_parent()
+			world.field_menu.open(self,false,false,bag.storage)
+			world._show_panel(world.field_menu)
+		return
 	if _focus==&"buy_dealer_car":
 		site.focused_car.request_control(_focus)
 		return
@@ -342,6 +349,8 @@ func _interact() -> void:
 
 
 func _context_label() -> String:
+	if String(_focus).begins_with("LootBag"):
+		return "[%s] Beutetasche öffnen" % Bindings.display_name(&"interact")
 	if rig.action == &"pickup":
 		return Catalog.weapon(weapon_id).name
 	if _message_time > 0:
@@ -476,6 +485,11 @@ func pickup_capacity(item: StringName) -> int:
 
 
 func drop_cargo() -> void:
+	if held_item==&"loot_bag":
+		var bag: Node3D = site.held_loot_bag(multiplayer.get_unique_id())
+		if bag:
+			bag.request(&"drop")
+		return
 	if carrying_cargo() and site.drop_item(player,held_item,1,carried_state()):
 		var index := held_slot()
 		if index >= 0:
@@ -485,7 +499,7 @@ func drop_cargo() -> void:
 
 
 func take_loot(item: StringName, quantity: int, weapon_state := {}, pickup_at := Vector3.INF) -> int:
-	if carrying_cargo() or quantity <= 0:
+	if item==&"loot_bag" or carrying_cargo() or quantity<=0:
 		return 0
 	var token: Dictionary = weapon_state.get("loot_token",{})
 	if Catalog.Valuables.bulky(item):

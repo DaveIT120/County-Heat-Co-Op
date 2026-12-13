@@ -335,7 +335,7 @@ static func loot_value(item: StringName) -> int:
 
 
 func quote(van: Node3D, peer: int) -> Dictionary:
-	var total := {"money":0,"xp":0,"gross":0,"count":0}
+	var total := {"money":0,"xp":0,"gross":0,"count":0,"fee":0,"rows":[]}
 	for entry in van.trunk.inventory.slots:
 		if int(entry.get("seller",0))!=peer:
 			continue
@@ -357,8 +357,11 @@ func quote(van: Node3D, peer: int) -> Dictionary:
 			gross = amount*2
 		else:
 			gross = loot_value(entry.item)*amount
+		var net := maxi(1,roundi(gross*(1.0-fee)))
 		total.gross += gross
-		total.money += maxi(1,roundi(gross*(1.0-fee)))
+		total.money += net
+		total.fee += gross-net
+		total.rows.append({"name":Catalog.item(entry.item).name,"count":amount,"gross":gross})
 		total.count += amount
 	return total
 
@@ -402,19 +405,19 @@ func _sell(peer: int, action: StringName) -> void:
 	wallet.xp += offer.xp
 	_publish(peer,wallet)
 	van.trunk._publish()
-	_complete_sale(peer,action,offer.money)
+	_complete_sale(peer,action,offer)
 	if not multiplayer.get_peers().is_empty():
-		_complete_sale.rpc(peer,action,offer.money)
+		_complete_sale.rpc(peer,action,offer)
 
 
 @rpc("authority","call_remote","reliable")
-func _complete_sale(peer: int, action: StringName, payout: int) -> void:
+func _complete_sale(peer: int, action: StringName, receipt: Dictionary) -> void:
 	var van: Node3D = vans.get(action)
 	if not van:
 		return
 	van.close_after_sale()
 	if peer==multiplayer.get_unique_id():
-		world.field_menu.complete_trade(van,payout)
+		world.field_menu.complete_trade(van,receipt)
 
 
 func _publish(peer: int, wallet: Dictionary) -> void:

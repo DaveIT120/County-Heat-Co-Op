@@ -62,7 +62,7 @@ const ITEMS := {
 }
 
 static func bulky(id: StringName) -> bool:
-	return id==&"basketball" or (ITEMS.has(id) and ITEMS[id][2].y>=2)
+	return id in [&"basketball",&"loot_bag"] or (ITEMS.has(id) and ITEMS[id][2].y>=2)
 
 static func model(root: Node3D,id: StringName) -> void:
 	var brass := Props.material("#cfa65b",0.55)

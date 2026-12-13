@@ -69,7 +69,7 @@ func _store(peer: int,item: StringName,quantity: int,state: Dictionary) -> void:
 	var site = get_parent().world_site()
 	var player = site._pickup_player(peer)
 	var spec := Catalog.item(item)
-	if player == null or spec.is_empty() or quantity < 1 or quantity > int(spec.stack):
+	if item==&"loot_bag" or player == null or spec.is_empty() or quantity < 1 or quantity > int(spec.stack):
 		return
 	state = site._pickup_weapon_state(item,state)
 	# If the car moved or another player filled it in transit, return the reserved stack to the world.

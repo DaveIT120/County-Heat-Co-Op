@@ -17,6 +17,7 @@ var trunk: Node
 var _gun_shop := false
 var dealer: Node3D
 var _dealer_preview: DealerPreview
+var _sale_receipt := {}
 var _deal_button: Button
 var gear: Node
 var customizing := false
@@ -97,18 +98,35 @@ func close() -> void:
 	customizing = false
 	dealer = null
 	_dealer_preview = null
+	_sale_receipt.clear()
 	_deal_button = null
 	wardrobe = false
 	_gun_shop = false
 
 
-func complete_trade(van: Node3D,payout: int) -> void:
+func complete_trade(van: Node3D,receipt: Dictionary) -> void:
 	if dealer!=van or not is_instance_valid(_dealer_preview):
 		return
-	_dealer_preview.finish(payout)
+	_sale_receipt = receipt.duplicate(true)
+	_populate()
+	_dealer_preview.finish(receipt.money)
 	if is_instance_valid(_deal_button):
 		_deal_button.disabled = true
 		_deal_button.text = "Deal abgeschlossen"
+
+
+func _take_loot_bag(bag: Node3D, action: StringName, path: NodePath) -> void:
+	bag.request(action,path)
+	close_requested.emit()
+
+
+func _show_sale_receipt(receipt: Dictionary) -> void:
+	_label(_content,"Verkaufsabrechnung",18)
+	for row in receipt.rows:
+		var item := _label(_content,"%d × %s · $%d" % [row.count,row.name,row.gross],13)
+		item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label(_content,"Warenwert  $%d\nHändlergebühr  −$%d" % [receipt.gross,receipt.fee],15)
+	_label(_content,"Auszahlung  $%d · +%d XP" % [receipt.money,receipt.xp],17)
 
 
 func show_wardrobe(value: bool) -> void:
@@ -131,6 +149,9 @@ func _populate() -> void:
 		_dealer_preview = DealerPreview.new()
 		_content.add_child(_dealer_preview)
 		_label(_content,"Steig ein ins Geschäft. Was hast du dabei?",14)
+		if not _sale_receipt.is_empty():
+			_show_sale_receipt(_sale_receipt)
+			return
 		var offer: Dictionary = dealer.market.quote(dealer,multiplayer.get_unique_id())
 		if offer.count>0:
 			var fee := roundi(100.0*(1.0-float(offer.money)/maxi(1,offer.gross)))
@@ -156,19 +177,32 @@ func _populate() -> void:
 		_tabs.hide()
 		var van := trunk.get_parent()
 		var trade: bool = trunk.is_black_market()
-		_title.text = "Schwarzmarkt · Kofferraum" if trade else "County Sedan · Handschuhfach" if trunk.cabin else "County Sedan · Kofferraum"
+		var bag_storage := van.is_in_group("loot_bags")
+		_title.text = "Beutetasche" if bag_storage else "Schwarzmarkt · Kofferraum" if trade else "County Sedan · Handschuhfach" if trunk.cabin else "County Sedan · Kofferraum"
 		var columns: BoxContainer = HBoxContainer.new() if get_viewport_rect().size.x >= 715 else VBoxContainer.new()
 		columns.add_theme_constant_override("separation", 20)
 		_content.add_child(columns)
 		var storage := VBoxContainer.new()
 		columns.add_child(storage)
-		if gear.carrying_cargo():
+		var site = gear.site
+		var held: Node3D = site.held_loot_bag(multiplayer.get_unique_id())
+		if bag_storage and not gear.carrying_cargo():
+			_button(storage,"Tasche aufnehmen",_take_loot_bag.bind(van,&"take",NodePath()))
+		elif not bag_storage and not trade and not trunk.cabin and not gear.carrying_cargo():
+			var stowed: Node3D = site.stowed_loot_bag(van.get_path())
+			if stowed:
+				_button(storage,"Beutetasche herausnehmen",_take_loot_bag.bind(stowed,&"retrieve",van.get_path()))
+		if held and trade:
+			_button(storage,"Tasche beim Händler leeren",held.request.bind(&"deposit",van.get_path()))
+		if held and not bag_storage and not trade and not trunk.cabin and not site.stowed_loot_bag(van.get_path()):
+			_button(storage,"Beutetasche verstauen",held.request.bind(&"stow",van.get_path()))
+		elif gear.carrying_cargo() and gear.held_item!=&"loot_bag":
 			_button(storage, "Verstauen " + Catalog.item(gear.held_item).name, trunk.deposit.bind(gear,-1))
 		_storage_grid(storage, "Inventar · Stapel zum Verstauen anklicken", gear.inventory, false)
-		_storage_grid(storage, "Handschuhfach · Anklicken zum Entnehmen" if trunk.cabin else "Kofferraum · Anklicken zum Ausladen", trunk.inventory, true)
+		_storage_grid(storage, "Tasche · Anklicken zum Ausladen" if bag_storage else "Handschuhfach · Anklicken zum Entnehmen" if trunk.cabin else "Kofferraum · Anklicken zum Ausladen", trunk.inventory, true)
 		if trade:
 			_label(storage,"Zum Verkaufen mit dem Händler am Fahrerfenster sprechen.",14)
-		else:
+		elif not bag_storage:
 			var overview := VehicleOverview.new()
 			overview.car = van
 			columns.add_child(overview)

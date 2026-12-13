@@ -43,6 +43,14 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		var gold := Props.material("#d5a649",0.67,0.34)
 		Props.cylinder(root,0.032,0.008,Vector3.ZERO,gold)
 		Props.cylinder(root,0.022,0.002,Vector3.UP*0.004,Props.material("#9b742d",0.52))
+	elif id==&"loot_bag":
+		var canvas := Props.material("#394b3b")
+		Props.box(root,Vector3(0.49,0.23,0.31),Vector3.ZERO,canvas)
+		Props.box(root,Vector3(0.42,0.07,0.27),Vector3.UP*0.12,canvas)
+		var strap := Props.material("#252a25")
+		for x in [-0.14,0.14]:
+			Props.box(root,Vector3(0.036,0.23,0.019),Vector3(x,0,0.163),strap)
+		Props.box(root,Vector3(0.16,0.028,0.05),Vector3.UP*0.17,strap)
 	elif id==&"basketball":
 		_basketball(root)
 	elif Catalog.Valuables.ITEMS.has(id):
