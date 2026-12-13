@@ -11,12 +11,12 @@ var _activity := 0
 
 func setup(index: int, seat: Vector3) -> void:
 	position = seat
-	_activity = index%3
-	_time = float(index)*1.71+0.38
+	_activity = index%4
+	_time = randf_range(0.0,7.0)
 	_body = Crew.new()
 	_body.npc_render = true
 	add_child(_body)
-	_body.build([Color("#50728a"),Color("#9a6851"),Color("#62775d"),Color("#806287")][index])
+	_body.build([Color("#50728a"),Color("#9a6851"),Color("#62775d"),Color("#806287")][index%4])
 	_prop = Node3D.new()
 	add_child(_prop)
 	match _activity:
@@ -27,6 +27,8 @@ func setup(index: int, seat: Vector3) -> void:
 		1:
 			Props.box(_prop,Vector3(0.113,0.024,0.044),Vector3.ZERO,Props.material("#a16f41"))
 			Props.box(_prop,Vector3(0.069,0.026,0.047),Vector3(-0.027,0,0),Props.material("#d7a643"))
+		3:
+			Crew.build_phone_prop(_prop)
 		2:
 			Props.box(_prop,Vector3(0.22,0.025,0.17),Vector3.ZERO,Props.material("#4b6180"))
 			Props.box(_prop,Vector3(0.205,0.03,0.152),Vector3.UP*0.012,Props.material("#ede3c9"))

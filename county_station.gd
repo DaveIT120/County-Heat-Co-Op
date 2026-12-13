@@ -11,7 +11,7 @@ const SOUTH_CUT := Rect2(38.1,-6.2,4.6,31.7)
 const SOUTH_TOP := Vector3(40.4,0.30,24.8)
 const SOUTH_BOTTOM := Vector3(40.4,-7.45,-5.45)
 const ENTRY := Rect2(32,-37,5,39)
-const HALL := Rect2(-88,-73,182,89)
+const HALL := Rect2(-100,-73,206,89)
 const LOWER := -7.45
 const PLATFORM := LEVEL+0.29
 const PASSAGE_X := 47.0
@@ -462,11 +462,11 @@ func _track(i: int, data: Array) -> void:
 	var upper_ramp := path.size()-1
 	var middle := _station_runway(exit,edge,heading)
 	var platform_y := 0.0
-	for distance in range(-72,73,4):
+	for distance in range(-92,93,4):
 		var at := middle+heading*float(distance)
 		platform_y = maxf(platform_y,_land._ground_y(at.x,at.y)+0.13)
-	var flat_start := middle-heading*72.0
-	var flat_end := middle+heading*72.0
+	var flat_start := middle-heading*92.0
+	var flat_end := middle+heading*92.0
 	_surface_leg(path,flat_start-heading*36.0)
 	_append_leg(path,Vector3(flat_start.x,platform_y,flat_start.y),4.0)
 	_append_leg(path,Vector3(middle.x,platform_y,middle.y),6.0)
@@ -479,7 +479,7 @@ func _track(i: int, data: Array) -> void:
 	tunnel.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for gauge in [-0.77,0.77]:
 		var a := terminal+Vector3.UP*0.026+Vector3.BACK*float(gauge)
-		var b := a-Vector3.RIGHT*side*67.0
+		var b := a-Vector3.RIGHT*side*88.0
 		var rim := Vector3.BACK*0.065
 		if side>0.0:
 			_quad(tracks,b-rim,a-rim,b+rim,a+rim)
@@ -543,7 +543,7 @@ func _track(i: int, data: Array) -> void:
 	platform.position = p
 	platform.rotation.y = atan2(-direction.x,-direction.y)
 	add_child(platform)
-	var deck := Vector3(3.1,0.44,144.0)
+	var deck := Vector3(3.1,0.44,184.0)
 	Props.box(platform,deck,Vector3(3.35,0.0,0.0),_concrete)
 	Props.solid_box(platform,deck,Vector3(3.35,0.0,0.0))
 	var access_top := platform.to_global(Vector3(4.78,0.22,0))
@@ -565,7 +565,7 @@ func _station_runway(from: Vector2,to: Vector2,axis: Vector2) -> Vector2:
 		var candidate := from.lerp(to,float(fraction))
 		var low := INF
 		var high := -INF
-		for distance in range(-72,73,12):
+		for distance in range(-92,93,12):
 			var at := candidate+axis*float(distance)
 			var y: float = _land._ground_y(at.x,at.y)
 			low = minf(low,y)

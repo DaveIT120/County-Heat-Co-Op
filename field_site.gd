@@ -19,6 +19,7 @@ const Tracer := preload("res://shot_tracer.gd")
 const IMPACT_SHADER := preload("res://bullet_hole.gdshader")
 const MAX_HOLES := 128
 const NEAR_DISTANCE := 1.45
+const HELIPAD_COURT := Rect2(-57,-19,22,11)
 const RANGE_CENTER := Vector2(548.0, -575.0)
 const RANGE_SIZE := Vector2(41.0, 52.0)
 const ENTER_RANGE := &"enter_shooting_range"
@@ -104,7 +105,9 @@ func _build_helipads() -> void:
 	const Helicopter := preload("res://field_helicopter.gd")
 	var paint := Props.material("#434c50")
 	var marking := Props.material("#e8bf65")
-	var pads := [Vector2(-6.3,13.2),Vector2(4.5,13.2)]
+	var middle := HELIPAD_COURT.get_center()
+	var spacing := HELIPAD_COURT.size.x*0.25
+	var pads := [middle-Vector2(spacing,0),middle+Vector2(spacing,0)]
 	for index in pads.size():
 		var at: Vector2 = pads[index]
 		var pad := StaticBody3D.new()
@@ -1024,7 +1027,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	for pellet in range(spec.pellets):
 		var ray_dir := (direction + right * randf_range(-spread, spread) + up * randf_range(-spread, spread)).normalized()
 		var far := from + ray_dir * float(spec.range)
-		var hit := _shot_ray(from, far) if cover.is_empty() else cover
+		var hit := _vehicle_occupant_shot(from,far,_shot_ray(from,far)) if cover.is_empty() else cover
 		var impact: Vector3 = hit.get("position", far)
 		var collider: Node = hit.get("collider")
 		for other in get_parent().players.get_children():
@@ -1050,7 +1053,8 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			break_window(collider,hit.shape,peer)
 		if collider and collider.is_in_group("county_actor"):
 			var region := impact.y-float(collider.global_position.y)
-			var damage := 52 if region > 1.31 else 31 if region > 0.76 else 19
+			var head := 0.99 if collider.is_in_group("county_seated_vehicle_actor") else 1.31
+			var damage := 52 if region>head else 31 if region>0.72 else 19
 			var health_before: int = collider.health
 			if collider.receive_shot(damage,from,peer,1.35,impact):
 				confirmed = true
@@ -1174,7 +1178,7 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 		drift.x += (-1.0 if drift.x<0.0 else 1.0)*maxf(0.75,spread)
 	var direction := from.direction_to(target+side*drift.x+up*drift.y)
 	var end := from+direction*maxf(46.0,range_to_target+0.5)
-	var hit := _shot_ray(from,end,excluded)
+	var hit := _vehicle_occupant_shot(from,end,_shot_ray(from,end,excluded),excluded)
 	var collider: Node = hit.get("collider")
 	end = hit.get("position",end)
 	var player_impact := _player_bullet_impact(player,from,end)
@@ -1211,6 +1215,50 @@ func _friendly_hit(damage: int, origin: Vector3, caliber: StringName, region: St
 	var local := _pickup_player(multiplayer.get_unique_id())
 	if local:
 		local.apply_damage(damage,origin,caliber,region)
+
+
+func _vehicle_occupant_shot(from: Vector3,to: Vector3,original: Dictionary,exclude: Array[RID] = []) -> Dictionary:
+	var direction := from.direction_to(to)
+	if direction.is_zero_approx():
+		return original
+	var first := original.get("collider") as Car
+	var original_end: Vector3 = original.get("position",to)
+	var closest := from.distance_to(to)
+	var initial_limit := from.distance_to(original_end)
+	var through_cabin := -1.0
+	var selected: Node3D
+	for actor in get_tree().get_nodes_in_group("county_seated_vehicle_actor"):
+		if actor.health<=0 or not actor.is_visible_in_tree() or exclude.has(actor.get_rid()):
+			continue
+		var vehicle := actor.seated_car as Car
+		if not is_instance_valid(vehicle) or exclude.has(vehicle.get_rid()):
+			continue
+		var obstruction := initial_limit
+		if vehicle==first:
+			if through_cabin<0.0:
+				var next_excluded: Array[RID] = exclude.duplicate()
+				next_excluded.append(vehicle.get_rid())
+				var blocked := _shot_ray(from,to,next_excluded)
+				through_cabin = from.distance_to(blocked.get("position",to))
+			obstruction = through_cabin
+		for region in [Vector2(1.13,0.19),Vector2(0.82,0.26)]:
+			var center: Vector3 = actor.global_position+vehicle.global_basis.y*region.x
+			var offset := center-from
+			var projection := offset.dot(direction)
+			var radial := offset.length_squared()-projection*projection
+			if radial>region.y*region.y:
+				continue
+			var distance := projection-sqrt(maxf(0.0,region.y*region.y-radial))
+			if distance<0.0 or distance>=minf(closest,obstruction):
+				continue
+			var point := from+direction*distance
+			if not vehicle.cabin_allows_shot(from,point):
+				continue
+			closest = distance
+			selected = actor
+	if selected:
+		return {"collider":selected,"position":from+direction*closest,"normal":-direction}
+	return original
 
 
 func _player_bullet_impact(player: CharacterBody3D, from: Vector3, to: Vector3) -> Vector3:

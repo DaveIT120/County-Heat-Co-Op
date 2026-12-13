@@ -7,6 +7,7 @@ const DWELL := 11.0
 const SEATS := 8
 const LINE_STATE_WIDTH := 11
 const Clock := preload("res://county_clock.gd")
+const Sounds := preload("res://field_audio.gd")
 const TrainCinematic := preload("res://county_train_cinematic.gd")
 var world: Node3D
 var cinematic: Node3D
@@ -174,7 +175,7 @@ func _rail_service(spec: Dictionary) -> void:
 	var route: Array[Dictionary] = []
 	var stops: Array[Dictionary] = []
 	var points: PackedVector3Array = spec.path
-	var consist := int([3,4,5,7,3,4][int(spec.platform)])
+	var consist := int([3,4,7,9,3,4][int(spec.platform)])
 	var distances := PackedFloat32Array([0.0])
 	for i in range(1,points.size()):
 		distances.append(distances[i-1]+points[i-1].distance_to(points[i]))
@@ -545,6 +546,8 @@ func _place(line: Dictionary, force := false) -> void:
 		for coach in vehicle.coaches:
 			coach.set_deferred("collision_layer",1 if nearby else 0)
 	if not nearby and not force:
+		if line.has("rail"):
+			_rail_sound(line,false)
 		return
 	if line.has("rail"):
 		vehicle.transform = _rail_frame(line.rail,line.display_distance+vehicle.coach_offset(0))
@@ -560,6 +563,43 @@ func _place(line: Dictionary, force := false) -> void:
 			vehicle.rotation.y = line.display_yaw
 	vehicle.doors_open = line.stop >= 0 and line.dwell > 0.7
 	vehicle.update_doors(get_physics_process_delta_time())
+	if line.has("rail"):
+		_rail_sound(line,nearby)
+
+
+func _rail_sound(line: Dictionary,nearby: bool) -> void:
+	var state: int = line.stop
+	var previous: int = line.get("sound_stop",-2)
+	line.sound_stop = state
+	var closing: bool = state>=0 and line.dwell>0.60 and line.dwell<4.2
+	var was_closing: bool = line.get("sound_closing",false)
+	line.sound_closing = closing
+	var voice: AudioStreamPlayer3D = line.get("roll_audio")
+	var wanted: bool = nearby and world.in_game and state<0 and line.speed>1.3
+	if wanted:
+		if not voice:
+			voice = AudioStreamPlayer3D.new()
+			voice.bus = &"Effects"
+			voice.max_distance = 88.0
+			voice.unit_size = 8.0
+			voice.stream = Sounds.track(&"train_roll")
+			line.car.add_child(voice)
+			line.roll_audio = voice
+		voice.volume_db = lerpf(-29.0,-14.5,clampf(float(line.speed)/float(line.limit),0.0,1.0))
+		voice.pitch_scale = lerpf(0.82,1.12,clampf(float(line.speed)/float(line.limit),0.0,1.0))
+		if not voice.playing:
+			voice.play()
+	elif voice and voice.playing:
+		voice.stop()
+	if not nearby or not world.in_game or previous==-2:
+		return
+	var position := Vector3(line.position.x,line.height+1.0,line.position.y)
+	if state>=0 and previous<0:
+		Sounds.play_at(self,&"train_arrive",position,100.0,-11.0)
+	elif state<0 and previous>=0:
+		Sounds.play_at(self,&"train_depart",position,100.0,-11.0)
+	elif closing and not was_closing:
+		Sounds.play_at(self,&"train_door",position,76.0,-11.0)
 
 
 func _drive(line: Dictionary, delta: float) -> void:
@@ -732,11 +772,16 @@ func stop_name(line: Dictionary) -> String:
 
 
 func next_stop_name(line: Dictionary) -> String:
+	var index := next_stop_index(line)
+	return line.stops[index].name if index>=0 else ""
+
+
+func next_stop_index(line: Dictionary) -> int:
 	for offset in line.route.size():
 		var point: Dictionary = line.route[(line.step+offset)%line.route.size()]
 		if point.stop>=0:
-			return line.stops[point.stop].name
-	return ""
+			return point.stop
+	return -1
 
 
 func eta(line: Dictionary, index: int) -> int:
@@ -953,7 +998,7 @@ func connection(from: Vector2,to: Vector2,name_value: String) -> Dictionary:
 
 
 func interact() -> void:
-	if cinematic.boarding():
+	if cinematic.transitioning():
 		return
 	var peer := multiplayer.get_unique_id()
 	var player: Node3D = world.players.get_node_or_null(str(peer))
@@ -1064,12 +1109,17 @@ func _receive_ride(peer: int, assignment: Vector2i, exit_at: Vector3) -> void:
 		riders.erase(peer)
 	if player and peer == multiplayer.get_unique_id():
 		var rail := assignment.x>=0 and lines[assignment.x].has("rail")
-		if not rail:
+		var rail_exit: bool = not rail and cinematic.active() and exit_at.is_finite()
+		if rail_exit:
+			cinematic.start_exit(exit_at)
+		elif not rail:
 			cinematic.finish()
 		player.set_transit_seat(assignment,exit_at)
 		if rail:
 			cinematic.start(player,lines[assignment.x].car,assignment.y)
-		world.set_train_view(rail)
+		world.set_train_view(rail or rail_exit)
+		if rail_exit:
+			player.input_enabled = false
 
 
 @rpc("authority","call_remote","unreliable_ordered")

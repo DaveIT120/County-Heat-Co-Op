@@ -103,6 +103,10 @@ func build(identity: Dictionary, police := false) -> void:
 func occupy_vehicle(inside: bool, car: Node3D = null, side := 0) -> void:
 	seated_car = car if inside else null
 	seat_side = side
+	if inside and is_instance_valid(car) and car.is_in_group("county_vehicle"):
+		add_to_group("county_seated_vehicle_actor")
+	else:
+		remove_from_group("county_seated_vehicle_actor")
 	visible = true
 	collision_layer = 0 if inside or health == 0 else ACTOR_LAYER
 	nameplate.visible = not inside and health > 0
@@ -113,6 +117,7 @@ func pose_driver(delta: float) -> void:
 		return
 	global_transform = seated_car.global_transform
 	var in_transit := seated_car.is_in_group("transit_vehicle")
+	idle_time += delta
 	if in_transit:
 		global_position = seated_car.seat(seat_side)-seated_car.global_basis.y*0.56
 		rotation.y = seated_car.seat_heading(seat_side)
@@ -130,8 +135,12 @@ func pose_driver(delta: float) -> void:
 		var kit := (1 | preload("res://weapon_catalog.gd").AIM_KIT) if aiming else 0
 		body.position = Vector3(0.19 if aiming else 0.0,0.56,0.0)
 		body.rotation.x = 0.0
+		var activity := _casual_activity(false) if in_transit and not aiming and health>0 else Vector2(-1,0)
+		var item := &"county_phone" if activity.y==-13.0 else &""
+		if activity.x<0.0 and in_transit:
+			activity.y = -12.0
 		body.animate(delta,Vector2.ZERO,true,look.x,look.y,0.0,kit,1.0,duty_weapon,0.0,-1.0,
-			Vector3.ZERO,Vector2(1.0,-12.0) if in_transit else Vector2(-1,0),&"",Vector2.ZERO,look.y,aiming)
+			Vector3.ZERO,activity,item,Vector2.ZERO,look.y,aiming)
 
 
 func _response_angles() -> Vector2:
@@ -344,6 +353,18 @@ func _keep_distance(delta: float) -> Vector3:
 	return _spacing_velocity.limit_length(1.0)*delta
 
 
+func _casual_activity(moving: bool) -> Vector2:
+	var seed := int(profile.get("seed",0))
+	var period := 18.0+float(posmod(seed,13))
+	var elapsed := idle_time+float(posmod(seed,101))*0.73
+	var phase := fposmod(elapsed,period)
+	if phase<5.4 and posmod(floori(elapsed/period)+seed,4)!=3:
+		return Vector2(phase/5.4,-13)
+	if not moving and phase>=9.0 and phase<11.15:
+		return Vector2((phase-9.0)/2.15,float(-14-posmod(floori(elapsed/period)+seed,3)))
+	return Vector2(-1,0)
+
+
 func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, seated := false, surrender := false) -> void:
 	if health<=0 and not visible:
 		return
@@ -404,6 +425,10 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 			"Repariert Sicherheitstechnik":
 				mode = Vector2(fposmod(idle_time*0.32,1.0),-5)
 				prop = &"wire_cutters"
+		if mode.x<0.0 and not armed and not laying and not surrender and strike<=0.0 and reaction<=0.0 and call_progress<0.0:
+			mode = _casual_activity(local_motion.length_squared()>0.05)
+			if mode.y==-13.0:
+				prop = &"county_phone"
 		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,float(seated),duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0),mode,prop)
 		if surrender:
 			body.raise_hands()

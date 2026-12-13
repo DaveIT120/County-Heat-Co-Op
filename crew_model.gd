@@ -257,7 +257,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_hold_weight = move_toward(_hold_weight, float((kit & 1) != 0 or _carried_id != &""), delta * 8.0)
 	_aim_weight = move_toward(_aim_weight, float((kit & Catalog.AIM_KIT) != 0), delta * 9.0)
 	_mask.visible = _mask_equipped
-	var servicing := service.x>=0.0 and (seat<0.04 or service.y in [-8.0,-11.0,-12.0])
+	var servicing := service.x>=0.0 and (seat<0.04 or service.y in [-8.0,-11.0,-12.0,-13.0,-14.0,-15.0,-16.0])
 	_held_pistol.visible = not servicing and (kit & 1) != 0 and _carried_id == &"" and (seat < 0.4 or passenger_aim) and Catalog.WEAPONS.has(weapon)
 	if _held_pistol.visible and (_weapon_id != weapon or _kit != kit):
 		_show_weapon(weapon, kit)
@@ -344,6 +344,23 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 			_mask.visible = phase >= 0.77
 			_service_model.global_basis = _torso.global_basis * Basis(Vector3.RIGHT, lerpf(-0.75, 0.0, lower)) * 0.64
 			_service_model.global_position = _torso.to_global(Vector3(0, 0.49 + raise * 0.30 - lower * 0.25, -0.29 + raise * 0.13))
+	elif servicing and service.y==-13.0:
+		_pose_phone(service.x,_service_model)
+	elif servicing and service.y==-14.0:
+		var weight := sin(PI*service.x)
+		_reach_hand(0,Vector3(-0.15,0.22,-0.27),weight)
+		_reach_hand(1,Vector3(0.13,0.27,-0.29),weight)
+		_head.rotation.x -= weight*0.29
+	elif servicing and service.y==-15.0:
+		var weight := sin(PI*service.x)
+		_reach_hand(1,Vector3(0.12,0.43,-0.17),weight)
+		_head.rotation.y += weight*0.37
+		_torso.rotation.z -= weight*0.09
+	elif servicing and service.y==-16.0:
+		var weight := sin(PI*service.x)
+		_head.rotation.x += weight*0.24
+		_head.rotation.y -= weight*0.51
+		_torso.rotation.y += weight*0.25
 	elif servicing and service.y==-6.0:
 		var sip := smoothstep(0.04,0.34,service.x)*(1.0-smoothstep(0.57,0.89,service.x))
 		_reach_hand(1,Vector3(0.10,0.34+sip*0.43,-0.27),1.0)
@@ -508,7 +525,28 @@ func _clear_new_clip() -> void:
 		_new_clip = null
 
 
+static func build_phone_prop(root: Node3D) -> void:
+	preload("res://activity_prop.gd").build(root,&"county_phone")
+
+
+func _pose_phone(progress: float,prop: Node3D) -> void:
+	var lift := smoothstep(0.0,0.18,progress)*(1.0-smoothstep(0.78,1.0,progress))
+	var swipe := sin(progress*TAU*4.0)
+	var grip := Vector3(-0.13,0.12,-0.19).lerp(Vector3(-0.10,0.33,-0.31),lift)
+	_reach_hand(0,grip,lift)
+	_reach_hand(1,Vector3(-0.025+swipe*0.029,grip.y+0.03,grip.z-0.007),lift*0.81)
+	_head.rotation.x = lerpf(_head.rotation.x,-0.39,lift*0.83)
+	if is_instance_valid(prop):
+		prop.visible = lift>0.065
+		prop.global_position = _forearms[0].to_global(Vector3(0,-0.234,0))
+		prop.global_basis = global_basis*Basis(Vector3.RIGHT,0.48)*0.84
+
+
 func pose_train_passenger(delta: float, activity: int, lift: float, prop: Node3D) -> void:
+	if activity==3:
+		animate(delta,Vector2.ZERO,true,0.0,0.0,0.0,0,1.0,&"",0.0,-1.0,Vector3.ZERO,Vector2(-1,-12))
+		_pose_phone(0.20+lift*0.58,prop)
+		return
 	var reading := activity==2
 	var drinking := activity==0
 	animate(delta,Vector2.ZERO,true,(-0.26 if reading else 0.0)+lift*(0.16 if drinking else -0.07),

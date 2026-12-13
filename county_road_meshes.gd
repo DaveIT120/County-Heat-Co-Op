@@ -44,8 +44,9 @@ func build(land: Node3D, roads: Node3D) -> void:
 					_bus_cells[cell] = []
 				_bus_cells[cell].append(bay)
 		_bus_bay(bay)
-	for route in roads.paved_routes:
-		_pave(route.curve, route.radius, route.urban)
+	for i in roads.paved_routes.size():
+		var route: Dictionary = roads.paved_routes[i]
+		_pave(route.curve,route.radius,route.urban,float(i)*0.00072)
 	for crossing in roads.crossings:
 		_crossing(crossing)
 	var paint := StandardMaterial3D.new()
@@ -81,7 +82,7 @@ func _bus_bay(bay: Dictionary) -> void:
 		var curb_a := a+normal*outer_a
 		var curb_b := b+normal*outer_b
 		_walk_box(tile.walk,curb_a,curb_b,curb_a+normal*WALK_WIDTH,curb_b+normal*WALK_WIDTH,
-			WALK_HEIGHT,WALK_HEIGHT)
+			WALK_HEIGHT+0.014,WALK_HEIGHT+0.014)
 
 
 func _quad_strip(surface: SurfaceTool,a: Vector2,b: Vector2,c: Vector2,d: Vector2,lift: float) -> void:
@@ -90,7 +91,7 @@ func _quad_strip(surface: SurfaceTool,a: Vector2,b: Vector2,c: Vector2,d: Vector
 		surface.add_vertex(_point(point,lift))
 
 
-func _pave(curve: Curve2D, width: float, urban: bool) -> void:
+func _pave(curve: Curve2D, width: float, urban: bool, walk_offset: float) -> void:
 	var length := curve.get_baked_length()
 	var step := 2.0
 	var distance := 0.0
@@ -113,7 +114,7 @@ func _pave(curve: Curve2D, width: float, urban: bool) -> void:
 			var bridge := _on_bridge_ramp(mid,forward)
 			if not bridge and (urban or _marking_city.has_point(mid) or _settlement_pavement(mid)):
 				for side in [-1.0,1.0]:
-					_pave_sidewalk(tile.walk,curve.get_instance_id(),a,b,normal_a*float(side),normal_b*float(side),width)
+					_pave_sidewalk(tile.walk,curve.get_instance_id(),a,b,normal_a*float(side),normal_b*float(side),width,walk_offset)
 
 			if not _near_crossing(mid) and not bridge:
 				if int(distance) % 12 < 4:
@@ -166,7 +167,13 @@ func _crossing_lift(at: Vector2) -> float:
 	return lift
 
 
-func _pave_sidewalk(surface: SurfaceTool,route_id: int,a: Vector2,b: Vector2,na: Vector2,nb: Vector2,width: float) -> void:
+func _walk_layer(at: Vector2,offset: float) -> float:
+	var lift := _crossing_lift(at)
+	var above_road := ROAD_HEIGHT+0.009
+	return lift-offset*clampf((lift-above_road)/(WALK_HEIGHT-above_road),0.25,1.0)
+
+
+func _pave_sidewalk(surface: SurfaceTool,route_id: int,a: Vector2,b: Vector2,na: Vector2,nb: Vector2,width: float,walk_offset: float) -> void:
 	var inner_a := a+na*(width-0.045)
 	var inner_b := b+nb*(width-0.045)
 	var outer_a := a+na*(width+WALK_WIDTH)
@@ -176,7 +183,7 @@ func _pave_sidewalk(surface: SurfaceTool,route_id: int,a: Vector2,b: Vector2,na:
 		return
 	if not _walk_open((outer_a+outer_b)*0.5,route_id):
 		return
-	_walk_box(surface,inner_a,inner_b,outer_a,outer_b,_crossing_lift(inner_a),_crossing_lift(inner_b))
+	_walk_box(surface,inner_a,inner_b,outer_a,outer_b,_walk_layer(inner_a,walk_offset),_walk_layer(inner_b,walk_offset))
 
 
 func _walk_box(surface: SurfaceTool,a: Vector2,b: Vector2,c: Vector2,d: Vector2,first_height: float,last_height: float) -> void:

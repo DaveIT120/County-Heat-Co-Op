@@ -365,6 +365,26 @@ func driver_view_position(eye_offset: Vector3, over_shoulder := 0.0) -> Vector3:
 	return driver_position()+global_basis*eye_offset
 
 
+func cabin_allows_shot(from: Vector3,to: Vector3) -> bool:
+	var start := to_local(from)
+	var end := to_local(to)
+	var large := civilian_style=="bigvan"
+	var low := civilian_style in ["sport","supercar"]
+	var roof := 2.08 if large else 1.49 if low else 1.69
+	var bottom := 1.03 if large else 0.91
+	var half_width := 1.02 if large else 0.86
+	var front := -1.32 if large else -0.85
+	var back := 0.57 if large else 1.35
+	var cabin := AABB(Vector3(-half_width,bottom,front),Vector3(half_width*2.0,roof-bottom,back-front))
+	if cabin.has_point(start):
+		return true
+	var entry: Variant = cabin.intersects_segment(start,end)
+	if entry==null:
+		return false
+	var pane: Vector3 = entry
+	return pane.y>bottom+0.035 and pane.y<roof-0.045
+
+
 func crew_seat_position(index: int) -> Vector3:
 	return to_global(Vector3(-0.43 if index%2==0 else 0.43,0.69,0.13+float(index/2)*0.82))
 

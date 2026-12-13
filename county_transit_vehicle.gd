@@ -4,6 +4,7 @@ const Props := preload("res://prop_mesh.gd")
 const COACH_STEP := 18.3
 const COACH_SEATS := 12
 const PASSENGER_ROWS := [0,1,3,4,6,7]
+const COMPANION_ROWS := [-6.0,-4.88,-3.76,2.32,5.56]
 const DOOR_WIDTH := 1.50
 const DECK := 0.53
 const DOOR_TOP := 2.58
@@ -22,7 +23,7 @@ var _coach_width := 2.55
 
 func build(service: String, tint := Color.TRANSPARENT, consist := 0) -> void:
 	kind = service
-	var count := clampi(consist,5,7) if kind=="express" else clampi(consist,3,4) if kind=="regional" else 1
+	var count := clampi(consist,7,9) if kind=="express" else clampi(consist,3,4) if kind=="regional" else 1
 	var cabin_length := 17.5 if count>1 else 19.0 if kind=="tram" else 11.8
 	map_color = tint if tint.a>0.0 else Color("#356db6") if kind=="tram" else Color("#267c92")
 	_build_coach(kind,cabin_length,map_color,[1.0] if count>1 else [-1.0,1.0],count==1)
@@ -71,6 +72,10 @@ func _build_coach(service: String, cabin_length: float, tint: Color, ends: Array
 			var z := _seat_row(row)
 			Props.box(self,Vector3(0.53,0.12,0.49),Vector3(float(side)*0.82,0.79,z),seats)
 			Props.box(self,Vector3(0.53,0.47,0.11),Vector3(float(side)*0.82,1.06,z+0.22),seats)
+		if rail:
+			for z in COMPANION_ROWS.slice(0,3):
+				Props.box(self,Vector3(0.53,0.12,0.49),Vector3(float(side)*0.82,0.79,z),seats)
+				Props.box(self,Vector3(0.53,0.47,0.11),Vector3(float(side)*0.82,1.06,z+0.22),seats)
 		for offset in ([-0.37,-0.27,0.27,0.37] if rail else [-0.31,0.31]):
 			var wheel := Props.cylinder(self,0.38,0.21,Vector3(float(side)*1.10,0.39,float(offset)*cabin_length),trim)
 			wheel.rotation.z = PI*0.5
@@ -230,7 +235,7 @@ func coach_offset(index: int) -> float:
 
 
 func companion_seat(index: int) -> Vector3:
-	return Vector3(-0.82 if index%2==0 else 0.82,0.89,_seat_row(2 if index<2 else 5))
+	return Vector3(-0.82 if index%2==0 else 0.82,0.89,COMPANION_ROWS[index/2])
 
 
 func wagon_for_seat(index: int) -> int:
@@ -246,3 +251,7 @@ func nearest_door(at: Vector3) -> int:
 			distance = gap
 			closest = index
 	return closest
+
+
+func companion_capacity() -> int:
+	return COMPANION_ROWS.size()*2

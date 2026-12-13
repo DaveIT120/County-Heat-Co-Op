@@ -409,6 +409,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		if not (_active_panel==binding_menu and binding_menu.is_listening()):
 			return
+	if transit.cinematic.transitioning() and event.is_action_pressed("interact"):
+		get_viewport().set_input_as_handled()
+		return
 	var local_gear: Node = local_player.get("gear") if local_player else null
 	if event.is_action_released("toggle_mask") or _active_panel == null and local_gear and not local_gear.busy() and event.is_action_pressed("toggle_mask"):
 		crime.send_mask_input(event.is_action_pressed("toggle_mask"))

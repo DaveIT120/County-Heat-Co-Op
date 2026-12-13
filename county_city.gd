@@ -34,6 +34,9 @@ func build(land, roads) -> void:
 	_place("cafe",START_CAFE,Vector2.DOWN,SIZE.cafe,386,Rect2(-34,1,14,16),roads)
 	occupied.append(START_COURT)
 	roads.public_lots.append(START_COURT)
+	var helipads: Rect2 = preload("res://field_site.gd").HELIPAD_COURT
+	occupied.append(helipads)
+	roads.public_lots.append(helipads)
 	_reserve_parking(roads)
 	# Lawn between the central viaduct and the next east-side intersection.
 	var bridge_lawn := Rect2(87,-17,38,31)
