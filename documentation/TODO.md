@@ -135,3 +135,6 @@
 - [ ] Gebäude Layout Rework
 - [ ] Straßen Physisch Rework
 - [ ] Character Customization (Race etc gebunden ans Profil)
+- [ ] Gesichtszüge für NPCs
+- [ ] Leichen behalten ihr Aussehen von deren Design der vom Algorithmus vergeben wurde
+- [ ] Polizei und Militär bekommen ein Aussehen aus dem Algorithmus
