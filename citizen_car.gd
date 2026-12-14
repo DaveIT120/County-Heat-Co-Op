@@ -2,6 +2,8 @@ extends "res://field_car.gd"
 
 const PAINT := ["#58747c", "#875956", "#a4a59b", "#58654a", "#514f64", "#997953"]
 const DETAIL_DISTANCE := 39.0
+const ARMY_JEEP_SEED := -3
+const ARMY_TRUCK_SEED := -4
 var lamps: Array[MeshInstance3D] = []
 var roof_lights: Array[MeshInstance3D] = []
 var siren: AudioStreamPlayer3D
@@ -16,6 +18,10 @@ var sale_price := 0
 
 
 static func civilian_variant(serial: int) -> String:
+	if serial==ARMY_JEEP_SEED:
+		return "offroad"
+	if serial==ARMY_TRUCK_SEED:
+		return "bigvan"
 	if posmod(serial,12)==9:
 		return "bigvan"
 	return ["","sport","offroad","van","pickup","supercar"][posmod(serial,6)]
@@ -125,7 +131,18 @@ func needs_pick() -> bool:
 
 func build(serial: int, police := false, medical := false, variant := "") -> void:
 	var color: String = PAINT[posmod(serial,PAINT.size())] if civilian_style!="supercar" else "#e8a51c"
-	set_body_paint(Color("#151618" if variant=="mafia" else "#d9dedb" if police or medical else color))
+	var army := serial in [ARMY_JEEP_SEED,ARMY_TRUCK_SEED]
+	set_body_paint(Color("#505840" if army else "#151618" if variant=="mafia" else "#d9dedb" if police or medical else color))
+	if army:
+		add_to_group("army_vehicle")
+		var metal := Props.material("#33392e",0.45)
+		var marking := Props.material("#c9c8a9")
+		var large := serial==ARMY_TRUCK_SEED
+		Props.box(self,Vector3(2.07 if large else 1.80,0.14,0.18),Vector3(0,0.60,-2.16 if large else -2.02),metal)
+		for side in [-1,1]:
+			var x: float = side*(1.105 if large else 0.98)
+			Props.box(self,Vector3(0.025,0.17,0.38),Vector3(x,0.93,0.21),marking)
+			Props.box(self,Vector3(0.027,0.31,0.11),Vector3(x,0.93,0.21),marking)
 	response_model = variant
 	if has_mafia_rails():
 		_build_mafia_rails()

@@ -11,7 +11,7 @@ const LOAD_DISTANCE := 92.0
 const UNLOAD_DISTANCE := 128.0
 const HELICOPTER_SEED := -1
 const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"rambo":5,"bigvan":9,
-	"helicopter":HELICOPTER_SEED,"fighterjet":FIGHTER_SEED}
+	"helicopter":HELICOPTER_SEED,"fighterjet":FIGHTER_SEED,"military_jeep":Sedan.ARMY_JEEP_SEED,"military_truck":Sedan.ARMY_TRUCK_SEED}
 var _cheat_serial := 0
 
 var world: Node3D
@@ -197,7 +197,7 @@ func cheat_spawn(peer: int, model: String) -> String:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if not player or player.health<=0 or player.car_pose>0.03:
 		return "Zum Spawnen außerhalb eines Fahrzeugs stehen."
-	var pose := _cheat_spawn_pose(player,model=="bigvan",model in ["helicopter","fighterjet"],model=="fighterjet")
+	var pose := _cheat_spawn_pose(player,model in ["bigvan","military_truck"],model in ["helicopter","fighterjet"],model=="fighterjet")
 	if not pose.origin.is_finite():
 		return "Kein freier Platz für das Fahrzeug."
 	if $Vehicles.get_child_count()>=CAR_LIMIT:
