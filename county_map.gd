@@ -28,6 +28,7 @@ const POIS := {
 	"police":["Polizei","★",Color("#94b7ff")],
 	"jeweler":["Juwelier","J",Color("#8be1ce")],
 	"bank":["Bank","B",Color("#ebc97e")],
+	"casino":["Casino","♣",Color("#e0ad63")],
 	"fuel":["Tankstelle","T",Color("#f5a889")],
 	"parking":["Parkhaus","P",Color("#afb9ff")],
 	"cafe":["Café","C",Color("#dda6ae")],

@@ -50,6 +50,7 @@ var transit: Node3D
 var train_view := false
 var phone: Control
 var military_base: Node3D
+var casino: Node
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
@@ -117,6 +118,10 @@ func _ready() -> void:
 	military_base.name = "MilitaryBase"
 	add_child(military_base)
 	military_base.setup(self)
+	casino = preload("res://county_casino.gd").new()
+	casino.name = "CountyCasino"
+	add_child(casino)
+	casino.setup(self,$Interface)
 	transit = preload("res://county_transit.gd").new()
 	transit.name = "CountyTransit"
 	add_child(transit)
@@ -659,6 +664,11 @@ func _input(event: InputEvent) -> void:
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == casino.dialog:
+		if event.is_action_pressed("pause_menu"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
 	if _active_panel == phone:
 		if event.is_action_pressed("phone"):
 			_show_panel(null)
@@ -718,6 +728,9 @@ func _input(event: InputEvent) -> void:
 	if _active_panel == null and local_gear and not local_gear.busy():
 		if event.is_action_pressed("phone"):
 			_show_panel(phone)
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("interact") and casino.try_open(local_player):
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("interact") and not transit.prompt(local_player,multiplayer.get_unique_id()).is_empty():
@@ -798,6 +811,9 @@ func _show_panel(panel: Control) -> void:
 	if panel in [field_menu, phone, property_panel, world_map, chat, service_dialog, paint_dialog] and _piloting_fighter():
 		return
 
+	if _active_panel == casino.dialog and panel != casino.dialog:
+		casino.closed()
+	casino.dialog.visible = panel == casino.dialog
 	if _active_panel == field_menu and panel != field_menu:
 		field_menu.close()
 	if _active_panel == service_dialog and panel != service_dialog:
@@ -982,6 +998,7 @@ func _make_player(peer_id: int) -> Node:
 
 
 func _clear_players() -> void:
+	casino.reset()
 	if bar.transitioning():
 		bar.cancel_session()
 	if is_instance_valid(bar.cast):

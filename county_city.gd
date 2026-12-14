@@ -11,7 +11,7 @@ const LANDMARKS := [
 ]
 const SIZE := {"house": Vector2(16,14), "villa": Vector2(21,17), "cafe": Vector2(13,10),
 	"jeweler": Vector2(14,11), "bank": Vector2(21,15), "police": Vector2(33,22),
-	"fuel": Vector2(15,9), "garage": Vector2(22,17), "dealer": Vector2(27,21), "market": Vector2(18,12),
+	"casino": Vector2(44,34), "fuel": Vector2(15,9), "garage": Vector2(22,17), "dealer": Vector2(27,21), "market": Vector2(18,12),
 	"apartment": Vector2(23,21), "office": Vector2(27,24), "hotel": Vector2(29,25), "terrace": Vector2(18,16)}
 var occupied: Array[Rect2] = []
 var multilevel_buildings: Array[Node3D] = []
@@ -47,6 +47,7 @@ func build(land, roads) -> void:
 	occupied.append(preload("res://county_station.gd").UPPER)
 	roads.public_lots.append(bridge_lawn)
 	_reserve_parking_lots(roads)
+	_district_frontage(roads,Vector2(-245,-135),"casino")
 	for target: Vector2 in [Vector2(-410,-185),Vector2(12,75),Vector2(425,195)]:
 		_district_frontage(roads,target,"police")
 	for target: Vector2 in [Vector2(-460,220),Vector2(125,-330),Vector2(435,-100)]:

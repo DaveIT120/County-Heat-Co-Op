@@ -18,7 +18,7 @@ const Tower := preload("res://county_tower_plan.gd")
 const SIGNS := {"bank":"COUNTY TRUST", "police":"COUNTY POLICE", "jeweler":"OPAL & ORE",
 	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS", "dealer":"COUNTY AUTO SALES"}
 const ACCENTS := {"bank":"#555d4e", "police":"#344d73", "jeweler":"#22645b", "fuel":"#d45739",
-	"cafe":"#a44337", "market":"#527549", "stash":"#494738", "garage":"#445e66", "dealer":"#334f65"}
+	"cafe":"#a44337", "market":"#527549", "stash":"#494738", "casino":"#38283f", "garage":"#445e66", "dealer":"#334f65"}
 var pieces: Array[Transform3D] = []
 var colors: Array[Color] = []
 static var cube: BoxMesh
@@ -63,6 +63,9 @@ func _box(p: Vector3, size: Vector3, tint: String, solid := false) -> void:
 func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> void:
 	set_meta("kind",kind)
 	profile = Property.make(absi(String(name).hash()) + variation, kind)
+	if kind=="casino":
+		profile.title = "County Grand Casino"
+		profile.difficulty = 7.5
 	if kind=="stash":
 		set_meta("stash_tier",variation)
 		profile.title = ["Abgelegenes Lagerhaus","Abgelegenes Labor","Großes Lagerhaus"][variation-1]
@@ -134,7 +137,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		_home_garage(w,front,apron,wall,accent)
 	if kind in ["house","villa","terrace"]:
 		_garden(w, front, variation)
-	var multilevel := urban or kind in ["house","villa"] or (kind=="stash" and variation>1)
+	var multilevel := urban or kind in ["house","villa","casino"] or (kind=="stash" and variation>1)
 	if not multilevel:
 		_box(Vector3(0,h+0.12,0),Vector3(w+0.6,0.24,d+0.7),accent,true)
 	if multilevel:
@@ -178,6 +181,8 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		_box(register+Vector3.UP*0.06,Vector3(0.43,0.12,0.34),DARK)
 		_box(register+Vector3(0,0.23,0.08),Vector3(0.37,0.25,0.07),"#536e71")
 		set_meta("cashier_station",Vector3(register.x,0.10,register.z-0.98))
+	if kind=="casino":
+		preload("res://county_casino_floor.gd").furnish(self)
 	set_meta("exterior_visual",_batch(440.0 if storeys<10 else 1040.0))
 	if not panes.is_empty():
 		if glazing == null:
@@ -342,7 +347,7 @@ func clear_bar_house() -> void:
 
 
 func _build_ground_room() -> void:
-	if get_meta("underground_bar",false):
+	if get_meta("underground_bar",false) or get_meta("kind","")=="casino":
 		ground_room = _room_shell(0.0,0.0)
 		ground_room.profile = profile
 		return
@@ -581,6 +586,8 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 		storeys = 1
 	elif kind == "stash":
 		storeys = variation-1
+	elif kind == "casino":
+		storeys = 3
 	base_height = base
 	room_size = Vector2(w,d)
 	interior_seed = variation
@@ -1247,7 +1254,7 @@ func _load_upper_room(index: int) -> Node3D:
 			room.set_meta("stash_floor",index+1)
 		var kind: String = get_meta("kind")
 		var interior := preload("res://city_interior.gd").new()
-		if get_meta("underground_bar",false):
+		if get_meta("underground_bar",false) or kind=="casino":
 			loaded_rooms[index] = room
 			return room
 		if uses_generated_rooms():

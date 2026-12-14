@@ -182,12 +182,14 @@ func _stream_sites() -> void:
 				people[cashier_id] = [site,0,0]
 		if site.has_meta("stash_tier"):
 			continue
-		for floor_index in _nearby[site]:
-			if floor_index>0 and not site.loaded_rooms.has(floor_index-1):
+		var casino: bool = site.get_meta("kind","")=="casino"
+		var staff_floors: Array = range(site.storeys+1) if casino else _nearby[site].keys()
+		for floor_index in staff_floors:
+			if not casino and floor_index>0 and not site.loaded_rooms.has(floor_index-1):
 				continue
 			for slot in staff_count(site,floor_index):
 				var id := "Staff_%s_%02d_%02d" % [site.name,floor_index,slot]
-				if people.size()<MAX_NEAR_STAFF and world.population._actor_states.get(NodePath(id),{}).get("health",100)>0:
+				if (casino or people.size()<MAX_NEAR_STAFF) and world.population._actor_states.get(NodePath(id),{}).get("health",100)>0:
 					people[id] = [site,floor_index,slot]
 	for site in _installed.keys():
 		if not _nearby.has(site):
@@ -220,6 +222,8 @@ func _stream_sites() -> void:
 
 
 func staff_count(site: Node3D, _floor: int) -> int:
+	if site.get_meta("kind","")=="casino":
+		return 2
 	if site.has_meta("stash_tier"):
 		return [2,2,3][int(site.get_meta("stash_tier"))-1] if _floor==0 else (1 if site.storeys==1 else 2)
 	var quiet: bool = site.get_meta("kind","") in Property.HOMES
@@ -253,6 +257,9 @@ func _staff_spot(site: Node3D, floor_index: int, seed: int, time: int) -> Vector
 
 
 func _staff_activity(site: Node3D, floor_index: int, seed: int) -> Dictionary:
+	if site.get_meta("kind","")=="casino":
+		var at: Vector3 = site.to_global(Vector3(-5.0 if seed%2==0 else 5.0,site.floor_height(floor_index),0.0))
+		return {"at":at,"kind":"break","label":"Bewacht das Casino","shift":0,"seated":false,"floor":floor_index}
 	var minute: float = world.clock.minutes+posmod(seed,52)
 	var slot := floori(minute/(23.0+posmod(seed,13)))
 	var phase := posmod(slot,4)
@@ -307,6 +314,9 @@ func _spawn_staff(id: String, data: Array) -> void:
 	if cashier:
 		identity.description = "Kassenpersonal"
 		actor.set_meta("cashier",true)
+	if site.get_meta("kind","")=="casino":
+		identity.description = "Casino-Sicherheitsdienst"
+		identity.sidearm = &"pistol"
 	var armored := stash_tier==3 and int(data[2])==0
 	if stash_tier>0:
 		identity.description = "Wachposten"
@@ -532,7 +542,7 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 		_device(camera,site,floor_index,i,Vector3.ZERO,"camera")
 		cameras.append(camera)
 	var laser: Node3D
-	if difficulty>=5.0 and (floor_index==0 or difficulty>=8.0):
+	if site.get_meta("kind","")!="casino" and difficulty>=5.0 and (floor_index==0 or difficulty>=8.0):
 		var glow := Props.material("#f74c58")
 		glow.emission_enabled = true
 		glow.emission = Color("#ff3154")

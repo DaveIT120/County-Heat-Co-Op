@@ -132,7 +132,7 @@ func _receive_mask_pose(peer: int, start: float, wearing: bool) -> void:
 
 
 func viable(site: Node3D) -> bool:
-	return is_instance_valid(site) and not site.get_meta("private_property",false) and not site.get_meta("underground_bar",false) and site.get_meta("kind","") in ["house","villa","terrace","apartment","office","hotel","market","bank","jeweler","cafe","garage","dealer","fuel","stash"]
+	return is_instance_valid(site) and not site.get_meta("private_property",false) and not site.get_meta("underground_bar",false) and site.get_meta("kind","") in ["house","villa","terrace","apartment","office","hotel","market","bank","jeweler","cafe","garage","dealer","fuel","stash","casino"]
 
 
 func can_fire(peer: int, at: Vector3) -> bool:
