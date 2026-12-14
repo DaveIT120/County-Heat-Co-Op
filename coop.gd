@@ -846,7 +846,7 @@ func _show_panel(panel: Control) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if panel == null else Input.MOUSE_MODE_VISIBLE
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player:
-		local_player.hud.visible = not world_map.visible and not train_view
+		local_player.hud.visible = not world_map.visible and not train_view and panel != casino.dialog
 		local_player.raise_phone(panel==phone)
 		local_player.set("input_enabled", panel == null)
 		local_player.map_movement = panel==world_map

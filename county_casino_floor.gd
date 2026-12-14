@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Fixture := preload("res://city_fixture.gd")
+const Station := preload("res://county_casino_station.gd")
 const GOLD := "#d2ab5d"
 const DARK := "#272232"
 const GAMES := ["Blackjack", "Spielautomaten", "Roulette", "Craps"]
@@ -36,22 +37,22 @@ static func furnish(site: Node3D) -> void:
 			for row in 2:
 				var station := center + Vector3(0, 0, row * 12.0)
 				_table(site, station, game)
-				_sign(site, GAMES[game] + "  [E]", station + Vector3(0, 1.82, 0.38))
-				var marker := Marker3D.new()
+				_sign(site, GAMES[game] + "  [E]", station + Vector3(0, 2.26, 0.18))
+				var marker := Station.new()
+				marker.name = "CasinoStation_%d_%d_%d" % [floor_index, game, row]
 				marker.position = station + Vector3(0, 0, 1.52)
-				marker.set_meta("casino_game", game)
 				site.add_child(marker)
-				marker.add_to_group("casino_station")
+				marker.build(game)
 	_sign(site, "COUNTY GRAND CASINO", Vector3(0, 3.65, half.y + 0.32))
 
 
 static func _table(site: Node3D, at: Vector3, game: int) -> void:
 	if game == 1:
-		for x in [-1.22, 0.0, 1.22]:
-			site._box(at + Vector3(x, 0.86, 0), Vector3(1.05, 1.72, 0.83), DARK, true)
-			site._box(at + Vector3(x, 1.26, 0.43), Vector3(0.83, 0.40, 0.04), "#c89a64")
-			for offset in [-0.24, 0.0, 0.24]:
-				site._box(at + Vector3(x + offset, 1.25, 0.46), Vector3(0.16, 0.22, 0.03), "#863857")
+		site._box(at + Vector3(0, 0.86, 0), Vector3(1.20, 1.72, 0.83), DARK, true)
+		site._box(at + Vector3(0, 1.25, 0.43), Vector3(0.83, 0.42, 0.04), GOLD)
+		for x in [-0.244, 0.0, 0.244]:
+			site._box(at + Vector3(x, 1.25, 0.455), Vector3(0.218, 0.34, 0.018), "#f3e7d0")
+		site._box(at + Vector3(0, 0.86, 0.47), Vector3(0.86, 0.10, 0.14), "#81394e")
 		return
 	site._box(at + Vector3.UP * 0.44, Vector3(2.9, 0.88, 1.25), DARK, true)
 	site._box(at + Vector3.UP * 0.92, Vector3(3.2, 0.12, 1.58), GOLD, true)
