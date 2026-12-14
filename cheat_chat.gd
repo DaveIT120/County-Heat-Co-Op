@@ -4,7 +4,7 @@ const Catalog := preload("res://weapon_catalog.gd")
 const Fleet := preload("res://county_garage_fleet.gd")
 const Population := preload("res://county_population.gd")
 const AMMO_ALIASES := ["primary_ammo", "secondary_ammo"]
-const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>  ·  /testsite  ·  /redesign  ·  /spawn <fahrzeug|npc>"
+const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>  ·  /testsite  ·  /redesign  ·  /bar <house|stairs|enter|exit|cast|rotate|park [name]>  ·  /money <+/-Betrag> [Peer-ID]  ·  /spawn <fahrzeug|npc>"
 @onready var entry: LineEdit = $Fields/Entry
 @onready var hint: Label = $Fields/Hint
 @onready var history: Label = $Fields/History
@@ -37,11 +37,12 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/fly", "/time", "/testsite", "/redesign", "/spawn"])
+	var candidates := PackedStringArray(["/give", "/fly", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
 			"/give": candidates = give_choices
+			"/bar": candidates = PackedStringArray(["house","stairs","enter","exit","cast","rotate","park"])
 			"/spawn": candidates = PackedStringArray(Fleet.SPAWN_MODELS.keys()+Population.SPAWN_NPCS)
 			"/time": candidates = PackedStringArray(["day","night"])
 			"/fly": candidates = PackedStringArray(["true", "false"])
@@ -88,6 +89,10 @@ func _submit(value: String) -> void:
 		else:
 			city.request_redesign.rpc_id(1)
 			result = "Neuaufbau beim Host angefragt."
+	elif words.size()==2 and words[0]=="/bar" and words[1] in ["house","stairs","enter","exit","cast","rotate","park"]:
+		result = player.field_site.get_parent().bar.debug(words[1],player)
+	elif words.size()==3 and words[0]=="/bar" and words[1]=="park":
+		result = player.field_site.get_parent().bar.debug("park",player,words[2])
 	elif not words.is_empty() and words[0]=="/spawn":
 		var model := words[1] if words.size()==2 else ""
 		if model=="sport":
@@ -105,6 +110,22 @@ func _submit(value: String) -> void:
 			else:
 				fleet.request_cheat_spawn.rpc_id(1,model)
 				result = "%s beim Host angefragt." % model
+	elif words.size() in [2,3] and words[0]=="/money":
+		var amount := words[1].to_int()
+		var world: Node3D = player.field_site.get_parent()
+		var market: Node3D = world.market
+		var peer := multiplayer.get_unique_id() if words.size()==2 else words[2].to_int()
+		if not words[1].is_valid_int() or words[1].length()>8 or abs(amount)>9999999 or amount==0:
+			result = "Gib einen Betrag von -9999999 bis +9999999 ein."
+		elif not multiplayer.is_server():
+			result = "Der Host kann das Konto mit /money ändern."
+		elif words.size()==3 and (not words[2].is_valid_int() or not world.players.has_node(str(peer))):
+			result = "Peer-ID gehört zu keinem Spieler dieser Sitzung."
+		else:
+			var wallet: Dictionary = market.account(peer)
+			wallet.money = maxi(0,int(wallet.money)+amount)
+			market._publish(peer,wallet)
+			result = "Kontostand: $%d" % wallet.money
 	elif words.size() == 2 and words[0] == "/fly" and words[1] in ["true", "false"]:
 		player.flying = words[1] == "true"
 		player.velocity = Vector3.ZERO

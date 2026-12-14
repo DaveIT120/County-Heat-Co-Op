@@ -23,6 +23,12 @@ var _call_status := Label.new()
 var _call_button: Button
 var _home_button: Button
 var _back_button: Button
+var _store := VBoxContainer.new()
+var _delivery_map: CountyMap
+var _catalog := OptionButton.new()
+var _purchase := Button.new()
+var _tracking := Label.new()
+var _track_refresh := 0.0
 var _route := {}
 var _destination := Vector2.INF
 var _owned_marker := Vector2.INF
@@ -62,9 +68,11 @@ func _ready() -> void:
 	_page_area.add_child(_home)
 	_page_area.add_child(_app)
 	_page_area.add_child(_contacts)
+	_page_area.add_child(_store)
 	_build_home()
 	_build_maps()
 	_build_contacts()
+	_build_store()
 
 	var nav := HBoxContainer.new()
 	nav.add_theme_constant_override("separation",8)
@@ -92,6 +100,7 @@ func _build_home() -> void:
 	_home.add_child(apps)
 	_app_tile(apps,"Karten",Color("#327d71"),&"maps",_show_app)
 	_app_tile(apps,"Kontakte",Color("#675085"),&"contacts",_show_contacts)
+	_app_tile(apps,"Möbel",Color("#8a6a3c"),&"store",_show_store)
 
 
 func _build_maps() -> void:
@@ -113,6 +122,43 @@ func _build_maps() -> void:
 	_app.add_child(_summary)
 	_label_style(_departure,MINT,14)
 	_app.add_child(_departure)
+
+
+func _build_store() -> void:
+	_store.add_theme_constant_override("separation",9)
+	var title := Label.new()
+	title.text = "Möbel & Lieferung"
+	_label_style(title,INK,24)
+	_store.add_child(title)
+	_tracking.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label_style(_tracking,MUTED,14)
+	_store.add_child(_tracking)
+	var order_row := HBoxContainer.new()
+	order_row.add_child(_catalog)
+	_catalog.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var stock: Dictionary = world.furniture.STOCK
+	var groups := {}
+	for item in stock:
+		var section: String = stock[item][3]
+		if not groups.has(section):
+			groups[section] = []
+		groups[section].append(item)
+	for section in groups:
+		_catalog.add_separator(section)
+		for item in groups[section]:
+			_catalog.add_item("%s · $%d" % [stock[item][0],stock[item][1]])
+			_catalog.set_item_metadata(_catalog.item_count-1,item)
+	_catalog.select(1)
+	_purchase.text = "Bestellen"
+	_purchase.pressed.connect(_order_selected)
+	order_row.add_child(_purchase)
+	_store.add_child(order_row)
+	_delivery_map = CountyMap.new()
+	_delivery_map.world = world
+	_delivery_map.configure_delivery()
+	_delivery_map.custom_minimum_size = Vector2(0,200)
+	_delivery_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_store.add_child(_delivery_map)
 
 
 func _build_contacts() -> void:
@@ -173,6 +219,11 @@ func _draw_app_icon(canvas: Control, at: Vector2, tint: Color, icon: StringName)
 		for x in [-4,4]:
 			var y := 2.0 if x>0 else -2.0
 			canvas.draw_line(at+Vector2(x,y-8),at+Vector2(x,y+8),INK,1.7,true)
+	elif icon==&"store":
+		canvas.draw_rect(Rect2(at+Vector2(-11,-6),Vector2(22,16)),INK,false,1.8,true)
+		canvas.draw_line(at+Vector2(-11,-6),at+Vector2(0,-12),INK,1.8,true)
+		canvas.draw_line(at+Vector2(0,-12),at+Vector2(11,-6),INK,1.8,true)
+		canvas.draw_line(at+Vector2(0,-6),at+Vector2(0,10),INK,1.6,true)
 	else:
 		canvas.draw_circle(at+Vector2(0,-5),4.3,INK,true,-1,true)
 		canvas.draw_arc(at+Vector2(0,12),9.0,PI,TAU,16,INK,2.1,true)
@@ -208,8 +259,9 @@ func _label_style(label: Label, color: Color, points: int) -> void:
 
 
 func _layout() -> void:
-	var width := minf(600.0 if _page==&"maps" else 350.0,maxf(170.0,size.x-28.0))
-	var height := minf(685.0 if _page==&"maps" else 530.0,maxf(200.0,size.y-28.0))
+	var wide := _page in [&"maps",&"store"]
+	var width := minf(600.0 if wide else 350.0,maxf(170.0,size.x-28.0))
+	var height := minf(685.0 if wide else 530.0,maxf(200.0,size.y-28.0))
 	_panel.size = Vector2(width,height)
 	_panel.position = (size-_panel.size)*0.5
 
@@ -219,6 +271,7 @@ func _switch_page(page: StringName) -> void:
 	_home.visible = page==&"home"
 	_app.visible = page==&"maps"
 	_contacts.visible = page==&"contacts"
+	_store.visible = page==&"store"
 	_home_button.disabled = page==&"home"
 	_layout()
 	_refresh_status()
@@ -247,6 +300,36 @@ func _show_app() -> void:
 
 func _show_contacts() -> void:
 	_switch_page(&"contacts")
+
+
+func _show_store() -> void:
+	_switch_page(&"store")
+	_delivery_map.center_on_player()
+	_update_tracking()
+
+
+func _order_selected() -> void:
+	var key: String = world.furniture.home_for(multiplayer.get_unique_id())
+	if not key.is_empty() and _catalog.selected>=0:
+		var item: Variant = _catalog.get_item_metadata(_catalog.selected)
+		if item is String:
+			world.furniture.order(key,item)
+	_update_tracking()
+
+
+func _update_tracking() -> void:
+	var peer := multiplayer.get_unique_id()
+	var owned: String = world.furniture.home_for(peer)
+	var key: String = world.furniture.tracking(peer)
+	var status: Dictionary = world.furniture.delivery_status(key)
+	_purchase.disabled = owned.is_empty() or not world.furniture.delivery_status(owned).is_empty()
+	_delivery_map.update_delivery(status)
+	if status.is_empty():
+		_tracking.text = "Betritt dein Haus, um Möbel an diese Adresse zu bestellen." if owned.is_empty() else "Versand an dein Haus"
+	elif status.seconds<=0:
+		_tracking.text = "%s · Paket liegt vor dem Haus" % status.name
+	else:
+		_tracking.text = "%s · Lieferung in ca. %d s" % [status.name,status.seconds]
 
 
 func _dial() -> void:
@@ -311,6 +394,11 @@ func _clear_destination() -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	if _page==&"store":
+		_track_refresh -= delta
+		if _track_refresh<=0.0:
+			_track_refresh = 0.35
+			_update_tracking()
 	_refresh -= delta
 	if _refresh<=0.0:
 		_refresh = 0.5

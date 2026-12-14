@@ -1092,6 +1092,8 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			break
 		if collider is StaticBody3D and collider.is_in_group("county_window"):
 			break_window(collider,hit.shape,peer)
+		if collider and collider.has_meta("security_camera"):
+			confirmed = get_parent().security.damage_camera(collider) or confirmed
 		if collider and collider.is_in_group("county_actor"):
 			var region := impact.y-float(collider.global_position.y)
 			var head := 0.99 if collider.is_in_group("county_seated_vehicle_actor") else 1.31

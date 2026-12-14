@@ -280,6 +280,8 @@ func _stream() -> void:
 	var occupancy := {}
 	for index in _homes.size():
 		var home: Node3D = _homes[index].home
+		if home.get_meta("private_property",false):
+			continue
 		var score := INF
 		var resident: Dictionary = _active.get(index,{})
 		var timeline := virtual_activity(_homes[index],clock.minutes)
@@ -512,7 +514,7 @@ func _change_occupancy(changes: Dictionary) -> void:
 		else:
 			_occupancy[id] = changes[id]
 		var site := city.get_node_or_null(NodePath(id))
-		if site and site.get("profile")!=null and (not world.security or not world.security._test_profiles.has(site)):
+		if site and not site.get_meta("private_property",false) and site.get("profile")!=null and (not world.security or not world.security._test_profiles.has(site)):
 			if not site.has_meta("unoccupied_difficulty"):
 				site.set_meta("unoccupied_difficulty",site.profile.difficulty)
 			site.profile.difficulty = clampf(float(site.get_meta("unoccupied_difficulty"))+float(changes[id])*0.5,0.1,10.0)
@@ -550,6 +552,17 @@ func _spawn(index: int, scheduled := {}) -> void:
 		_depart(data,site,true)
 	elif scheduled.get("parked",false) and _can_use_car(record.home.parked_car) and record.home.parked_car.global_position.distance_squared_to(at)<72.0*72.0:
 		_active[index].parked = record.home.parked_car
+
+
+func vacate_home(site: Node3D) -> void:
+	for index in _active.keys():
+		var resident: Dictionary = _active[index]
+		if resident.record.home!=site:
+			continue
+		_remove(resident)
+		_active.erase(index)
+	if is_instance_valid(fleet) and multiplayer.is_server():
+		fleet.vacate_home(str(site.name))
 
 
 func _remove(data: Dictionary) -> void:

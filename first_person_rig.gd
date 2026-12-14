@@ -63,6 +63,19 @@ var _reload_time := 1.10
 var _new_clip: Node3D
 var _clip_released := false
 var _action_duration := 1.0
+## Rückstoß je Bauart: x = Hochschlag, y = Seitenruck, z = Verkippen, w = Rückweg (m).
+const RECOIL := {
+	&"pistol": Vector4(0.30, 0.05, 0.07, 0.050), &"revolver": Vector4(0.44, 0.06, 0.09, 0.060),
+	&"smg": Vector4(0.11, 0.03, 0.03, 0.034), &"bullpup": Vector4(0.12, 0.03, 0.03, 0.045),
+	&"carbine": Vector4(0.15, 0.04, 0.05, 0.058), &"rifle": Vector4(0.19, 0.05, 0.06, 0.066),
+	&"pump": Vector4(0.42, 0.06, 0.10, 0.110), &"tube": Vector4(0.36, 0.06, 0.09, 0.100),
+	&"break": Vector4(0.46, 0.07, 0.11, 0.120), &"lever": Vector4(0.30, 0.05, 0.06, 0.085),
+	&"bolt": Vector4(0.34, 0.04, 0.05, 0.095), &"belt": Vector4(0.10, 0.05, 0.03, 0.040),
+	&"mounted": Vector4(0.08, 0.04, 0.02, 0.030),
+}
+var _kick_side := 0.0
+var _cycle := 1.0
+var _geometry_scale := Vector3.ONE
 
 
 func _ready() -> void:
@@ -220,6 +233,8 @@ func set_weapon(id: StringName) -> void:
 		_geometry.queue_free()
 	_geometry = Props.pivot(_weapon, Vector3.ZERO)
 	_parts = Models.build(_geometry, id)
+	_geometry_scale = _geometry.scale
+	_cycle = 1.0
 	_sight = Catalog.factory_parts(id).sight
 	_flash.position = _parts.muzzle
 	_mag_rest = _parts.magazine.position
@@ -395,18 +410,36 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		return
 	_recoil = move_toward(_recoil, 0.0, delta * 7.5)
 	_flash.visible = _recoil > 0.79
+	# Rückstoß: schneller Hochschlag mit weichem Auslaufen, je Bauart verschieden stark.
+	var snap := _recoil * _recoil * (3.0 - 2.0 * _recoil)
+	var profile: Vector4 = RECOIL.get(_style, Vector4(0.21, 0.03, 0.04, 0.065))
+	var since := 1.0 - _recoil
+	var blow := smoothstep(0.0, 0.18, since) * (1.0 - smoothstep(0.30, 1.0, since)) if _recoil > 0.0 else 0.0
 	if _style == &"revolver":
 		_parts.magazine.rotation.z += _recoil * delta * 6.0
-	else:
-		_parts.slide.position.z = _slide_rest.z + _recoil * 0.043
+	elif _style not in [&"bolt", &"lever", &"break", &"pump"]:
+		_parts.slide.position.z = _slide_rest.z + blow * (0.043 if _style == &"pistol" else 0.06)
 	if _style == &"pump":
 		_parts.front.position.z = _front_rest.z + sin((1.0 - _recoil) * PI) * 0.085
+	# Repetieren nach dem Schuss: Kammerstängel hoch, zurück, vor, runter bzw. Unterhebel auf und zu.
+	var cycling := 0.0
+	if _cycle < 1.0:
+		_cycle = minf(1.0, _cycle + delta / 0.78)
+		cycling = sin(_cycle * PI)
+		if _style == &"bolt":
+			var lift := smoothstep(0.05, 0.22, _cycle) * (1.0 - smoothstep(0.78, 0.95, _cycle))
+			var pull := smoothstep(0.22, 0.45, _cycle) * (1.0 - smoothstep(0.55, 0.78, _cycle))
+			_parts.slide.rotation.z = lift * 1.15
+			_parts.slide.position.z = _slide_rest.z + pull * 0.075
+		elif _style == &"lever" and _parts.has("lever"):
+			_parts.lever.rotation.x = -sin(smoothstep(0.08, 0.85, _cycle) * PI) * 0.95
+	_apply_feel(delta, cycling)
 	if action == &"" and not _customizing:
-		var hip := READY + Vector3(sin(_phase) * _motion * 0.017, -0.079 * _running - posture.y * 0.055, _recoil * 0.065 + _running * 0.071)
+		var hip := READY + Vector3(sin(_phase) * _motion * 0.017, -0.079 * _running - posture.y * 0.055, snap * profile.w + _running * 0.071)
 		var eye: Vector3 = _geometry.transform * _parts.optics.eyes.get(_sight, _parts.optics.eyes[&"iron"])
 		var sighted := Vector3(0.0, 0.0, -_aim_distance() + _recoil * 0.012) - eye
 		_weapon.position = hip.lerp(sighted, _ads_weight)
-		_weapon.rotation = Vector3(_recoil * 0.21 - _running * 0.38 - posture.y * 0.16, _running * 0.18, -_running * 0.27 + posture.y * 0.13) * unsteady
+		_weapon.rotation = Vector3(snap * profile.x - _running * 0.38 - posture.y * 0.16, _running * 0.18 + _kick_side * snap * profile.y, -_running * 0.27 + posture.y * 0.13 + _kick_side * snap * profile.z) * unsteady
 		if _style == &"mounted":
 			var planting := sin(deployment * PI)
 			_weapon.position += Vector3(-0.09, -0.04, -0.12) * deployment + Vector3.DOWN * planting * 0.15
@@ -484,6 +517,9 @@ func _pose_fists(fists: Vector3) -> void:
 
 func kick() -> void:
 	_recoil = 1.0
+	_kick_side = randf_range(-1.0, 1.0)
+	if _style in [&"bolt", &"lever"]:
+		_cycle = 0.0
 	if _surface.visible:
 		var outlet := _geometry.global_transform.translated_local(Vector3(0.035, 0.069, -0.095))
 		Debris.casing(_rig.get_parent(), outlet, _style in [&"pump", &"tube", &"break"], 0.85)
@@ -522,10 +558,31 @@ func play_action(next: StringName) -> void:
 			_pose(READY,Vector3.ZERO,0.13)
 		&"inspect":
 			_action_duration = Pistol.INSPECT_TIME
-			_pose(CENTER, Vector3(9, -51, 15), 0.40)
-			_pose(CENTER, Vector3(17, 40, -26), 0.52)
-			_pose(READY, Vector3.ZERO, Pistol.INSPECT_TIME - 0.92)
+			_pose(CENTER, Vector3(9, -51, 15), 0.36)
+			_press_check()
+			_pose(CENTER + Vector3(0, 0.015, 0), Vector3(17, 40, -26), 0.40)
+			_pose(READY, Vector3.ZERO, Pistol.INSPECT_TIME - 1.00)
 	_timeline.finished.connect(_finish_action.bind(next))
+
+
+## Zusätzliche Bewegung des Modells in der Hand: Klaps beim Magazinwechsel, Spannhebel ziehen,
+## offener Pistolenschlitten beim Nachladen, Verkanten beim Repetieren. Wird jedes Bild absolut gesetzt.
+func _apply_feel(_delta: float, cycling: float) -> void:
+	var rot := Vector3(0.0, 0.0, -cycling * (0.22 if _style == &"bolt" else 0.12))
+	var pos := Vector3(0.0, cycling * 0.012, 0.0)
+	if action == &"reload" and _uses_detachable_feed():
+		var p := action_progress()
+		var slap := smoothstep(Swap.INSERT - 0.02, Swap.INSERT + 0.03, p) * (1.0 - smoothstep(Swap.INSERT + 0.03, Swap.INSERT + 0.13, p))
+		rot.x += slap * 0.11
+		pos.y += slap * 0.012
+		if _style == &"pistol":
+			var locked := 1.0 - smoothstep(Swap.INSERT + 0.03, Swap.INSERT + 0.07, p)
+			_parts.slide.position.z = _slide_rest.z + locked * smoothstep(0.02, 0.10, p) * 0.040
+		elif _style not in [&"belt", &"mounted"]:
+			var rack := smoothstep(0.88, 0.92, p) * (1.0 - smoothstep(0.93, 0.98, p))
+			_parts.slide.position.z = _slide_rest.z + rack * 0.075
+			rot.z -= rack * 0.25
+	_geometry.transform = Transform3D(Basis.from_euler(rot).scaled(_geometry_scale), pos)
 
 
 func _uses_detachable_feed() -> bool:
@@ -589,6 +646,25 @@ func _reload_motion() -> void:
 		_timeline.tween_property(_parts.magazine, "position:y", _mag_rest.y, duration * 0.55)
 
 
+## Kurze Patronenkontrolle beim Inspizieren (0.24 s), passend zur Bauart.
+func _press_check() -> void:
+	_timeline.tween_property(_weapon, "rotation_degrees", Vector3(14, -40, 26), 0.12)
+	match _style:
+		&"revolver":
+			_timeline.parallel().tween_property(_parts.magazine, "rotation:z", TAU / 3.0, 0.24)
+			_timeline.tween_interval(0.12)
+		&"break":
+			_timeline.parallel().tween_property(_parts.front, "rotation:x", -0.35, 0.12)
+			_timeline.tween_property(_parts.front, "rotation:x", 0.0, 0.12)
+		&"pump":
+			_timeline.parallel().tween_property(_parts.front, "position:z", _front_rest.z + 0.05, 0.12)
+			_timeline.tween_property(_parts.front, "position:z", _front_rest.z, 0.12)
+		_:
+			var travel := 0.03 if _style == &"pistol" else 0.055
+			_timeline.parallel().tween_property(_parts.slide, "position:z", _slide_rest.z + travel, 0.12)
+			_timeline.tween_property(_parts.slide, "position:z", _slide_rest.z, 0.12)
+
+
 func _pose(at: Vector3, angles: Vector3, duration: float) -> void:
 	_timeline.tween_property(_weapon, "position", at, duration)
 	_timeline.parallel().tween_property(_weapon, "rotation_degrees", angles, duration)
@@ -604,6 +680,10 @@ func _reset_weapon_pose() -> void:
 	_parts.magazine.rotation = Vector3.ZERO
 	_parts.feed_mount.position = _feed_rest
 	_parts.slide.position = _slide_rest
+	_parts.slide.rotation = Vector3.ZERO
+	if _parts.has("lever"):
+		_parts.lever.rotation = Vector3.ZERO
+	_geometry.transform = Transform3D(Basis.IDENTITY.scaled(_geometry_scale), Vector3.ZERO)
 	if _parts.has("front"):
 		_parts.front.position = _front_rest
 		_parts.front.rotation = Vector3.ZERO

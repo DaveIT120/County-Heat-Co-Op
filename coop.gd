@@ -54,7 +54,6 @@ var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
 var _buy_property := Button.new()
-var _order_furniture := OptionButton.new()
 var furniture := preload("res://county_furniture.gd").new()
 var _selected_property: Node3D
 var property_owners := {}
@@ -87,6 +86,7 @@ func _ready() -> void:
 	profiles.load_profiles()
 	preload("res://county_audio_settings.gd").setup($Interface/Settings/Fields)
 	city = $Landscape.get_node("City")
+	bar.name = "UndergroundBar"
 	add_child(bar)
 	bar.build(self)
 	add_child(furniture)
@@ -95,6 +95,7 @@ func _ready() -> void:
 	clock.name = "CountyClock"
 	clock.add_to_group("county_clock")
 	add_child(clock)
+	clock.sunlight.light_cull_mask &= ~preload("res://underground_bar_config.gd").LIGHT_LAYER
 	$Landscape/StreetFurniture.clock = clock
 	population = Population.new()
 	population.name = "CountyPopulation"
@@ -199,6 +200,10 @@ func _ready() -> void:
 	cables.cancelled.connect(security.cancel_lock)
 	$Interface.add_child(home)
 	home.build(self)
+	var edit_character := Button.new()
+	edit_character.text = "Charakter anpassen"
+	edit_character.pressed.connect(home.edit_profile.bind(true))
+	$Interface/Pause/Fields.add_child(edit_character)
 	_setup_frontend()
 	_show_panel(home)
 	_refresh_hint()
@@ -437,8 +442,11 @@ func _process(delta: float) -> void:
 		return
 	var building: Node3D = city.nearest_building(player.global_position,12.0)
 	var title: String = building.profile.title if building else ""
-	var difficulty: String = "Schwierigkeit %.1f / 10" % building.profile.difficulty if building else ""
-	if building and crime.remaining(building)>0.0:
+	var owned: Dictionary = property_owners.get(str(building.name),{}) if building else {}
+	var difficulty: String = "Schwierigkeit %.1f / 10" % building.profile.difficulty if building and owned.is_empty() else ""
+	if not owned.is_empty():
+		difficulty = "Owned by "+str(owned.name)
+	elif building and crime.remaining(building)>0.0:
 		difficulty = crime.timer_text(building)
 	player.hud.county_money = market.account(multiplayer.get_unique_id()).money
 	player.hud.update_county(clock.label(),title,difficulty,_active_panel == null,crime.can_change_mask(multiplayer.get_unique_id(),player))
@@ -473,13 +481,6 @@ func _create_property_panel() -> void:
 	layout.add_child(_property_text)
 	_buy_property.pressed.connect(_purchase_selected_property)
 	layout.add_child(_buy_property)
-	_order_furniture.add_item("Möbel bestellen")
-	for key in furniture.STOCK:
-		var spec: Array = furniture.STOCK[key]
-		_order_furniture.add_item("%s · $%d" % [spec[0],spec[1]])
-		_order_furniture.set_item_metadata(_order_furniture.item_count-1,key)
-	_order_furniture.item_selected.connect(_order_selected_furniture)
-	layout.add_child(_order_furniture)
 	var close := Button.new()
 	close.text = "Schließen"
 	close.pressed.connect(_close_property)
@@ -497,14 +498,10 @@ func _open_property(building: Node3D, from_map: bool) -> void:
 		_property_text.text += "\n\n"+crime.timer_text(building)
 	var owner: Dictionary = property_owners.get(str(building.name),{})
 	if not owner.is_empty():
-		_property_text.text += "\n\nOwned by "+str(owner.name)
+		_property_text.text = "%s\nOwned by %s" % [info.title,owner.name]
 	var peer := multiplayer.get_unique_id()
 	_buy_property.visible = not from_map and owner.is_empty() and _property_price(building)>0 and not crime.masked(peer) and crime.wanted(peer)==0
 	_buy_property.text = "Haus kaufen · $%d" % _property_price(building)
-	_order_furniture.visible = not from_map and furniture.can_order(peer,str(building.name))
-	_order_furniture.disabled = not str(owner.get("delivery","")).is_empty()
-	_order_furniture.set_item_text(0,"Lieferung offen" if _order_furniture.disabled else "Möbel bestellen")
-	_order_furniture.select(0)
 	_show_panel(property_panel)
 
 
@@ -512,12 +509,6 @@ func _property_price(building: Node3D) -> int:
 	if building.get_meta("underground_bar",false) or building.get_meta("kind","") not in preload("res://property_profile.gd").HOMES:
 		return 0
 	return 350+roundi(float(building.profile.difficulty)*110.0)
-
-
-func _order_selected_furniture(index: int) -> void:
-	if index>0 and is_instance_valid(_selected_property):
-		furniture.order(str(_selected_property.name),_order_furniture.get_item_metadata(index))
-	_order_furniture.select(0)
 
 
 func _purchase_selected_property() -> void:
@@ -557,7 +548,23 @@ func _buy_home(peer: int,key: String) -> void:
 
 @rpc("authority","call_remote","reliable")
 func _receive_property_owners(owners: Dictionary) -> void:
+	var keys: Array = owners.keys()
+	for key in property_owners:
+		if not owners.has(key):
+			keys.append(key)
 	property_owners = owners
+	for key in keys:
+		var site := city.get_node_or_null(NodePath(key)) as Node3D
+		if not site or not site.has_method("set_owned_layout"):
+			continue
+		var owned := owners.has(key)
+		if site.player_owned_layout==owned:
+			continue
+		site.set_meta("private_property",owned)
+		site.set_owned_layout(owned)
+		if owned:
+			population.vacate_home(site)
+			security._remove_security(site)
 	if _active_panel==property_panel and is_instance_valid(_selected_property):
 		_open_property(_selected_property,_property_from_map)
 
@@ -590,7 +597,7 @@ func _input(event: InputEvent) -> void:
 			furniture.cancel()
 			get_viewport().set_input_as_handled()
 			return
-	if bar.is_processing() or transit.cinematic.transitioning() and event.is_action_pressed("interact"):
+	if bar.transitioning() or transit.cinematic.transitioning() and event.is_action_pressed("interact"):
 		get_viewport().set_input_as_handled()
 		return
 	var local_gear: Node = local_player.get("gear") if local_player else null
@@ -610,6 +617,11 @@ func _input(event: InputEvent) -> void:
 		elif not (event is InputEventKey and event.pressed and not event.echo and chat.handle_key(event.keycode)):
 			return
 		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(bar.cast) and _active_panel == bar.cast.dialog:
+		if event.is_action_pressed("pause_menu") or event.is_action_pressed("interact"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == paint_dialog:
 		if event.is_action_pressed("pause_menu"):
@@ -721,7 +733,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("world_map"):
-			_show_panel(world_map)
+			if not bar.contains(local_player.global_position):
+				_show_panel(world_map)
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("field_inventory") or event.is_action_pressed("wardrobe"):
@@ -801,13 +814,15 @@ func _show_panel(panel: Control) -> void:
 	service_dialog.visible = panel == service_dialog
 	paint_dialog.visible = panel == paint_dialog
 	lock_dialog.visible = panel == lock_dialog
+	if is_instance_valid(bar.cast):
+		bar.cast.dialog.visible = panel == bar.cast.dialog
 	world_map.visible = panel == world_map or panel == property_panel and _property_from_map
 	get_viewport().disable_3d = world_map.visible
 	world_map.mouse_filter = Control.MOUSE_FILTER_STOP if panel == world_map else Control.MOUSE_FILTER_IGNORE
 	property_panel.visible = panel == property_panel
 	phone.visible = panel == phone
 	transit.wagon_dialog.visible = panel == transit.wagon_dialog
-	minimap.visible = panel == null and not train_view
+	minimap.visible = panel == null and not train_view and not _local_in_bar()
 	if panel != chat:
 		chat.hide()
 		chat.player = null
@@ -821,9 +836,14 @@ func _show_panel(panel: Control) -> void:
 		local_player.map_movement = panel==world_map
 
 
+func _local_in_bar() -> bool:
+	var player := players.get_node_or_null(str(multiplayer.get_unique_id())) as Node3D
+	return player!=null and bar.contains(player.global_position)
+
+
 func set_scope_only(active: bool) -> void:
 	hint.visible = _active_panel == null and not active and not train_view
-	minimap.visible = _active_panel == null and not active and not train_view
+	minimap.visible = _active_panel == null and not active and not train_view and not _local_in_bar()
 
 
 func set_train_view(active: bool) -> void:
@@ -896,6 +916,53 @@ func _refresh_hint() -> void:
 		local_player.hud.queue_redraw()
 
 
+func apply_current_appearance() -> void:
+	var profile := profiles.current()
+	var peer := multiplayer.get_unique_id()
+	var player := players.get_node_or_null(str(peer))
+	if not in_game or not player or profile.is_empty():
+		return
+	if multiplayer.is_server():
+		_change_appearance(peer,profile)
+	else:
+		_request_appearance.rpc_id(1,profile)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_appearance(profile: Dictionary) -> void:
+	if multiplayer.is_server():
+		_change_appearance(multiplayer.get_remote_sender_id(),profile)
+
+
+func _change_appearance(peer: int,raw: Dictionary) -> void:
+	var profile := Profiles.sanitize(raw)
+	var player := players.get_node_or_null(str(peer))
+	if not in_game or not player or profile.is_empty():
+		return
+	if not player.appearance.is_empty() and str(player.appearance.get("id",""))!=profile.id:
+		return
+	if peer!=multiplayer.get_unique_id():
+		_guest_profile = profile
+	_receive_appearance(peer,profile)
+	var property_changed := false
+	for owner in property_owners.values():
+		if owner.id==profile.id:
+			owner.name = profile.name
+			owner.color = Profiles.color(profile,"shirt")
+			property_changed = true
+	if not multiplayer.get_peers().is_empty():
+		_receive_appearance.rpc(peer,profile)
+		if property_changed:
+			_receive_property_owners.rpc(property_owners)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_appearance(peer: int,profile: Dictionary) -> void:
+	var player := players.get_node_or_null(str(peer))
+	if player:
+		player.update_appearance(profile)
+
+
 func _make_player(peer_id: int) -> Node:
 	var player := PLAYER.instantiate()
 	player.name = str(peer_id)
@@ -915,6 +982,10 @@ func _make_player(peer_id: int) -> Node:
 
 
 func _clear_players() -> void:
+	if bar.transitioning():
+		bar.cancel_session()
+	if is_instance_valid(bar.cast):
+		bar.cast.reset()
 	motion_peer = 0
 	if _active_panel == field_menu:
 		_show_panel(null)
@@ -942,7 +1013,7 @@ func _start_solo(message: String) -> void:
 	population.reset_session()
 	crime.reset_session()
 	market.reset_session()
-	property_owners = {}
+	_receive_property_owners({})
 	security.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
@@ -963,6 +1034,7 @@ func _host() -> void:
 	population.reset_session()
 	crime.reset_session()
 	market.reset_session()
+	_receive_property_owners({})
 	security.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
@@ -989,6 +1061,7 @@ func _join() -> void:
 	population.reset_session()
 	crime.reset_session()
 	market.reset_session()
+	_receive_property_owners({})
 	security.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
@@ -1111,6 +1184,8 @@ func _roster_ready() -> void:
 		field_site.sync_peer(peer_id)
 		crime.sync_peer(peer_id)
 		market.sync_peer(peer_id)
+		if is_instance_valid(bar.cast):
+			bar.cast.sync_peer(peer_id)
 		military_base.sync_peer(peer_id)
 		security.sync_test_sites(peer_id)
 		population.sync_response(peer_id)

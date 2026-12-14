@@ -111,6 +111,15 @@ func _clear_vehicle(car: Car, record: Dictionary) -> void:
 		_records.erase(record.cheat_id)
 
 
+func vacate_home(id: String) -> void:
+	var record: Dictionary = _records.get(id,{})
+	if record.is_empty():
+		return
+	var car: Car = record.car
+	if is_instance_valid(car) and not car.player_owned and car.driver_id==0:
+		_retire(record,car)
+
+
 func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -> void:
 	if not multiplayer.is_server():
 		return
@@ -125,6 +134,11 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 	for id in _records.keys():
 		var record: Dictionary = _records[id]
 		var car: Car = record.car
+		var occupied_home: bool = is_instance_valid(record.home) and record.home.get_meta("private_property",false)
+		if occupied_home and (not is_instance_valid(car) or not car.player_owned and car.driver_id==0):
+			if is_instance_valid(car):
+				_retire(record,car)
+			continue
 		if not is_instance_valid(car) and projected.has(id) and not record.state.get("owned",false) and not record.state.get("wrecked",false):
 			record.pose = projected[id]
 		var pose: Transform3D = car.global_transform if is_instance_valid(car) else record.pose

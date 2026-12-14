@@ -130,7 +130,11 @@
 - [ ] Werkstatt hinzufügen um Auto zu reparieren, tunen oder umzufärben. Man kann auch Ersatzteile selber kaufen um das Auto selber zu reparieren, was sehr viel weniger kostet.
 - [ ] Mehr Auto Varianten hinzufügen und entsprechend auch in den Straßenverkehr einfügen und zu Parkplätzen.
 - [ ] Parkouring Climbing Ledges und andere Movement techs
+- [ ] Redesign Police Helicopter 3 Stars
 - [ ] Profile Funktionen ins spiel bringen damit man speicherstände auf ein Account binden kann
 - [ ] Gebäude Layout Rework
 - [ ] Straßen Physisch Rework
 - [ ] Character Customization (Race etc gebunden ans Profil)
+- [ ] Gesichtszüge für NPCs
+- [ ] Leichen behalten ihr Aussehen von deren Design der vom Algorithmus vergeben wurde
+- [ ] Polizei und Militär bekommen ein Aussehen aus dem Algorithmus
