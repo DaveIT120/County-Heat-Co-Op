@@ -43,6 +43,9 @@ func _ready() -> void:
 	station.name = "Hauptbahnhof"
 	add_child(station)
 	station.build_hall(self)
+	# The concrete slab supplies the surface and collision inside the fence.
+	register_parking_cut(Transform3D.IDENTITY, Airbase.SITE)
+
 	_build_ground()
 	preload("res://county_road_meshes.gd").new().build(self, roads)
 	_reserve_road_tunnel_verges()

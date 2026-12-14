@@ -4,8 +4,18 @@ const Props := preload("res://prop_mesh.gd")
 const Soldier := preload("res://city_resident.gd")
 const Fighter := preload("res://field_fighter.gd")
 const Vision := preload("res://county_vision.gd")
-const SITE := Rect2(992,-1568,928,640)
+const Sedan := preload("res://citizen_car.gd")
+const GATE := Vector2(448,640)
+
+var military_vehicles: Array[Sedan] = []
+const SITE := Rect2(800,-2048,928,640)
 const FLOOR := 18.0
+const TOWER_DECK := 27.0
+const TOWER_POSTS := [
+	Vector3(30, 0, 30), Vector3(893, 0, 30),
+	Vector3(30, 0, 605), Vector3(893, 0, 605),
+	Vector3(435, 0, 543), Vector3(645, 0, 337)
+]
 const RUNWAYS := [156.0,356.0,556.0]
 const CUT_PREFIX := "military_fence_"
 
@@ -37,6 +47,8 @@ func _build_airfield() -> void:
 	var marking := Props.material("#ece3be")
 	var yard := Props.material("#747a74")
 	var facilities := Props.material("#555e56")
+	_pave_compound()
+	_build_support_facilities()
 	for x in RUNWAYS:
 		Props.box(self,Vector3(45,0.12,503),Vector3(x,0.07,315),road)
 		Props.solid_box(self,Vector3(45,0.12,503),Vector3(x,0.07,315))
@@ -51,7 +63,7 @@ func _build_airfield() -> void:
 		Props.solid_box(self,Vector3(800,0.10,23),Vector3(460,0.059,z))
 		for x in range(70,854,13):
 			Props.box(self,Vector3(6,0.014,0.19),Vector3(x,0.12,z),marking)
-	Props.box(self,Vector3(32,0.11,76),Vector3(448,0.065,602),road)
+	_solid_box(Vector3(GATE.x,0.065,602),Vector3(32,0.11,79),road)
 	for i in 4:
 		var z := 143.0+i*104.0
 		_hangar(Vector3(754,0,z),Vector2(105,74),facilities,yard)
@@ -64,10 +76,57 @@ func _build_airfield() -> void:
 		for panel in range(-2,3):
 			Props.box(self,Vector3(4.6,1.37,0.06),at+Vector3(panel*8.6,3.8,14.04),road)
 	_label("COUNTY AIR BASE",Vector3(448,5.7,633))
-	for at in [Vector3(30,0,30),Vector3(893,0,30),Vector3(30,0,605),Vector3(893,0,605),Vector3(435,0,587),Vector3(645,0,324)]:
+	for at in TOWER_POSTS:
 		_tower(at,facilities,yard)
 	for at in [Vector3(90,0,124),Vector3(642,0,273),Vector3(873,0,447),Vector3(631,0,574)]:
 		_launcher(at,facilities,road)
+
+
+func _pave_compound() -> void:
+	var concrete := Props.material("#777b78")
+	var joint := Props.material("#676c69")
+	_solid_box(Vector3(SITE.size.x*0.5,-0.025,SITE.size.y*0.5),Vector3(SITE.size.x,0.10,SITE.size.y),concrete)
+	for x in range(32,int(SITE.size.x),32):
+		Props.box(self,Vector3(0.10,0.009,SITE.size.y),Vector3(x,0.029,SITE.size.y*0.5),joint)
+	for z in range(32,int(SITE.size.y),32):
+		Props.box(self,Vector3(SITE.size.x,0.009,0.10),Vector3(SITE.size.x*0.5,0.029,z),joint)
+
+
+func _build_support_facilities() -> void:
+	_facility("KOMMANDOZENTRALE",Vector3(269,0,208),Vector2(94,59),11.5,"#5a6660")
+	_facility("SANITÄTSSTATION",Vector3(73,0,229),Vector2(65,49),7.8,"#a4a89d")
+	_facility("VERSORGUNG",Vector3(462,0,433),Vector2(89,52),8.8,"#6e7465")
+	_facility("FAHRZEUGWERKSTATT",Vector3(653,0,513),Vector2(74,49),9.2,"#5d6668")
+	_facility("FUNKKONTROLLE",Vector3(862,0,546),Vector2(62,42),10.0,"#727d77")
+	var pole := Props.material("#7d8988",0.30)
+	Props.cylinder(self,0.29,17.0,Vector3(875,8.5,576),pole)
+	var dish := Props.ellipsoid(self,Vector3(4.0,0.44,4.0),Vector3(875,17.0,576),pole)
+	dish.rotation.z = 0.62
+	var paint := Props.material("#dbcda6")
+	for z in [389.0,429.0]:
+		for i in range(-1,5):
+			Props.box(self,Vector3(0.11,0.012,10.7),Vector3(213+i*13.0,0.044,z),paint)
+
+
+func _facility(title: String, at: Vector3, size: Vector2, height: float, color: String) -> void:
+	var wall := Props.material(color)
+	var roof := Props.material("#424d4d")
+	var glass := Props.material("#41545a")
+	var front := size.y*0.5
+	for side in [-1,1]:
+		_solid_box(at+Vector3(side*size.x*0.5,height*0.5,0),Vector3(0.62,height,size.y),wall)
+	_solid_box(at+Vector3(0,height*0.5,-front),Vector3(size.x,height,0.62),wall)
+	var opening := 14.0
+	for side in [-1,1]:
+		var width := (size.x-opening)*0.5
+		_solid_box(at+Vector3(side*(width+opening)*0.5,height*0.5,front),Vector3(width,height,0.72),wall)
+		for index in 3:
+			Props.box(self,Vector3(3.9,1.08,0.06),at+Vector3(side*(opening*0.5+3.0+index*6.5),height*0.64,front+0.38),glass)
+	_solid_box(at+Vector3(0,(height+4.0)*0.5,front),Vector3(opening,height-4.0,0.72),wall)
+	_solid_box(at+Vector3.UP*(height+0.22),Vector3(size.x+1.6,0.56,size.y+1.5),roof)
+	_label(title,at+Vector3(0,height-0.8,front+0.44))
+	for side in [-1,1]:
+		_solid_box(at+Vector3(side*size.x*0.28,1.0,-size.y*0.24),Vector3(size.x*0.18,2.0,3.8),roof)
 
 
 func _hangar(at: Vector3, size: Vector2, wall: Material, trim: Material) -> void:
@@ -83,14 +142,16 @@ func _hangar(at: Vector3, size: Vector2, wall: Material, trim: Material) -> void
 
 
 func _tower(at: Vector3, wall: Material, trim: Material) -> void:
-	for x in [-2.5,2.5]:
-		for z in [-2.5,2.5]:
-			_solid_box(at+Vector3(x,5.25,z),Vector3(0.46,10.5,0.46),trim)
-	_solid_box(at+Vector3.UP*10.6,Vector3(7.5,0.42,7.5),wall)
-	_solid_box(at+Vector3.UP*13.4,Vector3(7.65,0.38,7.65),trim)
-	for side in [-1,1]:
-		Props.box(self,Vector3(7.4,1.02,0.28),at+Vector3(0,11.05,side*3.55),wall)
-		Props.box(self,Vector3(0.28,1.02,7.4),at+Vector3(side*3.55,11.05,0),wall)
+	for x in [-5.7, 5.7]:
+		for z in [-5.7, 5.7]:
+			_solid_box(at + Vector3(x, 13.5, z), Vector3(1.25, 27.0, 1.25), trim)
+			_solid_box(at + Vector3(x, 0.3, z), Vector3(2.4, 0.6, 2.4), wall)
+			Props.box(self, Vector3(0.42, 4.7, 0.42), at + Vector3(x, 29.5, z), trim)
+	_solid_box(at + Vector3.UP * (TOWER_DECK - 0.35), Vector3(16.0, 0.7, 16.0), wall)
+	_solid_box(at + Vector3.UP * 32.0, Vector3(16.8, 0.65, 16.8), trim)
+	for side in [-1, 1]:
+		Props.box(self, Vector3(15.8, 1.2, 0.34), at + Vector3(0, TOWER_DECK + 0.6, side * 7.7), wall)
+		Props.box(self, Vector3(0.34, 1.2, 15.8), at + Vector3(side * 7.7, TOWER_DECK + 0.6, 0), wall)
 
 
 func _launcher(at: Vector3, wall: Material, dark: Material) -> void:
@@ -115,7 +176,7 @@ func _build_fence() -> void:
 		var step := length/count
 		for index in count:
 			var at := start+along*((index+0.5)*step)
-			var gate := side==1 and absf(at.x-448.0)<21.0
+			var gate := side==1 and absf(at.x-GATE.x)<21.0
 			if gate:
 				continue
 			var cut := index%12==5
@@ -159,8 +220,8 @@ func _build_units() -> void:
 	for x in [46,118,225,323,430,538,647,844]:
 		for z in [115,365,589]:
 			_add_guard(Vector3(x,0.15,z),false)
-	for at in [Vector3(30,10.84,30),Vector3(893,10.84,30),Vector3(30,10.84,605),Vector3(893,10.84,605),Vector3(435,10.84,587),Vector3(645,10.84,324)]:
-		_add_guard(at,true)
+	for at in TOWER_POSTS:
+		_add_guard(at + Vector3.UP * (TOWER_DECK + 0.03), true)
 	for index in 7:
 		var jet := Fighter.new()
 		jet.name = "AirbaseFighter%d" % index
@@ -171,6 +232,21 @@ func _build_units() -> void:
 		jets.append(jet)
 		_taxi_paths.append([Vector2(x-8,90),Vector2(x-8,545),Vector2(x+8,545),Vector2(x+8,90)])
 		jet.taxiing = index<3
+	_build_motor_pool()
+
+
+func _build_motor_pool() -> void:
+	for row in 2:
+		for column in 5:
+			var serial := Sedan.ARMY_TRUCK_SEED if (column+row)%3==0 else Sedan.ARMY_JEEP_SEED
+			var car := Sedan.new()
+			car.name = "AirbaseMotorPool_%02d" % military_vehicles.size()
+			car.civilian_style = Sedan.civilian_variant(serial)
+			car.position = Vector3(213+column*13.0,0.14,389+row*40.0)
+			car.rotation.y = PI if row==0 else 0.0
+			add_child(car)
+			car.build(serial)
+			military_vehicles.append(car)
 
 
 func _add_guard(at: Vector3, tower: bool) -> void:
@@ -198,6 +274,9 @@ func reset_session() -> void:
 	for index in jets.size():
 		jets[index].reset_session()
 		jets[index].taxiing = index<3
+	for car in military_vehicles:
+		car.reset_session()
+		car.traffic_mode = true
 	for soldier in guards:
 		soldier.health = 100
 		soldier.show()
@@ -215,6 +294,8 @@ func sync_peer(peer: int) -> void:
 		_set_cut.rpc_id(peer,id,true)
 	for jet in jets:
 		jet.sync_peer(peer)
+	for car in military_vehicles:
+		car.sync_peer(peer)
 
 
 func request_cut(id: StringName) -> void:

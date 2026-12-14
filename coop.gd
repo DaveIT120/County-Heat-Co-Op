@@ -699,6 +699,10 @@ func _input(event: InputEvent) -> void:
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == null and _opens_flight_blocked_panel(event) and _piloting_fighter():
+		get_viewport().set_input_as_handled()
+		return
+
 	if _active_panel == null and local_gear and not local_gear.busy():
 		if event.is_action_pressed("phone"):
 			_show_panel(phone)
@@ -755,6 +759,19 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func _opens_flight_blocked_panel(event: InputEvent) -> bool:
+	for action in [&"field_inventory", &"wardrobe", &"customize_weapon", &"phone",
+			&"world_map", &"property_info", &"coop_menu"]:
+		if event.is_action_pressed(action):
+			return true
+	return Bindings.opens_command_chat(event)
+
+
+func _piloting_fighter() -> bool:
+	var vehicle = field_site.driven_car(multiplayer.get_unique_id())
+	return is_instance_valid(vehicle) and vehicle.is_in_group("player_fighter")
+
+
 func _cancels_activity(event: InputEvent) -> bool:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return false
@@ -765,6 +782,9 @@ func _cancels_activity(event: InputEvent) -> bool:
 
 
 func _show_panel(panel: Control) -> void:
+	if panel in [field_menu, phone, property_panel, world_map, chat, service_dialog, paint_dialog] and _piloting_fighter():
+		return
+
 	if _active_panel == field_menu and panel != field_menu:
 		field_menu.close()
 	if _active_panel == service_dialog and panel != service_dialog:
