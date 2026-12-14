@@ -2,6 +2,7 @@ extends RefCounted
 
 const Fixture := preload("res://city_fixture.gd")
 const Station := preload("res://county_casino_station.gd")
+const Decor := preload("res://county_casino_decor.gd")
 const GOLD := "#d2ab5d"
 const DARK := "#272232"
 const GAMES := ["Blackjack", "Spielautomaten", "Roulette", "Craps"]
@@ -9,12 +10,14 @@ const GAMES := ["Blackjack", "Spielautomaten", "Roulette", "Craps"]
 
 static func furnish(site: Node3D) -> void:
 	var half: Vector2 = site.footprint / 2.0
+	var decor := Decor.new()
+	decor.exterior(site)
 	for floor_index in site.storeys + 1:
 		var y: float = site.floor_height(floor_index)
 		var top: bool = floor_index == site.storeys
 		var title: String = ["SPIELHALLE", "SPIELTISCHE", "VIP-SALON", "TRESOR"][floor_index]
 		_sign(site, title, Vector3(half.x - 4.0, y + 2.6, 4))
-		site._box(Vector3(-2, y + 0.008, 0), Vector3(half.x * 1.65, 0.025, half.y * 1.65), "#55243f")
+		decor.interior(site, floor_index, y)
 		for side in [-1, 1]:
 			for z in [-9.0, 0.0, 9.0]:
 				site._box(Vector3(side * (half.x - 5), y + 1.4, z), Vector3(0.55, 2.8, 0.55), DARK, true)
@@ -43,7 +46,7 @@ static func furnish(site: Node3D) -> void:
 				marker.position = station + Vector3(0, 0, 1.52)
 				site.add_child(marker)
 				marker.build(game)
-	_sign(site, "COUNTY GRAND CASINO", Vector3(0, 3.65, half.y + 0.32))
+	_sign(site, "COUNTY GRAND CASINO", Vector3(0, 4.07, half.y + 0.59))
 
 
 static func _table(site: Node3D, at: Vector3, game: int) -> void:
