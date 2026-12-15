@@ -52,6 +52,10 @@ func setup(host: Node3D) -> void:
 	shop.name = "CountyGuns"
 	add_child(shop)
 	shop.position = Vector3(-41.8,0.12,13.4)
+	for building in world.city.buildings:
+		if building.get_meta("kind","") == "guns":
+			shop.global_transform = building.global_transform * Transform3D(Basis.IDENTITY, Vector3(0,0.12,-2.0))
+			break
 	Props.box(shop,Vector3(2.2,0.96,0.76),Vector3.UP*0.48,Props.material("#233d45"))
 	Props.solid_box(shop,Vector3(2.2,0.96,0.76),Vector3.UP*0.48)
 	Props.area(shop,Vector3(2.3,1.2,1.2),Vector3.UP*0.94,&"gun_shop")
@@ -67,7 +71,7 @@ func setup(host: Node3D) -> void:
 	clothing_shop = StaticBody3D.new()
 	clothing_shop.name = "CountyClothing"
 	add_child(clothing_shop)
-	clothing_shop.position = shop.position+Vector3(-3.2,0,2.1)
+	clothing_shop.position = Vector3(-45.0,0.12,15.5)
 	var paint := Props.material("#654361")
 	Props.box(clothing_shop,Vector3(2.4,1.05,0.78),Vector3.UP*0.52,paint)
 	Props.solid_box(clothing_shop,Vector3(2.4,1.05,0.78),Vector3.UP*0.52)
@@ -357,6 +361,8 @@ func level(peer: int) -> int:
 
 
 func weapon_level(item: StringName) -> int:
+	if not Catalog.WEAPONS.has(item):
+		return 0
 	if item==&"light_mg":
 		return 8
 	if item==&"heavy_mg":
@@ -365,7 +371,17 @@ func weapon_level(item: StringName) -> int:
 
 
 func price(item: StringName) -> int:
+	if Catalog.AMMO.has(item):
+		return stock_quantity(item) * 3
+	if Catalog.PARTS.has(item):
+		return 180
+	if item == &"grenade":
+		return 160
 	return 110+135*weapon_level(item)
+
+
+func stock_quantity(item: StringName) -> int:
+	return Catalog.AMMO[item][1] if Catalog.AMMO.has(item) else 1
 
 
 func purchase(item: StringName) -> void:
@@ -383,14 +399,15 @@ func _request_buy(item: StringName) -> void:
 
 func _buy(peer: int, item: StringName) -> void:
 	var player: CharacterBody3D = world.field_site._pickup_player(peer)
-	if not player or not Catalog.WEAPONS.has(item) or player.global_position.distance_to(shop.global_position)>4.2:
+	var stocked := Catalog.WEAPONS.has(item) or Catalog.PARTS.has(item) or Catalog.AMMO.has(item) or item == &"grenade"
+	if not player or player.health <= 0 or not stocked or player.global_position.distance_to(shop.global_position)>4.2:
 		return
 	var wallet := account(peer)
 	if wallet.money<price(item) or level(peer)<weapon_level(item):
 		return
 	wallet.money -= price(item)
 	_publish(peer,wallet)
-	world.field_site.spawn_collectible(item,1,{},player.global_position-Vector3.UP*0.32-player.global_basis.z*0.75)
+	world.field_site.spawn_collectible(item,stock_quantity(item),{},player.global_position-Vector3.UP*0.32-player.global_basis.z*0.75)
 
 
 static func loot_value(item: StringName) -> int:

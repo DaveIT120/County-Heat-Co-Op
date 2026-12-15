@@ -557,7 +557,13 @@ func _spawn(index: int, scheduled := {}) -> void:
 func vacate_home(site: Node3D) -> void:
 	for index in _active.keys():
 		var resident: Dictionary = _active[index]
-		if resident.record.home!=site:
+		var avatar: Node3D = resident.avatar
+		var inside := false
+		if is_instance_valid(avatar):
+			var local: Vector3 = site.to_local(avatar.global_position)
+			var ceiling: float = site.floor_height(site.storeys) + site.STOREY
+			inside = local.y >= -0.15 and local.y < ceiling and site.inside_footprint(avatar.global_position,0.0)
+		if resident.record.home!=site and not inside:
 			continue
 		_remove(resident)
 		_active.erase(index)

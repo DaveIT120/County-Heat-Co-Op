@@ -511,15 +511,23 @@ func _open_property(building: Node3D, from_map: bool) -> void:
 
 
 func _property_price(building: Node3D) -> int:
-	if building.get_meta("underground_bar",false) or building.get_meta("kind","") not in preload("res://property_profile.gd").HOMES:
+	if city.estate_listings.get(String(building.name)) != building:
 		return 0
-	return 350+roundi(float(building.profile.difficulty)*110.0)
+	var footprint: Vector2 = building.footprint
+	var area := footprint.x * footprint.y
+	var large: bool = building.get_meta("kind") == "villa" or area >= 340.0
+	if large:
+		return 1000000 + roundi(maxf(area - 340.0,0.0) * 0.4) * 10000
+	return roundi(lerpf(500000.0,700000.0,clampf(inverse_lerp(190.0,340.0,area),0.0,1.0)) / 5000.0) * 5000
 
 
 func _purchase_selected_property() -> void:
 	if not is_instance_valid(_selected_property):
 		return
-	var key := str(_selected_property.name)
+	purchase_home(String(_selected_property.name))
+
+
+func purchase_home(key: String) -> void:
 	if multiplayer.is_server():
 		_buy_home(multiplayer.get_unique_id(),key)
 	else:
@@ -535,8 +543,8 @@ func _buy_home(peer: int,key: String) -> void:
 	if not multiplayer.is_server() or not in_game or property_owners.has(key) or crime.masked(peer) or crime.wanted(peer)>0:
 		return
 	var player := players.get_node_or_null(str(peer)) as Node3D
-	var site := city.get_node_or_null(NodePath(key)) as Node3D
-	if not player or not site or not site.is_in_group("county_property") or city.nearest_building(player.global_position,12.0)!=site:
+	var site: Node3D = city.estate_listings.get(key)
+	if not player or player.health <= 0 or not is_instance_valid(site):
 		return
 	var price := _property_price(site)
 	var profile: Dictionary = player.appearance
@@ -569,7 +577,9 @@ func _receive_property_owners(owners: Dictionary) -> void:
 		site.set_owned_layout(owned)
 		if owned:
 			population.vacate_home(site)
-			security._remove_security(site)
+			security.vacate_home(site)
+	if is_instance_valid(phone):
+		phone.refresh_estates()
 	if _active_panel==property_panel and is_instance_valid(_selected_property):
 		_open_property(_selected_property,_property_from_map)
 

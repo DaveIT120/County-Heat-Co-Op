@@ -787,6 +787,20 @@ func _record_vision(source: Node3D, at: Vector3, reach: float, kind: String, loc
 			vertices.append(to_local(path[i+1]))
 
 
+func vacate_home(site: Node3D) -> void:
+	_remove_security(site)
+	for id in _staff.keys():
+		var actor: Citizen = _staff[id]
+		if actor.get_meta("staff_site") != site:
+			continue
+		actor.hide()
+		actor.collision_layer = 0
+		actor.collision_mask = 0
+		actor.queue_free()
+		_staff.erase(id)
+		_staff_memory.erase(id)
+
+
 func _remove_security(site: Node3D) -> void:
 	if not _installed.has(site):
 		return

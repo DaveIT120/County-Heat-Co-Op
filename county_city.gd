@@ -11,7 +11,7 @@ const LANDMARKS := [
 ]
 const SIZE := {"house": Vector2(16,14), "villa": Vector2(21,17), "cafe": Vector2(13,10),
 	"jeweler": Vector2(14,11), "bank": Vector2(21,15), "police": Vector2(33,22),
-	"casino": Vector2(44,34), "fuel": Vector2(15,9), "garage": Vector2(22,17), "dealer": Vector2(27,21), "market": Vector2(18,12),
+	"casino": Vector2(44,34), "guns": Vector2(16,12), "fuel": Vector2(15,9), "garage": Vector2(22,17), "dealer": Vector2(27,21), "market": Vector2(18,12),
 	"apartment": Vector2(23,21), "office": Vector2(27,24), "hotel": Vector2(29,25), "terrace": Vector2(18,16)}
 var occupied: Array[Rect2] = []
 var multilevel_buildings: Array[Node3D] = []
@@ -19,6 +19,7 @@ var office_towers := 0
 var room_timer := 0.0
 var buildings: Array[Node3D] = []
 var residences: Array[Node3D] = []
+var estate_listings := {}
 var _house_count := 0
 var _next_render_check := 0.0
 var _last_render_center := Vector2.INF
@@ -48,6 +49,7 @@ func build(land, roads) -> void:
 	roads.public_lots.append(bridge_lawn)
 	_reserve_parking_lots(roads)
 	_district_frontage(roads,Vector2(-245,-135),"casino")
+	_district_frontage(roads,Vector2(-100,55),"guns")
 	for target: Vector2 in [Vector2(-410,-185),Vector2(12,75),Vector2(425,195)]:
 		_district_frontage(roads,target,"police")
 	for target: Vector2 in [Vector2(-460,220),Vector2(125,-330),Vector2(435,-100)]:
@@ -100,6 +102,7 @@ func build(land, roads) -> void:
 				count += 1
 	_build_stashes(roads,land)
 	_build_blocks(roads,rng)
+	_list_estates()
 	for building in get_children():
 		if building.storeys > 0:
 			multilevel_buildings.append(building)
@@ -107,6 +110,21 @@ func build(land, roads) -> void:
 			_index_garage(building)
 	_fill_public_spaces(roads)
 	preload("res://city_public_spaces.gd").new().bridge_park(self,bridge_lawn.get_center())
+
+
+func _list_estates() -> void:
+	var quotas := {"house":5,"terrace":3,"villa":4}
+	for kind in quotas:
+		var candidates := residences.filter(func(home):
+			return home.get_meta("kind","") == kind and not home.get_meta("underground_bar",false))
+		candidates.sort_custom(func(a,b):
+			if a.global_position.x == b.global_position.x:
+				return String(a.name) < String(b.name)
+			return a.global_position.x < b.global_position.x)
+		var count := mini(quotas[kind],candidates.size())
+		for index in count:
+			var home: Node3D = candidates[floori((index + 0.5) * candidates.size() / count)]
+			estate_listings[String(home.name)] = home
 
 
 func _rural_parcel(center: Vector2,lot: Rect2,face: Vector2,kind: String,roads,land) -> Dictionary:

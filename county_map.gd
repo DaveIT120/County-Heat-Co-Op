@@ -2,6 +2,7 @@ extends Control
 
 signal destination_picked(point: Vector2)
 signal destination_cleared
+signal estate_picked(key: String)
 
 const MapShader := preload("res://county_map.gdshader")
 const Bindings := preload("res://keybindings.gd")
@@ -43,6 +44,8 @@ var landmarks := {}
 var world: Node3D
 var expanded := false
 var transit_mode := false
+var estates_mode := false
+var selected_estate := ""
 var delivery_mode := false
 var delivery := {}
 var _transit_guide := {}
@@ -132,7 +135,8 @@ func _ready() -> void:
 			if not landmarks.has(kind):
 				landmarks[kind] = PackedVector2Array()
 			landmarks[kind].append(_xz(building.global_position))
-	landmarks["guns"] = PackedVector2Array([_xz(world.market.shop.global_position)])
+	if not landmarks.has("guns"):
+		landmarks["guns"] = PackedVector2Array([_xz(world.market.shop.global_position)])
 	landmarks["military_base"] = PackedVector2Array([preload("res://county_military_base.gd").SITE.get_center()])
 	resized.connect(_layout_square)
 	_layout_square()
@@ -219,7 +223,7 @@ func _process(delta: float) -> void:
 	_footprints.scale = Vector2.ONE * factor
 	_footprints.position = _chart.size * 0.5 - _center * factor
 	_footprints.visible = factor > 0.08
-	_network.visible = expanded
+	_network.visible = expanded and not estates_mode
 	if _network_dirty:
 		_network_dirty = false
 		_network.queue_redraw()
@@ -243,6 +247,9 @@ func _draw_overlay() -> void:
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
 	_text(chart.position + Vector2(9, 20), "N", 14, MAP_INK)
 	_draw_bridge(chart)
+	if estates_mode:
+		_draw_estates(chart)
+		return
 	if delivery_mode:
 		_draw_owned_homes(chart)
 		_draw_delivery(chart)
@@ -323,7 +330,7 @@ func _draw_bridge(chart: Rect2) -> void:
 
 
 func _draw_network() -> void:
-	if delivery_mode:
+	if delivery_mode or estates_mode:
 		return
 	if not expanded or _chart.size.x<32:
 		return
@@ -398,6 +405,43 @@ func _draw_delivery(chart: Rect2) -> void:
 	if chart.grow(-10.0).has_point(point):
 		_overlay.draw_circle(point,10.0,PANEL_COLOR)
 		Pins.draw(_overlay,point,"delivery",Color("#7ce0c7"))
+
+
+func configure_estates() -> void:
+	configure_transit()
+	estates_mode = true
+	_span = 3900.0
+
+
+func _estate_point(chart: Rect2, site: Node3D) -> Vector2:
+	return chart.get_center()+(_xz(site.global_position)-_center)*chart.size.x/_span
+
+
+func _draw_estates(chart: Rect2) -> void:
+	for key: String in world.city.estate_listings:
+		if world.property_owners.has(key):
+			continue
+		var site: Node3D = world.city.estate_listings[key]
+		var point := _estate_point(chart,site)
+		if chart.grow(-10.0).has_point(point):
+			var color := Accent if key == selected_estate else Color("#81e2bd")
+			_overlay.draw_circle(point,9.0,PANEL_COLOR)
+			Pins.draw(_overlay,point,"owned_home",color)
+
+
+func _pick_estate(at: Vector2) -> void:
+	var nearest := ""
+	var distance := 13.0 * 13.0
+	for key: String in world.city.estate_listings:
+		if world.property_owners.has(key):
+			continue
+		var point := _estate_point(_chart,world.city.estate_listings[key])
+		var next := point.distance_squared_to(at)
+		if _chart.grow(-10.0).has_point(point) and next < distance:
+			distance = next
+			nearest = key
+	if not nearest.is_empty():
+		estate_picked.emit(nearest)
 
 
 func configure_transit() -> void:
@@ -870,7 +914,7 @@ func _text(at: Vector2, caption: String, font_size: int, color: Color) -> void:
 
 
 func _has_legend(chart: Rect2) -> bool:
-	return expanded and not is_instance_valid(_interior) and size.x-chart.end.x>146.0
+	return expanded and not estates_mode and not is_instance_valid(_interior) and size.x-chart.end.x>146.0
 
 
 func _legend_rect(chart: Rect2) -> Rect2:
@@ -951,6 +995,8 @@ func _gui_input(event: InputEvent) -> void:
 	if not expanded or _interior:
 		return
 	if event is InputEventMouseButton:
+		if estates_mode and event.button_index == MOUSE_BUTTON_RIGHT:
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var chart := _square()
 			if event.pressed and _has_legend(chart):
@@ -962,10 +1008,13 @@ func _gui_input(event: InputEvent) -> void:
 			if event.pressed and _chart.has_point(event.position):
 				_pressed_at = event.position
 			elif transit_mode and _pressed_at.is_finite() and _pressed_at.distance_squared_to(event.position)<25.0 and _chart.has_point(event.position):
-				var at := _world_at(event.position)
-				var stop: Dictionary = world.transit.nearest_stop(at,12.0*_span/_chart.size.x)
-				if not stop.is_empty():
-					destination_picked.emit(stop.at)
+				if estates_mode:
+					_pick_estate(event.position)
+				else:
+					var at := _world_at(event.position)
+					var stop: Dictionary = world.transit.nearest_stop(at,12.0*_span/_chart.size.x)
+					if not stop.is_empty():
+						destination_picked.emit(stop.at)
 			if not event.pressed:
 				_pressed_at = Vector2.INF
 			_panning = event.pressed and _chart.has_point(event.position)

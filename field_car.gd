@@ -856,6 +856,7 @@ func _drive(delta: float) -> void:
 	var forward_on_ground := facing.slide(normal).normalized()
 	var right_on_ground := forward_on_ground.cross(normal).normalized()
 	var slope_pull := (Vector3.DOWN * GRAVITY).slide(normal)
+	var travel := Vector3.ZERO
 	if grounded:
 		var parked := driver_id == 0 and absf(speed) < 0.65 and angle < TRACTION_LIMIT
 		if service_brake or parked:
@@ -873,16 +874,18 @@ func _drive(delta: float) -> void:
 			var target := (top_speed() if throttle >= 0 else REVERSE_SPEED) * throttle * power * tire_speed
 			var accel := 9.5 * grip if not is_zero_approx(throttle) else 4.2
 			speed = move_toward(speed, target, accel * delta)
-			speed = clampf(speed + slope_pull.dot(forward_on_ground) * delta, -REVERSE_SPEED * 1.35, top_speed() if is_in_group("county_emergency_car") else maxf(MAX_SPEED * 1.15, top_speed()))
+			var grade_pull := slope_pull.dot(forward_on_ground)
+			if grade_pull * throttle < 0.0:
+				grade_pull *= 1.0 - clampf(absf(throttle) * power * grip * 1.6, 0.0, 0.9)
+			speed = clampf(speed + grade_pull * delta, -REVERSE_SPEED * 1.35, top_speed() if is_in_group("county_emergency_car") else maxf(MAX_SPEED * 1.15, top_speed()))
 			_side_speed = lerpf(_side_speed, slope_pull.dot(right_on_ground) * (1.0 - grip) * 0.75, 1.0 - exp(-5.0 * delta))
-		var travel := forward_on_ground * speed + right_on_ground * _side_speed
-		velocity.x = travel.x
-		velocity.z = travel.z
+		travel = forward_on_ground * speed + right_on_ground * _side_speed
+		velocity = travel
 
 	var chassis_up := global_basis.y.lerp(normal, 1.0 - exp(-8.0 * delta)).normalized()
 	global_basis = Basis.looking_at(facing.slide(chassis_up).normalized(), chassis_up)
 	if grounded and _rebound_time <= 0.0:
-		_step_over_low_obstacle(Vector3(velocity.x, 0, velocity.z) * delta)
+		_step_over_low_obstacle(travel * delta)
 	velocity.y -= GRAVITY * delta
 	var incoming := velocity
 	move_and_slide()

@@ -217,11 +217,21 @@ func _populate() -> void:
 		var balance: Dictionary = market.account(peer)
 		var level: int = market.level(peer)
 		_label(_content,"$%d   ·   Level %d   ·   %d XP" % [balance.money,level,balance.xp],15)
-		for item in Catalog.WEAPONS:
-			var required: int = market.weapon_level(item)
-			var cost: int = market.price(item)
-			_button(_content,"%s   ·   $%d   ·   Lv. %d" % [Catalog.weapon(item).name,cost,required],market.purchase.bind(item))
-			_content.get_child(-1).disabled = level<required or balance.money<cost
+		var stock := {"Waffen":Catalog.WEAPONS.keys()+[&"grenade"],
+			"Aufsätze":Catalog.PARTS.keys(),"Munition":Catalog.AMMO.keys()}
+		for category in stock:
+			_label(_content,category,17)
+			for item: StringName in stock[category]:
+				var required: int = market.weapon_level(item)
+				var cost: int = market.price(item)
+				var quantity: int = market.stock_quantity(item)
+				var label: String = Catalog.item(item).name
+				if quantity > 1:
+					label += " × %d" % quantity
+				if required > 0:
+					label += " · Lv. %d" % required
+				_button(_content,"%s · $%d" % [label,cost],market.purchase.bind(item))
+				_content.get_child(-1).disabled = level<required or balance.money<cost
 	elif trunk:
 		_tabs.hide()
 		var van := trunk.get_parent()

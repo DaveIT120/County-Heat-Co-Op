@@ -16,9 +16,9 @@ const RoomLayout := preload("res://county_room_layout.gd")
 const FloorPlan := preload("res://county_floor_plan.gd")
 const Tower := preload("res://county_tower_plan.gd")
 const SIGNS := {"bank":"COUNTY TRUST", "police":"COUNTY POLICE", "jeweler":"OPAL & ORE",
-	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS", "dealer":"COUNTY AUTO SALES"}
+	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "guns":"COUNTY GUNS", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS", "dealer":"COUNTY AUTO SALES"}
 const ACCENTS := {"bank":"#555d4e", "police":"#344d73", "jeweler":"#22645b", "fuel":"#d45739",
-	"cafe":"#a44337", "market":"#527549", "stash":"#494738", "casino":"#38283f", "garage":"#445e66", "dealer":"#334f65"}
+	"cafe":"#a44337", "guns":"#29424b", "market":"#527549", "stash":"#494738", "casino":"#38283f", "garage":"#445e66", "dealer":"#334f65"}
 var pieces: Array[Transform3D] = []
 var colors: Array[Color] = []
 static var cube: BoxMesh
@@ -503,7 +503,7 @@ func _pool(at: Vector3, dims: Vector2) -> void:
 
 # Blade signs face traffic in both directions along the street.
 func _street_sign(kind: String, w: float, front: float, h: float, accent: String) -> void:
-	var titles := {"police":"POLICE","bank":"BANK","jeweler":"JEWELRY","fuel":"GAS","cafe":"CAFE","market":"GROCERY","garage":"SERVICE","dealer":"AUTO SALES"}
+	var titles := {"guns":"GUNS","police":"POLICE","bank":"BANK","jeweler":"JEWELRY","fuel":"GAS","cafe":"CAFE","market":"GROCERY","garage":"SERVICE","dealer":"AUTO SALES"}
 	var at := Vector3(w*0.36,h+0.9,front+0.8)
 	_box(at-Vector3.UP*0.95,Vector3(0.16,2.4,0.16),DARK)
 	_box(at,Vector3(0.28,1.35,3.8),accent)
@@ -1528,7 +1528,7 @@ func _route_step(steps: Array[Dictionary], at: Vector3, door: Node3D = null, out
 
 func _furnish(kind: String, w: float, d: float, front: float, accent: String) -> void:
 	# Keep the middle aisle open from curb to counter.
-	if kind not in ["market","bank"] and not uses_generated_rooms():
+	if kind not in ["market","bank","guns"] and not uses_generated_rooms():
 		_box(Vector3(-w*0.22,0.58,-d*0.23),Vector3(w*0.34,1.16,1.05),accent,true)
 	match kind:
 		"bank", "police":

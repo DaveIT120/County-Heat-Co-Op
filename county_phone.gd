@@ -2,6 +2,7 @@ extends Control
 
 const Bindings := preload("res://keybindings.gd")
 const CountyMap := preload("res://county_map.gd")
+const Browser := preload("res://county_phone_web.gd")
 const INK := Color("#eef7f3")
 const MUTED := Color("#a5c1bb")
 const MINT := Color("#a0eed0")
@@ -24,6 +25,7 @@ var _call_button: Button
 var _home_button: Button
 var _back_button: Button
 var _store := VBoxContainer.new()
+var _web := Browser.new()
 var _delivery_map: CountyMap
 var _catalog := OptionButton.new()
 var _purchase := Button.new()
@@ -69,6 +71,7 @@ func _ready() -> void:
 	_page_area.add_child(_app)
 	_page_area.add_child(_contacts)
 	_page_area.add_child(_store)
+	_page_area.add_child(_web)
 	_build_home()
 	_build_maps()
 	_build_contacts()
@@ -101,6 +104,13 @@ func _build_home() -> void:
 	_app_tile(apps,"Karten",Color("#327d71"),&"maps",_show_app)
 	_app_tile(apps,"Kontakte",Color("#675085"),&"contacts",_show_contacts)
 	_app_tile(apps,"Möbel",Color("#8a6a3c"),&"store",_show_store)
+	var more := HBoxContainer.new()
+	_home.add_child(more)
+	_app_tile(more,"Web",Color("#4b6f9b"),&"web",_show_web)
+	var empty := Control.new()
+	empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	empty.size_flags_stretch_ratio = 2.0
+	more.add_child(empty)
 
 
 func _build_maps() -> void:
@@ -219,6 +229,15 @@ func _draw_app_icon(canvas: Control, at: Vector2, tint: Color, icon: StringName)
 		for x in [-4,4]:
 			var y := 2.0 if x>0 else -2.0
 			canvas.draw_line(at+Vector2(x,y-8),at+Vector2(x,y+8),INK,1.7,true)
+	elif icon==&"web":
+		canvas.draw_circle(at,12.0,INK,false,1.8,true)
+		canvas.draw_line(at-Vector2(12,0),at+Vector2(12,0),INK,1.5,true)
+		for edge in [-1,1]:
+			var arc := PackedVector2Array()
+			for index in 13:
+				var angle := PI*index/12.0
+				arc.append(at+Vector2(edge*sin(angle)*5.5,-cos(angle)*12.0))
+			canvas.draw_polyline(arc,INK,1.5,true)
 	elif icon==&"store":
 		canvas.draw_rect(Rect2(at+Vector2(-11,-6),Vector2(22,16)),INK,false,1.8,true)
 		canvas.draw_line(at+Vector2(-11,-6),at+Vector2(0,-12),INK,1.8,true)
@@ -259,7 +278,7 @@ func _label_style(label: Label, color: Color, points: int) -> void:
 
 
 func _layout() -> void:
-	var wide := _page in [&"maps",&"store"]
+	var wide := _page in [&"maps",&"store",&"web"]
 	var width := minf(600.0 if wide else 350.0,maxf(170.0,size.x-28.0))
 	var height := minf(685.0 if wide else 530.0,maxf(200.0,size.y-28.0))
 	_panel.size = Vector2(width,height)
@@ -272,12 +291,15 @@ func _switch_page(page: StringName) -> void:
 	_app.visible = page==&"maps"
 	_contacts.visible = page==&"contacts"
 	_store.visible = page==&"store"
+	_web.visible = page==&"web"
 	_home_button.disabled = page==&"home"
 	_layout()
 	_refresh_status()
 
 
 func go_back() -> void:
+	if _page==&"web" and _web.go_back():
+		return
 	if _page==&"home":
 		world._show_panel(null)
 	else:
@@ -300,6 +322,18 @@ func _show_app() -> void:
 
 func _show_contacts() -> void:
 	_switch_page(&"contacts")
+
+
+func _show_web() -> void:
+	if _web.world == null:
+		_web.setup(world,self)
+	_switch_page(&"web")
+	_web.open()
+
+
+func refresh_estates() -> void:
+	if _page==&"web":
+		_web.refresh()
 
 
 func _show_store() -> void:
@@ -403,6 +437,7 @@ func _process(delta: float) -> void:
 	if _refresh<=0.0:
 		_refresh = 0.5
 		_refresh_status()
+		refresh_estates()
 		if _page==&"maps" and not _route.is_empty():
 			_refresh_departure()
 
