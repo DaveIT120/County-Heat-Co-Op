@@ -186,7 +186,8 @@ func _process(delta: float) -> void:
 	var player := _local_player()
 	if _interior_scan<=0.0:
 		_interior_scan = 0.16
-		var site: Node3D = world.city.nearest_building(player.global_position,6.0) if player and not show_county_view else null
+		var tracking_taxi: bool = not expanded and (not world.taxi.pickup_on_map(multiplayer.get_unique_id()).is_empty() or world.taxi.dropoff_on_map(multiplayer.get_unique_id()).is_finite())
+		var site: Node3D = world.city.nearest_building(player.global_position,6.0) if player and not show_county_view and not tracking_taxi else null
 		if show_county_view or not site:
 			site = null
 		else:
@@ -278,6 +279,7 @@ func _draw_overlay() -> void:
 		_marker(chart,FIELD.RANGE_CENTER,Color("#f3a978"),"Schießstand" if expanded else "")
 		_draw_security(chart)
 		_draw_shady_dealers(chart,player)
+		_draw_taxi_pickup(chart)
 	if transit_mode:
 		_text(Vector2(17,size.y-5),"Karte ziehen und zoomen  ·  Haltestelle anklicken oder Ziel mit Rechtsklick setzen",12,Ink)
 	elif expanded:
@@ -720,7 +722,11 @@ func _draw_interior(chart: Rect2) -> void:
 		var point := _plan_point(chart,location)
 		var ratio := _plan_scale(chart)
 		var width: float = maxf(2.0,2.0*player.collider.shape.radius*ratio)
-		_overlay.draw_rect(Rect2(point-Vector2.ONE*width/2,Vector2.ONE*width),Accent if player==_local_player() else Ally)
+		var icon := Rect2(point-Vector2.ONE*width/2,Vector2.ONE*width)
+		var is_local: bool = player == _local_player()
+		if is_local:
+			_overlay.draw_rect(icon.grow(2.0),PANEL_COLOR)
+		_overlay.draw_rect(icon,Accent if is_local else Ally)
 	var label := "EG" if _floor==0 else "%d. OG" % _floor
 	_text(chart.position+Vector2(8,16),label,13,Ink)
 	if expanded:
@@ -907,6 +913,25 @@ func _draw_shady_dealers(chart: Rect2, player: Node3D) -> void:
 			_marker(chart,_xz(at),purple,"")
 
 
+func _draw_taxi_pickup(chart: Rect2) -> void:
+	var peer := multiplayer.get_unique_id()
+	var pickup: Dictionary = world.taxi.pickup_on_map(peer)
+	if pickup.is_empty():
+		var dropoff: Vector3 = world.taxi.dropoff_on_map(peer)
+		if dropoff.is_finite():
+			_marker(chart,_xz(dropoff),Color("#ffe071"),"Taxi-Ziel")
+		return
+	var inset := chart.grow(-13.0)
+	var scale_factor := chart.size.x / _span
+	var center := chart.get_center()
+	var yellow := Color("#ffe071")
+	var live := center + (_xz(pickup.car)-_center)*scale_factor
+	var pin := live.clamp(inset.position,inset.end)
+	_overlay.draw_circle(pin,8.5,PANEL_COLOR)
+	_overlay.draw_circle(pin,6.6,yellow)
+	_overlay.draw_string(ThemeDB.fallback_font,pin+Vector2(-3.1,3.6),"T",HORIZONTAL_ALIGNMENT_LEFT,-1,10,PANEL_COLOR)
+
+
 func _marker(chart: Rect2, position_m: Vector2, color: Color, label: String, forward := Vector2.ZERO) -> void:
 	var point := chart.get_center() + (position_m - _center) * chart.size.x / _span
 	if not chart.grow(-8.0).has_point(point):
@@ -916,8 +941,12 @@ func _marker(chart: Rect2, position_m: Vector2, color: Color, label: String, for
 		_overlay.draw_circle(point, 3, color)
 	else:
 		var flank := forward.orthogonal()
-		_overlay.draw_colored_polygon(PackedVector2Array([point + forward * 9.0,
-			point - forward * 5.0 + flank * 5.0, point - forward * 2.0, point - forward * 5.0 - flank * 5.0]), color)
+		var arrow := PackedVector2Array([point + forward * 9.0,
+			point - forward * 5.0 + flank * 5.0, point - forward * 2.0, point - forward * 5.0 - flank * 5.0])
+		var outline := arrow.duplicate()
+		outline.append(arrow[0])
+		_overlay.draw_polyline(outline,PANEL_COLOR,4.0,true)
+		_overlay.draw_colored_polygon(arrow,color)
 	if not label.is_empty() and point.x < chart.end.x - 75.0 and point.y > chart.position.y + 24.0:
 		_text(point + Vector2(8, -8), label, 12, color)
 

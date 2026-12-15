@@ -948,6 +948,8 @@ func looked_at(player: CharacterBody3D) -> StringName:
 	var action: StringName = focus.get_meta("interaction", &"")
 	while focus != null and focus != self:
 		if focus is Car:
+			if focus.has_meta("county_taxi"):
+				return &""
 			focused_car = focus
 			if action == &"" and player.car_pose < 0.03 and player.global_position.distance_to(focus.door_position()) <= 2.85:
 				return &"enter_car"

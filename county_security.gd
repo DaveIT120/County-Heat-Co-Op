@@ -1150,6 +1150,8 @@ func _set_stash_alert(site_name: StringName, peer: int, until: float) -> void:
 
 
 func _car_valid(peer: int, job: Dictionary) -> bool:
+	if is_instance_valid(job.car) and job.car.has_meta("county_taxi"):
+		return false
 	var player: Node = world.players.get_node_or_null(str(peer))
 	if not player or player.health<=0 or not is_instance_valid(job.car) or job.car.wrecked:
 		return false

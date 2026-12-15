@@ -993,7 +993,7 @@ func _depart(data: Dictionary, destination: Node3D, on_road := false) -> void:
 
 
 func _can_use_car(car: Node3D) -> bool:
-	return _traffic_car_live(car) and not car.player_owned and not car.wrecked and car.driver_id == 0
+	return _traffic_car_live(car) and not car.has_meta("county_taxi") and not car.player_owned and not car.wrecked and car.driver_id == 0
 
 
 func _select_parking(car: Node3D, destination: Node3D) -> Dictionary:
@@ -1130,7 +1130,7 @@ func _clear_unattended_lanes(delta: float) -> void:
 		_shoulder_scan = 1.4
 		for node in get_tree().get_nodes_in_group("county_vehicle"):
 			var car := node as Vehicle
-			if not _traffic_car_live(car) or car.get_meta("commuter",false) or car.emergency!="" or car.player_owned or car.wrecked or car.driver_id!=0 or is_instance_valid(car.traffic_driver):
+			if not _traffic_car_live(car) or car.get_meta("commuter",false) or car.has_meta("county_taxi") or car.emergency!="" or car.player_owned or car.wrecked or car.driver_id!=0 or is_instance_valid(car.traffic_driver):
 				continue
 			var id := car.get_instance_id()
 			var at := _xy(car.global_position)
@@ -1152,7 +1152,7 @@ func _clear_unattended_lanes(delta: float) -> void:
 	for id in _shoulder_jobs.keys():
 		var job: Dictionary = _shoulder_jobs[id]
 		var car: Vehicle = job.get("car") if is_instance_valid(job.get("car")) else null
-		if not _traffic_car_live(car) or car.player_owned or car.wrecked or car.driver_id!=0 or is_instance_valid(car.traffic_driver):
+		if not _traffic_car_live(car) or car.has_meta("county_taxi") or car.player_owned or car.wrecked or car.driver_id!=0 or is_instance_valid(car.traffic_driver):
 			var reserved: Variant = job.parking.get("car")
 			if not is_instance_valid(reserved) or reserved.get_instance_id()==id:
 				job.parking.erase("car")

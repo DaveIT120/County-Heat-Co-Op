@@ -25,6 +25,8 @@ func _cargo_position() -> Vector3:
 
 func accessible(player: Node3D) -> bool:
 	var car = get_parent()
+	if car.has_meta("county_taxi"):
+		return false
 	if cabin:
 		return player != null and not car.wrecked and car.driver_id == player.get_multiplayer_authority() and player.car_pose > 0.88
 	return player != null and not car.wrecked and absf(car.speed)<0.6 and player.global_position.distance_to(car.to_global(_cargo_position()+Vector3(0,-0.03,0.2)))<4.2
