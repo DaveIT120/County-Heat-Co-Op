@@ -4,6 +4,7 @@ const PAINT := ["#58747c", "#875956", "#a4a59b", "#58654a", "#514f64", "#997953"
 const DETAIL_DISTANCE := 39.0
 const ARMY_JEEP_SEED := -3
 const ARMY_TRUCK_SEED := -4
+const TAXI_SEED := -5
 var lamps: Array[MeshInstance3D] = []
 var roof_lights: Array[MeshInstance3D] = []
 var siren: AudioStreamPlayer3D
@@ -18,10 +19,16 @@ var sale_price := 0
 
 
 static func civilian_variant(serial: int) -> String:
+	if serial==TAXI_SEED:
+		return ""
 	if serial==ARMY_JEEP_SEED:
 		return "offroad"
 	if serial==ARMY_TRUCK_SEED:
 		return "bigvan"
+	match posmod(serial,24):
+		6: return "hatchback"
+		7: return "wagon"
+		8: return "muscle"
 	if posmod(serial,12)==9:
 		return "bigvan"
 	return ["","sport","offroad","van","pickup","supercar"][posmod(serial,6)]
@@ -133,6 +140,9 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 	var color: String = PAINT[posmod(serial,PAINT.size())] if civilian_style!="supercar" else "#e8a51c"
 	var army := serial in [ARMY_JEEP_SEED,ARMY_TRUCK_SEED]
 	set_body_paint(Color("#505840" if army else "#151618" if variant=="mafia" else "#d9dedb" if police or medical else color))
+	if serial==TAXI_SEED:
+		set_body_paint(Color("#e5b842"))
+		_build_taxi_trim()
 	if army:
 		add_to_group("army_vehicle")
 		var metal := Props.material("#33392e",0.45)
@@ -279,3 +289,28 @@ func blink(turn: int, seconds: float) -> void:
 		lamps[index].visible = lit and turn == (-1 if index < 2 else 1)
 	for index in roof_lights.size():
 		roof_lights[index].visible = siren_on and lit == (index == 0)
+
+
+func _build_taxi_trim() -> void:
+	var trim := Props.material("#29262b")
+	var yellow := Props.material("#ffe68d").duplicate() as StandardMaterial3D
+	yellow.emission_enabled = true
+	yellow.emission = Color("#ffc854")
+	yellow.emission_energy_multiplier = 0.8
+	for side in [-1,1]:
+		for square in 9:
+			for row in 2:
+				if (square + row) % 2 == 0:
+					Props.box(self,Vector3(0.028,0.077,0.17),Vector3(side*0.909,0.82+row*0.078,-0.75+square*0.17),trim)
+	Props.box(self,Vector3(0.80,0.115,0.30),Vector3(0,1.63,0.06),trim)
+	Props.box(self,Vector3(0.68,0.18,0.23),Vector3(0,1.76,0.06),yellow)
+	for side in [-1,1]:
+		var sign := Label3D.new()
+		sign.text = "TAXI"
+		sign.font_size = 30
+		sign.pixel_size = 0.0040
+		sign.modulate = Color("#271d19")
+		sign.outline_size = 0
+		sign.position = Vector3(0,1.76,0.06+side*0.12)
+		sign.rotation.y = PI if side < 0 else 0.0
+		add_child(sign)

@@ -51,6 +51,7 @@ var train_view := false
 var phone: Control
 var military_base: Node3D
 var casino: Node
+var taxi: Node3D
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
@@ -122,6 +123,10 @@ func _ready() -> void:
 	casino.name = "CountyCasino"
 	add_child(casino)
 	casino.setup(self,$Interface)
+	taxi = preload("res://county_taxi.gd").new()
+	taxi.name = "CountyTaxi"
+	add_child(taxi)
+	taxi.setup(self,$Interface)
 	transit = preload("res://county_transit.gd").new()
 	transit.name = "CountyTransit"
 	add_child(transit)
@@ -594,6 +599,11 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if casino.entry.transitioning():
+		if event.is_action_pressed("pause_menu"):
+			casino.entry.finish(true)
+		get_viewport().set_input_as_handled()
+		return
 	if not in_game:
 		if event.is_action_pressed("pause_menu"):
 			if _active_panel==binding_menu:
@@ -674,6 +684,11 @@ func _input(event: InputEvent) -> void:
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == taxi.dialog:
+		if event.is_action_pressed("pause_menu"):
+			taxi.leave()
+			get_viewport().set_input_as_handled()
+		return
 	if _active_panel == casino.dialog:
 		if event.is_action_pressed("pause_menu"):
 			_show_panel(null)
@@ -738,6 +753,9 @@ func _input(event: InputEvent) -> void:
 	if _active_panel == null and local_gear and not local_gear.busy():
 		if event.is_action_pressed("phone"):
 			_show_panel(phone)
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("interact") and taxi.board(local_player):
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("interact") and casino.try_open(local_player):
@@ -824,6 +842,7 @@ func _show_panel(panel: Control) -> void:
 	if _active_panel == casino.dialog and panel != casino.dialog:
 		casino.closed()
 	casino.dialog.visible = panel == casino.dialog
+	taxi.dialog.visible = panel == taxi.dialog
 	if _active_panel == field_menu and panel != field_menu:
 		field_menu.close()
 	if _active_panel == service_dialog and panel != service_dialog:
@@ -843,7 +862,7 @@ func _show_panel(panel: Control) -> void:
 	if is_instance_valid(bar.cast):
 		bar.cast.dialog.visible = panel == bar.cast.dialog
 	world_map.visible = panel == world_map or panel == property_panel and _property_from_map
-	get_viewport().disable_3d = world_map.visible
+	get_viewport().disable_3d = world_map.visible or panel == taxi.dialog
 	world_map.mouse_filter = Control.MOUSE_FILTER_STOP if panel == world_map else Control.MOUSE_FILTER_IGNORE
 	property_panel.visible = panel == property_panel
 	phone.visible = panel == phone
@@ -1008,6 +1027,7 @@ func _make_player(peer_id: int) -> Node:
 
 
 func _clear_players() -> void:
+	taxi.reset()
 	casino.reset()
 	if bar.transitioning():
 		bar.cancel_session()
@@ -1214,6 +1234,7 @@ func _roster_ready() -> void:
 		if is_instance_valid(bar.cast):
 			bar.cast.sync_peer(peer_id)
 		military_base.sync_peer(peer_id)
+		taxi.sync_peer(peer_id)
 		security.sync_test_sites(peer_id)
 		population.sync_response(peer_id)
 		clock.sync_clock.rpc_id(peer_id,clock.minutes,clock.seconds())

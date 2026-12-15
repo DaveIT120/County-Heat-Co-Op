@@ -138,6 +138,7 @@ func _physics_process(delta: float) -> void:
 		local_intimidation_target = _intimidation_target(local)
 		_check_alarms()
 		if multiplayer.is_server():
+			_check_stash_intruders()
 			_check_registers()
 		_scan_vision()
 		if multiplayer.is_server():
@@ -473,7 +474,7 @@ func _update_stash_guard(actor: Citizen, delta: float) -> void:
 		actor.defense_until = alert.until
 	else:
 		world.population.watch_hostile(actor)
-	if not world.population.react_with_sidearm(actor,delta,fighting):
+	if not world.population.react_with_sidearm(actor,delta):
 		_return_stash_guard(actor,delta)
 
 
@@ -1109,14 +1110,34 @@ func begin_car(peer: int, car: Node3D, ignition: bool) -> void:
 		_next_lock_stage(peer,false)
 
 
+func _check_stash_intruders() -> void:
+	var now: float = world.clock.seconds()
+	for player in world.players.get_children():
+		if player.health <= 0 or player.car_pose > 0.03:
+			continue
+		var site: Node3D = world.city.nearest_building(player.global_position,2.0)
+		if not site or not site.has_meta("stash_tier"):
+			continue
+		var local: Vector3 = site.to_local(player.global_position)
+		var ceiling: float = site.floor_height(site.storeys)+site.STOREY
+		if local.y < 0.0 or local.y >= ceiling or not site.inside_footprint(player.global_position,-0.16):
+			continue
+		var alert: Dictionary = _stash_alerts.get(site.name,{})
+		if float(alert.get("until",0.0)) < now+10.0:
+			_publish_stash_alert(site.name,int(str(player.name)),now+45.0)
+
+
 func _alert_stash_for_hotwire(peer: int, car: Node3D) -> void:
 	var site := car.get_meta("stash_site",null) as Node3D
 	if not is_instance_valid(site):
 		return
-	var until: float = world.clock.seconds()+45.0
-	_set_stash_alert(site.name,peer,until)
+	_publish_stash_alert(site.name,peer,world.clock.seconds()+45.0)
+
+
+func _publish_stash_alert(site_name: StringName, peer: int, until: float) -> void:
+	_set_stash_alert(site_name,peer,until)
 	if not multiplayer.get_peers().is_empty():
-		_set_stash_alert.rpc(site.name,peer,until)
+		_set_stash_alert.rpc(site_name,peer,until)
 
 
 @rpc("authority","call_remote","reliable")

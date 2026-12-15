@@ -48,7 +48,7 @@ func request(action: StringName, has_key: bool, has_pick := false) -> void:
 func use(peer: int,action: StringName,has_key: bool,has_pick := false,solved := false) -> void:
 	var actor = get_parent()._pickup_player(peer)
 	var prop = get_tree().get_first_node_in_group(action)
-	if actor == null or prop == null or not str(action).begins_with("interior_"):
+	if actor == null or prop == null or prop.has_meta("casino_entrance") or not str(action).begins_with("interior_"):
 		return
 	if prop.kind=="vault":
 		return
@@ -106,8 +106,37 @@ func activate(prop, peer := 0) -> void:
 				get_parent().collect_spawned.rpc_id(peer,pickup)
 
 
+func set_casino_entrance(action: StringName, opened: bool) -> void:
+	if multiplayer.is_server():
+		_set_casino_entrance(multiplayer.get_unique_id(),action,opened)
+	else:
+		_request_casino_entrance.rpc_id(1,action,opened)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_casino_entrance(action: StringName, opened: bool) -> void:
+	_set_casino_entrance(multiplayer.get_remote_sender_id(),action,opened)
+
+
+func _set_casino_entrance(peer: int, action: StringName, opened: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	var player: Node3D = get_parent()._pickup_player(peer)
+	var door := get_tree().get_first_node_in_group(action) as Node3D
+	if not player or not door or not door.has_meta("casino_entrance"):
+		return
+	if door.global_position.distance_squared_to(player.global_position) > 4.5 * 4.5 or door.opened == opened:
+		return
+	if opened and door.to_local(player.global_position).z <= 0.0:
+		return
+	var value := 1 if opened else 2
+	_apply(action,value)
+	if not multiplayer.get_peers().is_empty():
+		_apply.rpc(action,value)
+
+
 func open_response_door(prop: Node3D) -> void:
-	if prop.has_meta("bank_gate"):
+	if prop.has_meta("bank_gate") or prop.has_meta("casino_entrance"):
 		return
 	if not multiplayer.is_server() or states.get(prop.action,0)==1:
 		prop.apply(1)

@@ -45,6 +45,8 @@ var world: Node3D
 var expanded := false
 var transit_mode := false
 var estates_mode := false
+var taxi_mode := false
+var taxi_destination := Vector2.INF
 var selected_estate := ""
 var delivery_mode := false
 var delivery := {}
@@ -223,7 +225,7 @@ func _process(delta: float) -> void:
 	_footprints.scale = Vector2.ONE * factor
 	_footprints.position = _chart.size * 0.5 - _center * factor
 	_footprints.visible = factor > 0.08
-	_network.visible = expanded and not estates_mode
+	_network.visible = expanded and not estates_mode and not taxi_mode
 	if _network_dirty:
 		_network_dirty = false
 		_network.queue_redraw()
@@ -247,6 +249,13 @@ func _draw_overlay() -> void:
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
 	_text(chart.position + Vector2(9, 20), "N", 14, MAP_INK)
 	_draw_bridge(chart)
+	if taxi_mode:
+		if taxi_destination.is_finite():
+			_marker(chart,taxi_destination,Accent,"Ziel")
+		var passenger := _local_player()
+		if passenger:
+			_marker(chart,_xz(passenger.global_position),Ally,"Taxi")
+		return
 	if estates_mode:
 		_draw_estates(chart)
 		return
@@ -330,7 +339,7 @@ func _draw_bridge(chart: Rect2) -> void:
 
 
 func _draw_network() -> void:
-	if delivery_mode or estates_mode:
+	if delivery_mode or estates_mode or taxi_mode:
 		return
 	if not expanded or _chart.size.x<32:
 		return
@@ -405,6 +414,11 @@ func _draw_delivery(chart: Rect2) -> void:
 	if chart.grow(-10.0).has_point(point):
 		_overlay.draw_circle(point,10.0,PANEL_COLOR)
 		Pins.draw(_overlay,point,"delivery",Color("#7ce0c7"))
+
+
+func configure_taxi() -> void:
+	configure_transit()
+	taxi_mode = true
 
 
 func configure_estates() -> void:
@@ -914,7 +928,7 @@ func _text(at: Vector2, caption: String, font_size: int, color: Color) -> void:
 
 
 func _has_legend(chart: Rect2) -> bool:
-	return expanded and not estates_mode and not is_instance_valid(_interior) and size.x-chart.end.x>146.0
+	return expanded and not estates_mode and not taxi_mode and not is_instance_valid(_interior) and size.x-chart.end.x>146.0
 
 
 func _legend_rect(chart: Rect2) -> Rect2:
@@ -1010,6 +1024,8 @@ func _gui_input(event: InputEvent) -> void:
 			elif transit_mode and _pressed_at.is_finite() and _pressed_at.distance_squared_to(event.position)<25.0 and _chart.has_point(event.position):
 				if estates_mode:
 					_pick_estate(event.position)
+				elif taxi_mode:
+					destination_picked.emit(_world_at(event.position))
 				else:
 					var at := _world_at(event.position)
 					var stop: Dictionary = world.transit.nearest_stop(at,12.0*_span/_chart.size.x)

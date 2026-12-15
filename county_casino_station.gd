@@ -22,6 +22,7 @@ var _ball: Node3D
 var _dice: Array[Node3D] = []
 var _dice_faces: Array[Label3D] = []
 var _animation: Tween
+var _dealer_animation: Tween
 
 
 func build(kind: int) -> void:
@@ -69,6 +70,8 @@ func clear_cards() -> void:
 		return
 	if _animation and _animation.is_running():
 		_animation.kill()
+	if _dealer_animation and _dealer_animation.is_running():
+		_dealer_animation.kill()
 	for card in _card_root.get_children():
 		_card_root.remove_child(card)
 		card.queue_free()
@@ -100,10 +103,21 @@ func _build_blackjack() -> void:
 
 
 func _pose_dealer(amount: float) -> void:
-	_dealer.dealer_pose(0.30 + amount * 0.45, amount)
+	_dealer.dealer_pose(amount * 0.75, amount)
+	var folded := 1.0 - smoothstep(0.0,0.65,amount)
 	for index in 2:
 		_dealer._thighs[index].rotation.x = 0.0
 		_dealer._shins[index].rotation.x = 0.0
+		var side := -1.0 if index == 0 else 1.0
+		var arm: Node3D = _dealer._arms[index]
+		var forearm: Node3D = _dealer._forearms[index]
+		var elbow_target := Vector3(side * 0.23,0.19,0.15)
+		var upper := Quaternion(Vector3.DOWN,(elbow_target - arm.position).normalized())
+		var elbow := arm.position + Basis(upper) * forearm.position
+		var wrist := Vector3(side * 0.022,0.105,0.23 + index * 0.024)
+		var lower := Quaternion(Vector3.DOWN,(Basis(upper).inverse() * (wrist - elbow)).normalized())
+		arm.quaternion = arm.quaternion.slerp(upper,folded)
+		forearm.quaternion = forearm.quaternion.slerp(lower,folded)
 
 
 func _deal(data: Dictionary) -> float:
@@ -138,9 +152,12 @@ func _deal(data: Dictionary) -> float:
 		_animation.kill()
 		return 0.0
 	var duration := dealt * 0.18
-	var pose := create_tween()
-	pose.tween_method(_pose_dealer, 0.0, 1.0, minf(duration * 0.5, 0.20))
-	pose.tween_method(_pose_dealer, 1.0, 0.0, maxf(duration - 0.20, 0.12))
+	if _dealer_animation and _dealer_animation.is_running():
+		_dealer_animation.kill()
+	_dealer_animation = create_tween()
+	var reach_time := minf(duration * 0.5, 0.20)
+	_dealer_animation.tween_method(_pose_dealer, 0.0, 1.0, reach_time)
+	_dealer_animation.tween_method(_pose_dealer, 1.0, 0.0, duration - reach_time)
 	return duration
 
 

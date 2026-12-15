@@ -1703,7 +1703,7 @@ func react_with_sidearm(actor: Citizen, delta: float, pursue := false) -> bool:
 		return false
 	var suspect_car: Node3D = suspect.vehicle if pursue and is_instance_valid(suspect.vehicle) else null
 	var target := _suspect_sight(actor,suspect,suspect_car)
-	if actor.armed and not target.is_finite() and actor.defense_last_seen.is_finite() and actor.heard_until<=now:
+	if not actor.has_meta("stash_guard") and actor.armed and not target.is_finite() and actor.defense_last_seen.is_finite() and actor.heard_until<=now:
 		world.security._start_search(actor,actor.defense_last_seen,"Sucht nach dem Verdächtigen")
 	actor.response_look = target
 	if target.is_finite():
@@ -1723,7 +1723,10 @@ func react_with_sidearm(actor: Citizen, delta: float, pursue := false) -> bool:
 	if pursue and not actor.armed:
 		var foot := suspect.global_position-Vector3.UP*0.82
 		motion = _follow_building_route(actor,foot,4.0,delta,now)
-	actor.pose(delta,motion,"Verfolgt den Autodieb" if pursue else "Verteidigt sich",false)
+	var activity := "Verfolgt den Autodieb" if pursue else "Verteidigt sich"
+	if actor.has_meta("stash_guard") and not actor.armed:
+		activity = "Alarmiert · Hält Stellung"
+	actor.pose(delta,motion,activity,false)
 	return true
 
 

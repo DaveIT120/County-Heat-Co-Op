@@ -48,6 +48,7 @@ var vehicle: Car
 var phone_raised := false
 var _phone_was_third := false
 var transit_seat := Vector2i(-1, -1)
+var taxi_vehicle: Node3D
 var _transit_heading := 0.0
 var _transit_prompt: Label
 var _seat_engaged := false
@@ -176,7 +177,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if gear.locked():
 		return
-	if transit_seat.x < 0 and (car_pose<=0.03 or event.is_action("interact")) and gear.handle_input(event):
+	if not is_instance_valid(taxi_vehicle) and transit_seat.x < 0 and (car_pose<=0.03 or event.is_action("interact")) and gear.handle_input(event):
 		return
 	if car_pose > 0.03 and not event is InputEventMouseMotion:
 		return
@@ -337,7 +338,12 @@ func _physics_process(delta: float) -> void:
 
 	var transit: Node3D = field_site.get_parent().transit
 	var transit_text: String = transit.prompt(self,multiplayer.get_unique_id()) if input_enabled and not field_site.get_parent().train_view else ""
+	if transit_text.is_empty() and input_enabled and not field_site.get_parent().train_view:
+		transit_text = field_site.get_parent().taxi.prompt(self,multiplayer.get_unique_id())
 	_transit_prompt.text = "[%s] %s" % [Bindings.display_name(&"interact"), transit_text] if not transit_text.is_empty() else ""
+	if is_instance_valid(taxi_vehicle):
+		_ride_taxi(delta)
+		return
 	if transit_seat.x >= 0:
 		_ride_transit(delta, transit.lines[transit_seat.x].car)
 		return
@@ -670,6 +676,35 @@ func raise_phone(active: bool) -> void:
 	else:
 		camera.fov = Catalog.BASE_FOV
 		_set_third_person(_phone_was_third)
+
+
+func set_taxi_seat(car: Node3D, exit_at: Vector3) -> void:
+	taxi_vehicle = car
+	collider.set_deferred("disabled",is_instance_valid(car))
+	car_pose = 1.0 if is_instance_valid(car) else 0.0
+	if is_instance_valid(car):
+		gear.pack_mount()
+		_reset_posture()
+		_transit_heading = INF
+	elif exit_at.is_finite():
+		teleport_on_foot(exit_at)
+
+
+func _ride_taxi(delta: float) -> void:
+	var previous_yaw := rotation.y
+	var heading: float = taxi_vehicle.horizontal_heading()
+	if is_finite(_transit_heading):
+		_view_yaw += angle_difference(_transit_heading,heading)
+	else:
+		_view_yaw = heading
+	_transit_heading = heading
+	rotation.y = heading
+	global_position = taxi_vehicle.to_global(Vector3(0.42,0.77,0.85))
+	velocity = Vector3.ZERO
+	running = false
+	_shot_facing_time = 0.0
+	_sync_cameras()
+	_render_and_sync(delta,Vector2.ZERO,true,angle_difference(previous_yaw,rotation.y)/delta)
 
 
 func set_transit_seat(assignment: Vector2i, exit_at: Vector3) -> void:

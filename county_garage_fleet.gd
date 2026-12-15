@@ -11,6 +11,7 @@ const LOAD_DISTANCE := 92.0
 const UNLOAD_DISTANCE := 128.0
 const HELICOPTER_SEED := -1
 const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"rambo":5,"bigvan":9,
+	"hatchback":6,"wagon":7,"muscle":8,"taxi":Sedan.TAXI_SEED,
 	"helicopter":HELICOPTER_SEED,"fighterjet":FIGHTER_SEED,"military_jeep":Sedan.ARMY_JEEP_SEED,"military_truck":Sedan.ARMY_TRUCK_SEED}
 var _cheat_serial := 0
 

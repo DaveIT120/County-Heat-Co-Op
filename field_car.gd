@@ -250,6 +250,8 @@ func _build() -> void:
 			Props.piece(self,CivilianBody.supercar_lamp(side,true),Vector3.ZERO,lamp)
 		elif large:
 			Props.box(self,Vector3(0.38,0.18,0.053),Vector3(side*0.76,0.79,-2.27),lamp)
+		elif civilian_style in ["hatchback","wagon","muscle"]:
+			Props.box(self,Vector3(0.25,0.12,0.05),CivilianBody.road_lamp_position(civilian_style,side,true),lamp)
 		else:
 			Props.box(self, Vector3(0.31, 0.19, 0.053), Vector3(side * 0.66, 0.76, -1.949), lamp)
 		var light := SpotLight3D.new()
@@ -271,6 +273,8 @@ func _build() -> void:
 			Props.piece(self,CivilianBody.supercar_lamp(side,false),Vector3.ZERO,tail)
 		elif large:
 			Props.box(self,Vector3(0.19,0.34,0.055),Vector3(side*0.95,0.96,3.03),tail)
+		elif civilian_style in ["hatchback","wagon","muscle"]:
+			Props.box(self,Vector3(0.23,0.13,0.05),CivilianBody.road_lamp_position(civilian_style,side,false),tail)
 		else:
 			Props.box(self, Vector3(0.30, 0.15, 0.053), Vector3(side * 0.66, 0.76, 1.949), tail)
 
@@ -437,6 +441,8 @@ func _request_control(action: StringName,pick: bool) -> void:
 
 
 func _use_control(peer: int, action: StringName,pick := false) -> void:
+	if has_meta("county_taxi"):
+		return
 	var player := _peer_player(peer)
 	if player == null:
 		return

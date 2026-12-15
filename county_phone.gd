@@ -21,6 +21,7 @@ var _departure := Label.new()
 var _clock := Label.new()
 var _availability := Label.new()
 var _call_status := Label.new()
+var _taxi_status := Label.new()
 var _call_button: Button
 var _home_button: Button
 var _back_button: Button
@@ -194,6 +195,19 @@ func _build_contacts() -> void:
 	_call_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label_style(_call_status,MINT,15)
 	_contacts.add_child(_call_status)
+	var taxi_card := PanelContainer.new()
+	taxi_card.add_theme_stylebox_override("panel",_surface(Color("#213b41"),14,12))
+	_contacts.add_child(taxi_card)
+	var taxi_fields := VBoxContainer.new()
+	taxi_card.add_child(taxi_fields)
+	var taxi_name := Label.new()
+	taxi_name.text = "County Taxi"
+	_label_style(taxi_name,INK,18)
+	taxi_fields.add_child(taxi_name)
+	taxi_fields.add_child(_button("Taxi rufen",world.taxi.call_taxi,38))
+	_taxi_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label_style(_taxi_status,MINT,14)
+	taxi_fields.add_child(_taxi_status)
 
 
 func _app_tile(parent: Container, title: String, tint: Color, icon: StringName, choose: Callable) -> void:
@@ -369,6 +383,10 @@ func _update_tracking() -> void:
 func _dial() -> void:
 	_call_status.text = "Verbindung wird aufgebaut …"
 	world.market.call_shady_dealer()
+
+
+func show_taxi_status(message: String) -> void:
+	_taxi_status.text = message
 
 
 func show_call_status(message: String) -> void:

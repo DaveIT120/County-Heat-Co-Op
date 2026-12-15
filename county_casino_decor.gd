@@ -65,7 +65,7 @@ func _frame(half: Vector2, height: float, thickness: float) -> void:
 			Vector3(half.x * 2 + 0.36, 0.055, 0.055), IVORY, true)
 
 
-func interior(site: Node3D, floor_index: int, y: float) -> void:
+func interior(site: Node3D, floor_index: int, y: float, ceiling: float) -> void:
 	var half: Vector2 = site.footprint / 2.0
 	var palette: Array = FLOOR_PALETTES[floor_index]
 	var width := half.x * 2.0 - 4.9
@@ -81,8 +81,8 @@ func interior(site: Node3D, floor_index: int, y: float) -> void:
 		for z in [-9.0, 0.0, 9.0]:
 			var x: float = side * (half.x - 5)
 			_box(Vector3(x, y + 0.18, z), Vector3(0.73, 0.36, 0.73), GOLD)
-			_box(Vector3(x, y + 1.42, z), Vector3(0.573, 2.25, 0.10), palette[2])
-			_box(Vector3(x, y + 2.51, z), Vector3(0.65, 0.095, 0.65), GOLD)
+			_box(Vector3(x, (y + ceiling) * 0.5, z), Vector3(0.573, ceiling - y - 0.55, 0.10), palette[2])
+			_box(Vector3(x, ceiling - 0.22, z), Vector3(0.67, 0.18, 0.67), GOLD)
 	for z in range(-12, 13, 3):
 		_diamond(Vector3(0, y + 0.045, z), 0.38, true, palette[2])
 	for x in [-12.0, -4.0, 4.0, 12.0]:

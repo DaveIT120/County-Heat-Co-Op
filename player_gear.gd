@@ -356,6 +356,8 @@ func _interact() -> void:
 		notice("Set down the cargo or store it in the trunk.")
 		return
 	if str(_focus).begins_with("interior_"):
+		if site.get_parent().casino.entry.enter(_focus,player):
+			return
 		site.interiors.interact(_focus,self)
 		return
 	if not site.travel_label(_focus).is_empty():
@@ -425,6 +427,9 @@ func _context_label() -> String:
 		return "%s   ·   [%s] Set down" % [Catalog.item(held_item).name,Bindings.display_name(&"customize_weapon")]
 	if str(_focus).begins_with("interior_"):
 		var prop = get_tree().get_first_node_in_group(_focus)
+		if prop and prop.has_meta("casino_entrance"):
+			var label := "Casino betreten" if prop.to_local(player.global_position).z > 0.0 else "Casino verlassen"
+			return "[%s] %s" % [Bindings.display_name(&"interact"),label]
 		return "[%s] %s" % [Bindings.display_name(&"interact"),prop.prompt()] if prop else ""
 	if _focus == &"":
 		return ""

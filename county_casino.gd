@@ -11,6 +11,7 @@ const LIMIT := 500
 const REACH := 2.2
 
 var world: Node
+var entry := preload("res://county_casino_entry.gd").new()
 var dialog: PanelContainer
 var title: Label
 var result: Label
@@ -32,6 +33,16 @@ var _can_double := false
 
 func setup(owner: Node, interface: Node) -> void:
 	world = owner
+	add_child(entry)
+	entry.setup(world,interface)
+	for site in world.city.buildings:
+		if site.get_meta("kind","") == "casino":
+			var crowd := preload("res://county_casino_crowd.gd").new()
+			crowd.name = "CasinoCrowd"
+			crowd.casino = self
+			crowd.site = site
+			site.add_child(crowd)
+			break
 	dialog = PanelContainer.new()
 	interface.add_child(dialog)
 	dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -103,6 +114,7 @@ func setup(owner: Node, interface: Node) -> void:
 
 
 func reset() -> void:
+	entry.finish(false)
 	if dialog.visible:
 		world._show_panel(null)
 	active.clear()
@@ -129,6 +141,7 @@ func try_open(player: Node3D) -> bool:
 			nearest = station
 	if not nearest:
 		return false
+	nearest.clear_cards()
 	current_station = get_path_to(nearest)
 	revision += 1
 	var game: int = nearest.get_meta("casino_game")

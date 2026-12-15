@@ -232,6 +232,12 @@ func _build_rear_wall() -> void:
 	var half := footprint.x/2
 	var material := preload("res://prop_mesh.gd").material(_wall_color)
 	var props := preload("res://prop_mesh.gd")
+	if get_meta("kind","") == "casino":
+		var dims := Vector3(footprint.x,ground_height,0.26)
+		var at := Vector3(0,ground_height/2,front)
+		props.box(_rear_shell,dims,at,material)
+		props.solid_box(_rear_shell,dims,at)
+		return
 	rear_door = add_door(_rear_shell,Vector3(x,0.07,front),0.0,1.65,2.4,room_generation())
 	# Pursuit and the map use building-local door coordinates.
 	for gap in [Vector2(-half,x-0.825),Vector2(x+0.825,half)]:
@@ -1337,7 +1343,7 @@ func _room_at(point: Vector3, floor_index: int) -> int:
 
 func _entry_for(outside: Vector3) -> Fixture:
 	var here := to_local(outside)
-	return rear_door if here.z < 0.0 or not is_instance_valid(front_door) else front_door
+	return rear_door if is_instance_valid(rear_door) and (here.z < 0.0 or not is_instance_valid(front_door)) else front_door
 
 
 func _entrance_corner(outside: Vector3, entry: Fixture) -> Vector3:

@@ -98,6 +98,9 @@ func route(from: Vector2, to: Vector2) -> Array[Dictionary]:
 	var path := _best_path(start,finish)
 	if path.is_empty():
 		return result
+	if path.size() == 1:
+		# Two street segments can share a junction without a graph edge between them.
+		return _county_route(start,finish)
 	var source := path[0]
 	var destination := path[-1]
 	var first_direction: Vector2 = start.at.direction_to(graph.get_point_position(source))
