@@ -65,4 +65,28 @@ func run() -> void:
 		camera.look_at(building.to_global(views[view][1]))
 		camera.fov = views[view][2]
 		await _save(view)
+	# Innenraum und Außen (Gebäude-Koordinaten).
+	var local_views := {
+		"hall":[Vector3(3,5.6,26),Vector3(16,1.2,12),62.0],
+		"reception":[Vector3(9.5,1.9,19.5),Vector3(4.5,0.9,24.5),60.0],
+		"facade":[Vector3(4,4.5,40),Vector3(16,5,28),55.0],
+		"portal":[Vector3(18,2.6,37),Vector3(18,3.2,28.5),50.0],
+		"clock":[Vector3(31.5,23.5,24),Vector3(31.5,25.5,9),40.0],
+	}
+	for view in local_views:
+		camera.position = building.to_global(local_views[view][0])
+		camera.look_at(building.to_global(local_views[view][1]))
+		camera.fov = local_views[view][2]
+		await _save(view)
+	var site := Layout.SITE
+	var world_views := {
+		"fountain":[Layout.point(Vector2(-506,-559),4.0),Layout.point(Vector2(-515,-568.5),1.2),55.0],
+		"watchtower":[Layout.point(site.position+Vector2(16,14),5.0),Layout.point(site.position+Vector2(5,5),5.5),55.0],
+		"gatehouse":[Layout.point(Vector2(-611,-521),3.0),Layout.point(Vector2(-619,-533),1.4),55.0],
+	}
+	for view in world_views:
+		camera.position = world_views[view][0]
+		camera.look_at(world_views[view][1])
+		camera.fov = world_views[view][2]
+		await _save(view)
 	quit()

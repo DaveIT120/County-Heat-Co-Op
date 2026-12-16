@@ -4,6 +4,10 @@ const L := preload("res://heist_central/central_layout.gd")
 const P := preload("res://prop_mesh.gd")
 const Materials := preload("res://heist_central/central_materials.gd")
 const Interior := preload("res://heist_central/central_interior.gd")
+const Models := preload("res://heist_central/blender_models.gd")
+## Blender-Außenteile (art/blender/heist_exterior.blend).
+const X := "heist_exterior"
+const WINDOWS := {"2.4":"Fenster_240","2.7":"Fenster_270","2.2":"Fenster_220"}
 var mat := Materials.new()
 var body := StaticBody3D.new()
 var envelope := Node3D.new()
@@ -50,6 +54,7 @@ func build(game_clock: Node) -> void:
 	for piece in roof.get_children():
 		if piece is MultiMeshInstance3D or (piece is MeshInstance3D and piece.visible and piece.material_override==mat.zinc):
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	Materials.retexture(self)
 
 
 func _build_shell() -> void:
@@ -150,6 +155,10 @@ func _wall(parent: Node3D,at: Vector3,axis: Vector3,normal: Vector3,width: float
 
 
 func _window(parent: Node3D,at: Vector3,axis: Vector3,normal: Vector3,width: float,height: float) -> void:
+	var model: String = WINDOWS.get("%.1f" % height,"")
+	if absf(width-1.4)<0.01 and model!="" and Models.slot(parent,X,model,Transform3D(Basis(Vector3.UP.cross(normal),Vector3.UP,normal),at)):
+		P.solid_box(body,_sizes(axis,width,height,0.065),at)
+		return
 	P.box(parent,_sizes(axis,width,height,0.052),at,mat.glass)
 	P.solid_box(body,_sizes(axis,width,height,0.065),at)
 	for x in [-0.5,-0.165,0.165,0.5]:
@@ -187,6 +196,8 @@ func _build_portal() -> void:
 	for i in [-1,1]:
 		P.box(south,Vector3(0.84,8.45,0.66),Vector3(18+i*5.7,4.24,28.32),sandstone)
 		for x in [2.12,2.82]:
+			if Models.slot(south,X,"Portalsaeule",Transform3D(Basis(),Vector3(18+i*x,0,29.04))):
+				continue
 			P.taper(south,0.204,0.248,4.18,1.0,Vector3(18+i*x,2.1,29.04),mat.column)
 			for y in [0.15,4.13]:
 				P.box(south,Vector3(0.62,0.17,0.62),Vector3(18+i*x,y,29.04),mat.bronze)
@@ -197,6 +208,11 @@ func _build_portal() -> void:
 	portal = StaticBody3D.new()
 	add_child(portal)
 	portal.position = Vector3(18,2,28)
+	var door := Models.part(X,"Portaltuer")
+	if door:
+		portal.add_child(door)
+		P.solid_box(portal,Vector3(2.78,4.0,0.22),Vector3.ZERO)
+		return
 	Materials.solid(portal,portal,Vector3(2.78,4.0,0.22),Vector3.ZERO,mat.rail)
 	for x in [-0.69,0.69]:
 		for i in 3:
@@ -297,6 +313,7 @@ func set_detailed(enabled: bool) -> void:
 		interior = preload("res://heist_central/central_rooms.gd").new()
 		add_child(interior)
 		interior.build(mat)
+		Materials.retexture(interior)
 	else:
 		remove_child(interior)
 		interior.queue_free()

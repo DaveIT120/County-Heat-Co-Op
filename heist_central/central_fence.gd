@@ -3,6 +3,8 @@ extends Node3D
 const Layout := preload("res://heist_central/central_layout.gd")
 const Materials := preload("res://heist_central/central_materials.gd")
 const Props := preload("res://prop_mesh.gd")
+const Models := preload("res://heist_central/blender_models.gd")
+const X := "heist_exterior"
 var barriers := StaticBody3D.new()
 var decoration := Node3D.new()
 var lights: Array[SpotLight3D] = []
@@ -41,7 +43,8 @@ func build(game_clock: Node) -> void:
 	_courtyard()
 	_service_yards()
 	_approach()
-	Props.compact_boxes(decoration)
+	Materials.compact(decoration,1400.0)
+	Materials.retexture(self)
 
 
 func _make_mesh_material() -> void:
@@ -118,7 +121,7 @@ func _gate(at: Vector2,width: float) -> Node3D:
 		Props.box(gate,Vector3(0.07,3.6,0.07),Vector3(-width*0.5+minf(x*0.24,width),1.8,0),steel)
 	for y in [0.22,1.8,3.48]:
 		Props.box(gate,Vector3(width,0.09,0.16),Vector3(0,y,0),steel)
-	Props.compact_boxes(gate)
+	Materials.compact(gate,1400.0)
 	return gate
 
 
@@ -129,6 +132,9 @@ func set_gate(id: String, opened: bool) -> void:
 
 
 func _tower(at: Vector3) -> void:
+	if Models.slot(decoration,X,"Wachturm",Transform3D(Basis(),at)):
+		_tower_light(at)
+		return
 	for x in [-1.25,1.25]:
 		for z in [-1.25,1.25]:
 			Props.box(decoration,Vector3(0.24,9,0.24),at+Vector3(x,4.5,z),steel)
@@ -146,6 +152,10 @@ func _tower(at: Vector3) -> void:
 	for i in 23:
 		Props.box(decoration,Vector3(0.62,0.045,0.044),at+Vector3(0,0.26+i*0.325,1.39),steel)
 	Props.box(decoration,Vector3(0.58,0.47,0.58),at+Vector3(0,9.43,0.98),sheet)
+	_tower_light(at)
+
+
+func _tower_light(at: Vector3) -> void:
 	var light := SpotLight3D.new()
 	add_child(light)
 	light.position = at+Vector3.UP*9.6
@@ -171,20 +181,31 @@ func _courtyard() -> void:
 	for z in [-587,-576,-565,-554]:
 		Props.box(decoration,Vector3(4.0,0.046,10.72),Layout.point(Vector2(-515,z),0.152),Materials.finish(Color("#a89a7b"),3))
 	var fountain := Layout.point(Vector2(-515,-568.5),0.18)
+	Props.solid_box(barriers,Vector3(5.5,0.57,5.5),fountain+Vector3.UP*0.26)
+	if not Models.slot(decoration,X,"Brunnen",Transform3D(Basis(),fountain-Vector3.UP*0.06)):
+		_fountain_boxes(fountain)
+	for x in [-5.0,5.0]:
+		var pole := Layout.point(Vector2(-515+x,-585.5))
+		if Models.slot(decoration,X,"Fahnenmast",Transform3D(Basis(),pole)):
+			continue
+		Props.cylinder(decoration,0.055,7,pole+Vector3.UP*3.5,steel)
+		Props.box(decoration,Vector3(1.7,1.1,0.04),pole+Vector3(0.85,6.1,0),Props.material("#7a2a22"))
+	_courtyard_rest(hedge)
+
+
+func _fountain_boxes(fountain: Vector3) -> void:
 	Props.cylinder(decoration,3.50,0.53,fountain+Vector3.UP*0.18,stone)
 	Props.cylinder(decoration,3.58,0.11,fountain+Vector3.UP*0.42,Props.material("#b9a88d"))
 	Props.cylinder(decoration,3.29,0.060,fountain+Vector3.UP*0.462,Props.material("#668c92",0.30,0.15))
-	Props.solid_box(barriers,Vector3(5.5,0.57,5.5),fountain+Vector3.UP*0.26)
 	Props.cylinder(decoration,0.88,0.23,fountain+Vector3.UP*0.62,stone)
 	for height in [1.16,2.10]:
 		var form := Props.taper(decoration,0.69,0.16,0.99,1.0,fountain+Vector3.UP*float(height),stone)
 		if height<1.6:
 			form.rotation.z = PI
 	Props.cylinder(decoration,0.77,0.12,fountain+Vector3.UP*2.64,stone)
-	for x in [-5.0,5.0]:
-		var pole := Layout.point(Vector2(-515+x,-585.5))
-		Props.cylinder(decoration,0.055,7,pole+Vector3.UP*3.5,steel)
-		Props.box(decoration,Vector3(1.7,1.1,0.04),pole+Vector3(0.85,6.1,0),Props.material("#7a2a22"))
+
+
+func _courtyard_rest(hedge: StandardMaterial3D) -> void:
 	for z in [-585.7,-570.2,-554.6]:
 		for x in [-522.15,-507.85]:
 			_lantern(Layout.point(Vector2(x,z)))
@@ -208,6 +229,13 @@ func _courtyard() -> void:
 			Props.box(decoration,Vector3(0.12,0.42,0.41),seat+Vector3(dx,0.21,0),steel)
 	Props.cylinder(decoration,0.73,0.055,Layout.point(Vector2(-546,-630),0.14),steel)
 	var booth := Layout.point(Vector2(-619,-533))
+	Props.solid_box(barriers,Vector3(3.15,2.75,3.15),booth+Vector3.UP*1.375)
+	if not Models.slot(decoration,X,"Pfoertnerhaus",Transform3D(Basis(),booth)):
+		_booth_boxes(booth)
+	_courtyard_sign()
+
+
+func _booth_boxes(booth: Vector3) -> void:
 	var glass := Props.material("#9ab5bd",0.2,0.17)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.albedo_color.a = 0.32
@@ -224,7 +252,9 @@ func _courtyard() -> void:
 	Props.box(decoration,Vector3(1.40,0.04,0.81),booth+Vector3(0,0.91,0.49),Props.material("#7a4a2c"))
 	Props.box(decoration,Vector3(0.36,0.31,0.30),booth+Vector3(-0.49,1.12,0.51),steel)
 	Props.box(decoration,Vector3(0.27,0.19,0.036),booth+Vector3(-0.49,1.15,0.339),Props.material("#65879a"))
-	Props.solid_box(barriers,Vector3(3.15,2.75,3.15),booth+Vector3.UP*1.375)
+
+
+func _courtyard_sign() -> void:
 	var sign := Label3D.new()
 	sign.text = "Zentralamt für Statistik\nZufahrt nur mit Genehmigung"
 	sign.font_size = 56
@@ -336,6 +366,9 @@ func _paved(land: Node3D,points: Array,width: float) -> void:
 
 
 func _lantern(at: Vector3) -> void:
+	if Models.slot(decoration,X,"Laterne",Transform3D(Basis(),at)):
+		_lantern_light(at)
+		return
 	var warm := Props.material("#ffd9a0")
 	warm.emission_enabled = true
 	warm.emission = Color("#ffd9a0")
@@ -343,6 +376,10 @@ func _lantern(at: Vector3) -> void:
 	Props.cylinder(decoration,0.075,3.8,at+Vector3.UP*1.90,steel)
 	Props.box(decoration,Vector3(0.24,0.34,0.24),at+Vector3.UP*3.86,warm)
 	Props.taper(decoration,0.05,0.22,0.23,1.0,at+Vector3.UP*4.12,steel)
+	_lantern_light(at)
+
+
+func _lantern_light(at: Vector3) -> void:
 	var light := OmniLight3D.new()
 	light.omni_range = 9.0
 	light.light_energy = 2.2
