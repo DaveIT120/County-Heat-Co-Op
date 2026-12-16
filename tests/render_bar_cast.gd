@@ -11,7 +11,8 @@ func shot(camera: Camera3D, room: Node3D, from: Vector3, to: Vector3, file: Stri
 	camera.look_at(room.to_global(to))
 	for frame in 10:
 		for figure in figures:
-			figure.tick(1.0/30.0, [])
+			figure.wander = false
+			figure.tick(1.0/30.0, [], 0.0)
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_viewport().get_texture().get_image().save_png("user://%s.png" % file)

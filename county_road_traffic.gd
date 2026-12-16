@@ -174,7 +174,9 @@ func _add_commuter(id: Vector2i, pose: Dictionary, distance: float) -> void:
 	var driver := preload("res://crew_model.gd").new()
 	driver.npc_render = true
 	vehicle.add_child(driver)
-	driver.build(Color("#53747a"))
+	var looks := preload("res://county_profiles.gd").appearance(hash(["driver", id]))
+	looks["detail_seed"] = absi(hash(["driver_face", id]))
+	driver.build(Color("#53747a"),false,"",looks)
 	driver.position = vehicle.to_local(vehicle.crew_seat_position(0))
 	driver.animate(0.15,Vector2.ZERO,true,0.0,0.0,0.0,0,1.0,&"",0.0)
 

@@ -1,7 +1,7 @@
 extends RefCounted
 
 const FILE := "user://county_audio.cfg"
-const BUSES := {"Master":"Gesamtlautstärke","Effects":"Spieleffekte","Musik":"Musik","Sirens":"Sirenen"}
+const BUSES := {"Master":"Gesamtlautstärke","Effects":"Spieleffekte","Musik":"Musik","Sirens":"Sirenen","Stimmen":"Stimmen"}
 
 
 static func setup(fields: VBoxContainer) -> void:

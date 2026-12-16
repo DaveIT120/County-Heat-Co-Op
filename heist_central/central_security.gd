@@ -1,0 +1,487 @@
+extends Node3D
+const L := preload("res://heist_central/central_layout.gd")
+const P := preload("res://prop_mesh.gd")
+const Scenario := preload("res://heist_central/central_scenario.gd")
+const Vision := preload("res://county_vision.gd")
+const Citizen := preload("res://city_resident.gd")
+const Ragdoll := preload("res://county_ragdoll.gd")
+const FIRST := ["Alex","Erik","Lena","Mara","Nina","Jule","Martin","Cem","Johann","Sven","Leonie","Tobias"]
+const LAST := ["Fink","Baum","Brenner","Hahn","Falk","Walter","Hess","Demir","Schuster","Lenz","Kraft","Weber"]
+
+var manager: Node3D
+var deployment: Dictionary
+var equipment := Node3D.new()
+var cameras := {}
+var lasers := {}
+var plates := {}
+var units := {}
+var disabled := {}
+var awareness := {}
+var _scan_delay := 0.0
+var _network_tick := 0.0
+var _torch_tick := 0.0
+var _last_seen := -INF
+var _locked_since := -INF
+var _alarm_started := -INF
+var _next_reinforcements := INF
+var _shadow_occupants := {}
+var _suspect_at := Vector3.INF
+var brass := P.material("#8a7a52",0.48)
+var glass := P.material("#59717b",0.23,0.12)
+var led := P.material("#e74643")
+var glow := P.material("#ef3141")
+var charcoal := P.material("#373137")
+
+
+func setup(heist: Node3D) -> void:
+	manager = heist
+	add_child(equipment)
+	led.emission_enabled = true
+	led.emission = Color("#ff504a")
+	glow.emission_enabled = true
+	glow.emission = Color("#ff2838")
+
+
+func install(day: int,difficulty: int,repeated := false,night_shift := false) -> void:
+	clear()
+	deployment = Scenario.select(day,difficulty,repeated)
+	for spec in deployment.cameras:
+		var id: StringName = StringName("camera_"+spec.id)
+		var mount := P.pivot(equipment,spec.at)
+		mount.rotation.y = spec.yaw
+		P.box(mount,Vector3(0.13,0.12,0.36),Vector3.BACK*0.21,brass)
+		P.box(mount,Vector3(0.18,0.18,0.045),Vector3.BACK*0.39,charcoal)
+		var head := P.pivot(mount,Vector3.ZERO)
+		P.box(head,Vector3(0.23,0.17,0.42),Vector3.ZERO,brass)
+		P.box(head,Vector3(0.17,0.10,0.033),Vector3.FORWARD*0.218,glass)
+		P.box(head,Vector3(0.044,0.03,0.025),Vector3(0.085,0.043,-0.23),led)
+		var target := StaticBody3D.new()
+		head.add_child(target)
+		P.solid_box(target,Vector3(0.24,0.19,0.43),Vector3.ZERO)
+		target.set_meta("heist_camera",id)
+		P.area(head,Vector3(0.50,0.46,0.61),Vector3(0,0,-0.08),StringName("heist_"+String(id)))
+		cameras[id] = head
+	for index in deployment.lasers:
+		var segment: Array = L.LASER_ANCHORS[index]
+		var first: Vector3 = segment[0]
+		var last: Vector3 = segment[1]
+		var id := StringName("laser_%d" % index)
+		var beam := P.pivot(equipment,(first+last)*0.5)
+		for height in [0.4,1.3]:
+			P.box(beam,Vector3(0.017,0.017,first.distance_to(last)),Vector3.UP*height,glow)
+			for z in [-first.distance_to(last)*0.5,first.distance_to(last)*0.5]:
+				P.box(beam,Vector3(0.10,0.10,0.09),Vector3(0,height,z),brass)
+		beam.look_at(manager.building.to_global(last))
+		var switch := P.pivot(equipment,first+Vector3.UP*1.12)
+		P.box(switch,Vector3(0.16,0.21,0.12),Vector3.ZERO,brass)
+		P.area(switch,Vector3(0.36,0.44,0.36),Vector3.ZERO,StringName("heist_"+String(id)))
+		lasers[id] = {"beam":beam,"a":first,"b":last,"switch":switch}
+	for index in deployment.plates:
+		var at: Vector3 = L.PLATE_ANCHORS[index]
+		var mesh := P.box(equipment,Vector3(0.6,0.027,0.6),at+Vector3.UP*0.015,charcoal)
+		P.box(equipment,Vector3(0.547,0.006,0.547),at+Vector3.UP*0.032,brass)
+		plates[index] = mesh
+	if not night_shift:
+		for index in deployment.desks:
+			var pos: Vector2 = L.DESKS[index]
+			var toward: float = -1.0 if index%4 in [0,1] else 1.0
+			_spawn("desk_%02d" % index,Vector3(pos.x,-0.6,pos.y+toward*0.78),"clerk",day,PI if toward<0 else 0)
+		_spawn("porter",manager.building.to_local(L.point(Vector2(-619,-533))),"porter",day,PI)
+		_spawn("cellar_porter",Vector3(6.5,L.CELLAR,6.51),"porter",day)
+	for index in deployment.posts:
+		_spawn("post_%02d" % index,L.POST_ANCHORS[index],"guard",day)
+	var circuits := [
+		["south","west_south","west","west_mid","west_north","north_west","north","east_north","east_mid","east"],
+		["gallery","gallery_west","gallery","gallery_east"],
+		["foyer","hallway","vault","hallway"],
+		["east","east_mid","east_north","east_mid"]]
+	for i in deployment.patrol_count:
+		var route: Array = circuits[i%circuits.size()]
+		_spawn_patrol("patrol_%02d" % i,route,i%route.size(),day)
+	_spawn("supervisor",L.PATROL_NODES.gallery_east,"supervisor",day,1.0,["gallery_east","gallery","gallery_west","gallery"])
+	var perimeter := ["yard_sw","yard_nw","yard_ne","yard_east","yard_service","yard_lane","yard_gate"]
+	for i in deployment.perimeter_count:
+		_spawn_patrol("perimeter_%02d" % i,perimeter,i*perimeter.size()/deployment.perimeter_count,day)
+
+
+func _spawn_patrol(key: String,route: Array,index: int,day: int) -> void:
+	var point: Vector3 = L.PATROL_NODES[route[index]]
+	_spawn(key,point,"guard",day,0,route)
+	units[key].leg = index
+	units[key].patrol_wait = 0.3
+
+
+func _spawn(key: String,point: Vector3,role: String,day: int,yaw := 0.0,route := []) -> void:
+	var actor := Citizen.new()
+	actor.name = key
+	add_child(actor)
+	actor.position = point
+	actor.rotation.y = yaw
+	var armed := role in ["guard","supervisor"]
+	var seed_value := hash([key,day])
+	var appearance: Dictionary = preload("res://county_profiles.gd").appearance(seed_value)
+	var uniform: String = {"guard":"office_guard","supervisor":"office_supervisor","porter":"office_porter"}.get(role,"")
+	appearance.style = 2 if not armed else 1
+	var shirt := Color("#2c3342") if armed else (Color("#5d5851") if role=="porter" else Color("#675544") if seed_value%2==0 else Color("#5d6260"))
+	var title: String = {"guard":"Amtswache","supervisor":"Oberwachtmeister","clerk":"Sachbearbeitung","porter":"Pförtner"}.get(role,"")
+	var owner: String = FIRST[posmod(seed_value,FIRST.size())]+" "+LAST[posmod(seed_value/31,LAST.size())]
+	actor.build({"seed":seed_value,"owner":owner,"description":title,"uniform":uniform,"uniform_color":shirt,"appearance":appearance,
+		"office_glasses":role=="clerk" and posmod(seed_value,10)<6},armed)
+	actor.nameplate.text = owner+" · "+title
+	if route.is_empty():
+		actor.set_meta("stationary",true)
+	if not multiplayer.is_server():
+		actor.collision_layer = 0
+		actor.collision_mask = 0
+	var torch: SpotLight3D
+	if armed:
+		torch = SpotLight3D.new()
+		torch.position = Vector3(0.23,1.43,-0.32)
+		torch.rotation.x = -0.14
+		torch.light_color = Color("#ffedc5")
+		torch.light_energy = 2.45
+		torch.spot_range = 17.0
+		torch.spot_angle = 20.0
+		torch.shadow_enabled = true
+		torch.hide()
+		actor.add_child(torch)
+		P.cylinder(torch,0.043,0.15,Vector3.BACK*0.045,charcoal).rotation.x = PI*0.5
+		P.cylinder(torch,0.041,0.012,Vector3.FORWARD*0.04,brass).rotation.x = PI*0.5
+	units[key] = {"actor":actor,"role":role,"route":route,"leg":0,"shoot":0.0,"home":point,"activity":"Liest am Regal" if role=="clerk" else "Wache",
+		"pause":float(posmod(hash(key),91))+90.0,"work":-1,"torch":torch,"patrol_wait":0.0,"patrol_direction":1,"patrol_stall":0.0}
+
+
+func clear() -> void:
+	for child in equipment.get_children():
+		equipment.remove_child(child)
+		child.queue_free()
+	for key in units:
+		var actor: Node3D = units[key].actor
+		remove_child(actor)
+		actor.queue_free()
+	units.clear()
+	cameras.clear()
+	lasers.clear()
+	plates.clear()
+	disabled.clear()
+	awareness.clear()
+	deployment.clear()
+	_shadow_occupants.clear()
+	_last_seen = -INF
+	_locked_since = -INF
+	_alarm_started = -INF
+	_next_reinforcements = INF
+	_suspect_at = Vector3.INF
+
+
+func _physics_process(delta: float) -> void:
+	if deployment.is_empty():
+		return
+	var now: float = manager.world.clock.seconds()
+	_torch_tick -= delta
+	if _torch_tick<=0.0:
+		_torch_tick = 0.19
+		_update_torches()
+	for id in cameras:
+		var camera: Node3D = cameras[id]
+		var phase := now*0.48+camera.position.x
+		camera.rotation.y = sin(phase)*0.61 if _active(id,now) else 0.0
+		camera.rotation.x = -0.22 if _active(id,now) else -0.75
+	for id in lasers:
+		var beam: Node3D = lasers[id].beam
+		beam.visible = _active(id,now) and fposmod(now+float(id.hash()%9),6.0)<3.0
+	if not multiplayer.is_server():
+		_pose_replicas(delta)
+		return
+	_tick_staff(delta,now)
+	if manager.phase_is_active():
+		_scan_delay -= delta
+		if _scan_delay<=0.0:
+			_scan_delay = 0.19
+			_scan(now)
+	_network_tick -= delta
+	if _network_tick<=0.0:
+		_network_tick = 0.24
+		if not multiplayer.get_peers().is_empty():
+			_actor_frame.rpc(_actor_state())
+
+
+func _tick_staff(delta: float,now: float) -> void:
+	var local := get_viewport().get_camera_3d()
+	for id in units:
+		var data: Dictionary = units[id]
+		var actor: Citizen = data.actor
+		if actor.health<=0 or not actor.visible:
+			continue
+		var patrol: Array = data.route
+		var movement := Vector3.ZERO
+		var nearby := local!=null and actor.global_position.distance_squared_to(local.global_position)<48.0*48.0
+		var seated: bool = data.role=="clerk" and data.work==-1
+		var hiding: bool = data.role=="clerk" and manager.alarm_level>=2
+		if hiding:
+			seated = false
+			data.activity = "Sucht Deckung"
+		elif data.role=="clerk":
+			data.pause -= delta
+			if seated and data.pause<=0.0 and nearby:
+				data.work = posmod(hash([id,floori(now)]),L.WORK_ANCHORS.size())
+				data.pause = 18.0
+				seated = false
+			if not seated:
+				var work_position: Vector3 = L.WORK_ANCHORS[data.work] if data.pause>0.0 else data.home
+				# Keep level changes on authored stairs. Desk workers use floor-level work stations.
+				if absf(work_position.y-data.home.y)>0.7:
+					work_position = L.WORK_ANCHORS[0]
+				movement = actor.walk_to(to_global(work_position),1.25,delta)
+				if data.pause<=0 and actor.position.distance_to(data.home)<0.48:
+					data.work = -1
+					data.pause = 90.0+absf(sin(now+float(id.hash()%11)))*90.0
+		elif actor.uniform and manager.alarm_level>=2 and _suspect_at.is_finite() and now-_last_seen<13.0:
+			actor.armed = true
+			movement = _respond(data,actor,delta,now)
+		elif not patrol.is_empty():
+			actor.armed = false
+			actor.response_look = Vector3.INF
+			var point: Vector3 = L.PATROL_NODES[patrol[data.leg]]
+			if actor.position.distance_to(point)<0.52:
+				data.patrol_wait -= delta
+				if data.patrol_wait<=0.0:
+					data.leg = posmod(data.leg+data.patrol_direction,patrol.size())
+					data.patrol_wait = 0.9+float(posmod(hash(id),9))*0.15
+			else:
+				movement = actor.walk_to(to_global(point),1.50,delta)
+				data.patrol_stall = data.patrol_stall+delta if movement.length()<0.23*delta else 0.0
+				if data.patrol_stall>2.7:
+					data.patrol_stall = 0.0
+					data.patrol_direction *= -1
+					data.leg = posmod(data.leg+data.patrol_direction,patrol.size())
+		if nearby or not movement.is_zero_approx():
+			actor.pose(delta,movement,data.activity,false,seated,hiding)
+		else:
+			actor.set_distance_detail(delta)
+
+
+func _respond(data: Dictionary,actor: Citizen,delta: float,now: float) -> Vector3:
+	actor.response_look = to_global(_suspect_at+Vector3.UP*0.91)
+	if not L.SITE.has_point(Vector2(actor.global_position.x,actor.global_position.z)):
+		return Vector3.ZERO
+	var distance := actor.position.distance_to(_suspect_at)
+	if distance<5.0:
+		return Vector3.ZERO
+	if now>=float(data.get("nav_next",0)):
+		data.nav_next = now+1.24
+		var origin := _nearest_node(actor.position)
+		var destination := _nearest_node(_suspect_at)
+		var blocked := {}
+		if "cellar" not in manager.quest.opened:
+			blocked["cellar_up"] = true
+		if "tower" not in manager.quest.opened and manager.quest.route!="d":
+			blocked["t0"] = true
+		var path := Scenario.route_between(origin,destination,blocked)
+		if path.size()>1 and actor.position.distance_to(L.PATROL_NODES[path[0]])<0.7:
+			path.pop_front()
+		data.nav = path
+	if data.get("nav",[]).is_empty():
+		return Vector3.ZERO
+	var target: Vector3 = L.PATROL_NODES[data.nav[0]]
+	var progress := actor.walk_to(to_global(target),2.29,delta)
+	if actor.position.distance_to(target)<0.48:
+		data.nav.pop_front()
+	return progress
+
+
+func _nearest_node(at: Vector3) -> String:
+	var distance := INF
+	var name := ""
+	for candidate in L.PATROL_NODES:
+		var offset: Vector3 = (L.PATROL_NODES[candidate]-at)*Vector3(1.0,2.0,1.0)
+		if offset.length_squared()<distance:
+			distance = offset.length_squared()
+			name = candidate
+	return name
+
+
+func _update_torches() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var nearby: Array[Dictionary] = []
+	for data in units.values():
+		var torch: SpotLight3D = data.torch
+		if not is_instance_valid(torch):
+			continue
+		var actor: Citizen = data.actor
+		torch.hide()
+		if camera and actor.health>0 and actor.visible and (manager.world.clock.night or manager.night_required()):
+			var distance := camera.global_position.distance_squared_to(actor.global_position)
+			if distance<32.0*32.0:
+				nearby.append({"torch":torch,"distance":distance})
+	nearby.sort_custom(func(a: Dictionary,b: Dictionary): return a.distance<b.distance)
+	for i in mini(4,nearby.size()):
+		nearby[i].torch.show()
+
+
+func _scan(now: float) -> void:
+	var space := get_world_3d().direct_space_state
+	var spotted := false
+	var indicators := {}
+	for peer in manager.crew:
+		var player: CharacterBody3D = manager.world.players.get_node_or_null(str(peer))
+		if not player or player.health<=0 or player.noclip:
+			continue
+		var local := to_local(player.global_position-Vector3.UP*0.89)
+		var in_area := L.SITE.has_point(Vector2(player.global_position.x,player.global_position.z))
+		if not in_area:
+			continue
+		for id in cameras:
+			var camera: Node3D = cameras[id]
+			var key := "%d:%s" % [peer,id]
+			var meter: float = awareness.get(key,0.0)
+			var eye := camera.to_global(Vector3.FORWARD*0.237)
+			var exclude: Array[RID] = [player.get_rid()]
+			if _active(id,now) and Vision.sees(eye,-camera.global_basis.z,player.global_position,15.0,space,exclude):
+				meter = minf(1.0,meter+0.19/1.28)
+				spotted = true
+				_suspect_at = local
+				if meter>=1.0:
+					manager.set_alarm(2)
+			else:
+				meter = maxf(0,meter-0.09)
+			if meter>0.0 and _active(id,now):
+				indicators[peer] = indicators.get(peer,[])
+				indicators[peer].append({"at":eye,"value":meter,"calling":false,"camera":true})
+			awareness[key] = meter
+		for id in lasers:
+			var laser: Dictionary = lasers[id]
+			var a: Vector3 = laser.a
+			var b: Vector3 = laser.b
+			var path_point := Geometry3D.get_closest_point_to_segment(Vector3(local.x,a.y,local.z),a,b)
+			if laser.beam.visible and absf(local.y-a.y)<0.36 and Vector2(local.x-path_point.x,local.z-path_point.z).length_squared()<0.20:
+				manager.set_alarm(2)
+		for id in plates:
+			var at: Vector3 = plates[id].position
+			if absf(local.y-at.y)<0.30 and absf(local.x-at.x)<0.39 and absf(local.z-at.z)<0.39:
+				manager.set_alarm(2)
+		for id in units:
+			var data: Dictionary = units[id]
+			var actor: Citizen = data.actor
+			if not actor.visible or actor.health<=0 or data.role=="clerk":
+				continue
+			var origin := actor.global_position+Vector3.UP*1.46
+			var exclude: Array[RID] = [player.get_rid(),actor.get_rid()]
+			var aim := -actor.global_basis.z
+			var reach := 18.0
+			if actor.armed and manager.alarm_level>=2:
+				reach = 23.0
+			var torch: SpotLight3D = data.torch
+			var beam_hit := false
+			if is_instance_valid(torch) and manager.night_required():
+				var direction := torch.global_position.direction_to(player.global_position+Vector3.UP*0.15)
+				beam_hit = direction.dot(-torch.global_basis.z)>cos(deg_to_rad(torch.spot_angle)) and Vision.sees(torch.global_position,-torch.global_basis.z,player.global_position+Vector3.UP*0.15,torch.spot_range,space,exclude)
+			if beam_hit or Vision.sees(origin,aim,player.global_position,reach,space,exclude):
+				spotted = true
+				_suspect_at = local
+				var key := "%d:%s" % [peer,id]
+				var meter: float = minf(1.0,float(awareness.get(key,0.0))+0.19/(0.92 if beam_hit else 1.7))
+				awareness[key] = meter
+				indicators[peer] = indicators.get(peer,[])
+				indicators[peer].append({"at":origin,"value":meter,"calling":false,"camera":false})
+				if meter>=1.0:
+					manager.set_alarm(2)
+				if manager.alarm_level>=2 and actor.uniform:
+					actor.response_look = player.global_position
+					actor.armed = true
+					if now>=float(data.shoot):
+						data.shoot = now+0.79+absf(sin(now+float(id.hash()%11)))*0.60
+						manager.world.field_site.queue_police_shot(actor,player.global_position,player)
+			else:
+				var key := "%d:%s" % [peer,id]
+				awareness[key] = maxf(0,float(awareness.get(key,0.0))-0.09)
+	if spotted:
+		_last_seen = now
+		if manager.alarm_level==0:
+			manager.set_alarm(1)
+	elif manager.alarm_level==1 and now-_last_seen>25.0:
+		manager.set_alarm(0)
+	for peer in manager.crew:
+		manager.send_awareness(peer,indicators.get(peer,[]))
+	if manager.alarm_level>=2:
+		if not is_finite(_alarm_started):
+			_alarm_started = now
+		if manager.alarm_level==2 and now-_alarm_started>=90.0:
+			manager.set_alarm(3)
+		if manager.alarm_level==3 and not is_finite(_locked_since):
+			_locked_since = now
+			_next_reinforcements = now+60.0
+			for peer in manager.crew:
+				manager.world.crime.alarm(peer,manager.building.global_position)
+		if now>=_next_reinforcements:
+			_next_reinforcements = now+60.0
+			for i in 4:
+				var at := L.point(L.MAIN_GATE+Vector2(-2.2+i*1.5,-4.7))
+				var id := "backup_%d_%d" % [floori(now),i]
+				_spawn(id,to_local(at),"guard",manager.world.clock.day_index(),PI)
+
+
+func publish_actor(actor: Citizen) -> void:
+	if not multiplayer.is_server():
+		return
+	if actor.health<=0 and actor.visible:
+		var corpse := Ragdoll.new()
+		equipment.add_child(corpse)
+		corpse.build(actor.global_position,actor.rotation.y,actor._jacket,actor.knock,actor.fatal_point)
+		actor.hide()
+	if manager.phase_is_active():
+		manager.set_alarm(2)
+
+
+func _active(id: StringName,now: float) -> bool:
+	return now>=float(disabled.get(id,-INF))
+
+
+func disable(id: StringName,until: float) -> bool:
+	if not cameras.has(id) and not lasers.has(id):
+		return false
+	disabled[id] = until
+	return true
+
+
+func operation_position(id: StringName) -> Vector3:
+	if cameras.has(id):
+		return cameras[id].global_position
+	if lasers.has(id):
+		return lasers[id].switch.global_position
+	return Vector3.INF
+
+
+func _actor_state() -> Dictionary:
+	var state := {}
+	for id in units:
+		var unit: Dictionary = units[id]
+		var actor: Citizen = unit.actor
+		state[id] = [actor.position,actor.rotation.y,actor.health,actor.armed,actor.visible,unit.role,unit.work==-1]
+	return state
+
+
+@rpc("authority","call_remote","unreliable_ordered")
+func _actor_frame(state: Dictionary) -> void:
+	if deployment.is_empty():
+		return
+	_shadow_occupants = state
+	for id in state:
+		if not units.has(id):
+			_spawn(id,state[id][0],state[id][5],manager.world.clock.day_index())
+
+
+func _pose_replicas(delta: float) -> void:
+	for id in _shadow_occupants:
+		if not units.has(id):
+			continue
+		var frame: Array = _shadow_occupants[id]
+		var actor: Citizen = units[id].actor
+		var previous := actor.position
+		actor.position = actor.position.lerp(frame[0],1.0-exp(-11.0*delta))
+		actor.rotation.y = lerp_angle(actor.rotation.y,frame[1],1.0-exp(-11.0*delta))
+		actor.health = frame[2]
+		actor.armed = frame[3]
+		actor.visible = frame[4]
+		if actor.visible:
+			actor.pose(delta,actor.position-previous,units[id].activity,false,frame[5]=="clerk" and frame[6])

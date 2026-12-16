@@ -319,6 +319,10 @@ static func female_body(body: Node3D, shirt: Variant, lower: Variant, bust := 1.
 ## iris darf eine Farbe oder ein Array [rechts, links] für zwei verschiedene Augenfarben sein.
 ## mood: "friendly" (Lächeln), "serious" (gerade Brauen, gerader Mund), "smirk" (schiefes Grinsen).
 static func friendly_face(head: Node3D, iris: Variant, lashes_color: Variant, lips: Variant, blush := true, mood := "friendly") -> void:
+	# Eigene Gesichter ersetzen die automatischen Gesichtszüge (crew_face.gd).
+	var detail := head.get_node_or_null("FaceDetail")
+	if detail:
+		detail.hide()
 	for brow in _find_box(head, Vector3(0.049, 0.009, 0.009)):
 		var outer := -1.0 if brow.position.x>0 else 1.0
 		match mood:

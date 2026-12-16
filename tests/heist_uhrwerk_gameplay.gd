@@ -1,0 +1,114 @@
+extends SceneTree
+
+const Scenario := preload("res://heist_central/central_scenario.gd")
+const Quest := preload("res://heist_central/heist_quest.gd")
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, label: String) -> void:
+	print("PASS " if ok else "FAIL ",label)
+	if not ok:
+		failures += 1
+
+func run() -> void:
+	var deterministic := true
+	var navigable := true
+	for day in 12:
+		for tier in [1,2,3]:
+			var a := Scenario.select(day,tier,true)
+			deterministic = deterministic and a==Scenario.select(day,tier,true)
+			navigable = navigable and Scenario._all_entries_clear(a.cameras)
+	check(deterministic,"deterministic scenario for 36 seeds")
+	check(navigable,"camera solutions preserve all four stealth routes")
+	var votes := Quest.new()
+	votes.owner = 1
+	votes.crew = PackedInt32Array([1,2,3,4])
+	votes.votes = {1:"d",2:"a",3:"d",4:"a"}
+	check(votes.vote_winner()=="d","owner breaks a tied route vote")
+	var world := load("res://world.tscn").instantiate() as Node3D
+	root.add_child(world)
+	current_scene = world
+	world._start_solo("Uhrwerk Gameplay QA")
+	world.population.process_mode = Node.PROCESS_MODE_DISABLED
+	world.city.set_process(false)
+	var player := world.players.get_node("1") as CharacterBody3D
+	var heist: Node3D = world.heist
+	player.set_physics_process(false)
+	var cast: Node3D = world.bar.cast
+	var prev_save: Dictionary = heist._save_data()
+	var base: Node3D = cast.members.vesper
+	player.global_position = base.global_position+Vector3.BACK*0.85
+	heist._handle(1,"offer",{"trust":0})
+	check(heist.quest.phase==Quest.Phase.NONE,"offer rejected below trust 1")
+	heist._handle(1,"offer",{"trust":1})
+	check(heist.quest.phase==Quest.Phase.OFFERED and heist.cinema.id=="c1","Vesper accepts offer and starts cinematic")
+	heist.quest.scene = ""
+	player.global_position = heist.van.to_global(Vector3(1.4,1.0,0.3))
+	heist._handle(1,"board",null)
+	check(heist.quest.phase==Quest.Phase.BOARDING and heist.quest.scene=="c2","E am Van startet die Mission (solo 1/1)")
+	heist.reset_session()
+	for route in Quest.ROUTES:
+		heist.debug(PackedStringArray(["start",route]),player)
+		check(heist.quest.route==route and heist.quest.phase in [Quest.Phase.INFILTRATION,Quest.Phase.LOUD],"enter route "+route)
+	heist.debug(PackedStringArray(["start","a"]),player)
+	heist.set_process(false)
+	check(heist.mask_allowed(heist.building.to_global(Vector3(18,1,14))) and (world.crime.masked(1) or world.crime.can_change_mask(1,player)),"Maske auf dem Gelände des Zentralamts erlaubt")
+	check(heist.respawn_point(player).is_finite(),"Tod während des Einbruchs: Aufwachen in Vespers Bar")
+	for id in heist.PART_NAMES:
+		player.global_position = heist._part_nodes[id].marker.global_position
+		heist._handle(1,"part_"+id,null)
+		player.global_position = heist._markers.drill.global_position
+		heist._handle(1,"drill",null)
+	check(heist.quest.drill_parts.size()==3 and heist.quest.scene=="c6","collect and install three drill parts")
+	heist.quest.scene = ""
+	heist.quest.drill_progress = 54.0
+	heist.quest.fault = "Überhitzung"
+	heist._publish()
+	heist._handle(1,"drill",null)
+	check(heist._operations.get(1,{}).get("kind")=="skill","Wartung öffnet ein Minispiel")
+	check(heist._operations.get(1,{}).get("skill")=="fix","Wartung startet das Kühlmittel-Minispiel")
+	heist._handle(1,"minigame_done","fix")
+	check(not heist.quest.fault.is_empty(),"zu schnell gemeldeter Erfolg wird abgelehnt")
+	heist._operations[1].start = world.clock.seconds()-10.0
+	heist._handle(1,"minigame_done","fix")
+	check(heist.quest.fault.is_empty(),"repair minigame clears a drill fault")
+	heist._close_minigame()
+	heist._start_boss(false)
+	heist.quest.scene = ""
+	heist._begin_roof_fight()
+	heist.quest.drill_progress = 100.0
+	heist._update_vault()
+	check(heist.quest.phase==Quest.Phase.BOSS,"completed drill alone cannot open vault")
+	heist.boss.suffer(850,player.global_position,1)
+	check(heist.boss.combat_phase==2,"boss enters second phase")
+	heist.quest.scene = ""
+	heist.boss.suffer(850,player.global_position,1)
+	check(heist.boss.combat_phase==3,"boss enters third phase")
+	heist.quest.scene = ""
+	heist.boss.suffer(1000,player.global_position,1)
+	check(heist.quest.boss_down and heist.quest.scene=="c8","defeated boss enables key sequence")
+	heist.quest.scene = ""
+	heist._place_key()
+	player.global_position = heist._markers.key.global_position
+	heist._handle(1,"key",null)
+	player.global_position = heist._markers.vault.global_position
+	heist._handle(1,"vault",null)
+	check(heist.quest.phase==Quest.Phase.VAULT_OPEN and heist.quest.scene=="c7","key plus drill opens the vault")
+	heist.quest.scene = ""
+	heist._update_objects()
+	heist._update_carried_work()
+	player.global_position = heist._markers.work.global_position
+	heist._handle(1,"work",null)
+	check(heist.carrying(1),"the objective is carried by the crew member")
+	player.global_position = heist.van.to_global(Vector3(0,1.0,2.8))
+	heist._handle(1,"van_rear",null)
+	check(heist.quest.phase==Quest.Phase.EXTRACTED and heist.quest.scene=="c9","boss and work unlock extraction")
+	var wallet: Dictionary = world.market.account(1)
+	var before: int = wallet.money
+	heist._debrief()
+	heist._complete()
+	check(world.market.account(1).money==before+18000 and heist.quest.phase==Quest.Phase.COMPLETE,"completion pays the crew")
+	heist._set_save(prev_save)
+	quit(1 if failures>0 else 0)

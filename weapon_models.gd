@@ -96,7 +96,10 @@ static func _revolver(root: Node3D, id: StringName, mat: Dictionary) -> Dictiona
 	var finish: Material = mat.steel if frontier else mat.dark
 	Props.box(root, Vector3(0.042, 0.062, 0.105), Vector3(0, 0.030, -0.040), finish)
 	Props.box(root, Vector3(0.038, 0.030, 0.040), Vector3(0, 0.012, 0.025), finish)
-	var barrel := _tube(root, 0.016, barrel_length, Vector3(0, 0.045, -0.092-barrel_length*0.5), mat.steel)
+	# Lauf in einem eigenen Gelenk: Die Rig-Animationen setzen die Drehung von "slide" zurück –
+	# ohne Gelenk stellte sich das liegende Laufrohr dabei senkrecht ("knickt nach oben").
+	var barrel := Props.pivot(root, Vector3.ZERO)
+	_tube(barrel, 0.016, barrel_length, Vector3(0, 0.045, -0.092-barrel_length*0.5), mat.steel)
 	if not frontier:
 		Props.box(root, Vector3(0.024, 0.026, barrel_length), Vector3(0, 0.032, -0.092-barrel_length*0.5), finish)
 		_tube(root, 0.0055, barrel_length*0.75, Vector3(0, 0.022, -0.092-barrel_length*0.38), mat.dark)

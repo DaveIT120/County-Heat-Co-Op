@@ -2,6 +2,8 @@ extends Node3D
 
 const HALF_WIDTH := 2048
 const Airbase := preload("res://county_military_base.gd")
+const HEIST_LAYOUT := "res://heist_central/central_layout.gd"
+var heist_layout: Script
 const STEP := 32
 const TILE := 256
 const LEVEL_CENTER := Rect2(-705,-505,1410,1010)
@@ -28,7 +30,9 @@ func _ready() -> void:
 	hills.fractal_octaves = 3
 	roads.name = "CountyRoads"
 	add_child(roads)
-	roads.build()
+	if ResourceLoader.exists(HEIST_LAYOUT):
+		heist_layout = load(HEIST_LAYOUT)
+	roads.build(heist_layout)
 	_build_road_grades()
 	_limit_road_terrain()
 	var city := preload("res://county_city.gd").new()
@@ -43,6 +47,9 @@ func _ready() -> void:
 	station.name = "Hauptbahnhof"
 	add_child(station)
 	station.build_hall(self)
+	if heist_layout:
+		register_parking_cut(Transform3D.IDENTITY,heist_layout.BUILDING.grow(-0.02))
+		register_parking_cut(Transform3D.IDENTITY,heist_layout.DRAIN_ENTRANCE)
 	_build_ground()
 	preload("res://county_road_meshes.gd").new().build(self, roads)
 	_reserve_road_tunnel_verges()
@@ -136,6 +143,8 @@ func _height(x: float, z: float) -> float:
 	var p := Vector2(x,z)
 	if Airbase.SITE.grow(35).has_point(p):
 		return Airbase.FLOOR
+	if heist_layout and heist_layout.SITE.grow(30).has_point(p):
+		return heist_layout.FLOOR
 	if _height_cache.has(p):
 		return _height_cache[p]
 	var height := _natural_height(x,z)
@@ -175,7 +184,14 @@ func _natural_height(x: float, z: float) -> float:
 	var height := (63.0+60.0*hills.get_noise_2d(x,z))*smoothstep(85.0,450.0,distance_to_clearing)*smoothstep(48,350,distance_to_grade)
 	var pad := Airbase.SITE.grow(35)
 	var from_pad := p.distance_to(p.clamp(pad.position,pad.end))
-	return lerpf(Airbase.FLOOR,height,smoothstep(0.0,105.0,from_pad))
+	height = lerpf(Airbase.FLOOR,height,smoothstep(0.0,105.0,from_pad))
+	if heist_layout:
+		var yard: Rect2 = heist_layout.SITE.grow(30)
+		var distance := p.distance_to(p.clamp(yard.position,yard.end))
+		height = lerpf(heist_layout.FLOOR,height,smoothstep(0.0,90.0,distance))
+		var hill_distance := p.distance_to(heist_layout.HILL)
+		height += maxf(0.0,heist_layout.FLOOR+21.0-height)*(1.0-smoothstep(0.0,45.0,hill_distance))
+	return height
 
 
 func _build_ground() -> void:
@@ -226,6 +242,9 @@ func _build_ground() -> void:
 			relief.set_pixel(x,z,Color(clampf(altitude / 115.0,0.0,1.0),0,0))
 	map_relief = ImageTexture.create_from_image(relief)
 	grass.set_shader_parameter("road_atlas", road_texture)
+	if heist_layout:
+		var yard: Rect2 = heist_layout.SITE
+		grass.set_shader_parameter("mown_bounds",Vector4(yard.position.x,yard.position.y,yard.end.x,yard.end.y))
 	ground.material_override = grass
 	add_child(ground)
 	ground.create_trimesh_collision()
@@ -318,7 +337,9 @@ func _halfplane(points: PackedVector3Array, plane: Vector3) -> PackedVector3Arra
 
 # Sample the same two triangles as the collision mesh, including on steep hills.
 func _ground_y(x: float, z: float) -> float:
-	if LEVEL_CENTER.has_point(Vector2(x,z)):
+	# Die flache Stadtmitte gilt nicht am Rand des Uhrwerk-Geländes: dort hebt das Plateau das
+	# Gelände (siehe _height) – sonst lägen Straßenbelag, Karte und Van unter dem sichtbaren Boden.
+	if LEVEL_CENTER.has_point(Vector2(x,z)) and not (heist_layout and heist_layout.SITE.grow(125).has_point(Vector2(x,z))):
 		return 0.0
 	var x0 := floorf(x / STEP) * STEP
 	var z0 := floorf(z / STEP) * STEP
@@ -369,6 +390,8 @@ func _grow_woodland() -> void:
 				var point := Vector2(x + rng.randf_range(4, TILE - 4), z + rng.randf_range(4, TILE - 4))
 				var trail_x := 42 * sin(point.y * 0.005) + 10 * sin(point.y * 0.019)
 				if absf(point.x - trail_x) < 8 or _in_clearing(point) or roads.reserved(point) or station.reserves_landscape(point) or Airbase.SITE.grow(8).has_point(point) or _blocks_woodland(point):
+					continue
+				if heist_layout and heist_layout.SITE.grow(8).has_point(point):
 					continue
 				var s := rng.randf_range(0.78, 1.65)
 				var small := s < 1.02

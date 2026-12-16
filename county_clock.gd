@@ -68,7 +68,9 @@ func cars_may_cross(east_west: bool) -> bool:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	minutes += delta * RATE
+	var heist: Node3D = get_parent().get("heist")
+	if not is_instance_valid(heist) or not heist.night_required() or fposmod(minutes,DAY)<270.0 or fposmod(minutes,DAY)>=1320.0:
+		minutes += delta * RATE
 	_render += delta
 	if _render>=0.60:
 		_render = 0.0
@@ -95,6 +97,9 @@ func sync_clock(value: float, elapsed := 0.0) -> void:
 @rpc("any_peer","call_remote","reliable")
 func set_period(period: String) -> void:
 	if not multiplayer.is_server() or period not in ["day","night"]:
+		return
+	var heist: Node3D = get_parent().get("heist")
+	if period=="day" and is_instance_valid(heist) and heist.night_required():
 		return
 	minutes = day_index()*DAY + (720.0 if period == "day" else 1320.0)
 	_render_sky()

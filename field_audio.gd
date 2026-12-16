@@ -1,7 +1,8 @@
 extends RefCounted
 
 const ROOT := "res://assets/audio/"
-const LOOPS := [&"engine",&"siren",&"radio_a",&"radio_b",&"train_roll",&"bar_gramophone",&"bar_room_tone"]
+const LOOPS := [&"engine",&"siren",&"radio_a",&"radio_b",&"train_roll",&"bar_gramophone",&"bar_room_tone",
+	&"heist_drill",&"heist_alarm",&"heist_clock",&"heist_hall"]
 const CLIPS := {
 	&"bar_creak":["bar_creak"],
 	&"bar_clink":["bar_clink"],
@@ -40,6 +41,50 @@ const CLIPS := {
 	&"throw":["swing"],
 	&"object_impact":["land"],
 	&"coin_impact":["lock"],
+	# Uhrwerk-Mission (assets/audio/heist, CC0 – siehe SOURCES.md dort)
+	&"heist_grate_bolt":["heist/grate_bolt"],
+	&"heist_grate_off":["heist/grate_off"],
+	&"heist_wire_cut":["heist/wire_cut"],
+	&"heist_skill_hit":["heist/skill_hit"],
+	&"heist_skill_miss":["heist/skill_miss"],
+	&"heist_skill_done":["heist/skill_done"],
+	&"heist_keypad_ok":["heist/keypad_ok"],
+	&"heist_keypad_error":["heist/keypad_error"],
+	&"heist_keypad_beep":["heist/keypad_beep"],
+	&"heist_tower_bell":["heist/tower_bell"],
+	&"heist_clock":["heist/clock_tick"],
+	&"heist_hall":["heist/hall_tone"],
+	&"heist_drill":["heist/drill_loop"],
+	&"heist_drill_start":["heist/drill_start"],
+	&"heist_drill_stop":["heist/drill_stop"],
+	&"heist_alarm":["heist/alarm_bell"],
+	&"heist_sting_boss":["heist/sting_boss"],
+	&"heist_sting_reveal":["heist/sting_reveal"],
+	&"heist_vault_door":["heist/vault_door"],
+	&"heist_boss_slam":["heist/boss_slam"],
+	&"heist_time_stop":["heist/time_stop"],
+	&"heist_time_field":["heist/time_field"],
+	&"heist_laser_trip":["heist/laser_trip"],
+	&"heist_camera_spot":["heist/camera_spot"],
+	&"heist_van_slide":["heist/van_slide"],
+	&"heist_van_rear":["heist/van_rear"],
+	&"heist_zipline":["heist/zipline"],
+	&"heist_work":["heist/work_pickup"],
+	&"heist_payout":["heist/payout"],
+	&"heist_ladder":["heist/ladder_step"],
+	&"heist_ratchet":["heist/ratchet"],
+	&"heist_barrier":["heist/barrier"],
+	&"heist_hatch_open":["heist/hatch_open"],
+	&"heist_hatch_slam":["heist/hatch_slam"],
+	&"heist_plug":["heist/plug_in"],
+	&"heist_breaker":["heist/breaker_clunk"],
+	&"heist_debris":["heist/debris"],
+	&"heist_crawl":["heist/crawl"],
+	&"heist_trolley":["heist/trolley"],
+	&"heist_pump":["heist/pump"],
+	&"heist_steam":["heist/steam"],
+	&"heist_tune":["heist/tune_tick"],
+	&"heist_title":["heist/title_sting"],
 }
 static var _cache := {}
 static var _last_variant := {}

@@ -16,6 +16,7 @@ var _mask: MeshInstance3D
 var _mask_equipped := false
 var _dealer_cash: Node3D
 var _arms: Array[Node3D] = []
+var _heist_hat: Node3D
 var _forearms: Array[Node3D] = []
 var _thighs: Array[Node3D] = []
 var _shins: Array[Node3D] = []
@@ -53,7 +54,11 @@ var _service_anchor: Node3D
 var _service_model: Node3D
 var _service_id: StringName
 const Profiles := preload("res://county_profiles.gd")
+const Face := preload("res://crew_face.gd")
 var npc_render := false
+## Gesichtszüge (Blinzeln, Stimmungen). expression leer = automatisch (Zielen → wütend).
+var face: Node3D
+var expression: StringName = &""
 
 
 func build(jacket_color: Color, police := false, response_uniform := "", appearance := {}) -> void:
@@ -64,10 +69,11 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	var leather := Props.material("#272727")
 	var sole := Props.material("#252622" if police else "#d2c8a9")
 	var skin := Props.material("#c98e69")
-	if not appearance.is_empty() and not police:
-		pants.albedo_color = Profiles.color(appearance,"pants")
-		leather.albedo_color = Profiles.color(appearance,"shoes")
+	if not appearance.is_empty():
 		skin.albedo_color = Profiles.color(appearance,"skin")
+		if (not police and response_uniform.is_empty()) or response_uniform.begins_with("office_") or response_uniform=="kranich":
+			pants.albedo_color = Profiles.color(appearance,"pants")
+			leather.albedo_color = Profiles.color(appearance,"shoes")
 
 	_hips = _pivot(self, Vector3(0, -0.02, 0))
 	_torso = _pivot(_hips, Vector3.ZERO)
@@ -80,7 +86,7 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	_vest_root = Props.pivot(_torso, Vector3.ZERO)
 
 	_head = _pivot(_torso, Vector3(0, 0.45, 0))
-	_build_face(skin, police,appearance)
+	_build_face(skin, police and not (response_uniform.begins_with("office_") or response_uniform=="kranich"),appearance)
 	if not police:
 		var style := int(appearance.get("style",0))
 		if style==2:
@@ -90,6 +96,7 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 			for side in [-1,1]:
 				var edge := Props.box(_torso,Vector3(0.04,0.16,0.014),Vector3(side*0.063,0.32,-0.14),lapel)
 				edge.rotation.z = side*0.30
+	if not appearance.is_empty():
 		_torso.scale.x = [1.0,0.89,1.13][int(appearance.get("build",0))]
 	_mask = Props.box(_head,Vector3(0.246,0.091,0.086),Vector3(0,0.086,-0.099),Props.material("#25292d"))
 	_mask.hide()
@@ -97,13 +104,16 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	Clothes.glasses(_glasses)
 	_glasses.hide()
 	if response_uniform in ["swat","military"]:
-		var helmet := Props.material("#46523a" if response_uniform=="military" else "#24292e")
-		Props.ellipsoid(_head,Vector3(0.30,0.21,0.31),Vector3(0,0.244,0.008),helmet)
+		_build_helmet(response_uniform=="military")
 		_set_tactical_vest(response_uniform=="military")
 	elif response_uniform=="mafia":
 		_build_mafia_mask()
+	elif response_uniform in ["office_guard","office_supervisor","office_porter","kranich"]:
+		_dress_uhrwerk(response_uniform)
 	elif police:
 		_build_uniform()
+	if (police or not response_uniform.is_empty()) and appearance.has("detail_seed"):
+		_uniform_variety(int(appearance.detail_seed), response_uniform if not response_uniform.is_empty() else "police")
 
 	for side in [-1.0, 1.0]:
 		var arm := _pivot(_torso, Vector3(side * 0.275, 0.35, 0))
@@ -138,9 +148,57 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 
+func _tick_face(delta: float) -> void:
+	if not is_instance_valid(face) or not face.visible:
+		return
+	face.set_mood(expression if expression!=&"" else (&"angry" if _aim_weight>0.6 else &"neutral"))
+	face.tick(delta)
+
+
 func set_masked(masked: bool) -> void:
 	_mask_equipped = masked
 	_mask.visible = masked
+
+
+## Kantiger Gefechtshelm statt Kugel: abgestufte Schale, Schirm, Seiten- und Nackenschutz, Kinnriemen.
+## Militär: Tarnbezug mit Flecken und Helmband. SWAT: schwarz mit Visier.
+func _build_helmet(military: bool) -> void:
+	var shell := Props.material("#4a563c" if military else "#1f2327")
+	var dark := Props.material("#343d2b" if military else "#15181b")
+	var strap := Props.material("#262b22" if military else "#101214")
+	var helmet := Props.pivot(_head, Vector3.ZERO)
+	helmet.name = "Helmet"
+	Props.box(helmet, Vector3(0.22, 0.030, 0.23), Vector3(0, 0.322, 0.008), shell)
+	Props.box(helmet, Vector3(0.27, 0.045, 0.28), Vector3(0, 0.294, 0.008), shell)
+	Props.box(helmet, Vector3(0.292, 0.050, 0.300), Vector3(0, 0.250, 0.008), shell)
+	var brim := Props.box(helmet, Vector3(0.262, 0.016, 0.045), Vector3(0, 0.222, -0.148), shell)
+	brim.rotation.x = 0.18
+	for side in [-1.0, 1.0]:
+		Props.box(helmet, Vector3(0.024, 0.085, 0.215), Vector3(side*0.150, 0.198, 0.030), shell)
+		Props.box(helmet, Vector3(0.010, 0.120, 0.014), Vector3(side*0.124, 0.128, -0.040), strap)
+	Props.box(helmet, Vector3(0.276, 0.085, 0.024), Vector3(0, 0.196, 0.152), shell)
+	Props.box(helmet, Vector3(0.296, 0.014, 0.304), Vector3(0, 0.262, 0.008), strap)
+	if military:
+		var light := Props.material("#6b7652")
+		var brown := Props.material("#5c4a32")
+		for spot in [[Vector3(0.07, 0.30, -0.12), light], [Vector3(-0.09, 0.27, -0.13), brown], [Vector3(0.13, 0.25, 0.06), dark],
+				[Vector3(-0.12, 0.30, 0.07), light], [Vector3(0.02, 0.33, 0.05), brown], [Vector3(-0.05, 0.25, 0.15), dark]]:
+			var at: Vector3 = spot[0]
+			var size := Vector3(0.05, 0.022, 0.006)
+			if absf(at.x)>0.11:
+				size = Vector3(0.006, 0.022, 0.05)
+				at.x = signf(at.x)*0.147
+			elif at.z>0.1:
+				at.z = 0.157
+			elif at.z<-0.1:
+				at.z = -0.143
+			else:
+				size = Vector3(0.05, 0.006, 0.05)
+				at.y = 0.338
+			Props.box(helmet, size, at, spot[1])
+	else:
+		var visor := Props.material("#2c3a44", 0.6, 0.15)
+		Props.box(helmet, Vector3(0.25, 0.034, 0.012), Vector3(0, 0.236, -0.158), visor)
 
 
 func _set_tactical_vest(military: bool) -> void:
@@ -158,7 +216,7 @@ func _build_face(skin: StandardMaterial3D, police: bool, appearance: Dictionary)
 	var iris := Props.material("#493529", 0.05)
 	var lips := Props.material("#844e43")
 	var warm_skin := Props.material("#b87656")
-	if not appearance.is_empty() and not police:
+	if not appearance.is_empty():
 		hair.albedo_color = Profiles.color(appearance,"hair")
 		iris.albedo_color = Profiles.color(appearance,"eyes")
 		warm_skin.albedo_color = skin.albedo_color.darkened(0.13)
@@ -173,6 +231,8 @@ func _build_face(skin: StandardMaterial3D, police: bool, appearance: Dictionary)
 		brow.rotation.z = side * -0.09
 	Props.box(_head, Vector3(0.037, 0.041, 0.036), Vector3(0, 0.143, -0.124), skin)
 	Props.box(_head, Vector3(0.061, 0.008, 0.007), Vector3(0, 0.091, -0.114), lips)
+	face = Face.new()
+	face.setup(_head, skin.albedo_color, hair.albedo_color, int(appearance.get("detail_seed", -1)), appearance.get("face_detail", {}))
 	if not police and int(appearance.get("cut",0))!=2:
 		Props.box(_head, Vector3(0.244, 0.063, 0.246), Vector3(0, 0.257, 0.004), hair)
 		if int(appearance.get("cut",0))==1:
@@ -240,6 +300,43 @@ func _build_mafia_mask() -> void:
 		Props.box(balaclava,Vector3(0.034,0.193,0.216),Vector3(side*0.112,0.150,0.012),cloth)
 
 
+## Zufällige Uniform-Details aus dem Seed: Dienstgrad, Namensschild, Brille, Tarnfarbe, Schutzbrille.
+## Die Uniform selbst (Farben, Mütze, Helm, Weste) bleibt immer gleich.
+func _uniform_variety(seed_value: int, kind: String) -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = seed_value*31+5
+	var gold := Props.material("#d7b25e", 0.6)
+	var olive := Props.material("#2f3a28")
+	var rank := random.randi_range(0, 3)
+	if kind in ["police", "military"] and rank>0:
+		for arm_side in [-1.0, 1.0]:
+			for i in rank:
+				var stripe := Props.box(_torso, Vector3(0.012, 0.010, 0.11), Vector3(arm_side*0.336, 0.30-i*0.018, 0), gold if kind=="police" else Props.material("#c9b98a"))
+				stripe.rotation.z = arm_side*0.35
+	if kind!="mafia":
+		var tag := Props.box(_torso, Vector3(0.062, 0.016, 0.006), Vector3(0.098, 0.336, -0.130), Props.material("#e8e2d0" if kind=="police" else "#3a4630"))
+		tag.rotation.z = 0.0
+	match kind:
+		"police":
+			if random.randf()<0.18:
+				var shades := Props.material("#151719", 0.4)
+				for side in [-1.0, 1.0]:
+					Props.box(_head, Vector3(0.055, 0.03, 0.008), Vector3(side*0.051, 0.180, -0.1235), shades)
+				Props.box(_head, Vector3(0.16, 0.008, 0.008), Vector3(0, 0.196, -0.1235), shades)
+		"military":
+			if random.randf()<0.35:
+				for side in [-1.0, 1.0]:
+					Props.box(_head, Vector3(0.05, 0.009, 0.003), Vector3(side*0.058, 0.157, -0.1122), olive)
+			if random.randf()<0.4:
+				var strap := Props.material("#1f241c")
+				Props.box(_head, Vector3(0.22, 0.040, 0.03), Vector3(0, 0.280, -0.150), strap)
+				for side in [-1.0, 1.0]:
+					Props.box(_head, Vector3(0.07, 0.030, 0.012), Vector3(side*0.050, 0.280, -0.167), Props.material("#7a8a6a", 0.5))
+		"swat":
+			if random.randf()<0.5:
+				Props.box(_head, Vector3(0.22, 0.03, 0.018), Vector3(0, 0.300, -0.140), Props.material("#121416"))
+
+
 func _build_uniform() -> void:
 	var navy := Props.material("#202c3a")
 	var badge := Props.material("#e6bc72", 0.55)
@@ -254,6 +351,30 @@ func _build_uniform() -> void:
 	var brim := Props.ellipsoid(cap, Vector3(0.127, 0.012, 0.073), Vector3(0, 0.261, -0.121), band)
 	brim.rotation.x = 0.06
 	Props.box(cap, Vector3(0.041, 0.033, 0.010), Vector3(0, 0.306, -0.140), badge)
+
+
+func _dress_uhrwerk(role: String) -> void:
+	var textile := Props.material("#2c3342" if role!="office_porter" else "#5d5851")
+	var leather := Props.material("#221e1d")
+	var brass := Props.material("#b08a3e",0.76,0.28)
+	var red := Props.material("#742b32")
+	if role=="kranich":
+		Props.box(_torso,Vector3(0.268,0.333,0.022),Vector3(0,0.215,-0.139),red)
+		var monocle := Props.cylinder(_head,0.036,0.011,Vector3(-0.051,0.178,-0.124),brass)
+		monocle.rotation.x = PI*0.5
+		Props.box(_head,Vector3(0.009,0.075,0.014),Vector3(-0.064,0.118,-0.132),brass)
+		Props.box(_torso,Vector3(0.205,0.39,0.245),Vector3(-0.102,-0.12,0.030),textile)
+		Props.box(_torso,Vector3(0.205,0.39,0.245),Vector3(0.102,-0.12,0.030),textile)
+		return
+	Props.ellipsoid(_head,Vector3(0.146,0.064,0.133),Vector3(0,0.297,0.007),textile)
+	Props.box(_head,Vector3(0.257,0.030,0.235),Vector3(0,0.284,0.006),red)
+	Props.ellipsoid(_head,Vector3(0.120,0.022,0.104),Vector3(0,0.257,-0.147),leather)
+	Props.box(_torso,Vector3(0.444,0.056,0.259),Vector3(0,0.08,-0.002),leather)
+	for y in [0.147,0.209,0.272,0.34]:
+		Props.ellipsoid(_torso,Vector3(0.013,0.013,0.008),Vector3(0,y,-0.136),brass)
+	if role=="office_supervisor":
+		Props.box(_torso,Vector3(0.136,0.039,0.196),Vector3(-0.169,0.430,0),brass)
+		Props.box(_torso,Vector3(0.038,0.062,0.014),Vector3(0.072,0.28,-0.14),red)
 
 
 func set_outfit(outfit: Dictionary) -> void:
@@ -272,6 +393,15 @@ func set_outfit(outfit: Dictionary) -> void:
 		if Outfits.item(vest).get("slot") == &"vest":
 			_vest_mesh = Props.pivot(_vest_root, Vector3.ZERO)
 			Clothes.vest(_vest_mesh, vest)
+	var top_hat: bool = outfit.get(&"headwear",&"")==&"vespers_hat"
+	if top_hat and not is_instance_valid(_heist_hat):
+		_heist_hat = Props.pivot(_head,Vector3(0,0.275,0.016))
+		var fabric := Props.material("#20191e")
+		Props.cylinder(_heist_hat,0.18,0.032,Vector3.UP*0.046,fabric)
+		Props.taper(_heist_hat,0.128,0.119,0.244,1.0,Vector3.UP*0.17,fabric)
+		Props.cylinder(_heist_hat,0.126,0.038,Vector3.UP*0.085,Props.material("#542b36"))
+	if is_instance_valid(_heist_hat):
+		_heist_hat.visible = top_hat
 	_outfit = outfit.duplicate()
 
 
@@ -328,6 +458,7 @@ func dealer_pose(lean: float, reach := 0.0, offering := false) -> void:
 func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0,
 		fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, car_look := 0.0,
 		passenger_aim := false, weapon_hand := 1) -> void:
+	_tick_face(delta)
 	if _held_pistol.get_parent()!=_forearms[weapon_hand]:
 		_held_pistol.reparent(_forearms[weapon_hand],false)
 		_held_pistol.position = Vector3(0.012 if weapon_hand==1 else -0.012,-0.240,-0.032)

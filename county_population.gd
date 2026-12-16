@@ -2017,7 +2017,7 @@ func publish_actor(actor: Citizen) -> void:
 		if civilian_report and not loot.is_empty() and world.crime.wanted(actor.last_attacker)==0:
 			_report_incident(actor.global_position,0,false,path)
 		_publish_corpse(actor.global_position,actor.rotation.y,actor._jacket,
-			actor.fatal_impulse if actor.fatal_point.is_finite() else actor.knock,0,actor.fatal_point)
+			actor.fatal_impulse if actor.fatal_point.is_finite() else actor.knock,0,actor.fatal_point,path)
 		actor.hide()
 	var state := {"health":actor.health,"reaction":actor.reaction,"knock":actor.knock}
 	if actor.impact_left > 0:
@@ -2053,21 +2053,35 @@ func _receive_actor(path: NodePath, state: Dictionary) -> void:
 			actor.hide()
 
 
-func _publish_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF) -> void:
-	_spawn_corpse(at,yaw,jacket,push,peer,point)
+func _publish_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF, actor_path := NodePath()) -> void:
+	_spawn_corpse(at,yaw,jacket,push,peer,point,actor_path)
 	if not multiplayer.get_peers().is_empty():
-		_spawn_corpse.rpc(at,yaw,jacket,push,peer,point)
+		_spawn_corpse.rpc(at,yaw,jacket,push,peer,point,actor_path)
 
 
 @rpc("authority","call_remote","reliable")
-func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF) -> void:
+func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF, actor_path := NodePath()) -> void:
 	var existing := get_tree().get_nodes_in_group("county_corpses")
 	if existing.size()>=24:
 		existing.front().queue_free()
 	var corpse := Ragdoll.new()
 	add_child(corpse)
 	corpse.add_to_group("county_corpses")
-	corpse.build(at,yaw,jacket,push,point)
+	# Die Leiche übernimmt das Aussehen der Figur (Spieler-Modell oder NPC-Körper).
+	var source: Node3D = null
+	var temporary := false
+	if peer>0:
+		var owner_player: Node = world.players.get_node_or_null(str(peer))
+		if owner_player:
+			source = owner_player.get("model")
+	elif not actor_path.is_empty():
+		var actor: Node = get_node_or_null(actor_path)
+		if actor and actor.has_method("corpse_model"):
+			temporary = not is_instance_valid(actor.get("body"))
+			source = actor.corpse_model()
+	corpse.build(at,yaw,jacket,push,point,source)
+	if temporary and is_instance_valid(source):
+		source.queue_free()
 	preload("res://field_audio.gd").play_at(self,&"object_impact",at,18.0,-13.0,0.73)
 	if peer>0:
 		var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D

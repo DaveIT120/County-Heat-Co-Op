@@ -1,6 +1,7 @@
 extends RefCounted
-## Zuneigung der Bar-Figuren zum lokalen Spieler. Gespeichert pro Spielerprofil auf dem eigenen
-## Rechner (user://), damit sie in jeder Koop-Runde mitkommt. 10 Stufen à 100 Punkte; jede Stufe
+## Zuneigung der Bar-Figuren zum lokalen Spieler. Gespeichert pro Spielerprofil UND Spielstand
+## (Schlüssel "profil@spielstand") auf dem eigenen Rechner; jeder Spielstand beginnt bei null und
+## der Stand wird zusätzlich in jeden Speicherpunkt geschrieben, damit Laden ihn exakt zurückholt. 10 Stufen à 100 Punkte; jede Stufe
 ## schaltet später einen eigenen Spezial-Heist außerhalb der Karte frei (TODO, noch nicht gebaut).
 
 const FILE := "user://bar_cast_affection.cfg"
@@ -14,6 +15,7 @@ const GAIN := {
 	"accept": 15,
 	"done": 40,
 	"gift": 6,
+	"heist": 120,
 }
 const STAGES := ["Fremd", "Bekannt", "Stammgast", "Vertraut", "Verbündet", "Freundschaft",
 	"Komplizen", "Vertrauen", "Seelenverwandt", "Unzertrennlich", "Herzblut"]
@@ -23,15 +25,32 @@ var points := {}
 var talked := {}
 
 
-func load_for(profile_id: String) -> void:
-	profile = profile_id if not profile_id.is_empty() else "gast"
+func load_for(key: String) -> void:
+	profile = key if not key.is_empty() else "gast"
 	points = {}
 	talked = {}
 	var file := ConfigFile.new()
 	if file.load(FILE)!=OK:
 		return
-	points = file.get_value(profile, "points", {})
-	talked = file.get_value(profile, "talked", {})
+	var section := profile
+	# Alte Spielstände (vor der Trennung) erben einmalig die frühere, profilweite Zuneigung.
+	if not file.has_section(section) and profile.ends_with("@alt"):
+		section = profile.get_slice("@", 0)
+	if not file.has_section(section):
+		return
+	points = file.get_value(section, "points", {})
+	talked = file.get_value(section, "talked", {})
+
+
+func export_state() -> Dictionary:
+	return {"points": points.duplicate(), "talked": talked.duplicate()}
+
+
+func import_state(key: String, data: Dictionary) -> void:
+	profile = key if not key.is_empty() else "gast"
+	points = Dictionary(data.get("points", {})).duplicate()
+	talked = Dictionary(data.get("talked", {})).duplicate()
+	save()
 
 
 func save() -> void:

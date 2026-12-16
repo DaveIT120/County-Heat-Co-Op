@@ -18,6 +18,7 @@ var _crossing_cells := {}
 var _level_city: Rect2
 var _marking_city: Rect2
 var _asphalt := Props.material("#41484a", 0.0, 0.98)
+var _gravel := Props.material("#8a826f",0.0,0.98)
 var _walk_surface: StandardMaterial3D
 
 
@@ -47,7 +48,7 @@ func build(land: Node3D, roads: Node3D) -> void:
 		_bus_bay(bay)
 	for i in roads.paved_routes.size():
 		var route: Dictionary = roads.paved_routes[i]
-		_pave(route.curve,route.radius,route.urban,float(i)*0.00072)
+		_pave(route.curve,route.radius,route.urban,float(i)*0.00072,route.get("gravel",false))
 	for crossing in roads.crossings:
 		_crossing(crossing)
 	var paint := StandardMaterial3D.new()
@@ -58,6 +59,8 @@ func build(land: Node3D, roads: Node3D) -> void:
 	land.add_child(root)
 	for tile in _tiles.values():
 		_commit(root, tile.road, _asphalt, "Asphalt", true)
+		if tile.has("gravel"):
+			_commit(root,tile.gravel,_gravel,"Gravel",true)
 		_commit(root, tile.paint, paint, "Markings", false)
 		_commit(root, tile.walk, _walk_surface, "CountySidewalk", false)
 		_commit_pavement(root,tile.walk_collision)
@@ -93,7 +96,7 @@ func _quad_strip(surface: SurfaceTool,a: Vector2,b: Vector2,c: Vector2,d: Vector
 		surface.add_vertex(_point(point,lift))
 
 
-func _pave(curve: Curve2D, width: float, urban: bool, walk_offset: float) -> void:
+func _pave(curve: Curve2D, width: float, urban: bool, walk_offset: float, gravel: bool) -> void:
 	var length := curve.get_baked_length()
 	var step := 2.0
 	var distance := 0.0
@@ -107,18 +110,22 @@ func _pave(curve: Curve2D, width: float, urban: bool, walk_offset: float) -> voi
 		var normal_b := curve.sample_baked(maxf(0.0, end - 1.0)).direction_to(curve.sample_baked(minf(length, end + 1.0))).orthogonal() * -1.0
 		if not forward.is_zero_approx():
 			var tile := _tile(mid)
+			if gravel and not tile.has("gravel"):
+				tile.gravel = SurfaceTool.new()
+				tile.gravel.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var surface: SurfaceTool = tile.gravel if gravel else tile.road
 			# Short cross-section intervals keep the asphalt on the terrain on sloped roads.
 			var strips := ceili(width / 2.0)
 			for i in range(-strips, strips):
 				var low := width * float(i) / strips
 				var high := width * float(i + 1) / strips
-				_strip(tile.road, a, b, normal_a, normal_b, low, high, ROAD_HEIGHT)
+				_strip(surface,a,b,normal_a,normal_b,low,high,ROAD_HEIGHT-(0.008 if gravel else 0.0))
 			var bridge := _on_bridge_ramp(mid,forward)
 			if not bridge and (urban or _marking_city.has_point(mid) or _settlement_pavement(mid)):
 				for side in [-1.0,1.0]:
 					_pave_sidewalk(tile,curve.get_instance_id(),a,b,normal_a*float(side),normal_b*float(side),width,walk_offset)
 
-			if not _near_crossing(mid) and not bridge:
+			if not gravel and not _near_crossing(mid) and not bridge:
 				if int(distance) % 12 < 4:
 					_strip(tile.paint, a, b, normal_a, normal_b, -0.07, 0.07, PAINT_HEIGHT, YELLOW)
 				if width >= 7.0 or not urban:

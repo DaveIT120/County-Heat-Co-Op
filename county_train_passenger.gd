@@ -16,7 +16,9 @@ func setup(index: int, seat: Vector3) -> void:
 	_body = Crew.new()
 	_body.npc_render = true
 	add_child(_body)
-	_body.build([Color("#50728a"),Color("#9a6851"),Color("#62775d"),Color("#806287")][index%4])
+	var looks := preload("res://county_profiles.gd").appearance(hash(["passenger", index, seat]))
+	looks["detail_seed"] = absi(hash(["passenger_face", index, seat]))
+	_body.build([Color("#50728a"),Color("#9a6851"),Color("#62775d"),Color("#806287")][index%4],false,"",looks)
 	_prop = Node3D.new()
 	add_child(_prop)
 	match _activity:

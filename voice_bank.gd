@@ -1,0 +1,145 @@
+extends RefCounted
+## KI-Stimmen (vorab mit Piper erzeugt, siehe tools/voices/make_voices.py). Jede sprechende Figur
+## hat eigene Aufnahmen in res://assets/voice/<figur>/. Zeilen mit Platzhaltern (z. B. Namen der
+## heutigen Händlerinnen) werden aus Teilstücken zusammengesetzt. Fehlt eine Aufnahme, bleibt es still.
+
+const ROOT := "res://assets/voice/"
+const BUS := &"Stimmen"
+const SPEAKERS := {"Vesper":"vesper","Kranich":"kranich","Pförtner":"pfoertner","Valerie":"valerie",
+	"Rosalie":"rosalie","Mila":"mila","Ronja":"ronja","Margot":"margot"}
+static var _manifest := {}
+static var _loaded := false
+
+
+static func _ensure() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	var file := FileAccess.open(ROOT+"manifest.json",FileAccess.READ)
+	if file:
+		var data: Variant = JSON.parse_string(file.get_as_text())
+		if data is Dictionary:
+			_manifest = data
+
+
+static func speaker_id(speaker: String) -> String:
+	var key := speaker.strip_edges()
+	return SPEAKERS.get(key,key.to_lower())
+
+
+## Dateien für eine Zeile: genau, sonst Vorlage "Anfang %s Ende" mit Namen in der Mitte.
+static func clips(speaker: String,text: String) -> PackedStringArray:
+	_ensure()
+	var lines: Dictionary = _manifest.get(speaker_id(speaker),{})
+	var result := PackedStringArray()
+	var clean := text.strip_edges()
+	if lines.has(clean):
+		result.append(lines[clean])
+		return result
+	var best_head := ""
+	for piece: String in lines:
+		if piece.length()>best_head.length() and piece.length()>6 and clean.begins_with(piece):
+			best_head = piece
+	if best_head.is_empty():
+		return result
+	var rest := clean.substr(best_head.length()).strip_edges()
+	var tail := ""
+	for piece: String in lines:
+		if piece.length()>tail.length() and piece.length()>4 and rest.ends_with(piece) and piece!=best_head:
+			tail = piece
+	var middle := rest.substr(0,rest.length()-tail.length()).strip_edges()
+	result.append(lines[best_head])
+	for word in middle.replace(",","").split(" ",false):
+		if lines.has(word):
+			result.append(lines[word])
+	if not tail.is_empty():
+		result.append(lines[tail])
+	return result
+
+
+## "Vesper: Text" → Vesper spricht den Text. Ohne bekannten Sprecher passiert nichts.
+## Mit wait=true wird eine laufende Zeile zu Ende gesprochen und die neue hinten angestellt.
+static func say_line(parent: Node,line: String,wait := false) -> void:
+	var split := line.find(": ")
+	if split<=0:
+		return
+	say(parent,line.substr(0,split),line.substr(split+2),wait)
+
+
+static func say(parent: Node,speaker: String,text: String,wait := false) -> void:
+	if not is_instance_valid(parent) or not parent.is_inside_tree():
+		return
+	var files := clips(speaker,text)
+	var player := _player(parent)
+	if wait and player.playing:
+		var queue: PackedStringArray = player.get_meta("queue",PackedStringArray())
+		queue.append_array(files)
+		player.set_meta("queue",queue)
+		return
+	player.stop()
+	player.set_meta("queue",files)
+	_next(player)
+
+
+static func stop(parent: Node) -> void:
+	if is_instance_valid(parent):
+		var player := parent.get_node_or_null("Stimme") as AudioStreamPlayer
+		if player:
+			player.set_meta("queue",PackedStringArray())
+			player.stop()
+
+
+## Lautstärke der laufenden Aufnahme (0..1) – für Lippenbewegung. Liest die WAV-Daten an der
+## aktuellen Abspielstelle (RMS über ~30 ms).
+static func level(parent: Node) -> float:
+	var player := parent.get_node_or_null("Stimme") as AudioStreamPlayer if is_instance_valid(parent) else null
+	if not player or not player.playing:
+		return 0.0
+	var stream := player.stream as AudioStreamWAV
+	if not stream or stream.format!=AudioStreamWAV.FORMAT_16_BITS:
+		return 0.6
+	var data := stream.data
+	var channels := 2 if stream.stereo else 1
+	var center := int(player.get_playback_position()*stream.mix_rate)*2*channels
+	var window := int(stream.mix_rate*0.03)*2*channels
+	var total := 0.0
+	var count := 0
+	var i := maxi(0,center-window/2)
+	while i<mini(data.size()-1,center+window/2):
+		var sample := data.decode_s16(i)/32768.0
+		total += sample*sample
+		count += 1
+		i += 2*channels*4
+	if count==0:
+		return 0.0
+	return clampf(sqrt(total/count)*5.0,0.0,1.0)
+
+
+static func speaking(parent: Node) -> bool:
+	var player := parent.get_node_or_null("Stimme") as AudioStreamPlayer if is_instance_valid(parent) else null
+	return player!=null and player.playing
+
+
+static func _player(parent: Node) -> AudioStreamPlayer:
+	var player := parent.get_node_or_null("Stimme") as AudioStreamPlayer
+	if not player:
+		player = AudioStreamPlayer.new()
+		player.name = "Stimme"
+		player.bus = BUS if AudioServer.get_bus_index(BUS)>=0 else &"Master"
+		player.volume_db = -2.0
+		parent.add_child(player)
+		player.finished.connect(func(): _next(player))
+	return player
+
+
+static func _next(player: AudioStreamPlayer) -> void:
+	var queue: PackedStringArray = player.get_meta("queue",PackedStringArray())
+	while not queue.is_empty():
+		var file := queue[0]
+		queue.remove_at(0)
+		player.set_meta("queue",queue)
+		var stream := load(ROOT+file) as AudioStream
+		if stream:
+			player.stream = stream
+			player.play()
+			return

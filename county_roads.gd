@@ -35,7 +35,7 @@ var travel := preload("res://city_routes.gd").new()
 const CITY_BOUNDS := Rect2(-690,-490,1380,980)
 
 
-func build() -> void:
+func build(heist_layout: Script = null) -> void:
 	for site_name in SITES:
 		var site: Rect2 = SITES[site_name]
 		atlas.fill_rect(Rect2i(site.position + Vector2.ONE * HALF, site.size), Color.BLUE)
@@ -59,6 +59,9 @@ func build() -> void:
 	_route([Vector2(-252,-1610), Vector2(-170,-1610), Vector2(460,-1740), Vector2(780,-1380), Vector2(875,-890)], 8)
 	_route([Vector2(970,210), Vector2(1020,460), Vector2(1180,640), Vector2(1200,770), Vector2(1200,836)], 9)
 	_route([Vector2(1200,1124), Vector2(1200,1200), Vector2(1460,1580), Vector2(1010,1820), Vector2(520,2048)], 9)
+	if heist_layout:
+		_route(heist_layout.ACCESS,7)
+		_route(heist_layout.SERVICE,5,false,false,true)
 	# Both bypasses cross an existing county road and connect back to the city grid.
 	_route([Vector2(-1410,-10),Vector2(-1190,100),Vector2(-1080,120),Vector2(-1020,120)],9)
 	_route([Vector2(-740,120),Vector2(-710,120),_junction(-610,117)],9)
@@ -202,7 +205,7 @@ func _junction(x: float, z: float) -> Vector2:
 	return Vector2(x + 27*sin(z/160.0 + x/310.0), z + bend)
 
 
-func _route(points: Array, radius: int, urban := false, sidewalks_only := false) -> void:
+func _route(points: Array, radius: int, urban := false, sidewalks_only := false, gravel := false) -> void:
 	var curve := Curve2D.new()
 	curve.bake_interval = 2.0
 	for i in points.size():
@@ -217,7 +220,7 @@ func _route(points: Array, radius: int, urban := false, sidewalks_only := false)
 		for point in samples:
 			_stamp(Vector2i(point.round()) + Vector2i.ONE * HALF, radius + 4, Color(0,0.5,1))
 		return
-	paved_routes.append({"curve": curve, "radius": radius, "urban": urban})
+	paved_routes.append({"curve": curve, "radius": radius, "urban": urban, "gravel": gravel})
 	if not urban:
 		# Extend the sidewalk through trunk-road junctions while preserving existing asphalt.
 		for point in samples:
@@ -238,7 +241,7 @@ func _route(points: Array, radius: int, urban := false, sidewalks_only := false)
 		distance += 23.0 if urban else 34.0 + 5.0 * sin(distance * 0.19)
 	for point in samples:
 		_stamp(Vector2i(point.round()) + Vector2i.ONE * HALF, radius, Color.RED)
-	if radius >= 5:
+	if radius >= 5 and not gravel:
 		for i in samples.size() - 1:
 			if i % 8 < 3:
 				var pixel := Vector2i(samples[i].round()) + Vector2i.ONE * HALF

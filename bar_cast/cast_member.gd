@@ -26,6 +26,8 @@ var action: StringName
 var owner_role := false
 var wander := true
 var frozen := false
+## Während einer Cinematic: sofort an den Heimplatz, kein Umherlaufen, kein Herumschauen.
+var scripted := false
 ## Vesper serviert gerade ein Getränk (Cinematic): steht an seinem Platz, Hand an der Theke.
 var serving := false
 var state := {}
@@ -158,7 +160,12 @@ func plan(t: float) -> Dictionary:
 
 func tick(delta: float, players: Array, t: float) -> void:
 	_time += delta
-	if serving:
+	if scripted:
+		state = {"pos": _home[1], "yaw": _home[2], "seat": 1.0 if seated else 0.0, "act": "idle", "home": true, "walking": false}
+		position = _home[1]
+		_last_position = position
+		_yaw = float(_home[2])
+	elif serving:
 		state = {"pos": _home[1], "yaw": _home[2], "seat": 0.0, "act": "idle", "home": true, "walking": false}
 	elif not frozen or state.is_empty():
 		state = plan(t)
@@ -182,6 +189,8 @@ func tick(delta: float, players: Array, t: float) -> void:
 				nearest = gap
 				var local := to_local(player.global_position)
 				target = clampf(atan2(-local.x, -local.z), -1.0, 1.0)
+	if scripted:
+		target = 0.0
 	_look = lerp_angle(_look, target, minf(1.0, delta*4.0))
 	_animate_extras()
 	var pitch := sin(_time*0.7)*0.04

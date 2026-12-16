@@ -166,7 +166,7 @@ func refresh() -> void:
 		menu.set_item_metadata(index,id)
 	saves.clear()
 	for file in preload("res://county_checkpoint.gd").files(profiles.active_id):
-		saves.add_item(file.get_slice("_",0).replace("T","  "))
+		saves.add_item(_world.save_label(file) if _world.has_method("save_label") else file.get_slice("_",0).replace("T","  "))
 		saves.set_item_metadata(saves.item_count-1,file)
 	resume.disabled = saves.item_count==0
 	saves.visible = not resume.disabled

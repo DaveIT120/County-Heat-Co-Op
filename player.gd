@@ -34,7 +34,13 @@ const BODY_REGIONS := {&"head":"Kopf",&"torso":"Rumpf",&"left_arm":"Linker Arm",
 var body_health := {}
 var _pool: Node3D
 var _water_check := 0.0
+var heist_time_scale := 1.0
+var heist_time_ends := 0.0
 var flying := false
+var noclip := false
+var godmode := false
+var _noclip_body_mask := 0
+var _noclip_camera_mask := 0
 var hud: PlayerHUD
 var input_enabled := true
 var map_movement := false
@@ -73,6 +79,7 @@ var _sent_position := Vector3.ZERO
 var _received_motion_ms := -1
 var _remote_velocity := Vector3.ZERO
 var _remote_position: Vector3
+var _heist_heading := INF
 var _remote_yaw := 0.0
 var _remote_head_yaw := 0.0
 var _remote_pitch := 0.0
@@ -176,6 +183,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if gear.locked():
 		return
+	var heist: Node3D = field_site.get_parent().heist
+	if heist and heist.controls(self):
+		if event.is_action_pressed("interact") and heist.cinema.id.is_empty():
+			heist.show_planner()
+		elif event is InputEventMouseMotion and heist.cinema.id.is_empty():
+			# Im Van frei umschauen (Kopf drehen, Mitspieler ansehen).
+			_look(event.relative)
+		return
+	if heist and heist.carrying(multiplayer.get_unique_id()) and not event is InputEventMouseMotion:
+		if event.is_action("fire") or event.is_action("aim_weapon") or event.is_action("reload") or event.is_action("holster") or _is_heist_slot(event):
+			return
 	if transit_seat.x < 0 and (car_pose<=0.03 or event.is_action("interact")) and gear.handle_input(event):
 		return
 	if car_pose > 0.03 and not event is InputEventMouseMotion:
@@ -214,6 +232,13 @@ func _look(relative: Vector2) -> void:
 	if not _seat_engaged:
 		camera.rotation.x = clampf(camera.rotation.x - relative.y * sensitivity, -MAX_PITCH, MAX_PITCH)
 	_sync_cameras()
+
+
+func _is_heist_slot(event: InputEvent) -> bool:
+	for action in Bindings.SLOT_ACTIONS:
+		if event.is_action(action):
+			return true
+	return false
 
 
 func _set_third_person(enabled: bool) -> void:
@@ -290,6 +315,27 @@ func face_service(target: Vector3) -> void:
 	_sync_cameras()
 
 
+func set_noclip(enabled: bool) -> String:
+	if enabled == noclip:
+		return "Noclip: an" if noclip else "Noclip: aus"
+	if enabled:
+		if health<=0 or car_pose>0.0 or transit_seat.x>=0 or _seat_engaged or field_site.driven_car(multiplayer.get_unique_id())!=null:
+			return "Noclip ist verfügbar, sobald du zu Fuß unterwegs bist."
+		_noclip_body_mask = collision_mask
+		_noclip_camera_mask = camera_arm.collision_mask
+		collision_mask = 0
+		camera_arm.collision_mask = 0
+		_reset_posture()
+	else:
+		if not _can_stand(_noclip_body_mask):
+			return "Noclip bleibt an. Flieg zum Ausschalten aus der Geometrie heraus."
+		collision_mask = _noclip_body_mask
+		camera_arm.collision_mask = _noclip_camera_mask
+	noclip = enabled
+	velocity = Vector3.ZERO
+	return "Noclip: an" if noclip else "Noclip: aus"
+
+
 func teleport_on_foot(destination: Vector3) -> void:
 	if gear:
 		gear.pack_mount()
@@ -322,6 +368,9 @@ func _physics_process(delta: float) -> void:
 			_remote_fists, _remote_service, _remote_service_item, _posture, _car_look_yaw)
 		return
 	var bar: Node3D = field_site.get_parent().bar
+	if heist_time_ends>0.0 and field_site.get_parent().clock.seconds()>=heist_time_ends:
+		heist_time_ends = 0.0
+		heist_time_scale = 1.0
 	if bar.controls(self):
 		bar.tick_player(self,delta)
 		return
@@ -333,8 +382,16 @@ func _physics_process(delta: float) -> void:
 		_reset_body_health()
 		hud.health = 100
 		hud.queue_redraw()
-		teleport_on_foot(spawn_transform.origin)
+		var heist_spot: Vector3 = heist_node().respawn_point(self) if heist_node() else Vector3.INF
+		teleport_on_foot(heist_spot if heist_spot.is_finite() else spawn_transform.origin)
 
+	var heist: Node3D = field_site.get_parent().heist
+	if heist and heist.controls(self):
+		heist.tick_player(self,delta)
+		return
+	if is_finite(_heist_heading):
+		_heist_heading = INF
+		car_pose = 0.0
 	var transit: Node3D = field_site.get_parent().transit
 	var transit_text: String = transit.prompt(self,multiplayer.get_unique_id()) if input_enabled and not field_site.get_parent().train_view else ""
 	_transit_prompt.text = "[%s] %s" % [Bindings.display_name(&"interact"), transit_text] if not transit_text.is_empty() else ""
@@ -351,7 +408,7 @@ func _physics_process(delta: float) -> void:
 	var jump := false
 	var crouch_pressed := false
 	var slide_pressed := false
-	if _movement_enabled() and not gear.locked() and not gear.activity_blocks_movement():
+	if heist_time_scale>0.0 and _movement_enabled() and not gear.locked() and not gear.activity_blocks_movement():
 		axes = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		jump = Input.is_action_just_pressed("jump")
 		crouch_pressed = Input.is_action_just_pressed("crouch")
@@ -359,8 +416,15 @@ func _physics_process(delta: float) -> void:
 	_move_local(delta, axes, jump, crouch_pressed, slide_pressed)
 
 
+func set_godmode(enabled: bool) -> String:
+	godmode = enabled
+	hud.infinite_ammo = enabled
+	hud.queue_redraw()
+	return "Godmode an · Unverwundbar und unbegrenzt Munition" if enabled else "Godmode aus"
+
+
 func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &"", region: StringName = &"torso") -> void:
-	if not is_multiplayer_authority() or amount <= 0 or health == 0:
+	if not is_multiplayer_authority() or godmode or amount <= 0 or health == 0:
 		return
 	var protected := roundi(float(amount) * Outfits.protection(gear.outfit[&"vest"], caliber)) if region == &"torso" else 0
 	var loss := mini(health, amount - protected)
@@ -418,17 +482,18 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	var previous_yaw := rotation.y
 	var direction := _turn_and_move(delta, axes)
 	var swimming := _water_surface(delta)
-	var sprinting := not flying and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
+	var flight := flying or noclip
+	var sprinting := not flight and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
 	_update_posture(delta, direction, crouch_pressed, slide_pressed, sprinting)
 	if jump and is_on_floor() and not _crouched:
 		velocity.y = JUMP_SPEED
 	running = sprinting and not _crouched
 	var pace := CROUCH_SPEED if _crouched else RUN_SPEED if running else SPEED
-	var movement_speed := pace * Outfits.movement_multiplier(gear.outfit[&"vest"])
+	var movement_speed := pace*Outfits.movement_multiplier(gear.outfit[&"vest"])*heist_time_scale
 	var motion := _slide_heading * _slide_speed if _slide_remaining > 0.0 else direction * movement_speed
 	velocity.x = motion.x
 	velocity.z = motion.z
-	if flying:
+	if flight:
 		var lift := 0.0
 		if _movement_enabled():
 			lift = Input.get_action_strength("jump") - Input.get_action_strength("fly_down")
@@ -449,17 +514,17 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		velocity.y -= gravity * delta
 	var impact_speed := -velocity.y
 	var airborne := not is_on_floor()
-	if not airborne and not flying and not swimming and velocity.y<=0.0:
+	if not airborne and not flight and not swimming and velocity.y<=0.0:
 		_step_threshold(velocity.slide(Vector3.UP)*delta)
 	move_and_slide()
-	if airborne and is_on_floor() and not flying and not swimming and impact_speed > 9.5:
+	if airborne and is_on_floor() and not flight and not swimming and impact_speed > 9.5:
 		var damage := roundi(pow(impact_speed - 9.5, 1.37) * 2.2)
 		apply_damage(damage / 2,global_position, &"", &"left_leg")
 		apply_damage(damage - damage / 2,global_position, &"", &"right_leg")
 	if is_on_wall():
 		_slide_remaining = 0.0
 	var traveled_velocity := get_real_velocity()
-	if is_on_floor() and not flying and not swimming:
+	if is_on_floor() and not flight and not swimming:
 		if airborne and impact_speed>2.8:
 			Sounds.play_effect(self,&"land",-10.0)
 			field_site.get_parent().security.footfall(impact_speed>5.0)
@@ -478,7 +543,12 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		else:
 			_step_distance = 0.0
 
-	if global_position.y < -8.0 and not field_site.get_parent().bar.contains(global_position) and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
+	_track_safe_spot(delta)
+	if _fell_out_of_map():
+		# Fallnetz: zurück auf den letzten sicheren Boden statt durch die Welt zu fallen.
+		teleport_on_foot(_safe_spot+Vector3.UP*0.35)
+		gear.notice("Zurückgesetzt – dort ging es aus der Karte.")
+	elif not noclip and global_position.y < -8.0 and not field_site.get_parent().bar.contains(global_position) and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
 		global_transform = spawn_transform
 		health = 100
 		_reset_body_health()
@@ -571,14 +641,14 @@ func _water_surface(delta: float) -> bool:
 func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, slide_pressed: bool, sprinting: bool) -> void:
 	_slide_remaining = maxf(0.0, _slide_remaining - delta)
 	_slide_cooldown = maxf(0.0, _slide_cooldown - delta)
-	if flying:
+	if flying or noclip:
 		_wants_crouch = false
 		_slide_remaining = 0.0
 	elif sprinting:
 		_wants_crouch = false
 	elif crouch_pressed:
 		_wants_crouch = not _wants_crouch
-	if slide_pressed and not flying and _slide_cooldown <= 0.0 and is_on_floor() and not direction.is_zero_approx():
+	if slide_pressed and not (flying or noclip) and _slide_cooldown <= 0.0 and is_on_floor() and not direction.is_zero_approx():
 		var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 		_slide_heading = horizontal.normalized() if horizontal.length() > 2.0 and horizontal.dot(direction) > 0.0 else direction.normalized()
 		_slide_remaining = SLIDE_DURATION
@@ -587,7 +657,7 @@ func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, sli
 	elif _slide_remaining > 0.0:
 		_slide_speed = move_toward(_slide_speed, CROUCH_SPEED, 10.1 * delta)
 	var sliding := _slide_remaining > 0.0
-	if _wants_crouch or sliding or gear.deploying or _in_room_duct():
+	if not noclip and (_wants_crouch or sliding or gear.deploying or _in_room_duct()):
 		_set_collider_crouched(true)
 	elif _crouched and _can_stand():
 		_set_collider_crouched(false)
@@ -595,10 +665,10 @@ func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, sli
 	_posture.y = move_toward(_posture.y, float(sliding), 10.0 * delta)
 
 
-func _can_stand() -> bool:
+func _can_stand(mask := -1) -> bool:
 	var clearance := PhysicsShapeQueryParameters3D.new()
 	clearance.shape = _standing_capsule
-	clearance.collision_mask = collision_mask
+	clearance.collision_mask = collision_mask if mask<0 else mask
 	clearance.exclude = [get_rid()]
 	clearance.transform = Transform3D(global_basis, to_global(_capsule_offset) + Vector3.UP * 0.035)
 	return get_world_3d().direct_space_state.intersect_shape(clearance, 1).is_empty()
@@ -682,6 +752,58 @@ func set_transit_seat(assignment: Vector2i, exit_at: Vector3) -> void:
 	elif exit_at.is_finite():
 		teleport_on_foot(exit_at)
 	car_pose = 1.0 if assignment.x >= 0 else 0.0
+
+
+var _safe_spot := Vector3.INF
+var _safe_timer := 0.0
+
+
+## Merkt sich regelmäßig eine Stelle mit festem Boden unter den Füßen.
+func _track_safe_spot(delta: float) -> void:
+	_safe_timer -= delta
+	if _safe_timer>0.0 or noclip or flying or not is_on_floor() or car_pose>0.03 or transit_seat.x>=0:
+		return
+	_safe_timer = 0.4
+	var floor_body := get_last_slide_collision().get_collider() if get_slide_collision_count()>0 else null
+	if floor_body is RigidBody3D or floor_body is CharacterBody3D:
+		return
+	_safe_spot = global_position
+
+
+## Deutlich unter dem Gelände und im freien Fall, außerhalb von Bar und Bahntunnel.
+func _fell_out_of_map() -> bool:
+	if noclip or flying or not _safe_spot.is_finite() or velocity.y>-6.0:
+		return false
+	var world: Node = field_site.get_parent()
+	if world.bar.contains(global_position):
+		return false
+	var land: Node = world.get_node("Landscape")
+	if land.station.permits_depth(global_position):
+		return false
+	return global_position.y<land._ground_y(global_position.x,global_position.z)-9.0
+
+
+func heist_node() -> Node3D:
+	var world: Node = field_site.get_parent() if field_site else null
+	return world.heist if world and world.get("heist") else null
+
+
+## Sitz im Missionsvan: Körper folgt dem Van, der Blick bleibt frei (wie in der Bahn).
+func ride_heist_seat(delta: float, at: Vector3, heading: float) -> void:
+	var previous_yaw := rotation.y
+	if is_finite(_heist_heading):
+		_view_yaw += angle_difference(_heist_heading, heading)
+	else:
+		_view_yaw = heading
+	_heist_heading = heading
+	rotation.y = heading
+	car_pose = 1.0
+	global_position = at
+	velocity = Vector3.ZERO
+	running = false
+	_shot_facing_time = 0.0
+	_sync_cameras()
+	_render_and_sync(delta, Vector2.ZERO, true, angle_difference(previous_yaw, rotation.y) / maxf(delta, 0.001))
 
 
 func _ride_transit(delta: float, car: Node3D) -> void:

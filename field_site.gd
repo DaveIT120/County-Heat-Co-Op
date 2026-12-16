@@ -709,7 +709,7 @@ func _physics_process(delta: float) -> void:
 			var player := instance_from_id(shot.player) as CharacterBody3D if shot.player>0 else null
 			var escort := instance_from_id(shot.escort) as Car if shot.escort>0 else null
 			if is_instance_valid(officer) and officer.health>0 and (not player or player.health>0):
-				police_shot(officer,shot.at,player,escort)
+				police_shot(officer,shot.at,player,escort,shot.damage,shot.get("origin",Vector3.INF))
 	_range_visibility_tick -= delta
 	if _range_visibility_tick<=0.0:
 		_range_visibility_tick = 0.18
@@ -1092,6 +1092,8 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			break
 		if collider is StaticBody3D and collider.is_in_group("county_window"):
 			break_window(collider,hit.shape,peer)
+		if collider and collider.has_meta("heist_camera") and get_parent().heist:
+			confirmed = get_parent().heist.damage_camera(collider.get_meta("heist_camera")) or confirmed
 		if collider and collider.has_meta("security_camera"):
 			confirmed = get_parent().security.damage_camera(collider) or confirmed
 		if collider and collider.is_in_group("county_actor"):
@@ -1195,16 +1197,16 @@ func police_clear_window(officer: CharacterBody3D, target: Vector3) -> bool:
 	return true
 
 
-func queue_police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, escort: Car = null) -> void:
+func queue_police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, escort: Car = null, damage := 24, origin := Vector3.INF) -> void:
 	if multiplayer.is_server():
 		_police_shots.append({"officer":officer.get_instance_id(),"at":target,
-			"player":player.get_instance_id() if player else 0,"escort":escort.get_instance_id() if escort else 0})
+			"player":player.get_instance_id() if player else 0,"escort":escort.get_instance_id() if escort else 0,"damage":damage,"origin":origin})
 
 
-func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, escort: Car = null) -> void:
+func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, escort: Car = null, damage := 24, origin := Vector3.INF) -> void:
 	if not multiplayer.is_server():
 		return
-	var from := officer.global_position+Vector3.UP*1.35
+	var from := origin if origin.is_finite() else officer.global_position+Vector3.UP*1.35
 	var excluded: Array[RID] = [officer.get_rid()]
 	var rail := bool(escort and escort.has_method("has_mafia_rails") and escort.has_mafia_rails() and officer.is_mafia_rider())
 	if escort:
@@ -1235,7 +1237,7 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 		end = player_impact
 		hit.clear()
 		var caliber: StringName = Catalog.weapon(officer.duty_weapon).ammo if officer.has_meta("large_stash_guard") else &""
-		melee._feedback(player.get_multiplayer_authority(),24,from,&"police",caliber)
+		melee._feedback(player.get_multiplayer_authority(),damage,from,&"police",caliber)
 	elif collider is StaticBody3D and collider.is_in_group("county_window"):
 		break_window(collider,hit.shape)
 	elif collider is Wheel or collider is Car:
@@ -1246,7 +1248,7 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 			wheels.append(collider.index)
 		vehicle.receive_bullet_damage(int(wheels.is_empty()),wheels,officer.duty_weapon)
 	elif collider and collider.is_in_group("county_actor"):
-		collider.receive_shot(24,from,0,1.25,end)
+		collider.receive_shot(damage,from,0,1.25,end)
 	var endpoints := PackedVector3Array([end])
 	var normals := PackedVector3Array([hit.get("normal",Vector3.ZERO)])
 	var targets := PackedInt32Array([-1])

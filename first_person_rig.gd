@@ -578,7 +578,7 @@ func _apply_feel(_delta: float, cycling: float) -> void:
 		if _style == &"pistol":
 			var locked := 1.0 - smoothstep(Swap.INSERT + 0.03, Swap.INSERT + 0.07, p)
 			_parts.slide.position.z = _slide_rest.z + locked * smoothstep(0.02, 0.10, p) * 0.040
-		elif _style not in [&"belt", &"mounted"]:
+		elif _style not in [&"belt", &"mounted", &"revolver"]:
 			var rack := smoothstep(0.88, 0.92, p) * (1.0 - smoothstep(0.93, 0.98, p))
 			_parts.slide.position.z = _slide_rest.z + rack * 0.075
 			rot.z -= rack * 0.25

@@ -138,7 +138,7 @@ func wants_aim() -> bool:
 
 
 func wants_shot_pose() -> bool:
-	if not equipped or loaded <= 0 or busy() or customizing or not player.input_enabled:
+	if not equipped or not _has_round_to_fire() or busy() or customizing or not player.input_enabled:
 		return false
 	return _third_shot_ready or _third_shot_queued or (_fire_delay <= 0.02 and (_fire_pressed or _automatic_fire()))
 
@@ -201,7 +201,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	if (_fire_pressed or _third_shot_queued or _automatic_fire()) and available and not driving and equipped \
 		and (not Catalog.weapon(weapon_id).mounted or deploying and deployment_time >= 0.43):
 		_third_shot_queued = false
-		if player.third_person and loaded > 0 and _fire_delay <= 0.0:
+		if player.third_person and _has_round_to_fire() and _fire_delay <= 0.0:
 			_third_shot_queued = absf(angle_difference(player.rotation.y, player.facing_heading())) > 0.16
 			_third_shot_ready = not _third_shot_queued
 		else:
@@ -297,6 +297,11 @@ func _cancel_throw() -> void:
 
 
 func _interact() -> void:
+	if String(_focus).begins_with("heist_"):
+		var heist: Node3D = site.get_parent().heist
+		if heist:
+			heist.request(String(_focus).trim_prefix("heist_"))
+		return
 	if String(_focus).begins_with("military_fence_"):
 		site.get_parent().military_base.request_cut(_focus)
 		return
@@ -378,6 +383,10 @@ func _interact() -> void:
 
 
 func _context_label() -> String:
+	if String(_focus).begins_with("heist_"):
+		var heist: Node3D = site.get_parent().heist
+		if heist:
+			return "[%s] %s" % [Bindings.display_name(&"interact"),heist.interaction_prompt(String(_focus))]
 	if String(_focus).begins_with("military_fence_"):
 		return "[%s] Zaun schneiden · Bolzenschneider" % Bindings.display_name(&"interact")
 	if String(_focus).begins_with("shady_dealer"):
@@ -678,6 +687,33 @@ func in_weapon_free_zone() -> bool:
 	return world!=null and world.get("bar")!=null and world.bar.contains(player.global_position)
 
 
+func give_full_kit() -> String:
+	if busy() or deploying or customizing or carrying_cargo() or player.health<=0 or player.car_pose>0.03 or player.transit_seat.x>=0:
+		return "Das Kit kann gerade nicht ausgerüstet werden."
+	var trial := Inventory.new()
+	trial.width = inventory.width
+	trial.height = inventory.height
+	trial.slots.assign(inventory.slots.duplicate(true))
+	var rifle := &"full_rifle"
+	var revolver := &"double_revolver"
+	for item: StringName in [rifle,revolver,&"knife"]:
+		if trial.count(item)==0 and trial.add(item,1)==0:
+			return "Im Inventar fehlt Platz für das komplette Kit."
+	inventory.slots.assign(trial.slots)
+	for id: StringName in [rifle,revolver]:
+		var spec := Catalog.weapon(id)
+		if not _weapons.has(id):
+			_weapons[id] = {"parts":Catalog.factory_parts(id)}
+		_weapons[id].loaded = Catalog.capacity(id,_weapons[id].parts.get(&"magazine",&""))
+		_assigned[spec.slot] = id
+		_seen[id] = true
+	if in_weapon_free_zone():
+		_refresh()
+		return "Kit in Slots 1, 2 und 4. In der Bar bleiben die Waffen verstaut."
+	equip_weapon(rifle)
+	return "Kit ausgerüstet · 1 Gewehr · 2 Revolver · 4 Messer"
+
+
 func equip_weapon(id: StringName) -> void:
 	if carrying_cargo() or busy() or player.car_pose > 0.03 or not _weapons.has(id) or inventory.count(id) == 0:
 		return
@@ -795,6 +831,10 @@ func select_slot(index: int) -> void:
 	player.hud.queue_redraw()
 
 
+func _has_round_to_fire() -> bool:
+	return player.godmode or loaded>0
+
+
 func _fire() -> void:
 	if not equipped or _fire_delay > 0:
 		return
@@ -806,11 +846,12 @@ func _fire() -> void:
 	if spec.mounted and (not deploying or deployment_time < 0.43):
 		return
 	_fire_delay = spec.interval
-	if loaded == 0:
+	if not _has_round_to_fire():
 		_play_sound(&"latch")
 		notice("Magazine empty")
 		return
-	loaded -= 1
+	if not player.godmode:
+		loaded -= 1
 	var accuracy: float = spec.spread * Catalog.sight_accuracy(attachments.sight)
 	if _aiming:
 		accuracy *= 0.70

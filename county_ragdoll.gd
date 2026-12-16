@@ -4,7 +4,12 @@ const Props := preload("res://prop_mesh.gd")
 var _parts: Array[RigidBody3D] = []
 
 
-func build(at: Vector3, yaw: float, jacket: Color, push: Vector3, point := Vector3.INF) -> void:
+## Leiche bauen. Ist source eine Crew-Figur (crew_model.gd), übernimmt die Leiche deren Körperteile
+## mit allen Farben, Frisur, Gesicht, Uniform und Kostüm in der letzten Pose. Sonst Einheitspuppe.
+func build(at: Vector3, yaw: float, jacket: Color, push: Vector3, point := Vector3.INF, source: Node3D = null) -> void:
+	if is_instance_valid(source) and source.get("_torso") is Node3D and not source.get("_arms").is_empty():
+		_build_from(source, push, point)
+		return
 	global_position = at
 	rotation.y = yaw
 	var top := Props.material(jacket.to_html())
@@ -18,14 +23,103 @@ func build(at: Vector3, yaw: float, jacket: Color, push: Vector3, point := Vecto
 		for angle in [-0.77,0.77]:
 			var cross := Props.box(head,Vector3(0.049,0.011,0.007),Vector3(x,0.022,-0.119),soles)
 			cross.rotation.z = angle
-	_join(torso,head,Vector3(0,1.38,0))
+	_join(torso,head,to_global(Vector3(0,1.38,0)))
 	for side in [-1,1]:
 		var arm := _part("Arm",Vector3(side*0.297,1.08,0),Vector3(0.14,0.48,0.14),skin,0.63)
 		Props.box(arm,Vector3(0.151,0.17,0.151),Vector3(0,0.14,0),top)
 		var leg := _part("Leg",Vector3(side*0.105,0.55,0),Vector3(0.17,0.60,0.18),jeans,0.88)
 		Props.box(leg,Vector3(0.17,0.12,0.24),Vector3(0,-0.29,-0.035),soles)
-		_join(torso,arm,Vector3(side*0.23,1.28,0))
-		_join(torso,leg,Vector3(side*0.105,0.82,0))
+		_join(torso,arm,to_global(Vector3(side*0.23,1.28,0)))
+		_join(torso,leg,to_global(Vector3(side*0.105,0.82,0)))
+	_launch(torso, head, push, point)
+	_settle()
+
+
+## Teile der Figur in Weltlage nachbauen: Rumpf (mit Hüfte), Kopf, je Arm Ober- und Unterarm, je Bein
+## Ober- und Unterschenkel. Gelenke sitzen an den Pivots der Figur.
+func _build_from(source: Node3D, push: Vector3, point: Vector3) -> void:
+	global_transform = Transform3D(Basis.IDENTITY, source.global_position)
+	var face: Node3D = source.get("face")
+	if is_instance_valid(face) and face.visible and face.has_method("set_mood"):
+		face.set_mood(&"dead")
+	var hips: Node3D = source.get("_hips")
+	var torso_pivot: Node3D = source.get("_torso")
+	var head_pivot: Node3D = source.get("_head")
+	var arms: Array = source.get("_arms")
+	var forearms: Array = source.get("_forearms")
+	var thighs: Array = source.get("_thighs")
+	var shins: Array = source.get("_shins")
+	var stop := [head_pivot]+arms+forearms+thighs+shins
+	var torso := _copy_part("Torso", torso_pivot, [torso_pivot, hips], stop, 2.1)
+	var head := _copy_part("Head", head_pivot, [head_pivot], [], 0.72)
+	_join(torso, head, head_pivot.global_position)
+	for side in 2:
+		var upper := _copy_part("Arm", arms[side], [arms[side]], [forearms[side]], 0.34)
+		var lower := _copy_part("Forearm", forearms[side], [forearms[side]], [], 0.29)
+		_join(torso, upper, arms[side].global_position)
+		_join(upper, lower, forearms[side].global_position)
+		var thigh := _copy_part("Thigh", thighs[side], [thighs[side]], [shins[side]], 0.5)
+		var shin := _copy_part("Shin", shins[side], [shins[side]], [], 0.38)
+		_join(torso, thigh, thighs[side].global_position)
+		_join(thigh, shin, shins[side].global_position)
+	_launch(torso, head, push, point)
+	_settle()
+
+
+## Ein Teil: RigidBody an der Weltlage des Pivots, darin Kopien aller sichtbaren Meshes unter roots,
+## ohne in stop-Pivots hinabzusteigen. Kollision als Box um die kopierten Meshes.
+func _copy_part(label: String, pivot: Node3D, roots: Array, stop: Array, weight: float) -> RigidBody3D:
+	var body := RigidBody3D.new()
+	body.name = label
+	body.mass = weight
+	body.collision_layer = 0
+	body.collision_mask = 1
+	body.linear_damp = 1.1
+	body.angular_damp = 1.6
+	add_child(body, true)
+	var frame := pivot.global_transform.orthonormalized()
+	body.global_transform = frame
+	var bounds := AABB()
+	var first := true
+	for root in roots:
+		for mesh in _meshes(root, stop):
+			var copy := MeshInstance3D.new()
+			copy.mesh = mesh.mesh
+			copy.material_override = mesh.material_override
+			copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			copy.layers = mesh.layers
+			body.add_child(copy)
+			copy.transform = frame.affine_inverse()*mesh.global_transform
+			var box: AABB = copy.transform*mesh.get_aabb()
+			bounds = box if first else bounds.merge(box)
+			first = false
+	if first:
+		bounds = AABB(Vector3(-0.05, -0.05, -0.05), Vector3(0.1, 0.1, 0.1))
+	var shape := BoxShape3D.new()
+	shape.size = (bounds.size*0.92).max(Vector3(0.06, 0.06, 0.06))
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	collider.position = bounds.get_center()
+	body.add_child(collider)
+	_parts.append(body)
+	return body
+
+
+func _meshes(root: Node, stop: Array) -> Array:
+	var found := []
+	for child in root.get_children():
+		if child in stop:
+			continue
+		var node := child as Node3D
+		if not node or not node.visible:
+			continue
+		if node is MeshInstance3D and (node as MeshInstance3D).mesh:
+			found.append(node)
+		found.append_array(_meshes(node, stop))
+	return found
+
+
+func _launch(torso: RigidBody3D, head: RigidBody3D, push: Vector3, point: Vector3) -> void:
 	var impact := point if point.is_finite() else torso.global_position
 	var nearest := torso
 	for body in _parts:
@@ -37,7 +131,6 @@ func build(at: Vector3, yaw: float, jacket: Color, push: Vector3, point := Vecto
 	var spin := Vector3.UP.cross(push)*clampf((impact.y-torso.global_position.y)*1.8,-1.5,1.5)
 	torso.angular_velocity = spin
 	head.angular_velocity = spin*1.23
-	_settle()
 
 
 func _part(label: String, at: Vector3, dims: Vector3, material: Material, weight: float) -> RigidBody3D:
@@ -58,8 +151,8 @@ func _part(label: String, at: Vector3, dims: Vector3, material: Material, weight
 
 func _join(first: RigidBody3D, second: RigidBody3D, at: Vector3) -> void:
 	var joint := PinJoint3D.new()
-	joint.position = at
 	add_child(joint)
+	joint.global_position = at
 	joint.node_a = joint.get_path_to(first)
 	joint.node_b = joint.get_path_to(second)
 

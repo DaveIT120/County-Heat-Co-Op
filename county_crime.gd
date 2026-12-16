@@ -58,6 +58,10 @@ func can_change_mask(peer: int, player: Node3D) -> bool:
 		if site.has_meta("decks"):
 			roof = float(site.get_meta("decks"))*3.65
 		return roof<=0.0 or height<=0.0 or height>roof
+	# Gelände des Zentralamts (Zaun, Hof, Gebäude): Maske erlaubt.
+	var heist: Node = world.get("heist")
+	if heist and heist.has_method("mask_allowed") and heist.mask_allowed(player.global_position):
+		return true
 	return viable(site)
 
 

@@ -15,6 +15,7 @@ var health := 100
 var active_slot := 0
 var item_names := PackedStringArray(["Leer", "Leer", "Leer", "Leer", "Bereit"])
 var magazine := PackedInt32Array([0, 0])
+var infinite_ammo := false
 var reserve := PackedInt32Array([0, 0])
 var calibers := PackedStringArray(["", ""])
 var throwables := 0
@@ -40,6 +41,7 @@ var property_difficulty := ""
 var county_visible := true
 var raid_progress := -1.0
 var witness_cues: Array[Dictionary] = []
+var heist_cues: Array[Dictionary] = []
 var hearing_cues: Array[Node3D] = []
 var _masked := false
 var _wanted := 0
@@ -190,7 +192,7 @@ func _draw_incoming(center: Vector2) -> void:
 
 func _draw_awareness(center: Vector2, scale_factor: float) -> void:
 	var occupied := {}
-	for marker in witness_cues:
+	for marker in witness_cues+heist_cues:
 		var direction := _bearing(marker.at).normalized()
 		if direction.is_zero_approx():
 			continue
@@ -304,7 +306,7 @@ func _draw() -> void:
 		detail = item_names[active_slot]
 	if active_slot < 2:
 		var title := calibers[active_slot] if not calibers[active_slot].is_empty() else "Munition"
-		detail = "%s  ·  %d / %d" % [title, magazine[active_slot], reserve[active_slot]]
+		detail = "%s  ·  ∞" % title if infinite_ammo and not calibers[active_slot].is_empty() else "%s  ·  %d / %d" % [title, magazine[active_slot], reserve[active_slot]]
 	draw_rect(Rect2(slots + Vector2(270, -31), Vector2(256, 28)), PANEL)
 	_label(slots + Vector2(280, -11), detail, 15, TEXT, 238)
 

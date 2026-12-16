@@ -23,6 +23,7 @@ const Ally := Color("#85cfec")
 
 # Common shops appear at neighbourhood zoom; robbery targets stay visible county-wide.
 const POIS := {
+	"heist_central":["Zentralamt für Statistik","",Color("#ebc97e")],
 	"military_base":["Militärflugplatz","",Color("#afd19c")],
 	"stash":["Stash-Haus","",Color("#cf92ea")],
 	"police":["Polizei","★",Color("#94b7ff")],
@@ -132,6 +133,9 @@ func _ready() -> void:
 				landmarks[kind] = PackedVector2Array()
 			landmarks[kind].append(_xz(building.global_position))
 	landmarks["guns"] = PackedVector2Array([_xz(world.market.shop.global_position)])
+	var heist_layout: Script = world.get_node("Landscape").heist_layout
+	if heist_layout:
+		landmarks["heist_central"] = PackedVector2Array([heist_layout.BUILDING.get_center()])
 	landmarks["military_base"] = PackedVector2Array([preload("res://county_military_base.gd").SITE.get_center()])
 	resized.connect(_layout_square)
 	_layout_square()
@@ -205,7 +209,7 @@ func _process(delta: float) -> void:
 							_map_ground.append([site.to_local(room.to_global(pose.origin)),shape.size])
 	_surface.visible = _interior==null
 	if not expanded and player != null:
-		_center = _xz(player.global_position)
+		_center = _xz(_spot(player))
 		_span = NEAR_SPAN
 	_view_clip.visible = _interior == null
 	if _last_shader_center != _center or _last_shader_span != _span:
@@ -283,7 +287,7 @@ func _draw_overlay() -> void:
 			_draw_legend(chart)
 	if player != null:
 		var forward := Vector3.FORWARD.rotated(Vector3.UP, player.facing_heading())
-		_marker(chart, _xz(player.global_position), Accent, "Du" if expanded else "", _xz(forward))
+		_marker(chart, _xz(_spot(player)), Accent, "Du" if expanded else "", _xz(forward))
 	var bar_m := 500.0 if _span > 1300.0 else 100.0 if expanded else 50.0
 	var pixels := chart.size.x * bar_m / _span
 	var start := chart.end - Vector2(13.0 + pixels, 12.0)
@@ -299,12 +303,19 @@ func _build_footprints() -> void:
 	batch.transform_format = MultiMesh.TRANSFORM_2D
 	batch.use_colors = true
 	batch.mesh = mesh
-	batch.instance_count = buildings.size()
+	var layout: Script = world.get_node("Landscape").heist_layout
+	batch.instance_count = buildings.size()+(2 if layout else 0)
 	for i in buildings.size():
 		var site := buildings[i] as Node3D
 		var dimensions: Vector2 = site.footprint
 		batch.set_instance_transform_2d(i,Transform2D(_xz(site.global_basis.x) * dimensions.x,_xz(site.global_basis.z) * dimensions.y,_xz(site.global_position)))
 		batch.set_instance_color(i,FOOTPRINT_COLORS.get(site.get_meta("kind",""),Color("#96a582")))
+	if layout:
+		for i in 2:
+			var rect: Rect2 = layout.BUILDING if i==0 else layout.TOWER
+			var index := buildings.size()+i
+			batch.set_instance_transform_2d(index,Transform2D(Vector2.RIGHT*rect.size.x,Vector2.DOWN*rect.size.y,rect.get_center()))
+			batch.set_instance_color(index,Color("#9a8668") if i==0 else Color("#675a4b"))
 	_footprints.multimesh = batch
 
 
@@ -406,10 +417,19 @@ func configure_transit() -> void:
 	_span = 1480.0
 
 
+## Wo der Spieler auf der Karte steht. In der Kellerbar (eigene Zelle abseits der Karte) zeigt die
+## Karte den Bareingang an der Straße.
+func _spot(player: Node3D) -> Vector3:
+	var bar: Node = world.get("bar")
+	if bar and bar.contains(player.global_position) and bar.get("outside") is Vector3:
+		return bar.outside
+	return player.global_position
+
+
 func center_on_player() -> void:
 	var player := _local_player()
 	if player:
-		_center = _xz(player.global_position)
+		_center = _xz(_spot(player))
 		_limit_center()
 		_network_dirty = true
 
@@ -823,7 +843,7 @@ func _shady_dealer_positions(player: Node3D) -> PackedVector3Array:
 	var positions := PackedVector3Array()
 	if not player:
 		return positions
-	var origin := _xz(player.global_position)
+	var origin := _xz(_spot(player))
 	for vendor in world.market.shady_dealers.values():
 		var at: Vector3 = vendor.actor.global_position
 		if not vendor.hours_open or origin.distance_squared_to(_xz(at))>DEALER_MARKER_RANGE*DEALER_MARKER_RANGE:

@@ -4,7 +4,7 @@ const Catalog := preload("res://weapon_catalog.gd")
 const Fleet := preload("res://county_garage_fleet.gd")
 const Population := preload("res://county_population.gd")
 const AMMO_ALIASES := ["primary_ammo", "secondary_ammo"]
-const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /time <day|night>  ·  /testsite  ·  /redesign  ·  /bar <house|stairs|enter|exit|cast|rotate|park [name]>  ·  /money <+/-Betrag> [Peer-ID]  ·  /spawn <fahrzeug|npc>"
+const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /noclip [an|aus]  ·  /godmode [an|aus]  ·  /full kit  ·  /time <day|night>  ·  /testsite  ·  /redesign  ·  /bar <house|stairs|enter|exit|cast|rotate|park [name]>  ·  /money <+/-Betrag> [Peer-ID]  ·  /spawn <fahrzeug|npc>  ·  /heist <go|inside|unlock|start|stage|alarm|boss|drill|cine|reset>  ·  /spielstand [liste|speichern|laden|neu|name|löschen]  ·  /zuneigung [figur|alle] [+/-Punkte|stufe 0-10]"
 @onready var entry: LineEdit = $Fields/Entry
 @onready var hint: Label = $Fields/Hint
 @onready var history: Label = $Fields/History
@@ -37,15 +37,32 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/fly", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn"])
+	var candidates := PackedStringArray(["/give", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
 			"/give": candidates = give_choices
 			"/bar": candidates = PackedStringArray(["house","stairs","enter","exit","cast","rotate","park"])
-			"/spawn": candidates = PackedStringArray(Fleet.SPAWN_MODELS.keys()+Population.SPAWN_NPCS)
+			"/spawn":
+				candidates = PackedStringArray(Fleet.SPAWN_MODELS.keys()+Population.SPAWN_NPCS)
+				if player and player.field_site.get_parent().heist:
+					candidates.append("vesper_van")
+			"/heist": candidates = PackedStringArray(["go","inside","unlock","start","stage","alarm","boss","drill","cine","reset"])
 			"/time": candidates = PackedStringArray(["day","night"])
+			"/spielstand": candidates = PackedStringArray(["liste","speichern","laden","neu","name","löschen"])
+			"/zuneigung":
+				var cast = player.field_site.get_parent().bar.cast if player else null
+				candidates = PackedStringArray(["alle"])
+				if cast:
+					var ids: Array = cast.characters.keys()
+					ids.sort()
+					candidates.append_array(PackedStringArray(ids))
+				if words.size()>=2 and (words.size()>2 or value.ends_with(" ")):
+					prefix = words[0]+" "+words[1]+" "
+					candidates = PackedStringArray(["+100","-100","stufe 1","stufe 5","stufe 10","stufe 0"])
 			"/fly": candidates = PackedStringArray(["true", "false"])
+			"/full": candidates = PackedStringArray(["kit"])
+			"/noclip", "/godmode": candidates = PackedStringArray(["an", "aus", "on", "off", "true", "false"])
 			_: candidates.clear()
 	choices.clear()
 	for candidate in candidates:
@@ -93,6 +110,14 @@ func _submit(value: String) -> void:
 		result = player.field_site.get_parent().bar.debug(words[1],player)
 	elif words.size()==3 and words[0]=="/bar" and words[1]=="park":
 		result = player.field_site.get_parent().bar.debug("park",player,words[2])
+	elif not words.is_empty() and words[0]=="/zuneigung":
+		var cast = player.field_site.get_parent().bar.cast
+		result = cast.cheat_affection(words.slice(1)) if cast else "Die Bar-Figuren fehlen."
+	elif not words.is_empty() and words[0]=="/spielstand":
+		result = player.field_site.get_parent().save_command(words.slice(1),value)
+	elif not words.is_empty() and words[0]=="/heist":
+		var heist: Node3D = player.field_site.get_parent().heist
+		result = heist.debug(words.slice(1),player) if heist else "Das Zentralamt-Paket fehlt."
 	elif not words.is_empty() and words[0]=="/spawn":
 		var model := words[1] if words.size()==2 else ""
 		if model=="sport":
@@ -101,7 +126,10 @@ func _submit(value: String) -> void:
 			model = "rambo"
 		elif model=="dealer":
 			model = "shady_dealer"
-		if not Fleet.SPAWN_MODELS.has(model) and model not in Population.SPAWN_NPCS:
+		var heist: Node3D = player.field_site.get_parent().heist
+		if model=="vesper_van" and heist:
+			result = heist.spawn_van_preview(player)
+		elif not Fleet.SPAWN_MODELS.has(model) and model not in Population.SPAWN_NPCS:
 			result = "Fahrzeug oder NPC: " + ", ".join(Fleet.SPAWN_MODELS.keys()+Population.SPAWN_NPCS)
 		else:
 			var fleet = player.field_site.get_parent().population.fleet
@@ -126,6 +154,22 @@ func _submit(value: String) -> void:
 			wallet.money = maxi(0,int(wallet.money)+amount)
 			market._publish(peer,wallet)
 			result = "Kontostand: $%d" % wallet.money
+	elif not words.is_empty() and words[0]=="/godmode":
+		if words.size()==1:
+			result = player.set_godmode(not player.godmode)
+		elif words.size()==2 and words[1] in ["an","aus","on","off","true","false"]:
+			result = player.set_godmode(words[1] in ["an","on","true"])
+		else:
+			result = "/godmode [an|aus]"
+	elif words==PackedStringArray(["/full","kit"]) or words==PackedStringArray(["/fullkit"]):
+		result = player.gear.give_full_kit()
+	elif not words.is_empty() and words[0]=="/noclip":
+		if words.size()==1:
+			result = player.set_noclip(not player.noclip)
+		elif words.size()==2 and words[1] in ["an","aus","on","off","true","false"]:
+			result = player.set_noclip(words[1] in ["an","on","true"])
+		else:
+			result = "/noclip [an|aus]"
 	elif words.size() == 2 and words[0] == "/fly" and words[1] in ["true", "false"]:
 		player.flying = words[1] == "true"
 		player.velocity = Vector3.ZERO

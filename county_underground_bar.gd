@@ -441,9 +441,13 @@ func debug(command: String,player: Node3D,extra := "") -> String:
 		"cast":
 			if not is_instance_valid(cast):
 				return "Kein Figurenpaket installiert."
+			# Fester Platz vor der Theke (Vespers Heimplatz), egal wo er gerade herumläuft.
 			var figure: Node3D = cast.member(cast.owner_id)
-			player.teleport_on_foot(figure.stand_point()+Vector3.UP*C.RIDER_CENTER)
-			var heading: Vector3 = figure.global_position-player.global_position
+			var room: Node3D = figure.get_parent()
+			var home: Vector3 = room.to_global(figure._home[1])
+			var front: Vector3 = room.global_basis*(Basis(Vector3.UP,float(figure._home[2]))*Vector3(0,0,-2.4))
+			player.teleport_on_foot(home+front+Vector3.UP*C.RIDER_CENTER)
+			var heading: Vector3 = home-player.global_position
 			player.rotation.y = atan2(-heading.x,-heading.z)
 			player._view_yaw = player.rotation.y
 			player._sync_cameras()

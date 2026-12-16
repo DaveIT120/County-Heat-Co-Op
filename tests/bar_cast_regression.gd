@@ -102,6 +102,12 @@ func run() -> void:
 	cast.request(&"gift", "rosalie")
 	check(world.market.account(1).money==money-cast.DRINK_PRICE, "Fremde bekommen kein Darling-Geschenk")
 	world._show_panel(null)
+	# Der Fremde hat eben ein Getränk bekommen – die Trink-Szene erst ausklingen lassen.
+	for i in 600:
+		if not (is_instance_valid(cast.drinks) and cast.drinks.playing()):
+			break
+		await process_frame
+	await walk_to(player, rosalie)
 	player.appearance = {"name":"dowompi"}
 	cast.open(rosalie.action, player)
 	await process_frame

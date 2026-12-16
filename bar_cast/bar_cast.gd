@@ -47,6 +47,8 @@ var _rng := RandomNumberGenerator.new()
 var _tick := 0.0
 var _speaker := ""
 var _line := ""
+var _spoken := ""
+const Voice := preload("res://voice_bank.gd")
 var _title: Label
 var _quote: Label
 var _status: Label
@@ -255,6 +257,11 @@ func present_names() -> String:
 
 
 func _process(delta: float) -> void:
+	# Lippen der sprechenden Figur folgen der Stimme.
+	if Voice.speaking(self):
+		var talker: Node3D = members.get(_speaker)
+		if is_instance_valid(talker) and is_instance_valid(talker.body) and is_instance_valid(talker.body.face):
+			talker.body.face.talk = Voice.level(self)
 	_tick -= delta
 	if _tick<=0.0:
 		_tick = 0.5
@@ -357,12 +364,13 @@ func open(action: StringName, player: Node3D) -> void:
 		return
 	_menu = false
 	_bond_view = false
-	if affection.profile!=_profile_id():
-		affection.load_for(_profile_id())
+	if affection.profile!=_progress_key():
+		affection.load_for(_progress_key())
 	_speaker = id
 	if multiplayer.is_server():
 		darlings = _scan_darlings()
 	_line = _greeting(id)
+	_spoken = ""
 	request(&"open", id)
 	world._show_panel(dialog)
 	_refresh()
@@ -569,6 +577,11 @@ func _profile_id() -> String:
 	return str(world.profiles.active_id) if world.get("profiles") else ""
 
 
+## Zuneigung gehört zum Spielstand: Profil + aktueller Spielstand.
+func _progress_key() -> String:
+	return str(world.progress_key(_profile_id())) if world.has_method("progress_key") else _profile_id()
+
+
 ## Host meldet einem Spieler einen Zuneigungs-Anlass; gespeichert wird beim Spieler selbst.
 func _bond(peer: int, id: String, reason: String) -> void:
 	if not characters.has(id):
@@ -583,8 +596,8 @@ func _bond(peer: int, id: String, reason: String) -> void:
 func _gain(id: String, reason: String) -> void:
 	if not characters.has(id) or not Affection.GAIN.has(reason):
 		return
-	if affection.profile!=_profile_id():
-		affection.load_for(_profile_id())
+	if affection.profile!=_progress_key():
+		affection.load_for(_progress_key())
 	var amount := float(Affection.GAIN[reason])
 	if id==darling_id and is_darling(multiplayer.get_unique_id()):
 		amount *= 1.5
@@ -593,6 +606,43 @@ func _gain(id: String, reason: String) -> void:
 			if id!=owner_id else "♥ %s: Stufe %d – %s." % [characters[id].NAME, step, Affection.STAGES[step]])
 	if dialog and dialog.visible and _speaker==id:
 		_refresh()
+
+
+## Cheat: /zuneigung [figur|alle] [+/-punkte | stufe <0-10>]. Wirkt auf den eigenen Spielstand.
+func cheat_affection(args: PackedStringArray) -> String:
+	if affection.profile!=_progress_key():
+		affection.load_for(_progress_key())
+	var ids: Array = characters.keys()
+	ids.sort()
+	if args.is_empty():
+		var lines := PackedStringArray()
+		for id in ids:
+			lines.append("%s %s" % [characters[id].NAME, affection.hearts(id)])
+		return "  ·  ".join(lines)
+	var target: String = args[0]
+	var chosen: Array = ids if target=="alle" else ids.filter(func(id): return id==target or str(characters[id].NAME).to_lower()==target)
+	if chosen.is_empty():
+		return "Figur: alle, "+", ".join(ids)
+	if args.size()==1:
+		return "%s: %s" % [characters[chosen[0]].NAME, affection.summary(chosen[0])]
+	var setting := args[1]=="stufe"
+	var raw := args[2] if setting and args.size()>2 else args[1]
+	if not raw.trim_prefix("+").is_valid_int():
+		return "/zuneigung <figur|alle> <+/-Punkte>  oder  /zuneigung <figur|alle> stufe <0-10>"
+	var number := raw.trim_prefix("+").to_int()
+	for id in chosen:
+		var goal: int = clampi(number*Affection.STEP if setting else affection.value(id)+number, 0, Affection.MAX)
+		if goal>=affection.value(id):
+			for step in affection.add(id, goal-affection.value(id)):
+				_notice("♥ %s: Stufe %d – %s." % [characters[id].NAME, step, Affection.STAGES[step]])
+		else:
+			affection.points[id] = goal
+			affection.save()
+	if dialog and dialog.visible:
+		_refresh()
+	if chosen.size()==1:
+		return "%s: %s" % [characters[chosen[0]].NAME, affection.summary(chosen[0])]
+	return "Alle Figuren angepasst · Vesper "+affection.summary(owner_id)
 
 
 @rpc("authority","call_remote","reliable")
@@ -781,6 +831,12 @@ func _refresh() -> void:
 		return
 	_title.text = "%s  ·  %s" % [character.NAME, character.TITLE]
 	_quote.text = "„%s“" % _line if not _line.is_empty() else ""
+	# Neue Zeile → die Figur spricht sie (KI-Stimme), jede Zeile nur einmal.
+	if _line!=_spoken and not _line.is_empty() and dialog.visible:
+		_spoken = _line
+		Voice.say(self, str(character.NAME), _line)
+	elif _line.is_empty():
+		_spoken = ""
 	var me := multiplayer.get_unique_id()
 	var id := _speaker
 	_status.text = ""
@@ -790,7 +846,7 @@ func _refresh() -> void:
 		for step in range(1, Affection.LEVELS+1):
 			var row := Label.new()
 			var reached := affection.level(id)>=step
-			var reward := "Spezial-Heist mit %s (kommt bald)" % character.NAME if id!=owner_id else "Vesper vertraut dir ein Stück mehr"
+			var reward := "Spezial-Heist mit %s (kommt bald)" % character.NAME if id!=owner_id else ("Questlinie: Das Uhrwerk" if step==1 else "Vesper vertraut dir ein Stück mehr")
 			row.text = "%s  Stufe %d · %s  –  %s" % ["♥" if reached else "♡", step, Affection.STAGES[step], reward if reached else "noch %d Punkte" % (step*Affection.STEP-affection.value(id))]
 			row.add_theme_color_override("font_color", Color("#f08cc0") if reached else Color("#8f8478"))
 			_list.add_child(row)
@@ -825,6 +881,10 @@ func _refresh() -> void:
 				_refresh())
 			_button("Tschüss  [Esc]", func(): world._show_panel(null))
 			return
+		if world.heist:
+			var trust := affection.level("vesper")
+			var offer := _button("Ein besonderer Auftrag",func(): world.heist.request_offer(trust),trust<1)
+			offer.tooltip_text = "Vertrauen Stufe 1 nötig" if trust<1 else "Das Uhrwerk"
 		_button("Was gibt's Neues?", func(): _say(_pick(id, "news") % present_names()))
 		_button("Getränkekarte", func():
 			_menu = true

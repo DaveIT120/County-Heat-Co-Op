@@ -1,5 +1,6 @@
 extends Node3D
 
+const HEIST_PATH := "res://heist_central/heist_central.gd"
 const PORT := 7000
 const PLAYER := preload("res://player.tscn")
 const Bindings := preload("res://keybindings.gd")
@@ -33,6 +34,9 @@ var motion_peer := 0
 var _link_started_ms := -1
 var _last_rtt_ms := 0
 var guest_checkpoint := {}
+## Aktueller Spielstand (Kampagne). Zuneigung und Heist-Fortschritt gehören zu ihm, nicht zum Rechner.
+var run_id := ""
+var run_name := ""
 
 
 var _active_panel: Control
@@ -50,6 +54,7 @@ var transit: Node3D
 var train_view := false
 var phone: Control
 var military_base: Node3D
+var heist: Node3D
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
@@ -117,6 +122,11 @@ func _ready() -> void:
 	military_base.name = "MilitaryBase"
 	add_child(military_base)
 	military_base.setup(self)
+	if ResourceLoader.exists(HEIST_PATH):
+		heist = load(HEIST_PATH).new()
+		heist.name = "HeistCentral"
+		add_child(heist)
+		heist.setup(self)
 	transit = preload("res://county_transit.gd").new()
 	transit.name = "CountyTransit"
 	add_child(transit)
@@ -300,6 +310,7 @@ func new_checkpoint() -> void:
 		return
 	_start_solo("Lokales Spiel")
 	in_game = true
+	_new_run()
 	_show_panel(null)
 	save_checkpoint()
 
@@ -315,7 +326,138 @@ func continue_checkpoint() -> void:
 	in_game = true
 	Checkpoint.restore_county(self,data.world)
 	Checkpoint.restore_character(players.get_node("1"),data.host)
+	_enter_run(data,home.selected_file())
 	_show_panel(null)
+
+
+## --- Spielstände -------------------------------------------------------------------------------
+
+func progress_key(profile_id: String) -> String:
+	var who := profile_id if not profile_id.is_empty() else "gast"
+	return who+"@"+(run_id if not run_id.is_empty() else "ohne")
+
+
+func _new_run(name := "") -> void:
+	run_id = "%d%05d" % [int(Time.get_unix_time_from_system()),randi()%100000]
+	run_name = name if not name.is_empty() else "Spielstand vom "+Time.get_datetime_string_from_system(false,true).replace("T"," ")
+	restore_progress({})
+
+
+func _enter_run(data: Dictionary,file := "") -> void:
+	# Ältere Speicherpunkte ohne Kennung teilen sich den Stand "alt" (erbt einmal die alte Zuneigung).
+	run_id = str(data.get("run","alt"))
+	run_name = str(data.get("run_name","Älterer Spielstand"))
+	var progress: Dictionary = data.get("host",{}).get("progress",{})
+	if progress.is_empty() and run_id=="alt":
+		if bar.cast:
+			bar.cast.affection.load_for(progress_key(profiles.active_id))
+		if heist:
+			heist.apply_run_progress()
+		return
+	restore_progress(progress)
+
+
+func progress_snapshot() -> Dictionary:
+	var data := {}
+	if bar.cast:
+		if bar.cast.affection.profile!=progress_key(profiles.active_id):
+			bar.cast.affection.load_for(progress_key(profiles.active_id))
+		data.affection = bar.cast.affection.export_state()
+	if heist:
+		data.uhrwerk = heist.export_progress()
+	return data
+
+
+func restore_progress(progress: Dictionary) -> void:
+	var key := progress_key(profiles.active_id)
+	if bar.cast:
+		bar.cast.affection.import_state(key,progress.get("affection",{}))
+	if heist:
+		heist.import_progress(progress.get("uhrwerk",{}))
+
+
+## /spielstand [liste|speichern [name]|laden <nr>|neu [name]|name <name>|löschen <nr>]
+func save_command(words: PackedStringArray,raw: String) -> String:
+	var action := words[0] if not words.is_empty() else ""
+	if action=="loeschen":
+		action = "löschen"
+	var parts := raw.strip_edges().split(" ",false)
+	var rest := " ".join(parts.slice(2)) if parts.size()>2 else ""
+	var files := Checkpoint.files(profiles.active_id)
+	match action:
+		"":
+			var level := ""
+			if bar.cast:
+				level = " · Vesper "+bar.cast.affection.summary("vesper")
+			return "Aktiv: %s%s · %d Speicherpunkte" % [run_name if not run_name.is_empty() else "kein Spielstand",level,files.size()]
+		"liste":
+			if files.is_empty():
+				return "Noch keine Speicherpunkte."
+			var lines := PackedStringArray()
+			for i in mini(files.size(),8):
+				lines.append("%d) %s" % [i+1,save_label(files[i])])
+			return "  ·  ".join(lines)
+		"speichern":
+			if not multiplayer.is_server():
+				return "Nur der Host speichert."
+			if not rest.is_empty():
+				run_name = rest
+			save_checkpoint()
+			return "Speichere „%s“ …" % run_name
+		"name":
+			if rest.is_empty():
+				return "/spielstand name <neuer Name>"
+			run_name = rest
+			return "Spielstand heißt jetzt „%s“ (gilt ab dem nächsten Speichern)." % run_name
+		"neu":
+			if not multiplayer.get_peers().is_empty():
+				return "Neuer Spielstand nur ohne Mitspieler."
+			_begin_new_run.call_deferred(rest)
+			return "Neuer Spielstand%s · Zuneigung und Heist-Fortschritt beginnen bei null." % ("" if rest.is_empty() else " „%s“" % rest)
+		"laden","löschen":
+			var index := (words[1].to_int() if words.size()>1 and words[1].is_valid_int() else 0)-1
+			if index<0 or index>=files.size():
+				return "Nummer aus /spielstand liste angeben."
+			if action=="löschen":
+				var label := save_label(files[index])
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(Checkpoint.DIR+files[index]))
+				home.refresh()
+				return "Gelöscht: "+label
+			if not multiplayer.get_peers().is_empty():
+				return "Laden nur ohne Mitspieler (Koop: über die Lobby)."
+			if Checkpoint.read(files[index]).is_empty():
+				return "Spielstand konnte nicht geladen werden."
+			_load_run_file.call_deferred(files[index])
+			return "Lade: "+save_label(files[index])
+	return "/spielstand [liste | speichern [Name] | laden <Nr> | neu [Name] | name <Name> | löschen <Nr>]"
+
+
+func _begin_new_run(name: String) -> void:
+	_start_solo("Lokales Spiel")
+	in_game = true
+	_new_run(name)
+	_show_panel(null)
+	save_checkpoint()
+
+
+func _load_run_file(file: String) -> void:
+	var data := Checkpoint.read(file)
+	if data.is_empty():
+		return
+	_start_solo("Lokales Spiel")
+	in_game = true
+	Checkpoint.restore_county(self,data.world)
+	Checkpoint.restore_character(players.get_node("1"),data.host)
+	_enter_run(data,file)
+	_show_panel(null)
+	_save_notice("Geladen: "+save_label(file))
+
+
+static func save_label(file: String) -> String:
+	var data := Checkpoint.read(file)
+	var stamp := file.get_slice("_",0)
+	stamp = stamp.get_slice("T",0)+" "+stamp.get_slice("T",1).left(5).replace("-",":")
+	return "%s · %s" % [str(data.get("run_name","Älterer Spielstand")),stamp]
 
 
 func _settings_back() -> void:
@@ -328,6 +470,8 @@ func _return_home() -> void:
 	_start_solo("")
 	_clear_players()
 	in_game = false
+	run_id = ""
+	run_name = ""
 	saving = false
 	lobby_ready = 0
 	home.refresh()
@@ -365,7 +509,9 @@ func _ask_save() -> void:
 func _collect_guest(token: int) -> void:
 	var local := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local and local.gear:
-		_guest_data.rpc_id(1,token,Checkpoint.character(local))
+		var data := Checkpoint.character(local)
+		data.progress = progress_snapshot()
+		_guest_data.rpc_id(1,token,data)
 
 
 @rpc("any_peer","call_remote","reliable")
@@ -379,8 +525,12 @@ func _guest_data(token: int,data: Dictionary) -> void:
 
 
 func _write_checkpoint(guest: Dictionary) -> void:
-	var result := Checkpoint.write({"version":1,"host":Checkpoint.character(players.get_node("1")),
-		"guest":guest,"world":Checkpoint.county(self)})
+	if run_id.is_empty():
+		_new_run()
+	var host := Checkpoint.character(players.get_node("1"))
+	host.progress = progress_snapshot()
+	var result := Checkpoint.write({"version":1,"host":host,"guest":guest,"world":Checkpoint.county(self),
+		"run":run_id,"run_name":run_name})
 	var notice := "Spielstand gespeichert." if result==OK else "Speichern fehlgeschlagen: "+error_string(result)
 	_save_notice(notice)
 	if not multiplayer.get_peers().is_empty():
@@ -404,7 +554,7 @@ func open_lobby() -> void:
 	lobby_save.clear()
 	lobby_save.add_item("Neue Koop-Sitzung")
 	for file in Checkpoint.files(profiles.active_id):
-		lobby_save.add_item(file.get_slice("_",0).replace("T","  "))
+		lobby_save.add_item(save_label(file))
 		lobby_save.set_item_metadata(lobby_save.item_count-1,file)
 	_set_session_active(not multiplayer.multiplayer_peer is OfflineMultiplayerPeer)
 	_show_panel(menu)
@@ -574,6 +724,12 @@ func _close_property() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if heist and heist.lock_input(event):
+		get_viewport().set_input_as_handled()
+		return
+	if heist and not heist.cinema.id.is_empty() and not event is InputEventMouseButton and not event is InputEventMouseMotion:
+		get_viewport().set_input_as_handled()
+		return
 	if _active_panel==menu and (event.is_action_pressed("pause_menu") or event.is_action_pressed("coop_menu")):
 		_exit_lobby()
 		get_viewport().set_input_as_handled()
@@ -729,8 +885,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("world_map"):
-			if not bar.contains(local_player.global_position):
-				_show_panel(world_map)
+			_show_panel(world_map)
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("field_inventory") or event.is_action_pressed("wardrobe"):
@@ -743,7 +898,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("customize_weapon"):
-			if local_gear.carrying_cargo():
+			if heist and heist.carrying(multiplayer.get_unique_id()):
+				heist.request("drop_work")
+			elif local_gear.carrying_cargo():
 				local_gear.drop_cargo()
 			elif local_gear.open_customization():
 				field_menu.open(local_gear, true)
@@ -997,6 +1154,8 @@ func _start_solo(message: String) -> void:
 	security.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
+	if heist:
+		heist.reset_session()
 	clock.sync_clock(CountyClock.START)
 	players.add_child(_make_player(1))
 	_set_session_active(false)
@@ -1018,6 +1177,8 @@ func _host() -> void:
 	security.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
+	if heist:
+		heist.reset_session()
 	clock.sync_clock(CountyClock.START)
 	multiplayer.multiplayer_peer = peer
 	in_game = false
@@ -1045,6 +1206,8 @@ func _join() -> void:
 	security.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
+	if heist:
+		heist.reset_session()
 	multiplayer.multiplayer_peer = peer
 	in_game = false
 	_set_session_active(true)
@@ -1123,6 +1286,9 @@ func _start_coop() -> void:
 	if not data.is_empty():
 		Checkpoint.restore_county(self,data.world)
 		Checkpoint.restore_character(players.get_node("1"),data.host)
+		_enter_run(data,lobby_save.get_item_metadata(lobby_save.selected))
+	else:
+		_new_run()
 	guest_checkpoint = data.get("guest",{})
 	if str(guest_checkpoint.get("profile","")) not in ["",str(_guest_profile.get("id",""))]:
 		guest_checkpoint = {}
@@ -1167,6 +1333,8 @@ func _roster_ready() -> void:
 		if is_instance_valid(bar.cast):
 			bar.cast.sync_peer(peer_id)
 		military_base.sync_peer(peer_id)
+		if heist:
+			heist.sync_peer(peer_id)
 		security.sync_test_sites(peer_id)
 		population.sync_response(peer_id)
 		clock.sync_clock.rpc_id(peer_id,clock.minutes,clock.seconds())
@@ -1174,7 +1342,10 @@ func _roster_ready() -> void:
 		for key in field_site._loot:
 			if field_site._loot[key].quantity!=field_site._loot[key].initial:
 				stock[key] = field_site._loot[key].quantity
-		_begin_guest.rpc_id(peer_id,guest_checkpoint,stock,security._opened)
+		var sent := guest_checkpoint.duplicate()
+		sent.run = run_id
+		sent.run_name = run_name
+		_begin_guest.rpc_id(peer_id,sent,stock,security._opened)
 		status.text = "Mitspieler verbunden."
 
 
@@ -1190,8 +1361,11 @@ func _begin_guest(data: Dictionary,stock: Dictionary,locks: Dictionary) -> void:
 		if field_site._loot.has(key):
 			field_site._loot[key].quantity = stock[key]
 			field_site._set_loot_visible(field_site._loot[key],stock[key]>0)
-	if not data.is_empty():
+	run_id = str(data.get("run",""))
+	run_name = str(data.get("run_name",""))
+	if data.has("position"):
 		Checkpoint.restore_character(players.get_node(str(peer)),data)
+	restore_progress(data.get("progress",{}))
 	status.text = "Mit %s verbunden." % address.text
 	_show_panel(null)
 

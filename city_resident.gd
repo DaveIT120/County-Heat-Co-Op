@@ -89,6 +89,7 @@ func build(identity: Dictionary, police := false) -> void:
 	collider.position.y = 0.84
 	add_child(collider)
 	_jacket = Color("#566349" if response_uniform=="military" else "#303740" if response_uniform=="swat" else "#28282d" if response_uniform=="mafia" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
+	_jacket = identity.get("uniform_color",_jacket)
 	_proxy = Proxy.new()
 	add_child(_proxy)
 	_proxy.build(_jacket)
@@ -175,6 +176,54 @@ func _response_angles() -> Vector2:
 		clampf(atan2(-local.x,-local.z),-1.28,1.28))
 
 
+## Aussehen aus dem Figuren-Generator, auch für Polizei, Militär und Wachen (Uniform bleibt).
+## detail_seed schaltet zufällige Gesichtsmerkmale frei (crew_face.gd).
+func appearance_choices() -> Dictionary:
+	var choices: Dictionary = profile.get("appearance",{}).duplicate()
+	if choices.is_empty():
+		choices = preload("res://county_profiles.gd").appearance(hash(str(name)))
+	if not choices.has("detail_seed"):
+		choices["detail_seed"] = absi(hash([str(name), "face"]))
+	return choices
+
+
+func _body_top(variation: Dictionary) -> Color:
+	return _jacket if uniform or profile.has("uniform_color") else preload("res://county_profiles.gd").color(variation,"shirt")
+
+
+## Körper für die Leiche: der sichtbare Körper oder, wenn die Figur weit weg ist, ein frisch gebauter
+## (der Aufrufer gibt einen frisch gebauten danach frei).
+func corpse_model() -> Node3D:
+	if is_instance_valid(body):
+		return body
+	var temporary := Crew.new()
+	temporary.npc_render = true
+	add_child(temporary)
+	temporary.position = Vector3.UP*0.84
+	var variation := appearance_choices()
+	temporary.build(_body_top(variation),uniform,response_uniform,variation)
+	if profile.get("office_glasses",false):
+		temporary._glasses.show()
+	if dealer_style>=0:
+		temporary.dress_dealer(dealer_style)
+	return temporary
+
+
+## Gesichtsausdruck aus dem Zustand: tot, Angst, Schmerz, Wut beim Zielen, Schlaf, sonst automatisch.
+func _expression(activity: String, laying: bool, surrender: bool) -> StringName:
+	if health<=0:
+		return &"dead"
+	if surrender or activity.begins_with("Flieht") or call_progress>=0.0:
+		return &"fear"
+	if reaction>0.3 or impact_left>0.0:
+		return &"pain"
+	if armed and response_look.is_finite():
+		return &"angry"
+	if laying or activity.begins_with("Schläft"):
+		return &"sleep"
+	return &""
+
+
 func set_dealer_style(style: int) -> void:
 	if style==dealer_style or style<0 or style>=DEALER_JACKETS.size():
 		return
@@ -208,8 +257,10 @@ func _select_detail(delta: float) -> void:
 		body = Crew.new()
 		body.npc_render = true
 		add_child(body)
-		var variation := {} if uniform else preload("res://county_profiles.gd").appearance(hash(str(name)))
-		body.build(_jacket if uniform else preload("res://county_profiles.gd").color(variation,"shirt"),uniform,response_uniform,variation)
+		var variation := appearance_choices()
+		body.build(_body_top(variation),uniform,response_uniform,variation)
+		if profile.get("office_glasses",false):
+			body._glasses.show()
 		if dealer_style>=0:
 			body.dress_dealer(dealer_style)
 		if civilian_sidearm != &"":
@@ -484,6 +535,7 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 			mode = _casual_activity(local_motion.length_squared()>0.05)
 			if mode.y==-13.0:
 				prop = &"county_phone"
+		body.expression = _expression(activity,laying,surrender)
 		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,float(seated),duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0),mode,prop)
 		if surrender:
 			body.raise_hands()
@@ -501,7 +553,7 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 			body.position.y = lerpf(0.84,0.21,weight)
 	else:
 		_proxy.position.y = 0
-	var caption := "%s\n%s · %s" % [profile.owner,profile.description,activity]
+	var caption := "%s\n%s · %s" % [profile.get("owner",""),profile.get("description",""),activity]
 	if call_progress >= 0.0:
 		var blocks := clampi(floori(call_progress*8.0),0,8)
 		caption += "\nNotruf  "+"■".repeat(blocks)+"□".repeat(8-blocks)

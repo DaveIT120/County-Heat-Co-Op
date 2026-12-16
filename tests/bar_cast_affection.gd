@@ -27,8 +27,8 @@ func run() -> void:
 	world.city.set_process(false)
 	world.profiles.active_id = "qa_affection"
 	var wipe := ConfigFile.new()
-	if wipe.load(Affection.FILE)==OK and wipe.has_section("qa_affection"):
-		wipe.erase_section("qa_affection")
+	if wipe.load(Affection.FILE)==OK and wipe.has_section(world.progress_key("qa_affection")):
+		wipe.erase_section(world.progress_key("qa_affection"))
 		wipe.save(Affection.FILE)
 	var player := world.players.get_node("1") as CharacterBody3D
 	var cast: Node3D = world.bar.cast
@@ -40,7 +40,7 @@ func run() -> void:
 	await physics_frame
 	cast.open(figure.action, player)
 	await process_frame
-	check(cast.affection.profile=="qa_affection" and cast.affection.value(dealer)==0, "Zuneigung startet bei 0 für neues Profil")
+	check(cast.affection.profile==world.progress_key("qa_affection") and cast.affection.value(dealer)==0, "Zuneigung startet bei 0 für neues Profil")
 	check(cast._bond_label.text.contains("♡♡♡♡♡♡♡♡♡♡"), "Dialog zeigt 10 leere Herzen")
 	var talk: Button
 	var bond: Button
@@ -69,8 +69,8 @@ func run() -> void:
 	cast._gain(dealer, "drink")
 	check(cast.affection.level(dealer)==1 and cast._bond_label.text.begins_with("Zuneigung  ♥♡"), "Stufe 1 erreicht, erstes Herz voll")
 	var stored := Affection.new()
-	stored.load_for("qa_affection")
-	check(stored.value(dealer)==100, "Wert ist im Profil gespeichert")
+	stored.load_for(world.progress_key("qa_affection"))
+	check(stored.value(dealer)==100, "Wert ist im Profil + Spielstand gespeichert")
 	stored.load_for("anderes_profil_qa")
 	check(stored.value(dealer)==0, "anderes Profil hat eigene Werte")
 	cast.affection.points[dealer] = 990
