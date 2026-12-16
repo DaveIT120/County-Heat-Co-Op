@@ -6,6 +6,9 @@ extends Node3D
 const P := preload("res://prop_mesh.gd")
 const Materials := preload("res://heist_central/central_materials.gd")
 const Sounds := preload("res://field_audio.gd")
+const Models := preload("res://heist_central/blender_models.gd")
+## Blender-Modell (art/blender/heist_van.blend). Fehlt es, wird der Van aus Boxen gebaut.
+const F := "heist_van"
 
 const LENGTH := 5.3
 const WIDTH := 2.04
@@ -56,11 +59,16 @@ func build() -> void:
 	P.solid_box(body,Vector3(WIDTH,ROOF-0.35,LENGTH-0.1),Vector3(0,0.35+(ROOF-0.35)*0.5,0))
 	P.area(self,Vector3(0.9,1.8,2.3),Vector3(WIDTH*0.5+0.1,1.17,(SLIDE_FROM+SLIDE_TO)*0.5),&"heist_board")
 	P.area(self,Vector3(2.18,0.64,0.79),Vector3(0,1.47,BACK+0.1),&"heist_van_rear")
-	_chassis(model)
-	_cab(model)
-	_cargo(model)
-	_details(model)
-	_interior(model)
+	var shell := Models.part(F,"Karosserie")
+	if shell:
+		model.add_child(shell)
+		_cargo_light()
+	else:
+		_chassis(model)
+		_cab(model)
+		_cargo(model)
+		_details(model)
+		_interior(model)
 	for side in [-1,1]:
 		for z in WHEEL_Z:
 			wheels.append(_wheel(side,z))
@@ -68,7 +76,7 @@ func build() -> void:
 	left_door = _rear(-1)
 	right_door = _rear(1)
 	_make_driver()
-	Materials.compact(model,110.0)
+	Materials.compact(model,110.0,false)
 
 
 ## Unterboden, Schweller, Radkästen, Stoßstangen.
@@ -206,6 +214,11 @@ func _interior(model: Node3D) -> void:
 		P.box(table,Vector3(0.40,0.008,0.012),Vector3(0,0.036,(i-3)*0.13),P.material("#d5e1e6"))
 	P.box(table,Vector3(0.10,0.02,0.10),Vector3(0.12,0.04,-0.32),gold)
 	P.box(table,Vector3(0.06,0.42,0.06),Vector3(0,-0.21,0),chrome)
+	_cargo_light()
+	P.box(model,Vector3(0.3,0.03,0.12),Vector3(0,ROOF-0.1,1.0),P.material("#ffcf9a"))
+
+
+func _cargo_light() -> void:
 	var light := OmniLight3D.new()
 	light.light_color = Color("#ff9a6a")
 	light.light_energy = 0.9
@@ -213,13 +226,17 @@ func _interior(model: Node3D) -> void:
 	light.shadow_enabled = false
 	light.position = Vector3(0,ROOF-0.25,1.0)
 	add_child(light)
-	P.box(model,Vector3(0.3,0.03,0.12),Vector3(0,ROOF-0.1,1.0),P.material("#ffcf9a"))
 
 
 func _wheel(side: int,z: float) -> Node3D:
 	var pivot := P.pivot(self,Vector3(side*(WIDTH*0.5-0.08),WHEEL_R,z))
 	var spin := P.pivot(pivot,Vector3.ZERO)
 	spin.name = "Spin"
+	var tyre := Models.part(F,"Rad")
+	if tyre:
+		spin.add_child(tyre)
+		tyre.rotation.y = 0.0 if side>0 else PI
+		return pivot
 	P.cylinder(spin,WHEEL_R,0.26,Vector3.ZERO,rubber).rotation.z = PI*0.5
 	P.cylinder(spin,0.24,0.27,Vector3(side*0.005,0,0),rim).rotation.z = PI*0.5
 	P.cylinder(spin,0.10,0.29,Vector3(side*0.01,0,0),chrome).rotation.z = PI*0.5
@@ -233,6 +250,10 @@ func _slider() -> Node3D:
 	var pivot := P.pivot(self,Vector3(WIDTH*0.5+0.035,0.0,0.0))
 	var span := SLIDE_TO-SLIDE_FROM
 	var mid := (SLIDE_FROM+SLIDE_TO)*0.5
+	var panel := Models.part(F,"Schiebetuer")
+	if panel:
+		pivot.add_child(panel)
+		return pivot
 	P.box(pivot,Vector3(0.05,ROOF-0.78,span),Vector3(0,(ROOF+0.62)*0.5-0.08,mid),paint)
 	P.box(pivot,Vector3(0.012,0.05,span),Vector3(0.03,BELT-0.05,mid),stripe)
 	P.box(pivot,Vector3(0.03,0.05,0.22),Vector3(0.04,BELT-0.2,SLIDE_FROM+0.18),chrome)
@@ -243,6 +264,10 @@ func _rear(side: int) -> Node3D:
 	var pivot := P.pivot(self,Vector3(side*(WIDTH*0.5-0.08),0,BACK+0.05))
 	var height := ROOF-0.74
 	var center := (ROOF+0.62)*0.5-0.03
+	var leaf := Models.part(F,"Hecktuer_R" if side>0 else "Hecktuer_L")
+	if leaf:
+		pivot.add_child(leaf)
+		return pivot
 	P.box(pivot,Vector3(0.92,height,0.06),Vector3(-side*0.46,center,0),paint)
 	P.box(pivot,Vector3(0.62,0.42,0.065),Vector3(-side*0.48,ROOF-0.42,0.002),glass)
 	P.box(pivot,Vector3(0.92,0.05,0.07),Vector3(-side*0.46,BELT-0.05,0.003),stripe)
