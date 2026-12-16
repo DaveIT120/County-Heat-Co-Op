@@ -1,0 +1,29 @@
+[remap]
+
+importer="2d_array_texture"
+type="CompressedTexture2DArray"
+uid="uid://bx2rcjbh2h5jl"
+path.s3tc="res://.godot/imported/surface_normal.png-4df045eb3a5a9b2bbe0963e351c0e556.s3tc.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://heist_central/textures/surface_normal.png"
+dest_files=["res://.godot/imported/surface_normal.png-4df045eb3a5a9b2bbe0963e351c0e556.s3tc.ctexarray"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+slices/horizontal=1
+slices/vertical=16
