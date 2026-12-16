@@ -10,7 +10,10 @@ const DIRECTOR := 7.2
 const ROOF := 11.2
 const CELLAR := -4.6
 const CHAMBER := 22.0
-const TOWER_DUEL := Vector3(32.4,CHAMBER,5.9)
+## Bühne der Boss-Vorstellung: Ostende des Bodenstreifens zwischen Räderwerk (Zahnräder bei z 3.4/5.6)
+## und Treppenauge (Boden fehlt bei x 28.3–34.8, z 6.98–8.47). Die Kameras stehen über dem Treppenauge,
+## also nie im Uhrwerk, und Kranich steht auf festem Boden.
+const TOWER_DUEL := Vector3(34.3,CHAMBER,6.35)
 const ROOF_ARENA := Rect2(1.0,16.0,34.0,11.0)
 const ROOF_BOSS := Vector3(30.0,ROOF,17.4)
 const ROOF_EXIT := Vector3(3.2,ROOF,25.4)

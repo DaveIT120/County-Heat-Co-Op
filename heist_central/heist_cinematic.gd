@@ -48,14 +48,14 @@ const SHOTS := {
 		[4,34,Vector3(-1.1,1.1,-2.8),Vector3(0,1.0,0),"",Vector3(-0.9,1.05,-2.3),32],
 		[7,52,Vector3(0.4,1.75,0.9),Vector3(0,1.3,-8),"",Vector3(0.3,1.7,0.2),52]],
 	"c5":[[0,55,Vector3(-0.8,1.75,-6.2),Vector3(0,1.05,0),"",Vector3(-0.5,1.7,-4.6),50],
-		[3.2,30,Vector3(0.30,1.52,-0.82),Vector3(0.10,1.14,-0.30),"",Vector3(0.26,1.48,-0.70),26],
-		[6,32,Vector3(0.55,1.62,-1.95),Vector3(0,1.55,0),"",Vector3(0.45,1.62,-1.7),30],
+		[3.2,30,Vector3(-0.30,1.52,-0.82),Vector3(-0.10,1.14,-0.30),"",Vector3(-0.26,1.48,-0.70),26],
+		[6,32,Vector3(-0.55,1.62,-1.95),Vector3(0,1.55,0),"",Vector3(-0.45,1.62,-1.7),30],
 		[8.6,28,Vector3(0.0,1.66,-1.55),Vector3(0,1.62,0),"Kranich: Neunzehn Minuten zu spät. Ich habe es notiert.",Vector3(0.0,1.66,-3.4),46],
-		[12.3,38,Vector3(0.55,1.85,0.75),Vector3(-0.9,1.25,-6.4),"Kranich: Jede Sekunde in dieser Stadt wird gezählt. Eure sind gleich vorbei."],
-		[15,62,Vector3(0.75,0.32,-1.35),Vector3(0,1.6,0),"",Vector3(0.55,0.30,-1.6),58],
-		[17.4,30,Vector3(-1.05,0.95,-3.6),Vector3(0,1.5,0),"",Vector3(-0.95,1.05,-3.1),27],
-		[19.3,58,Vector3(0.85,3.2,-3.9),Vector3(0,0.9,-1.2),"Direktor Aurel Kranich · Hüter der gezählten Stunden",Vector3(0.7,2.9,-4.6),52],
-		[23.0,41,Vector3(29.35,23.58,6.4),Vector3(32.35,23.00,6.77),"Kranich: Raus aus meiner Uhr.",Vector3(29.70,23.34,6.3),42,"building"],
+		[12.3,38,Vector3(-0.55,1.85,0.75),Vector3(-0.6,1.25,-6.4),"Kranich: Jede Sekunde in dieser Stadt wird gezählt. Eure sind gleich vorbei."],
+		[15,62,Vector3(-0.75,0.32,-1.35),Vector3(0,1.6,0),"",Vector3(-0.55,0.30,-1.6),58],
+		[17.4,30,Vector3(-0.65,0.95,-3.6),Vector3(0,1.5,0),"",Vector3(-0.55,1.05,-3.1),27],
+		[19.3,58,Vector3(-0.85,3.0,-3.9),Vector3(0,0.9,-1.2),"Direktor Aurel Kranich · Hüter der gezählten Stunden",Vector3(-0.7,2.8,-4.6),52],
+		[23.0,41,Vector3(30.1,23.55,8.2),Vector3(34.0,23.1,6.4),"Kranich: Raus aus meiner Uhr.",Vector3(30.4,23.4,8.15),42,"building"],
 		[24.35,47,Vector3(35.8,25.0,11.5),Vector3(0,0.85,0),"",Vector3(36.8,20.0,16.0),52,"roof_actor"],
 		[26.0,55,Vector3(34.8,13.2,24.0),Vector3(30,11.7,25.2),"",Vector3(33.9,12.9,23.0),47,"building"],
 		[28.0,49,Vector3(34.2,14.4,24.6),Vector3(30.0,12.45,17.4),"",Vector3(33.8,13.4,22.0),45,"building"]],
@@ -620,8 +620,9 @@ func _act(elapsed: float) -> void:
 
 func _act_roof_fall(actor: Node3D,elapsed: float,index: int,delta: float) -> void:
 	var building: Node3D = manager.building
-	var wait := Vector3(30.1+float(index%2)*0.55,L.CHAMBER,5.9-float(index)*0.44)
-	var lip := Vector3(32.30+float(index)*0.22,L.CHAMBER+0.12,7.48)
+	# Nur auf festem Boden: zwischen Räderwerk (z 5.6) und Treppenauge (ab z 6.98).
+	var wait := Vector3(30.35+float(index)*0.5,L.CHAMBER,6.35+float(index%2)*0.3)
+	var lip := Vector3(31.7+float(index)*0.3,L.CHAMBER+0.12,6.85)
 	var fall_start := 24.12+float(index)*0.10
 	var approach := smoothstep(21.3,fall_start,elapsed)
 	var flight := clampf((elapsed-fall_start)/1.82,0.0,1.0)
@@ -629,7 +630,8 @@ func _act_roof_fall(actor: Node3D,elapsed: float,index: int,delta: float) -> voi
 	var landing := L.roof_landing(index)
 	if flight>0.0:
 		feet = lip.lerp(landing,flight)
-		feet.y = lerpf(lip.y,landing.y,flight*flight)+sin(flight*PI)*0.8
+		# Wurf über das Treppenauge durch das Nordfenster.
+		feet.y = lerpf(lip.y,landing.y,flight*flight)+sin(flight*PI)*1.8
 	var recovering := smoothstep(26.0,29.3,elapsed)
 	actor.global_position = building.to_global(feet+Vector3.UP*(0.84-0.44*recovering*(1.0-recovering)))
 	actor.rotation.y = lerpf(-PI*0.5,0.0,smoothstep(23.0,25.8,elapsed))
@@ -908,7 +910,8 @@ func _boss_acting(elapsed: float) -> void:
 		model.expression = &"angry"
 		model.animate(delta,Vector2.ZERO,true,0.0,0.0,0.0)
 		model.rotation.y = PI-boss.rotation.y
-		model.global_position = boss.global_position+Vector3(0,0.84+kick*0.08,0.86*kick)
+		# Tritt nach vorn (zur Crew), nicht über das Treppenauge.
+		model.global_position = boss.global_position+boss.global_basis.z.normalized()*(-0.86*kick)+Vector3(0,0.84+kick*0.08,0)
 		model._thighs[0].rotation.x += kick*1.72
 		model._shins[0].rotation.x -= kick*0.46
 		if elapsed>=27.5:
