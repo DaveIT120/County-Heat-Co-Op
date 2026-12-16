@@ -206,6 +206,9 @@ func _escape_ramp() -> void:
 
 
 func _lamp(at: Vector3) -> void:
+	if Models.slot(self,"heist_interior","Wandlampe",Transform3D(Basis(),at)):
+		Materials.light(self,at+Vector3(0,0.05,0.32),Color("#ffc180"),0.84,5.1)
+		return
 	P.box(self,Vector3(0.23,0.30,0.115),at,mat.iron)
 	P.box(self,Vector3(0.17,0.12,0.28),at+Vector3(0,-0.093,0.07),mat.bronze)
 	P.ellipsoid(self,Vector3(0.103,0.149,0.105),at+Vector3(0,0.05,0.127),amber)

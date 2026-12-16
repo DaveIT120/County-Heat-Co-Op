@@ -3,6 +3,8 @@ extends Node3D
 const L := preload("res://heist_central/central_layout.gd")
 const P := preload("res://prop_mesh.gd")
 const Materials := preload("res://heist_central/central_materials.gd")
+const Models := preload("res://heist_central/blender_models.gd")
+const F := "heist_interior"
 
 var mat: Materials
 var body: StaticBody3D
@@ -110,6 +112,8 @@ func railing(parent: Node3D,a: Vector3,b: Vector3,stair_rail := false) -> void:
 		var at := a.lerp(b,float(index)/bars)
 		var post := index==0 or index==bars or index%21==0
 		var width := 0.085 if post else 0.032
+		if Models.slot(parent,F,"Pfosten" if post else "Baluster",Transform3D(Basis(),at)):
+			continue
 		P.box(parent,Vector3(width,1.04,width),at+Vector3.UP*0.52,mat.rail)
 		if post:
 			P.ellipsoid(parent,Vector3.ONE*0.047,at+Vector3.UP*1.075,mat.bronze)
@@ -137,13 +141,15 @@ func paired_column(parent: Node3D,point: Vector2,floor: float,ceiling: float) ->
 	for offset in [-0.45,0.45]:
 		var at := Vector3(point.x+offset,floor,point.y)
 		var height := ceiling-floor
+		P.solid_box(body,Vector3(0.56,height,0.56),at+Vector3.UP*height*0.5)
+		if Models.slot(parent,F,"Saeule",Transform3D(Basis.from_scale(Vector3(1,height/11.2,1)),at)):
+			continue
 		P.box(parent,Vector3(0.77,0.19,0.77),at+Vector3.UP*0.095,mat.rail)
 		P.cylinder(parent,0.34,0.22,at+Vector3.UP*0.29,mat.bronze)
 		P.taper(parent,0.248,0.275,height-0.68,1.0,at+Vector3.UP*height*0.5,mat.column)
 		for y in [L.GALLERY-0.08,ceiling-0.34]:
 			P.cylinder(parent,0.299,0.12,Vector3(at.x,y,at.z),mat.bronze)
 		P.box(parent,Vector3(0.70,0.18,0.70),at+Vector3.UP*(height-0.12),mat.bronze)
-		P.solid_box(body,Vector3(0.56,height,0.56),at+Vector3.UP*height*0.5)
 
 
 func _gallery_trim(parent: Node3D,a: Vector3,b: Vector3) -> void:

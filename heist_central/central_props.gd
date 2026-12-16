@@ -2,6 +2,9 @@ extends RefCounted
 
 const P := preload("res://prop_mesh.gd")
 const Materials := preload("res://heist_central/central_materials.gd")
+const Models := preload("res://heist_central/blender_models.gd")
+## Blender-Möbel (art/blender/heist_interior.blend). Fehlt die Datei, werden die Box-Varianten gebaut.
+const F := "heist_interior"
 var mat: Materials
 var paper := [P.material("#ecdfbc"),P.material("#cfba94"),P.material("#f2e7ca")]
 var folders := [P.material("#7a2f2a"),P.material("#3d5a6e"),P.material("#8a7a3a"),P.material("#4a5e3a"),P.material("#5a4a6a")]
@@ -20,20 +23,8 @@ func _init(materials: Materials) -> void:
 func desk(root: Node3D,at: Vector3,heading: float,index: int,length := 1.5,depth := 0.75) -> Node3D:
 	var desk_node := P.pivot(root,at)
 	desk_node.rotation.y = heading
-	P.box(desk_node,Vector3(length,0.044,depth),Vector3.UP*0.758,mat.oak)
-	P.box(desk_node,Vector3(length-0.055,0.085,depth-0.048),Vector3.UP*0.69,mat.rail)
-	for x in [-1,1]:
-		for z in [-1,1]:
-			var foot := Vector3((length*0.5-0.095)*x,0.34,(depth*0.5-0.075)*z)
-			P.taper(desk_node,0.043,0.031,0.68,1.0,foot,mat.oak)
-	var drawer_x := length*0.5-0.28
-	P.box(desk_node,Vector3(0.35,0.56,0.64),Vector3(drawer_x,0.36,0),mat.oak)
-	for i in 3:
-		var y := 0.215+i*0.158
-		var forward := -0.365 if i==0 and index%5==0 else -0.328
-		P.box(desk_node,Vector3(0.328,0.14,0.055),Vector3(drawer_x,y,forward),mat.rail)
-		P.box(desk_node,Vector3(0.081,0.023,0.023),Vector3(drawer_x,y,forward-0.034),mat.bronze)
-	P.box(desk_node,Vector3(0.90,0.009,0.49),Vector3(-0.02,0.784,0.006),leather)
+	if not Models.slot(desk_node,F,"Schreibtisch",Transform3D(Basis.from_scale(Vector3(length/1.5,1.0,depth/0.75)),Vector3.ZERO)):
+		_desk_boxes(desk_node,length,depth,index)
 	for i in 1+index%3:
 		files(desk_node,Vector3(0.38,0.79+0.052*i,0.19),index+i)
 	open_book(desk_node,Vector3(-0.12,0.792,-0.076))
@@ -50,9 +41,28 @@ func desk(root: Node3D,at: Vector3,heading: float,index: int,length := 1.5,depth
 	return desk_node
 
 
+func _desk_boxes(desk_node: Node3D,length: float,depth: float,index: int) -> void:
+	P.box(desk_node,Vector3(length,0.044,depth),Vector3.UP*0.758,mat.oak)
+	P.box(desk_node,Vector3(length-0.055,0.085,depth-0.048),Vector3.UP*0.69,mat.rail)
+	for x in [-1,1]:
+		for z in [-1,1]:
+			var foot := Vector3((length*0.5-0.095)*x,0.34,(depth*0.5-0.075)*z)
+			P.taper(desk_node,0.043,0.031,0.68,1.0,foot,mat.oak)
+	var drawer_x := length*0.5-0.28
+	P.box(desk_node,Vector3(0.35,0.56,0.64),Vector3(drawer_x,0.36,0),mat.oak)
+	for i in 3:
+		var y := 0.215+i*0.158
+		var forward := -0.365 if i==0 and index%5==0 else -0.328
+		P.box(desk_node,Vector3(0.328,0.14,0.055),Vector3(drawer_x,y,forward),mat.rail)
+		P.box(desk_node,Vector3(0.081,0.023,0.023),Vector3(drawer_x,y,forward-0.034),mat.bronze)
+	P.box(desk_node,Vector3(0.90,0.009,0.49),Vector3(-0.02,0.784,0.006),leather)
+
+
 func chair(parent: Node3D,at: Vector3,heading := 0.0) -> void:
 	var seat := P.pivot(parent,at)
 	seat.rotation.y = heading
+	if Models.slot(seat,F,"Stuhl",Transform3D.IDENTITY):
+		return
 	P.box(seat,Vector3(0.45,0.065,0.45),Vector3.UP*0.45,mat.oak)
 	P.box(seat,Vector3(0.415,0.085,0.42),Vector3.UP*0.508,mat.fabric)
 	for x in [-0.18,0.18]:
@@ -70,6 +80,9 @@ func chair(parent: Node3D,at: Vector3,heading := 0.0) -> void:
 
 func banker_lamp(parent: Node3D,at: Vector3) -> void:
 	var base := P.pivot(parent,at)
+	if Models.slot(base,F,"Bankerlampe",Transform3D.IDENTITY):
+		Materials.light(base,Vector3(0,0.35,-0.16),Color("#ffe0a2"),0.43,2.4)
+		return
 	P.cylinder(base,0.06,0.028,Vector3.UP*0.014,mat.bronze)
 	P.cylinder(base,0.023,0.24,Vector3(0,0.14,0.052),mat.bronze)
 	Materials.beam(base,Vector3(0,0.25,0.052),Vector3(0,0.32,-0.025),0.022,0.022,mat.bronze)
@@ -90,6 +103,8 @@ func files(parent: Node3D,at: Vector3,seed_value: int) -> void:
 
 
 func open_book(parent: Node3D,at: Vector3) -> void:
+	if Models.slot(parent,F,"Buch",Transform3D(Basis(),at-Vector3.UP*0.0115)):
+		return
 	P.box(parent,Vector3(0.29,0.023,0.193),at,mat.rail)
 	for side in [-1,1]:
 		var page := P.box(parent,Vector3(0.135,0.024,0.185),at+Vector3(side*0.067,0.016,0),paper[0])
@@ -99,6 +114,8 @@ func open_book(parent: Node3D,at: Vector3) -> void:
 
 
 func calculator(parent: Node3D,at: Vector3) -> void:
+	if Models.slot(parent,F,"Rechenmaschine",Transform3D(Basis(),at)):
+		return
 	P.box(parent,Vector3(0.32,0.11,0.30),at+Vector3.UP*0.055,ink)
 	P.box(parent,Vector3(0.295,0.08,0.09),at+Vector3(0,0.14,0.094),mat.iron)
 	for x in 9:
@@ -110,6 +127,8 @@ func calculator(parent: Node3D,at: Vector3) -> void:
 
 
 func waste_basket(parent: Node3D,at: Vector3) -> void:
+	if Models.slot(parent,F,"Papierkorb",Transform3D(Basis(),at)):
+		return
 	P.taper(parent,0.15,0.105,0.30,1.0,at+Vector3.UP*0.15,mat.iron)
 	P.cylinder(parent,0.156,0.02,at+Vector3.UP*0.30,mat.bronze)
 	for i in 3:
@@ -120,6 +139,8 @@ func waste_basket(parent: Node3D,at: Vector3) -> void:
 func archive(parent: Node3D,at: Vector3,heading: float,height := 3.4) -> void:
 	var shelf := P.pivot(parent,at)
 	shelf.rotation.y = heading
+	if Models.slot(shelf,F,"Archivregal",Transform3D(Basis.from_scale(Vector3(1,height/3.4,1)),Vector3.ZERO)):
+		return
 	P.box(shelf,Vector3(2,height,0.085),Vector3(0,height*0.5,-0.205),mat.rail)
 	for side in [-1,1]:
 		P.box(shelf,Vector3(0.09,height,0.45),Vector3(side*0.966,height*0.5,0),mat.oak)
@@ -140,6 +161,8 @@ func archive(parent: Node3D,at: Vector3,heading: float,height := 3.4) -> void:
 func cabinet(parent: Node3D,at: Vector3,heading := 0.0) -> void:
 	var cabinet_node := P.pivot(parent,at)
 	cabinet_node.rotation.y = heading
+	if Models.slot(cabinet_node,F,"Karteischrank",Transform3D.IDENTITY):
+		return
 	P.box(cabinet_node,Vector3(1.2,1.4,0.60),Vector3.UP*0.70,mat.rail)
 	P.box(cabinet_node,Vector3(1.25,0.055,0.638),Vector3.UP*1.41,mat.oak)
 	for x in 6:
@@ -154,6 +177,8 @@ func cabinet(parent: Node3D,at: Vector3,heading := 0.0) -> void:
 func sorter(parent: Node3D,at: Vector3,heading := 0.0) -> void:
 	var node := P.pivot(parent,at)
 	node.rotation.y = heading
+	if Models.slot(node,F,"Sortierer",Transform3D.IDENTITY):
+		return
 	P.box(node,Vector3(1.2,1.3,0.60),Vector3.UP*0.65,mat.iron)
 	P.box(node,Vector3(1.25,0.059,0.63),Vector3.UP*1.31,mat.oak)
 	for row in 2:
@@ -170,6 +195,8 @@ func sorter(parent: Node3D,at: Vector3,heading := 0.0) -> void:
 func bench(parent: Node3D,at: Vector3,heading: float) -> void:
 	var node := P.pivot(parent,at)
 	node.rotation.y = heading
+	if Models.slot(node,F,"Bank",Transform3D.IDENTITY):
+		return
 	P.box(node,Vector3(2.4,0.092,0.49),Vector3.UP*0.44,mat.oak)
 	P.box(node,Vector3(2.4,0.21,0.085),Vector3(0,0.76,-0.19),mat.oak)
 	for x in [-0.95,0.0,0.95]:
@@ -181,6 +208,8 @@ func bench(parent: Node3D,at: Vector3,heading: float) -> void:
 func display_case(parent: Node3D,at: Vector3,heading := 0.0) -> void:
 	var node := P.pivot(parent,at)
 	node.rotation.y = heading
+	if Models.slot(node,F,"Vitrine",Transform3D.IDENTITY):
+		return
 	P.box(node,Vector3(1.4,0.78,0.60),Vector3.UP*0.39,mat.rail)
 	P.box(node,Vector3(1.38,0.32,0.56),Vector3.UP*0.94,mat.glass)
 	for x in [-0.69,0.69]:
@@ -194,6 +223,8 @@ func display_case(parent: Node3D,at: Vector3,heading := 0.0) -> void:
 func portrait(parent: Node3D,at: Vector3,heading: float,index: int) -> void:
 	var node := P.pivot(parent,at)
 	node.rotation.y = heading
+	if Models.slot(node,F,"Portraet_A" if index%2==0 else "Portraet_B",Transform3D.IDENTITY):
+		return
 	P.box(node,Vector3(0.80,1.10,0.09),Vector3.ZERO,mat.rail)
 	P.box(node,Vector3(0.72,1.02,0.034),Vector3.BACK*0.055,mat.bronze)
 	P.box(node,Vector3(0.64,0.94,0.021),Vector3.BACK*0.077,folders[index%folders.size()])
@@ -206,6 +237,8 @@ func portrait(parent: Node3D,at: Vector3,heading: float,index: int) -> void:
 func ladder_visual(parent: Node3D,at: Vector3,heading: float,height: float) -> void:
 	var ladder := P.pivot(parent,at)
 	ladder.rotation.y = heading
+	if Models.slot(ladder,F,"Leiter",Transform3D(Basis.from_scale(Vector3(1,height/3.23,1)),Vector3.ZERO)):
+		return
 	for x in [-0.24,0.24]:
 		Materials.beam(ladder,Vector3(x,0,0.32),Vector3(x,height,0),0.048,0.07,mat.oak)
 		P.cylinder(ladder,0.069,0.05,Vector3(x,0.068,0.31),mat.iron).rotation.z = PI*0.5

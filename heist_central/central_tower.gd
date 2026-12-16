@@ -124,26 +124,39 @@ func _clock_chamber() -> void:
 		var flap := P.pivot(node,Vector3(2.39,0,0))
 		flaps[side] = flap
 		var dial := P.pivot(flap,Vector3(-2.39,0,0))
-		var disk := P.cylinder(dial,2.39,0.29,Vector3.ZERO,mat.iron)
-		disk.rotation.x = PI*0.5
-		P.cylinder(dial,2.16,0.155,Vector3(0,0,0.112),face).rotation.x = PI*0.5
-		P.cylinder(dial,2.16,0.135,Vector3(0,0,-0.139),face).rotation.x = PI*0.5
-		var numerals := ["XII","I","II","III","IV","V","VI","VII","VIII","IX","X","XI"]
-		for number in 12:
-			var angle := number*TAU/12
-			var label := Label3D.new()
-			label.text = numerals[number]
-			label.font_size = 56
-			label.pixel_size = 0.0084
-			label.modulate = Color("#241f1b")
-			label.outline_size = 0
-			dial.add_child(label)
-			label.position = Vector3(sin(angle)*1.78,cos(angle)*1.78,0.20)
+		var face_model := Models.part("heist_exterior","Zifferblatt")
+		if face_model:
+			dial.add_child(face_model)
+		else:
+			_dial_boxes(dial)
 		for length in [1.40,2.10]:
 			var hand := P.pivot(dial,Vector3(0,0,0.25))
 			timepieces.append(hand)
 			P.box(hand,Vector3(0.088,length,0.055),Vector3.UP*length*0.44,mat.iron)
 		Materials.light(clockwork,Vector3(31.5,25.3,4.5)+normal*3.41,Color("#ffe0a2"),1.15,6.0)
+	_chamber_rest()
+
+
+## Box-Variante des Zifferblatts (falls heist_exterior.glb fehlt).
+func _dial_boxes(dial: Node3D) -> void:
+	var disk := P.cylinder(dial,2.39,0.29,Vector3.ZERO,mat.iron)
+	disk.rotation.x = PI*0.5
+	P.cylinder(dial,2.16,0.155,Vector3(0,0,0.112),face).rotation.x = PI*0.5
+	P.cylinder(dial,2.16,0.135,Vector3(0,0,-0.139),face).rotation.x = PI*0.5
+	var numerals := ["XII","I","II","III","IV","V","VI","VII","VIII","IX","X","XI"]
+	for number in 12:
+		var angle := number*TAU/12
+		var label := Label3D.new()
+		label.text = numerals[number]
+		label.font_size = 56
+		label.pixel_size = 0.0084
+		label.modulate = Color("#241f1b")
+		label.outline_size = 0
+		dial.add_child(label)
+		label.position = Vector3(sin(angle)*1.78,cos(angle)*1.78,0.20)
+
+
+func _chamber_rest() -> void:
 	for rect in [Rect2(27.28,0.28,8.43,1.45),Rect2(27.28,7.28,8.43,1.44),Rect2(27.28,1.73,1.15,5.55),Rect2(34.58,1.73,1.13,5.55)]:
 		hall.deck(clockwork,rect,25.5,mat.lino,0.24)
 	for y in [22.0,25.5]:
@@ -161,6 +174,8 @@ func _clock_chamber() -> void:
 		else:
 			_gear(wheel,clampf(1.31-(i%4)*0.20,0.48,1.31),i)
 		wheels.append(wheel)
+	for batch in Models.flush_slots(clockwork):
+		batch.visibility_range_end = 70.0
 	pendulum = P.pivot(clockwork,Vector3(31.06,26.8,5.68))
 	var bob := Models.part("heist_clockwork","Pendel")
 	if bob:

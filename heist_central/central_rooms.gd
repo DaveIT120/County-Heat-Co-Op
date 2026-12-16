@@ -5,6 +5,8 @@ const P := preload("res://prop_mesh.gd")
 const Materials := preload("res://heist_central/central_materials.gd")
 const Props := preload("res://heist_central/central_props.gd")
 const Clutter := preload("res://heist_central/central_clutter.gd")
+const Models := preload("res://heist_central/blender_models.gd")
+const F := "heist_interior"
 var mat: Materials
 var props: Props
 var fans: Array[Node3D] = []
@@ -56,16 +58,23 @@ func _hall() -> void:
 func _fan(room: Node3D,at: Vector3) -> void:
 	Materials.beam(room,at+Vector3.UP*0.06,Vector3(at.x,10.05,at.z),0.047,0.047,mat.iron)
 	var rotor := P.pivot(self,at)
+	fans.append(rotor)
+	var model := Models.part(F,"Ventilator")
+	if model:
+		rotor.add_child(model)
+		return
 	P.cylinder(rotor,0.126,0.15,Vector3.ZERO,mat.bronze)
 	for i in 4:
 		var angle := i*PI*0.5
 		P.box(rotor,Vector3(0.70,0.046,0.157),Vector3.RIGHT.rotated(Vector3.UP,angle)*0.46,mat.oak).rotation.y = angle
 	P.ellipsoid(rotor,Vector3(0.113,0.071,0.112),Vector3.DOWN*0.09,props.paper[0])
-	fans.append(rotor)
 
 
 func _chandelier(room: Node3D,at: Vector3) -> void:
 	Materials.beam(room,at,Vector3(at.x,10.15,at.z),0.035,0.035,mat.iron)
+	Materials.light(room,at-Vector3.UP*0.26,Color("#ffc78f"),1.85,10.0)
+	if Models.slot(room,F,"Kronleuchter",Transform3D(Basis(),at)):
+		return
 	P.cylinder(room,0.29,0.093,at,mat.bronze)
 	for i in 6:
 		var angle := i*TAU/6
@@ -73,7 +82,6 @@ func _chandelier(room: Node3D,at: Vector3) -> void:
 		Materials.beam(room,at,tip-Vector3.UP*0.13,0.049,0.053,mat.bronze)
 		P.cylinder(room,0.063,0.133,tip,mat.bronze)
 		P.ellipsoid(room,Vector3(0.08,0.145,0.08),tip+Vector3.UP*0.11,props.paper[0])
-	Materials.light(room,at-Vector3.UP*0.26,Color("#ffc78f"),1.85,10.0)
 
 
 func _reception() -> void:
@@ -82,6 +90,14 @@ func _reception() -> void:
 		var angle := PI*0.5+(i+0.5)*PI/8
 		var at := Vector3(6+cos(angle)*3.0,0.52,23+sin(angle)*3.0)
 		var yaw := -angle-PI*0.5
+		if Models.slot(room,F,"Theke_Segment",Transform3D(Basis(Vector3.UP,yaw),Vector3(at.x,0,at.z))):
+			if i in [1,3,6]:
+				props.banker_lamp(room,at+Vector3.UP*0.59)
+				props.files(room,at+Vector3.UP*0.60+Vector3.BACK*0.12,i)
+			if i==4:
+				P.cylinder(room,0.057,0.044,at+Vector3.UP*0.615,mat.bronze)
+			P.solid_box(body,Vector3(1.06,1.06,0.43),at).rotation.y = yaw
+			continue
 		P.box(room,Vector3(1.16,0.97,0.39),at,mat.lambris).rotation.y = yaw
 		P.box(room,Vector3(1.24,0.105,0.59),at+Vector3.UP*0.54,mat.rail).rotation.y = yaw
 		var face := Vector3(cos(angle),0,sin(angle))
@@ -109,6 +125,8 @@ func _reception_fixtures(room: Node3D) -> void:
 	props.ladder_visual(room,Vector3(0.86,0,22.2),PI*0.5,3.23)
 	Materials.beam(room,Vector3(0.78,3.28,16.3),Vector3(0.78,3.28,27),0.05,0.057,mat.bronze)
 	var at := Vector3(10.5,0,21.8)
+	if Models.slot(room,F,"Bueste",Transform3D(Basis(),at)):
+		return
 	P.box(room,Vector3(0.58,0.99,0.58),at+Vector3.UP*0.495,mat.trim)
 	P.box(room,Vector3(0.72,0.10,0.69),at+Vector3.UP*1.03,mat.rail)
 	P.ellipsoid(room,Vector3(0.25,0.26,0.16),at+Vector3.UP*1.27,mat.bronze)
