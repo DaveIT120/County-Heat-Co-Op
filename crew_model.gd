@@ -55,6 +55,7 @@ var _service_model: Node3D
 var _service_id: StringName
 const Profiles := preload("res://county_profiles.gd")
 const Face := preload("res://crew_face.gd")
+const KranichRig := preload("res://heist_central/kranich_rig.gd")
 var npc_render := false
 ## Gesichtszüge (Blinzeln, Stimmungen). expression leer = automatisch (Zielen → wütend).
 var face: Node3D
@@ -64,7 +65,7 @@ var expression: StringName = &""
 func build(jacket_color: Color, police := false, response_uniform := "", appearance := {}) -> void:
 	_plain_color = jacket_color
 	_shirt_material = _material(jacket_color)
-	var pants := Props.material("#46533b" if response_uniform=="military" else "#252a30" if response_uniform=="swat" else "#25272a" if response_uniform=="mafia" else "#223347" if police else "#355880")
+	var pants := Props.material("#46533b" if response_uniform=="military" else "#101113" if response_uniform=="swat_shield" else "#4a1416" if response_uniform=="swat_medic" else "#252a30" if response_uniform=="swat" else "#25272a" if response_uniform=="mafia" else "#223347" if police else "#355880")
 	var seam := Props.material("#36465a" if police else "#6984a0")
 	var leather := Props.material("#272727")
 	var sole := Props.material("#252622" if police else "#d2c8a9")
@@ -106,6 +107,10 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	if response_uniform in ["swat","military"]:
 		_build_helmet(response_uniform=="military")
 		_set_tactical_vest(response_uniform=="military")
+	elif response_uniform=="swat_shield":
+		_build_riot_gear()
+	elif response_uniform=="swat_medic":
+		_build_medic_gear()
 	elif response_uniform=="mafia":
 		_build_mafia_mask()
 	elif response_uniform in ["office_guard","office_supervisor","office_porter","kranich"]:
@@ -142,6 +147,8 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	_carry_anchor = Props.pivot(_forearms[1], Vector3(0, -0.235, -0.067))
 	_carry_anchor.rotation.x = -1.03
 	_service_anchor = _pivot(_forearms[1], Vector3(0, -0.23, -0.067))
+	if response_uniform=="kranich" and KranichRig.available():
+		KranichRig.new().dress(self)
 	if npc_render:
 		Props.compact_boxes(self)
 		var shadow := Props.box(self,Vector3(0.39,1.52,0.22),Vector3(0,-0.05,0),Props.material("#373e40"))
@@ -199,6 +206,61 @@ func _build_helmet(military: bool) -> void:
 	else:
 		var visor := Props.material("#2c3a44", 0.6, 0.15)
 		Props.box(helmet, Vector3(0.25, 0.034, 0.012), Vector3(0, 0.236, -0.158), visor)
+
+
+## Schildträger: komplett schwarze Panzerung, Helm mit geschlossenem, schwarz verspiegeltem Visier.
+func _build_riot_gear() -> void:
+	var shell := Props.material("#0b0c0e", 0.35, 0.35)
+	var visor := Props.material("#020304", 0.95, 0.04)
+	var rim := Props.material("#1a1c1f", 0.4, 0.45)
+	var helmet := Props.pivot(_head, Vector3.ZERO)
+	helmet.name = "Helmet"
+	Props.box(helmet, Vector3(0.23, 0.032, 0.24), Vector3(0, 0.324, 0.008), shell)
+	Props.box(helmet, Vector3(0.28, 0.05, 0.29), Vector3(0, 0.294, 0.008), shell)
+	Props.box(helmet, Vector3(0.30, 0.06, 0.31), Vector3(0, 0.248, 0.010), shell)
+	for side in [-1.0, 1.0]:
+		Props.box(helmet, Vector3(0.026, 0.20, 0.24), Vector3(side*0.152, 0.15, 0.03), shell)
+		Props.box(helmet, Vector3(0.03, 0.03, 0.03), Vector3(side*0.158, 0.21, -0.11), rim)
+	Props.box(helmet, Vector3(0.29, 0.20, 0.03), Vector3(0, 0.15, 0.155), shell)
+	# Visier: deckt das ganze Gesicht, leicht nach vorn gewölbt (zwei Stufen), mit Rahmen.
+	Props.box(helmet, Vector3(0.27, 0.205, 0.014), Vector3(0, 0.135, -0.155), visor)
+	Props.box(helmet, Vector3(0.20, 0.15, 0.010), Vector3(0, 0.13, -0.166), visor)
+	# Spiegelung im schwarzen Glas.
+	var glint := Props.material("#3b4a5a", 0.95, 0.02)
+	Props.box(helmet, Vector3(0.14, 0.014, 0.004), Vector3(0.03, 0.19, -0.172), glint).rotation.z = -0.25
+	Props.box(helmet, Vector3(0.05, 0.010, 0.004), Vector3(-0.07, 0.10, -0.172), glint).rotation.z = -0.25
+	Props.box(helmet, Vector3(0.29, 0.022, 0.03), Vector3(0, 0.243, -0.152), rim)
+	Props.box(helmet, Vector3(0.24, 0.05, 0.05), Vector3(0, 0.035, -0.125), shell)
+	_set_tactical_vest(false)
+	for child in _vest_root.get_children():
+		(child as MeshInstance3D).material_override = shell if child.mesh.size.x>0.3 else rim
+	var pad := Props.material("#141518", 0.3, 0.5)
+	Props.box(_torso, Vector3(0.50, 0.10, 0.28), Vector3(0, 0.40, 0), pad)
+
+
+## Sanitäter: rote Jacke und Weste, weiße Kreuze vorn, hinten und am Helm, rote Helmschale.
+func _build_medic_gear() -> void:
+	_build_helmet(false)
+	var red := Props.material("#b3201f", 0.1, 0.5)
+	var white := Props.material("#f4f1ea")
+	var helmet := _head.get_node("Helmet")
+	for mesh in helmet.get_children():
+		if mesh is MeshInstance3D and (mesh.mesh as BoxMesh).size.x>0.2:
+			mesh.material_override = red
+	for z in [-0.158, 0.164]:
+		Props.box(helmet, Vector3(0.075, 0.022, 0.006), Vector3(0, 0.285, z), white)
+		Props.box(helmet, Vector3(0.022, 0.075, 0.006), Vector3(0, 0.285, z), white)
+	Props.box(_vest_root, Vector3(0.40, 0.31, 0.30), Vector3(0, 0.223, 0), red)
+	for z in [-0.153, 0.153]:
+		Props.box(_vest_root, Vector3(0.15, 0.15, 0.006), Vector3(0, 0.25, z), white)
+		Props.box(_vest_root, Vector3(0.10, 0.03, 0.008), Vector3(0, 0.25, z), red)
+		Props.box(_vest_root, Vector3(0.03, 0.10, 0.008), Vector3(0, 0.25, z), red)
+	for side in [-1.0, 1.0]:
+		Props.box(_vest_root, Vector3(0.07, 0.12, 0.12), Vector3(side*0.21, 0.08, 0.02), Props.material("#7a1514"))
+	var bag := Props.material("#8e1d1d")
+	Props.box(_vest_root, Vector3(0.26, 0.20, 0.10), Vector3(0, 0.18, 0.20), bag)
+	Props.box(_vest_root, Vector3(0.07, 0.02, 0.006), Vector3(0, 0.20, 0.252), white)
+	Props.box(_vest_root, Vector3(0.02, 0.07, 0.006), Vector3(0, 0.20, 0.252), white)
 
 
 func _set_tactical_vest(military: bool) -> void:

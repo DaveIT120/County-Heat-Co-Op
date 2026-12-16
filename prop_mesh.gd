@@ -33,7 +33,7 @@ static func compact_boxes(root: Node3D, flatten := false) -> void:
 static func _collect_boxes(root: Node3D, pose: Transform3D, result: Array, flatten: bool) -> void:
 	for node in root.get_children():
 		var child := node as Node3D
-		if not child or not child.visible:
+		if not child or not child.visible or child.has_meta("keep_live"):
 			continue
 		var at := pose*child.transform
 		if child is MeshInstance3D:

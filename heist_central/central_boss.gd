@@ -4,6 +4,7 @@ const L := preload("res://heist_central/central_layout.gd")
 const P := preload("res://prop_mesh.gd")
 const Pose := preload("res://heist_central/pose_track.gd")
 const Vision := preload("res://county_vision.gd")
+const Models := preload("res://heist_central/blender_models.gd")
 const BLAST_RADIUS := 2.85
 const TIME_RADIUS := 4.1
 
@@ -25,6 +26,12 @@ var revolvers: Array[Node3D] = []
 var gold := P.material("#dca737",0.76,0.22)
 var grip := P.material("#432525",0.08,0.63)
 var jacket := Color("#281b20")
+var _hour_hand: Node3D
+var _minute_hand: Node3D
+var _pendulum: Node3D
+var _steam: Array[CPUParticles3D] = []
+var _clock_time := 0.0
+var _last_phase := 1
 
 
 func setup(heist: Node3D,crew_size: int) -> void:
@@ -40,16 +47,23 @@ func setup(heist: Node3D,crew_size: int) -> void:
 	nameplate.text = "Direktor Aurel Kranich"
 	scale = Vector3(0.95,1.15,0.95)
 	back_clock = P.pivot(self,Vector3(0,1.17,0.18))
-	P.cylinder(back_clock,0.16,0.115,Vector3.ZERO,gold).rotation.x = PI*0.5
-	P.cylinder(back_clock,0.107,0.12,Vector3(0,0,0.02),P.material("#789197")).rotation.x = PI*0.5
+	if Models.exists("heist_boss"):
+		_build_back_clock()
+	else:
+		P.cylinder(back_clock,0.16,0.115,Vector3.ZERO,gold).rotation.x = PI*0.5
+		P.cylinder(back_clock,0.107,0.12,Vector3(0,0,0.02),P.material("#789197")).rotation.x = PI*0.5
 	time_field = P.pivot(get_parent(),Vector3.ZERO)
 	time_field.hide()
 	for side in [-1,1]:
 		var gun := P.pivot(self,Vector3.ZERO)
-		P.box(gun,Vector3(0.088,0.096,0.35),Vector3(0,0.042,-0.15),gold)
-		P.box(gun,Vector3(0.059,0.059,0.22),Vector3(0,0.076,-0.37),gold)
-		P.cylinder(gun,0.067,0.15,Vector3(0,0.044,-0.11),gold).rotation.x = PI*0.5
-		P.box(gun,Vector3(0.064,0.14,0.088),Vector3(0,-0.06,0.012),grip).rotation.x = -0.25
+		var model := Models.part("heist_boss","Revolver")
+		if model:
+			gun.add_child(model)
+		else:
+			P.box(gun,Vector3(0.088,0.096,0.35),Vector3(0,0.042,-0.15),gold)
+			P.box(gun,Vector3(0.059,0.059,0.22),Vector3(0,0.076,-0.37),gold)
+			P.cylinder(gun,0.067,0.15,Vector3(0,0.044,-0.11),gold).rotation.x = PI*0.5
+			P.box(gun,Vector3(0.064,0.14,0.088),Vector3(0,-0.06,0.012),grip).rotation.x = -0.25
 		gun.hide()
 		revolvers.append(gun)
 
@@ -97,9 +111,97 @@ func suffer(amount: int,from: Vector3,attacker := 0,shove := 1.0) -> bool:
 	return true
 
 
+## Rückenuhr aus Blender: Gehäuse mit Dampfrohren, laufende Zeiger, Pendel, Dampfwolken aus den Rohren.
+func _build_back_clock() -> void:
+	var case := Models.part("heist_boss","Rueckenuhr")
+	back_clock.add_child(case)
+	_hour_hand = Models.part("heist_boss","Stundenzeiger")
+	_minute_hand = Models.part("heist_boss","Minutenzeiger")
+	_pendulum = Models.part("heist_boss","Pendel")
+	back_clock.add_child(_hour_hand)
+	back_clock.add_child(_minute_hand)
+	back_clock.add_child(_pendulum)
+	_hour_hand.position = Vector3(0,0,0.041)
+	_minute_hand.position = Vector3(0,0,0.045)
+	_pendulum.position = Vector3(0,-0.15,0.03)
+	var puff := QuadMesh.new()
+	puff.size = Vector2(0.09,0.09)
+	var soft := GradientTexture2D.new()
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5,0.5)
+	soft.fill_to = Vector2(0.5,0.0)
+	soft.width = 32
+	soft.height = 32
+	var falloff := Gradient.new()
+	falloff.set_color(0,Color(1,1,1,1))
+	falloff.set_color(1,Color(1,1,1,0))
+	soft.gradient = falloff
+	var smoke := StandardMaterial3D.new()
+	smoke.albedo_texture = soft
+	smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	smoke.vertex_color_use_as_albedo = true
+	smoke.albedo_color = Color(1,1,1,1)
+	puff.material = smoke
+	var fade := Gradient.new()
+	fade.set_color(0,Color(0.93,0.93,0.92,0.42))
+	fade.set_color(1,Color(0.85,0.86,0.88,0.0))
+	var grow := Curve.new()
+	grow.add_point(Vector2(0,0.35))
+	grow.add_point(Vector2(1,1.6))
+	for side in [-1.0,1.0]:
+		var steam := CPUParticles3D.new()
+		steam.mesh = puff
+		steam.amount = 14
+		steam.lifetime = 1.1
+		steam.position = Vector3(side*0.12,0.37,0.0)
+		steam.direction = Vector3(side*0.25,1,0.45)
+		steam.spread = 14.0
+		steam.gravity = Vector3(0,0.35,0)
+		steam.initial_velocity_min = 0.35
+		steam.initial_velocity_max = 0.6
+		steam.damping_min = 0.4
+		steam.damping_max = 0.8
+		steam.scale_amount_curve = grow
+		steam.color_ramp = fade
+		steam.local_coords = false
+		steam.emitting = true
+		back_clock.add_child(steam)
+		_steam.append(steam)
+
+
 func follow_back_clock() -> void:
 	if is_instance_valid(body) and is_instance_valid(body._torso):
 		back_clock.global_transform = body._torso.global_transform*Transform3D(Basis(),Vector3(0,0.22,0.15))
+	_animate_back_clock()
+
+
+## Die Uhr zeigt Kranichs eigene Zeit: ruhig im Stand, gehetzt in Phase 2, rückwärts in Phase 3.
+func _animate_back_clock() -> void:
+	if not is_instance_valid(_minute_hand):
+		return
+	var delta := get_process_delta_time()
+	var calm: bool = health>0 and is_instance_valid(mission) and mission.quest.scene.is_empty() and mission.quest.boss_awake
+	var speed := 1.0 if not calm else (1.0 if combat_phase==1 else 9.0 if combat_phase==2 else -14.0)
+	if health<=0:
+		speed = 0.0
+	_clock_time += delta*speed
+	var minute := _clock_time*TAU/60.0
+	# Sekundengenau tickend statt gleitend, damit es nach Uhrwerk aussieht.
+	var tick := floorf(minute*60.0/TAU*4.0)/(4.0*60.0)*TAU if absf(speed)<=1.0 else minute
+	_minute_hand.rotation.z = -tick
+	_hour_hand.rotation.z = -tick/12.0-1.2
+	_pendulum.rotation.z = sin(_clock_time*PI*1.1)*0.32 if health>0 else lerpf(_pendulum.rotation.z,0.0,0.05)
+	var phase := combat_phase if health>0 else 0
+	if phase!=_last_phase:
+		_last_phase = phase
+		for steam in _steam:
+			steam.amount = 10 if phase==0 else 16+phase*8
+			steam.restart()
+	for steam in _steam:
+		steam.emitting = health>0
+		steam.initial_velocity_max = 0.55+0.25*phase
 
 
 func update_revolvers(show_guns: bool) -> void:
