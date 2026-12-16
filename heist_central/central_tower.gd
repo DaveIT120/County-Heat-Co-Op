@@ -3,6 +3,8 @@ const L := preload("res://heist_central/central_layout.gd")
 const P := preload("res://prop_mesh.gd")
 const Materials := preload("res://heist_central/central_materials.gd")
 const Interior := preload("res://heist_central/central_interior.gd")
+const Models := preload("res://heist_central/blender_models.gd")
+const GEARS := ["Zahnrad_A","Zahnrad_B","Zahnrad_C","Zahnrad_D"]
 
 var mat: Materials
 var hall: Interior
@@ -151,11 +153,21 @@ func _clock_chamber() -> void:
 		var y := 23.55+(i/3%2)*2.65
 		var z := 3.42+(i/6)*2.16
 		var wheel := P.pivot(clockwork,Vector3(x,y,z))
-		_gear(wheel,clampf(1.31-(i%4)*0.20,0.48,1.31),i)
+		# Blender-Zahnrad (gleiche Größe wie die Box-Variante); fehlt das Modell, wird gebaut.
+		var model := Models.part("heist_clockwork",GEARS[i%4])
+		if model:
+			wheel.add_child(model)
+			model.rotation.z = i*0.37
+		else:
+			_gear(wheel,clampf(1.31-(i%4)*0.20,0.48,1.31),i)
 		wheels.append(wheel)
 	pendulum = P.pivot(clockwork,Vector3(31.06,26.8,5.68))
-	P.box(pendulum,Vector3(0.081,5.99,0.085),Vector3.DOWN*2.99,mat.bronze)
-	P.ellipsoid(pendulum,Vector3(0.40,0.40,0.27),Vector3.DOWN*5.96,mat.bronze)
+	var bob := Models.part("heist_clockwork","Pendel")
+	if bob:
+		pendulum.add_child(bob)
+	else:
+		P.box(pendulum,Vector3(0.081,5.99,0.085),Vector3.DOWN*2.99,mat.bronze)
+		P.ellipsoid(pendulum,Vector3(0.40,0.40,0.27),Vector3.DOWN*5.96,mat.bronze)
 
 
 func _gear(parent: Node3D,radius: float,index: int) -> void:

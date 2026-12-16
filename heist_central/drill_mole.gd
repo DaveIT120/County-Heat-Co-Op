@@ -1,11 +1,14 @@
 extends Node3D
 const P := preload("res://prop_mesh.gd")
 const Materials := preload("res://heist_central/central_materials.gd")
+const Models := preload("res://heist_central/blender_models.gd")
 
 var frame: Node3D
 var bit: Node3D
 var motor: Node3D
 var cooling: Node3D
+## Lüfterrad hinten am Motor (nur im Blender-Modell).
+var fan: Node3D
 var full := false
 var functioning := false
 var amber: MeshInstance3D
@@ -13,6 +16,24 @@ var pulse := 0.0
 
 
 func build() -> void:
+	var model := Models.instance("heist_drill")
+	if model:
+		add_child(model)
+		frame = model.find_child("Frame",true,false) as Node3D
+		motor = model.find_child("Motor",true,false) as Node3D
+		bit = model.find_child("Bit",true,false) as Node3D
+		cooling = model.find_child("Cooling",true,false) as Node3D
+		fan = model.find_child("Fan",true,false) as Node3D
+		amber = model.find_child("Lamp",true,false) as MeshInstance3D
+		if frame and motor and bit and cooling and amber:
+			update_parts(PackedStringArray(),false)
+			return
+		model.free()
+	_build_boxes()
+
+
+## Box-Variante des Maulwurfs (falls heist_drill.glb fehlt).
+func _build_boxes() -> void:
 	var steel := P.material("#5c6166",0.58,0.28)
 	var red := P.material("#782824",0.18)
 	var edge := P.material("#b08a3e",0.76,0.32)
@@ -54,6 +75,8 @@ func update_parts(parts: PackedStringArray,running: bool) -> void:
 func _process(delta: float) -> void:
 	if functioning:
 		bit.rotate_x(delta*38.0)
+		if fan:
+			fan.rotate_x(delta*24.0)
 		pulse += delta*78.0
 		motor.position.y = 1.11+sin(pulse)*0.006
 	if full:

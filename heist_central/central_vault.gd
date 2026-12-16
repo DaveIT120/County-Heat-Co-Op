@@ -3,6 +3,7 @@ const L := preload("res://heist_central/central_layout.gd")
 const P := preload("res://prop_mesh.gd")
 const Materials := preload("res://heist_central/central_materials.gd")
 const Interior := preload("res://heist_central/central_interior.gd")
+const Models := preload("res://heist_central/blender_models.gd")
 
 var mat: Materials
 var hall: Interior
@@ -134,6 +135,25 @@ func _vault_door() -> void:
 	door = StaticBody3D.new()
 	add_child(door)
 	door.position = Vector3(29.72,L.CELLAR+1.81,10)
+	var model := Models.part("heist_vault_door","Tresortuer")
+	if model:
+		door.add_child(model)
+	else:
+		_vault_door_boxes()
+	P.solid_box(door,Vector3(0.83,3.62,3.62),Vector3.ZERO)
+	Materials.beam(self,Vector3(30.0,L.CELLAR+1.81,10.0),Vector3(30.0,L.CELLAR+4.15,10.0),0.19,0.15,mat.bronze)
+	var spot := SpotLight3D.new()
+	spot.light_color = Color("#ffd7a3")
+	spot.light_energy = 2.45
+	spot.spot_range = 10.0
+	spot.spot_angle = 33.0
+	add_child(spot)
+	spot.position = Vector3(25.0,L.CELLAR+3.86,8.15)
+	spot.look_at(to_global(door.position))
+
+
+## Box-Variante der Kranich-Tür (falls heist_vault_door.glb fehlt).
+func _vault_door_boxes() -> void:
 	for ring in [[1.82,0.90,0.0,mat.iron],[1.77,0.13,-0.49,mat.bronze],[1.61,0.086,-0.574,mat.iron],
 			[0.43,0.082,-0.638,mat.bronze],[0.352,0.11,-0.696,mat.trim]]:
 		P.cylinder(door,ring[0],ring[1],Vector3(ring[2],0,0),ring[3]).rotation.z = PI*0.5
@@ -147,16 +167,6 @@ func _vault_door() -> void:
 		var angle := i*TAU/6
 		var handle := Vector3(-0.76,cos(angle)*0.48,sin(angle)*0.48)
 		Materials.beam(door,Vector3(-0.76,0,0),handle,0.055,0.055,mat.iron)
-	P.solid_box(door,Vector3(0.83,3.62,3.62),Vector3.ZERO)
-	Materials.beam(self,Vector3(30.0,L.CELLAR+1.81,10.0),Vector3(30.0,L.CELLAR+4.15,10.0),0.19,0.15,mat.bronze)
-	var spot := SpotLight3D.new()
-	spot.light_color = Color("#ffd7a3")
-	spot.light_energy = 2.45
-	spot.spot_range = 10.0
-	spot.spot_angle = 33.0
-	add_child(spot)
-	spot.position = Vector3(25.0,L.CELLAR+3.86,8.15)
-	spot.look_at(to_global(door.position))
 
 
 func _chamber() -> void:
