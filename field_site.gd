@@ -1183,6 +1183,9 @@ func police_clear_window(officer: CharacterBody3D, target: Vector3) -> bool:
 	if from.distance_squared_to(target)>28.0*28.0:
 		return false
 	var excluded: Array[RID] = [officer.get_rid()]
+	# Polizei schießt an den eigenen Einsatzschilden vorbei.
+	for shield in get_tree().get_nodes_in_group("riot_shield"):
+		excluded.append((shield as CollisionObject3D).get_rid())
 	var hit := _shot_ray(from,target,excluded)
 	var window := hit.get("collider") as StaticBody3D
 	if not window or not window.is_in_group("county_window"):

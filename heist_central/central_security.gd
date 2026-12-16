@@ -26,6 +26,14 @@ var _alarm_started := -INF
 var _next_reinforcements := INF
 var _shadow_occupants := {}
 var _suspect_at := Vector3.INF
+# Sturm nach dem Bossschlüssel: Wellen von vier Seiten, gemischt aus SWAT, Schildträgern und Sanitätern.
+const ASSAULT_ROLES := ["swat","swat_shield","swat_medic"]
+const ASSAULT_SIDES := ["yard_gate","yard_service","yard_nw","yard_ne"]
+const ASSAULT_CAP := 12
+const ASSAULT_INTERVAL := 30.0
+const OVERHEAL := 124
+var _assault_next := INF
+var _assault_wave := 0
 var brass := P.material("#8a7a52",0.48)
 var glass := P.material("#59717b",0.23,0.12)
 var led := P.material("#e74643")
@@ -117,18 +125,29 @@ func _spawn(key: String,point: Vector3,role: String,day: int,yaw := 0.0,route :=
 	add_child(actor)
 	actor.position = point
 	actor.rotation.y = yaw
-	var armed := role in ["guard","supervisor"]
+	var assault := role in ASSAULT_ROLES
+	var armed := role in ["guard","supervisor"] or assault
 	var seed_value := hash([key,day])
 	var appearance: Dictionary = preload("res://county_profiles.gd").appearance(seed_value)
-	var uniform: String = {"guard":"office_guard","supervisor":"office_supervisor","porter":"office_porter"}.get(role,"")
+	var uniform: String = {"guard":"office_guard","supervisor":"office_supervisor","porter":"office_porter",
+		"swat":"swat","swat_shield":"swat_shield","swat_medic":"swat_medic"}.get(role,"")
 	appearance.style = 2 if not armed else 1
 	var shirt := Color("#2c3342") if armed else (Color("#5d5851") if role=="porter" else Color("#675544") if seed_value%2==0 else Color("#5d6260"))
-	var title: String = {"guard":"Amtswache","supervisor":"Oberwachtmeister","clerk":"Sachbearbeitung","porter":"Pförtner"}.get(role,"")
+	var title: String = {"guard":"Amtswache","supervisor":"Oberwachtmeister","clerk":"Sachbearbeitung","porter":"Pförtner",
+		"swat":"SWAT","swat_shield":"SWAT · Schild","swat_medic":"SWAT · Sanitäter"}.get(role,"")
 	var owner: String = FIRST[posmod(seed_value,FIRST.size())]+" "+LAST[posmod(seed_value/31,LAST.size())]
-	actor.build({"seed":seed_value,"owner":owner,"description":title,"uniform":uniform,"uniform_color":shirt,"appearance":appearance,
-		"office_glasses":role=="clerk" and posmod(seed_value,10)<6},armed)
+	var identity := {"seed":seed_value,"owner":owner,"description":title,"uniform":uniform,"uniform_color":shirt,"appearance":appearance,
+		"office_glasses":role=="clerk" and posmod(seed_value,10)<6}
+	if assault:
+		identity.erase("uniform_color")
+	actor.build(identity,armed)
+	if assault:
+		actor.set_meta("armor",true)
+		actor.armed = true
+		if role=="swat_shield":
+			_attach_shield(actor)
 	actor.nameplate.text = owner+" · "+title
-	if route.is_empty():
+	if route.is_empty() and not assault:
 		actor.set_meta("stationary",true)
 	if not multiplayer.is_server():
 		actor.collision_layer = 0
@@ -172,6 +191,36 @@ func clear() -> void:
 	_alarm_started = -INF
 	_next_reinforcements = INF
 	_suspect_at = Vector3.INF
+	_assault_next = INF
+	_assault_wave = 0
+
+
+func start_assault(now: float) -> void:
+	if multiplayer.is_server() and not is_finite(_assault_next):
+		_assault_next = now+3.0
+
+
+func _tick_assault(now: float) -> void:
+	if now<_assault_next or not manager.phase_is_active():
+		return
+	_assault_next = now+ASSAULT_INTERVAL
+	var alive := 0
+	for data in units.values():
+		if data.role in ASSAULT_ROLES and data.actor.health>0 and data.actor.visible:
+			alive += 1
+	var wave := _assault_wave
+	_assault_wave += 1
+	# Pro Welle: zwei Sturmtrupps, ein Schild, jede zweite Welle ein Sanitäter, verteilt auf alle vier Seiten.
+	var roles := ["swat","swat_shield","swat"]
+	if wave%2==1:
+		roles.append("swat_medic")
+	for i in roles.size():
+		if alive>=ASSAULT_CAP:
+			return
+		var side: String = ASSAULT_SIDES[(wave+i)%ASSAULT_SIDES.size()]
+		var at: Vector3 = L.PATROL_NODES[side]+Vector3(float(i%2)*1.6-0.8,0,float(i/2)*1.6-0.8)
+		_spawn("assault_%d_%d" % [wave,i],at,roles[i],manager.world.clock.day_index())
+		alive += 1
 
 
 func _physics_process(delta: float) -> void:
@@ -193,6 +242,7 @@ func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		_pose_replicas(delta)
 		return
+	_tick_assault(now)
 	_tick_staff(delta,now)
 	if manager.phase_is_active():
 		_scan_delay -= delta
@@ -236,6 +286,8 @@ func _tick_staff(delta: float,now: float) -> void:
 				if data.pause<=0 and actor.position.distance_to(data.home)<0.48:
 					data.work = -1
 					data.pause = 90.0+absf(sin(now+float(id.hash()%11)))*90.0
+		elif data.role in ASSAULT_ROLES:
+			movement = _assault_move(id,data,actor,delta,now)
 		elif actor.uniform and manager.alarm_level>=2 and _suspect_at.is_finite() and now-_last_seen<13.0:
 			actor.armed = true
 			movement = _respond(data,actor,delta,now)
@@ -287,6 +339,143 @@ func _respond(data: Dictionary,actor: Citizen,delta: float,now: float) -> Vector
 	var progress := actor.walk_to(to_global(target),2.29,delta)
 	if actor.position.distance_to(target)<0.48:
 		data.nav.pop_front()
+	return progress
+
+
+## Schild mit Sichtfenster vor dem Körper. Der Kollisionskörper liegt auf der Schuss-Ebene: Spielerkugeln
+## bleiben darin stecken, Polizeischüsse ignorieren ihn (field_site.police_shot).
+func _attach_shield(actor: Citizen) -> void:
+	var shield := StaticBody3D.new()
+	shield.name = "RiotShield"
+	shield.collision_layer = 8
+	shield.collision_mask = 0
+	shield.add_to_group("riot_shield")
+	shield.position = Vector3(0.05,1.02,-0.46)
+	actor.add_child(shield)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.62,1.30,0.07)
+	shape.shape = box
+	shield.add_child(shape)
+	var plate := P.material("#16181b",0.55,0.32)
+	var trim := P.material("#2b2e33",0.5,0.4)
+	var window := P.material("#0a0d10",0.9,0.06)
+	P.box(shield,Vector3(0.60,1.28,0.045),Vector3.ZERO,plate)
+	P.box(shield,Vector3(0.64,0.05,0.06),Vector3(0,0.64,0),trim)
+	P.box(shield,Vector3(0.64,0.05,0.06),Vector3(0,-0.64,0),trim)
+	for side in [-1.0,1.0]:
+		P.box(shield,Vector3(0.04,1.30,0.06),Vector3(side*0.31,0,0),trim)
+	P.box(shield,Vector3(0.36,0.16,0.012),Vector3(0,0.40,-0.026),window)
+	var label := Label3D.new()
+	label.text = "POLIZEI"
+	label.font_size = 46
+	label.pixel_size = 0.0036
+	label.modulate = Color("#e8e8e8")
+	label.position = Vector3(0,-0.05,-0.026)
+	label.rotation.y = PI
+	shield.add_child(label)
+	if not multiplayer.is_server():
+		shield.collision_layer = 0
+
+
+func _closest_crew(from: Vector3) -> CharacterBody3D:
+	var best: CharacterBody3D = null
+	var distance := INF
+	for peer in manager.crew:
+		var player: CharacterBody3D = manager.world.players.get_node_or_null(str(peer))
+		if not player or player.health<=0 or player.noclip:
+			continue
+		var d := from.distance_squared_to(player.global_position)
+		if d<distance:
+			distance = d
+			best = player
+	return best
+
+
+func _assault_move(id: String,data: Dictionary,actor: Citizen,delta: float,now: float) -> Vector3:
+	actor.armed = true
+	var target := _closest_crew(actor.global_position)
+	if target==null:
+		actor.response_look = Vector3.INF
+		return Vector3.ZERO
+	actor.response_look = target.global_position+Vector3.UP*0.9
+	var goal := to_local(target.global_position-Vector3.UP*0.89)
+	var stop := 7.5
+	data.healing = false
+	match data.role:
+		"swat_shield":
+			# Zwischen Spieler und den nächsten Verbündeten stellen.
+			var ally := _closest_ally(goal,actor,false)
+			if ally:
+				var ally_at := ally.position
+				var line := (goal-ally_at)*Vector3(1,0,1)
+				if line.length()>3.2:
+					goal = ally_at+line.normalized()*2.1
+					stop = 0.35
+			else:
+				stop = 4.5
+		"swat_medic":
+			var patient := _closest_ally(actor.position,actor,true)
+			if patient:
+				goal = patient.position
+				stop = 1.3
+				if actor.position.distance_to(goal)<1.9:
+					data.healing = true
+					actor.response_look = patient.global_position+Vector3.UP*1.0
+					if now>=float(data.get("heal_next",0.0)):
+						data.heal_next = now+0.7
+						patient.health = mini(OVERHEAL,patient.health+12)
+						manager.world_sound(&"heist_ratchet",actor.global_position+Vector3.UP,10.0,-20.0,1.8)
+			else:
+				var buddy := _closest_ally(actor.position,actor,false)
+				if buddy:
+					goal = buddy.position+(buddy.position-goal).normalized()*2.2
+					stop = 1.0
+	return _go_to(data,actor,goal,stop,2.4 if data.role!="swat_shield" else 2.05,delta,now)
+
+
+## Nächster lebender Kollege. wounded: nur wer unter dem Überheil-Maximum liegt (für Sanitäter).
+func _closest_ally(from: Vector3,me: Citizen,wounded: bool) -> Citizen:
+	var best: Citizen = null
+	var distance := 30.0*30.0
+	for data in units.values():
+		var other: Citizen = data.actor
+		if other==me or other.health<=0 or not other.visible or not other.uniform:
+			continue
+		if wounded and other.health>=OVERHEAL:
+			continue
+		if not wounded and data.role in ["swat_shield","swat_medic"]:
+			continue
+		var d := from.distance_squared_to(other.position)
+		if d<distance:
+			distance = d
+			best = other
+	return best
+
+
+func _go_to(data: Dictionary,actor: Citizen,goal: Vector3,stop: float,speed: float,delta: float,now: float) -> Vector3:
+	if actor.position.distance_to(goal)<stop:
+		return Vector3.ZERO
+	if now>=float(data.get("nav_next",0)):
+		data.nav_next = now+1.1
+		var origin := _nearest_node(actor.position)
+		var destination := _nearest_node(goal)
+		var blocked := {}
+		if "cellar" not in manager.quest.opened:
+			blocked["cellar_up"] = true
+		if "tower" not in manager.quest.opened and manager.quest.route!="d":
+			blocked["t0"] = true
+		var path := Scenario.route_between(origin,destination,blocked)
+		if path.size()>1 and actor.position.distance_to(L.PATROL_NODES[path[0]])<0.7:
+			path.pop_front()
+		if path.size()<=1:
+			path = []
+		data.nav = path
+	var nav: Array = data.get("nav",[])
+	var target: Vector3 = goal if nav.is_empty() else L.PATROL_NODES[nav[0]]
+	var progress := actor.walk_to(to_global(target),speed,delta)
+	if not nav.is_empty() and actor.position.distance_to(target)<0.48:
+		nav.pop_front()
 	return progress
 
 
@@ -390,8 +579,10 @@ func _scan(now: float) -> void:
 					actor.response_look = player.global_position
 					actor.armed = true
 					if now>=float(data.shoot):
-						data.shoot = now+0.79+absf(sin(now+float(id.hash()%11)))*0.60
-						manager.world.field_site.queue_police_shot(actor,player.global_position,player)
+						var cadence: float = {"swat_medic":2.6,"swat_shield":1.5}.get(data.role,1.0)
+						data.shoot = now+(0.79+absf(sin(now+float(id.hash()%11)))*0.60)*cadence
+						if data.role!="swat_medic" or not data.get("healing",false):
+							manager.world.field_site.queue_police_shot(actor,player.global_position,player,null,28 if data.role=="swat" else 24)
 			else:
 				var key := "%d:%s" % [peer,id]
 				awareness[key] = maxf(0,float(awareness.get(key,0.0))-0.09)

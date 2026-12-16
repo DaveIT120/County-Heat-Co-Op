@@ -180,7 +180,13 @@ func play_route() -> bool:
 		if not finish_scene("c5"):
 			return false
 
-	if route=="c":
+	if route in ["a","b","e"]:
+		# Neuer Ablauf: erst Kranich auf dem Dach, dann mit dem Schlüssel der Sturm und der Bohrer.
+		player.global_position = heist.building.to_global(Vector3(33,23,3))
+		heist._tick_mission(0.0)
+		if not finish_scene("c5"):
+			return false
+	if route!="d":
 		if not await duel():
 			return false
 		player.global_position = heist._markers.roof_exit.global_position
@@ -194,6 +200,8 @@ func play_route() -> bool:
 	var gate: Node3D = heist.fences.gates["service" if service else "main"][0]
 	var gate_position: Vector2 = Layout.SERVICE_GATE if service else Layout.MAIN_GATE
 	check(gate.position.x>gate_position.x+5.0 and heist.van.opened,"lockdown leaves a path to the open van")
+	check(heist.quest.assault and heist.fences.gates["main"][0].position.x>Layout.MAIN_GATE.x+5.0 and heist.fences.gates["service"][0].position.x>Layout.SERVICE_GATE.x+5.0,"assault opens both gates")
+	check(Vector2(heist.van.global_position.x,heist.van.global_position.z).distance_to(Vector2(-503,-587))<1.5,"Vesper waits at the main entrance")
 	await physics_frame
 	var gate_center := Layout.point(gate_position,1.1)
 	var gate_ray := PhysicsRayQueryParameters3D.create(gate_center+Vector3.BACK*2,gate_center+Vector3.FORWARD*6,1)
@@ -215,11 +223,6 @@ func play_route() -> bool:
 	if not game_action("drill",heist._markers.drill,"fix"):
 		return false
 	heist._tick_mission(25.0)
-	if route not in ["c","d"]:
-		if not finish_scene("c5_vault") or not finish_scene("c5") or not await duel():
-			return false
-		player.global_position = heist._markers.roof_exit.global_position
-		heist.request("roof_exit")
 	heist._tick_mission(22.0)
 	if not game_action("drill",heist._markers.drill,"fix"):
 		return false

@@ -1725,7 +1725,9 @@ func ensure_pursuit(peer: int, stars: int, at: Vector3) -> void:
 	var station := _nearest(_destinations.police,at)
 	if station == null:
 		return
-	if stars>=3 and not _air_units.has(peer):
+	# Beim Uhrwerk-Sturm ist SWAT die stärkste Einheit: kein Hubschrauber.
+	var heist_lock: bool = world.crime != null and world.crime.heist_locks.has(peer)
+	if stars>=3 and not _air_units.has(peer) and not heist_lock:
 		var position := station.global_position+Vector3.UP*54.0
 		_spawn_air(peer,position)
 		if not multiplayer.get_peers().is_empty():

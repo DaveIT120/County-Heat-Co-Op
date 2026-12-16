@@ -28,6 +28,8 @@ var boss_down := false
 var roof_reached := false
 var key_peer := 0
 var key_inserted := false
+## Nach dem Schlüssel: Sturm aufs Gelände (Tore offen, SWAT-Wellen, 4 Sterne, Van am Eingang mit den Bohrerteilen).
+var assault := false
 var work_peer := 0
 var work_dropped := false
 var work_at := Vector3.ZERO
@@ -71,7 +73,7 @@ func snapshot() -> Dictionary:
 		"phase":phase,"owner":owner,"crew":crew,"votes":votes,"ready":ready,"route":route,"entry_pending":entry_pending,"alarm":alarm,
 		"drill_parts":drill_parts,"drill_progress":drill_progress,"fault":fault,"shaft_reached":shaft_reached,
 		"boss_hp":boss_hp,"boss_max":boss_max,"boss_awake":boss_awake,"boss_down":boss_down,"roof_reached":roof_reached,
-		"key_peer":key_peer,"key_inserted":key_inserted,"work_peer":work_peer,"work_dropped":work_dropped,
+		"key_peer":key_peer,"key_inserted":key_inserted,"assault":assault,"work_peer":work_peer,"work_dropped":work_dropped,
 		"work_at":work_at,"layout_day":layout_day,"difficulty":difficulty,"repeat_run":repeat_run,
 		"sequence":sequence,"scene":scene,"scene_start":scene_start,"scene_ends":scene_ends,
 		"disabled_devices":disabled_devices,"opened":opened

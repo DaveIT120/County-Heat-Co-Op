@@ -88,7 +88,7 @@ func build(identity: Dictionary, police := false) -> void:
 	collider.shape = capsule
 	collider.position.y = 0.84
 	add_child(collider)
-	_jacket = Color("#566349" if response_uniform=="military" else "#303740" if response_uniform=="swat" else "#28282d" if response_uniform=="mafia" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
+	_jacket = Color("#566349" if response_uniform=="military" else "#0e0f11" if response_uniform=="swat_shield" else "#9c1c1c" if response_uniform=="swat_medic" else "#303740" if response_uniform=="swat" else "#28282d" if response_uniform=="mafia" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
 	_jacket = identity.get("uniform_color",_jacket)
 	_proxy = Proxy.new()
 	add_child(_proxy)
@@ -335,8 +335,8 @@ func take_death_items() -> Array:
 	if weapon!=&"":
 		items.append({"id":weapon,"quantity":1})
 		items.append({"id":Catalog.weapon(weapon).ammo,"quantity":12})
-	if response_uniform in ["swat","military"]:
-		items.append({"id":&"heavy_vest" if response_uniform=="swat" else &"light_vest","quantity":1})
+	if response_uniform in ["swat","military","swat_shield","swat_medic"]:
+		items.append({"id":&"light_vest" if response_uniform=="military" else &"heavy_vest","quantity":1})
 	elif not uniform:
 		items.append({"id":&"cash_bundle","quantity":1})
 		if posmod(int(profile.get("seed",0)),5)==1:

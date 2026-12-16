@@ -128,6 +128,9 @@ static func item(id: StringName) -> Dictionary:
 		var spec := weapon(id)
 		return {"name": spec.name, "stack": 1, "size": Vector2i(3 if spec.style in [&"belt", &"mounted", &"launcher", &"flamethrower"] else 2, 1),
 			"rarity": 1, "description": "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin und Laufaufsatz." % [AMMO[spec.ammo][0], spec.capacity]}
+	if id == &"primary_ammo":
+		return {"name": "Primärmunition", "stack": 1, "size": Vector2i(1, 1), "rarity": 1,
+			"description": "Zwei Magazine. Passen sich beim Aufheben der Waffe im Primär-Slot an."}
 	if AMMO.has(id):
 		return {"name": AMMO[id][0] + " ammunition", "stack": AMMO[id][1], "rarity": 1,
 			"description": "Reserve für Waffen im Kaliber %s. Bis zu %d pro Stapel." % [AMMO[id][0], AMMO[id][1]]}

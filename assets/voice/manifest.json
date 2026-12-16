@@ -70,7 +70,9 @@
   "Zweiter Zaun. Gleiche Regeln, weniger Ausreden.": "vesper/067.wav",
   "im Haus.": "vesper/068.wav",
   "in meiner Bar. Sprich sie an, wenn du Arbeit suchst.": "vesper/069.wav",
-  "und": "vesper/070.wav"
+  "und": "vesper/070.wav",
+  "Wir bekommen Besuch. Kommt zum Eingang und holt die Teile für den Bohrer.": "vesper/071.wav",
+  "Erst der Direktor. Ohne seinen Schlüssel bringt der Bohrer nichts.": "vesper/072.wav"
  },
  "kranich": {
   "Dann eben rückwärts.": "kranich/000.wav",

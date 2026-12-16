@@ -56,7 +56,49 @@ func run() -> void:
 	heist.set_process(false)
 	check(heist.mask_allowed(heist.building.to_global(Vector3(18,1,14))) and (world.crime.masked(1) or world.crime.can_change_mask(1,player)),"Maske auf dem Gelände des Zentralamts erlaubt")
 	check(heist.respawn_point(player).is_finite(),"Tod während des Einbruchs: Aufwachen in Vespers Bar")
+	heist._tick_heat()
+	check(int(world.crime.heist_locks.get(1,-1))==0 and int(world.crime._state(1).stars)==0,"keine Sterne während des Einbruchs")
+	var blocked_part: String = heist.PART_NAMES.keys()[0]
+	player.global_position = heist._part_nodes[blocked_part].marker.global_position
+	heist._handle(1,"part_"+blocked_part,null)
+	check(heist.quest.drill_parts.is_empty() and heist._parts.is_empty(),"Bohrerteile erst nach dem Schlüssel")
+	heist._start_boss(false)
+	heist.quest.scene = ""
+	heist._begin_roof_fight()
+	check(heist.quest.phase==Quest.Phase.BOSS,"roof fight starts before the drill")
+	heist.boss.suffer(850,player.global_position,1)
+	check(heist.boss.combat_phase==2,"boss enters second phase")
+	heist.quest.scene = ""
+	heist.boss.suffer(850,player.global_position,1)
+	check(heist.boss.combat_phase==3,"boss enters third phase")
+	heist.quest.scene = ""
+	heist.boss.suffer(1000,player.global_position,1)
+	check(heist.quest.boss_down and heist.quest.scene=="c8","defeated boss enables key sequence")
+	heist.quest.scene = ""
+	heist._place_key()
+	player.global_position = heist._markers.key.global_position
+	heist._handle(1,"key",null)
+	heist._tick_heat()
+	heist._update_objects()
+	check(heist.quest.assault and int(world.crime._state(1).stars)==4,"Schlüssel: Sturm beginnt mit festen 4 Sternen")
+	check(heist.fences.gates["main"][0].position.x>heist.L.MAIN_GATE.x+5.0 and heist.fences.gates["service"][0].position.x>heist.L.SERVICE_GATE.x+5.0,"Schlüssel: beide Tore offen")
+	check(heist._moving and heist._path[-1].distance_to(Vector3(-503,heist._path[-1].y,-587))<2.0,"Vesper fährt zum Haupteingang")
+	world.crime.states[1].next_decay = 0.0
+	world.crime._tick_host()
+	check(int(world.crime._state(1).stars)==4,"4 Sterne bauen sich nicht ab")
+	heist.van.global_position = heist._path[-1]
+	heist._path_index = heist._path.size()
+	heist._finish_van_drive()
+	heist.security.start_assault(world.clock.seconds())
+	heist.security._tick_assault(world.clock.seconds()+5.0)
+	var roles := {}
+	for data in heist.security.units.values():
+		roles[data.role] = true
+	check(roles.has("swat") and roles.has("swat_shield") and heist.security.units.values().any(func(d): return d.role=="swat_shield" and d.actor.has_node("RiotShield")),"SWAT-Welle mit Schildträger")
+	heist.security._tick_assault(world.clock.seconds()+40.0)
+	check(heist.security.units.values().any(func(d): return d.role=="swat_medic"),"zweite Welle bringt einen Sanitäter")
 	for id in heist.PART_NAMES:
+		heist._update_objects()
 		player.global_position = heist._part_nodes[id].marker.global_position
 		heist._handle(1,"part_"+id,null)
 		player.global_position = heist._markers.drill.global_position
@@ -75,24 +117,7 @@ func run() -> void:
 	heist._handle(1,"minigame_done","fix")
 	check(heist.quest.fault.is_empty(),"repair minigame clears a drill fault")
 	heist._close_minigame()
-	heist._start_boss(false)
-	heist.quest.scene = ""
-	heist._begin_roof_fight()
 	heist.quest.drill_progress = 100.0
-	heist._update_vault()
-	check(heist.quest.phase==Quest.Phase.BOSS,"completed drill alone cannot open vault")
-	heist.boss.suffer(850,player.global_position,1)
-	check(heist.boss.combat_phase==2,"boss enters second phase")
-	heist.quest.scene = ""
-	heist.boss.suffer(850,player.global_position,1)
-	check(heist.boss.combat_phase==3,"boss enters third phase")
-	heist.quest.scene = ""
-	heist.boss.suffer(1000,player.global_position,1)
-	check(heist.quest.boss_down and heist.quest.scene=="c8","defeated boss enables key sequence")
-	heist.quest.scene = ""
-	heist._place_key()
-	player.global_position = heist._markers.key.global_position
-	heist._handle(1,"key",null)
 	player.global_position = heist._markers.vault.global_position
 	heist._handle(1,"vault",null)
 	check(heist.quest.phase==Quest.Phase.VAULT_OPEN and heist.quest.scene=="c7","key plus drill opens the vault")

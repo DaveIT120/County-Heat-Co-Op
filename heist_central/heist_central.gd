@@ -152,6 +152,7 @@ func _build_objects() -> void:
 	_marker("key",Vector3.ZERO,Vector3.ONE*0.55)
 	_marker("work",work.position+Vector3.UP*0.21,Vector3(0.85,1.19,0.81))
 	_marker("roof_exit",L.ROOF_EXIT+Vector3.UP*0.40,Vector3(1.7,0.95,1.5))
+	_build_ammo_crate()
 	_marker("service",Vector3(36.31,1.16,24.92),Vector3(0.52,1.21,0.5))
 	_marker("security_panel",Vector3(1.30,1.0,10.43),Vector3(0.63,0.68,1.24))
 	_marker("card_blue",Vector3(1.46,0.87,10.82),Vector3(0.31,0.31,0.36))
@@ -290,6 +291,56 @@ func _loop(id: StringName,at: Vector3,on: bool,reach: float,volume: float) -> vo
 		player.stop()
 
 
+## Alarmglocken: eine Quelle an jeder roten Rundumleuchte (innen) und an beiden Fassaden, dazu ein
+## leiser, ortloser Grundton auf dem ganzen Gelände. Nah an einer Glocke wird es nicht zu laut
+## (max_db), weiter weg bleibt der Alarm hörbar, weil immer eine Glocke in der Nähe ist.
+const ALARM_FACADES := [Vector3(18,6.5,29.6),Vector3(18,6.5,-1.6),Vector3(-1.6,6.5,14),Vector3(37.6,6.5,20)]
+var _alarm_bells: Array[AudioStreamPlayer3D] = []
+var _alarm_bed: AudioStreamPlayer
+
+
+func _alarm_sound(on: bool) -> void:
+	if _alarm_bells.is_empty():
+		var points: Array[Vector3] = []
+		for light in building.alarm_nodes:
+			points.append(light.global_position)
+		for local in ALARM_FACADES:
+			points.append(building.to_global(local))
+		for at in points:
+			var bell := AudioStreamPlayer3D.new()
+			bell.bus = &"Effects"
+			bell.stream = Sounds.track(&"heist_alarm")
+			bell.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+			bell.unit_size = 7.0
+			bell.volume_db = -9.0
+			bell.max_db = -5.0
+			bell.max_distance = 75.0
+			bell.panning_strength = 0.6
+			add_child(bell)
+			bell.global_position = at
+			_alarm_bells.append(bell)
+		_alarm_bed = AudioStreamPlayer.new()
+		_alarm_bed.bus = &"Effects"
+		_alarm_bed.stream = Sounds.track(&"heist_alarm")
+		_alarm_bed.volume_db = -80.0
+		add_child(_alarm_bed)
+	var playing := _alarm_bells[0].playing
+	if on and not playing:
+		# Alle gleichzeitig starten, damit die Glocken im Takt bleiben.
+		for bell in _alarm_bells:
+			bell.play()
+		_alarm_bed.play()
+	elif not on and playing:
+		for bell in _alarm_bells:
+			bell.stop()
+		_alarm_bed.stop()
+	if on:
+		var camera := get_viewport().get_camera_3d()
+		var distance := camera.global_position.distance_to(building.to_global(Vector3(18,0,14))) if camera else INF
+		# Grundton: auf dem Gelände -22 dB, bis 220 m langsam ausgeblendet.
+		_alarm_bed.volume_db = lerpf(-22.0,-60.0,clampf((distance-90.0)/130.0,0.0,1.0))
+
+
 func _edge(key: String,value: Variant) -> bool:
 	var changed: bool = _heard.has(key) and _heard[key]!=value
 	_heard[key] = value
@@ -308,7 +359,7 @@ func _audio_tick() -> void:
 		if _edge("drill",running):
 			Sounds.play_at(self,&"heist_drill_start" if running else &"heist_drill_stop",drill.global_position,30.0,-6.0)
 	var alarm: bool = quest.active() and quest.alarm>=2
-	_loop(&"heist_alarm",building.to_global(Vector3(18,6.0,14)),alarm,110.0,-4.0)
+	_alarm_sound(alarm)
 	if _edge("alarm1",quest.alarm>=1) and quest.alarm>=1 and quest.active():
 		Sounds.play_effect(self,&"heist_laser_trip",-8.0)
 	# Stundenschlag der Turmuhr, weithin hörbar.
@@ -386,8 +437,10 @@ func _tick_mission(delta: float) -> void:
 			_scene(waiting)
 	if _moving:
 		_move_van(delta)
+	_tick_heat()
 	if not quest.active():
 		return
+	_tick_roof_ammo(now)
 	var alive := 0
 	var benched: Array = []
 	for peer in crew:
@@ -489,6 +542,98 @@ func _move_van(delta: float) -> void:
 	van.rotation.x = lerpf(van.rotation.x,clampf(motion.y,-0.14,0.14),minf(1,delta*4))
 	if not multiplayer.get_peers().is_empty() and Engine.get_process_frames()%3==0:
 		_van_pose.rpc(van.global_position,van.rotation)
+
+
+# --- Sturm nach dem Boss ---------------------------------------------------------------------------
+## Haltepunkt vor dem Haupteingang (Weltkoordinaten): über das Ladehof-Tor, östlich am Hof entlang.
+const ENTRANCE_ROUTE := [Vector2(-470,-519),Vector2(-470,-534),Vector2(-487,-546),Vector2(-487,-586),Vector2(-503,-587)]
+const ROOF_AMMO := Vector3(9.4,L.ROOF,17.4)
+var _heat_locks := {}
+var _roof_ammo: Array[StringName] = []
+var _next_roof_ammo := 0.0
+
+
+## Olivgrüne Munitionskiste auf dem Dach (die Packen werden obendrauf abgelegt).
+func _build_ammo_crate() -> void:
+	var crate := Node3D.new()
+	crate.name = "RoofAmmoCrate"
+	building.add_child(crate)
+	crate.position = ROOF_AMMO
+	var olive := P.material("#3f4a2e",0.1,0.75)
+	var dark := P.material("#2a3120",0.1,0.8)
+	var metal := P.material("#8c8f86",0.7,0.35)
+	var stencil := P.material("#d9c46a")
+	P.box(crate,Vector3(1.10,0.48,0.62),Vector3(0,0.24,0),olive)
+	var body := StaticBody3D.new()
+	crate.add_child(body)
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(1.14,0.54,0.66)
+	shape.position.y = 0.27
+	body.add_child(shape)
+	P.box(crate,Vector3(1.14,0.07,0.66),Vector3(0,0.50,0),dark)
+	for side in [-1.0,1.0]:
+		P.box(crate,Vector3(0.05,0.40,0.64),Vector3(side*0.50,0.24,0),dark)
+		P.box(crate,Vector3(0.16,0.04,0.05),Vector3(side*0.36,0.38,-0.33),metal)
+		P.box(crate,Vector3(0.05,0.10,0.08),Vector3(side*0.58,0.30,0),metal)
+	P.box(crate,Vector3(0.42,0.08,0.006),Vector3(0,0.28,-0.314),stencil)
+	var label := Label3D.new()
+	label.text = "MUNITION"
+	label.font_size = 40
+	label.pixel_size = 0.0032
+	label.modulate = Color("#e8d27a")
+	label.position = Vector3(0,0.15,-0.318)
+	label.rotation.y = PI
+	crate.add_child(label)
+
+
+func _begin_assault() -> void:
+	quest.assault = true
+	set_alarm(3)
+	_notice_crew("Vesper: Wir bekommen Besuch. Kommt zum Eingang und holt die Teile für den Bohrer.")
+	_drive_to_entrance()
+	security.start_assault(world.clock.seconds())
+	_publish()
+
+
+func _drive_to_entrance() -> void:
+	if not is_instance_valid(van):
+		return
+	_start_drive(ENTRANCE_ROUTE[0],false)
+	var land := world.get_node("Landscape")
+	for i in range(1,ENTRANCE_ROUTE.size()):
+		var at: Vector2 = ENTRANCE_ROUTE[i]
+		_path.append(Vector3(at.x,maxf(land._ground_y(at.x,at.y),L.FLOOR+0.06)+0.08,at.y))
+
+
+## Sterne: während des Einbruchs gibt es keine. Ab dem Schlüssel bleiben es fest 4 (stärkste Einheit:
+## SWAT), bis der Van mit dem Werk losfährt. Danach baut sich die Fahndung normal ab.
+func _tick_heat() -> void:
+	var wanted_level := -1
+	if quest.active():
+		wanted_level = 4 if quest.assault else 0
+	for peer in crew:
+		if int(_heat_locks.get(peer,-1))!=wanted_level:
+			_heat_locks[peer] = wanted_level
+			world.crime.set_heist_lock(peer,wanted_level)
+	for peer in _heat_locks.keys():
+		if peer not in crew:
+			world.crime.set_heist_lock(peer,-1)
+			_heat_locks.erase(peer)
+
+
+## Munitionskiste auf dem Dach: alle 30 s zwei Magazine für die Primärwaffe (höchstens zwei Packen liegen).
+func _tick_roof_ammo(now: float) -> void:
+	if now<_next_roof_ammo:
+		return
+	_next_roof_ammo = now+30.0
+	var site: Node = world.field_site
+	_roof_ammo = _roof_ammo.filter(func(action: StringName): return site._pickups.has(action))
+	if _roof_ammo.size()>=2:
+		return
+	var at := building.to_global(ROOF_AMMO+Vector3(-0.26+0.52*_roof_ammo.size(),0.62,0))
+	_roof_ammo.append(site.spawn_collectible(&"primary_ammo",2,{},at))
+	world_sound(&"heist_ratchet",at,22.0,-10.0)
 
 
 func _finish_van_drive() -> void:
@@ -648,7 +793,7 @@ func set_alarm(level: int) -> void:
 
 
 func _move_discovered_van() -> void:
-	if quest.route!="d" or quest.entry_pending or _moving or not is_instance_valid(van):
+	if quest.route!="d" or quest.entry_pending or quest.assault or _moving or not is_instance_valid(van):
 		return
 	if Vector2(van.global_position.x,van.global_position.z).distance_to(VAN_STOPS.a)>2.0:
 		_start_drive(VAN_STOPS.a,false)
@@ -924,6 +1069,8 @@ func _handle(peer: int,action: String,value: Variant) -> void:
 		"key":
 			if quest.boss_down and quest.key_peer==0 and not quest.key_inserted:
 				quest.key_peer = peer
+				if not quest.assault:
+					_begin_assault()
 		"roof_exit":
 			_place_peer(peer,building.to_global(Vector3(21.3,L.CELLAR+0.95,9.65)))
 		"vault":
@@ -982,6 +1129,9 @@ func _finish_entry(action: String) -> void:
 
 
 func _collect_part(peer: int,part: String,player: CharacterBody3D) -> bool:
+	if not quest.assault:
+		_notice_peer(peer,"Vesper: Erst der Direktor. Ohne seinen Schlüssel bringt der Bohrer nichts.")
+		return false
 	if not is_instance_valid(van) or not van.opened or part in quest.drill_parts or part in _parts.values() or _parts.has(peer):
 		return false
 	var fixture: Dictionary = _part_nodes.get(part,{})
@@ -997,7 +1147,9 @@ func _tick_operations(now: float) -> void:
 	for peer in _operations.keys():
 		var operation: Dictionary = _operations[peer]
 		var player := _player(peer)
-		if not player or player.health<=0 or player.global_position.distance_to(operation.at)>3.42:
+		# Minispiele: etwas Spielraum, damit Rückstoß oder Schubsen das offene Fenster nicht abbricht.
+		var reach := 4.6 if operation.kind=="skill" else 3.42
+		if not player or player.health<=0 or player.global_position.distance_to(operation.at)>reach:
 			if operation.kind in ["lockpick","code","skill"]:
 				_close_lock_peer(peer)
 			_operations.erase(peer)
@@ -1462,8 +1614,8 @@ func _update_objects() -> void:
 	_enable("roof_exit",inside and quest.roof_reached and quest.boss_down and quest.scene!="c8")
 	# Der Zaun braucht auch bei Abriegelung einen passierbaren Weg zwischen Van und Gewölbe.
 	var van_at_service := quest.route=="a" or (quest.route=="d" and quest.alarm>=2)
-	fences.set_gate("main",inspection or "charge" in quest.opened or (inside and not van_at_service))
-	fences.set_gate("service",(inside and van_at_service) or quest.scene=="c4a" or quest.phase==Quest.Phase.EXTRACTED)
+	fences.set_gate("main",inspection or "charge" in quest.opened or (inside and not van_at_service) or (active and quest.assault))
+	fences.set_gate("service",(inside and van_at_service) or quest.scene=="c4a" or quest.phase==Quest.Phase.EXTRACTED or (active and quest.assault))
 	entries.update(quest.route,quest.opened,quest.entry_pending)
 	building.open_ladder_window("cut_inner" in quest.opened)
 	building.set_open(allow_entry)
@@ -1489,7 +1641,7 @@ func _update_objects() -> void:
 	_enable("work",work.visible and quest.work_peer==0)
 	drill.update_parts(quest.drill_parts,active and quest.fault.is_empty() and quest.drill_progress<100.0)
 	for id in _part_nodes:
-		var available: bool = inside and van.opened and id not in quest.drill_parts and id not in _parts.values()
+		var available: bool = inside and van.opened and quest.assault and id not in quest.drill_parts and id not in _parts.values()
 		_part_nodes[id].marker.collision_layer = 2 if available else 0
 		_part_nodes[id].mesh.visible = available
 	var deployment_key := "%d:%d" % [quest.layout_day,quest.difficulty]
@@ -1578,6 +1730,11 @@ func reset_session(clear_offer := false) -> void:
 	_boss_at = Vector3.ZERO
 	_deployment_token = ""
 	_last_target = Vector2.INF
+	_next_roof_ammo = 0.0
+	_roof_ammo.clear()
+	for peer in _heat_locks:
+		world.crime.set_heist_lock(peer,-1)
+	_heat_locks.clear()
 	_drive_menu_shown = false
 	security.clear()
 	_world_awareness([])
@@ -1936,7 +2093,7 @@ func _objective_points(peer: int) -> Array[Vector3]:
 		points.append(_markers.roof_exit.global_position+Vector3.UP*0.32)
 	if _parts.has(peer) or not quest.fault.is_empty():
 		points.append(_markers.drill.global_position+Vector3.UP*0.75)
-	elif quest.drill_parts.size()<3 and is_instance_valid(van) and van.opened:
+	elif quest.assault and quest.drill_parts.size()<3 and is_instance_valid(van) and van.opened:
 		points.append(van.to_global(Vector3(0,1.35,3.0)))
 	if "cellar" not in quest.opened and not quest.shaft_reached:
 		var needs_card: bool = security.deployment.get("locks",{}).get("cellar")=="card_blue" and "card_blue" not in quest.opened
@@ -2191,7 +2348,7 @@ func _pose_minigame() -> void:
 
 func _minigame_result(peer: int,player: CharacterBody3D,skill: Variant,noise: bool) -> void:
 	var op: Dictionary = _operations.get(peer,{})
-	if op.get("kind")!="skill" or op.get("skill")!=skill or player.global_position.distance_to(op.at)>3.42:
+	if op.get("kind")!="skill" or op.get("skill")!=skill or player.global_position.distance_to(op.at)>4.6:
 		return
 	var now: float = world.clock.seconds()
 	if noise:

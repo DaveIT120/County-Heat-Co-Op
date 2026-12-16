@@ -552,7 +552,33 @@ func carried_state() -> Dictionary:
 func pickup_capacity(item: StringName) -> int:
 	if carrying_cargo():
 		return 0
+	if item==&"primary_ammo":
+		return 2
 	return 1 if Catalog.Valuables.bulky(item) else inventory.capacity_for(item)
+
+
+## Primärmunition: jedes Stück ist ein volles Magazin für die Waffe im Primär-Slot (mit Magazin-Aufsatz).
+func primary_weapon() -> StringName:
+	var id: StringName = _assigned[0]
+	return id if id!=&"" and inventory.count(id)>0 else &""
+
+
+func _take_primary_ammo(quantity: int) -> int:
+	var gun := primary_weapon()
+	if gun==&"":
+		notice("Keine Waffe im Primär-Slot")
+		return 0
+	var ammo: StringName = Catalog.weapon(gun).ammo
+	var parts: Dictionary = _weapons.get(gun,{}).get("parts",Catalog.factory_parts(gun))
+	var rounds := quantity*Catalog.capacity(gun,parts.get(&"magazine",&""))
+	var accepted := inventory.add(ammo,rounds)
+	if accepted==0:
+		notice("Inventory full")
+		return 0
+	_play_sound(&"reload")
+	notice("%s  +%d" % [Catalog.item(ammo).name,accepted])
+	_refresh()
+	return quantity
 
 
 func drop_cargo() -> void:
@@ -572,6 +598,8 @@ func drop_cargo() -> void:
 func take_loot(item: StringName, quantity: int, weapon_state := {}, pickup_at := Vector3.INF) -> int:
 	if item==&"loot_bag" or carrying_cargo() or quantity<=0:
 		return 0
+	if item==&"primary_ammo":
+		return _take_primary_ammo(quantity)
 	var token: Dictionary = weapon_state.get("loot_token",{})
 	if Catalog.Valuables.bulky(item):
 		if busy() or player.car_pose > 0.03:

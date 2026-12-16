@@ -19,6 +19,9 @@ var _loot_progress := {}
 var _loot_tokens := {}
 var _loot_owner := {}
 var _next_loot_token := 0
+## Feste Fahndungsstufe pro Spieler (z. B. Uhrwerk-Heist): 0 = keine Sterne, 1-5 = genau so viele,
+## kein Eintrag = normales Verhalten.
+var heist_locks := {}
 
 
 func _state(peer: int) -> Dictionary:
@@ -162,7 +165,7 @@ func _receive_lead(peer: int, at: Vector3, time: float) -> void:
 
 
 func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked := false) -> void:
-	if not multiplayer.is_server() or not masked(peer):
+	if not multiplayer.is_server() or not masked(peer) or int(heist_locks.get(peer,-1))==0:
 		return
 	if is_instance_valid(witness) and ((witness is Citizen and not witness.reports_to_police()) or witness.has_meta("cashier") or world.security.is_subdued(witness)):
 		return
@@ -230,6 +233,19 @@ func killed(peer: int, was_police: bool, at: Vector3) -> void:
 
 func _confirm(peer: int, at: Vector3, escalation := 0) -> void:
 	var state := _state(peer)
+	var lock := int(heist_locks.get(peer,-1))
+	if lock==0:
+		return
+	if lock>0:
+		escalation = 0
+		if int(state.stars)!=lock:
+			state.stars = lock
+			state.next_dispatch = 0.0
+			_publish(peer)
+		state.next_decay = world.clock.seconds()+STAR_INTERVAL
+		spot(peer,at)
+		_send_response(peer,state)
+		return
 	if state.stars == 0:
 		state.victims = 0
 		state.next_decay = world.clock.seconds()+STAR_INTERVAL
@@ -412,6 +428,15 @@ func _tick_host() -> void:
 	for peer in states.keys():
 		var state: Dictionary = states[peer]
 		var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+		var lock := int(heist_locks.get(peer,-1))
+		if lock>0 and player and player.health>0:
+			state.next_decay = now+STAR_INTERVAL
+			if int(state.stars)!=lock:
+				state.stars = lock
+				state.next_dispatch = 0.0
+				_publish(peer)
+			if not Vector3(state.position).is_finite() and player:
+				state.position = player.global_position
 		if state.stars<=0:
 			continue
 		var before := int(state.stars)
@@ -448,7 +473,7 @@ func _receive(peer: int, mask: bool, stars: int, traffic: bool) -> void:
 	state.traffic = traffic
 	state.stars = stars
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
-	if player:
+	if player and player.get("model"):
 		player.model.set_masked(mask)
 
 
@@ -463,7 +488,29 @@ func _receive_call(peer: int, start: float) -> void:
 	_call_views[peer] = start
 
 
+## Fahndung festsetzen (nur Host). level -1 hebt die Sperre auf; danach gilt wieder der normale Abbau.
+func set_heist_lock(peer: int, level: int) -> void:
+	if level<0:
+		heist_locks.erase(peer)
+		return
+	heist_locks[peer] = level
+	if not multiplayer.is_server():
+		return
+	var state := _state(peer)
+	_calls.erase(peer)
+	if level==0:
+		if int(state.stars)!=0:
+			state.stars = 0
+			state.traffic = false
+			state.victims = 0
+			_publish(peer)
+		return
+	var player := world.players.get_node_or_null(str(peer)) as Node3D
+	_confirm(peer,player.global_position if player else Vector3(state.position))
+
+
 func reset_session() -> void:
+	heist_locks.clear()
 	states.clear()
 	robbed_until.clear()
 	_mask_jobs.clear()
