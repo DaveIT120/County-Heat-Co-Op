@@ -55,7 +55,7 @@ const SHOTS := {
 		[15,62,Vector3(-0.75,0.32,-1.35),Vector3(0,1.6,0),"",Vector3(-0.55,0.30,-1.6),58],
 		[17.4,30,Vector3(-0.65,0.95,-3.6),Vector3(0,1.5,0),"",Vector3(-0.55,1.05,-3.1),27],
 		[19.3,58,Vector3(-0.85,3.0,-3.9),Vector3(0,0.9,-1.2),"Direktor Aurel Kranich · Hüter der gezählten Stunden",Vector3(-0.7,2.8,-4.6),52],
-		[23.0,41,Vector3(30.1,23.55,8.2),Vector3(34.0,23.1,6.4),"Kranich: Raus aus meiner Uhr.",Vector3(30.4,23.4,8.15),42,"building"],
+		[23.0,41,Vector3(30.0,23.35,6.55),Vector3(32.4,23.05,6.55),"Kranich: Raus aus meiner Uhr.",Vector3(30.25,23.3,6.5),46,"building"],
 		[24.35,47,Vector3(35.8,25.0,11.5),Vector3(0,0.85,0),"",Vector3(36.8,20.0,16.0),52,"roof_actor"],
 		[26.0,55,Vector3(34.8,13.2,24.0),Vector3(30,11.7,25.2),"",Vector3(33.9,12.9,23.0),47,"building"],
 		[28.0,49,Vector3(34.2,14.4,24.6),Vector3(30.0,12.45,17.4),"",Vector3(33.8,13.4,22.0),45,"building"]],
@@ -241,6 +241,16 @@ func stop() -> void:
 		var south_flap: Node3D = manager.building.tower.flaps.get(0)
 		if is_instance_valid(south_flap):
 			south_flap.rotation.y = 0.0
+	# Nach Szenen mit Kranich: Figur wieder geradeaus auf ihren Körper setzen, sonst schaut sie im
+	# Kampf zur Seite, während die Revolver (am Körper des Bosses) auf den Spieler zeigen.
+	if previous_id.begins_with("c5") or previous_id=="c8":
+		var boss: Node3D = manager.boss
+		if is_instance_valid(boss) and is_instance_valid(boss.body):
+			boss.body.rotation = Vector3.ZERO
+			boss.body.position = Vector3.UP*0.84
+		# Tod: direkt nach der Szene kippt er nach vorn um.
+		if previous_id=="c8" and is_instance_valid(boss):
+			boss.start_death_fall()
 	if is_instance_valid(porter):
 		porter.get_parent().queue_free()
 		porter = null
@@ -622,21 +632,35 @@ func _act_roof_fall(actor: Node3D,elapsed: float,index: int,delta: float) -> voi
 	var building: Node3D = manager.building
 	# Nur auf festem Boden: zwischen Räderwerk (z 5.6) und Treppenauge (ab z 6.98).
 	var wait := Vector3(30.35+float(index)*0.5,L.CHAMBER,6.35+float(index%2)*0.3)
-	var lip := Vector3(31.7+float(index)*0.3,L.CHAMBER+0.12,6.85)
-	var fall_start := 24.12+float(index)*0.10
-	var approach := smoothstep(21.3,fall_start,elapsed)
+	var lip := Vector3(32.0+float(index)*0.45,L.CHAMBER,6.9)
+	var fall_start := 23.95+float(index)*0.10
+	var approach := smoothstep(21.3,23.2,elapsed)
 	var flight := clampf((elapsed-fall_start)/1.82,0.0,1.0)
 	var feet := wait.lerp(lip,approach)
 	var landing := L.roof_landing(index)
+	# Rücken voraus durchs Fenster, flach auf dem Rücken landen, kurz liegen, dann aufstehen.
+	var lying := 0.0
 	if flight>0.0:
 		feet = lip.lerp(landing,flight)
-		# Wurf über das Treppenauge durch das Nordfenster.
 		feet.y = lerpf(lip.y,landing.y,flight*flight)+sin(flight*PI)*1.8
-	var recovering := smoothstep(26.0,29.3,elapsed)
-	actor.global_position = building.to_global(feet+Vector3.UP*(0.84-0.44*recovering*(1.0-recovering)))
-	actor.rotation.y = lerpf(-PI*0.5,0.0,smoothstep(23.0,25.8,elapsed))
-	actor.animate(delta,Vector2(0,0.32 if approach>0.1 and flight==0.0 else 0.0),flight<=0.0 or flight>=1.0,0.0,0.0,0.0)
-	actor.rotation.x = -sin(flight*PI)*1.6+(1.0-recovering)*0.70*float(flight>=1.0)
+		lying = smoothstep(0.0,0.75,flight)
+	var landed := fall_start+1.82
+	if elapsed>landed:
+		lying = 1.0-smoothstep(landed+1.1,landed+2.3,elapsed)
+	var bounce := sin(clampf((elapsed-landed)/0.35,0.0,1.0)*PI)*0.12 if elapsed>landed else 0.0
+	actor.global_position = building.to_global(feet+Vector3.UP*(lerpf(0.84,0.17,lying)+bounce))
+	# Blick zur Uhr (Süden): so kippt die Figur beim Wurf nach Norden auf den Rücken.
+	actor.rotation.y = lerpf(-PI*0.5,0.0,smoothstep(21.3,22.6,elapsed))
+	var moving := approach>0.02 and approach<0.98
+	actor.expression = &"fear" if flight>0.0 and elapsed<landed+1.0 else &"angry"
+	actor.animate(delta,Vector2(0,-0.6) if moving else Vector2.ZERO,flight<=0.0 or elapsed>landed,0.0,0.0,0.0)
+	actor.rotation.x = PI*0.5*lying
+	actor.rotation.z = 0.0
+	if lying>0.0:
+		# Arme und Beine leicht vom Körper, wie beim Aufprall.
+		for i in 2:
+			actor._arms[i].rotation.z += (1.0 if i==1 else -1.0)*0.6*lying
+			actor._thighs[i].rotation.x -= 0.35*lying*(1.0 if i==0 else 0.6)
 
 
 func _spawn_heads_coin() -> void:
@@ -852,6 +876,11 @@ func _animators(elapsed: float,watch: Vector3) -> void:
 
 
 # Kranich spielt die Szene: Taschenuhr, Blick hoch, Ansprache, Kampfhaltung bzw. Zusammenbruch.
+## Wo Kranich in der Turmszene zutritt (Gebäudekoordinaten): vor dem Räderwerk, direkt südlich
+## der Crew am Rand des Treppenauges, Blick nach Norden zum Fenster.
+const KICK_SPOT := Vector3(32.0,L.CHAMBER,6.1)
+
+
 func _boss_acting(elapsed: float) -> void:
 	var boss: Node3D = manager.boss
 	if not is_instance_valid(boss):
@@ -871,21 +900,22 @@ func _boss_acting(elapsed: float) -> void:
 		boss.nameplate.visible = false
 	var eye := boss.to_global(Vector3(0,1.55,-4.0))
 	if id=="c8":
-		var fall := Pose.sample([[0,0],[1.6,0.25],[4.2,0.45],[6.6,0.62],[8.8,1.0]],elapsed)
-		if elapsed>=8.8:
-			boss.pose(delta,Vector3.ZERO,"",true)
-			boss.follow_back_clock()
-			return
-		model.expression = &"pain" if elapsed<6.6 else &"dead"
-		model.animate(delta,Vector2.ZERO,true,-0.25-fall*0.5,0.0,0.0)
-		model._torso.rotation.x -= fall*0.45
-		model._hips.position.y -= fall*0.32
+		# Getroffen, taumelnd, aber auf den Füßen: Knie nur leicht gebeugt, die Hüfte sinkt genau so weit,
+		# dass die Füße auf dem Dach bleiben. Umfallen (nach vorn) kommt direkt nach der Szene.
+		var weak := Pose.sample([[0,0],[1.6,0.35],[4.2,0.55],[6.6,0.7],[8.8,0.85],[14,1.0]],elapsed)
+		model.expression = &"pain" if elapsed<9.6 else &"dead"
+		model.animate(delta,Vector2.ZERO,true,-0.2-weak*0.35,0.0,0.0)
+		var bend := 0.32*weak
 		for leg in model._thighs:
-			leg.rotation.x -= fall*1.1
+			leg.rotation.x += bend
 		for shin in model._shins:
-			shin.rotation.x += fall*1.6
+			shin.rotation.x -= bend*2.0
+		model._hips.position.y -= 0.7*(1.0-cos(bend))
+		model._torso.rotation.x -= weak*0.38
+		model.rotation.z = sin(elapsed*2.1)*0.05*weak
+		model.rotation.x = -sin(elapsed*1.3)*0.03*weak
 		# Die Hand sucht die Uhr auf dem Rücken, dann sinkt sie.
-		Pose.hands(model,boss.to_global(Vector3(0.18,1.12,-0.18)),boss.to_global(Vector3(-0.3,0.7,-0.25)),1.0-fall*0.8)
+		Pose.hands(model,boss.to_global(Vector3(0.18,1.12,-0.18)),boss.to_global(Vector3(-0.3,0.7,-0.25)),1.0-weak*0.7)
 		boss.follow_back_clock()
 		return
 	if id=="c5b":
@@ -902,20 +932,27 @@ func _boss_acting(elapsed: float) -> void:
 		boss.update_revolvers(elapsed>=5.1)
 		boss.follow_back_clock()
 		return
-	if id=="c5" and elapsed>=23.0:
+	if id=="c5" and elapsed>=22.2:
+		# Kranich geht zur Crew am Rand des Treppenauges, dreht sich zum Nordfenster und tritt
+		# geradeaus nach vorn – die Crew fliegt in dieselbe Richtung durchs Fenster aufs Dach.
 		var flap: Node3D = manager.building.tower.flaps.get(0)
 		if is_instance_valid(flap):
 			flap.rotation.y = -1.65*smoothstep(23.6,24.22,elapsed)
+		var building: Node3D = manager.building
+		var walk := smoothstep(22.2,23.3,elapsed)
+		var turn := smoothstep(23.05,23.5,elapsed)
 		var kick := sin(clampf((elapsed-23.55)/0.82,0.0,1.0)*PI)
+		var spot := building.to_global(KICK_SPOT).lerp(boss.global_position,1.0-walk)
+		var north := building.global_basis.z.normalized()
 		model.expression = &"angry"
-		model.animate(delta,Vector2.ZERO,true,0.0,0.0,0.0)
-		model.rotation.y = PI-boss.rotation.y
-		# Tritt nach vorn (zur Crew), nicht über das Treppenauge.
-		model.global_position = boss.global_position+boss.global_basis.z.normalized()*(-0.86*kick)+Vector3(0,0.84+kick*0.08,0)
+		var walking := walk>0.02 and walk<0.98
+		model.animate(delta,Vector2(0,-1.0) if walking else Vector2.ZERO,true,0.0,0.0,0.0)
+		model.rotation.y = lerp_angle(0.0,PI-boss.rotation.y,turn)
+		model.global_position = spot+north*(0.5*kick)+Vector3(0,0.84+kick*0.08,0)
 		model._thighs[0].rotation.x += kick*1.72
 		model._shins[0].rotation.x -= kick*0.46
 		if elapsed>=27.5:
-			model.global_position = manager.building.to_global(L.ROOF_BOSS+Vector3.UP*(0.84+2.2*(1.0-smoothstep(27.5,28.5,elapsed))))
+			model.global_position = building.to_global(L.ROOF_BOSS+Vector3.UP*(0.84+2.2*(1.0-smoothstep(27.5,28.5,elapsed))))
 		boss.update_revolvers(false)
 		boss.follow_back_clock()
 		return

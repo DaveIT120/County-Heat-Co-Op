@@ -5,6 +5,7 @@ const P := preload("res://prop_mesh.gd")
 const Pose := preload("res://heist_central/pose_track.gd")
 const Vision := preload("res://county_vision.gd")
 const Models := preload("res://heist_central/blender_models.gd")
+const Sounds := preload("res://field_audio.gd")
 const BLAST_RADIUS := 2.85
 const TIME_RADIUS := 4.1
 
@@ -32,6 +33,8 @@ var _pendulum: Node3D
 var _steam: Array[CPUParticles3D] = []
 var _clock_time := 0.0
 var _last_phase := 1
+## Umfallen nach der Todesszene: -1 = noch nicht, 0..1 = fällt, danach liegt er (city_resident).
+var _death_fall := -1.0
 
 
 func setup(heist: Node3D,crew_size: int) -> void:
@@ -109,6 +112,44 @@ func suffer(amount: int,from: Vector3,attacker := 0,shove := 1.0) -> bool:
 			next_action = mission.world.clock.seconds()+(6.0 if combat_phase==2 else 3.0)+0.4
 	mission.boss_changed(self)
 	return true
+
+
+func start_death_fall() -> void:
+	_death_fall = 0.0
+	impact_left = 0.0
+	if is_instance_valid(body):
+		body.rotation = Vector3.ZERO
+		body.position = Vector3.UP*0.84
+
+
+## Nach vorn umkippen wie ein gefällter Baum: Drehung um die Füße (Hüfte sinkt mit cos), beschleunigt
+## wie im freien Fall, kleiner Aufprall. Endlage = Liegepose von city_resident (−90°, Hüfte 0.19).
+## Läuft auf Host und Gästen im eigenen _process; pose() setzt die Fallhaltung danach erneut.
+func _process(delta: float) -> void:
+	if _death_fall<0.0 or _death_fall>=1.0:
+		return
+	_death_fall = minf(1.0,_death_fall+minf(delta,0.1)/0.8)
+	_apply_death_fall()
+	follow_back_clock()
+	if _death_fall>=1.0:
+		Sounds.play_effect(self,&"object_impact",-6.0,0.7)
+
+
+func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, seated := false, surrender := false) -> void:
+	super(delta,movement,activity,lying_down,seated,surrender)
+	if _death_fall>=0.0 and _death_fall<1.0:
+		_apply_death_fall()
+	if health<=0:
+		follow_back_clock()
+
+
+func _apply_death_fall() -> void:
+	if not is_instance_valid(body):
+		return
+	var t := _death_fall*_death_fall
+	var angle := PI*0.5*t
+	body.rotation = Vector3(-angle,0,0)
+	body.position = Vector3(0,maxf(0.84*cos(angle),0.19),0)
 
 
 ## Rückenuhr aus Blender: Gehäuse mit Dampfrohren, laufende Zeiger, Pendel, Dampfwolken aus den Rohren.

@@ -79,7 +79,11 @@
   "Die Stunde schlägt.": "kranich/001.wav",
   "Jede Sekunde in dieser Stadt wird gezählt. Eure sind gleich vorbei.": "kranich/002.wav",
   "Neunzehn Minuten zu spät. Ich habe es notiert.": "kranich/003.wav",
-  "Neunzehn Minuten …": "kranich/004.wav"
+  "Neunzehn Minuten …": "kranich/004.wav",
+  "Raus aus meiner Uhr.": "kranich/005.wav",
+  "Meine Uhr wartet.": "kranich/006.wav",
+  "Zahl. Wie immer.": "kranich/007.wav",
+  "Kopf? Verdammt. Das zahlst du mir.": "kranich/008.wav"
  },
  "pfoertner": {
   "Lieferung um diese Zeit?": "pfoertner/000.wav"

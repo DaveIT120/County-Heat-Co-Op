@@ -30,9 +30,8 @@ func run() -> void:
 	for i in marks.size():
 		var a: float = marks[i][0]
 		var b: float = marks[i+1][0] if i+1<marks.size() else heist.cinema.DURATIONS.c5
-		times.append([i,a+0.15])
-		times.append([i,(a+b)*0.5])
-		times.append([i,b-0.15])
+		for k in 3:
+			times.append([i,lerpf(a+0.15,b-0.15,k/2.0)])
 	var n := 0
 	for item in times:
 		world.clock._elapsed = start+float(item[1])
@@ -45,4 +44,6 @@ func run() -> void:
 		root.get_texture().get_image().save_png(file)
 		print("SHOT ",item[0]," t=",item[1]," cam=",heist.cinema.camera.global_position)
 		n += 1
+	heist.cinema.stop()
+	print("BODY_YAW ", heist.boss.body.rotation, " boss_yaw ", heist.boss.rotation.y)
 	quit()
