@@ -128,5 +128,7 @@ func _drive(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if lod_skipped:
+		return
 	_instruments.text = "%d km/h · %d m" % [roundi(speed*3.6),roundi(global_position.y)]
 	_display.text = "K / I  ·  J / L  ·  W"

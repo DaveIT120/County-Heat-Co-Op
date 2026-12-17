@@ -136,6 +136,7 @@ static func _attach(model: Node3D, joint: Node3D, mesh: ArrayMesh, material: Sha
 	part.set_meta("keep_live", true)
 	if model.npc_render:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.visibility_range_end = 160.0
 	joint.add_child(part)
 	return part
 
@@ -231,6 +232,7 @@ static func _replace(model: Node3D, joint: Node3D, pieces: Array, boxes: Array, 
 	part.set_meta("keep_live", true)
 	if model.npc_render:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.visibility_range_end = 160.0
 	joint.add_child(part)
 	# Schlanke Glieder (cast_style.female_body) skalieren die Boxen, nicht die Gelenke.
 	part.scale = targets[0].scale

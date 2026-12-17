@@ -170,6 +170,8 @@ func _ready() -> void:
 	$Interface.add_child(world_map)
 	world_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	$Interface.move_child(property_panel,-1)
+	# Simulationsweite: weit entfernte Figuren und Fahrzeuge rechnen seltener (sim_lod.gd).
+	add_child(preload("res://sim_lod.gd").new())
 	var fps_counter := preload("res://fps_counter.gd").new()
 	fps_counter.name = "FPSCounter"
 	$Interface.add_child(fps_counter)

@@ -126,6 +126,8 @@ static func _compact(root: Node3D, skip: Node, vest: Node, in_vest: bool) -> voi
 	var visual := MultiMeshInstance3D.new()
 	visual.multimesh = multi
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# NPC-Körper nur bis 160 m zeichnen (Simulationsweite wie bei GTA).
+	visual.visibility_range_end = 160.0
 	root.add_child(visual)
 
 

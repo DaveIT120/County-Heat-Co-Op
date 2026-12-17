@@ -3,6 +3,7 @@ extends CharacterBody3D
 const Resident := preload("res://city_resident.gd")
 
 const Props := preload("res://prop_mesh.gd")
+const SimLod := preload("res://sim_lod.gd")
 const Sounds := preload("res://field_audio.gd")
 const Items := preload("res://item_models.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
@@ -768,7 +769,18 @@ func _set_controls(control: Vector3) -> void:
 		_control_age = 0.0
 
 
+## true, wenn dieser Physikschritt wegen der Simulationsweite ausgelassen wurde (für Unterklassen).
+var lod_skipped := false
+
+
 func _physics_process(delta: float) -> void:
+	# Ohne Spieler am Steuer rechnen weit entfernte Fahrzeuge seltener (sim_lod.gd).
+	lod_skipped = false
+	if driver_id == 0 and not burning:
+		delta = SimLod.step(self, delta)
+		if delta <= 0.0:
+			lod_skipped = true
+			return
 	_door_time = maxf(0.0, _door_time - delta)
 	if traffic_mode and driver_id==0:
 		var camera := get_viewport().get_camera_3d()

@@ -285,6 +285,11 @@ func _set_cut(id: StringName, cut: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if not world.in_game:
 		return
+	# Simulationsweite: ohne Alarm und ohne Spieler in der Nähe rechnet der Stützpunkt seltener.
+	if _alerts.is_empty():
+		delta = preload("res://sim_lod.gd").step(self, delta, 260.0, 520.0)
+		if delta <= 0.0:
+			return
 	_update_missiles(delta)
 	_guard_tick += 1
 	if not multiplayer.is_server():

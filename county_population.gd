@@ -8,6 +8,7 @@ const GarageFleet := preload("res://county_garage_fleet.gd")
 const SpawnSpace := preload("res://vehicle_spawn_space.gd")
 const Helicopter := preload("res://county_police_helicopter.gd")
 const Ragdoll := preload("res://county_ragdoll.gd")
+const SimLod := preload("res://sim_lod.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const ACTIVITY := {"sleep":"Schläft","bath":"Im Bad","home":"Zu Hause","cook":"Kocht","park":"Spaziert","market":"Kauft ein","errand":"Erledigt Besorgungen","parking":"Unterwegs","work":"Arbeitet","calling":"Ruft die Polizei"}
 const MAX_ACTIVE := 38
@@ -236,15 +237,16 @@ func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
 		_clear_unattended_lanes(delta)
 	_resident_tick += 1
-	var camera := get_viewport().get_camera_3d()
 	var close_distance := 28.0 if clock.crowded_combat else 53.0
 	for data: Dictionary in _active.values():
 		var avatar: Citizen = data.avatar
-		var distant := camera and avatar.global_position.distance_squared_to(camera.global_position)>close_distance*close_distance
+		# Simulationsweite (sim_lod.gd): nah jeder Schritt, mittel jeder 4., weit jeder 12. –
+		# gemessen an allen Spielern, nicht nur an der eigenen Kamera.
+		var tier := SimLod.tier(avatar.global_position, close_distance, 130.0)
 		var elapsed := float(data.get("update_elapsed",0.0))+delta
-		if distant and not is_instance_valid(data.car) and avatar.call_progress<0.0:
+		if tier>0 and not is_instance_valid(data.car) and avatar.call_progress<0.0:
 			data.update_elapsed = elapsed
-			if int((_resident_tick+avatar.get_instance_id())%3)!=0:
+			if int((_resident_tick+avatar.get_instance_id())%(4 if tier==1 else 12))!=0:
 				continue
 		data.erase("update_elapsed")
 		_update_resident(data,elapsed,crossing_people)
@@ -262,7 +264,14 @@ func _physics_process(delta: float) -> void:
 		if not world.security.pose_subdued(actor,delta) and not react_with_sidearm(actor,delta):
 			actor.pose(delta,Vector3.ZERO,actor.profile.description,false)
 	for data in _dispatches.duplicate():
-		_update_dispatch(data,delta,crossing_people)
+		# Einsatzwagen fern aller Spieler rechnen seltener (sim_lod.gd); ohne Wagen wie bisher.
+		var unit_car: Node3D = data.get("car") if is_instance_valid(data.get("car")) else null
+		var unit_delta := delta
+		if unit_car:
+			unit_delta = SimLod.step(unit_car,delta,80.0,200.0,&"_lod_dispatch")
+			if unit_delta<=0.0:
+				continue
+		_update_dispatch(data,unit_delta,crossing_people)
 	_update_air(delta)
 	_update_sirens()
 	if multiplayer.is_server():
@@ -442,10 +451,14 @@ func _clear_station_people() -> void:
 	_station_people = _station_people.filter(func(entry): return is_instance_valid(entry.actor) and not entry.actor.is_queued_for_deletion())
 
 
-func _update_station_people(delta: float) -> void:
+func _update_station_people(frame_delta: float) -> void:
 	for entry in _station_people:
 		var actor: Citizen = entry.actor
 		if not is_instance_valid(actor) or actor.health<=0 or actor.is_queued_for_deletion():
+			continue
+		# Wartende am Bahnhof fern aller Spieler rechnen seltener (sim_lod.gd).
+		var delta := SimLod.step(actor,frame_delta,60.0,150.0,&"_lod_station")
+		if delta<=0.0:
 			continue
 		if is_instance_valid(actor.seated_car):
 			var line: Dictionary = world.transit.lines[entry.plan.line]

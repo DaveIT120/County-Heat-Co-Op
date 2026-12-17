@@ -171,6 +171,8 @@ func _update_attitude(control: Vector3, forward_input: float, grounded: bool, de
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if lod_skipped:
+		return
 	_rotor_speed = move_toward(_rotor_speed,33.0 if engine_on and not wrecked else 0.0,20.0*delta)
 	_rotor.rotate_y(_rotor_speed*delta)
 	_tail_rotor.rotate_x(_rotor_speed*1.8*delta)
