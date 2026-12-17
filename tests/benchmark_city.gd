@@ -13,7 +13,8 @@ func run() -> void:
 	world._show_panel(null)
 	for f in 120: await process_frame
 	# Ohne die wechselnden Passanten, damit die Messungen vergleichbar sind.
-	world.population.process_mode = Node.PROCESS_MODE_DISABLED
+	if OS.get_environment("KEEP_POP") != "1":
+		world.population.process_mode = Node.PROCESS_MODE_DISABLED
 	for f in 30: await process_frame
 	var frames := 0
 	var draws := 0.0
