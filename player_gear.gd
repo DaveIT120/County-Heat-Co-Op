@@ -16,7 +16,7 @@ signal changed
 var player: CharacterBody3D
 var site: Node3D
 var inventory := Inventory.new()
-var outfit := {&"shirt": &"", &"eyewear": &"", &"vest": &""}
+var outfit := {&"shirt": &"", &"eyewear": &"", &"vest": &"", &"headwear": &""}
 var held_item: StringName
 var test_caliber := &"rounds"
 var weapon_id: StringName
@@ -812,9 +812,9 @@ func _set_carried_item(item: StringName, stack := {}) -> void:
 
 func wear(item: StringName) -> void:
 	var slot: StringName = Outfits.item(item).get("slot", &"")
-	if slot == &"" or outfit[slot] == item or inventory.remove(item, 1) != 1:
+	if slot == &"" or outfit.get(slot,&"") == item or inventory.remove(item, 1) != 1:
 		return
-	var previous: StringName = outfit[slot]
+	var previous: StringName = outfit.get(slot,&"")
 	outfit[slot] = item
 	if previous != &"":
 		_return_part_or_ammo(previous, 1)

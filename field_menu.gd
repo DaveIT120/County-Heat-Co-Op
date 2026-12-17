@@ -12,6 +12,8 @@ const VehicleParts := preload("res://vehicle_parts.gd")
 const Bindings := preload("res://keybindings.gd")
 const VehicleOverview := preload("res://vehicle_overview.gd")
 const PlayerOverview := preload("res://player_overview.gd")
+const CharacterView := preload("res://character_view.gd")
+const WardrobePanel := preload("res://wardrobe_panel.gd")
 
 var trunk: Node
 var _gun_shop := false
@@ -262,10 +264,12 @@ func _populate() -> void:
 		for slot in Catalog.SLOT_NAMES:
 			_part(slot)
 	elif wardrobe:
-		var preview := PlayerOverview.new()
-		preview.gear = gear
-		_content.add_child(preview)
-		_outfit_rows()
+		var panel := WardrobePanel.new()
+		panel.gear = gear
+		panel.changed.connect(_populate, CONNECT_DEFERRED)
+		_content.add_child(panel)
+		if OS.is_debug_build():
+			_debug_caliber()
 	else:
 		var columns: BoxContainer = HBoxContainer.new() if get_viewport_rect().size.x >= 715 else VBoxContainer.new()
 		columns.add_theme_constant_override("separation",18)
@@ -297,13 +301,15 @@ func _populate() -> void:
 		var profile := VBoxContainer.new()
 		profile.size_flags_horizontal = SIZE_EXPAND_FILL
 		columns.add_child(profile)
-		var preview := PlayerOverview.new()
+		var preview := CharacterView.new()
 		preview.gear = gear
 		profile.add_child(preview)
 		for slot in Outfits.SLOTS:
-			var equipped: StringName = gear.outfit[slot]
-			var title: String = Outfits.item(equipped).name if equipped != &"" else "T-Shirt" if slot == &"shirt" else "Leer"
+			var equipped: StringName = gear.outfit.get(slot,&"")
+			var title: String = Outfits.item(equipped).name if equipped != &"" else WardrobePanel.EMPTY[slot]
 			_label(profile,"%s · %s" % [Outfits.SLOTS[slot],title],14)
+		var health := _label(profile,"Gesundheit · %d" % int(gear.player.health),14)
+		health.add_theme_color_override("font_color",Color("#6fe09e") if gear.player.health>30 else Color("#ff6658"))
 
 
 func _storage_grid(parent: Container, title: String,source: Inventory,from_trunk: bool) -> void:
@@ -434,6 +440,18 @@ func _outfit_rows() -> void:
 				select.select(index)
 		select.item_selected.connect(func(index: int): gear.test_caliber = calibers[index])
 		_content.add_child(select)
+
+
+func _debug_caliber() -> void:
+	_label(_content, "Testkaliber für F4", 14)
+	var select := OptionButton.new()
+	var calibers := Catalog.AMMO.keys()
+	for index in calibers.size():
+		select.add_item(Catalog.AMMO[calibers[index]][0])
+		if calibers[index] == gear.test_caliber:
+			select.select(index)
+	select.item_selected.connect(func(index: int): gear.test_caliber = calibers[index])
+	_content.add_child(select)
 
 
 func _add_icon(row: Container, item: StringName) -> void:
