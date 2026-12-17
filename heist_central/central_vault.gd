@@ -62,9 +62,23 @@ func _lobby() -> void:
 	_wall_x(8,0.43,2)
 	_wall_x(8,5,8)
 	hall.stair(self,Vector3(2.5,L.CELLAR,1.10),Vector3(2.5,0,6.6),2.72,27,false)
-	hall.railing(self,Vector3(1.1,0,0.70),Vector3(1.1,0,6.38))
-	hall.railing(self,Vector3(3.9,0,0.70),Vector3(3.9,0,6.38))
-	hall.railing(self,Vector3(1.1,0,0.70),Vector3(3.9,0,0.70))
+	# Kellerabgang als kleiner Einbau im Erdgeschoss: Wände rund um das Treppenauge, die Kellertür
+	# sitzt in einer Zarge mit Sturz oben an der Treppe (statt frei zwischen zwei Geländern zu stehen).
+	for x in [1.0,4.0]:
+		Materials.solid(self,body,Vector3(0.15,3.55,6.12),Vector3(x,1.775,3.56),mat.putz)
+		P.box(self,Vector3(0.19,0.14,6.16),Vector3(x,0.07,3.56),mat.rail)
+	Materials.solid(self,body,Vector3(3.15,3.55,0.15),Vector3(2.5,1.775,0.5),mat.putz)
+	Materials.solid(self,body,Vector3(3.15,1.41,0.24),Vector3(2.5,2.845,6.56),mat.putz)
+	for x in [1.04,3.96]:
+		P.box(self,Vector3(0.12,2.2,0.30),Vector3(x,1.1,6.56),mat.oak)
+	P.box(self,Vector3(3.04,0.14,0.30),Vector3(2.5,2.21,6.56),mat.oak)
+	var sign := Label3D.new()
+	sign.text = "GEWÖLBE · KEIN ZUTRITT"
+	sign.font_size = 44
+	sign.pixel_size = 0.004
+	sign.modulate = Color("#2b211b")
+	sign.position = Vector3(2.5,2.62,6.69)
+	add_child(sign)
 	for x in [5.0,7.8]:
 		Materials.solid(self,body,Vector3(0.13,0.99,2.4),Vector3(x,L.CELLAR+0.495,6.59),dark_brick)
 		P.box(self,Vector3(0.056,1.46,2.4),Vector3(x,L.CELLAR+1.68,6.59),glass)
@@ -194,9 +208,18 @@ func _escape_ramp() -> void:
 	_wall_x(26,15.0,25.8)
 	_wall_x(29,15.0,22.2)
 	_wall_z(25.9,26.0,29.0)
-	hall.stair(self,Vector3(28.8,L.CELLAR,24),Vector3(36,0,24),3.3,29,false)
-	for z in [22.30,25.70]:
-		Materials.beam(self,Vector3(29,L.CELLAR+0.60,z),Vector3(36,0.60,z),0.12,0.21,mat.iron)
+	# Fluchttreppe zum Rolltor: geschlossener Schacht (Ziegelwände bis unter den Erdgeschossboden),
+	# oben ein ebener Absatz vor dem Tor statt der letzten Stufe direkt am Rolltor, Wandlampen.
+	hall.stair(self,Vector3(28.8,L.CELLAR,24),Vector3(34.7,0,24),3.3,26,false)
+	hall.deck(self,Rect2(34.6,22.35,1.4,3.3),0.0,mat.brick,0.24)
+	for z in [22.20,25.80]:
+		_wall_z(z,29.0,36.0,4.6)
+		Materials.beam(self,Vector3(29,L.CELLAR+0.95,z+(0.2 if z<24 else -0.2)),Vector3(34.7,0.95,z+(0.2 if z<24 else -0.2)),0.06,0.07,mat.iron)
+	_wall_x(36.12,22.2,25.8,4.6)
+	for x in [30.4,33.2]:
+		var y := lerpf(L.CELLAR,0.0,(x-28.8)/5.9)+1.9
+		_lamp(Vector3(x,y,22.38))
+	Materials.light(self,Vector3(35.3,2.2,24),Color("#ffd9a0"),0.9,4.5)
 	gate = StaticBody3D.new()
 	add_child(gate)
 	gate.position = Vector3(35.93,0,24)

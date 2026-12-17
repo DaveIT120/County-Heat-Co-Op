@@ -69,11 +69,11 @@ const SHOTS := {
 	"c5c":[[0,30,Vector3(0.7,1.66,-1.05),Vector3(0,1.62,0),"Kranich: Dann eben rückwärts.",Vector3(0.55,1.64,-0.85),26]],
 	"c6":[[0,40,Vector3(-2.8,1.6,1.7),Vector3(-0.4,0.9,0),"",Vector3(-2.4,1.5,1.4),38],[1.2,32,Vector3(-2.0,0.6,-1.5),Vector3(-0.3,1.0,0),"",Vector3(-1.7,0.65,-1.2),30]],
 	# Bezug: Mittelpunkt der Tresortür (fixiert beim Start, die Tür rollt danach weg). Boden bei y -1.81.
-	"c7":[[0,30,Vector3(-2.3,0.1,0.6),Vector3(0,0,0),"",Vector3(-2.0,0.05,0.45),27],
-		[2.2,42,Vector3(-4.6,-0.1,-1.8),Vector3(0,-0.2,0.4),"",Vector3(-4.0,-0.1,-1.4),40],
-		[7.2,38,Vector3(-3.6,-0.5,-2.6),Vector3(0,-0.2,1.6),""],
-		[10.4,40,Vector3(-2.4,-0.1,0.9),Vector3(2.5,-0.4,0),"",Vector3(-1.4,-0.1,0.4),38],
-		[14,46,Vector3(-0.6,-0.05,0.25),Vector3(3.3,-0.55,0),"Vesper: Da ist es. Mit beiden Händen.",Vector3(0.6,-0.1,0.15),40]],
+	"c7":[[0,30,Vector3(-1.3,0.2,1.45),Vector3(0,0,0),"",Vector3(-1.1,0.15,1.25),27],
+		[2.2,44,Vector3(-3.3,0.35,2.1),Vector3(0.4,-0.2,0),"",Vector3(-2.9,0.25,1.8),40],
+		[7.2,40,Vector3(-2.5,-0.35,1.7),Vector3(1.6,-0.3,-0.2),""],
+		[10.4,40,Vector3(-1.6,-0.1,0.6),Vector3(2.8,-0.45,0),"",Vector3(-0.4,-0.1,0.3),36],
+		[14,40,Vector3(0.7,-0.05,0.25),Vector3(3.3,-0.55,0),"Vesper: Da ist es. Mit beiden Händen.",Vector3(1.7,-0.2,0.12),32]],
 	"c8":[[0,40,Vector3(0.9,1.45,-2.0),Vector3(0,1.3,0),"",Vector3(0.8,1.45,-2.4),38],
 		[1.6,34,Vector3(-0.85,1.2,-1.7),Vector3(0,1.1,0),""],
 		[4.2,30,Vector3(0.45,1.35,-1.5),Vector3(0,1.15,0),"Kranich: Neunzehn Minuten …",Vector3(0.38,1.3,-1.3),27],
@@ -237,6 +237,12 @@ func stop() -> void:
 	if is_instance_valid(_heads_coin):
 		_heads_coin.queue_free()
 		_heads_coin = null
+	if previous_id=="c7":
+		manager.building.vault.door.rotation.x = 0.0
+	if previous_id=="c10" and is_instance_valid(_hat_node):
+		_hat_node.transform = _hat_rest
+		_hat_node.visible = true
+		_hat_node = null
 	if previous_id=="c5":
 		var south_flap: Node3D = manager.building.tower.flaps.get(0)
 		if is_instance_valid(south_flap):
@@ -499,6 +505,85 @@ func _pose_porter(elapsed: float) -> void:
 		var open := Pose.sample([[0,0.0],[12.5,0.0],[14.5,1.0],[20,1.0]],elapsed)
 		barrier.rotation.z = open*1.35
 		barrier.position = Vector3(-1.6+2.1*cos(open*1.35),1.0+2.1*sin(open*1.35),-4.0)
+
+
+## Abschluss (c10): Vesper nimmt den Zylinder ab, reicht ihn über die Theke, der Spieler nimmt ihn,
+## dann holt Vesper unter der Theke einen neuen hervor und setzt ihn auf.
+var _hat_rest := Transform3D.IDENTITY
+var _hat_node: Node3D
+
+
+func _hat_handover(model: Node3D,elapsed: float) -> void:
+	var hat := model._head.get_node_or_null("Zylinder") as Node3D
+	if not hat:
+		return
+	if _hat_node!=hat:
+		_hat_node = hat
+		_hat_rest = hat.transform
+	# Richtung zum Gast: vom Barkeeper zum Bezugspunkt der Szene (vor der Theke).
+	var forward: Vector3 = (base.global_position-model.global_position)*Vector3(1,0,1)
+	forward = forward.normalized() if forward.length_squared()>0.01 else -model.global_basis.z.normalized()
+	var chest: Vector3 = model._torso.global_position+Vector3.UP*0.28
+	var head_hat: Transform3D = model._head.global_transform*_hat_rest
+	var right: Vector3 = forward.cross(Vector3.UP).normalized()
+	var offer: Vector3 = chest+forward*0.45+right*0.22+Vector3.UP*0.12
+	var player_side: Vector3 = chest+forward*1.45+Vector3.UP*0.1
+	var under: Vector3 = chest+forward*0.25-Vector3.UP*0.62
+	# Wo die rechte Hand hin soll und wo der Hut gerade ist (Weltkoordinaten).
+	var reach := 0.0
+	var hand: Vector3 = head_hat.origin
+	var hat_at: Transform3D = head_hat
+	var visible := true
+	if elapsed<12.6:
+		hat.transform = _hat_rest
+		hat.visible = true
+		return
+	elif elapsed<13.3:
+		reach = smoothstep(12.6,13.3,elapsed)
+		hand = head_hat.origin+Vector3.UP*0.05
+	elif elapsed<14.3:
+		reach = 1.0
+		var t := smoothstep(13.3,14.3,elapsed)
+		hand = (head_hat.origin+Vector3.UP*0.05).lerp(offer,t)
+		hat_at = Transform3D(head_hat.basis.orthonormalized().slerp(Basis.looking_at(forward,Vector3.UP)*Basis(Vector3.RIGHT,0.35),t),hand-Vector3.UP*0.04)
+	elif elapsed<17.0:
+		reach = 1.0
+		hand = offer+Vector3.UP*sin(elapsed*2.0)*0.01
+		hat_at = Transform3D(Basis.looking_at(forward,Vector3.UP)*Basis(Vector3.RIGHT,0.35),hand-Vector3.UP*0.04)
+	elif elapsed<17.6:
+		# Der Spieler nimmt ihn: der Hut wandert über die Theke, die Hand bleibt noch kurz offen.
+		var t := smoothstep(17.0,17.5,elapsed)
+		reach = 1.0-smoothstep(17.2,17.6,elapsed)*0.4
+		hand = offer
+		hat_at = Transform3D(Basis.looking_at(forward,Vector3.UP)*Basis(Vector3.RIGHT,0.35),offer.lerp(player_side,t)-Vector3.UP*0.04)
+		visible = t<0.98
+	elif elapsed<18.6:
+		# Unter die Theke greifen, der neue Zylinder taucht in der Hand auf.
+		reach = 1.0
+		hand = offer.lerp(under,smoothstep(17.6,18.2,elapsed))
+		visible = elapsed>18.2
+		hat_at = Transform3D(Basis.looking_at(forward,Vector3.UP),hand-Vector3.UP*0.04)
+	elif elapsed<19.6:
+		reach = 1.0
+		var t := smoothstep(18.6,19.5,elapsed)
+		hand = under.lerp(head_hat.origin+Vector3.UP*0.05,t)
+		hat_at = Transform3D(Basis.looking_at(forward,Vector3.UP).slerp(head_hat.basis.orthonormalized(),t),hand-Vector3.UP*0.04*(1.0-t)-Vector3.UP*0.05*t)
+	else:
+		reach = 1.0-smoothstep(19.6,20.3,elapsed)
+		hand = head_hat.origin+Vector3.UP*0.05
+	if reach>0.0:
+		model._reach_hand(1,model._torso.to_local(hand),reach)
+		# Der Hut sitzt in der tatsächlichen Hand (der Arm erreicht nicht jedes Ziel ganz).
+		if elapsed>=13.3 and elapsed<19.6 and not (elapsed>=17.0 and elapsed<17.6):
+			var grip: Vector3 = model._forearms[1].to_global(Vector3(0,-0.25,0))
+			var lift := 1.0 if elapsed<18.6 else 1.0-smoothstep(18.6,19.5,elapsed)
+			hat_at.origin = hat_at.origin.lerp(grip+Vector3.UP*0.05,lift)
+	if elapsed>=19.6:
+		hat.transform = _hat_rest
+		hat.visible = true
+	else:
+		hat.global_transform = Transform3D(hat_at.basis.orthonormalized().scaled_local(head_hat.basis.get_scale()),hat_at.origin)
+		hat.visible = visible
 
 
 ## Vesper steht während Bar-Cinematics fest an seinem Platz hinter der Theke.
@@ -868,14 +953,34 @@ func _animators(elapsed: float,watch: Vector3) -> void:
 			var at := _folder.global_position
 			Pose.hands(model,at+Vector3.RIGHT*0.137,at-Vector3.RIGHT*0.12,reach)
 		Pose.expression(model,watch,0.8,Pose.sample([[0,-0.14],[3,-0.14],[4.2,0],[9,0.12],[13,0]],elapsed),0.0)
+		if id=="c10":
+			_hat_handover(model,elapsed)
 	elif id in ["c2","c3","c3_confirm","c4a","c9"]:
 		if is_instance_valid(manager.van):
 			Pose.expression(manager.van.driver,watch,0.73,0.11*sin(elapsed*0.9),0.0)
 	elif id.begins_with("c5") or id=="c8":
 		_boss_acting(elapsed)
+	elif id=="c7":
+		_vault_reveal(elapsed)
 
 
 # Kranich spielt die Szene: Taschenuhr, Blick hoch, Ansprache, Kampfhaltung bzw. Zusammenbruch.
+## Tresor: Riegel ziehen zurück, die Rundtür rollt zur Seite (dreht sich dabei wie ein Rad),
+## das Gitter fährt hoch und das Goldene Werk steht im Licht. Ohne das bleibt die Tür in der Szene zu.
+func _vault_reveal(elapsed: float) -> void:
+	var vault: Node3D = manager.building.vault
+	var roll := smoothstep(3.0,7.6,elapsed)
+	var shake := sin(elapsed*38.0)*0.012*(smoothstep(2.2,3.0,elapsed)-smoothstep(3.0,3.4,elapsed))
+	vault.door.position.z = lerpf(10.0,13.88,roll)+shake
+	vault.door.rotation.x = -(vault.door.position.z-10.0)/1.82
+	vault.gate.position.y = 3.2*smoothstep(5.5,8.5,elapsed)
+	# Der Maulwurf rollt zur Seite, damit die Kamera freie Sicht auf Tür und Werk hat.
+	if is_instance_valid(manager.drill):
+		manager.drill.position.z = lerpf(10.0,manager.DRILL_PARKED_Z,smoothstep(0.0,1.4,elapsed))
+	if is_instance_valid(manager.work):
+		manager.work.visible = true
+
+
 ## Wo Kranich in der Turmszene zutritt (Gebäudekoordinaten): vor dem Räderwerk, direkt südlich
 ## der Crew am Rand des Treppenauges, Blick nach Norden zum Fenster.
 const KICK_SPOT := Vector3(32.0,L.CHAMBER,6.1)

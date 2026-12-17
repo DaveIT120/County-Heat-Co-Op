@@ -9,6 +9,7 @@ const Entries := preload("res://heist_central/central_entries.gd")
 const Van := preload("res://heist_central/vesper_van.gd")
 const Boss := preload("res://heist_central/central_boss.gd")
 const Mole := preload("res://heist_central/drill_mole.gd")
+const DRILL_PARKED_Z := 8.1
 const Work := preload("res://heist_central/golden_work.gd")
 const GLINT := preload("res://heist_central/objective_glint.gdshader")
 const Cinema := preload("res://heist_central/heist_cinematic.gd")
@@ -589,6 +590,9 @@ func _build_ammo_crate() -> void:
 
 func _begin_assault() -> void:
 	quest.assault = true
+	# Das SEK bricht das Rolltor am Fluchttunnel auf: zweiter Weg ins Gewölbe (für beide Seiten).
+	if "service" not in quest.opened:
+		quest.opened.append("service")
 	set_alarm(3)
 	_notice_crew("Vesper: Wir bekommen Besuch. Kommt zum Eingang und holt die Teile für den Bohrer.")
 	_drive_to_entrance()
@@ -1621,8 +1625,10 @@ func _update_objects() -> void:
 	building.set_open(allow_entry)
 	building.tower.open_entrance(inspection or "tower" in quest.opened or (quest.route=="d" and allow_entry))
 	_cellar_door.position.y = 3.32 if inspection or "cellar" in quest.opened else 1.06
-	var vault_open := quest.phase>=Quest.Phase.VAULT_OPEN and quest.phase<=Quest.Phase.COMPLETE and quest.scene!="c7"
-	building.vault.set_open(vault_open)
+	var vault_open := quest.phase>=Quest.Phase.VAULT_OPEN and quest.phase<=Quest.Phase.COMPLETE
+	# In der Tresorszene (c7) bewegt die Kamera-Regie Tür und Gitter selbst.
+	if quest.scene!="c7":
+		building.vault.set_open(vault_open)
 	if "service" in quest.opened:
 		building.vault.gate.position.y = 3.2
 	_enable("tower",inside and "tower" not in quest.opened and quest.route!="d")
@@ -1637,9 +1643,12 @@ func _update_objects() -> void:
 	_markers.key.position = _key_at
 	_key.visible = active and quest.boss_down and quest.key_peer==0 and not quest.key_inserted and quest.scene!="c8"
 	_enable("key",_key.visible)
-	work.visible = quest.phase in [Quest.Phase.VAULT_OPEN,Quest.Phase.ESCAPE] and quest.scene!="c7"
-	_enable("work",work.visible and quest.work_peer==0)
+	work.visible = quest.phase in [Quest.Phase.VAULT_OPEN,Quest.Phase.ESCAPE]
+	_enable("work",work.visible and quest.work_peer==0 and quest.scene!="c7")
 	drill.update_parts(quest.drill_parts,active and quest.fault.is_empty() and quest.drill_progress<100.0)
+	# Nach dem Bohren steht der Maulwurf beiseite (in c7 rollt ihn die Szene dorthin).
+	if quest.scene!="c7":
+		drill.position.z = DRILL_PARKED_Z if quest.phase>=Quest.Phase.VAULT_OPEN and quest.phase<=Quest.Phase.COMPLETE else 10.0
 	for id in _part_nodes:
 		var available: bool = inside and van.opened and quest.assault and id not in quest.drill_parts and id not in _parts.values()
 		_part_nodes[id].marker.collision_layer = 2 if available else 0
@@ -2187,6 +2196,10 @@ func _draw_ui(delta: float) -> void:
 	var note := "\n"+_notice if world.clock.seconds()<_notice_until else ""
 	_objective.text = "%s\n%s%s%s" % [caption,objective,"\nAlarmstufe %d" % quest.alarm if quest.alarm>0 else "",note]
 
+var _lock_froze := false
+var _lock_controls := true
+
+
 func _build_locks() -> void:
 	_lock_popup = PopupPanel.new()
 	add_child(_lock_popup)
@@ -2195,6 +2208,10 @@ func _build_locks() -> void:
 	_lock_panel.security = self
 	_lock_panel.custom_minimum_size = Vector2(335,255)
 	_lock_popup.close_requested.connect(cancel_lock)
+	# Hat das Popup den Tastaturfokus, landet die Sprungtaste dort statt beim Spiel: ebenfalls auswerten.
+	_lock_popup.window_input.connect(func(event: InputEvent):
+		if event.is_action_pressed("jump"):
+			_lock_panel.press())
 	_code_popup = PopupPanel.new()
 	add_child(_code_popup)
 	_keypad = preload("res://bank_keypad.gd").new()
@@ -2388,6 +2405,13 @@ func _lock_stage(peer: int,failed: bool) -> void:
 func _show_lockpick(stage: int,start: float,center: float,width: float,failed: bool,total := 3,title := "Schloss öffnen") -> void:
 	if not _lock_popup.visible:
 		_lock_popup.popup_centered()
+		# Während des Schlossknackens steht die Figur still (sonst springt sie mit der Leertaste
+		# z. B. an der Kellertür die Treppe hinunter und bricht den Versuch ab).
+		var player := _player(multiplayer.get_unique_id())
+		if player and not _lock_froze:
+			_lock_froze = true
+			_lock_controls = player.input_enabled
+			player.input_enabled = false
 	_lock_panel.show()
 	_lock_panel.begin(stage,total,start,center,width,failed)
 	_lock_panel._title.text = title
@@ -2437,6 +2461,11 @@ func _close_lock() -> void:
 	_close_minigame()
 	if is_instance_valid(_lock_popup):
 		_lock_popup.hide()
+	if _lock_froze:
+		_lock_froze = false
+		var player := _player(multiplayer.get_unique_id())
+		if player:
+			player.input_enabled = _lock_controls
 	if is_instance_valid(_code_popup):
 		_code_popup.hide()
 

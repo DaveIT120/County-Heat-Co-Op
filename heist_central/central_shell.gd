@@ -104,10 +104,15 @@ func _build_shell() -> void:
 			_wall(parent,start+axis*(end+length)*0.5+Vector3.UP*base,axis,outward,length-end,height)
 		for y in [1.08,3.6,7.2,11.2]:
 			var trim_size := 0.62 if y==11.2 else 0.43
-			for row in 3:
-				var lift := (row-1)*0.088
-				var size := _sizes(axis,length+0.40,0.085,trim_size-row*0.065)
-				P.box(parent,size,start+axis*length*0.5+outward*(0.14+row*0.035)+Vector3.UP*(y+lift),sandstone if y<1.1 else mat.trim)
+			# Gesimsbänder laufen nicht durch Türöffnungen (sonst bleibt ein Steinriegel im offenen Portal).
+			var spans := [[-0.20,length+0.20]]
+			if door_at>0.0 and y+0.2<door_height:
+				spans = [[-0.20,door_at-door_width*0.5],[door_at+door_width*0.5,length+0.20]]
+			for span in spans:
+				for row in 3:
+					var lift := (row-1)*0.088
+					var size := _sizes(axis,float(span[1])-float(span[0]),0.085,trim_size-row*0.065)
+					P.box(parent,size,start+axis*(float(span[0])+float(span[1]))*0.5+outward*(0.14+row*0.035)+Vector3.UP*(y+lift),sandstone if y<1.1 else mat.trim)
 	_build_portal()
 	_plinth()
 

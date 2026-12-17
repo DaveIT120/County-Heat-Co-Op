@@ -58,6 +58,9 @@ func _ready() -> void:
 	_tap_button = tap
 	tap.text = "Einrasten"
 	tap.pressed.connect(press)
+	# Leertaste kommt schon über die Sprungtaste an. Hätte der Knopf den Fokus, löste dieselbe
+	# Leertaste ein zweites Mal aus – der zweite Tipp landet dann im nächsten Schritt daneben.
+	tap.focus_mode = Control.FOCUS_NONE
 	layout.add_child(tap)
 	_overall = ProgressBar.new()
 	_overall.max_value = 1.0
@@ -106,9 +109,18 @@ func begin_timed(kind: String, started: float, length: float) -> void:
 	pose = Vector2(0,_pose_kind)
 
 
+var _last_press := -1000
+
+
 func press() -> void:
-	if visible and security and not _timed:
-		security.tap_lock()
+	if not visible or not security or _timed:
+		return
+	# Ein Tastendruck kann über mehrere Wege eintreffen (Sprungtaste, Knopf, Popup-Fenster): nur einmal zählen.
+	var now := Time.get_ticks_msec()
+	if now-_last_press<250:
+		return
+	_last_press = now
+	security.tap_lock()
 
 
 func _process(_delta: float) -> void:
