@@ -33,7 +33,13 @@ void fragment() {
 	float grain = fract(sin(dot(floor(tile), vec2(12.9898, 78.233))) * 43758.5453);
 	float variation = mix(0.80, 1.12, grain);
 	// Je Stein/Diele/Fliese eigener Ausschnitt der Detailtextur.
-	float layer = pattern == 0 ? 6.0 : pattern == 1 ? 3.0 : 12.0;
+	// Godot 4.3 versteht verschachtelte ?: hier nicht, darum ausgeschrieben.
+	float layer = 12.0;
+	if (pattern == 0) {
+		layer = 6.0;
+	} else if (pattern == 1) {
+		layer = 3.0;
+	}
 	vec3 shifted = surface_pos + vec3(grain * 3.7, grain * 1.3, grain * 5.1);
 	SurfaceSample s = surface_sample(shifted, face_normal, layer, 0.5);
 	float face = edge_mix.x * edge_mix.y;

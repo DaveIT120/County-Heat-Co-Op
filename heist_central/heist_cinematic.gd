@@ -582,7 +582,7 @@ func _hat_handover(model: Node3D,elapsed: float) -> void:
 		hat.transform = _hat_rest
 		hat.visible = true
 	else:
-		hat.global_transform = Transform3D(hat_at.basis.orthonormalized().scaled_local(head_hat.basis.get_scale()),hat_at.origin)
+		hat.global_transform = Transform3D(hat_at.basis.orthonormalized() * Basis.from_scale(head_hat.basis.get_scale()),hat_at.origin)
 		hat.visible = visible
 
 
