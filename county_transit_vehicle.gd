@@ -95,13 +95,13 @@ func _build_coach(service: String, cabin_length: float, tint: Color, ends: Array
 		Props.box(self,Vector3(0.98,0.06,0.12),Vector3(0,roof+0.72,0),trim)
 	if driver_cab:
 		var driver := preload("res://crew_model.gd").new()
+		driver.npc_render = true
 		add_child(driver)
 		var looks := preload("res://county_profiles.gd").appearance(hash(["transit_driver", name]))
 		looks["detail_seed"] = absi(hash(["transit_face", name]))
 		driver.build(Color("#325361"),false,"",looks)
 		driver.position = Vector3(-0.74,0.89,-cabin_length*0.41)
 		driver.animate(0.05,Vector2.ZERO,true,0.0,0.0,0.0,0,1.0,&"",0.0)
-		preload("res://character_skin.gd").compact(driver, null, driver._vest_root)
 	Props.compact_boxes(self)
 	_update_own_doors(1.0)
 

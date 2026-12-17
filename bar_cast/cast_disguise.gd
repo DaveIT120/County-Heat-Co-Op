@@ -40,6 +40,7 @@ func setup(character: GDScript, bench: Node3D, side: float) -> void:
 	body = Crew.new()
 	body.name = "Körper"
 	add_child(body)
+	body.defer_texture = true
 	body.build(character.JACKET, false, "", character.APPEARANCE)
 	S.disguise = true
 	character.dress(body)

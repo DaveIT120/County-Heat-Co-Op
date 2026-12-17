@@ -48,8 +48,8 @@ layers = []  # (height, detail_gray, rough_alpha)
 h = tnoise(8, 3, 1)
 layers.append((h * 0.4, norm(h, 0.46, 0.54), np.full((N, N), 0.5, np.float32)))
 # 1 Haut: Poren, leichte Fleckung
-pores = (tnoise(64, 1, 2) > 0.72).astype(np.float32)
-mottle = tnoise(6, 3, 3)
+pores = (tnoise(48, 1, 2) > 0.8).astype(np.float32)
+mottle = tnoise(4, 2, 3)
 h = mottle * 0.6 - pores * 0.4
 layers.append((h * 0.4, norm(mottle, 0.475, 0.525) - pores * 0.012, 0.55 + pores * 0.05))
 # 2 Haar: Strähnen entlang V (vertikal)

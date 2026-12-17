@@ -56,10 +56,23 @@ var _service_id: StringName
 const Profiles := preload("res://county_profiles.gd")
 const Face := preload("res://crew_face.gd")
 const Fabric := preload("res://character_skin.gd")
+const CrewBody := preload("res://crew_body_rig.gd")
 const KranichRig := preload("res://heist_central/kranich_rig.gd")
 var npc_render := false
 ## Einzeln gerenderte Figuren (Spieler, Bar, Zwischensequenzen) mit Stofftexturen; siehe texture_up().
 var textured := true
+## Bar-Figuren ziehen sich erst nach build() an; sie rufen texture_up() danach selbst auf.
+var defer_texture := false
+# Für crew_body_rig.gd: Grundmaterialien und Art der Figur.
+var _skin_material: StandardMaterial3D
+var _pants_material: StandardMaterial3D
+var _leather_material: StandardMaterial3D
+var _sole_material: StandardMaterial3D
+var _seam_material: StandardMaterial3D
+var _hair_material: StandardMaterial3D
+var _uniformed := false
+var _police_look := false
+var _style := 0
 ## Gesichtszüge (Blinzeln, Stimmungen). expression leer = automatisch (Zielen → wütend).
 var face: Node3D
 var expression: StringName = &""
@@ -80,6 +93,14 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	Fabric.tag(leather, Fabric.LEATHER)
 	Fabric.tag(sole, Fabric.RUBBER)
 	Fabric.tag(skin, Fabric.SKIN)
+	_skin_material = skin
+	_pants_material = pants
+	_leather_material = leather
+	_sole_material = sole
+	_seam_material = seam
+	_uniformed = uniformed
+	_police_look = police and response_uniform.is_empty()
+	_style = int(appearance.get("style",0))
 	if not appearance.is_empty():
 		skin.albedo_color = Profiles.color(appearance,"skin")
 		if (not police and response_uniform.is_empty()) or response_uniform.begins_with("office_") or response_uniform=="kranich":
@@ -159,11 +180,13 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	_service_anchor = _pivot(_forearms[1], Vector3(0, -0.23, -0.067))
 	if response_uniform=="kranich" and KranichRig.available():
 		KranichRig.new().dress(self)
+	if not defer_texture:
+		CrewBody.dress(self)
 	if npc_render:
 		Fabric.compact(self, null, _vest_root)
 		var shadow := Props.box(self,Vector3(0.39,1.52,0.22),Vector3(0,-0.05,0),Props.material("#373e40"))
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	elif textured:
+	elif textured and not defer_texture:
 		texture_up()
 
 
@@ -286,6 +309,7 @@ func _set_tactical_vest(military: bool) -> void:
 
 func _build_face(skin: StandardMaterial3D, police: bool, appearance: Dictionary) -> void:
 	var hair: StandardMaterial3D = Fabric.tag(Props.material("#392a24"), Fabric.HAIR)
+	_hair_material = hair
 	var cream := Props.material("#f3deca")
 	var iris := Props.material("#493529", 0.05)
 	var lips := Props.material("#844e43")
@@ -480,6 +504,8 @@ func set_outfit(outfit: Dictionary) -> void:
 	_outfit = outfit.duplicate()
 	if textured and not npc_render:
 		texture_up()
+	elif has_meta("crew_body"):
+		CrewBody.refresh(self)
 
 
 func set_carried_item(item: StringName) -> void:
@@ -958,6 +984,7 @@ func _show_weapon(weapon: StringName, kit: int) -> void:
 ## z. B. nachdem neue Kleidung angehängt wurde. Waffen in der Hand bleiben unverändert.
 func texture_up() -> void:
 	textured = true
+	CrewBody.dress(self)
 	Fabric.apply(self, _held_pistol, _vest_root)
 
 

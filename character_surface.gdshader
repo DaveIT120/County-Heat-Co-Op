@@ -14,8 +14,10 @@ uniform float layer = 0.0;
 uniform float metallic_value = 0.0;
 uniform float roughness_value = 0.75;
 
-const float TILE[10] = float[10](0.45, 0.16, 0.09, 0.07, 0.11, 0.12, 0.12, 0.14, 0.1, 0.09);
-const float BUMP[10] = float[10](0.2, 0.35, 0.6, 0.45, 0.6, 0.45, 0.7, 0.5, 0.3, 0.7);
+const float TILE[10] = float[10](0.45, 0.3, 0.09, 0.07, 0.11, 0.12, 0.12, 0.14, 0.1, 0.09);
+const float BUMP[10] = float[10](0.15, 0.05, 0.5, 0.3, 0.45, 0.3, 0.3, 0.35, 0.2, 0.5);
+// Wie stark die Detailtextur die Grundfarbe verändert (1 = voll).
+const float CONTRAST[10] = float[10](0.5, 0.35, 1.0, 0.6, 0.9, 0.6, 0.45, 0.7, 0.5, 0.8);
 const float ROUGH[10] = float[10](-1.0, 0.62, 0.55, 0.85, 0.82, 0.8, 0.42, 0.7, 0.66, 0.9);
 
 varying vec3 local_at;
@@ -60,7 +62,7 @@ void fragment() {
 	uv /= TILE[index];
 	vec4 d = texture(char_detail, vec3(uv, float(index)));
 	vec3 nm = texture(char_normal, vec3(uv, float(index))).xyz * 2.0 - 1.0;
-	ALBEDO = base_color * d.rgb * 2.0;
+	ALBEDO = base_color * mix(vec3(1.0), d.rgb * 2.0, CONTRAST[index]);
 	float rough = ROUGH[index] >= 0.0 ? ROUGH[index] : roughness_value;
 	ROUGHNESS = clamp(rough + (d.a - 0.5) * 0.8, 0.05, 1.0);
 	METALLIC = metallic_value;

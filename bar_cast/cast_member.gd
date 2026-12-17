@@ -61,6 +61,7 @@ func setup(character: GDScript, spot: Array, rooms: Node3D) -> void:
 	body = Crew.new()
 	body.name = "Körper"
 	add_child(body)
+	body.defer_texture = true
 	body.build(character.JACKET, false, "", character.APPEARANCE)
 	character.dress(body)
 	body.texture_up()

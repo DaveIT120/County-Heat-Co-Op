@@ -1,0 +1,65 @@
+shader_type spatial;
+// Blender-Körperteile der Figuren (models/crew_body.glb, crew_body_rig.gd): ein Mesh je Gelenk,
+// die Vertexfarbe (R × 255) sagt, welcher Farbplatz der Figur gilt (Haut, Oberteil, Hose …).
+// Je Platz Farbe, Stoffebene und Metallanteil als Uniform-Arrays. Stoffe wie character_surface.gdshader.
+// Projektion im Objektraum der jeweiligen Box (in Metern), damit nichts „schwimmt“, wenn sich die Figur
+// bewegt. Quelle der Texturen: art/blender/make_character_textures.py.
+
+uniform sampler2DArray char_detail : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray char_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform vec3 slot_color[12] : source_color;
+uniform float slot_layer[12];
+uniform float slot_metal[12];
+
+const float TILE[10] = float[10](0.45, 0.3, 0.09, 0.07, 0.11, 0.12, 0.12, 0.14, 0.1, 0.09);
+const float BUMP[10] = float[10](0.15, 0.05, 0.5, 0.3, 0.45, 0.3, 0.3, 0.35, 0.2, 0.5);
+// Wie stark die Detailtextur die Grundfarbe verändert (1 = voll).
+const float CONTRAST[10] = float[10](0.5, 0.35, 1.0, 0.6, 0.9, 0.6, 0.45, 0.7, 0.5, 0.8);
+const float ROUGH[10] = float[10](-1.0, 0.62, 0.55, 0.85, 0.82, 0.8, 0.42, 0.7, 0.66, 0.9);
+
+varying vec3 local_at;
+varying vec3 local_n;
+varying vec3 base_color;
+varying float base_layer;
+varying float base_metal;
+
+void vertex() {
+	vec3 scale = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	local_at = VERTEX * scale;
+	local_n = NORMAL;
+	int slot = clamp(int(COLOR.r * 255.0 + 0.5), 0, 11);
+	base_color = slot_color[slot];
+	base_layer = slot_layer[slot];
+	base_metal = slot_metal[slot];
+}
+
+void fragment() {
+	vec3 n = normalize(local_n);
+	vec3 an = abs(n);
+	vec2 uv;
+	vec3 t;
+	vec3 b;
+	if (an.y >= an.x && an.y >= an.z) {
+		uv = local_at.xz;
+		t = vec3(1.0, 0.0, 0.0);
+		b = vec3(0.0, 0.0, -sign(n.y));
+	} else if (an.x >= an.z) {
+		uv = vec2(local_at.z * -sign(n.x), local_at.y);
+		t = vec3(0.0, 0.0, -sign(n.x));
+		b = vec3(0.0, 1.0, 0.0);
+	} else {
+		uv = vec2(local_at.x * sign(n.z), local_at.y);
+		t = vec3(sign(n.z), 0.0, 0.0);
+		b = vec3(0.0, 1.0, 0.0);
+	}
+	int index = clamp(int(base_layer + 0.5), 0, 9);
+	uv /= TILE[index];
+	vec4 d = texture(char_detail, vec3(uv, float(index)));
+	vec3 nm = texture(char_normal, vec3(uv, float(index))).xyz * 2.0 - 1.0;
+	ALBEDO = base_color * mix(vec3(1.0), d.rgb * 2.0, CONTRAST[index]);
+	float rough = ROUGH[index] >= 0.0 ? ROUGH[index] : mix(0.7, 0.35, base_metal);
+	ROUGHNESS = clamp(rough + (d.a - 0.5) * 0.8, 0.05, 1.0);
+	METALLIC = base_metal;
+	vec3 object_normal = normalize(n * max(nm.z, 0.2) + (t * nm.x + b * nm.y) * BUMP[index]);
+	NORMAL = normalize((VIEW_MATRIX * (MODEL_MATRIX * vec4(object_normal, 0.0))).xyz);
+}
