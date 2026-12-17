@@ -446,6 +446,12 @@ func _context_label() -> String:
 				if site.focused_car.needs_pick():
 					return "[%s] Autotür knacken" % Bindings.display_name(&"interact") if inventory.count(&"lockpick") else "Dietrich benötigt"
 				description = "Pull driver out" if is_instance_valid(site.focused_car.traffic_driver) else "Open driver's door" if site.focused_car.driver_id == 0 else "Driver's seat occupied"
+			&"enter_passenger":
+				if not site.focused_car.passenger_available():
+					return "Beifahrersitz nicht verfügbar"
+				description = "Auf dem Beifahrersitz einsteigen"
+			&"exit_passenger":
+				description = "Rechts aussteigen" if absf(site.focused_car.speed)<1.0 else "Zum Aussteigen anhalten"
 			&"exit_car":
 				if site.focused_car.is_in_group("player_helicopter"):
 					description = "Aussteigen" if site.focused_car.grounded_for_exit() else "Erst landen"

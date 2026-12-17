@@ -21,6 +21,9 @@ const STEP_HEIGHT := 0.30
 var trunk := preload("res://car_trunk.gd").new()
 var glovebox := preload("res://car_trunk.gd").new()
 var driver_id := 0
+var passenger_id := 0
+var _passenger_door_time := 0.0
+var _passenger_door: Node3D
 var engine_on := false
 var headlights_on := false
 var station := 0
@@ -285,7 +288,12 @@ func _build() -> void:
 	Props.box(_driver_door,Vector3(0.065,door_height,1.14),Vector3(0,door_drop,0.56),paint)
 	Props.box(_driver_door, Vector3(0.045, 0.055, 0.23), Vector3(-0.045,0.12+door_drop,0.83), steel)
 	Props.box(_driver_door, Vector3(0.04, 0.06, 0.19), Vector3(0.067, 0.15, 0.49), steel)
-	Props.box(self,Vector3(0.065,door_height,1.15),Vector3(door_width,0.83+door_drop,0),paint)
+	_passenger_door = Props.pivot(self,Vector3(door_width,.83,-.57))
+	Props.box(_passenger_door,Vector3(0.065,door_height,1.14),Vector3(0,door_drop,.56),paint)
+	Props.box(_passenger_door,Vector3(.045,.055,.23),Vector3(.065,.12+door_drop,.83),steel)
+	Props.box(_passenger_door,Vector3(.04,.06,.19),Vector3(-.067,.15,.49),steel)
+	Props.area(_passenger_door,Vector3(.24,.55,.97),Vector3(.13,.06,.57),&"enter_passenger")
+	Props.area(_passenger_door,Vector3(.16,.19,.34),Vector3(-.12,.15,.49),&"exit_passenger")
 	Props.area(_driver_door, Vector3(0.24, 0.55, 0.97), Vector3(-0.13, 0.06, 0.57), &"enter_car")
 	Props.area(_driver_door, Vector3(0.16, 0.19, 0.34), Vector3(0.12, 0.15, 0.49), &"exit_car")
 	_steering = Props.pivot(self,Vector3(-0.43,0.96 if low_cockpit else 1.17,-0.39 if low_cockpit else -0.46))
@@ -412,6 +420,14 @@ func exit_position() -> Vector3:
 	return to_global(Vector3(-1.86 if civilian_style=="bigvan" else -1.66,0.91,0.12))
 
 
+func passenger_door_position() -> Vector3:
+	return to_global(Vector3(1.25 if civilian_style=="bigvan" else 1.06,0.75,0.15))
+
+
+func passenger_exit_position() -> Vector3:
+	return to_global(Vector3(1.86 if civilian_style=="bigvan" else 1.66,0.91,0.12))
+
+
 func top_speed() -> float:
 	match civilian_style:
 		"sport", "supercar": return MAX_SPEED*1.27
@@ -423,6 +439,14 @@ func top_speed() -> float:
 
 func needs_pick() -> bool:
 	return false
+
+
+func has_occupant(peer: int) -> bool:
+	return peer>0 and (peer==driver_id or peer==passenger_id)
+
+
+func passenger_available() -> bool:
+	return is_instance_valid(_passenger_door) and not has_meta("county_taxi") and not wrecked and passenger_id==0 and not needs_pick() and (driver_id!=0 or not traffic_mode) and not is_instance_valid(traffic_driver)
 
 
 func request_control(action: StringName) -> void:
@@ -445,6 +469,16 @@ func _use_control(peer: int, action: StringName,pick := false) -> void:
 		return
 	var player := _peer_player(peer)
 	if player == null:
+		return
+	if action in [&"enter_passenger",&"enter_car"] and (player.health<=0 or world_site().occupied_car(peer)!=null):
+		return
+	if action==&"enter_passenger":
+		if passenger_available() and _passenger_door_time<=0 and absf(speed)<=0.8 and player.global_position.distance_to(passenger_door_position())<=3.2:
+			_set_passenger(peer)
+		return
+	if passenger_id==peer:
+		if action==&"incapacitated" or (action==&"exit_passenger" and _passenger_door_time<=0 and absf(speed)<1.0):
+			_set_passenger(0)
 		return
 	if action == &"enter_car" and not wrecked and driver_id == 0 and _door_time <= 0.0:
 		var occupied := is_instance_valid(traffic_driver)
@@ -690,10 +724,19 @@ func _set_driver(peer: int) -> void:
 	_publish_state()
 
 
+func _set_passenger(peer: int) -> void:
+	passenger_id = peer
+	_passenger_door_time = DOOR_TIME
+	_latch.play()
+	_publish_state()
+
+
 func release_peer(peer: int) -> void:
 	glovebox.release(peer)
 	if multiplayer.is_server() and driver_id == peer:
 		_set_driver(0)
+	elif multiplayer.is_server() and passenger_id==peer:
+		_set_passenger(0)
 
 
 func reset_session() -> void:
@@ -706,6 +749,8 @@ func reset_session() -> void:
 	trunk.snapshot([],0)
 	glovebox.snapshot([],0)
 	driver_id = 0
+	passenger_id = 0
+	_passenger_door_time = 0.0
 	traffic_driver = null
 	player_owned = false
 	needs_hotwire = false
@@ -747,7 +792,7 @@ func sync_peer(peer: int) -> void:
 	if multiplayer.is_server():
 		trunk.snapshot.rpc_id(peer,trunk.inventory.slots,trunk.revision)
 		glovebox.snapshot.rpc_id(peer,glovebox.inventory.slots,glovebox.revision)
-		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned)
+		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned,passenger_id,_passenger_door_time)
 		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color)
 		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
 
@@ -810,6 +855,9 @@ func _physics_process(delta: float) -> void:
 
 	var opening := sin(PI * _door_time / DOOR_TIME) * 1.12
 	_driver_door.rotation.y = -opening
+	_passenger_door_time = maxf(0.0,_passenger_door_time-delta)
+	if is_instance_valid(_passenger_door):
+		_passenger_door.rotation.y = sin(PI*_passenger_door_time/DOOR_TIME)*1.12
 	var hood_angle := 1.12 if wrecked else 0.86 if hood_open else 0.0
 	_hood.rotation.x = lerpf(_hood.rotation.x, hood_angle, 1.0 - exp(-10.0 * delta))
 	if CivilianBody.NOSES.has(civilian_style):
@@ -1058,6 +1106,7 @@ func _explode() -> void:
 	headlights_on = false
 	station = 0
 	_stop_engine()
+	passenger_id = 0
 	if driver_id != 0:
 		_set_driver(0)
 	else:
@@ -1131,7 +1180,7 @@ func _sample_ground() -> void:
 
 func _publish_state() -> void:
 	if not multiplayer.get_peers().is_empty():
-		_receive_state.rpc(driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned)
+		_receive_state.rpc(driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned,passenger_id,_passenger_door_time)
 
 
 func _publish_condition() -> void:
@@ -1160,7 +1209,11 @@ func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: 
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float, hotwire := false, owned := false) -> void:
+func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float, hotwire := false, owned := false, passenger := 0, passenger_timer := 0.0) -> void:
+	if passenger_id!=passenger:
+		_latch.play()
+	passenger_id = passenger
+	_passenger_door_time = passenger_timer
 	needs_hotwire = hotwire
 	if owned:
 		player_owned = true

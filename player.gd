@@ -51,6 +51,7 @@ var transit_seat := Vector2i(-1, -1)
 var taxi_vehicle: Node3D
 var _transit_heading := 0.0
 var _transit_prompt: Label
+var _passenger_seat := false
 var _seat_engaged := false
 var _seat_elapsed := 0.0
 var _seat_origin: Vector3
@@ -238,6 +239,8 @@ func _sync_cameras() -> void:
 	camera.rotation.y = angle_difference(rotation.y, _view_yaw)
 	if _seat_engaged and car_pose >= 0.999 and is_instance_valid(vehicle):
 		var eyes: Vector3 = vehicle.driver_view_position(_eye_offset,over_shoulder)
+		if _passenger_seat:
+			eyes += vehicle.crew_seat_position(1) - vehicle.driver_position()
 		camera.global_transform = Transform3D(vehicle.global_basis.orthonormalized()*Basis(Vector3.UP,_car_look_yaw)*Basis(Vector3.RIGHT,_seat_pitch),eyes)
 	var pitch := clampf(camera.rotation.x, deg_to_rad(-65.0), deg_to_rad(50.0))
 	var look_basis := Basis.from_euler(Vector3(pitch, camera.rotation.y, 0))
@@ -314,6 +317,13 @@ func _physics_process(delta: float) -> void:
 		global_position = global_position.lerp(target,blend)
 		var previous_yaw := rotation.y
 		rotation.y = lerp_angle(rotation.y, _remote_yaw, blend)
+		if field_site and _remote_seat >= 0.98:
+			var peer := get_multiplayer_authority()
+			if not is_instance_valid(vehicle) or not vehicle.has_occupant(peer):
+				vehicle = field_site.occupied_car(peer)
+			if is_instance_valid(vehicle):
+				global_position = vehicle.crew_seat_position(1) if vehicle.passenger_id==peer else vehicle.driver_position()
+				rotation.y = vehicle.horizontal_heading()
 		var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
 		car_pose = lerpf(car_pose, _remote_seat, blend)
 		_posture = _posture.lerp(_remote_posture, blend)
@@ -348,9 +358,9 @@ func _physics_process(delta: float) -> void:
 		_ride_transit(delta, transit.lines[transit_seat.x].car)
 		return
 
-	if field_site and (not is_instance_valid(vehicle) or vehicle.driver_id != multiplayer.get_unique_id() and car_pose <= 0.0 and not _seat_engaged):
-		vehicle = field_site.driven_car(multiplayer.get_unique_id())
-	if is_instance_valid(vehicle) and (vehicle.driver_id == multiplayer.get_unique_id() or car_pose > 0.0 or _seat_engaged):
+	if field_site and (not is_instance_valid(vehicle) or not vehicle.has_occupant(multiplayer.get_unique_id()) and car_pose <= 0.0 and not _seat_engaged):
+		vehicle = field_site.occupied_car(multiplayer.get_unique_id())
+	if is_instance_valid(vehicle) and (vehicle.has_occupant(multiplayer.get_unique_id()) or car_pose > 0.0 or _seat_engaged):
 		_ride(delta, vehicle)
 		return
 	var axes := Vector2.ZERO
@@ -737,14 +747,16 @@ func _ride_transit(delta: float, car: Node3D) -> void:
 
 
 func _ride(delta: float, car: Car) -> void:
-	var driving := car.driver_id == multiplayer.get_unique_id()
+	var seated := car.has_occupant(multiplayer.get_unique_id())
+	if seated:
+		_passenger_seat = car.passenger_id==multiplayer.get_unique_id()
 	var previous_yaw := rotation.y
 	var car_heading := car.horizontal_heading()
-	if driving != _seat_engaged:
-		_seat_engaged = driving
+	if seated != _seat_engaged:
+		_seat_engaged = seated
 		_seat_elapsed = 0.0
 		_seat_origin = global_position
-		if driving:
+		if seated:
 			_seat_was_third = third_person
 			_set_third_person(false)
 			_car_look_yaw = 0.0
@@ -753,21 +765,23 @@ func _ride(delta: float, car: Car) -> void:
 			collider.disabled = true
 	_seat_elapsed = minf(_seat_elapsed + delta / Car.DOOR_TIME, 1.0)
 	var blend := smoothstep(0.0, 1.0, _seat_elapsed)
-	var endpoint := car.driver_position() if driving else car.exit_position()
+	var endpoint := car.driver_position() if seated else car.exit_position()
+	if _passenger_seat:
+		endpoint = car.crew_seat_position(1) if seated else car.passenger_exit_position()
 	if _seat_elapsed < 1.0:
-		var waypoint := car.door_position()
+		var waypoint := car.passenger_door_position() if _passenger_seat else car.door_position()
 		var entering_door := _seat_origin.lerp(waypoint, blend)
 		var leaving_door := waypoint.lerp(endpoint, blend)
 		global_position = entering_door.lerp(leaving_door, blend)
 	else:
 		global_position = endpoint
-	car_pose = blend if driving else 1.0 - blend
+	car_pose = blend if seated else 1.0 - blend
 	rotation.y = lerp_angle(rotation.y, car_heading, 1.0 - exp(-10.0 * delta))
-	if driving and _seat_elapsed < 1.0:
+	if seated and _seat_elapsed < 1.0:
 		_car_look_yaw = lerpf(_car_look_yaw, 0.0, 1.0 - exp(-7.0 * delta))
 		camera.rotation.x = lerpf(camera.rotation.x, spawn_pitch, 1.0 - exp(-6.0 * delta))
 	_view_yaw = car_heading + _car_look_yaw
-	if driving:
+	if seated and not _passenger_seat:
 		var control := Vector3.ZERO
 		if _movement_enabled() and _seat_elapsed >= 1.0:
 			var axes := Input.get_vector("vehicle_left","vehicle_right","vehicle_forward","vehicle_reverse")
@@ -780,7 +794,7 @@ func _ride(delta: float, car: Car) -> void:
 		if _movement_enabled() and not car.is_in_group("player_helicopter") and not car.is_in_group("player_fighter"):
 			control = field_site.get_parent().waypoints.controls(car,control)
 		car.submit_controls(control)
-	elif _seat_elapsed >= 1.0:
+	elif not seated and _seat_elapsed >= 1.0:
 		camera.rotation = Vector3(_seat_pitch,0,0)
 		collider.disabled = false
 		_set_third_person(_seat_was_third)

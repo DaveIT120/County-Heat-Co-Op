@@ -951,16 +951,32 @@ func looked_at(player: CharacterBody3D) -> StringName:
 			if focus.has_meta("county_taxi"):
 				return &""
 			focused_car = focus
-			if action == &"" and player.car_pose < 0.03 and player.global_position.distance_to(focus.door_position()) <= 2.85:
-				return &"enter_car"
+			if player.car_pose>.03:
+				if focus!=player.vehicle:
+					return &""
+				if focus.passenger_id==player.get_multiplayer_authority():
+					return &"exit_passenger" if action in [&"enter_passenger",&"exit_passenger"] else &""
+				if action in [&"enter_passenger",&"exit_passenger"]:
+					return &""
+			elif action==&"exit_passenger":
+				return &"enter_passenger"
+			elif action==&"":
+				var right: bool = is_instance_valid(focus._passenger_door) and focus.to_local(player.global_position).x>0
+				if player.global_position.distance_to(focus.passenger_door_position() if right else focus.door_position())<=2.85:
+					return &"enter_passenger" if right else &"enter_car"
 			break
 		focus = focus.get_parent()
 	return action
 
 
 func driven_car(peer: int) -> Car:
+	var car := occupied_car(peer)
+	return car if car and car.driver_id==peer else null
+
+
+func occupied_car(peer: int) -> Car:
 	for vehicle in get_tree().get_nodes_in_group("county_vehicle"):
-		if vehicle.driver_id == peer:
+		if vehicle.has_occupant(peer):
 			return vehicle
 	return null
 

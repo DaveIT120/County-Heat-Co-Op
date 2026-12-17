@@ -127,8 +127,8 @@ func _publish_state() -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float, hotwire := false, owned := false) -> void:
-	super._receive_state(peer,running,lamps,radio_station,door_timer,hotwire,owned)
+func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float, hotwire := false, owned := false, passenger := 0, passenger_timer := 0.0) -> void:
+	super._receive_state(peer,running,lamps,radio_station,door_timer,hotwire,owned,passenger,passenger_timer)
 	_refresh_sale_control()
 
 

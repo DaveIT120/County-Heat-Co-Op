@@ -1,5 +1,6 @@
 extends Node3D
 
+const BankGuard := preload("res://bank_guard.gd")
 const Citizen := preload("res://city_resident.gd")
 const Vision := preload("res://county_vision.gd")
 const Vehicle := preload("res://citizen_car.gd")
@@ -1703,7 +1704,7 @@ func react_with_sidearm(actor: Citizen, delta: float, pursue := false) -> bool:
 		return false
 	var suspect_car: Node3D = suspect.vehicle if pursue and is_instance_valid(suspect.vehicle) else null
 	var target := _suspect_sight(actor,suspect,suspect_car)
-	if not actor.has_meta("stash_guard") and actor.armed and not target.is_finite() and actor.defense_last_seen.is_finite() and actor.heard_until<=now:
+	if not actor is BankGuard and not actor.has_meta("stash_guard") and actor.armed and not target.is_finite() and actor.defense_last_seen.is_finite() and actor.heard_until<=now:
 		world.security._start_search(actor,actor.defense_last_seen,"Sucht nach dem Verdächtigen")
 	actor.response_look = target
 	if target.is_finite():
@@ -1713,11 +1714,11 @@ func react_with_sidearm(actor: Citizen, delta: float, pursue := false) -> bool:
 	actor.armed = target.is_finite() and actor.global_position.distance_squared_to(target)<28.0*28.0
 	if large_stash and actor.armed and not was_aiming:
 		actor.next_response_action = maxf(actor.next_response_action,now+float(actor.get_meta("stash_aim_time")))
-	if actor.armed and actor.impact_left<=0.0 and now>=actor.next_response_action and multiplayer.is_server():
+	if actor.armed and actor.impact_left<=0.0 and (not actor is BankGuard or actor.reaction<0.25) and now>=actor.next_response_action and multiplayer.is_server():
 		if not large_stash or world.security.reserve_stash_shot(actor,actor.defense_peer,now):
 			actor.next_response_action = now+(randf_range(1.7,2.25) if large_stash else randf_range(1.0,1.55))
 			world.field_site.police_shot(actor,target,suspect)
-	if not actor.armed and not actor.has_meta("stationary") and not actor.has_meta("cashier") and investigate(actor,delta):
+	if not actor.armed and not actor.has_meta("stationary") and not actor.has_meta("cashier") and not actor is BankGuard and investigate(actor,delta):
 		return true
 	var motion := Vector3.ZERO
 	if pursue and not actor.armed:
@@ -2334,7 +2335,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 	else:
 		data.erase("dismissed_at")
 	var lead: Vector3 = suspect.global_position if mafia else world.crime.last_position(data.peer) if wanted else data.approach
-	var suspect_car: Node3D = world.field_site.driven_car(data.peer) if wanted else null
+	var suspect_car: Node3D = world.field_site.occupied_car(data.peer) if wanted else null
 	if suspect_car==car:
 		suspect_car = null
 	if mafia and is_instance_valid(suspect_car) and not city.garage_at(suspect_car.global_position,true):

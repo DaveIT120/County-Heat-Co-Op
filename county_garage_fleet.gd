@@ -117,7 +117,7 @@ func vacate_home(id: String) -> void:
 	if record.is_empty():
 		return
 	var car: Car = record.car
-	if is_instance_valid(car) and not car.player_owned and car.driver_id==0:
+	if is_instance_valid(car) and not car.player_owned and car.driver_id==0 and car.passenger_id==0:
 		_retire(record,car)
 
 
@@ -136,7 +136,7 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 		var record: Dictionary = _records[id]
 		var car: Car = record.car
 		var occupied_home: bool = is_instance_valid(record.home) and record.home.get_meta("private_property",false)
-		if occupied_home and (not is_instance_valid(car) or not car.player_owned and car.driver_id==0):
+		if occupied_home and (not is_instance_valid(car) or not car.player_owned and car.driver_id==0 and car.passenger_id==0):
 			if is_instance_valid(car):
 				_retire(record,car)
 			continue
@@ -154,9 +154,9 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 			if car.wrecked:
 				occupied += 1
 				continue
-			if car.driver_id != 0 or car.burning or protected.has(car) or distance < UNLOAD_DISTANCE*UNLOAD_DISTANCE:
+			if car.driver_id != 0 or car.passenger_id != 0 or car.burning or protected.has(car) or distance < UNLOAD_DISTANCE*UNLOAD_DISTANCE:
 				occupied += 1
-				if car.driver_id == 0 and not car.burning and not protected.has(car):
+				if car.driver_id == 0 and car.passenger_id == 0 and not car.burning and not protected.has(car):
 					optional.append([priority,record,car])
 				continue
 			_retire(record,car)
@@ -219,7 +219,7 @@ func cheat_spawn(peer: int, model: String) -> String:
 		var replacement: Car
 		var distance := 0.0
 		for candidate: Car in $Vehicles.get_children():
-			if candidate.player_owned or candidate.driver_id!=0 or candidate.burning or is_instance_valid(candidate.traffic_driver):
+			if candidate.player_owned or candidate.driver_id!=0 or candidate.passenger_id!=0 or candidate.burning or is_instance_valid(candidate.traffic_driver):
 				continue
 			var current := candidate.global_position.distance_squared_to(player.global_position)
 			if current>distance:
@@ -250,7 +250,7 @@ func summon_owned(peer: int,id: String) -> void:
 		return
 	var record: Dictionary = _records[id]
 	var car: Car = record.car
-	if is_instance_valid(car) and (car.driver_id!=0 or car.burning or car.wrecked):
+	if is_instance_valid(car) and (car.driver_id!=0 or car.passenger_id!=0 or car.burning or car.wrecked):
 		world.market._workshop_feedback(peer,"Das Fahrzeug ist besetzt oder beschädigt.")
 		return
 	if not is_instance_valid(car) and ($Vehicles.get_child_count()>=CAR_LIMIT or record.state.get("wrecked",false)):

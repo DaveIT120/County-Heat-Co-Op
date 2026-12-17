@@ -1,5 +1,6 @@
 extends Node3D
 
+const BankGuard := preload("res://bank_guard.gd")
 const Citizen := preload("res://city_resident.gd")
 const Props := preload("res://prop_mesh.gd")
 const Property := preload("res://property_profile.gd")
@@ -18,7 +19,8 @@ const WARNING_BONUS := 3.0
 var empty_registers := {}
 var bank_records := {}
 var subdued_until := {}
-var _register_deadlines := {}
+var _guard_clocks := {}
+var _register_jobs := {}
 var _register_display := {}
 var _installed := {}
 var _alarms := {}
@@ -108,6 +110,8 @@ func sync_test_sites(peer: int) -> void:
 		var alert: Dictionary = _stash_alerts[site_name]
 		if alert.until>world.clock.seconds():
 			_set_stash_alert.rpc_id(peer,site_name,alert.peer,alert.until)
+	for id in _guard_clocks:
+		_guard_clock.rpc_id(peer,id,_guard_clocks[id])
 	for id in subdued_until:
 		if subdued_until[id]>world.clock.seconds():
 			_subdue.rpc_id(peer,id,subdued_until[id])
@@ -177,6 +181,10 @@ func _stream_sites() -> void:
 			for player in world.players.get_children():
 				visitors.append(player.global_position)
 			world.city.renew_property(site,world.clock.layout_epoch(),visitors)
+		if site.has_meta("guard_route"):
+			var guard_id := "Guard_%s" % site.name
+			if world.population._actor_states.get(NodePath(guard_id),{}).get("health",100)>0:
+				people[guard_id] = [site,0,-1]
 		if site.has_meta("cashier_station"):
 			var cashier_id := "Staff_%s_00_00" % site.name
 			if world.population._actor_states.get(NodePath(cashier_id),{}).get("health",100)>0:
@@ -205,10 +213,10 @@ func _stream_sites() -> void:
 		var site: Node3D = actor.get_meta("staff_site")
 		if actor.has_meta("stash_guard"):
 			continue
-		if not people.has(id) and actor.call_progress<0.0 and not _nearby.has(site):
+		if not people.has(id) and not _register_jobs.has(id) and actor.call_progress<0.0 and not _nearby.has(site):
 			_staff_memory[id] = {"at":actor.global_position,"yaw":actor.rotation.y,"shift":actor.get_meta("staff_shift",-1)}
 			if multiplayer.is_server() and actor.has_meta("cashier"):
-				_register_deadlines.erase(id)
+				_register_jobs.erase(id)
 				_publish_register(id,-1)
 			actor.queue_free()
 			_staff.erase(id)
@@ -302,7 +310,8 @@ func _spawn_staff(id: String, data: Array) -> void:
 	var site: Node3D = data[0]
 	var floor_index: int = data[1]
 	var seed: int = absi(hash([site.profile.seed,floor_index,data[2]]))
-	var actor := Citizen.new()
+	var guard := int(data[2])==-1
+	var actor: Citizen = BankGuard.new() if guard else Citizen.new()
 	actor.name = id
 	world.population.add_child(actor)
 	var identity := Property.make(seed,"house")
@@ -315,6 +324,12 @@ func _spawn_staff(id: String, data: Array) -> void:
 	if cashier:
 		identity.description = "Kassenpersonal"
 		actor.set_meta("cashier",true)
+		if site.get_meta("kind")=="bank":
+			identity.sidearm = &""
+	if guard:
+		identity.description = "Sicherheitsdienst"
+		identity.uniform = "security"
+		identity.sidearm = &"pistol"
 	if site.get_meta("kind","")=="casino":
 		identity.description = "Casino-Sicherheitsdienst"
 		identity.sidearm = &"pistol"
@@ -333,6 +348,15 @@ func _spawn_staff(id: String, data: Array) -> void:
 	if stash_tier>0:
 		_place_stash_guard(actor,site,floor_index,int(data[2]))
 		_staff[id] = actor
+		return
+	if guard:
+		actor.assign(site)
+		actor.health = world.population._actor_states.get(NodePath(id),{}).get("health",100)
+		actor.set_meta("staff_site",site)
+		actor.set_meta("staff_floor",0)
+		_staff[id] = actor
+		if multiplayer.is_server() and not _guard_clocks.has(id):
+			_set_guard_clock(id,Vector2(0,world.clock.seconds()))
 		return
 	var schedule := _staff_activity(site,floor_index,seed)
 	var previous: Dictionary = _staff_memory.get(id,{})
@@ -389,6 +413,9 @@ func _update_staff(delta: float) -> void:
 		if actor.has_meta("stash_guard"):
 			_update_stash_guard(actor,delta)
 			continue
+		if actor is BankGuard:
+			_update_guard(actor,delta,moment)
+			continue
 		if pose_subdued(actor,delta):
 			continue
 		if actor.has_meta("cashier"):
@@ -437,6 +464,33 @@ func _update_staff(delta: float) -> void:
 			actor.rotation.y = site.global_rotation.y
 		var label: String = schedule.get("label","Kocht" if schedule.kind=="kitchen" else "Arbeitet" if schedule.kind=="study" else "Pause")
 		actor.pose(delta,motion,"Unterwegs" if not arrived else label,false,arrived and schedule.seated)
+
+
+@rpc("authority","call_remote","reliable")
+func _guard_clock(id: String, clock: Vector2) -> void:
+	_guard_clocks[id] = clock
+
+
+func _set_guard_clock(id: String, clock: Vector2) -> void:
+	_guard_clock(id,clock)
+	if not multiplayer.get_peers().is_empty():
+		_guard_clock.rpc(id,clock)
+
+
+func _update_guard(guard: BankGuard, delta: float, now: float) -> void:
+	if guard.health<=0:
+		guard.update_passage()
+		return
+	var id := String(guard.name)
+	var clock: Vector2 = _guard_clocks.get(id,Vector2(0,-1))
+	var phase := clock.x + (maxf(0,now-clock.y) if clock.y>=0 else 0.0)
+	var fighting: bool = world.population.react_with_sidearm(guard,delta)
+	if multiplayer.is_server() and fighting!=(clock.y<0):
+		_set_guard_clock(id,Vector2(phase,-1.0 if fighting else now))
+	if fighting:
+		guard.update_passage()
+	else:
+		guard.patrol(phase,delta)
 
 
 func _desk_key(at: Vector3) -> Vector3i:
@@ -716,6 +770,8 @@ func hear(at: Vector3, radius: float, source_peer := 0) -> void:
 		if radius<=8.0 and distance>radius*0.48 and not space.intersect_ray(PhysicsRayQueryParameters3D.create(ears,at,1)).is_empty():
 			continue
 		if actor.heard_until>now and (actor.search_origin=="Sucht nach dem Verdächtigen" or actor.heard_at.distance_squared_to(at)<2.5*2.5):
+			continue
+		if actor is BankGuard:
 			continue
 		_start_search(actor,Vector3(at.x,actor.global_position.y,at.z),"Untersucht ein Geräusch")
 
@@ -1008,7 +1064,7 @@ func _find_repairs() -> void:
 			continue
 		var at: Vector3 = data.cable.global_position
 		for actor: Citizen in get_tree().get_nodes_in_group("county_actor"):
-			if is_subdued(actor) or actor.has_meta("cashier") or actor.health<=0 or actor.uniform or actor.resting or actor.call_progress>=0.0 or actor.has_meta("device_repair") or is_instance_valid(actor.seated_car) or absf(actor.global_position.y+1.0-at.y)>1.65:
+			if actor is BankGuard or is_subdued(actor) or actor.has_meta("cashier") or actor.health<=0 or actor.uniform or actor.resting or actor.call_progress>=0.0 or actor.has_meta("device_repair") or is_instance_valid(actor.seated_car) or absf(actor.global_position.y+1.0-at.y)>1.65:
 				continue
 			var eyes := actor.global_position+Vector3.UP*1.38
 			var excluded: Array[RID] = [actor.get_rid()]
@@ -1158,7 +1214,7 @@ func _car_valid(peer: int, job: Dictionary) -> bool:
 	var car = job.car
 	if job.action==&"ignition":
 		return car.driver_id==peer and car.needs_hotwire and not car.engine_on and not car.hood_open and car._can_run()
-	return car.needs_pick() and player.car_pose<0.03 and player.global_position.distance_to(car.door_position())<=3.2
+	return world.field_site.occupied_car(peer)==null and car.needs_pick() and player.car_pose<0.03 and player.global_position.distance_to(car.door_position())<=3.2
 
 
 func _check_car_jobs() -> void:
@@ -1375,11 +1431,12 @@ func reset_session() -> void:
 	_stash_guards_ready = false
 	_stash_alerts.clear()
 	_stash_next_shot.clear()
-	_register_deadlines.clear()
+	_register_jobs.clear()
 	_register_display.clear()
 	empty_registers.clear()
 	local_intimidation_target = null
 	subdued_until.clear()
+	_guard_clocks.clear()
 	bank_records.clear()
 	for actor in _staff.values():
 		actor.queue_free()
@@ -1414,37 +1471,53 @@ func _threatens_cashier(player: CharacterBody3D, actor: Citizen) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
+func _inside_cashier_building(shop: Node3D, at: Vector3) -> bool:
+	var height := shop.to_local(at).y
+	return shop.inside_footprint(at,0.0) and height>=-0.1 and height<shop.ground_height+shop.storeys*shop.STOREY
+
+
 func _check_registers() -> void:
 	var now: float = world.clock.seconds()
 	for actor: Citizen in _staff.values():
-		if not actor.has_meta("cashier") or is_subdued(actor):
+		if not actor.has_meta("cashier"):
 			continue
 		var id := String(actor.name)
-		var robber: CharacterBody3D
-		if actor.health>0:
-			for player in world.players.get_children():
-				if _threatens_cashier(player,actor):
-					robber = player
-					break
-		if not robber:
-			_register_deadlines.erase(id)
-			_publish_register(id,-1)
-			continue
-		if actor.civilian_sidearm!=&"":
-			if actor.defense_peer==0:
-				world.population.vision_alert(actor,robber.get_multiplayer_authority(),robber.global_position)
-			continue
-		if empty_registers.has(id):
-			_publish_register(id,0)
-			continue
-		if not _register_deadlines.has(id):
-			_register_deadlines[id] = now+CASHIER_SECONDS
-		var remaining := ceili(float(_register_deadlines[id])-now)
+		var shop: Node3D = actor.get_meta("staff_site")
+		var job: Dictionary = _register_jobs.get(id,{})
+		if not job.is_empty():
+			var packer := world.players.get_node_or_null(str(job.peer)) as CharacterBody3D
+			if not packer or not _inside_cashier_building(shop,packer.global_position) or actor.health<=0:
+				_register_jobs.erase(id)
+				job = {}
+		if job.is_empty():
+			var robber: CharacterBody3D
+			if actor.health>0 and not is_subdued(actor):
+				for player in world.players.get_children():
+					if _inside_cashier_building(shop,player.global_position) and _threatens_cashier(player,actor):
+						robber = player
+						break
+			if not robber:
+				_publish_register(id,-1)
+				continue
+			if shop.get_meta("kind")=="bank":
+				_drop_bank_note(shop)
+				_publish_register(id,0)
+				continue
+			if actor.civilian_sidearm!=&"":
+				if actor.defense_peer==0:
+					world.population.vision_alert(actor,robber.get_multiplayer_authority(),robber.global_position)
+				continue
+			if empty_registers.has(id):
+				_publish_register(id,0)
+				continue
+			job = {"peer":robber.get_multiplayer_authority(),"until":now+CASHIER_SECONDS}
+			_register_jobs[id] = job
+		var remaining := ceili(float(job.until)-now)
 		if remaining>0:
 			_publish_register(id,remaining)
 			continue
 		empty_registers[id] = true
-		_register_deadlines.erase(id)
+		_register_jobs.erase(id)
 		_publish_register(id,0)
 		var site: Node3D = actor.get_meta("staff_site")
 		var at: Vector3 = site.to_global(site.get_meta("cashier_station"))
@@ -1453,7 +1526,7 @@ func _check_registers() -> void:
 
 
 func register_warning_shot(shooter: CharacterBody3D, origin: Vector3, ends: PackedVector3Array) -> void:
-	for id in _register_deadlines:
+	for id in _register_jobs:
 		var actor: Citizen = _staff.get(id)
 		if not is_instance_valid(actor) or actor.health<=0 or not _threatens_cashier(shooter,actor):
 			continue
@@ -1463,7 +1536,7 @@ func register_warning_shot(shooter: CharacterBody3D, origin: Vector3, ends: Pack
 				continue
 			var nearest := Geometry3D.get_closest_point_to_segment(chest,origin,end)
 			if nearest.distance_squared_to(chest)<=1.15*1.15 and origin.distance_to(nearest)>1.0:
-				_register_deadlines[id] = float(_register_deadlines[id])-WARNING_BONUS
+				_register_jobs[id].until -= WARNING_BONUS
 				break
 
 
@@ -1490,7 +1563,7 @@ func _pose_cashier(actor: Citizen, delta: float) -> void:
 	var seconds: int = _register_display.get(id,-1)
 	var activity := "An der Kasse"
 	if seconds==0 or empty_registers.has(id):
-		activity = "Kasse leer"
+		activity = "Tresornotiz ausgehändigt" if actor.get_meta("staff_site").get_meta("kind")=="bank" else "Kasse leer"
 	elif seconds>0:
 		activity = "Packt das Geld zusammen · %d s" % seconds
 	actor.pose(delta,Vector3.ZERO,activity,false,false,seconds>=0 and actor.health>0)
@@ -1544,6 +1617,9 @@ func _intimidate(target: Citizen, peer: int) -> void:
 	if is_instance_valid(vendor):
 		vendor._rob(peer,false)
 		return
+	if target is BankGuard:
+		world.population.vision_alert(target,peer,target.global_position,true)
+		return
 	var deadline: float = world.clock.seconds()+120.0
 	var id := String(target.name)
 	_subdue(id,deadline)
@@ -1551,11 +1627,12 @@ func _intimidate(target: Citizen, peer: int) -> void:
 		_subdue.rpc(id,deadline)
 	if not target.has_meta("cashier"):
 		return
-	_register_deadlines.erase(id)
-	_publish_register(id,-1)
 	var shop: Node3D = target.get_meta("staff_site")
-	if shop.get_meta("kind")!="bank":
-		return
+	if shop.get_meta("kind")=="bank":
+		_drop_bank_note(shop)
+
+
+func _drop_bank_note(shop: Node3D) -> void:
 	var key := String(shop.name)
 	if not bank_records.has(key):
 		bank_records[key] = {"code":"%04d" % randi_range(0,9999),"collected":false}

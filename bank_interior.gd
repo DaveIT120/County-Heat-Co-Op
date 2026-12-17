@@ -14,6 +14,14 @@ static func build(site, w: float, d: float, apron: float) -> void:
 	var run := minf(7.8,w*0.49)
 	var hole := Rect2(-run/2,-d*0.38,run,2.1)
 	site.get_parent().get_parent().register_parking_cut(site.global_transform,hole)
+	var stair_z := hole.get_center().y
+	var landing := run/2+.70
+	site.set_meta("guard_route",PackedVector3Array([
+		Vector3(-landing,.10,-1.85), Vector3(-landing,.10,stair_z),
+		Vector3(-run/2,.10,stair_z), Vector3(run/2,-DEPTH+.02,stair_z),
+		Vector3(landing,-DEPTH+.02,stair_z), Vector3(landing,-DEPTH+.02,-1.85),
+		Vector3(.18,-DEPTH+.02,-1.85), Vector3(.18,-DEPTH+.02,1.9),
+		Vector3(1.95,-DEPTH+.02,d*.23)]))
 	var left := -w/2-0.36
 	var right := -left
 	var back := -d/2
