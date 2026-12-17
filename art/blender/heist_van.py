@@ -130,8 +130,12 @@ for s in (-1, 1):
     gbox(f"Spiegel{s}", (0.07, 0.24, 0.16), (s * (WIDTH / 2 + 0.2), BELT + 0.2, FRONT + 1.15), LACK, body, bevel=0.02)
     gbox(f"Tuergriff{s}", (0.03, 0.04, 0.18), (s * (WIDTH / 2 + 0.01), BELT - 0.12, CAB - 0.35), CHROM, body)
     # red pinstripes
-    gbox(f"Zierlinie{s}", (0.012, 0.045, LENGTH - 0.5), (s * (WIDTH / 2 + 0.006), BELT - 0.05, 0.02), STREIFEN, body)
-    gbox(f"Zierlinie2_{s}", (0.012, 0.016, LENGTH - 0.6), (s * (WIDTH / 2 + 0.006), BELT - 0.11, 0.02), STREIFEN, body)
+    # Rechts (Schiebetür) bleiben die Streifen vor und hinter der Türöffnung; auf der Tür selbst
+    # fährt eigener Streifen mit (siehe Schiebetuer), sonst schweben sie bei offener Tür in der Luft.
+    spans = [(FRONT + 0.25, BACK - 0.21)] if s < 0 else [(FRONT + 0.25, SLIDE_FROM - 0.01), (SLIDE_TO + 0.01, BACK - 0.21)]
+    for k, (z0, z1) in enumerate(spans):
+        gbox(f"Zierlinie{s}_{k}", (0.012, 0.045, z1 - z0), (s * (WIDTH / 2 + 0.006), BELT - 0.05, (z0 + z1) / 2), STREIFEN, body)
+        gbox(f"Zierlinie2_{s}_{k}", (0.012, 0.016, z1 - z0 - 0.04), (s * (WIDTH / 2 + 0.006), BELT - 0.11, (z0 + z1) / 2), STREIFEN, body)
     # pocket-watch emblem
     z = (SLIDE_TO + BACK) / 2 if s > 0 else 0.9
     cyl(f"Emblem{s}", 0.19, 0.015, G(s * (WIDTH / 2 + 0.01), 1.78, z), GOLD, body, C, axis='X', seg=24)
@@ -158,13 +162,17 @@ for x in (-0.72, 0.72):
     gbox(f"Trennwand{x}", (0.45, ROOF - 1.2, 0.04), (x, (ROOF + 1.2) / 2, CAB + 0.02), TRIM, body)
 for s in (-1, 1):
     x = s * 0.74
-    gbox(f"Bank{s}", (0.40, 0.30, 2.6), (x, 0.80, 1.15), TRIM, body)
-    gbox(f"Bankpolster{s}", (0.44, 0.09, 2.6), (x, 0.98, 1.15), LEDER, body, bevel=0.03)
-    gbox(f"Rueckenpolster{s}", (0.08, 0.55, 2.6), (s * 0.95, 1.35, 1.15), LEDER, body, bevel=0.03)
-    for z in (0.25, 1.0, 1.75):
+    # Rechts liegt die Schiebetür (z SLIDE_FROM..SLIDE_TO): dort nur Bank hinter der Öffnung, kein Netz.
+    z0, z1 = (-0.15, 2.45) if s < 0 else (SLIDE_TO + 0.06, 2.45)
+    zl, zm = z1 - z0, (z0 + z1) / 2
+    gbox(f"Bank{s}", (0.40, 0.30, zl), (x, 0.80, zm), TRIM, body)
+    gbox(f"Bankpolster{s}", (0.44, 0.09, zl), (x, 0.98, zm), LEDER, body, bevel=0.03)
+    gbox(f"Rueckenpolster{s}", (0.08, 0.55, zl), (s * 0.95, 1.35, zm), LEDER, body, bevel=0.03)
+    for z in ((0.25, 1.0, 1.75) if s < 0 else (1.75,)):
         gbox(f"Haltegriff{s}{z}", (0.05, 0.05, 0.34), (s * 0.9, 1.75, z), CHROM, body)
-    for k in range(4):
-        rod_between(f"Netz{s}{k}", G(s * 0.97, 1.95, -0.6 + k * 0.4), G(s * 0.97, 1.45, -0.5 + k * 0.4), 0.006, TRIM, body, C, seg=4)
+    if s < 0:
+        for k in range(4):
+            rod_between(f"Netz{s}{k}", G(s * 0.97, 1.95, -0.6 + k * 0.4), G(s * 0.97, 1.45, -0.5 + k * 0.4), 0.006, TRIM, body, C, seg=4)
 gbox("Tisch", (0.55, 0.05, 1.1), (0, 1.0, 1.0), LEDER, body, bevel=0.015)
 gbox("Blaupause", (0.48, 0.006, 1.0), (0, 1.03, 1.0), BLAU, body)
 for i in range(7):

@@ -201,10 +201,12 @@ func _interior(model: Node3D) -> void:
 	# Bänke an beiden Wänden (Sitzhöhe passt zu seat()).
 	for side in [-1,1]:
 		var x: float = side*0.74
-		P.box(model,Vector3(0.40,0.30,2.6),Vector3(x,0.80,1.15),trim)
-		P.box(model,Vector3(0.44,0.09,2.6),Vector3(x,0.98,1.15),leather)
-		P.box(model,Vector3(0.08,0.55,2.6),Vector3(side*0.95,1.35,1.15),leather)
-		for z in [0.25,1.0,1.75]:
+		var length := 2.6 if side<0 else 1.22
+		var center := 1.15 if side<0 else 1.84
+		P.box(model,Vector3(0.40,0.30,length),Vector3(x,0.80,center),trim)
+		P.box(model,Vector3(0.44,0.09,length),Vector3(x,0.98,center),leather)
+		P.box(model,Vector3(0.08,0.55,length),Vector3(side*0.95,1.35,center),leather)
+		for z in ([0.25,1.0,1.75] if side<0 else [1.75]):
 			P.box(model,Vector3(0.05,0.05,0.34),Vector3(side*0.9,1.75,z),chrome)
 	# Planungstisch mit Grundriss des Zentralamts.
 	var table := P.pivot(model,Vector3(0,1.0,1.0))
@@ -348,4 +350,7 @@ func _roll(delta: float) -> void:
 
 
 func seat(index: int) -> Vector3:
-	return to_global(Vector3(-0.72 if index%2==0 else 0.72,1.02,0.45+float(index/2)*0.8))
+	# Rechts ist vorn die Schiebetür: die rechte Bank beginnt erst hinter der Öffnung.
+	if index%2==0:
+		return to_global(Vector3(-0.72,1.02,0.45+float(index/2)*0.8))
+	return to_global(Vector3(0.72,1.02,1.55+float(index/2)*0.55))
