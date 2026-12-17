@@ -45,6 +45,7 @@ func setup(character: GDScript, bench: Node3D, side: float) -> void:
 	character.dress(body)
 	S.disguise = false
 	_dress_disguise()
+	body.texture_up()
 	body.scale = character.SCALE
 	body.position.y = HIP
 	var likes: Array = character.get("LIKES") if character.get("LIKES") is Array else []

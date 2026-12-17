@@ -33,8 +33,10 @@ func _collect(node: Node, found: Dictionary) -> void:
 		if not spatial or not spatial.visible:
 			continue
 		var mesh := child as MeshInstance3D
-		if mesh and mesh.material_override is StandardMaterial3D and mesh.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
-			found[(mesh.material_override as StandardMaterial3D).albedo_color.to_html(false)] = true
+		# Texturierte Figuren (character_skin.gd) behalten ihr Quellmaterial als Meta "char_source".
+		var source: Variant = mesh.get_meta("char_source") if mesh and mesh.has_meta("char_source") else (mesh.material_override if mesh else null)
+		if source is StandardMaterial3D and mesh.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			found[(source as StandardMaterial3D).albedo_color.to_html(false)] = true
 		_collect(child, found)
 
 

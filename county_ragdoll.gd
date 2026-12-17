@@ -86,6 +86,8 @@ func _copy_part(label: String, pivot: Node3D, roots: Array, stop: Array, weight:
 			var copy := MeshInstance3D.new()
 			copy.mesh = mesh.mesh
 			copy.material_override = mesh.material_override
+			if mesh.has_meta("char_source"):
+				copy.set_meta("char_source", mesh.get_meta("char_source"))
 			copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			copy.layers = mesh.layers
 			body.add_child(copy)

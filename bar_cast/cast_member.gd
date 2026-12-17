@@ -63,6 +63,7 @@ func setup(character: GDScript, spot: Array, rooms: Node3D) -> void:
 	add_child(body)
 	body.build(character.JACKET, false, "", character.APPEARANCE)
 	character.dress(body)
+	body.texture_up()
 	body.scale = character.SCALE
 	body.position.y = float(spot[4]) if seated else 0.84*character.SCALE.y
 	var height: float = 1.75*character.SCALE.y

@@ -49,6 +49,7 @@ func build(host: Node3D) -> void:
 	add_child(rooms)
 	rooms.global_position = C.CELL
 	rooms.build()
+	rooms.texture_surfaces()
 	if ResourceLoader.exists(CAST_PATH):
 		cast = load(CAST_PATH).new()
 		cast.name = "Cast"

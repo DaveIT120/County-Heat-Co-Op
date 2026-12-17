@@ -1,5 +1,6 @@
 extends Node3D
 
+const Materials := preload("res://heist_central/central_materials.gd")
 const C := preload("res://underground_bar_config.gd")
 const P := preload("res://prop_mesh.gd")
 const Fixture := preload("res://city_fixture.gd")
@@ -151,6 +152,36 @@ func _wall_span(edge: Node3D, from: float,to: float,bottom: float,top: float,col
 				_box(edge,Vector3(from+i*0.2+0.1,(maxf(bottom,C.PANE)+top)*0.5,-C.WALL*0.5-0.005),Vector3(0.10,top-maxf(bottom,C.PANE),0.012),C.RED_DARK)
 
 
+## Palette der Bar → Texturebenen des Zentralamts (heist_central/central_materials.gd).
+const BAR_LAYERS := {
+	C.TIMBER:2,C.WALNUT:1,C.FRAME:2,C.BRICK:5,C.RED:11,C.RED_DARK:11,C.VIOLET:11,C.LEATHER:11,C.BLOOM:11,
+	C.STONE:6,C.SHAFT_STONE:6,C.GROUT:8,C.CREAM:4,C.STEEL:10,C.BRASS:9,C.BLACK_TILE:12,C.WHITE_TILE:12,
+	C.TEAL:12,C.TEAL_DARK:12,C.LOCKER:10,C.BOARD:15,C.LEAF:14,C.PORCELAIN:12,C.ORANGE:0,
+}
+
+
+## Alle einfarbigen Teile der Bar bekommen die Blender-Texturen (Holz, Backstein, Samt, Messing …).
+## Leuchtende, durchsichtige und schon texturierte Teile bleiben, wie sie sind. Projektion im Objektraum,
+## damit Schwingtüren, Ventilatoren und das Grammophon ihre Maserung mitnehmen.
+func texture_surfaces() -> void:
+	var done := {}
+	for node in find_children("*","MeshInstance3D",true,false):
+		var part := node as MeshInstance3D
+		var source := part.material_override as StandardMaterial3D
+		if not source or source.albedo_texture or source.emission_enabled or source.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		if not done.has(source):
+			var code := "#"+source.albedo_color.to_html(false)
+			var layer: int = BAR_LAYERS.get(code,-1)
+			if layer<0:
+				layer = Materials.layer_of(source)
+			var surface := Materials.surface(source.albedo_color,layer,true,
+				source.metallic if layer in [0,11,15,14] else -1.0,source.roughness if layer==0 else -1.0)
+			surface.shader = preload("res://underground_bar_props.gdshader")
+			done[source] = surface
+		part.material_override = done[source]
+
+
 func _finish_surface(pattern: int,tint: String,joints: String,size: Vector2) -> ShaderMaterial:
 	var key := str(pattern)+tint
 	if not _surface_materials.has(key):
@@ -160,6 +191,7 @@ func _finish_surface(pattern: int,tint: String,joints: String,size: Vector2) -> 
 		finish.set_shader_parameter("tint",Color(tint))
 		finish.set_shader_parameter("joints",Color(joints))
 		finish.set_shader_parameter("size_m",size)
+		Materials.textured(finish)
 		_surface_materials[key] = finish
 	return _surface_materials[key]
 
