@@ -30,6 +30,16 @@ var _suspect_at := Vector3.INF
 const ASSAULT_ROLES := ["swat","swat_shield","swat_medic"]
 const ASSAULT_SIDES := ["yard_gate","yard_service","yard_nw","yard_ne"]
 const ASSAULT_CAP := 12
+## Anfahrt der SWAT-Transporter (Weltkoordinaten XZ): von außerhalb durch ein Tor bis zum Absetzpunkt.
+## Danach laufen die Einheiten über das Wegenetz (yard_south vorne am Brunnen, service_out am Rolltor).
+const VAN_ROUTES := [
+	{"path":[Vector2(-628,-492),Vector2(-628,-533),Vector2(-606,-546),Vector2(-560,-549.5),Vector2(-527,-549.5)],"node":"yard_south"},
+	{"path":[Vector2(-470,-492),Vector2(-470,-534),Vector2(-487,-548),Vector2(-487,-582),Vector2(-489,-592)],"node":"service_out"},
+	{"path":[Vector2(-470,-492),Vector2(-470,-536),Vector2(-482,-548),Vector2(-492,-549.5),Vector2(-503,-549.5)],"node":"yard_south"},
+	{"path":[Vector2(-628,-492),Vector2(-628,-533),Vector2(-606,-546),Vector2(-570,-551),Vector2(-538,-551)],"node":"yard_south"},
+]
+const VAN_SPEED := 13.0
+var vans := {}
 const ASSAULT_INTERVAL := 30.0
 const OVERHEAL := 124
 var _assault_next := INF
@@ -171,6 +181,9 @@ func _spawn(key: String,point: Vector3,role: String,day: int,yaw := 0.0,route :=
 
 
 func clear() -> void:
+	for id in vans:
+		vans[id].node.queue_free()
+	vans.clear()
 	for child in equipment.get_children():
 		equipment.remove_child(child)
 		child.queue_free()
@@ -210,17 +223,139 @@ func _tick_assault(now: float) -> void:
 			alive += 1
 	var wave := _assault_wave
 	_assault_wave += 1
-	# Pro Welle: zwei Sturmtrupps, ein Schild, jede zweite Welle ein Sanitäter, verteilt auf alle vier Seiten.
+	if alive>=ASSAULT_CAP:
+		return
+	# Jede Welle kommt im eigenen Transporter durch eines der Tore, abwechselnd vorne und am Rolltor.
+	var route := wave%VAN_ROUTES.size()
+	var id := "van_%d" % wave
+	_van_arrive(id,route,now)
+	if not multiplayer.get_peers().is_empty():
+		_van_arrive.rpc(id,route,now)
+
+
+## Transporter fährt die Route ab (Host und Gäste rechnen dieselbe Bewegung aus der Startzeit).
+@rpc("authority","call_remote","reliable")
+func _van_arrive(id: String,route: int,start: float) -> void:
+	if vans.has(id):
+		return
+	while vans.size()>=4:
+		var oldest: String = vans.keys()[0]
+		vans[oldest].node.queue_free()
+		vans.erase(oldest)
+	var path := PackedVector3Array()
+	var land: Node = manager.world.get_node_or_null("Landscape")
+	for at: Vector2 in VAN_ROUTES[route].path:
+		var y: float = land._ground_y(at.x,at.y) if land else L.FLOOR-0.65
+		path.append(Vector3(at.x,y,at.y))
+	var length := 0.0
+	for i in range(1,path.size()):
+		length += path[i-1].distance_to(path[i])
+	var van := _build_van()
+	add_child(van)
+	vans[id] = {"node":van,"path":path,"length":length,"start":start,"route":route,"unloaded":false,
+		"duration":length/VAN_SPEED*1.35}
+	_place_van(vans[id],start)
+
+
+func _tick_vans(now: float) -> void:
+	for id in vans.keys():
+		var van: Dictionary = vans[id]
+		_place_van(van,now)
+		var blink := fposmod(now*3.2,1.0)<0.5
+		van.node.get_node("Blau").visible = blink
+		van.node.get_node("Rot").visible = not blink
+		if multiplayer.is_server() and not van.unloaded and now>=van.start+van.duration+0.5:
+			van.unloaded = true
+			_unload(id,van,now)
+
+
+## Weg über die Zeit: zügig einfahren, am Ende weich abbremsen.
+func _place_van(van: Dictionary,now: float) -> void:
+	var u := clampf((now-float(van.start))/float(van.duration),0.0,1.0)
+	var travel: float = van.length*(1.0-pow(1.0-u,2.2))
+	var path: PackedVector3Array = van.path
+	var at := path[0]
+	var heading := path[1]-path[0]
+	for i in range(1,path.size()):
+		var piece := path[i-1].distance_to(path[i])
+		if travel<=piece or i==path.size()-1:
+			var k := clampf(travel/maxf(piece,0.01),0.0,1.0)
+			at = path[i-1].lerp(path[i],k)
+			heading = path[i]-path[i-1]
+			# Kurven weich: zum nächsten Abschnitt vordrehen.
+			if i+1<path.size() and k>0.6:
+				heading = heading.normalized().lerp((path[i+1]-path[i]).normalized(),(k-0.6)/0.4*0.5)
+			break
+		travel -= piece
+	var node: Node3D = van.node
+	node.global_position = at
+	if heading.length_squared()>0.001:
+		node.global_rotation.y = atan2(-heading.x,-heading.z)
+	var rear: Node3D = node.get_node("Hecktueren")
+	rear.visible = not van.unloaded
+
+
+func _unload(id: String,van: Dictionary,now: float) -> void:
+	var alive := 0
+	for data in units.values():
+		if data.role in ASSAULT_ROLES and data.actor.health>0 and data.actor.visible:
+			alive += 1
 	var roles := ["swat","swat_shield","swat"]
-	if wave%2==1:
+	if int(van.route)%2==1 or _assault_wave%2==0:
 		roles.append("swat_medic")
+	var node: Node3D = van.node
 	for i in roles.size():
 		if alive>=ASSAULT_CAP:
-			return
-		var side: String = ASSAULT_SIDES[(wave+i)%ASSAULT_SIDES.size()]
-		var at: Vector3 = L.PATROL_NODES[side]+Vector3(float(i%2)*1.6-0.8,0,float(i/2)*1.6-0.8)
-		_spawn("assault_%d_%d" % [wave,i],at,roles[i],manager.world.clock.day_index())
+			break
+		var behind := node.global_transform*Vector3(float(i%2)*1.3-0.65,0.0,3.6+float(i/2)*1.1)
+		_spawn("assault_%s_%d" % [id.trim_prefix("van_"),i],to_local(behind),roles[i],manager.world.clock.day_index(),node.rotation.y)
 		alive += 1
+
+
+## Schwarzer SWAT-Transporter aus Boxen: Kastenaufbau, Frontscheibe, Lichtbalken, Schriftzug, Räder.
+func _build_van() -> Node3D:
+	var van := Node3D.new()
+	var black := P.material("#121315",0.35,0.42)
+	var dark := P.material("#232529",0.2,0.6)
+	var glass := P.material("#1a2630",0.7,0.08)
+	var tyre := P.material("#0c0c0c",0.0,0.9)
+	var white := P.material("#e8e8e8")
+	P.box(van,Vector3(2.3,1.9,4.4),Vector3(0,1.55,0.7),black)
+	P.box(van,Vector3(2.2,1.3,1.5),Vector3(0,1.25,-2.1),black)
+	P.box(van,Vector3(2.0,0.62,0.06),Vector3(0,1.62,-2.86),glass).rotation.x = -0.25
+	P.box(van,Vector3(2.32,0.28,6.0),Vector3(0,0.55,-0.05),dark)
+	P.box(van,Vector3(2.0,0.16,0.08),Vector3(0,0.82,-2.9),dark)
+	for side in [-1.0,1.0]:
+		P.box(van,Vector3(0.04,0.5,0.9),Vector3(side*1.12,1.6,-1.95),glass)
+		P.box(van,Vector3(0.03,0.32,3.2),Vector3(side*1.16,1.55,0.8),white)
+		for z in [-1.9,1.9]:
+			P.cylinder(van,0.44,0.32,Vector3(side*1.04,0.44,z),tyre).rotation.z = PI*0.5
+		var label := Label3D.new()
+		label.text = "POLIZEI  ·  SEK"
+		label.font_size = 64
+		label.pixel_size = 0.006
+		label.modulate = Color("#121315")
+		label.outline_size = 0
+		label.position = Vector3(side*1.17,1.55,0.8)
+		label.rotation.y = side*PI*0.5
+		van.add_child(label)
+	var bar := P.pivot(van,Vector3(0,2.08,-1.6))
+	P.box(bar,Vector3(1.5,0.12,0.3),Vector3.ZERO,dark)
+	var blue := P.box(bar,Vector3(0.6,0.13,0.28),Vector3(-0.38,0.02,0),P.material("#2f6dff",0.0,0.4))
+	blue.name = "BlauLicht"
+	var red := P.box(bar,Vector3(0.6,0.13,0.28),Vector3(0.38,0.02,0),P.material("#ff2e2e",0.0,0.4))
+	for item in [[blue,"Blau",Color("#3f7bff")],[red,"Rot",Color("#ff3a3a")]]:
+		var light := OmniLight3D.new()
+		light.name = item[1]
+		light.light_color = item[2]
+		light.light_energy = 2.2
+		light.omni_range = 9.0
+		light.position = bar.position+(item[0] as Node3D).position+Vector3.UP*0.2
+		van.add_child(light)
+	var rear := P.pivot(van,Vector3(0,1.5,2.92))
+	rear.name = "Hecktueren"
+	P.box(rear,Vector3(2.2,1.8,0.05),Vector3.ZERO,dark)
+	return van
 
 
 func _physics_process(delta: float) -> void:
@@ -238,7 +373,8 @@ func _physics_process(delta: float) -> void:
 		camera.rotation.x = -0.22 if _active(id,now) else -0.75
 	for id in lasers:
 		var beam: Node3D = lasers[id].beam
-		beam.visible = _active(id,now) and fposmod(now+float(id.hash()%9),6.0)<3.0
+		beam.visible = _active(id,now) and fposmod(now+float(id.hash()%9),6.0)<3.0 and manager.quest.scene!="c7"
+	_tick_vans(now)
 	if not multiplayer.is_server():
 		_pose_replicas(delta)
 		return
@@ -327,6 +463,8 @@ func _respond(data: Dictionary,actor: Citizen,delta: float,now: float) -> Vector
 		var blocked := {}
 		if "cellar" not in manager.quest.opened:
 			blocked["cellar_up"] = true
+		if "service" not in manager.quest.opened:
+			blocked["service_out"] = true
 		if "tower" not in manager.quest.opened and manager.quest.route!="d":
 			blocked["t0"] = true
 		var path := Scenario.route_between(origin,destination,blocked)
@@ -457,17 +595,26 @@ func _go_to(data: Dictionary,actor: Citizen,goal: Vector3,stop: float,speed: flo
 	if actor.position.distance_to(goal)<stop:
 		return Vector3.ZERO
 	if now>=float(data.get("nav_next",0)):
-		data.nav_next = now+1.1
+		data.nav_next = now+2.0
 		var origin := _nearest_node(actor.position)
 		var destination := _nearest_node(goal)
 		var blocked := {}
 		if "cellar" not in manager.quest.opened:
 			blocked["cellar_up"] = true
+		if "service" not in manager.quest.opened:
+			blocked["service_out"] = true
 		if "tower" not in manager.quest.opened and manager.quest.route!="d":
 			blocked["t0"] = true
-		var path := Scenario.route_between(origin,destination,blocked)
-		if path.size()>1 and actor.position.distance_to(L.PATROL_NODES[path[0]])<0.7:
-			path.pop_front()
+		var path := Scenario.shortest_route(origin,destination,blocked)
+		# Den Startknoten überspringen, wenn wir schon auf dem Weg zum nächsten sind – sonst läuft die
+		# Einheit bei jeder Neuplanung zurück zum Startknoten und pendelt dort (blieb am Tor stehen).
+		while path.size()>1:
+			var first: Vector3 = L.PATROL_NODES[path[0]]
+			var second: Vector3 = L.PATROL_NODES[path[1]]
+			if actor.position.distance_to(first)<0.7 or actor.position.distance_to(second)<first.distance_to(second)+0.3:
+				path.pop_front()
+			else:
+				break
 		if path.size()<=1:
 			path = []
 		data.nav = path

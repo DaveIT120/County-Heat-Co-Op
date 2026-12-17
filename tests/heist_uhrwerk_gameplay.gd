@@ -91,11 +91,14 @@ func run() -> void:
 	heist._finish_van_drive()
 	heist.security.start_assault(world.clock.seconds())
 	heist.security._tick_assault(world.clock.seconds()+5.0)
+	# Die SEK-Wagen fahren erst durch die Tore und laden dann aus.
+	heist.security._tick_vans(world.clock.seconds()+30.0)
 	var roles := {}
 	for data in heist.security.units.values():
 		roles[data.role] = true
 	check(roles.has("swat") and roles.has("swat_shield") and heist.security.units.values().any(func(d): return d.role=="swat_shield" and d.actor.has_node("RiotShield")),"SWAT-Welle mit Schildträger")
 	heist.security._tick_assault(world.clock.seconds()+40.0)
+	heist.security._tick_vans(world.clock.seconds()+70.0)
 	check(heist.security.units.values().any(func(d): return d.role=="swat_medic"),"zweite Welle bringt einen Sanitäter")
 	for id in heist.PART_NAMES:
 		heist._update_objects()

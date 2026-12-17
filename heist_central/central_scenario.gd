@@ -119,6 +119,44 @@ static func _all_entries_clear(cameras: Array[Dictionary]) -> bool:
 	return true
 
 
+## Kürzester Weg nach Länge (Dijkstra) – für Einheiten, die quer übers Gelände anrücken. route_between
+## zählt nur Kanten und nimmt dabei gern einen weiten Umweg über den Hof.
+static func shortest_route(start: String,finish: String,blocked := {}) -> Array[String]:
+	if blocked.has(start) or blocked.has(finish) or not L.PATROL_NODES.has(start) or not L.PATROL_NODES.has(finish):
+		return []
+	var cost := {start:0.0}
+	var previous := {start:""}
+	var open: Array[String] = [start]
+	var done := {}
+	while not open.is_empty():
+		var best := 0
+		for i in open.size():
+			if float(cost[open[i]])<float(cost[open[best]]):
+				best = i
+		var point: String = open[best]
+		open.remove_at(best)
+		if point==finish:
+			var result: Array[String] = [point]
+			while point!=start:
+				point = previous[point]
+				result.push_front(point)
+			return result
+		done[point] = true
+		for edge in L.PATROL_EDGES:
+			if point not in edge:
+				continue
+			var next: String = edge[1] if edge[0]==point else edge[0]
+			if done.has(next) or blocked.has(next):
+				continue
+			var step: float = float(cost[point])+(L.PATROL_NODES[point] as Vector3).distance_to(L.PATROL_NODES[next])
+			if not cost.has(next) or step<float(cost[next]):
+				cost[next] = step
+				previous[next] = point
+				if next not in open:
+					open.append(next)
+	return []
+
+
 static func route_between(start: String,finish: String,blocked := {}) -> Array[String]:
 	if blocked.has(start) or blocked.has(finish):
 		return []
