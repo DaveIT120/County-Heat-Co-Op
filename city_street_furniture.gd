@@ -100,6 +100,8 @@ func build(roads) -> void:
 			if piece is GeometryInstance3D:
 				piece.visibility_range_end = 145
 	_process(0)
+	# Tausende Einzelteile (Masten, Ampeln, Bänke) zu wenigen Meshes zusammenfassen – sieht gleich aus.
+	preload("res://static_merge.gd").merge(self)
 
 
 func _post(foot: Vector2, facing: Vector2) -> StaticBody3D:
