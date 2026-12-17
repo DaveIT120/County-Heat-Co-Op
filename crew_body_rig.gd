@@ -158,12 +158,10 @@ static func _loose(parent: Node3D, size: Vector3, at: Vector3) -> MeshInstance3D
 
 ## Farben neu aus den Materialien der Figur lesen (z. B. nach einem Kleidungswechsel).
 static func refresh(model: Node3D) -> void:
-	var material: ShaderMaterial = model.get_meta("crew_body", null)
-	if material:
-		_apply_slots(model, material)
-	var female: ShaderMaterial = model.get_meta("crew_body_female", null)
-	if female:
-		_apply_slots(model, female)
+	if model.has_meta("crew_body"):
+		_apply_slots(model, model.get_meta("crew_body"))
+	if model.has_meta("crew_body_female"):
+		_apply_slots(model, model.get_meta("crew_body_female"))
 
 
 static func _apply_slots(model: Node3D, material: ShaderMaterial) -> void:

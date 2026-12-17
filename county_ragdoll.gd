@@ -83,8 +83,16 @@ func _copy_part(label: String, pivot: Node3D, roots: Array, stop: Array, weight:
 	var first := true
 	for root in roots:
 		for mesh in _meshes(root, stop):
-			var copy := MeshInstance3D.new()
-			copy.mesh = mesh.mesh
+			var copy: GeometryInstance3D
+			if mesh is MultiMeshInstance3D:
+				# Zusammengefasste NPC-Körper (character_skin.gd / prop_mesh.gd): das MultiMesh mitnehmen.
+				var batch := MultiMeshInstance3D.new()
+				batch.multimesh = (mesh as MultiMeshInstance3D).multimesh
+				copy = batch
+			else:
+				var single := MeshInstance3D.new()
+				single.mesh = mesh.mesh
+				copy = single
 			copy.material_override = mesh.material_override
 			if mesh.has_meta("char_source"):
 				copy.set_meta("char_source", mesh.get_meta("char_source"))
@@ -116,6 +124,8 @@ func _meshes(root: Node, stop: Array) -> Array:
 		if not node or not node.visible:
 			continue
 		if node is MeshInstance3D and (node as MeshInstance3D).mesh:
+			found.append(node)
+		elif node is MultiMeshInstance3D and (node as MultiMeshInstance3D).multimesh:
 			found.append(node)
 		found.append_array(_meshes(node, stop))
 	return found
