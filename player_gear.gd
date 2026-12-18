@@ -178,8 +178,10 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_fire_delay = maxf(0.0, _fire_delay - delta)
 	_message_time = maxf(0.0, _message_time - delta)
 	var driving: bool = player.car_pose > 0.03
-	var available: bool = player.input_enabled and rig.action==&"" and not customizing and activity_pose().x<0.0
+	var available: bool = player.input_enabled and rig.action==&"" and not customizing and activity_pose().x<0.0 and not player.is_downed()
 	_focus = site.looked_at(player) if available and site else &""
+	if available and site and _focus==&"" and site.get_parent().get("heist"):
+		_focus = site.get_parent().heist.nearby_focus(player)
 	if _take_pressed and available:
 		_interact()
 	available = available and not busy()

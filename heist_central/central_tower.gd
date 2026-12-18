@@ -6,6 +6,7 @@ const Interior := preload("res://heist_central/central_interior.gd")
 const Models := preload("res://heist_central/blender_models.gd")
 const GEARS := ["Zahnrad_A","Zahnrad_B","Zahnrad_C","Zahnrad_D"]
 
+const STAIR_GUARD := 2.6
 var mat: Materials
 var hall: Interior
 var body: StaticBody3D
@@ -96,6 +97,7 @@ func _stair_frame() -> void:
 		var from := Vector3(28.30 if east else 34.68,h0,z)
 		var to := Vector3(34.68 if east else 28.30,h1,z)
 		hall.stair(stair_room,from,to,1.05,15)
+		_stair_guard(from,to,1.05)
 		if i<5:
 			hall.deck(stair_room,Rect2(34.68 if east else 27.29,z-0.60,1.01,2.54),h1,mat.lino,0.24)
 		else:
@@ -103,7 +105,53 @@ func _stair_frame() -> void:
 	for patch in [Rect2(27.27,0.3,1.02,6.94),Rect2(28.29,0.3,7.45,3.0),
 			Rect2(30.1,3.3,5.64,3.68),Rect2(34.82,6.98,0.92,1.72),Rect2(27.27,8.47,7.55,0.23)]:
 		hall.deck(stair_room,patch,L.CHAMBER,mat.lino,0.28)
+	_shaft_edges(stair_room)
 	Materials.compact(stair_room,1400.0)
+
+
+## Offene Kanten am Treppenschacht schließen: Eingangspodest (Direktion) und die Treppenöffnung
+## in der Uhrenkammer. Sichtbares Geländer oben, darüber und am Podest unsichtbar hochgezogen.
+func _shaft_edges(stair_room: Node3D) -> void:
+	var low := L.DIRECTOR
+	# Podest-Ostkante (x 30.75): südlich und nördlich des ersten Laufs ganz zu, darunter nur bis
+	# unter die Stufen.
+	P.solid_box(body,Vector3(0.12,STAIR_GUARD+0.2,1.08),Vector3(30.78,low-0.2+(STAIR_GUARD+0.2)*0.5,0.88))
+	P.solid_box(body,Vector3(0.12,STAIR_GUARD+0.2,0.58),Vector3(30.78,low-0.2+(STAIR_GUARD+0.2)*0.5,2.77))
+	P.solid_box(body,Vector3(0.12,0.8,1.12),Vector3(30.78,low+0.2,1.95))
+	# Podest-Nordkante (z 3.06): dahinter liegt der offene Schacht.
+	P.solid_box(body,Vector3(3.62,STAIR_GUARD+0.2,0.12),Vector3(28.96,low-0.2+(STAIR_GUARD+0.2)*0.5,3.10))
+	hall.railing(stair_room,Vector3(30.72,low,0.34),Vector3(30.72,low,1.38))
+	hall.railing(stair_room,Vector3(27.27,low,3.04),Vector3(30.72,low,3.04))
+	# Treppenöffnung in der Uhrenkammer.
+	var top := L.CHAMBER
+	for edge in [[Vector3(28.31,top,3.3),Vector3(28.31,top,7.22)],[Vector3(28.31,top,3.32),Vector3(30.08,top,3.32)],
+			[Vector3(30.08,top,3.32),Vector3(30.08,top,6.96)],[Vector3(30.08,top,6.96),Vector3(34.80,top,6.96)]]:
+		var a: Vector3 = edge[0]
+		var b: Vector3 = edge[1]
+		hall.railing(stair_room,a,b)
+		var size := Vector3(absf(a.x-b.x)+0.1,1.7,absf(a.z-b.z)+0.1)
+		P.solid_box(body,size,(a+b)*0.5+Vector3.UP*0.85)
+
+
+## Unsichtbare Wände (2,6 m) entlang beider Seiten jedes Treppenlaufs: Die Geländer sind nur
+## 1 m hoch, man konnte darüber springen und in den Schacht stürzen. Jetzt kommt man nur noch
+## die Treppe hinauf und hinunter.
+func _stair_guard(low: Vector3,high: Vector3,width: float) -> void:
+	var along := Vector3(high.x-low.x,0,high.z-low.z).normalized()
+	var across := Vector3.UP.cross(along)
+	for side in [-1.0,1.0]:
+		var edge: Vector3 = across*(width*0.5+0.02)*side
+		var points := PackedVector3Array()
+		for endpoint in [low,high]:
+			for thick in [0.0,0.10*side]:
+				var base: Vector3 = endpoint+edge+across*thick
+				points.append(base-Vector3.UP*0.2)
+				points.append(base+Vector3.UP*STAIR_GUARD)
+		var wall := ConvexPolygonShape3D.new()
+		wall.points = points
+		var shape := CollisionShape3D.new()
+		shape.shape = wall
+		body.add_child(shape)
 
 
 func _clock_chamber() -> void:

@@ -116,9 +116,8 @@ func play_route() -> bool:
 		"d":
 			heist.set_alarm(2)
 			check(not heist._moving,"van stays at the hill while the entry is pending")
-			use("route_slide",markers.slide)
-			world.clock._elapsed += 2.0
-			heist._tick_mission(0.0)
+			if not game_action("route_slide",markers.slide,"slide"):
+				return false
 		"e":
 			if not game_action("route_charge",markers.charge,"charge"):
 				return false
@@ -170,11 +169,12 @@ func play_route() -> bool:
 
 	if route=="c":
 		use("tower",heist._markers.tower)
-		check(not heist._operations.has(1),"red card required")
+		check(heist._operations.get(1,{}).get("kind")=="code" and "tower" not in heist.quest.opened,"ohne rote Karte nur per Code")
+		heist.request("cancel")
 		use("card_red",heist._markers.card_red)
+		check("card_red" in heist.quest.opened,"rote Karte vom Zufallsplatz aufgenommen")
 		use("tower",heist._markers.tower)
-		heist.request("code","1704")
-		check("tower" in heist.quest.opened,"red card and code open tower")
+		check("tower" in heist.quest.opened,"rote Karte öffnet die Turmtür direkt")
 		player.global_position = heist.building.to_global(Vector3(33,23,3))
 		heist._tick_mission(0.0)
 		if not finish_scene("c5"):

@@ -42,6 +42,12 @@ const VAN_SPEED := 13.0
 var vans := {}
 const ASSAULT_INTERVAL := 30.0
 const OVERHEAL := 124
+const MAX_CORPSES := 28
+const REINFORCE_FIRST := 20.0
+const REINFORCE_EVERY := 45.0
+const REINFORCE_WAVE := 4
+const REINFORCE_MAX := 10
+const Catalog := preload("res://weapon_catalog.gd")
 var _assault_next := INF
 ## Gefechtsplätze der SEK-Einheiten (id -> lokale Position), alle 0,8 s neu verteilt (_plan_slots).
 var _slots := {}
@@ -429,7 +435,7 @@ func _tick_staff(delta: float,now: float) -> void:
 					data.pause = 90.0+absf(sin(now+float(id.hash()%11)))*90.0
 		elif data.role in ASSAULT_ROLES:
 			movement = _assault_move(id,data,actor,delta,now)
-		elif actor.uniform and manager.alarm_level>=2 and _suspect_at.is_finite() and now-_last_seen<13.0:
+		elif actor.uniform and manager.alarm_level>=2 and (_hunt_target().is_finite() or _suspect_at.is_finite() and now-_last_seen<13.0):
 			actor.armed = true
 			movement = _respond(data,actor,delta,now)
 		elif not patrol.is_empty():
@@ -454,17 +460,37 @@ func _tick_staff(delta: float,now: float) -> void:
 			actor.set_distance_detail(delta)
 
 
+## Bei Alarm jagen alle Wachen die nächste Crew-Figur – auch die vom Hof, vom Tor und die
+## Verstärkung von draußen. Ziel ist die echte Position des Spielers (lokal zum Gebäude).
+func _hunt_target(from := Vector3.INF) -> Vector3:
+	if manager.alarm_level<2:
+		return Vector3.INF
+	var player := _closest_crew(to_global(from) if from.is_finite() else manager.building.global_position)
+	return to_local(player.global_position) if player else Vector3.INF
+
+
 func _respond(data: Dictionary,actor: Citizen,delta: float,now: float) -> Vector3:
-	actor.response_look = to_global(_suspect_at+Vector3.UP*0.91)
-	if not L.SITE.has_point(Vector2(actor.global_position.x,actor.global_position.z)):
+	var goal := _hunt_target(actor.position)
+	if not goal.is_finite():
+		goal = _suspect_at
+	actor.response_look = to_global(goal+Vector3.UP*0.91)
+	var inside_fence := L.SITE.has_point(Vector2(actor.global_position.x,actor.global_position.z))
+	if not inside_fence:
+		# Draußen vor dem Zaun: erst zum (offenen) Haupttor laufen, dann über das Wegenetz hinein.
+		var gate := to_local(L.point(L.MAIN_GATE+Vector2(0,-5.5)))
+		gate.y = actor.position.y
+		return actor.walk_to(to_global(gate),2.6,delta)
+	var distance := actor.position.distance_to(goal)
+	var seen := distance<16.0 and absf(goal.y-actor.position.y)<1.2 and _clear_line(actor.position,goal)
+	if distance<4.5 or (seen and distance<9.0):
+		data.nav = []
 		return Vector3.ZERO
-	var distance := actor.position.distance_to(_suspect_at)
-	if distance<5.0:
-		return Vector3.ZERO
+	if seen:
+		return actor.walk_to(to_global(Vector3(goal.x,actor.position.y,goal.z)),2.45,delta)
 	if now>=float(data.get("nav_next",0)):
 		data.nav_next = now+1.24
 		var origin := _nearest_node(actor.position)
-		var destination := _nearest_node(_suspect_at)
+		var destination := _nearest_node(goal)
 		var blocked := {}
 		if "cellar" not in manager.quest.opened:
 			blocked["cellar_up"] = true
@@ -473,15 +499,33 @@ func _respond(data: Dictionary,actor: Citizen,delta: float,now: float) -> Vector
 		if "tower" not in manager.quest.opened and manager.quest.route!="d":
 			blocked["t0"] = true
 		var path := Scenario.route_between(origin,destination,blocked)
-		if path.size()>1 and actor.position.distance_to(L.PATROL_NODES[path[0]])<0.7:
-			path.pop_front()
+		# Nicht zum Knoten hinter sich zurücklaufen: liegt man schon näher am zweiten Knoten als der
+		# erste, wird der erste übersprungen (sonst pendeln Wachen zwischen zwei Knoten hin und her).
+		if path.size()>1:
+			var first: Vector3 = L.PATROL_NODES[path[0]]
+			var second: Vector3 = L.PATROL_NODES[path[1]]
+			if actor.position.distance_to(first)<0.7 or actor.position.distance_to(second)<first.distance_to(second):
+				path.pop_front()
 		data.nav = path
 	if data.get("nav",[]).is_empty():
 		return Vector3.ZERO
 	var target: Vector3 = L.PATROL_NODES[data.nav[0]]
-	var progress := actor.walk_to(to_global(target),2.29,delta)
+	var progress := actor.walk_to(to_global(target),2.6,delta)
 	if actor.position.distance_to(target)<0.48:
 		data.nav.pop_front()
+	# Festgelaufen (Kante, Kollege, Möbel): seitlich ausweichen und den Knoten überspringen.
+	data.stall = float(data.get("stall",0.0))+delta if progress.length()<0.6*delta else 0.0
+	if data.stall>0.9:
+		data.stall = 0.0
+		var ahead := (target-actor.position).slide(Vector3.UP).normalized()
+		var side := ahead.cross(Vector3.UP)*(1.0 if posmod(hash(actor.name),2)==0 else -1.0)
+		if not actor.test_move(actor.global_transform,side*0.7):
+			actor.move_and_collide(side*0.7)
+		elif not actor.test_move(actor.global_transform,-side*0.7):
+			actor.move_and_collide(-side*0.7)
+		if data.nav.size()>1:
+			data.nav.pop_front()
+		data.nav_next = now+2.0
 	return progress
 
 
@@ -526,7 +570,7 @@ func _closest_crew(from: Vector3) -> CharacterBody3D:
 	var distance := INF
 	for peer in manager.crew:
 		var player: CharacterBody3D = manager.world.players.get_node_or_null(str(peer))
-		if not player or player.health<=0 or player.noclip:
+		if not player or player.health<=0 or player.noclip or manager.is_downed(peer):
 			continue
 		var d := from.distance_squared_to(player.global_position)
 		if d<distance:
@@ -862,7 +906,7 @@ func _scan(now: float) -> void:
 	var indicators := {}
 	for peer in manager.crew:
 		var player: CharacterBody3D = manager.world.players.get_node_or_null(str(peer))
-		if not player or player.health<=0 or player.noclip:
+		if not player or player.health<=0 or player.noclip or manager.is_downed(peer):
 			continue
 		var local := to_local(player.global_position-Vector3.UP*0.89)
 		var in_area := L.SITE.has_point(Vector2(player.global_position.x,player.global_position.z))
@@ -945,17 +989,29 @@ func _scan(now: float) -> void:
 	if manager.alarm_level>=2:
 		if not is_finite(_alarm_started):
 			_alarm_started = now
+			# Sobald es klingelt: Verstärkung kommt in Abständen von draußen und stürmt hinein.
+			_next_reinforcements = now+REINFORCE_FIRST
 		if manager.alarm_level==2 and now-_alarm_started>=90.0:
 			manager.set_alarm(3)
 		if manager.alarm_level==3 and not is_finite(_locked_since):
 			_locked_since = now
-			_next_reinforcements = now+60.0
 			for peer in manager.crew:
 				manager.world.crime.alarm(peer,manager.building.global_position)
 		if now>=_next_reinforcements:
-			_next_reinforcements = now+60.0
-			for i in 4:
-				var at := L.point(L.MAIN_GATE+Vector2(-2.2+i*1.5,-4.7))
+			_next_reinforcements = now+REINFORCE_EVERY
+			var living := 0
+			for data in units.values():
+				if String(data.actor.name).begins_with("backup_") and data.actor.health>0 and data.actor.visible:
+					living += 1
+			var wave := mini(REINFORCE_WAVE,REINFORCE_MAX-living)
+			var gates := [L.MAIN_GATE,L.SERVICE_GATE]
+			for i in wave:
+				var gate: Vector2 = gates[posmod(floori(now/REINFORCE_EVERY)+i,gates.size())]
+				# Im Hof direkt hinter dem Tor: sie laufen sichtbar über den Hof ins Gebäude.
+				var at := L.point(gate+Vector2(-2.2+(i%4)*1.5,-4.7-float(i/4)*1.4))
+				var land: Node = manager.world.get_node_or_null("Landscape")
+				if land:
+					at.y = land._ground_y(at.x,at.z)+0.05
 				var id := "backup_%d_%d" % [floori(now),i]
 				_spawn(id,to_local(at),"guard",manager.world.clock.day_index(),PI)
 
@@ -964,12 +1020,63 @@ func publish_actor(actor: Citizen) -> void:
 	if not multiplayer.is_server():
 		return
 	if actor.health<=0 and actor.visible:
-		var corpse := Ragdoll.new()
-		equipment.add_child(corpse)
-		corpse.build(actor.global_position,actor.rotation.y,actor._jacket,actor.knock,actor.fatal_point)
-		actor.hide()
+		_make_corpse(actor,actor.knock,actor.fatal_point)
+		if not multiplayer.get_peers().is_empty():
+			_remote_corpse.rpc(String(actor.name),actor.position,actor.rotation.y,actor.knock,actor.fatal_point)
+		_drop_ammo(actor)
 	if manager.phase_is_active():
 		manager.set_alarm(2)
+
+
+## Leiche mit dem Aussehen der Figur (Uniform, Gesicht, Mütze, SWAT-Ausrüstung) – auf jedem Rechner.
+func _make_corpse(actor: Citizen,push: Vector3,point: Vector3) -> void:
+	actor.set_meta("corpse_made",true)
+	var temporary := not is_instance_valid(actor.get("body"))
+	var source: Node3D = actor.corpse_model()
+	var corpse := Ragdoll.new()
+	equipment.add_child(corpse)
+	corpse.add_to_group("heist_corpses")
+	corpse.build(actor.global_position,actor.rotation.y,actor._jacket,push,point,source)
+	if temporary and is_instance_valid(source):
+		source.queue_free()
+	actor.hide()
+	var corpses := get_tree().get_nodes_in_group("heist_corpses")
+	if corpses.size()>MAX_CORPSES:
+		corpses.front().queue_free()
+
+
+@rpc("authority","call_remote","reliable")
+func _remote_corpse(id: String,at: Vector3,yaw: float,push: Vector3,point: Vector3) -> void:
+	if not units.has(id):
+		return
+	var actor: Citizen = units[id].actor
+	if actor.has_meta("corpse_made"):
+		return
+	actor.visible = true
+	actor.position = at
+	actor.rotation.y = yaw
+	actor.health = 0
+	_make_corpse(actor,push,point)
+
+
+## Gefallene Wachen und SWAT lassen Munition fallen: ein Primär-Magazin (passt sich beim Aufheben
+## der eigenen Primärwaffe an, also für jeden in der Crew nützlich) und lose Patronen im Kaliber
+## der Waffe, mit der der Schütze gerade schießt.
+func _drop_ammo(actor: Citizen) -> void:
+	var site: Node = manager.world.get("field_site")
+	if not site or not site.has_method("spawn_collectible"):
+		return
+	var at := actor.global_position+Vector3.UP*0.35
+	site.spawn_collectible(&"primary_ammo",1,{},at+Vector3(-0.18,0,0.2))
+	var killer: Node = manager.world.players.get_node_or_null(str(actor.last_attacker))
+	var kind: StringName = Catalog.weapon(actor.duty_weapon).ammo
+	if killer and killer.get("gear"):
+		var held: StringName = killer.gear.weapon_id
+		if held!=&"" and Catalog.WEAPONS.has(held):
+			kind = Catalog.weapon(held).ammo
+	if Catalog.AMMO.has(kind):
+		var amount := maxi(8,roundi(float(Catalog.AMMO[kind][1])*0.5))
+		site.spawn_collectible(kind,amount,{},at+Vector3(0.18,0,-0.1))
 
 
 func _active(id: StringName,now: float) -> bool:

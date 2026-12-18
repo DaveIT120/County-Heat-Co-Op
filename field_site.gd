@@ -929,6 +929,9 @@ func _set_loot_visible(entry: Dictionary, shown: bool) -> void:
 	entry.area.collision_layer = 2 if shown else 0
 
 
+const HEADSHOT_DAMAGE := 160
+
+
 func looked_at(player: CharacterBody3D) -> StringName:
 	focused_car = player.vehicle if is_instance_valid(player.vehicle) else car
 	var view := get_viewport().get_camera_3d()
@@ -1056,6 +1059,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		cover = _ray(eye, from)
 		if not cover.is_empty():
 			from = cover.position.move_toward(eye, 0.09)
+	var headshot := false
 	var endpoints := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var targets := PackedInt32Array()
@@ -1099,10 +1103,15 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		if collider and collider.is_in_group("county_actor"):
 			var region := impact.y-float(collider.global_position.y)
 			var head := 0.99 if collider.is_in_group("county_seated_vehicle_actor") else 1.31
-			var damage := 52 if region>head else 31 if region>0.72 else 19
+			# Kopftreffer sind tödlich: 160 Schaden (auch Schutzwesten halten das kaum auf). Der Boss
+			# rechnet Kopf und Uhrwerk selbst (central_boss.gd) und bekommt den alten Grundwert.
+			var head_damage := 52 if collider.get("combat_phase")!=null else HEADSHOT_DAMAGE
+			var damage := head_damage if region>head else 31 if region>0.72 else 19
 			var health_before: int = collider.health
 			if collider.receive_shot(damage,from,peer,1.35,impact):
 				confirmed = true
+				if region>head and health_before>0:
+					headshot = true
 				if population != null:
 					population.actor_hurt(collider,peer)
 				if health_before > 0 and collider.health==0 and get_parent().crime:
@@ -1135,7 +1144,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	get_parent().security.hear(from,8.0 if suppressed else 21.0,peer)
 	if confirmed:
 		count_target_hits(targets)
-		hit_feedback(peer, &"shot")
+		hit_feedback(peer, &"headshot" if headshot else &"shot")
 	for vehicle in vehicle_hits:
 		var damage: Dictionary = vehicle_hits[vehicle]
 		vehicle.receive_bullet_damage(damage.body,damage.wheels,weapon)

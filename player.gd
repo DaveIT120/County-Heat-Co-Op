@@ -28,6 +28,7 @@ const Sounds := preload("res://field_audio.gd")
 
 var appearance := {}
 var jacket_color := Color("#ce833c")
+const CRAWL_SPEED := 0.65
 var health := 100
 var _respawn_after := 0.0
 const BODY_REGIONS := {&"head":"Kopf",&"torso":"Rumpf",&"left_arm":"Linker Arm",&"right_arm":"Rechter Arm",&"left_leg":"Linkes Bein",&"right_leg":"Rechtes Bein"}
@@ -191,6 +192,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			# Im Van frei umschauen (Kopf drehen, Mitspieler ansehen).
 			_look(event.relative)
 		return
+	if heist and heist.is_downed(multiplayer.get_unique_id()) and not event is InputEventMouseMotion:
+		return
 	if heist and heist.carrying(multiplayer.get_unique_id()) and not event is InputEventMouseMotion:
 		if event.is_action("fire") or event.is_action("aim_weapon") or event.is_action("reload") or event.is_action("holster") or _is_heist_slot(event):
 			return
@@ -255,7 +258,7 @@ func _cycle_camera_view() -> void:
 
 
 func _sync_cameras() -> void:
-	var drop := _posture.x * POSTURE_DROP + _posture.y * 0.11
+	var drop := _posture.x * POSTURE_DROP + _posture.y * 0.11 + (1.05 if is_downed() else 0.0)
 	var over_shoulder := smoothstep(0.65, 2.45, absf(_car_look_yaw)) * car_pose
 	camera.position = _eye_offset + Vector3(0.23 * over_shoulder, 0.035 * over_shoulder - drop, 0.035 * over_shoulder)
 	camera_arm.position.y = _arm_height - drop
@@ -366,6 +369,7 @@ func _physics_process(delta: float) -> void:
 		_action_progress = lerpf(_action_progress, _remote_action_progress, blend)
 		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge,
 			_remote_fists, _remote_service, _remote_service_item, _posture, _car_look_yaw)
+		_pose_heist_extras(delta)
 		return
 	var bar: Node3D = field_site.get_parent().bar
 	if heist_time_ends>0.0 and field_site.get_parent().clock.seconds()>=heist_time_ends:
@@ -416,6 +420,19 @@ func _physics_process(delta: float) -> void:
 	_move_local(delta, axes, jump, crouch_pressed, slide_pressed)
 
 
+## Uhrwerk: Am-Boden-Kriechen und Wiederbeleben (Spritze) über die Figur legen.
+func _pose_heist_extras(delta: float) -> void:
+	var mission := heist_node()
+	if mission and mission.has_method("pose_player"):
+		mission.pose_player(self,delta)
+
+
+## Am Boden (Uhrwerk): nur kriechen, keine Waffen, keine Aktionen.
+func is_downed() -> bool:
+	var mission := heist_node()
+	return mission!=null and mission.has_method("is_downed") and mission.is_downed(get_multiplayer_authority())
+
+
 func set_godmode(enabled: bool) -> String:
 	godmode = enabled
 	hud.infinite_ammo = enabled
@@ -426,8 +443,20 @@ func set_godmode(enabled: bool) -> String:
 func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &"", region: StringName = &"torso") -> void:
 	if not is_multiplayer_authority() or godmode or amount <= 0 or health == 0:
 		return
+	# Am Boden liegend nimmt man keinen weiteren Schaden (man verblutet nur, siehe heist_central).
+	if is_downed():
+		return
 	var protected := roundi(float(amount) * Outfits.protection(gear.outfit[&"vest"], caliber)) if region == &"torso" else 0
 	var loss := mini(health, amount - protected)
+	# Uhrwerk-Koop: tödlicher Treffer, aber ein Teammitglied steht noch – man geht zu Boden statt zu sterben.
+	var mission := heist_node()
+	if loss>=health and loss>0 and mission and mission.has_method("would_down") and mission.would_down(self):
+		health = 1
+		body_health[region] = maxi(0, int(body_health.get(region,100))-loss)
+		hud.health = health
+		hud.show_hit(loss, source_position, protected)
+		mission.go_down(self)
+		return
 	health -= loss
 	body_health[region] = maxi(0, int(body_health.get(region,100))-loss)
 	if health == 0:
@@ -485,11 +514,15 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	var flight := flying or noclip
 	var sprinting := not flight and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
 	_update_posture(delta, direction, crouch_pressed, slide_pressed, sprinting)
-	if jump and is_on_floor() and not _crouched:
+	if jump and is_on_floor() and not _crouched and not is_downed():
 		velocity.y = JUMP_SPEED
 	running = sprinting and not _crouched
 	var pace := CROUCH_SPEED if _crouched else RUN_SPEED if running else SPEED
 	var movement_speed := pace*Outfits.movement_multiplier(gear.outfit[&"vest"])*heist_time_scale
+	if is_downed():
+		movement_speed = CRAWL_SPEED
+		running = false
+		velocity.y = minf(velocity.y,0.0)
 	var motion := _slide_heading * _slide_speed if _slide_remaining > 0.0 else direction * movement_speed
 	velocity.x = motion.x
 	velocity.z = motion.z
@@ -710,6 +743,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	var tool: StringName = gear.activity_tool()
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge,
 		gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
+	_pose_heist_extras(delta)
 	gear.fire_after_pose()
 	var target_peer: int = field_site.get_parent().motion_peer
 	if target_peer==0 or not target_peer in multiplayer.get_peers():

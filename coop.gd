@@ -128,6 +128,10 @@ func _ready() -> void:
 		heist.name = "HeistCentral"
 		add_child(heist)
 		heist.setup(self)
+	var chase := preload("res://chase_music.gd").new()
+	chase.name = "ChaseMusic"
+	add_child(chase)
+	chase.setup(self)
 	transit = preload("res://county_transit.gd").new()
 	transit.name = "CountyTransit"
 	add_child(transit)

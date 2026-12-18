@@ -42,6 +42,12 @@ var scene_start := 0.0
 var scene_ends := 0.0
 var disabled_devices := {}
 var opened := PackedStringArray()
+## Wo die rote Ausweiskarte heute liegt (Index in HeistCentral.CARD_SPOTS), -1 = noch nicht ausgelost.
+var card_spot := -1
+## Am Boden liegende Crew: Peer -> Zeitpunkt (Weltsekunden), an dem er verblutet.
+var downed := {}
+## Laufende Wiederbelebungen: Helfer-Peer -> {"target":Peer, "start":Weltsekunden}.
+var revive := {}
 
 
 func active() -> bool:
@@ -76,7 +82,7 @@ func snapshot() -> Dictionary:
 		"key_peer":key_peer,"key_inserted":key_inserted,"assault":assault,"work_peer":work_peer,"work_dropped":work_dropped,
 		"work_at":work_at,"layout_day":layout_day,"difficulty":difficulty,"repeat_run":repeat_run,
 		"sequence":sequence,"scene":scene,"scene_start":scene_start,"scene_ends":scene_ends,
-		"disabled_devices":disabled_devices,"opened":opened
+		"disabled_devices":disabled_devices,"opened":opened,"card_spot":card_spot,"downed":downed,"revive":revive
 	}
 
 

@@ -17,7 +17,7 @@ const P := preload("res://prop_mesh.gd")
 const Mat := preload("res://heist_central/central_materials.gd")
 const PROFILE_FILE := "user://heist_central.cfg"
 ## Haltepunkte: a vor dem Lieferantentor (Pförtner), d neben dem Seilrutschen-Gestell (nicht darauf).
-const VAN_STOPS := {"a":Vector2(-470,-517),"b":Vector2(-679,-603),"c":Vector2(-644,-635),"d":L.HILL+Vector2(-10,7),"e":Vector2(-627,-532)}
+const VAN_STOPS := {"a":Vector2(-470,-517),"b":Vector2(-679,-603),"c":Vector2(-644,-635),"d":L.HILL+Vector2(-10,7),"e":Vector2(-628,-515.5)}
 const ENTRY_POINTS := {"a":Vector3(37.8,0.93,23.1),"b":Vector3(12.5,0.93,5.2),"c":Vector3(2.9,4.52,12.0),
 	"d":Vector3(29.5,22.93,1.9),"e":Vector3(18,0.93,26.75)}
 const Voice := preload("res://voice_bank.gd")
@@ -52,6 +52,15 @@ var _arrival := false
 var _parts := {}
 var _operations := {}
 var _markers := {}
+var _card_meshes := {}
+## Mögliche Ablageorte der roten Ausweiskarte (lokal zum Gebäude): alle Schreibtische im Saal
+## und die Polygonvitrine. Pro Einbruch lost der Host einen Platz aus.
+const CARD_SPOTS := [
+	Vector3(28.61,4.71,11.38),
+	Vector3(10.25,0.20,10.1),Vector3(13.75,0.20,10.6),Vector3(19.75,0.20,10.1),Vector3(23.25,0.20,10.6),
+	Vector3(9.75,0.20,13.9),Vector3(13.25,0.20,14.4),Vector3(20.25,0.20,13.9),Vector3(23.75,0.20,14.4),
+	Vector3(10.25,0.20,18.1),Vector3(13.75,0.20,18.6),Vector3(19.75,0.20,18.1),Vector3(23.25,0.20,18.6),
+]
 var _part_nodes := {}
 var _next_fault := 34.0
 var _key := Node3D.new()
@@ -159,7 +168,7 @@ func _build_objects() -> void:
 	_marker("card_blue",Vector3(1.46,0.87,10.82),Vector3(0.31,0.31,0.36))
 	_marker("card_red",Vector3(28.61,4.71,11.38),Vector3(0.33,0.38,0.45))
 	for card in ["card_blue","card_red"]:
-		P.box(building,Vector3(0.11,0.022,0.070),_markers[card].position,P.material("#465f9d" if card=="card_blue" else "#993f37"))
+		_card_meshes[card] = P.box(building,Vector3(0.11,0.022,0.070),_markers[card].position,P.material("#465f9d" if card=="card_blue" else "#993f37"))
 	building.add_child(_cellar_door)
 	_cellar_door.position = Vector3(2.5,1.06,6.56)
 	Mat.solid(_cellar_door,_cellar_door,Vector3(2.75,2.14,0.13),Vector3.ZERO,building.mat.iron)
@@ -260,9 +269,28 @@ func _process(delta: float) -> void:
 	_update_time_color()
 	_pin_riders()
 	_pose_minigame()
+	_unstick_input(delta)
+	_tick_revive(delta)
 	_audio_tick()
 	_update_carried_work()
 	_draw_ui(delta)
+
+
+## Sicherheitsnetz: Bleibt die Steuerung während der Mission gesperrt, obwohl weder Minispiel,
+## Schloss, Zahlenfeld, Cinematic noch ein Menü offen ist, wird sie nach kurzer Zeit freigegeben.
+var _stuck_input := 0.0
+
+func _unstick_input(delta: float) -> void:
+	var player := _player(multiplayer.get_unique_id())
+	if not player or player.input_enabled or player.health<=0 or not quest.active() or multiplayer.get_unique_id() not in crew \
+			or controls(player) or world.train_view or player.transit_seat.x>=0 or not _input_free():
+		_stuck_input = 0.0
+		return
+	_stuck_input += delta
+	if _stuck_input>0.6:
+		_stuck_input = 0.0
+		player.input_enabled = true
+		_recapture()
 
 
 # --- Missionsklang ------------------------------------------------------------------------------
@@ -474,6 +502,7 @@ func _tick_mission(delta: float) -> void:
 		_fail()
 		return
 	_tick_operations(now)
+	_tick_downed(now)
 	if quest.drill_parts.size()==3 and quest.fault.is_empty() and quest.drill_progress<100.0:
 		quest.drill_progress = minf(100.0,quest.drill_progress+delta*100.0/114.0)
 		if quest.drill_progress>=_next_fault:
@@ -486,6 +515,7 @@ func _tick_mission(delta: float) -> void:
 	_net_tick += delta
 	if _net_tick>=0.25:
 		_net_tick = 0.0
+		_mask_crew()
 		_publish()
 
 
@@ -616,7 +646,8 @@ func _drive_to_entrance() -> void:
 func _tick_heat() -> void:
 	var wanted_level := -1
 	if quest.active():
-		wanted_level = 4 if quest.assault else 0
+		# Erwischt (Alarm) vor dem Sturm: 1 Stern. Nach dem Schlüssel: fester Sturm mit 4 Sternen.
+		wanted_level = 4 if quest.assault else (1 if quest.alarm>=2 else 0)
 	for peer in crew:
 		if int(_heat_locks.get(peer,-1))!=wanted_level:
 			_heat_locks[peer] = wanted_level
@@ -680,17 +711,25 @@ func _van_pose(at: Vector3,heading: Vector3) -> void:
 		van.rotation = heading
 
 
+func _roll_card_spot() -> void:
+	if quest.card_spot<0:
+		quest.card_spot = randi_range(0,CARD_SPOTS.size()-1)
+
+
 func _begin_infiltration() -> void:
+	_roll_card_spot()
 	quest.phase = Quest.Phase.INFILTRATION
 	quest.entry_pending = true
 	quest.layout_day = world.clock.day_index()
 	quest.difficulty = clampi(crew.size(),1,3)
 	for i in crew.size():
 		_place_peer(crew[i],entries.start_point(quest.route,i))
+	_mask_crew()
 	_publish()
 
 
 func _enter_site() -> void:
+	_roll_card_spot()
 	quest.entry_pending = false
 	quest.phase = Quest.Phase.LOUD if quest.route=="e" else Quest.Phase.INFILTRATION
 	quest.layout_day = world.clock.day_index()
@@ -698,6 +737,7 @@ func _enter_site() -> void:
 	var entry: Vector3 = ENTRY_POINTS[quest.route]
 	for i in crew.size():
 		_place_peer(crew[i],building.to_global(entry+Vector3.RIGHT*i*0.39))
+	_mask_crew()
 	if quest.route=="e":
 		set_alarm(2)
 	elif quest.alarm>=2:
@@ -931,6 +971,11 @@ func _handle(peer: int,action: String,value: Variant) -> void:
 	var player := _player(peer)
 	if not player or player.health<=0 or player.noclip:
 		return
+	if action in ["downed","revive_start","revive_cancel","revive_done"]:
+		_handle_down(peer,player,action,value)
+		return
+	if is_downed(peer):
+		return
 	if action=="offer":
 		var cast: Node3D = world.bar.cast
 		if not cast or not value is Dictionary or int(value.get("trust",0))<1 or quest.phase not in [Quest.Phase.NONE,Quest.Phase.COMPLETE,Quest.Phase.FAILED]:
@@ -1048,10 +1093,13 @@ func _handle(peer: int,action: String,value: Variant) -> void:
 			else:
 				quest.opened.append("cellar")
 		"tower":
-			if "card_red" not in quest.opened:
-				_notice_peer(peer,"Direktion: Hol die rote Karte aus der Polygonvitrine. Code 1704.")
-				return
-			_start_keypad(peer,area.global_position,"tower")
+			# Mit der roten Karte geht die Turmtür direkt auf; ohne Karte hilft nur der Code 1704.
+			if "card_red" in quest.opened:
+				quest.opened.append("tower")
+				_notice_peer(peer,"Turmtür mit der roten Karte entriegelt.")
+			else:
+				_notice_peer(peer,"Turmtür: Rote Ausweiskarte fehlt – sie liegt irgendwo im Gebäude. Oder Code eingeben.")
+				_start_keypad(peer,area.global_position,"tower")
 		"card_blue","card_red","service":
 			if action not in quest.opened:
 				quest.opened.append(action)
@@ -1106,6 +1154,14 @@ func _handle_entry(peer: int,action: String,player: CharacterBody3D) -> void:
 	if not quest.entry_pending or not marker or marker.collision_layer!=2 or player.global_position.distance_to(marker.global_position)>2.8:
 		return
 	if _operations.has(peer):
+		var running: Dictionary = _operations[peer]
+		# Läuft für diesen Einstieg schon ein Minispiel (Fenster wurde beim Spieler geschlossen),
+		# wird es einfach neu geöffnet statt die Aktion stumm abzubrechen.
+		if running.get("kind")=="skill" and running.get("then")=="entry_"+action:
+			running.start = world.clock.seconds()
+			running.end = running.start+240.0
+			_send_minigame(peer,String(running.skill))
+			return
 		_operations.erase(peer)
 		_notice_peer(peer,"Aktion unterbrochen.")
 		return
@@ -1120,6 +1176,15 @@ func _handle_entry(peer: int,action: String,player: CharacterBody3D) -> void:
 	_notice_peer(peer,"Vorgang läuft. Bleib beim Einstieg.")
 
 
+const BLAST_DELAY := 3.4
+
+
+@rpc("authority","call_local","reliable")
+func _gate_blast() -> void:
+	fences.blast_gate("main")
+	Sounds.play_at(self,&"car_blast",L.point(L.MAIN_GATE,1.5),120.0,-2.0,0.82)
+
+
 func _finish_entry(action: String) -> void:
 	if not quest.entry_pending or action in quest.opened:
 		return
@@ -1127,7 +1192,10 @@ func _finish_entry(action: String) -> void:
 	if action in ["ladder","slide","charge","drain_exit"]:
 		if action=="charge":
 			set_alarm(2)
-			preload("res://field_audio.gd").play_at(self,&"car_blast",entries.markers.charge.global_position,78.0,-9.0)
+			# Zündung passend zum Countdown im Cinematic („Drei. Zwei. Glocke.“).
+			get_tree().create_timer(BLAST_DELAY).timeout.connect(func():
+				if quest.route=="e" and "charge" in quest.opened:
+					_gate_blast.rpc())
 		_scene("c4"+quest.route)
 	else:
 		_publish()
@@ -1409,6 +1477,24 @@ func mask_allowed(at: Vector3) -> bool:
 	return L.SITE.grow(6.0).has_point(Vector2(at.x,at.z))
 
 
+## Maske gesperrt (nicht abnehmbar): solange der Einbruch läuft und man dabei ist und lebt.
+func mask_locked(peer: int) -> bool:
+	return quest.active() and peer in crew and not _fallen.has(peer) and not _in_van_ride(peer)
+
+
+func _in_van_ride(peer: int) -> bool:
+	var player := _player(peer)
+	return player!=null and controls(player)
+
+
+## Wer auf dem Gelände ankommt, hat die Maske automatisch auf.
+func _mask_crew() -> void:
+	for peer in crew:
+		var player := _player(peer)
+		if player and player.health>0 and not _fallen.has(peer) and not world.crime.masked(peer) and not controls(player):
+			world.crime.put_on_mask(peer)
+
+
 ## Wo ein gestorbener Spieler aufwacht: während eines Einbruchs in Vespers Bar, sonst normal.
 func respawn_point(player: Node3D) -> Vector3:
 	var peer: int = player.get_multiplayer_authority()
@@ -1630,7 +1716,8 @@ func _update_objects() -> void:
 	_enable("roof_exit",inside and quest.roof_reached and quest.boss_down and quest.scene!="c8")
 	# Der Zaun braucht auch bei Abriegelung einen passierbaren Weg zwischen Van und Gewölbe.
 	var van_at_service := quest.route=="a" or (quest.route=="d" and quest.alarm>=2)
-	fences.set_gate("main",inspection or "charge" in quest.opened or (inside and not van_at_service) or (active and quest.assault))
+	fences.set_gate("main",inspection or (inside and not van_at_service) or (active and quest.assault))
+	fences.set_blown("main","charge" in quest.opened and (quest.scene!="c4e" or world.clock.seconds()-quest.scene_start>=BLAST_DELAY))
 	fences.set_gate("service",(inside and van_at_service) or quest.scene=="c4a" or quest.phase==Quest.Phase.EXTRACTED or (active and quest.assault))
 	entries.update(quest.route,quest.opened,quest.entry_pending)
 	building.open_ladder_window("cut_inner" in quest.opened)
@@ -1648,6 +1735,13 @@ func _update_objects() -> void:
 	_enable("service",inside and "service" not in quest.opened)
 	_enable("card_blue",inside and "card_blue" not in quest.opened)
 	_enable("card_red",inside and "card_red" not in quest.opened)
+	if quest.card_spot>=0 and quest.card_spot<CARD_SPOTS.size():
+		var spot: Vector3 = CARD_SPOTS[quest.card_spot]
+		_markers.card_red.position = spot+Vector3.UP*0.07
+		_card_meshes.card_red.position = spot
+		_card_meshes.card_red.rotation.y = float(quest.card_spot)*0.83
+	_card_meshes.card_red.visible = "card_red" not in quest.opened
+	_card_meshes.card_blue.visible = "card_blue" not in quest.opened
 	_enable("security_panel",inside)
 	_enable("drill",inside and (quest.drill_parts.size()<3 or not quest.fault.is_empty()))
 	_enable("vault",inside and not quest.key_inserted)
@@ -1694,6 +1788,17 @@ func _reference(scene: String) -> Node3D:
 		return drill
 	if scene.begins_with("c5") or scene=="c8":
 		return boss
+	if scene=="c4e":
+		# Sprengung am Haupttor: Bezugspunkt im Hof direkt hinter dem Tor, Blick (−Z) zum Hauptportal.
+		if is_instance_valid(_route_camera):
+			_route_camera.queue_free()
+		_route_camera = Node3D.new()
+		add_child(_route_camera)
+		var at := L.point(L.MAIN_GATE+Vector2(0,-4.5))
+		var door := building.to_global(Vector3(18,0,31))
+		door.y = at.y
+		_route_camera.global_transform = Transform3D(Basis.looking_at(door-at,Vector3.UP),at)
+		return _route_camera
 	if scene.begins_with("c4"):
 		if is_instance_valid(_route_camera):
 			_route_camera.queue_free()
@@ -1915,6 +2020,414 @@ func _show_notice(message: String) -> void:
 	# Vespers Funksprüche (und andere Sprecher) mit Stimme, außer während einer Cinematic.
 	if cinema.id.is_empty():
 		Voice.say_line(self,message)
+
+
+# --- Am Boden und Wiederbeleben (Koop) --------------------------------------------------------
+## Tödlicher Treffer im Einbruch, solange noch jemand aus der Crew steht: Man geht zu Boden, kriecht
+## langsam und kann von einem Teammitglied mit 5 s [E] gehalten (Spritze) wiederbelebt werden.
+## Nach BLEED_OUT Sekunden – oder wenn niemand mehr steht – verblutet man (wie bisher: Aufwachen in der Bar).
+const BLEED_OUT := 75.0
+const REVIVE_TIME := 5.0
+const REVIVE_HEALTH := 45
+const REVIVE_REACH := 1.9
+var _revive_hold := 0.0
+var _revive_target := 0
+var _revive_wait_release := false
+var _bleeding := false
+var _down_layer: CanvasLayer
+var _down_label: Label
+var _down_bar: ProgressBar
+
+
+func is_downed(peer: int) -> bool:
+	return quest.downed.has(peer)
+
+
+## Auf dem Rechner des Spielers selbst gefragt (apply_damage): Darf er zu Boden gehen statt zu sterben?
+func would_down(player: CharacterBody3D) -> bool:
+	var peer := player.get_multiplayer_authority()
+	if _bleeding or not quest.active() or peer not in crew or is_downed(peer) or controls(player) or quest.entry_pending:
+		return false
+	return _standing_mates(peer)>0
+
+
+func _standing_mates(peer: int) -> int:
+	var count := 0
+	for other in crew:
+		if other==peer or is_downed(other):
+			continue
+		var mate := _player(other)
+		if mate and mate.health>0:
+			count += 1
+	return count
+
+
+func go_down(player: CharacterBody3D) -> void:
+	var peer := player.get_multiplayer_authority()
+	# Sofort lokal (keine Verzögerung bis zur Host-Antwort), der Host bestätigt und verteilt.
+	quest.downed[peer] = world.clock.seconds()+BLEED_OUT
+	request("downed")
+
+
+func _handle_down(peer: int,player: CharacterBody3D,action: String,value: Variant) -> void:
+	var now: float = world.clock.seconds()
+	match action:
+		"downed":
+			if not quest.active() or peer not in crew:
+				return
+			if not quest.downed.has(peer) or multiplayer.get_unique_id()==peer:
+				quest.downed[peer] = now+BLEED_OUT
+			_operations.erase(peer)
+			_close_lock_peer(peer)
+			quest.revive.erase(peer)
+			if quest.work_peer==peer:
+				quest.work_peer = 0
+				quest.work_dropped = true
+				quest.work_at = player.global_position+Vector3.DOWN*0.8
+			if _parts.has(peer):
+				_parts.erase(peer)
+			_notice_crew("%s ist am Boden! Halte [E] bei der Person, um sie wiederzubeleben." % _crew_name(peer))
+		"revive_start":
+			var target := int(value) if value is int or value is float else 0
+			if is_downed(peer) or not is_downed(target) or target==peer:
+				return
+			var hurt := _player(target)
+			if not hurt or hurt.global_position.distance_to(player.global_position)>REVIVE_REACH+0.4:
+				return
+			quest.revive[peer] = {"target":target,"start":now}
+		"revive_cancel":
+			quest.revive.erase(peer)
+		"revive_done":
+			var job: Dictionary = quest.revive.get(peer,{})
+			if job.is_empty() or is_downed(peer):
+				return
+			var target: int = int(job.target)
+			var hurt := _player(target)
+			if not is_downed(target) or not hurt or now-float(job.start)<REVIVE_TIME-0.3 or hurt.global_position.distance_to(player.global_position)>REVIVE_REACH+0.6:
+				return
+			quest.revive.erase(peer)
+			quest.downed.erase(target)
+			for helper in quest.revive.keys():
+				if int(quest.revive[helper].target)==target:
+					quest.revive.erase(helper)
+			_send_revived(target)
+			_notice_crew("%s ist wieder auf den Beinen." % _crew_name(target))
+	_publish()
+
+
+func _crew_name(peer: int) -> String:
+	var index := Array(crew).find(peer)
+	return "Crew %d" % (index+1) if index>=0 else "Ein Crew-Mitglied"
+
+
+func _send_revived(peer: int) -> void:
+	if peer==multiplayer.get_unique_id():
+		_revived()
+	elif multiplayer.get_peers().has(peer):
+		_revived.rpc_id(peer)
+
+
+@rpc("authority","call_remote","reliable")
+func _revived() -> void:
+	var me := _player(multiplayer.get_unique_id())
+	quest.downed.erase(multiplayer.get_unique_id())
+	if me and me.health>0:
+		me.health = maxi(me.health,REVIVE_HEALTH)
+		me.hud.health = me.health
+		me.hud.queue_redraw()
+	Sounds.play_effect(self,&"heist_skill_done",-6.0,1.2)
+
+
+func _send_bleed_out(peer: int) -> void:
+	if peer==multiplayer.get_unique_id():
+		_bleed_out()
+	elif multiplayer.get_peers().has(peer):
+		_bleed_out.rpc_id(peer)
+
+
+@rpc("authority","call_remote","reliable")
+func _bleed_out() -> void:
+	var me := _player(multiplayer.get_unique_id())
+	quest.downed.erase(multiplayer.get_unique_id())
+	if me and me.health>0:
+		_bleeding = true
+		me.apply_damage(9999,me.global_position+Vector3.UP,&"",&"head")
+		_bleeding = false
+
+
+## Host: Verbluten, verwaiste Wiederbelebungen aufräumen.
+func _tick_downed(now: float) -> void:
+	var changed := false
+	for peer in quest.downed.keys():
+		var player := _player(peer)
+		if not player or player.health<=0 or peer not in crew:
+			quest.downed.erase(peer)
+			changed = true
+			continue
+		if now>=float(quest.downed[peer]) or _standing_mates(peer)==0:
+			quest.downed.erase(peer)
+			_send_bleed_out(peer)
+			_notice_crew("%s ist verblutet." % _crew_name(peer))
+			changed = true
+	for helper in quest.revive.keys():
+		var job: Dictionary = quest.revive[helper]
+		var me := _player(helper)
+		var hurt := _player(int(job.target))
+		if not me or not hurt or me.health<=0 or is_downed(helper) or not is_downed(int(job.target)) \
+				or me.global_position.distance_to(hurt.global_position)>REVIVE_REACH+0.8 or now-float(job.start)>REVIVE_TIME+6.0:
+			quest.revive.erase(helper)
+			changed = true
+	if changed:
+		_publish()
+
+
+func _downed_near(me: CharacterBody3D) -> int:
+	var best := 0
+	var distance := REVIVE_REACH
+	for peer in quest.downed:
+		if peer==multiplayer.get_unique_id():
+			continue
+		var hurt := _player(peer)
+		if hurt and hurt.health>0 and hurt.global_position.distance_to(me.global_position)<distance:
+			distance = hurt.global_position.distance_to(me.global_position)
+			best = peer
+	return best
+
+
+## Lokal: [E] halten beim Kameraden am Boden, Fortschrittsbalken, Hinweise für Liegende.
+func _tick_revive(delta: float) -> void:
+	var uid := multiplayer.get_unique_id()
+	var me := _player(uid)
+	var text := ""
+	var progress := -1.0
+	if me and quest.active() and uid in crew and cinema.id.is_empty():
+		if is_downed(uid) and me.health>0:
+			var left := maxf(0.0,float(quest.downed[uid])-world.clock.seconds())
+			text = "Du bist am Boden – kriech in Deckung. Ein Teammitglied kann dich wiederbeleben. Verbluten in %d s" % ceili(left)
+			for helper in quest.revive:
+				if int(quest.revive[helper].target)==uid:
+					progress = clampf((world.clock.seconds()-float(quest.revive[helper].start))/REVIVE_TIME,0.0,1.0)
+					text = "%s belebt dich wieder …" % _crew_name(int(helper))
+		elif me.health>0 and me.input_enabled and not is_instance_valid(_game):
+			var target := _downed_near(me)
+			var holding := target!=0 and Input.is_action_pressed("interact") and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+			if not Input.is_action_pressed("interact"):
+				_revive_wait_release = false
+			if target!=0:
+				text = "[E] halten: %s wiederbeleben" % _crew_name(target)
+			if holding and not _revive_wait_release:
+				if _revive_target!=target:
+					_revive_target = target
+					_revive_hold = 0.0
+					request("revive_start",target)
+				_revive_hold += delta
+				progress = clampf(_revive_hold/REVIVE_TIME,0.0,1.0)
+				text = "Spritze setzen … %s" % _crew_name(target)
+				if _revive_hold>=REVIVE_TIME:
+					request("revive_done",target)
+					_revive_target = 0
+					_revive_hold = 0.0
+					_revive_wait_release = true
+			elif _revive_target!=0:
+				request("revive_cancel")
+				_revive_target = 0
+				_revive_hold = 0.0
+	elif _revive_target!=0:
+		_revive_target = 0
+		_revive_hold = 0.0
+	_show_down_ui(text,progress)
+
+
+func _show_down_ui(text: String,progress: float) -> void:
+	if text.is_empty():
+		if is_instance_valid(_down_layer):
+			_down_layer.hide()
+		return
+	if not is_instance_valid(_down_layer):
+		_down_layer = CanvasLayer.new()
+		_down_layer.layer = 30
+		add_child(_down_layer)
+		var box := VBoxContainer.new()
+		box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		box.position = Vector2(-230,-190)
+		box.custom_minimum_size = Vector2(460,0)
+		_down_layer.add_child(box)
+		_down_label = Label.new()
+		_down_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_down_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_down_label.add_theme_font_size_override("font_size",18)
+		_down_label.add_theme_color_override("font_color",Color("#f3f2e9"))
+		_down_label.add_theme_color_override("font_outline_color",Color("#12191e"))
+		_down_label.add_theme_constant_override("outline_size",5)
+		box.add_child(_down_label)
+		_down_bar = ProgressBar.new()
+		_down_bar.custom_minimum_size = Vector2(460,14)
+		_down_bar.show_percentage = false
+		_down_bar.max_value = 1.0
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color("#6fd08c")
+		fill.set_corner_radius_all(4)
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color("#12191eef")
+		back.set_corner_radius_all(4)
+		_down_bar.add_theme_stylebox_override("fill",fill)
+		_down_bar.add_theme_stylebox_override("background",back)
+		box.add_child(_down_bar)
+	var vp := get_viewport().get_visible_rect().size
+	(_down_layer.get_child(0) as Control).position = Vector2(vp.x*0.5-230,vp.y-200)
+	_down_layer.show()
+	_down_label.text = text
+	_down_bar.visible = progress>=0.0
+	_down_bar.value = maxf(progress,0.0)
+
+
+## Figur: am Boden liegend kriechen; beim Wiederbeleben kniet der Helfer mit Spritze.
+func pose_player(player: CharacterBody3D,delta: float) -> void:
+	var peer := player.get_multiplayer_authority()
+	var model: Node3D = player.model
+	if not is_instance_valid(model):
+		return
+	if not model.has_meta("stand_transform"):
+		model.set_meta("stand_transform",model.transform)
+	var stand: Transform3D = model.get_meta("stand_transform")
+	if is_downed(peer) and player.health>0:
+		var phase: float = float(model.get_meta("crawl_phase",0.0))
+		var speed := Vector2(player.velocity.x,player.velocity.z).length() if player.is_multiplayer_authority() else float(model.get_meta("crawl_speed",0.0))
+		if not player.is_multiplayer_authority():
+			var last: Vector3 = model.get_meta("crawl_last",player.global_position)
+			speed = lerpf(speed,(player.global_position-last).slide(Vector3.UP).length()/maxf(delta,0.001),0.2)
+			model.set_meta("crawl_last",player.global_position)
+			model.set_meta("crawl_speed",speed)
+		phase += delta*(1.2+speed*7.0)
+		model.set_meta("crawl_phase",phase)
+		# Bauchlage: Körperachse zeigt nach vorn, Gesicht zum Boden.
+		model.transform = Transform3D(stand.basis*Basis(Vector3.RIGHT,-PI*0.5),stand.origin+Vector3(0,DOWN_LIFT,0)+Vector3(0,0,0.35))
+		var fwd := -player.global_basis.z
+		var side := player.global_basis.x
+		var floor_y := player.global_position.y-0.92
+		var stroke := sin(phase)
+		for i in 2:
+			var sign_value := -1.0 if i==0 else 1.0
+			var reach := 0.55+0.28*(stroke*sign_value)
+			var hand := player.global_position+fwd*(0.55+reach)+side*sign_value*0.24
+			hand.y = floor_y+0.06
+			model._reach_hand(i,model._torso.to_local(hand),1.0)
+			model._thighs[i].rotation.x = 0.25*stroke*sign_value-0.1
+			model._shins[i].rotation.x = 0.35+0.3*maxf(0.0,-stroke*sign_value)
+		if "expression" in model:
+			model.expression = &"pain"
+		model.set_meta("posed",true)
+		return
+	if model.get_meta("posed",false):
+		model.transform = stand
+		model.set_meta("posed",false)
+	var job: Dictionary = quest.revive.get(peer,{})
+	if not job.is_empty():
+		var hurt := _player(int(job.target))
+		if hurt:
+			var chest := hurt.global_position+Vector3.DOWN*0.72
+			var t: float = world.clock.seconds()-float(job.start)
+			# Knien: Körper absenken, Oberkörper nach vorn, ein Knie am Boden.
+			var kneel := clampf(t*3.0,0.0,1.0)
+			model.transform = Transform3D(stand.basis,stand.origin+Vector3.DOWN*0.42*kneel)
+			model.set_meta("posed",true)
+			model._torso.rotation.x -= 0.55*kneel
+			model._thighs[0].rotation.x = lerpf(model._thighs[0].rotation.x,-1.45,kneel)
+			model._shins[0].rotation.x = lerpf(model._shins[0].rotation.x,1.5,kneel)
+			model._thighs[1].rotation.x = lerpf(model._thighs[1].rotation.x,-0.25,kneel)
+			model._shins[1].rotation.x = lerpf(model._shins[1].rotation.x,1.85,kneel)
+			# Ausholen, ansetzen, drücken – rechte Hand mit der Spritze, linke stützt.
+			var press := 0.04*sin(t*6.0)
+			model._reach_hand(1,model._torso.to_local(chest+Vector3.UP*(0.12+press)),1.0)
+			model._reach_hand(0,model._torso.to_local(chest+player.global_basis.x*-0.25+Vector3.UP*0.08),0.8)
+			_syringe(model).visible = true
+			return
+	if model.has_meta("syringe"):
+		(model.get_meta("syringe") as Node3D).visible = false
+
+
+const DOWN_LIFT := -0.62
+
+
+func _syringe(model: Node3D) -> Node3D:
+	if model.has_meta("syringe") and is_instance_valid(model.get_meta("syringe")):
+		return model.get_meta("syringe")
+	var holder := P.pivot(model._forearms[1],Vector3(0.0,-0.25,-0.05))
+	holder.rotation.x = -1.2
+	var glass := P.material("#cfe6ef")
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color = Color(0.82,0.92,0.96,0.55)
+	P.cylinder(holder,0.016,0.13,Vector3(0,0.03,0),glass)
+	P.cylinder(holder,0.010,0.09,Vector3(0,0.02,0),P.material("#d84a3c"))
+	P.cylinder(holder,0.004,0.07,Vector3(0,-0.07,0),P.material("#c9c9c9",0.8,0.2))
+	P.box(holder,Vector3(0.05,0.008,0.02),Vector3(0,0.10,0),P.material("#e8e8e8"))
+	model.set_meta("syringe",holder)
+	return holder
+
+
+## Nahbereich statt Pixeljagd: Trifft der Blickstrahl nichts (Wand, Nachbarfeld, Third-Person-
+## Kamera hinter einer Ecke), nimmt die Interaktion das nächste freigeschaltete Heist-Feld, das
+## höchstens gut einen Meter entfernt ist, vor dem Spieler liegt und nicht hinter einer Wand steckt.
+const NEAR_REACH := 1.25
+
+func _interaction_areas() -> Array:
+	var result: Array = []
+	result.append_array(_markers.values())
+	if is_instance_valid(entries):
+		result.append_array(entries.markers.values())
+		result.append_array(entries.climb_areas.values())
+	for fixture in _part_nodes.values():
+		result.append(fixture.marker)
+	if is_instance_valid(security):
+		for head in security.cameras.values():
+			if is_instance_valid(head):
+				result.append_array(head.find_children("*","Area3D",false,false))
+		for laser in security.lasers.values():
+			if is_instance_valid(laser.switch):
+				result.append_array(laser.switch.find_children("*","Area3D",false,false))
+	if is_instance_valid(van):
+		result.append_array(van.find_children("*","Area3D",false,false))
+	return result
+
+
+func nearby_focus(player: CharacterBody3D) -> StringName:
+	var view := get_viewport().get_camera_3d()
+	if not view or not is_instance_valid(player):
+		return &""
+	var eye: Vector3 = player.tracer_eye_origin()
+	var forward := (-view.global_basis.z).slide(Vector3.UP).normalized()
+	var best := &""
+	var best_score := INF
+	var space := get_world_3d().direct_space_state
+	for candidate in _interaction_areas():
+		if not is_instance_valid(candidate) or not candidate is Area3D:
+			continue
+		var area: Area3D = candidate
+		if not area.is_inside_tree() or area.collision_layer & 2==0:
+			continue
+		var shape_node: CollisionShape3D = area.get_child(0) as CollisionShape3D if area.get_child_count()>0 else null
+		if not shape_node or not shape_node.shape is BoxShape3D:
+			continue
+		var half: Vector3 = (shape_node.shape as BoxShape3D).size*0.5
+		var local: Vector3 = area.global_transform.affine_inverse()*eye
+		var inner := Vector3(clampf(local.x,-half.x,half.x),clampf(local.y,-half.y,half.y),clampf(local.z,-half.z,half.z))
+		var closest: Vector3 = area.global_transform*inner
+		var distance := eye.distance_to(closest)
+		if distance>NEAR_REACH or absf(closest.y-eye.y)>1.7:
+			continue
+		var flat: Vector3 = (area.global_position-eye).slide(Vector3.UP)
+		var facing := 1.0 if flat.length()<0.35 else forward.dot(flat.normalized())
+		if facing<0.3:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(eye,closest,1,[player.get_rid()])
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty() and hit.position.distance_to(closest)>0.18:
+			continue
+		var score := distance-facing*0.5
+		if score<best_score:
+			best_score = score
+			best = StringName(area.get_meta("interaction",&""))
+	return best
 
 
 func interaction_prompt(action: String) -> String:
@@ -2251,6 +2764,14 @@ func _show_keypad(target: String) -> void:
 	_code_popup.popup_centered()
 	_keypad.show()
 	_keypad.begin(StringName(target))
+	# Zahlenfeld bedienbar machen: Maus frei, Figur steht still (sonst tippt man 1-4 in die Hotbar
+	# und läuft mit WASD vom Feld weg, was die Eingabe abbricht).
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var player := _player(multiplayer.get_unique_id())
+	if player and not _lock_froze:
+		_lock_froze = true
+		_lock_controls = player.input_enabled
+		player.input_enabled = false
 	_keypad.message.text = "Turm · Code eingeben" if target=="tower" else "Gewölbe · Code eingeben"
 
 
@@ -2284,8 +2805,9 @@ const SKILLS := {
 	"cut_inner":["Innenzaun durchschneiden",3],
 	"charge":["Sprengladung verdrahten",3],
 	"device":["Sicherung überbrücken",2],
-	"security_panel":["Sicherheitstechnik abschalten",3],
+	"security_panel":["Sicherheitstechnik abschalten",2],
 	"fix":["Maulwurf warten",3],
+	"slide":["Enterhaken abschießen",3],
 }
 
 
@@ -2299,9 +2821,10 @@ const GAMES := {
 	"device":"res://heist_central/minigames/tuner_game.gd",
 	"security_panel":"res://heist_central/minigames/breaker_game.gd",
 	"fix":"res://heist_central/minigames/coolant_game.gd",
+	"slide":"res://heist_central/minigames/hook_game.gd",
 }
-const MIN_TIME := {"drain":5.0,"cut_outer":4.0,"cut_inner":4.0,"charge":4.0,"device":1.5,"security_panel":6.0,"fix":3.0}
-const GAME_POSE := {"drain":-3.0,"cut_outer":-5.0,"cut_inner":-5.0,"charge":-5.0,"device":-4.0,"security_panel":-4.0,"fix":-3.0}
+const MIN_TIME := {"drain":5.0,"cut_outer":4.0,"cut_inner":4.0,"charge":4.0,"device":1.5,"security_panel":4.0,"fix":3.0,"slide":2.5}
+const GAME_POSE := {"drain":-3.0,"cut_outer":-5.0,"cut_inner":-5.0,"charge":-5.0,"device":-4.0,"security_panel":-4.0,"fix":-3.0,"slide":-4.0}
 var _game: Control
 var _game_layer: CanvasLayer
 var _game_skill := ""
@@ -2311,6 +2834,10 @@ var _game_controls := true
 func _start_skill(peer: int,position: Vector3,then: String,skill: String) -> void:
 	_operations[peer] = {"kind":"skill","then":then,"skill":skill,"start":world.clock.seconds(),
 		"end":world.clock.seconds()+240.0,"at":position}
+	_send_minigame(peer,skill)
+
+
+func _send_minigame(peer: int,skill: String) -> void:
 	if peer==multiplayer.get_unique_id():
 		_open_minigame(skill)
 	elif multiplayer.get_peers().has(peer):
@@ -2362,9 +2889,15 @@ func _close_minigame() -> void:
 	_game_skill = ""
 	var player := _player(multiplayer.get_unique_id())
 	if player:
-		player.input_enabled = _game_controls
+		player.input_enabled = _game_controls or _input_free()
 		player.gear.service_pose = Vector2(-1,0)
 	_recapture()
+
+
+## Kein Fenster, keine Szene, kein Menü offen: dann muss der Spieler sich bewegen dürfen.
+func _input_free() -> bool:
+	return world._active_panel==null and cinema.id.is_empty() and not is_instance_valid(_game) \
+		and not (is_instance_valid(_lock_popup) and _lock_popup.visible) and not (is_instance_valid(_code_popup) and _code_popup.visible)
 
 
 func _pose_minigame() -> void:
@@ -2480,6 +3013,10 @@ func _close_lock() -> void:
 			player.input_enabled = _lock_controls
 	if is_instance_valid(_code_popup):
 		_code_popup.hide()
+	var me := _player(multiplayer.get_unique_id())
+	if me and not me.input_enabled and _input_free() and not controls(me):
+		me.input_enabled = true
+	_recapture()
 
 
 func lock_input(event: InputEvent) -> bool:

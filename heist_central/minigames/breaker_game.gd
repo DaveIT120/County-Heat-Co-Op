@@ -1,12 +1,15 @@
 extends "res://heist_central/minigames/minigame.gd"
 ## Sicherheitstechnik abschalten: Sicherungskasten mit sechs Schaltern. Die Kontrolllampen
 ## blinken eine Reihenfolge vor, die Schalter in genau dieser Reihenfolge umlegen.
-## Drei Runden (4, 5, 6 Schritte). Ein Fehler: Kasten brummt, Runde von vorn.
+## Zwei Runden (3, dann 4 Schritte). Ein Fehler: Kasten brummt, Runde von vorn.
 
 var sequence: Array = []
 var round_index := 0
 var entered := 0
 var showing := 0.0
+const ROUNDS := 2
+const FIRST_LENGTH := 3
+const STEP_TIME := 0.8
 var levers := [0.0,0.0,0.0,0.0,0.0,0.0]
 var lamp := -1
 
@@ -24,13 +27,17 @@ func _begin() -> void:
 
 func _new_round() -> void:
 	sequence.clear()
-	for i in 4+round_index:
-		sequence.append(randi()%6)
+	for i in FIRST_LENGTH+round_index:
+		var pick := randi()%6
+		# Keine direkte Wiederholung: zweimal derselbe Schalter hintereinander ist schwer zu sehen.
+		while not sequence.is_empty() and pick==sequence[-1]:
+			pick = randi()%6
+		sequence.append(pick)
 	entered = 0
 	showing = 0.0
 	for i in 6:
 		levers[i] = 0.0
-	hint.text = "Runde %d/3 · Lampen beobachten …" % (round_index+1)
+	hint.text = "Runde %d/%d · Lampen beobachten …" % [round_index+1,ROUNDS]
 
 
 func _slot(i: int) -> Vector2:
@@ -40,14 +47,14 @@ func _slot(i: int) -> Vector2:
 func _tick(delta: float) -> void:
 	if showing>=0.0:
 		showing += delta
-		var step := int(showing/0.65)
-		lamp = sequence[step] if step<sequence.size() and fposmod(showing,0.65)<0.45 else -1
-		if lamp>=0 and fposmod(showing,0.65)<delta:
+		var step := int(showing/STEP_TIME)
+		lamp = sequence[step] if step<sequence.size() and fposmod(showing,STEP_TIME)<STEP_TIME*0.7 else -1
+		if lamp>=0 and fposmod(showing,STEP_TIME)<delta:
 			sound(&"heist_keypad_beep",-10.0,0.8+lamp*0.12)
 		if step>=sequence.size():
 			showing = -1.0
 			lamp = -1
-			hint.text = "Runde %d/3 · Schalter in derselben Reihenfolge umlegen (anklicken)" % (round_index+1)
+			hint.text = "Runde %d/%d · Schalter in derselben Reihenfolge umlegen (anklicken)" % [round_index+1,ROUNDS]
 	for i in 6:
 		levers[i] = move_toward(levers[i],0.0,delta*1.2) if levers[i]<0.99 else levers[i]
 
@@ -62,13 +69,13 @@ func _input_game(event: InputEvent) -> void:
 				levers[i] = 0.98
 				entered += 1
 				sound(&"heist_breaker",-6.0,0.9+0.05*entered)
-				meter.value = (round_index+float(entered)/sequence.size())/3.0
+				meter.value = (round_index+float(entered)/sequence.size())/float(ROUNDS)
 				if entered>=sequence.size():
 					round_index += 1
-					if round_index>=3:
+					if round_index>=ROUNDS:
 						win("Vesper: Dunkel. Herrlich. So mag ich Behörden.")
 					else:
-						say("Vesper: Weiter. Das war erst die Kantine." if round_index==1 else "Vesper: Letzte Reihe. Konzentrier dich.")
+						say("Vesper: Weiter. Letzte Reihe, dann ist es dunkel.")
 						get_tree().create_timer(0.8).timeout.connect(_new_round)
 			else:
 				flash(Color("#9fd0ff"),1.0)

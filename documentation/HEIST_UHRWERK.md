@@ -20,6 +20,20 @@ Kleine goldene Lichtpunkte markieren die jeweils nutzbaren Ziele direkt in der S
 
 Die Ausstattung des Gebäudes lädt, sobald sich ein Spieler dem Zentralamt auf 160 m nähert. Ab 180 m Entfernung wird sie wieder entladen. Fassade, Treppen, Gewölbe und Turm bleiben als feste Struktur bestehen.
 
+## Koop, Fahndung und Feinheiten (Stage 16)
+
+- **Maske:** Wer am Zentralamt ankommt, trägt die Maske automatisch. Abnehmen geht erst wieder nach dem Tod, nach einem Fehlschlag oder zurück in der Bar.
+- **Sterne:** Wird die Crew vor dem Sturm entdeckt (Alarm), gibt es 1 Stern. Nach dem Chronometer-Schlüssel gilt der feste Sturm mit 4 Sternen.
+- **Verfolgungsmusik:** Mit Sternen läuft „Chase!“ (Ted Kerr, CC0) auf dem Bus „Musik“. In Cinematics, in der Bar und im Bosskampf auf dem Dach blendet sie aus. Die Datei `assets/audio/music/chase.ogg` lädt `commit-stage16.cmd` herunter. Fehlt sie, bleibt es still.
+- **Am Boden:** Ein tödlicher Treffer schickt eine Figur zu Boden, solange noch jemand aus der Crew steht. Am Boden kriecht man langsam, nimmt keinen Schaden mehr und wird von Wachen ignoriert. Ein Kamerad hält 5 s [E] (Spritze, Fortschrittsbalken) und belebt mit 45 HP wieder. Nach 75 s oder wenn niemand mehr steht, verblutet man und wacht in der Bar auf.
+- **Rote Ausweiskarte:** liegt pro Einbruch auf einem zufälligen Schreibtisch im Saal oder in der Polygonvitrine (goldener Lichtpunkt). Mit der Karte öffnet die Turmtür direkt, ohne Karte nur mit Code 1704.
+- **Wachen bei Alarm:** Alle Wachen, auch vom Hof, laufen zum nächsten Spieler. Ab dem Alarm kommt alle 45 s Verstärkung (höchstens 10 gleichzeitig) über die Tore.
+- **Kopftreffer:** 160 Schaden, roter Treffermarker. Gefallene Wachen und SWAT lassen Primärmunition und Patronen fallen und behalten als Leiche ihr Aussehen.
+- **Seilrutsche:** Minispiel „Enterhaken“ (3 Treffer im grünen Ring am Gesims).
+- **Weg E:** Der Glockenschlag sprengt das Haupttor (Trümmer, Rauch). Im Cinematic stürmt die Crew durch das Tor über den Hof zum Hauptportal.
+- **Uhrturm:** Treppenläufe mit unsichtbaren 2,6-m-Wänden, Eingangspodest und Treppenöffnung oben geschlossen – kein Absturz mehr.
+- **Minispiele:** Heist-Felder sind auch per Nahbereich (1,25 m, Blickrichtung) erreichbar, falls der Blickstrahl eine Wand trifft. Ein verlorenes Minispielfenster öffnet beim nächsten [E] sofort wieder. Gesperrte Steuerung ohne offenes Fenster wird nach 0,6 s freigegeben.
+
 ## Einzelspieler-Befehle
 
 | Befehl | Wirkung |

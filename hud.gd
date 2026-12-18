@@ -144,7 +144,7 @@ func set_throw_charge(value: float) -> void:
 
 func confirm_hit(kind: StringName) -> void:
 	_marker_kind = kind
-	_marker_time = 0.52 if kind in [&"parry", &"parried", &"blocked"] else 0.23
+	_marker_time = 0.52 if kind in [&"parry", &"parried", &"blocked"] else 0.34 if kind == &"headshot" else 0.23
 	queue_redraw()
 
 
@@ -369,9 +369,13 @@ func _draw_marker(center: Vector2) -> void:
 			color = ACCENT
 			if _marker_kind == &"blocked":
 				label = "GEBLOCKT"
+		&"headshot":
+			color = Color("#ff2a2a")
 	var fade := clampf(_marker_time * 7.0, 0.0, 1.0)
+	var reach := 13.0 if _marker_kind == &"headshot" else 11.0
+	var stroke := 3.0 if _marker_kind == &"headshot" else 2.0
 	for direction in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		draw_line(center + direction * 5, center + direction * 11, Color(PANEL, fade), 4.0, true)
-		draw_line(center + direction * 5, center + direction * 11, Color(color, fade), 2.0, true)
+		draw_line(center + direction * 5, center + direction * reach, Color(PANEL, fade), stroke + 2.0, true)
+		draw_line(center + direction * 5, center + direction * reach, Color(color, fade), stroke, true)
 	if not label.is_empty():
 		draw_string(ThemeDB.fallback_font, center + Vector2(-65, -22), label, HORIZONTAL_ALIGNMENT_CENTER, 130, 13, Color(color, fade))

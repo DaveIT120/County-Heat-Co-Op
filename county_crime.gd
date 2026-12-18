@@ -51,6 +51,10 @@ func can_change_mask(peer: int, player: Node3D) -> bool:
 	if not is_instance_valid(player) or player.car_pose>0.03:
 		return false
 	var site: Node3D = world.city.nearest_building(player.global_position,12.0)
+	# Uhrwerk-Einbruch: Die Maske bleibt auf, bis man stirbt, die Mission scheitert oder man in der Bar ist.
+	var mission: Node = world.get("heist")
+	if mission and mission.has_method("mask_locked") and mission.mask_locked(peer):
+		return false
 	if masked(peer):
 		if wanted(peer)>0 or world.city.garage_at(player.global_position):
 			return false
@@ -107,6 +111,16 @@ func force_mask(peer: int) -> void:
 	var start: float = world.clock.seconds()
 	_mask_jobs[peer] = {"at":player.global_position,"start":start,"on":true,"forced":true}
 	_pose_mask(peer,start,true)
+
+
+## Sofort maskiert (ohne Aufsetz-Animation), z. B. beim Eintreffen am Zentralamt.
+func put_on_mask(peer: int) -> void:
+	if not multiplayer.is_server() or masked(peer):
+		return
+	_mask_jobs.erase(peer)
+	_pose_mask(peer,-1.0,true)
+	_state(peer).masked = true
+	_publish(peer)
 
 
 func clear_mask(peer: int) -> void:

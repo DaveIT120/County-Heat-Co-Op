@@ -5,7 +5,7 @@ const Props := preload("res://prop_mesh.gd")
 const L := preload("res://heist_central/central_layout.gd")
 const Sounds := preload("res://field_audio.gd")
 const DURATIONS := {"c1":23.5,"c2":14.0,"c3":12.0,"c3_confirm":4.0,"c4a":20.0,"c4b":12.0,"c4c":10.0,
-	"c4d":16.0,"c4e":9.0,"c5":31.0,"c5_vault":5.5,"c5b":6.0,"c5c":3.0,"c6":3.0,
+	"c4d":16.0,"c4e":10.5,"c5":31.0,"c5_vault":5.5,"c5b":6.0,"c5c":3.0,"c6":3.0,
 	"c7":18.0,"c8":14.0,"c9":22.0,"c10":26.0}
 # Timing keys contain the cut, lens, usable camera offsets, target and subtitle.
 const SHOTS := {
@@ -44,9 +44,10 @@ const SHOTS := {
 		[7.1,46,Vector3(3.2,0.56,-1.8),Vector3(0,0.86,0),"",Vector3(2.8,0.76,-1.2),44,"actor"],
 		[9.6,50,Vector3(0.9,1.5,3.8),Vector3(0,0.9,-5.0),"",Vector3(0.7,1.3,3.0),46,"actor"],
 		[10.4,48,Vector3(1.7,1.06,-2.6),Vector3(0,0.06,0),"",Vector3(1.5,0.96,-2.2),46,"actor"]],
-	"c4e":[[0,46,Vector3(2.4,2.6,-6.6),Vector3(0,1.0,0),"Vesper: Drei. Zwei. Glocke.",Vector3(2.0,2.4,-5.8),44],
-		[4,34,Vector3(-1.1,1.1,-2.8),Vector3(0,1.0,0),"",Vector3(-0.9,1.05,-2.3),32],
-		[7,52,Vector3(0.4,1.75,0.9),Vector3(0,1.3,-8),"",Vector3(0.3,1.7,0.2),52]],
+	"c4e":[[0,40,Vector3(3.4,1.55,12.4),Vector3(0,1.3,6.2),"Vesper: Drei. Zwei. Glocke.",Vector3(2.8,1.45,11.6),36],
+		[2.6,52,Vector3(-7.5,4.2,-9.5),Vector3(0,1.9,3.0),"",Vector3(-6.6,3.7,-8.4),48],
+		[5.4,44,Vector3(-4.4,1.5,-13.0),Vector3(-1.0,1.25,0.5),"",Vector3(-4.0,1.45,-15.0),40],
+		[7.8,50,Vector3(0.9,2.0,3.5),Vector3(0,2.6,-45.0),"",Vector3(0.6,1.9,-3.0),46]],
 	"c5":[[0,55,Vector3(-0.8,1.75,-6.2),Vector3(0,1.05,0),"",Vector3(-0.5,1.7,-4.6),50],
 		[3.2,30,Vector3(-0.30,1.52,-0.82),Vector3(-0.10,1.14,-0.30),"",Vector3(-0.26,1.48,-0.70),26],
 		[6,32,Vector3(-0.55,1.62,-1.95),Vector3(0,1.55,0),"",Vector3(-0.45,1.62,-1.7),30],
@@ -273,7 +274,7 @@ func stop() -> void:
 	if is_instance_valid(hidden_interface):
 		hidden_interface.visible = previous_ui
 	if player:
-		player.input_enabled = controls_before
+		player.input_enabled = controls_before or (manager.world._active_panel==null and not manager.controls(player))
 	if is_instance_valid(_player):
 		_player.gear.rig.visible = _rig_visible
 		_player.model.visible = _model_visible
@@ -879,13 +880,20 @@ func _act_zipline(actor: Node3D,t: float,i: int,delta: float) -> void:
 
 
 ## Haupttor: hinter der Mauer in Deckung, Ohren zu, Knall – dann durch den Rauch hinein.
+## Weg E: Die Crew duckt sich vor dem Tor in Deckung (Hände an den Ohren), nach dem Knall stürmt
+## sie durch das gesprengte Tor über den Hof Richtung Hauptportal – auf freiem Weg, ohne Möbel.
 func _act_blast(actor: Node3D,t: float,i: int,delta: float) -> void:
-	var run := smoothstep(3.6,7.8,t)
-	var side := (i-(_actors.size()-1)*0.5)*1.1
-	actor.global_transform = base.global_transform*Transform3D(Basis.IDENTITY,Vector3(side+1.6*(1.0-run),0.84,6.0-9.0*run))
-	var covering := t<3.6
+	var run := clampf((t-3.9)/6.2,0.0,1.0)
+	var side := (i-(_actors.size()-1)*0.5)*1.15
+	var lane := side*(1.0-0.35*run)
+	var depth := 8.6-33.0*run
+	# Am Pförtnerhaus (rechts vom Weg, etwa 10 m hinter dem Tor) links vorbei.
+	var swerve := -2.9*exp(-pow((depth+9.6)/4.6,2.0))
+	actor.global_transform = base.global_transform*Transform3D(Basis.IDENTITY,Vector3(lane+swerve+1.4*(1.0-smoothstep(3.9,5.0,t)),0.84,depth))
+	var covering := t<3.9
 	actor.expression = &"fear" if covering else &"angry"
-	actor.animate(delta,Vector2(0,-1.0)*(1.0 if run>0.0 and run<1.0 else 0.0)*2.4,true,0.1,0.0,0.0,0,0.0,&"",0.0,-1.0,Vector3.ZERO,Vector2(-1,0),&"",Vector2(0.9 if covering else 0.0,0))
+	var speed := 5.3 if run>0.0 and run<1.0 else 0.0
+	actor.animate(delta,Vector2(0,-1.0)*speed,true,0.1,0.0,0.0,0,0.0,&"",0.0,-1.0,Vector3.ZERO,Vector2(-1,0),&"",Vector2(0.9 if covering else 0.0,0))
 	if covering:
 		var head: Vector3 = actor._head.global_position
 		Pose.hands(actor,head+actor.global_basis.x*0.13,head-actor.global_basis.x*0.13,smoothstep(0.5,1.2,t))

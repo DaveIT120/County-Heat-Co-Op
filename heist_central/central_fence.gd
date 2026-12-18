@@ -9,6 +9,8 @@ var barriers := StaticBody3D.new()
 var decoration := Node3D.new()
 var lights: Array[SpotLight3D] = []
 var gates := {}
+## Gesprengte Tore (Weg E): Flügel weg, kein Kollisionskörper mehr.
+var blown := {}
 var weak: Array[Node3D] = []
 var clock: Node
 var steel := Props.material("#2f3336")
@@ -129,6 +131,114 @@ func set_gate(id: String, opened: bool) -> void:
 	var start: float = Layout.MAIN_GATE.x if id=="main" else Layout.SERVICE_GATE.x
 	for gate: Node3D in gates[id]:
 		gate.position.x = start+(10.4 if opened else 0.0)
+
+
+## Tor bleibt nach der Sprengung weg (auch für spät beitretende Spieler und nach Szenenwechseln).
+func set_blown(id: String, value: bool) -> void:
+	if bool(blown.get(id,false))==value:
+		return
+	blown[id] = value
+	for gate: Node3D in gates[id]:
+		gate.visible = not value
+		for body in gate.find_children("*","StaticBody3D",false,false):
+			(body as StaticBody3D).collision_layer = 0 if value else 1
+
+
+## Sprengung „Glockenschlag“: Lichtblitz, Rauchpilz, beide Flügel zerreißen in Trümmer, die über
+## den Hof fliegen. Rein optisch und lokal auf jedem Rechner; die Trümmer verschwinden nach 25 s.
+func blast_gate(id: String) -> void:
+	if not gates.has(id):
+		return
+	var center: Vector3 = Layout.point((Layout.MAIN_GATE if id=="main" else Layout.SERVICE_GATE)+Vector2(0,-1.5),1.6)
+	var effect := Node3D.new()
+	add_child(effect)
+	effect.global_position = center
+	var flash := OmniLight3D.new()
+	flash.light_color = Color("#ffcf8a")
+	flash.light_energy = 14.0
+	flash.omni_range = 28.0
+	effect.add_child(flash)
+	var fire := CPUParticles3D.new()
+	fire.amount = 90
+	fire.lifetime = 0.7
+	fire.one_shot = true
+	fire.explosiveness = 0.95
+	fire.direction = Vector3.UP
+	fire.spread = 180.0
+	fire.initial_velocity_min = 7.0
+	fire.initial_velocity_max = 16.0
+	fire.gravity = Vector3(0,-6,0)
+	fire.scale_amount_min = 0.25
+	fire.scale_amount_max = 0.7
+	var spark := SphereMesh.new()
+	spark.radius = 0.12
+	spark.height = 0.24
+	spark.radial_segments = 6
+	spark.rings = 3
+	var hot := StandardMaterial3D.new()
+	hot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hot.albedo_color = Color("#ffb54a")
+	spark.material = hot
+	fire.mesh = spark
+	effect.add_child(fire)
+	fire.emitting = true
+	var smoke := CPUParticles3D.new()
+	smoke.amount = 46
+	smoke.lifetime = 4.5
+	smoke.one_shot = true
+	smoke.explosiveness = 0.85
+	smoke.direction = Vector3.UP
+	smoke.spread = 70.0
+	smoke.initial_velocity_min = 1.5
+	smoke.initial_velocity_max = 4.5
+	smoke.gravity = Vector3(0,0.6,0)
+	smoke.damping_min = 1.2
+	smoke.damping_max = 2.0
+	smoke.scale_amount_min = 1.6
+	smoke.scale_amount_max = 3.4
+	var puff := SphereMesh.new()
+	puff.radius = 0.5
+	puff.height = 1.0
+	puff.radial_segments = 8
+	puff.rings = 4
+	var grey := StandardMaterial3D.new()
+	grey.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	grey.albedo_color = Color(0.22,0.21,0.2,0.55)
+	grey.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff.material = grey
+	smoke.mesh = puff
+	effect.add_child(smoke)
+	smoke.emitting = true
+	var fade := effect.create_tween()
+	fade.tween_property(flash,"light_energy",0.0,0.45).set_ease(Tween.EASE_OUT)
+	# Trümmer: jeder Flügel zerfällt in Gitterstücke und Querriegel.
+	var pieces := 0
+	for gate: Node3D in gates[id]:
+		var origin := gate.global_position
+		for k in 7:
+			var piece := RigidBody3D.new()
+			piece.collision_layer = 0
+			piece.collision_mask = 1
+			piece.mass = 18.0
+			add_child(piece)
+			var width := randf_range(0.9,1.8)
+			var height := randf_range(0.5,1.6)
+			piece.global_position = origin+Vector3(randf_range(-4.2,4.2),randf_range(0.6,3.0),0)
+			Props.box(piece,Vector3(width,height,0.08),Vector3.ZERO,steel)
+			for bar in 3:
+				Props.box(piece,Vector3(0.06,height,0.06),Vector3(-width*0.4+bar*width*0.4,0,0),steel)
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(width,height,0.1)
+			shape.shape = box
+			piece.add_child(shape)
+			var away := (piece.global_position-center).normalized()+Vector3(0,0.55,-0.9)
+			piece.linear_velocity = away.normalized()*randf_range(8.0,17.0)
+			piece.angular_velocity = Vector3(randf_range(-9,9),randf_range(-9,9),randf_range(-9,9))
+			get_tree().create_timer(25.0).timeout.connect(piece.queue_free)
+			pieces += 1
+	get_tree().create_timer(6.0).timeout.connect(effect.queue_free)
+	set_blown(id,true)
 
 
 func _tower(at: Vector3) -> void:

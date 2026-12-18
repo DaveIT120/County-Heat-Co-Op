@@ -68,7 +68,7 @@ const WORK_ANCHORS := [Vector3(1.47,0,19.7),Vector3(6.6,0,1.64),Vector3(18.9,0,1
 	Vector3(32.0,GALLERY,15.2),Vector3(15.7,DIRECTOR,3.9)]
 const PATROL_NODES := {
 	"yard_door":Vector3(18,0,31.0),"yard_south":Vector3(18,-0.65,46),
-	"yard_gate":Vector3(-94,-0.65,84),"yard_lane":Vector3(18,-0.65,84),
+	"yard_gate":Vector3(-94,-0.65,79.5),"yard_lane":Vector3(18,-0.65,84),
 	# Um den Brunnen im Hof herum (der gerade Weg Hof-Süd → Hofgasse lief mitten hindurch).
 	"yard_fountain_s":Vector3(12.5,-0.65,45.5),"yard_fountain_n":Vector3(12.5,-0.65,53.5),
 	"yard_service":Vector3(63,-0.65,84),"yard_east":Vector3(133,-0.65,84),
