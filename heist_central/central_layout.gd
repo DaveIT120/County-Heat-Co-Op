@@ -69,6 +69,8 @@ const WORK_ANCHORS := [Vector3(1.47,0,19.7),Vector3(6.6,0,1.64),Vector3(18.9,0,1
 const PATROL_NODES := {
 	"yard_door":Vector3(18,0,31.0),"yard_south":Vector3(18,-0.65,46),
 	"yard_gate":Vector3(-94,-0.65,84),"yard_lane":Vector3(18,-0.65,84),
+	# Um den Brunnen im Hof herum (der gerade Weg Hof-Süd → Hofgasse lief mitten hindurch).
+	"yard_fountain_s":Vector3(12.5,-0.65,45.5),"yard_fountain_n":Vector3(12.5,-0.65,53.5),
 	"yard_service":Vector3(63,-0.65,84),"yard_east":Vector3(133,-0.65,84),
 	"yard_ne":Vector3(133,-0.65,-39),"yard_nw":Vector3(-99,-0.65,-39),"yard_sw":Vector3(-99,-0.65,84),
 	"south":Vector3(18,0,27.0),"west_south":Vector3(12.2,0,22.0),"west":Vector3(5.83,0,19.6),
@@ -94,7 +96,7 @@ const PATROL_NODES := {
 	"t9":Vector3(35.08,19.5333,6.71),"t10":Vector3(35.08,19.5333,7.90)
 }
 const PATROL_EDGES := [
-	["south","yard_door"],["yard_door","yard_south"],["yard_south","yard_lane"],
+	["south","yard_door"],["yard_door","yard_south"],["yard_south","yard_fountain_s"],["yard_fountain_s","yard_fountain_n"],["yard_fountain_n","yard_lane"],
 	["yard_lane","yard_gate"],["yard_gate","yard_sw"],["yard_sw","yard_nw"],["yard_nw","yard_ne"],
 	["yard_ne","yard_east"],["yard_east","yard_service"],["yard_service","yard_lane"],
 	["south","west_south"],["west_south","west"],["west","west_mid"],["west_mid","west_north"],
