@@ -23,6 +23,9 @@ func interact(action: StringName,gear) -> void:
 		security.open_keypad(fixture)
 		return
 	var crime = get_parent().get_parent().crime
+	if fixture.has_meta("casino_stockroom") and not fixture.opened and not crime.masked(multiplayer.get_unique_id()):
+		gear.notice("Maske aufsetzen, um das Getränkelager zu öffnen.")
+		return
 	if fixture.kind != "door" and fixture.reward != &"" and crime.viable(security.owner_of(fixture)) and not crime.masked(multiplayer.get_unique_id()):
 		gear.notice("Maske aufsetzen, um die Beute zu nehmen.")
 		return
@@ -79,6 +82,8 @@ func activate(prop, peer := 0) -> void:
 	if peer != 0 and prop.reward != &"" and world.crime and world.security:
 		if world.crime.viable(world.security.owner_of(prop)) and not world.crime.masked(peer):
 			return
+	if prop.has_meta("casino_stockroom") and not prop.opened and not world.crime.masked(peer):
+		return
 	var previous: int = states.get(prop.action,0)
 	if previous == 1 and (not prop.door or prop.kind=="deposit_locker"):
 		return

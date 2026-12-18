@@ -83,6 +83,8 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		var center_x := float(basement_side)*(w/2+RAMP_WIDTH/2+0.38)
 		parking_ramp = Rect2(center_x-RAMP_WIDTH/2,bottom,RAMP_WIDTH,front+2.6-bottom)
 	var wall: String = WALLS[variation % WALLS.size()] if home else "#dfd4bd"
+	if kind=="casino":
+		wall = "#312132"
 	_wall_color = wall
 	var accent: String = ROOFS[variation % ROOFS.size()] if home else ACCENTS[kind]
 	var drive_in := kind in ["garage","dealer"]
@@ -96,7 +98,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 	if kind=="bank":
 		preload("res://bank_interior.gd").build(self,w,d,apron)
 	else:
-		_box(Vector3(0,0.015,apron/2),Vector3(w+0.72,0.13,d+apron),"#a7a49a",true)
+		_box(Vector3(0,0.015,apron/2),Vector3(w+0.72,0.13,d+apron),"#362334" if kind=="casino" else "#a7a49a",true)
 	if kind=="stash":
 		_build_stash_pad(w,d,variation)
 	for side in [-1,1]:
@@ -130,7 +132,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		var pane_size := Vector3(wing*0.78,1.6,0.08)
 		var pane_pos := Vector3(mid,1.8,front)
 		panes.append(Transform3D(Basis.IDENTITY.scaled(pane_size),pane_pos))
-		_box(pane_pos,Vector3(0.09,1.6,0.15),TRIM)
+		_box(pane_pos,Vector3(0.09,1.6,0.15),accent if kind=="casino" else TRIM)
 	var clearance := 3.4 if drive_in else 2.7
 	_box(Vector3(0,(h+clearance)/2,front),Vector3(opening*2,h-clearance,0.26),wall,true)
 	if garage_side != 0:

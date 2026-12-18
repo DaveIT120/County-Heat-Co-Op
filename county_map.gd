@@ -853,7 +853,7 @@ func _draw_security(chart: Rect2) -> void:
 				var area := (poly[index]-poly[0]).cross(poly[index+1]-poly[0])
 				if absf(area)>0.001:
 					_overlay.draw_colored_polygon(PackedVector2Array([poly[0],poly[index],poly[index+1]]),Color(1.0,0.2,0.22,0.27))
-		if _interior and source.kind=="civilian":
+		if _interior and source.kind in ["civilian","guest"]:
 			_overlay.draw_circle(position,3.0,Color("#ebb686"))
 		if police:
 			_overlay.draw_circle(position,6.0,PANEL_COLOR)

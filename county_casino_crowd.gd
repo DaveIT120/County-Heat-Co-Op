@@ -1,5 +1,6 @@
 extends Node3D
 
+const Props := preload("res://prop_mesh.gd")
 const Drinks := preload("res://casino_drinks.gd")
 const Crew := preload("res://crew_model.gd")
 const Colors := ["#743b55","#3b6170","#526449","#716184","#a17753","#363545"]
@@ -11,6 +12,8 @@ const ROUTES := [
 
 var casino: Node
 var site: Node3D
+var _guests := {}
+var _vip: Array[Dictionary] = []
 var _floor := -1
 var _check := 0.0
 var _patrons: Array[Dictionary] = []
@@ -27,20 +30,12 @@ func _process(delta: float) -> void:
 		var now: float = casino.world.clock.seconds()
 		for patron in _patrons:
 			_update_patron(patron,now,delta)
+	for record in _vip:
+		_update_vip(record,casino.world.clock.seconds(),delta)
 	for record in _walkers:
-		var actor: Node3D = record.actor
-		var point: Vector2 = record.route[record.step]
-		var at := Vector2(actor.position.x,actor.position.z)
-		var heading := at.direction_to(point)
-		var motion := Vector2(0,-float(record.speed))
-		if at.distance_squared_to(point) < 0.17:
-			record.step = (record.step + 1) % record.route.size()
-		else:
-			var next := at.move_toward(point,record.speed * delta)
-			actor.position.x = next.x
-			actor.position.z = next.y
-			actor.rotation.y = lerp_angle(actor.rotation.y,atan2(-heading.x,-heading.y),1.0-exp(-7.0*delta))
-		actor.animate(delta,motion,true,0.0,0.0,0.0)
+		_walk(record.guest,casino.world.clock.seconds())
+		record.actor.transform = record.guest.node.transform
+		record.actor.animate(delta,Vector2(0,-float(record.guest.speed)),true,0.0,0.0,0.0)
 	for record in _players:
 		record.wait -= delta
 		var station: Node3D = record.station
@@ -62,15 +57,157 @@ func _process(delta: float) -> void:
 			station.present({"hand":[4,17],"dealer":[11,-1],"fresh":true})
 
 
-func _seat_patrons() -> void:
-	var bar: Node3D = casino.lounge
-	for index in bar.STOOLS.size():
-		var x: float = bar.STOOLS[index]
-		if index in bar.PLAYER_STOOLS:
-			continue
-		var actor := _person(index,bar.position+Vector3(x,0.88,1.02))
-		actor.rotation.y = 0.12 if index%2==0 else -0.12
-		_patrons.append({"actor":actor,"seat":index,"round":-1,"offset":index*4.37})
+# Keep the host's sight lines available even when only a client is on this floor.
+# Meshes and animation stay local to the viewed floor.
+func guests(level: int) -> Array:
+	if not _guests.has(level):
+		var records := []
+		_guests[level] = records
+		var y: float = site.floor_height(level)
+		for index in 4:
+			var seat := Vector3(-site.footprint.x/2+2.10,y+0.80,4 if index<2 else -5)
+			seat.z += -0.56 if index%2==0 else 0.56
+			_guest(records,"vip",level*4+index,seat,-PI/2)
+		if level==0:
+			var bar: Node3D = casino.lounge
+			for i in bar.STOOLS.size():
+				if i not in bar.PLAYER_STOOLS:
+					_guest(records,"bar",i,bar.position+Vector3(bar.STOOLS[i],0.88,1.02),0.12 if i%2==0 else -0.12)
+		if level<site.storeys:
+			for i in ROUTES.size():
+				var walker := _guest(records,"walk",i,Vector3(0,y+0.86,0),0)
+				walker.speed = 1.1 + i*0.25
+			for i in 4:
+				var game := 0 if i==3 else 1
+				var station := site.get_node_or_null("CasinoStation_%d_%d_%d" % [level,game,1 if game==0 else i+2]) as Node3D
+				if station:
+					var at := station.transform * Vector3(0,0.70,-0.40 if game==1 else 0.12)
+					var guest := _guest(records,"game",i,at,station.rotation.y)
+					guest.station = station
+	for guest in _guests[level]:
+		if guest.kind=="vip":
+			guest.node.rotation.y = -PI/2 + _conversation_turn(guest.index,_vip_time(guest.index,casino.world.clock.seconds()))
+		elif guest.kind=="walk":
+			_walk(guest,casino.world.clock.seconds())
+	return _guests[level]
+
+
+func _guest(records: Array, kind: String, index: int, at: Vector3, yaw: float) -> Dictionary:
+	var marker := Node3D.new()
+	add_child(marker)
+	marker.position = at
+	marker.rotation.y = yaw
+	var guest := {"node":marker,"kind":kind,"index":index}
+	records.append(guest)
+	return guest
+
+
+func _walk(guest: Dictionary, now: float) -> void:
+	var route: Array = ROUTES[guest.index]
+	var length := 0.0
+	for i in route.size():
+		length += route[i].distance_to(route[i-1])
+	var offset := fposmod(now*guest.speed+guest.index*12.0,length)
+	for i in route.size():
+		var a: Vector2 = route[i]
+		var b: Vector2 = route[(i+1)%route.size()]
+		var span := a.distance_to(b)
+		if offset<=span:
+			var at := a.move_toward(b,offset)
+			var heading := a.direction_to(b)
+			guest.node.position.x = at.x
+			guest.node.position.z = at.y
+			var previous: Vector2 = route[i-1].direction_to(a)
+			guest.node.rotation.y = lerp_angle(atan2(-previous.x,-previous.y),atan2(-heading.x,-heading.y),smoothstep(0.0,0.65,offset))
+			return
+		offset -= span
+
+
+func _dress_vip(actor: Node3D,index: int) -> void:
+	var gold := Props.material("#e3b659",0.6)
+	var silk := Props.material("#f7eadd")
+	var tie := Props.material("#8c2842")
+	Props.box(actor._torso,Vector3(0.06,0.23,0.012),Vector3(0,0.26,-0.14),silk)
+	Props.box(actor._torso,Vector3(0.12,0.042,0.024),Vector3(0,0.38,-0.15),tie)
+	Props.box(actor._torso,Vector3(0.078,0.035,0.02),Vector3(0.143,0.32,-0.135),silk)
+	Props.box(actor._forearms[0],Vector3(0.128,0.04,0.13),Vector3(0,-0.16,0),gold)
+	var cash := Props.material("#7dba89")
+	var ink := Props.material("#285844")
+	# Bundle the counted notes on the low table in front of this seat.
+	for i in 2:
+		var inward := -1.0 if index%2==0 else 1.0
+		var pile := Props.pivot(actor,Vector3(inward*(0.13+0.24*i),-0.218,-1.16))
+		pile.rotation.y = i*0.23
+		Props.box(pile,Vector3(0.18,0.054,0.09),Vector3.ZERO,cash)
+		Props.box(pile,Vector3(0.036,0.058,0.094),Vector3.ZERO,silk)
+	var stack := Props.pivot(actor._torso,Vector3(-0.09,0.21,-0.32))
+	Props.box(stack,Vector3(0.18,0.048,0.09),Vector3.ZERO,cash)
+	Props.box(stack,Vector3(0.036,0.052,0.094),Vector3.ZERO,silk)
+	var bill := Props.pivot(actor._torso,Vector3.ZERO)
+	Props.box(bill,Vector3(0.174,0.005,0.086),Vector3.ZERO,cash)
+	Props.box(bill,Vector3(0.052,0.007,0.05),Vector3.ZERO,ink)
+	_vip.append({"actor":actor,"bill":bill,"stack":stack,"index":index})
+
+
+# Partners share a conversation every 16 seconds and alternate solo activities.
+func _vip_time(index: int, now: float) -> float:
+	return fposmod(now+floori(index/2.0)*9.7,48.0)
+
+
+func _conversation_turn(index: int, time: float) -> float:
+	var t := fposmod(time,16.0)
+	var weight := smoothstep(0,0.55,t)*(1.0-smoothstep(6.4,7.0,t))
+	return (-1.0 if index%2==0 else 1.0)*weight*1.35
+
+
+func _update_vip(record: Dictionary, now: float, delta: float) -> void:
+	var actor: Node3D = record.actor
+	var index: int = record.index
+	var time := _vip_time(index,now)
+	var t := fposmod(time,16.0)
+	var activity := (floori(time/16.0)+index%2)%3
+	record.stack.visible = t>=7 and activity==0
+	record.bill.visible = false
+	if t<7:
+		var turn := _conversation_turn(index,time)
+		var speaking := (floori(t/1.75)+index)%2==0
+		var gesture := sin(fposmod(t,1.75)*PI/1.75) if speaking else 0.0
+		actor.animate(delta,Vector2.ZERO,true,0,0,0)
+		actor.stool_pose()
+		actor._torso.rotation.y = turn*0.40
+		actor._head.rotation.y = turn*0.60
+		actor._head.rotation.x = sin(now*(7.0 if speaking else 4.6))*0.085
+		actor._reach_hand(0,Vector3(-0.18,0.05+gesture*0.13,-0.26),1.0)
+		actor._reach_hand(1,Vector3(0.16,0.06+gesture*0.28,-0.25-gesture*0.09),1.0)
+	elif activity==0:
+		_count_cash(record,now,delta)
+	elif activity==1:
+		var drink: int = [1,2,3,7][index%4]
+		var sip := clampf((fposmod(t-7,4.5)-1.0)/Drinks.MENU[drink].duration,0,1)
+		var left := int(Drinks.MENU[drink].sips) - int(t>=11.5)
+		actor.bar_pose(delta,sip,StringName("lounge_%d_%d" % [drink,left]),0.0)
+	else:
+		var phase := fposmod(t-7,4.5)/4.5
+		actor.animate(delta,Vector2.ZERO,true,0.0,0.0,0.0,0,0.0,&"",0.0,-1.0,
+			Vector3.ZERO,Vector2(phase,-18.0),&"vip_cigar")
+		actor.stool_pose()
+		actor._reach_hand(0,Vector3(-0.18,0.04,-0.24),1.0)
+
+
+func _count_cash(record: Dictionary, now: float, delta: float) -> void:
+	var actor: Node3D = record.actor
+	var phase := fposmod(now*1.35+record.index*0.37,1.0)
+	var pull := smoothstep(0.05,0.53,phase)
+	var return_hand := smoothstep(0.62,1.0,phase)
+	actor.animate(delta,Vector2.ZERO,true,-0.36,0,0)
+	actor.stool_pose()
+	actor._head.rotation.x = -0.43-0.09*sin(phase*TAU)
+	actor._reach_hand(0,Vector3(-0.13,0.18,-0.31),1.0)
+	var bill := Vector3(-0.09+0.22*pull,0.24+0.10*sin(pull*PI)-0.07*return_hand,-0.32)
+	record.bill.position = bill
+	record.bill.rotation.x = -0.46*pull
+	record.bill.visible = phase<0.76
+	actor._reach_hand(1,(bill+Vector3(0.075,0,0)).lerp(Vector3(-0.015,0.24,-0.32),return_hand),1.0)
 
 
 func _update_patron(patron: Dictionary, now: float, delta: float) -> void:
@@ -104,28 +241,20 @@ func _stream() -> void:
 		return
 	_clear()
 	_floor = next
-	if _floor < 0 or _floor == site.storeys:
+	if _floor < 0:
 		return
-	if _floor==0:
-		_seat_patrons()
-	var y: float = site.floor_height(_floor)
-	for index in ROUTES.size():
-		var route: Array = ROUTES[index]
-		var pos: Vector2 = route[index]
-		var actor := _person(index,Vector3(pos.x,y+0.86,pos.y))
-		_walkers.append({"actor":actor,"route":route,"step":(index+1)%route.size(),"speed":1.1 + index*0.25})
-	for index in 4:
-		var game := 0 if index == 3 else 1
-		var row := 1 if game == 0 else index + 2
-		var station := site.get_node_or_null("CasinoStation_%d_%d_%d" % [_floor,game,row]) as Node3D
-		if not station:
-			continue
-		var local_pos: Vector3 = site.to_local(station.to_global(Vector3(0,0.70,-0.40) if game==1 else Vector3(0,0.70,0.12)))
-		var actor := _person(index+2,local_pos)
-		actor.global_rotation.y = station.global_rotation.y
-		actor.slot_pose(5.0,false)
-		add_stool(actor)
-		_players.append({"elapsed":5.0,"angry":index%2==0,"actor":actor,"station":station,"wait":1.25+index*0.85,"offset":index*0.75})
+	for guest in guests(_floor):
+		var index: int = guest.index
+		var actor := _person(index+2 if guest.kind=="game" else index,guest.node.position,guest.kind=="vip")
+		actor.rotation.y = guest.node.rotation.y
+		match guest.kind:
+			"vip": _dress_vip(actor,index)
+			"bar": _patrons.append({"actor":actor,"seat":index,"round":-1,"offset":index*4.37})
+			"walk": _walkers.append({"actor":actor,"guest":guest})
+			"game":
+				actor.slot_pose(5.0,false)
+				add_stool(actor)
+				_players.append({"elapsed":5.0,"angry":index%2==0,"actor":actor,"station":guest.station,"wait":1.25+index*0.85,"offset":index*0.75})
 
 
 static func add_stool(actor: Node3D) -> void:
@@ -135,12 +264,13 @@ static func add_stool(actor: Node3D) -> void:
 	Stool.cylinder(actor,0.26,0.115,Vector3(0,-0.13,0),Stool.material("#802f4b"))
 
 
-func _person(index: int, at: Vector3) -> Node3D:
+func _person(index: int, at: Vector3, vip := false) -> Node3D:
 	var actor := Crew.new()
 	actor.position = at
 	add_child(actor)
 	actor.npc_render = true
-	actor.build(Color(Colors[index%Colors.size()]),false,"",{"style":1+index%2,"skin":index%5})
+	var suit: String = ["#202034","#56203b","#e6cc98","#153d39"][index%4] if vip else Colors[index%Colors.size()]
+	actor.build(Color(suit),false,"",{"style":2 if vip else 1+index%2,"skin":index%5})
 	return actor
 
 
@@ -149,9 +279,12 @@ func _clear() -> void:
 		var station: Node3D = record.station
 		if casino.current_station != casino.get_path_to(station):
 			station.clear_cards()
+	_vip.clear()
 	_patrons.clear()
 	_players.clear()
 	_walkers.clear()
 	for actor in get_children():
+		if not actor is Crew:
+			continue
 		remove_child(actor)
 		actor.queue_free()
