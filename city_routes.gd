@@ -135,7 +135,13 @@ func route(from: Vector2, to: Vector2) -> Array[Dictionary]:
 	return result
 
 
-func _county_route(start: Dictionary, finish: Dictionary) -> Array[Dictionary]:
+func navigation_route(from: Vector2, to: Vector2) -> Array[Dictionary]:
+	if street_segments.is_empty():
+		return []
+	return _county_route(start_edge(from),start_edge(to),true)
+
+
+func _county_route(start: Dictionary, finish: Dictionary, navigation := false) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var curve: PackedVector2Array = start.segment.curve
 	if start.segment==finish.segment:
@@ -151,7 +157,7 @@ func _county_route(start: Dictionary, finish: Dictionary) -> Array[Dictionary]:
 	var start_forward: bool = path[0]==start.segment.b
 	var first_direction := 1 if start_forward else -1
 	_add_point(result,start.at+right(start.direction*first_direction)*2.65)
-	_append_county_samples(result,curve,start.index+1 if start_forward else start.index,curve.size() if start_forward else -1,first_direction)
+	_append_county_samples(result,curve,start.index+1 if start_forward else start.index,curve.size() if start_forward else -1,first_direction,navigation and intersections.has(graph.get_point_position(path[0])))
 	for i in path.size()-1:
 		var lane: PackedVector2Array = lanes[Vector2i(path[i],path[i+1])]
 		_append_county_samples(result,lane,0,lane.size(),1,intersections.has(lane[-1]))
@@ -168,7 +174,7 @@ func _append_county_samples(result: Array[Dictionary], curve: PackedVector2Array
 	for i in range(first,end,direction):
 		var tangent := curve[maxi(0,i-1)].direction_to(curve[mini(i+1,curve.size()-1)])*direction
 		var point := curve[i]+right(tangent)*2.65
-		var controlled := signalized and not added_signal and curve[i].distance_to(curve[-1])<=stop_center_offset
+		var controlled := signalized and not added_signal and curve[i].distance_to(curve[-1 if direction>0 else 0])<=stop_center_offset
 		_add_point(result,point,controlled,absf(tangent.x)>absf(tangent.y))
 		added_signal = added_signal or controlled
 

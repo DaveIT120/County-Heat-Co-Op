@@ -338,7 +338,7 @@ func _draw_compass(area: Vector2) -> void:
 	var forward: Vector3 = -camera.global_basis.z if camera else -player.global_basis.z
 	var axis := Vector2(forward.x,forward.z).normalized()
 	var offset: Vector2 = nav.marker-Vector2(player.global_position.x,player.global_position.z)
-	var heading := angle_difference(axis.angle(),offset.angle())
+	var heading := angle_difference(axis.angle(),nav.bearing.angle() if not nav.instruction.is_empty() else offset.angle())
 	var center := Vector2(area.x*0.5,23)
 	draw_rect(Rect2(center-Vector2(126,14),Vector2(252,29)),PANEL)
 	for direction in [["N",-PI/2],["O",0.0],["S",PI/2],["W",PI]]:
@@ -348,9 +348,14 @@ func _draw_compass(area: Vector2) -> void:
 	var pin := center+Vector2(clampf(heading*102,-114,114),7)
 	var tint := Color("#61dbf1")
 	draw_colored_polygon(PackedVector2Array([pin+Vector2(0,-5),pin+Vector2(5,0),pin+Vector2(0,5),pin+Vector2(-5,0)]),tint)
-	_label(pin+Vector2(-12,23),"%d m" % roundi(offset.length()),12,tint)
+	if nav.instruction.is_empty():
+		return
+	draw_rect(Rect2(center+Vector2(-126,15),Vector2(252,27)),PANEL)
+	var distance := "%.1f km" % (nav.remaining/1000.0) if nav.remaining>=1000 else "%d m" % roundi(nav.remaining)
+	_label(center+Vector2(-114,34),nav.instruction,15,tint)
+	_label(center+Vector2(57,34),distance,14,TEXT)
 	if nav.autopilot:
-		_label(center+Vector2(-30,56),"Autopilot",12,tint)
+		_label(center+Vector2(-30,57),"Autopilot",12,tint)
 
 
 func _draw_marker(center: Vector2) -> void:

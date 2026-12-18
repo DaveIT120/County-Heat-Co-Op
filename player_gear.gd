@@ -429,7 +429,7 @@ func _context_label() -> String:
 	if rig.action == &"pickup":
 		return Catalog.weapon(weapon_id).name
 	if drink_index>=0:
-		return "%s   ·   %d Schlucke   ·   [%s] Trinken" % [Drinks.MENU[drink_index].name,sips_left,Bindings.display_name(&"fire")]
+		return "%s   ·   %d Schlucke   ·   [%s] Trinken" % [Drinks.MENU[drink_index].name,sips_left,Bindings.display_name(&"fire")] + site.get_parent().casino.lounge.drink_hint(player)
 	if _message_time > 0:
 		return _message
 	if site and site.get_parent().casino:

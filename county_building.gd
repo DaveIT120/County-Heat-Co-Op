@@ -606,13 +606,14 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 		if not tower_layout:
 			_stairs(lane,lower,y)
 			var slab := Rect2(-w/2,-d/2,w-STAIR_WIDTH,d)
+			var fascia := "#282030" if kind=="casino" else TRIM
 			for section in subtract_duct(slab) if has_room_duct() else [slab]:
 				var center: Vector2 = section.get_center()
-				_box(Vector3(center.x,y-0.09,center.y),Vector3(section.size.x,0.18,section.size.y),TRIM,true)
+				_box(Vector3(center.x,y-0.09,center.y),Vector3(section.size.x,0.18,section.size.y),fascia,true)
 		var landing := (d-run)/2
 		for side in [-1,1]:
 			if not tower_layout:
-				_box(Vector3(lane,y-0.09,side*(run+landing)/2),Vector3(STAIR_WIDTH,0.18,landing),TRIM,true)
+				_box(Vector3(lane,y-0.09,side*(run+landing)/2),Vector3(STAIR_WIDTH,0.18,landing),"#282030" if kind=="casino" else TRIM,true)
 			_box(Vector3(side*w/2,y+STOREY/2,0),Vector3(0.20,STOREY,d),wall,true)
 			var balcony: bool = side == 1 and (kind in ["villa","terrace","apartment"] or kind == "hotel" and level%3 == 0)
 			if kind=="stash":
@@ -864,16 +865,21 @@ func _stairs(x: float, bottom: float, top: float) -> void:
 	var rise := top-bottom
 	var run := stair_run()
 	var steps := ceili(rise/0.18)
+	var casino: bool = get_meta("kind","")=="casino"
 	for i in steps:
 		var step_top := bottom+(i+1)*rise/steps
-		_box(Vector3(x,step_top-0.085,run*(0.5-(i+0.5)/steps)),Vector3(STAIR_WIDTH,0.17,run/steps+0.015),"#aa9279")
+		var z := run*(0.5-(i+0.5)/steps)
+		_box(Vector3(x,step_top-0.085,z),Vector3(STAIR_WIDTH,0.17,run/steps+0.015),"#302034" if casino else "#aa9279")
+		if casino:
+			_box(Vector3(x,step_top,z),Vector3(1.63,0.016,run/steps),"#802844")
+			_box(Vector3(x,step_top-0.007,z+run/steps*0.5),Vector3(1.87,0.034,0.024),"#d4a84e")
 	# A continuous walking surface avoids snagging a capsule on individual risers.
 	var slope := Basis(Vector3.RIGHT,atan2(rise,run))
 	var middle := Vector3(x,(bottom+top)/2,0)
 	_solid(Transform3D(slope,middle-slope.y*0.08),Vector3(STAIR_WIDTH,0.16,Vector2(run,rise).length()))
 	var rail := Vector3(x+STAIR_WIDTH*0.43,(bottom+top)/2+0.87,0)
 	pieces.append(Transform3D(slope * Basis.IDENTITY.scaled(Vector3(0.075,0.085,Vector2(run,rise).length())),rail))
-	colors.append(Color(DARK))
+	colors.append(Color("#d4a84e" if casino else DARK))
 	for i in 5:
 		var t := i/4.0
 		_box(Vector3(rail.x,lerpf(bottom,top,t)+0.43,run*(0.5-t)),Vector3(0.05,0.86,0.05),DARK)

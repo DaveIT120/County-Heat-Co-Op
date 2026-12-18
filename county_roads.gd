@@ -272,9 +272,26 @@ func reserved(p: Vector2) -> bool:
 	return false
 
 
+var _decks: Array[Dictionary] = []
+
+
+func navigation_height(point: Vector2, direction: Vector2, ground: float) -> float:
+	for deck in _decks:
+		var corridor: Rect2 = deck.rect
+		if not corridor.has_point(point):
+			continue
+		var vertical := corridor.size.y > corridor.size.x
+		if vertical != (absf(direction.y) > absf(direction.x)):
+			continue
+		var offset := point - corridor.get_center()
+		return _deck_height(offset.y if vertical else offset.x, deck.half_length, deck.height)
+	return ground
+
+
 func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void:
 	var length := int(maxf(corridor.size.x, corridor.size.y))
 	var half_length := length / 2
+	_decks.append({"rect":corridor,"half_length":half_length,"height":height})
 	var width := minf(corridor.size.x, corridor.size.y)
 	var bridge := Node3D.new()
 	bridge.name = bridge_name

@@ -750,6 +750,19 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
+	if _active_panel == null and local_gear:
+		var lounge: Node3D = casino.lounge
+		if lounge.seats.has(multiplayer.get_unique_id()):
+			if event.is_action_pressed("jump"):
+				lounge.change_seat(-1)
+				get_viewport().set_input_as_handled()
+				return
+		elif local_gear.drink_index>=0 and event.is_action_pressed("interact"):
+			var stool: int = lounge._available(local_player)
+			if stool>=0:
+				lounge.change_seat(stool)
+				get_viewport().set_input_as_handled()
+				return
 	if _active_panel == null and local_gear and not local_gear.busy():
 		if event.is_action_pressed("phone"):
 			_show_panel(phone)

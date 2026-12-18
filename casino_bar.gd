@@ -5,6 +5,9 @@ const Props := preload("res://prop_mesh.gd")
 const Crew := preload("res://crew_model.gd")
 const Bindings := preload("res://keybindings.gd")
 const STOOLS := [-5.1,-3.9,-2.7,-1.5,1.5,2.7,3.9,5.1]
+const PLAYER_STOOLS := [3,4]
+var seats := {}
+
 const PLACES := [-5.25,-4.5,-3.75,-3.0,-2.25,-1.5,-0.75,0.0,0.75,1.5,2.25,3.0,3.75,4.5,5.25]
 var world: Node
 var dialog := PanelContainer.new()
@@ -163,14 +166,83 @@ func near(player: Node3D) -> bool:
 	return absf(at.x)<5.86 and at.z>0.32 and at.z<2.1 and absf(at.y-0.85)<1.1
 
 
+func _available(player: Node3D) -> int:
+	if near(player):
+		var at := to_local(player.global_position)
+		for index in PLAYER_STOOLS:
+			if absf(at.x-STOOLS[index])<0.58 and not seats.values().has(index):
+				return index
+	return -1
+
+
+func drink_hint(player: Node3D) -> String:
+	if not seats.has(multiplayer.get_unique_id()) and _available(player)>=0:
+		return "   [%s] Hinsetzen" % Bindings.display_name(&"interact")
+	return stand_hint()
+
+
+func stand_hint() -> String:
+	return "   [%s] Aufstehen" % Bindings.display_name(&"jump") if seats.has(multiplayer.get_unique_id()) else ""
+
+
+func change_seat(index: int) -> void:
+	if multiplayer.is_server():
+		_assign(multiplayer.get_unique_id(),index)
+	else:
+		_request_seat.rpc_id(1,index)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_seat(index: int) -> void:
+	if multiplayer.is_server():
+		_assign(multiplayer.get_remote_sender_id(),index)
+
+
+func _assign(peer: int,index: int) -> void:
+	if index==-1:
+		if not seats.has(peer):
+			return
+	elif index not in PLAYER_STOOLS or seats.has(peer) or _available(world.field_site._pickup_player(peer))!=index:
+		return
+	_set_seat(peer,index)
+	if not multiplayer.get_peers().is_empty():
+		_set_seat.rpc(peer,index)
+
+
+func seat_position(index: int) -> Vector3:
+	return to_global(Vector3(STOOLS[index],0.88,1.02))
+
+
+@rpc("authority","call_remote","reliable")
+func _set_seat(peer: int,index: int) -> void:
+	var previous: int = seats.get(peer,-1)
+	if index<0:
+		seats.erase(peer)
+	else:
+		seats[peer] = index
+	if peer!=multiplayer.get_unique_id():
+		return
+	var player: Node3D = world.field_site._pickup_player(peer)
+	if not near(player):
+		return
+	if index>=0:
+		player.teleport_on_foot(seat_position(index))
+		player.face_service(to_global(Vector3(STOOLS[index],1.45,-0.75)))
+	elif previous>=0:
+		player.leaving_stool = Input.is_action_pressed("jump")
+		player.global_position = to_global(Vector3(STOOLS[previous],0.91,1.83))
+
+
 func prompt(player: Node3D) -> String:
 	if not near(player):
 		return ""
 	var peer := multiplayer.get_unique_id()
 	var key := Bindings.display_name(&"interact")
 	if orders.has(peer):
-		return "[%s] %s vom Tresen nehmen" % [key,Drinks.MENU[orders[peer].index].name]
-	return "[%s] Getränk bestellen" % key
+		return "[%s] %s vom Tresen nehmen" % [key,Drinks.MENU[orders[peer].index].name] + stand_hint()
+	if not seats.has(peer) and _available(player)>=0:
+		return "[%s] Hinsetzen" % key
+	return "[%s] Getränk bestellen" % key + stand_hint()
 
 
 func interact(player: Node3D) -> void:
@@ -180,6 +252,10 @@ func interact(player: Node3D) -> void:
 	var peer := multiplayer.get_unique_id()
 	if orders.has(peer):
 		_order(-1)
+		return
+	var stool := _available(player)
+	if not seats.has(peer) and stool>=0:
+		change_seat(stool)
 		return
 	balance.text = "Guthaben   $%d" % world.market.account(peer).money
 	world._show_panel(dialog)
@@ -204,7 +280,7 @@ func _request_order(peer: int, index: int) -> void:
 		return
 	if index==-1 and orders.has(peer):
 		var drink: int = orders[peer].index
-		clear_peer(peer)
+		_publish(peer,-1,0)
 		if peer==multiplayer.get_unique_id():
 			_pickup(drink)
 		else:
@@ -271,16 +347,20 @@ func _display(peer: int,index: int,slot: int) -> void:
 
 
 func sync(peer: int) -> void:
+	for occupant in seats:
+		_set_seat.rpc_id(peer,occupant,seats[occupant])
 	for owner_id in orders:
 		_display.rpc_id(peer,owner_id,orders[owner_id].index,orders[owner_id].slot)
 
 
 func clear_peer(peer: int) -> void:
+	seats.erase(peer)
 	if multiplayer.is_server() and orders.has(peer):
 		_publish(peer,-1,0)
 
 
 func reset() -> void:
+	seats.clear()
 	for peer in orders.keys():
 		_display(peer,-1,0)
 	if dialog.visible:
@@ -288,6 +368,11 @@ func reset() -> void:
 
 
 func _process(delta: float) -> void:
+	if not seats.is_empty() and multiplayer.is_server():
+		for peer in seats.keys():
+			var occupant: Node3D = world.field_site._pickup_player(peer)
+			if not near(occupant):
+				_assign(peer,-1)
 	var player: Node3D = world.field_site._pickup_player(multiplayer.get_unique_id())
 	if dialog.visible and not near(player):
 		world._show_panel(null)

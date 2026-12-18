@@ -47,6 +47,7 @@ var car_pose := 0.0
 var vehicle: Car
 var phone_raised := false
 var _phone_was_third := false
+var leaving_stool := false
 var transit_seat := Vector2i(-1, -1)
 var taxi_vehicle: Node3D
 var _transit_heading := 0.0
@@ -331,6 +332,8 @@ func _physics_process(delta: float) -> void:
 		_action_progress = lerpf(_action_progress, _remote_action_progress, blend)
 		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge,
 			_remote_fists, _remote_service, _remote_service_item, _posture, _car_look_yaw)
+		if field_site and field_site.get_parent().casino.lounge.seats.has(get_multiplayer_authority()):
+			model.stool_pose()
 		return
 	var bar: Node3D = field_site.get_parent().bar
 	if bar.controls(self):
@@ -346,6 +349,13 @@ func _physics_process(delta: float) -> void:
 		hud.queue_redraw()
 		teleport_on_foot(spawn_transform.origin)
 
+	var lounge: Node3D = field_site.get_parent().casino.lounge
+	if lounge.seats.has(multiplayer.get_unique_id()) and lounge.near(self):
+		velocity = Vector3.ZERO
+		_sync_cameras()
+		_render_and_sync(delta,Vector2.ZERO,true,0.0)
+		model.stool_pose()
+		return
 	var transit: Node3D = field_site.get_parent().transit
 	var transit_text: String = transit.prompt(self,multiplayer.get_unique_id()) if input_enabled and not field_site.get_parent().train_view else ""
 	if transit_text.is_empty() and input_enabled and not field_site.get_parent().train_view:
@@ -369,7 +379,8 @@ func _physics_process(delta: float) -> void:
 	var slide_pressed := false
 	if _movement_enabled() and not gear.locked() and not gear.activity_blocks_movement():
 		axes = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		jump = Input.is_action_just_pressed("jump")
+		jump = Input.is_action_just_pressed("jump") and not leaving_stool
+		leaving_stool = false
 		crouch_pressed = Input.is_action_just_pressed("crouch")
 		slide_pressed = Input.is_action_just_pressed("fly_down")
 	_move_local(delta, axes, jump, crouch_pressed, slide_pressed)

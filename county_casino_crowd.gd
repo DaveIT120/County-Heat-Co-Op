@@ -66,7 +66,7 @@ func _seat_patrons() -> void:
 	var bar: Node3D = casino.lounge
 	for index in bar.STOOLS.size():
 		var x: float = bar.STOOLS[index]
-		if absf(x)<2.0:
+		if index in bar.PLAYER_STOOLS:
 			continue
 		var actor := _person(index,bar.position+Vector3(x,0.88,1.02))
 		actor.rotation.y = 0.12 if index%2==0 else -0.12

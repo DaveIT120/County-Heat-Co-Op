@@ -618,7 +618,7 @@ func _draw_route(chart: Rect2) -> void:
 		return
 	var color := Color("#61dbf1")
 	var scale_factor := chart.size.x/_span
-	var previous := Vector2.INF
+	var previous: Vector2 = chart.get_center()+(nav.position_xz-_center)*scale_factor
 	for index in range(nav.step,nav.route.size()):
 		var point: Vector2 = chart.get_center()+(nav.route[index].at-_center)*scale_factor
 		if previous.is_finite() and (chart.has_point(point) or chart.has_point(previous)):
@@ -626,6 +626,8 @@ func _draw_route(chart: Rect2) -> void:
 			_overlay.draw_line(previous.clamp(chart.position,chart.end),point.clamp(chart.position,chart.end),color,2.4,true)
 		previous = point
 	var pin: Vector2 = chart.get_center()+(nav.marker-_center)*scale_factor
+	if previous.is_finite() and (chart.has_point(previous) or chart.has_point(pin)):
+		_overlay.draw_dashed_line(previous.clamp(chart.position,chart.end),pin.clamp(chart.position,chart.end),color,2.0,4.0)
 	if chart.grow(-8.0).has_point(pin):
 		_overlay.draw_colored_polygon(PackedVector2Array([pin+Vector2.UP*8,pin+Vector2.RIGHT*6,pin+Vector2.DOWN*8,pin+Vector2.LEFT*6]),color)
 

@@ -68,6 +68,7 @@ func _frame(half: Vector2, height: float, thickness: float) -> void:
 func interior(site: Node3D, floor_index: int, y: float, ceiling: float) -> void:
 	var half: Vector2 = site.footprint / 2.0
 	var palette: Array = FLOOR_PALETTES[floor_index]
+	_stairwell(half, y, ceiling, site.stair_run(), site.STAIR_WIDTH, palette)
 	var width := half.x * 2.0 - 4.9
 	var depth := half.y * 2.0 - 1.0
 	var left := -0.75
@@ -124,6 +125,33 @@ func _chandelier(at: Vector3, radius: float) -> void:
 		var center := (point + at) * 0.5 + Vector3.UP * 0.04
 		_box(center, Vector3(0.065, 0.045, radius), GOLD, false, Basis(Vector3.UP, angle))
 	_box(at, Vector3(0.25, 0.25, 0.25), GOLD)
+
+
+func _stairwell(half: Vector2, y: float, ceiling: float, run: float, width: float, palette: Array) -> void:
+	var wall := half.x - 0.17
+	var height := ceiling - y
+	var mid := (y + ceiling) * 0.5
+	var lane := half.x - width * 0.5
+	var length := half.y - 0.5 - run * 0.5
+	# Wrap the carpet around the opening without covering the flight below.
+	_box(Vector3(half.x - (3.2 + width) / 2, y + 0.005, 0), Vector3(3.2 - width, 0.016, half.y * 2 - 1), palette[0])
+	for side in [-1, 1]:
+		var center := Vector3(lane, y + 0.005, side * (run + length) / 2)
+		_box(center, Vector3(width, 0.016, length), palette[0])
+		_box(center + Vector3.UP * 0.014, Vector3(1.63, 0.016, length), "#802844")
+		for edge in [-1, 1]:
+			_box(center + Vector3(edge * 0.8, 0.024, 0), Vector3(0.033, 0.008, length), GOLD)
+		_diamond(center + Vector3.UP * 0.032, 0.48, true)
+	_box(Vector3(wall, mid, 0), Vector3(0.05, height + 0.10, half.y * 2 - 0.3), ONYX)
+	for z in range(-15, 16, 3):
+		_box(Vector3(wall - 0.035, mid, z), Vector3(0.03, height - 0.35, 2.85), palette[0])
+		for side in [-1, 1]:
+			_box(Vector3(wall - 0.06, mid, z + side * 1.32), Vector3(0.024, height - 0.51, 0.036), GOLD)
+			_box(Vector3(wall - 0.06, mid + side * (height - 0.51) / 2, z), Vector3(0.024, 0.036, 2.68), GOLD)
+		for layer in 3:
+			var size := 0.74 - layer * 0.21
+			_box(Vector3(wall - 0.07 - layer * 0.015, mid, z), Vector3(0.02, size, size),
+				[GOLD, ONYX, IVORY][layer], layer == 2, Basis(Vector3.RIGHT, PI / 4))
 
 
 func _side_lounge(site: Node3D, at: Vector3, tint: String) -> void:

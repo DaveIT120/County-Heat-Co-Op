@@ -307,10 +307,14 @@ func holster_sidearm(id: StringName) -> Node3D:
 func bar_pose(delta: float, phase: float, glass: StringName, glance: float) -> void:
 	animate(delta,Vector2.ZERO,true,0.0,glance,0.0,0,0.0,&"",0.0,-1.0,
 		Vector3.ZERO,Vector2(phase,-19.0),glass)
+	stool_pose()
+	_reach_hand(0,Vector3(-0.19,0.03,-0.23),1.0)
+
+
+func stool_pose() -> void:
 	for leg in 2:
 		_thighs[leg].rotation.x = 1.37
 		_shins[leg].rotation.x = -1.73
-	_reach_hand(0,Vector3(-0.19,0.03,-0.23),1.0)
 
 
 func slot_pose(elapsed: float, angry: bool) -> void:
