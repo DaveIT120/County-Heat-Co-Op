@@ -1344,7 +1344,14 @@ func _complete() -> void:
 		world.market._publish(peer,wallet)
 		if world.bar.cast:
 			world.bar.cast._bond(peer,"vesper","heist")
-		var first := peer==quest.owner and not quest.repeat_run
+		# Vespers Zylinder: jeder, der dabei war und ihn noch nicht hat, schaltet ihn frei –
+		# im Kleidungskatalog (kostenlos nachholbar) und einmal direkt ins Inventar.
+		var unlocked: Array = wallet.get("wardrobe",[])
+		var first := not &"vespers_hat" in unlocked
+		if first:
+			unlocked.append(&"vespers_hat")
+			wallet.wardrobe = unlocked
+			world.market._publish(peer,wallet)
 		if peer==multiplayer.get_unique_id():
 			_reward_profile(world.clock.day_index(),payout,first)
 		elif multiplayer.get_peers().has(peer):
@@ -1478,8 +1485,12 @@ func _reward_profile(day: int,payout: int,first: bool) -> void:
 	if first:
 		data.vespers_hat = true
 		var player := _player(multiplayer.get_unique_id())
-		if player and player.gear and player.gear.take_loot(&"vespers_hat",1)==0:
-			player.gear.outfit[&"headwear"] = &"vespers_hat"
+		if player and player.gear:
+			if player.gear.take_loot(&"vespers_hat",1)==0:
+				# Inventar voll: direkt aufsetzen.
+				player.gear.outfit[&"headwear"] = &"vespers_hat"
+				player.gear._outfit_changed()
+		preload("res://unlock_popup.gd").show_unlock(self,&"vespers_hat","Im Inventar · jederzeit gratis im Kleidungskatalog")
 	_set_save(data)
 	_show_notice("Das Uhrwerk abgeschlossen · $%d · +120 Zuneigung%s" % [payout," · Vespers alter Zylinder im Profil" if first else ""])
 	Sounds.play_effect(self,&"heist_payout",-6.0)

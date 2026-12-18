@@ -59,6 +59,12 @@ func _draw() -> void:
 		match Outfits.item(item).get("slot"):
 			&"shirt": _shirt(Color("#53ad99"))
 			&"vest": _shirt(Color(Outfits.item(item).color).lightened(0.35))
+			&"headwear":
+				# Zylinder: Krempe, hoher Kopf, rotes Band.
+				draw_rect(Rect2(10, 22, 27, 4), Color("#151417"))
+				draw_rect(Rect2(15, 6, 17, 17), Color("#1f1d22"))
+				draw_rect(Rect2(15, 18, 17, 3), Color("#8f1426"))
+				draw_line(Vector2(16, 7), Vector2(16, 17), Color("#3a3640"), 1.0)
 			&"eyewear":
 				draw_rect(Rect2(9, 12, 12, 8), DARK)
 				draw_rect(Rect2(26, 12, 12, 8), DARK)

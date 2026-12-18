@@ -2,7 +2,7 @@ extends RefCounted
 
 const SLOTS := {&"shirt": "Oberteil", &"eyewear": "Brille", &"vest": "Schutzweste", &"headwear": "Kopfbedeckung"}
 const SHIRTS := [&"", &"hawaiian_shirt", &"crew_tee", &"burgundy_tee", &"county_blazer"]
-const STORE := {&"crew_tee":35,&"burgundy_tee":45,&"sunglasses":60,&"hawaiian_shirt":85,&"county_blazer":180}
+const STORE := {&"crew_tee":35,&"burgundy_tee":45,&"sunglasses":60,&"hawaiian_shirt":85,&"county_blazer":180,&"vespers_hat":0}
 const STARTER := [&"crew_tee",&"burgundy_tee",&"sunglasses"]
 const PATTERNS := {&"island_sample":&"hawaiian_shirt",&"tailor_sample":&"county_blazer"}
 const ITEMS := {

@@ -234,7 +234,7 @@ func open_clothing() -> void:
 		var price: int = Wardrobe.STORE[id]
 		var unlocked: bool = market.clothing_unlocked(wallet,id)
 		var purchase := Button.new()
-		purchase.text = "%s · $%d" % [Wardrobe.item(id).name,price] if unlocked else "Gesperrt · "+str(Wardrobe.item(id).name)
+		purchase.text = ("%s · gratis" % Wardrobe.item(id).name if price==0 else "%s · $%d" % [Wardrobe.item(id).name,price]) if unlocked else "Gesperrt · "+str(Wardrobe.item(id).name)
 		purchase.disabled = not unlocked or wallet.money<price
 		purchase.pressed.connect(_buy_clothing_from_catalog.bind(id))
 		_clothing_list.add_child(purchase)
@@ -243,7 +243,7 @@ func open_clothing() -> void:
 	close.pressed.connect(clothing_menu.hide)
 	_clothing_list.add_child(close)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	clothing_menu.popup_centered(Vector2i(320,270))
+	clothing_menu.popup_centered(Vector2i(320,310))
 
 
 func _buy_clothing_from_catalog(id: StringName) -> void:
