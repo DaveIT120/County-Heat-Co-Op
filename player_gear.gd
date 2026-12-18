@@ -1,5 +1,10 @@
 extends Node
 
+const Drinks := preload("res://casino_drinks.gd")
+var drink_index := -1
+var sips_left := 0
+var sip_time := 0.0
+
 const Inventory := preload("res://field_inventory.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Outfits := preload("res://outfit_catalog.gd")
@@ -98,7 +103,31 @@ func _ready() -> void:
 	overlay.add_child(_prompt)
 
 
+func hold_drink(index: int) -> void:
+	pack_mount()
+	set_equipped(false)
+	drink_index = index
+	sips_left = Drinks.MENU[index].sips
+	sip_time = 0.0
+
+
+func _tick_drink(delta: float) -> void:
+	if sip_time<=0:
+		return
+	sip_time = maxf(0,sip_time-delta)
+	if sip_time>0:
+		return
+	sips_left -= 1
+	if sips_left==0:
+		drink_index = -1
+		notice("Glas leer.")
+
+
 func handle_input(event: InputEvent) -> bool:
+	if drink_index>=0:
+		if event.is_action_pressed("fire") and sip_time<=0 and not player.phone_raised:
+			sip_time = Drinks.MENU[drink_index].duration
+		return not event is InputEventMouseMotion and not event.is_action("toggle_camera")
 	if _can_use_fists() and fists.input(event, self):
 		return true
 	if held_item != &"" and held_item!=&"loot_bag" and event.is_action(&"aim_weapon"):
@@ -174,6 +203,7 @@ func aim_look_scale() -> float:
 
 
 func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
+	_tick_drink(delta)
 	_pickup_time = maxf(0.0,_pickup_time-delta)
 	_fire_delay = maxf(0.0, _fire_delay - delta)
 	_message_time = maxf(0.0, _message_time - delta)
@@ -298,6 +328,13 @@ func _cancel_throw() -> void:
 	_throw_released = false
 
 
+func _cargo_door() -> bool:
+	if not String(_focus).begins_with("interior_door_"):
+		return false
+	var door := get_tree().get_first_node_in_group(_focus)
+	return door and (door.has_meta("casino_entrance") or door.has_meta("casino_stockroom"))
+
+
 func _interact() -> void:
 	if String(_focus).begins_with("heist_"):
 		var heist: Node3D = site.get_parent().heist
@@ -359,10 +396,12 @@ func _interact() -> void:
 	if _focus == &"car_glovebox" and site.focused_car.glovebox.accessible(player):
 		site.get_parent().open_glovebox(self,site.focused_car)
 		return
-	if carrying_cargo():
+	if carrying_cargo() and not _cargo_door():
 		notice("Set down the cargo or store it in the trunk.")
 		return
 	if str(_focus).begins_with("interior_"):
+		if site.get_parent().casino.entry.enter(_focus,player):
+			return
 		site.interiors.interact(_focus,self)
 		return
 	if not site.travel_label(_focus).is_empty():
@@ -400,8 +439,14 @@ func _context_label() -> String:
 		return "[%s] Beutetasche öffnen" % Bindings.display_name(&"interact")
 	if rig.action == &"pickup":
 		return Catalog.weapon(weapon_id).name
+	if drink_index>=0:
+		return "%s   ·   %d Schlucke   ·   [%s] Trinken" % [Drinks.MENU[drink_index].name,sips_left,Bindings.display_name(&"fire")] + site.get_parent().casino.lounge.drink_hint(player)
 	if _message_time > 0:
 		return _message
+	if site and site.get_parent().casino:
+		var bar_prompt: String = site.get_parent().casino.lounge.prompt(player)
+		if not bar_prompt.is_empty():
+			return bar_prompt
 	if site and site.get_parent().crime.masked(multiplayer.get_unique_id()) and is_instance_valid(site.get_parent().security.local_intimidation_target):
 		return "[%s] Einschüchtern" % Bindings.display_name(&"inspect_weapon")
 	if _focus==&"gun_shop" or (str(_focus).begins_with("black_market_") or str(_focus).begins_with("dealer_")):
@@ -432,10 +477,13 @@ func _context_label() -> String:
 		return "[%s] Open trunk" % Bindings.display_name(&"interact")
 	if _focus == &"car_glovebox" and site.focused_car.glovebox.accessible(player):
 		return "[%s] Handschuhfach öffnen" % Bindings.display_name(&"interact")
-	if carrying_cargo():
+	if carrying_cargo() and not _cargo_door():
 		return "%s   ·   [%s] Set down" % [Catalog.item(held_item).name,Bindings.display_name(&"customize_weapon")]
 	if str(_focus).begins_with("interior_"):
 		var prop = get_tree().get_first_node_in_group(_focus)
+		if prop and prop.has_meta("casino_entrance"):
+			var label := "Casino betreten" if prop.to_local(player.global_position).z > 0.0 else "Casino verlassen"
+			return "[%s] %s" % [Bindings.display_name(&"interact"),label]
 		return "[%s] %s" % [Bindings.display_name(&"interact"),prop.prompt()] if prop else ""
 	if _focus == &"":
 		return ""
@@ -452,6 +500,12 @@ func _context_label() -> String:
 				if site.focused_car.needs_pick():
 					return "[%s] Autotür knacken" % Bindings.display_name(&"interact") if inventory.count(&"lockpick") else "Dietrich benötigt"
 				description = "Pull driver out" if is_instance_valid(site.focused_car.traffic_driver) else "Open driver's door" if site.focused_car.driver_id == 0 else "Driver's seat occupied"
+			&"enter_passenger":
+				if not site.focused_car.passenger_available():
+					return "Beifahrersitz nicht verfügbar"
+				description = "Auf dem Beifahrersitz einsteigen"
+			&"exit_passenger":
+				description = "Rechts aussteigen" if absf(site.focused_car.speed)<1.0 else "Zum Aussteigen anhalten"
 			&"exit_car":
 				if site.focused_car.is_in_group("player_helicopter"):
 					description = "Aussteigen" if site.focused_car.grounded_for_exit() else "Erst landen"
@@ -658,6 +712,9 @@ func activity_pose() -> Vector2:
 		return Vector2(1.0,-11.0)
 	if player.transit_seat.x>=0:
 		return Vector2(1.0,-12.0)
+	if drink_index>=0:
+		var phase := 1.0-sip_time/float(Drinks.MENU[drink_index].duration) if sip_time>0 else 0.0
+		return Vector2(phase,-19.0)
 	var controlled := _controlled_activity_pose()
 	if controlled.x>=0.0:
 		return controlled
@@ -687,6 +744,7 @@ func activity_tool() -> StringName:
 	if pose.x<0.0:
 		return &""
 	match pose.y:
+		-19.0: return StringName("lounge_%d_%d" % [drink_index,sips_left])
 		-1.0,-2.0: return &"face_mask"
 		-3.0: return &"lockpick"
 		-4.0: return &""
@@ -697,7 +755,7 @@ func activity_tool() -> StringName:
 
 
 func busy() -> bool:
-	return rig.action != &""
+	return drink_index>=0 or rig.action != &""
 
 
 func set_equipped(value: bool) -> void:
@@ -1044,6 +1102,8 @@ func transfer_state(entry: Dictionary) -> Dictionary:
 
 
 func drop_death_items() -> void:
+	drink_index = -1
+	sip_time = 0.0
 	var contents := inventory.slots.duplicate(true)
 	for entry in contents:
 		var remaining: int = entry.quantity

@@ -57,12 +57,13 @@ func build(land: Node3D, roads: Node3D) -> void:
 	var root := Node3D.new()
 	root.name = "RoadGeometry"
 	land.add_child(root)
+	# Asphalt follows the terrain collider. A second mesh here creates overlapping contact surfaces.
 	for tile in _tiles.values():
-		_commit(root, tile.road, _asphalt, "Asphalt", true)
+		_commit(root, tile.road, _asphalt, "Asphalt")
 		if tile.has("gravel"):
-			_commit(root,tile.gravel,_gravel,"Gravel",true)
-		_commit(root, tile.paint, paint, "Markings", false)
-		_commit(root, tile.walk, _walk_surface, "CountySidewalk", false)
+			_commit(root,tile.gravel,_gravel,"Gravel")
+		_commit(root, tile.paint, paint, "Markings")
+		_commit(root, tile.walk, _walk_surface, "CountySidewalk")
 		_commit_pavement(root,tile.walk_collision)
 
 
@@ -330,7 +331,7 @@ func _commit_pavement(parent: Node3D, surface: SurfaceTool) -> void:
 	parent.add_child(pavement,true)
 
 
-func _commit(parent: Node3D, surface: SurfaceTool, material: Material, label: String, solid: bool) -> void:
+func _commit(parent: Node3D, surface: SurfaceTool, material: Material, label: String) -> void:
 	var arrays := surface.commit_to_arrays()
 	if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null or arrays[Mesh.ARRAY_VERTEX].is_empty():
 		return
@@ -342,5 +343,3 @@ func _commit(parent: Node3D, surface: SurfaceTool, material: Material, label: St
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance, true)
-	if solid:
-		instance.create_trimesh_collision()

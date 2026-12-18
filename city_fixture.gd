@@ -10,6 +10,8 @@ var reward: StringName
 var opened := false
 var doorway_width := 0.0
 var _swing: StaticBody3D
+var second_leaf: Node3D
+var _door_motion: Tween
 var _loose_target: Area3D
 var _loot_marker: MeshInstance3D
 
@@ -61,6 +63,8 @@ func build(type: String, seed_value: int, property_kind := "house", fixed_reward
 		"loose":
 			Valuables.model(self,reward)
 			var reach := Vector3(0.38,0.23,0.28) if Valuables.ITEMS[reward][2].x>1 else Vector3(0.23,0.16,0.20)
+			if Valuables.DRINK_CASES.has(reward):
+				reach = Vector3(0.68,0.50,0.46)
 			_loose_target = Props.area(self,reach,Vector3.ZERO,action)
 		"painting":
 			Valuables.model(self,reward)
@@ -119,7 +123,14 @@ func apply(value: int) -> void:
 	opened = value == 1
 	if _loot_marker:
 		_loot_marker.visible = value==0
-	if door:
+	if second_leaf:
+		if _door_motion:
+			_door_motion.kill()
+		_door_motion = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		var angle := 1.53 if opened else 0.0
+		_door_motion.tween_property(door,"rotation:y",angle,0.65)
+		_door_motion.tween_property(second_leaf,"rotation:y",-angle,0.65)
+	elif door:
 		door.rotation.y = -1.65 if opened else 0.0
 	else:
 		visible = not opened

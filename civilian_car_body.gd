@@ -15,13 +15,20 @@ const SUPERCAR_NOSE := [Vector3(0.82,0.53,-2.05),Vector3(0.99,0.58,-1.88),
 	Vector3(1.00,0.75,-1.31),Vector3(0.98,0.84,-0.80)]
 const BIG_VAN_NOSE := [Vector3(0.98,0.89,-2.27),Vector3(1.08,0.96,-2.12),
 	Vector3(1.11,1.03,-1.47),Vector3(1.11,1.08,-0.69)]
-const NOSES := {"sport":SPORT_NOSE,"supercar":SUPERCAR_NOSE,"bigvan":BIG_VAN_NOSE}
+const HATCH_NOSE := [Vector3(0.69,0.67,-1.82),Vector3(0.81,0.74,-1.54),Vector3(0.84,0.81,-1.12),Vector3(0.85,0.88,-0.65)]
+const WAGON_NOSE := [Vector3(0.77,0.74,-2.02),Vector3(0.87,0.79,-1.79),Vector3(0.92,0.87,-1.22),Vector3(0.92,0.94,-0.68)]
+const MUSCLE_NOSE := [Vector3(0.93,0.76,-2.12),Vector3(0.98,0.78,-1.91),Vector3(0.98,0.86,-1.18),Vector3(0.97,0.88,-0.70)]
+const NOSES := {"sport":SPORT_NOSE,"supercar":SUPERCAR_NOSE,"bigvan":BIG_VAN_NOSE,
+	"hatchback":HATCH_NOSE,"wagon":WAGON_NOSE,"muscle":MUSCLE_NOSE}
 const CABINS := {
 	"bigvan": [1.035,0.96,1.08,2.13,-1.45,-1.01,0.43,0.51],
 	"supercar": [0.83,0.62,0.84,1.30,-0.88,-0.30,0.49,1.05],
 	"offroad": [0.83,0.79,1.00,1.92,-0.67,-0.46,1.66,1.78],
 	"van": [0.87,0.84,1.02,2.22,-0.91,-0.44,1.88,2.0],
-	"pickup": [0.81,0.73,1.0,1.78,-0.68,-0.41,0.50,0.61]
+	"pickup": [0.81,0.73,1.0,1.78,-0.68,-0.41,0.50,0.61],
+	"hatchback": [0.82,0.68,0.89,1.69,-0.67,-0.26,1.00,1.58],
+	"wagon": [0.88,0.75,0.94,1.76,-0.68,-0.28,1.75,1.98],
+	"muscle": [0.88,0.68,0.89,1.49,-0.70,-0.23,0.65,1.35]
 }
 
 
@@ -37,6 +44,7 @@ static func mesh_for(style: String, paint: Color, distant := false) -> ArrayMesh
 			"van": _van(surface,paint,distant)
 			"bigvan": _big_van(surface,paint,distant)
 			"pickup": _pickup(surface,paint,distant)
+			"hatchback","wagon","muscle": _road_variant(surface,style,paint,distant)
 		if distant:
 			var large := style=="bigvan"
 			for side in [-1,1]:
@@ -52,12 +60,44 @@ static func mesh_for(style: String, paint: Color, distant := false) -> ArrayMesh
 				elif large:
 					_box(surface,Vector3(0.38,0.18,0.05),Vector3(side*0.76,0.79,-2.27),Color("#eee5c6"))
 					_box(surface,Vector3(0.19,0.34,0.05),Vector3(side*0.95,0.96,3.04),Color("#bd333d"))
+				elif style in ["hatchback","wagon","muscle"]:
+					_box(surface,Vector3(0.25,0.12,0.05),road_lamp_position(style,side,true),Color("#eee5c6"))
+					_box(surface,Vector3(0.23,0.13,0.05),road_lamp_position(style,side,false),Color("#bd333d"))
 				else:
 					_box(surface,Vector3(0.31,0.10,0.04),Vector3(side*0.65,0.72,-1.98),Color("#eee5c6"))
 					_box(surface,Vector3(0.29,0.12,0.04),Vector3(side*0.65,0.72,1.98),Color("#bd333d"))
 		surface.generate_normals()
 		meshes[key] = surface.commit()
 	return meshes[key]
+
+
+static func _road_variant(s: SurfaceTool, style: String, paint: Color, distant: bool) -> void:
+	var sections: Array[Vector3] = []
+	sections.assign(NOSES[style])
+	match style:
+		"hatchback":
+			sections.append_array([Vector3(0.85,0.89,0.59),Vector3(0.86,0.90,1.20),Vector3(0.80,0.89,1.66),Vector3(0.75,0.82,1.80)])
+			for side in [-1,1]:
+				_box(s,Vector3(0.13,0.38,0.06),Vector3(side*0.72,1.11,1.69),Color("#ae343c"))
+		"wagon":
+			sections.append_array([Vector3(0.92,0.94,0.62),Vector3(0.93,0.94,1.28),Vector3(0.93,0.94,1.96),Vector3(0.85,0.86,2.08)])
+			for side in [-1,1]:
+				_box(s,Vector3(0.064,0.075,1.58),Vector3(side*0.53,1.80,0.74),TRIM)
+		"muscle":
+			sections.append_array([Vector3(0.96,0.89,0.62),Vector3(0.99,0.91,1.30),Vector3(0.96,0.93,1.83),Vector3(0.92,0.86,2.05)])
+			_box(s,Vector3(1.59,0.23,0.055),Vector3(0,0.57,-2.13),TRIM)
+			_box(s,Vector3(1.66,0.07,0.096),Vector3(0,0.46,-2.15),STEEL)
+			_box(s,Vector3(1.67,0.07,0.12),Vector3(0,0.89,1.97),TRIM)
+	_sculpted_body(s,sections,0.33,paint,distant)
+	_cabin(s,style,paint,distant,false)
+
+
+static func road_lamp_position(style: String, side: int, front: bool) -> Vector3:
+	match style:
+		"hatchback": return Vector3(side*0.52,0.62,-1.836 if front else 1.813)
+		"wagon": return Vector3(side*0.64,0.68,-2.035 if front else 2.094)
+		"muscle": return Vector3(side*0.72,0.65,-2.154 if front else 2.071)
+	return Vector3.ZERO
 
 
 static func _sport(s: SurfaceTool, paint: Color, distant: bool) -> void:

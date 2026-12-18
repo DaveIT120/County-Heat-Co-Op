@@ -11,7 +11,8 @@ const LOAD_DISTANCE := 92.0
 const UNLOAD_DISTANCE := 128.0
 const HELICOPTER_SEED := -1
 const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"rambo":5,"bigvan":9,
-	"helicopter":HELICOPTER_SEED,"fighterjet":FIGHTER_SEED}
+	"hatchback":6,"wagon":7,"muscle":8,"taxi":Sedan.TAXI_SEED,
+	"helicopter":HELICOPTER_SEED,"fighterjet":FIGHTER_SEED,"military_jeep":Sedan.ARMY_JEEP_SEED,"military_truck":Sedan.ARMY_TRUCK_SEED}
 var _cheat_serial := 0
 
 var world: Node3D
@@ -116,7 +117,7 @@ func vacate_home(id: String) -> void:
 	if record.is_empty():
 		return
 	var car: Car = record.car
-	if is_instance_valid(car) and not car.player_owned and car.driver_id==0:
+	if is_instance_valid(car) and not car.player_owned and car.driver_id==0 and car.passenger_id==0:
 		_retire(record,car)
 
 
@@ -135,7 +136,7 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 		var record: Dictionary = _records[id]
 		var car: Car = record.car
 		var occupied_home: bool = is_instance_valid(record.home) and record.home.get_meta("private_property",false)
-		if occupied_home and (not is_instance_valid(car) or not car.player_owned and car.driver_id==0):
+		if occupied_home and (not is_instance_valid(car) or not car.player_owned and car.driver_id==0 and car.passenger_id==0):
 			if is_instance_valid(car):
 				_retire(record,car)
 			continue
@@ -153,9 +154,9 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 			if car.wrecked:
 				occupied += 1
 				continue
-			if car.driver_id != 0 or car.burning or protected.has(car) or distance < UNLOAD_DISTANCE*UNLOAD_DISTANCE:
+			if car.driver_id != 0 or car.passenger_id != 0 or car.burning or protected.has(car) or distance < UNLOAD_DISTANCE*UNLOAD_DISTANCE:
 				occupied += 1
-				if car.driver_id == 0 and not car.burning and not protected.has(car):
+				if car.driver_id == 0 and car.passenger_id == 0 and not car.burning and not protected.has(car):
 					optional.append([priority,record,car])
 				continue
 			_retire(record,car)
@@ -211,14 +212,14 @@ func cheat_spawn(peer: int, model: String) -> String:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if not player or player.health<=0 or player.car_pose>0.03:
 		return "Zum Spawnen außerhalb eines Fahrzeugs stehen."
-	var pose := _cheat_spawn_pose(player,model=="bigvan",model in ["helicopter","fighterjet"],model=="fighterjet")
+	var pose := _cheat_spawn_pose(player,model in ["bigvan","military_truck"],model in ["helicopter","fighterjet"],model=="fighterjet")
 	if not pose.origin.is_finite():
 		return "Kein freier Platz für das Fahrzeug."
 	if $Vehicles.get_child_count()>=CAR_LIMIT:
 		var replacement: Car
 		var distance := 0.0
 		for candidate: Car in $Vehicles.get_children():
-			if candidate.player_owned or candidate.driver_id!=0 or candidate.burning or is_instance_valid(candidate.traffic_driver):
+			if candidate.player_owned or candidate.driver_id!=0 or candidate.passenger_id!=0 or candidate.burning or is_instance_valid(candidate.traffic_driver):
 				continue
 			var current := candidate.global_position.distance_squared_to(player.global_position)
 			if current>distance:
@@ -249,7 +250,7 @@ func summon_owned(peer: int,id: String) -> void:
 		return
 	var record: Dictionary = _records[id]
 	var car: Car = record.car
-	if is_instance_valid(car) and (car.driver_id!=0 or car.burning or car.wrecked):
+	if is_instance_valid(car) and (car.driver_id!=0 or car.passenger_id!=0 or car.burning or car.wrecked):
 		world.market._workshop_feedback(peer,"Das Fahrzeug ist besetzt oder beschädigt.")
 		return
 	if not is_instance_valid(car) and ($Vehicles.get_child_count()>=CAR_LIMIT or record.state.get("wrecked",false)):

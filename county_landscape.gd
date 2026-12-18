@@ -50,6 +50,9 @@ func _ready() -> void:
 	if heist_layout:
 		register_parking_cut(Transform3D.IDENTITY,heist_layout.BUILDING.grow(-0.02))
 		register_parking_cut(Transform3D.IDENTITY,heist_layout.DRAIN_ENTRANCE)
+	# The concrete slab supplies the surface and collision inside the fence.
+	register_parking_cut(Transform3D.IDENTITY, Airbase.SITE)
+
 	_build_ground()
 	preload("res://county_road_meshes.gd").new().build(self, roads)
 	_reserve_road_tunnel_verges()

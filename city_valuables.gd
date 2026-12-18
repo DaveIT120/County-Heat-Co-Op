@@ -1,6 +1,11 @@
 extends RefCounted
 
 const Props := preload("res://prop_mesh.gd")
+const DRINK_CASES := {
+	&"wine_case":["ROTWEIN","#7c253f","#442338"],
+	&"whisky_case":["WHISKY","#a35526","#9b5722"],
+	&"champagne_case":["CHAMPAGNER","#285343","#214334"]
+}
 const MELEE := [&"knife", &"brass_knuckles"]
 # Display name, stack, trunk footprint, rarity, description, average value.
 const ITEMS := {
@@ -56,6 +61,9 @@ const ITEMS := {
 	&"small_painting":["Gemälde (klein, gerahmt)",1,Vector2i(2,1),4,"Impressionistische Landschaft im goldenen Rahmen, dicke Farbstruktur",240],
 	&"bronze_statue":["Bronzestatue",1,Vector2i(2,2),3,"Schwere dunkle Statue einer Figur auf Marmorsockel",410],
 	&"painting":["Großes Ölgemälde",1,Vector2i(2,2),5,"Riesiges Gemälde in verziertem Rahmen, Schutzfolie halb abgezogen",1100],
+	&"wine_case":["Kiste Rotwein",1,Vector2i(2,2),2,"Sechs Flaschen Rotwein aus dem Casino.",180],
+	&"whisky_case":["Kiste Whisky",1,Vector2i(2,2),3,"Sechs Flaschen gereifter Whisky aus der Gold Room Bar.",560],
+	&"champagne_case":["Kiste Champagner",1,Vector2i(2,2),5,"Sechs Flaschen Jahrgangschampagner aus dem Casino.",1450],
 	&"casino_chips":["Casino-Chips (Stapel)",1,Vector2i.ONE,2,"Gestapelte schwarze und goldene Chips mit Rand-Muster",400],
 	&"aged_whisky":["Luxus-Whisky (alt)",1,Vector2i.ONE,3,"Eckige Kristallflasche mit bernsteinfarbenem Inhalt, Korken, altes Etikett",230],
 	&"hotel_safe":["Hotel-Safe-Inhalt",1,Vector2i(2,1),3,"Kleiner schwarzer Metallkasten mit Tastenfeld, innen Dokumente und Schmuck",500],
@@ -72,7 +80,38 @@ const ITEMS := {
 static func bulky(id: StringName) -> bool:
 	return id in [&"basketball",&"loot_bag"] or (ITEMS.has(id) and ITEMS[id][2].y>=2)
 
+static func _drink_case(root: Node3D, id: StringName) -> void:
+	var style: Array = DRINK_CASES[id]
+	var oak := Props.material("#97623e")
+	var dark := Props.material("#523527")
+	var gold := Props.material("#deb567",0.45)
+	var glass := Props.material(style[2],0.2,0.22)
+	Props.box(root,Vector3(0.66,0.32,0.44),Vector3(0,-0.02,0),oak)
+	for y in [-0.15,0.115]:
+		Props.box(root,Vector3(0.68,0.045,0.46),Vector3(0,y,0),dark)
+	for side in [-1,1]:
+		Props.box(root,Vector3(0.024,0.085,0.17),Vector3(side*0.33,0,0),dark)
+		Props.box(root,Vector3(0.048,0.32,0.46),Vector3(side*0.265,-0.02,0),gold)
+	Props.box(root,Vector3(0.44,0.16,0.015),Vector3(0,-0.016,0.226),Props.material(style[1]))
+	var label := Label3D.new()
+	label.text = style[0]
+	label.font_size = 40
+	label.pixel_size = 0.0012
+	label.modulate = Color("#ffedc5")
+	label.position = Vector3(0,-0.016,0.236)
+	label.visibility_range_end = 12
+	root.add_child(label)
+	for x in [-0.19,0.0,0.19]:
+		for z in [-0.1,0.1]:
+			Props.taper(root,0.034,0.075,0.075,1,Vector3(x,0.17,z),glass)
+			Props.cylinder(root,0.034,0.105,Vector3(x,0.25,z),glass)
+			Props.cylinder(root,0.038,0.049,Vector3(x,0.295,z),gold if id==&"champagne_case" else dark)
+
+
 static func model(root: Node3D,id: StringName) -> void:
+	if DRINK_CASES.has(id):
+		_drink_case(root,id)
+		return
 	var brass := Props.material("#cfa65b",0.55)
 	var dark := Props.material("#392e2b")
 	match id:

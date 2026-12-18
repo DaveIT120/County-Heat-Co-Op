@@ -55,6 +55,8 @@ var train_view := false
 var phone: Control
 var military_base: Node3D
 var heist: Node3D
+var casino: Node
+var taxi: Node3D
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
@@ -132,6 +134,14 @@ func _ready() -> void:
 	chase.name = "ChaseMusic"
 	add_child(chase)
 	chase.setup(self)
+	casino = preload("res://county_casino.gd").new()
+	casino.name = "CountyCasino"
+	add_child(casino)
+	casino.setup(self,$Interface)
+	taxi = preload("res://county_taxi.gd").new()
+	taxi.name = "CountyTaxi"
+	add_child(taxi)
+	taxi.setup(self,$Interface)
 	transit = preload("res://county_transit.gd").new()
 	transit.name = "CountyTransit"
 	add_child(transit)
@@ -663,15 +673,23 @@ func _open_property(building: Node3D, from_map: bool) -> void:
 
 
 func _property_price(building: Node3D) -> int:
-	if building.get_meta("underground_bar",false) or building.get_meta("kind","") not in preload("res://property_profile.gd").HOMES:
+	if city.estate_listings.get(String(building.name)) != building:
 		return 0
-	return 350+roundi(float(building.profile.difficulty)*110.0)
+	var footprint: Vector2 = building.footprint
+	var area := footprint.x * footprint.y
+	var large: bool = building.get_meta("kind") == "villa" or area >= 340.0
+	if large:
+		return 1000000 + roundi(maxf(area - 340.0,0.0) * 0.4) * 10000
+	return roundi(lerpf(500000.0,700000.0,clampf(inverse_lerp(190.0,340.0,area),0.0,1.0)) / 5000.0) * 5000
 
 
 func _purchase_selected_property() -> void:
 	if not is_instance_valid(_selected_property):
 		return
-	var key := str(_selected_property.name)
+	purchase_home(String(_selected_property.name))
+
+
+func purchase_home(key: String) -> void:
 	if multiplayer.is_server():
 		_buy_home(multiplayer.get_unique_id(),key)
 	else:
@@ -687,8 +705,8 @@ func _buy_home(peer: int,key: String) -> void:
 	if not multiplayer.is_server() or not in_game or property_owners.has(key) or crime.masked(peer) or crime.wanted(peer)>0:
 		return
 	var player := players.get_node_or_null(str(peer)) as Node3D
-	var site := city.get_node_or_null(NodePath(key)) as Node3D
-	if not player or not site or not site.is_in_group("county_property") or city.nearest_building(player.global_position,12.0)!=site:
+	var site: Node3D = city.estate_listings.get(key)
+	if not player or player.health <= 0 or not is_instance_valid(site):
 		return
 	var price := _property_price(site)
 	var profile: Dictionary = player.appearance
@@ -721,7 +739,9 @@ func _receive_property_owners(owners: Dictionary) -> void:
 		site.set_owned_layout(owned)
 		if owned:
 			population.vacate_home(site)
-			security._remove_security(site)
+			security.vacate_home(site)
+	if is_instance_valid(phone):
+		phone.refresh_estates()
 	if _active_panel==property_panel and is_instance_valid(_selected_property):
 		_open_property(_selected_property,_property_from_map)
 
@@ -742,6 +762,11 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if casino.entry.transitioning():
+		if event.is_action_pressed("pause_menu"):
+			casino.entry.finish(true)
+		get_viewport().set_input_as_handled()
+		return
 	if not in_game:
 		if event.is_action_pressed("pause_menu"):
 			if _active_panel==binding_menu:
@@ -822,6 +847,16 @@ func _input(event: InputEvent) -> void:
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == taxi.dialog:
+		if event.is_action_pressed("pause_menu"):
+			taxi.leave()
+			get_viewport().set_input_as_handled()
+		return
+	if _active_panel in [casino.dialog,casino.lounge.dialog]:
+		if event.is_action_pressed("pause_menu"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
 	if _active_panel == phone:
 		if event.is_action_pressed("phone"):
 			_show_panel(null)
@@ -874,9 +909,32 @@ func _input(event: InputEvent) -> void:
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == null and _opens_flight_blocked_panel(event) and _piloting_fighter():
+		get_viewport().set_input_as_handled()
+		return
+
+	if _active_panel == null and local_gear:
+		var lounge: Node3D = casino.lounge
+		if lounge.seats.has(multiplayer.get_unique_id()):
+			if event.is_action_pressed("jump"):
+				lounge.change_seat(-1)
+				get_viewport().set_input_as_handled()
+				return
+		elif local_gear.drink_index>=0 and event.is_action_pressed("interact"):
+			var stool: int = lounge._available(local_player)
+			if stool>=0:
+				lounge.change_seat(stool)
+				get_viewport().set_input_as_handled()
+				return
 	if _active_panel == null and local_gear and not local_gear.busy():
 		if event.is_action_pressed("phone"):
 			_show_panel(phone)
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("interact") and taxi.board(local_player):
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("interact") and casino.try_open(local_player):
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("interact") and not transit.prompt(local_player,multiplayer.get_unique_id()).is_empty():
@@ -932,6 +990,19 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func _opens_flight_blocked_panel(event: InputEvent) -> bool:
+	for action in [&"field_inventory", &"wardrobe", &"customize_weapon", &"phone",
+			&"world_map", &"property_info", &"coop_menu"]:
+		if event.is_action_pressed(action):
+			return true
+	return Bindings.opens_command_chat(event)
+
+
+func _piloting_fighter() -> bool:
+	var vehicle = field_site.driven_car(multiplayer.get_unique_id())
+	return is_instance_valid(vehicle) and vehicle.is_in_group("player_fighter")
+
+
 func _cancels_activity(event: InputEvent) -> bool:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return false
@@ -942,6 +1013,14 @@ func _cancels_activity(event: InputEvent) -> bool:
 
 
 func _show_panel(panel: Control) -> void:
+	if panel in [field_menu, phone, property_panel, world_map, chat, service_dialog, paint_dialog] and _piloting_fighter():
+		return
+
+	if _active_panel == casino.dialog and panel != casino.dialog:
+		casino.closed()
+	casino.dialog.visible = panel == casino.dialog
+	casino.lounge.dialog.visible = panel == casino.lounge.dialog
+	taxi.dialog.visible = panel == taxi.dialog
 	if _active_panel == field_menu and panel != field_menu:
 		field_menu.close()
 	if _active_panel == service_dialog and panel != service_dialog:
@@ -961,7 +1040,7 @@ func _show_panel(panel: Control) -> void:
 	if is_instance_valid(bar.cast):
 		bar.cast.dialog.visible = panel == bar.cast.dialog
 	world_map.visible = panel == world_map or panel == property_panel and _property_from_map
-	get_viewport().disable_3d = world_map.visible
+	get_viewport().disable_3d = world_map.visible or panel == taxi.dialog
 	world_map.mouse_filter = Control.MOUSE_FILTER_STOP if panel == world_map else Control.MOUSE_FILTER_IGNORE
 	property_panel.visible = panel == property_panel
 	phone.visible = panel == phone
@@ -974,7 +1053,7 @@ func _show_panel(panel: Control) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if panel == null else Input.MOUSE_MODE_VISIBLE
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player:
-		local_player.hud.visible = not world_map.visible and not train_view
+		local_player.hud.visible = not world_map.visible and not train_view and panel != casino.dialog
 		local_player.raise_phone(panel==phone)
 		local_player.set("input_enabled", panel == null)
 		local_player.map_movement = panel==world_map
@@ -1126,6 +1205,8 @@ func _make_player(peer_id: int) -> Node:
 
 
 func _clear_players() -> void:
+	taxi.reset()
+	casino.reset()
 	if bar.transitioning():
 		bar.cancel_session()
 	if is_instance_valid(bar.cast):
@@ -1342,7 +1423,9 @@ func _roster_ready() -> void:
 		military_base.sync_peer(peer_id)
 		if heist:
 			heist.sync_peer(peer_id)
+		taxi.sync_peer(peer_id)
 		security.sync_test_sites(peer_id)
+		casino.lounge.sync(peer_id)
 		population.sync_response(peer_id)
 		clock.sync_clock.rpc_id(peer_id,clock.minutes,clock.seconds())
 		var stock := {}

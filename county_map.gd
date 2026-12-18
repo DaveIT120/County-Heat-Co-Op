@@ -2,6 +2,7 @@ extends Control
 
 signal destination_picked(point: Vector2)
 signal destination_cleared
+signal estate_picked(key: String)
 
 const MapShader := preload("res://county_map.gdshader")
 const Bindings := preload("res://keybindings.gd")
@@ -29,6 +30,7 @@ const POIS := {
 	"police":["Polizei","★",Color("#94b7ff")],
 	"jeweler":["Juwelier","J",Color("#8be1ce")],
 	"bank":["Bank","B",Color("#ebc97e")],
+	"casino":["Casino","♣",Color("#e0ad63")],
 	"fuel":["Tankstelle","T",Color("#f5a889")],
 	"parking":["Parkhaus","P",Color("#afb9ff")],
 	"cafe":["Café","C",Color("#dda6ae")],
@@ -43,6 +45,10 @@ var landmarks := {}
 var world: Node3D
 var expanded := false
 var transit_mode := false
+var estates_mode := false
+var taxi_mode := false
+var taxi_destination := Vector2.INF
+var selected_estate := ""
 var delivery_mode := false
 var delivery := {}
 var _transit_guide := {}
@@ -132,7 +138,8 @@ func _ready() -> void:
 			if not landmarks.has(kind):
 				landmarks[kind] = PackedVector2Array()
 			landmarks[kind].append(_xz(building.global_position))
-	landmarks["guns"] = PackedVector2Array([_xz(world.market.shop.global_position)])
+	if not landmarks.has("guns"):
+		landmarks["guns"] = PackedVector2Array([_xz(world.market.shop.global_position)])
 	var heist_layout: Script = world.get_node("Landscape").heist_layout
 	if heist_layout:
 		landmarks["heist_central"] = PackedVector2Array([heist_layout.BUILDING.get_center()])
@@ -183,7 +190,8 @@ func _process(delta: float) -> void:
 	var player := _local_player()
 	if _interior_scan<=0.0:
 		_interior_scan = 0.16
-		var site: Node3D = world.city.nearest_building(player.global_position,6.0) if player and not show_county_view else null
+		var tracking_taxi: bool = not expanded and (not world.taxi.pickup_on_map(multiplayer.get_unique_id()).is_empty() or world.taxi.dropoff_on_map(multiplayer.get_unique_id()).is_finite())
+		var site: Node3D = world.city.nearest_building(player.global_position,6.0) if player and not show_county_view and not tracking_taxi else null
 		if show_county_view or not site:
 			site = null
 		else:
@@ -222,7 +230,7 @@ func _process(delta: float) -> void:
 	_footprints.scale = Vector2.ONE * factor
 	_footprints.position = _chart.size * 0.5 - _center * factor
 	_footprints.visible = factor > 0.08
-	_network.visible = expanded
+	_network.visible = expanded and not estates_mode and not taxi_mode
 	if _network_dirty:
 		_network_dirty = false
 		_network.queue_redraw()
@@ -246,6 +254,16 @@ func _draw_overlay() -> void:
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
 	_text(chart.position + Vector2(9, 20), "N", 14, MAP_INK)
 	_draw_bridge(chart)
+	if taxi_mode:
+		if taxi_destination.is_finite():
+			_marker(chart,taxi_destination,Accent,"Ziel")
+		var passenger := _local_player()
+		if passenger:
+			_marker(chart,_xz(passenger.global_position),Ally,"Taxi")
+		return
+	if estates_mode:
+		_draw_estates(chart)
+		return
 	if delivery_mode:
 		_draw_owned_homes(chart)
 		_draw_delivery(chart)
@@ -265,6 +283,7 @@ func _draw_overlay() -> void:
 		_marker(chart,FIELD.RANGE_CENTER,Color("#f3a978"),"Schießstand" if expanded else "")
 		_draw_security(chart)
 		_draw_shady_dealers(chart,player)
+		_draw_taxi_pickup(chart)
 	if transit_mode:
 		_text(Vector2(17,size.y-5),"Karte ziehen und zoomen  ·  Haltestelle anklicken oder Ziel mit Rechtsklick setzen",12,Ink)
 	elif expanded:
@@ -333,7 +352,7 @@ func _draw_bridge(chart: Rect2) -> void:
 
 
 func _draw_network() -> void:
-	if delivery_mode:
+	if delivery_mode or estates_mode or taxi_mode:
 		return
 	if not expanded or _chart.size.x<32:
 		return
@@ -408,6 +427,48 @@ func _draw_delivery(chart: Rect2) -> void:
 	if chart.grow(-10.0).has_point(point):
 		_overlay.draw_circle(point,10.0,PANEL_COLOR)
 		Pins.draw(_overlay,point,"delivery",Color("#7ce0c7"))
+
+
+func configure_taxi() -> void:
+	configure_transit()
+	taxi_mode = true
+
+
+func configure_estates() -> void:
+	configure_transit()
+	estates_mode = true
+	_span = 3900.0
+
+
+func _estate_point(chart: Rect2, site: Node3D) -> Vector2:
+	return chart.get_center()+(_xz(site.global_position)-_center)*chart.size.x/_span
+
+
+func _draw_estates(chart: Rect2) -> void:
+	for key: String in world.city.estate_listings:
+		if world.property_owners.has(key):
+			continue
+		var site: Node3D = world.city.estate_listings[key]
+		var point := _estate_point(chart,site)
+		if chart.grow(-10.0).has_point(point):
+			var color := Accent if key == selected_estate else Color("#81e2bd")
+			_overlay.draw_circle(point,9.0,PANEL_COLOR)
+			Pins.draw(_overlay,point,"owned_home",color)
+
+
+func _pick_estate(at: Vector2) -> void:
+	var nearest := ""
+	var distance := 13.0 * 13.0
+	for key: String in world.city.estate_listings:
+		if world.property_owners.has(key):
+			continue
+		var point := _estate_point(_chart,world.city.estate_listings[key])
+		var next := point.distance_squared_to(at)
+		if _chart.grow(-10.0).has_point(point) and next < distance:
+			distance = next
+			nearest = key
+	if not nearest.is_empty():
+		estate_picked.emit(nearest)
 
 
 func configure_transit() -> void:
@@ -577,7 +638,7 @@ func _draw_route(chart: Rect2) -> void:
 		return
 	var color := Color("#61dbf1")
 	var scale_factor := chart.size.x/_span
-	var previous := Vector2.INF
+	var previous: Vector2 = chart.get_center()+(nav.position_xz-_center)*scale_factor
 	for index in range(nav.step,nav.route.size()):
 		var point: Vector2 = chart.get_center()+(nav.route[index].at-_center)*scale_factor
 		if previous.is_finite() and (chart.has_point(point) or chart.has_point(previous)):
@@ -585,6 +646,8 @@ func _draw_route(chart: Rect2) -> void:
 			_overlay.draw_line(previous.clamp(chart.position,chart.end),point.clamp(chart.position,chart.end),color,2.4,true)
 		previous = point
 	var pin: Vector2 = chart.get_center()+(nav.marker-_center)*scale_factor
+	if previous.is_finite() and (chart.has_point(previous) or chart.has_point(pin)):
+		_overlay.draw_dashed_line(previous.clamp(chart.position,chart.end),pin.clamp(chart.position,chart.end),color,2.0,4.0)
 	if chart.grow(-8.0).has_point(pin):
 		_overlay.draw_colored_polygon(PackedVector2Array([pin+Vector2.UP*8,pin+Vector2.RIGHT*6,pin+Vector2.DOWN*8,pin+Vector2.LEFT*6]),color)
 
@@ -681,7 +744,11 @@ func _draw_interior(chart: Rect2) -> void:
 		var point := _plan_point(chart,location)
 		var ratio := _plan_scale(chart)
 		var width: float = maxf(2.0,2.0*player.collider.shape.radius*ratio)
-		_overlay.draw_rect(Rect2(point-Vector2.ONE*width/2,Vector2.ONE*width),Accent if player==_local_player() else Ally)
+		var icon := Rect2(point-Vector2.ONE*width/2,Vector2.ONE*width)
+		var is_local: bool = player == _local_player()
+		if is_local:
+			_overlay.draw_rect(icon.grow(2.0),PANEL_COLOR)
+		_overlay.draw_rect(icon,Accent if is_local else Ally)
 	var label := "EG" if _floor==0 else "%d. OG" % _floor
 	_text(chart.position+Vector2(8,16),label,13,Ink)
 	if expanded:
@@ -868,6 +935,25 @@ func _draw_shady_dealers(chart: Rect2, player: Node3D) -> void:
 			_marker(chart,_xz(at),purple,"")
 
 
+func _draw_taxi_pickup(chart: Rect2) -> void:
+	var peer := multiplayer.get_unique_id()
+	var pickup: Dictionary = world.taxi.pickup_on_map(peer)
+	if pickup.is_empty():
+		var dropoff: Vector3 = world.taxi.dropoff_on_map(peer)
+		if dropoff.is_finite():
+			_marker(chart,_xz(dropoff),Color("#ffe071"),"Taxi-Ziel")
+		return
+	var inset := chart.grow(-13.0)
+	var scale_factor := chart.size.x / _span
+	var center := chart.get_center()
+	var yellow := Color("#ffe071")
+	var live := center + (_xz(pickup.car)-_center)*scale_factor
+	var pin := live.clamp(inset.position,inset.end)
+	_overlay.draw_circle(pin,8.5,PANEL_COLOR)
+	_overlay.draw_circle(pin,6.6,yellow)
+	_overlay.draw_string(ThemeDB.fallback_font,pin+Vector2(-3.1,3.6),"T",HORIZONTAL_ALIGNMENT_LEFT,-1,10,PANEL_COLOR)
+
+
 func _marker(chart: Rect2, position_m: Vector2, color: Color, label: String, forward := Vector2.ZERO) -> void:
 	var point := chart.get_center() + (position_m - _center) * chart.size.x / _span
 	if not chart.grow(-8.0).has_point(point):
@@ -877,8 +963,12 @@ func _marker(chart: Rect2, position_m: Vector2, color: Color, label: String, for
 		_overlay.draw_circle(point, 3, color)
 	else:
 		var flank := forward.orthogonal()
-		_overlay.draw_colored_polygon(PackedVector2Array([point + forward * 9.0,
-			point - forward * 5.0 + flank * 5.0, point - forward * 2.0, point - forward * 5.0 - flank * 5.0]), color)
+		var arrow := PackedVector2Array([point + forward * 9.0,
+			point - forward * 5.0 + flank * 5.0, point - forward * 2.0, point - forward * 5.0 - flank * 5.0])
+		var outline := arrow.duplicate()
+		outline.append(arrow[0])
+		_overlay.draw_polyline(outline,PANEL_COLOR,4.0,true)
+		_overlay.draw_colored_polygon(arrow,color)
 	if not label.is_empty() and point.x < chart.end.x - 75.0 and point.y > chart.position.y + 24.0:
 		_text(point + Vector2(8, -8), label, 12, color)
 
@@ -889,7 +979,7 @@ func _text(at: Vector2, caption: String, font_size: int, color: Color) -> void:
 
 
 func _has_legend(chart: Rect2) -> bool:
-	return expanded and not is_instance_valid(_interior) and size.x-chart.end.x>146.0
+	return expanded and not estates_mode and not taxi_mode and not is_instance_valid(_interior) and size.x-chart.end.x>146.0
 
 
 func _legend_rect(chart: Rect2) -> Rect2:
@@ -970,6 +1060,8 @@ func _gui_input(event: InputEvent) -> void:
 	if not expanded or _interior:
 		return
 	if event is InputEventMouseButton:
+		if estates_mode and event.button_index == MOUSE_BUTTON_RIGHT:
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var chart := _square()
 			if event.pressed and _has_legend(chart):
@@ -981,10 +1073,15 @@ func _gui_input(event: InputEvent) -> void:
 			if event.pressed and _chart.has_point(event.position):
 				_pressed_at = event.position
 			elif transit_mode and _pressed_at.is_finite() and _pressed_at.distance_squared_to(event.position)<25.0 and _chart.has_point(event.position):
-				var at := _world_at(event.position)
-				var stop: Dictionary = world.transit.nearest_stop(at,12.0*_span/_chart.size.x)
-				if not stop.is_empty():
-					destination_picked.emit(stop.at)
+				if estates_mode:
+					_pick_estate(event.position)
+				elif taxi_mode:
+					destination_picked.emit(_world_at(event.position))
+				else:
+					var at := _world_at(event.position)
+					var stop: Dictionary = world.transit.nearest_stop(at,12.0*_span/_chart.size.x)
+					if not stop.is_empty():
+						destination_picked.emit(stop.at)
 			if not event.pressed:
 				_pressed_at = Vector2.INF
 			_panning = event.pressed and _chart.has_point(event.position)

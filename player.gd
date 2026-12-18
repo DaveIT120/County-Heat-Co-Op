@@ -54,9 +54,12 @@ var car_pose := 0.0
 var vehicle: Car
 var phone_raised := false
 var _phone_was_third := false
+var leaving_stool := false
 var transit_seat := Vector2i(-1, -1)
+var taxi_vehicle: Node3D
 var _transit_heading := 0.0
 var _transit_prompt: Label
+var _passenger_seat := false
 var _seat_engaged := false
 var _seat_elapsed := 0.0
 var _seat_origin: Vector3
@@ -197,13 +200,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if heist and heist.carrying(multiplayer.get_unique_id()) and not event is InputEventMouseMotion:
 		if event.is_action("fire") or event.is_action("aim_weapon") or event.is_action("reload") or event.is_action("holster") or _is_heist_slot(event):
 			return
-	if transit_seat.x < 0 and (car_pose<=0.03 or event.is_action("interact")) and gear.handle_input(event):
+	if not is_instance_valid(taxi_vehicle) and transit_seat.x < 0 and (car_pose<=0.03 or event.is_action("interact")) and gear.handle_input(event):
 		return
 	if car_pose > 0.03 and not event is InputEventMouseMotion:
 		return
 	if transit_seat.x>=0 and (not event is InputEventMouseMotion or field_site.get_parent().transit.cinematic.boarding()):
 		return
-	if gear.busy() and not event is InputEventMouseMotion:
+	if gear.busy() and gear.drink_index<0 and not event is InputEventMouseMotion:
 		return
 	if event.is_action_pressed("toggle_camera"):
 		_set_third_person(not third_person)
@@ -265,6 +268,8 @@ func _sync_cameras() -> void:
 	camera.rotation.y = angle_difference(rotation.y, _view_yaw)
 	if _seat_engaged and car_pose >= 0.999 and is_instance_valid(vehicle):
 		var eyes: Vector3 = vehicle.driver_view_position(_eye_offset,over_shoulder)
+		if _passenger_seat:
+			eyes += vehicle.crew_seat_position(1) - vehicle.driver_position()
 		camera.global_transform = Transform3D(vehicle.global_basis.orthonormalized()*Basis(Vector3.UP,_car_look_yaw)*Basis(Vector3.RIGHT,_seat_pitch),eyes)
 	var pitch := clampf(camera.rotation.x, deg_to_rad(-65.0), deg_to_rad(50.0))
 	var look_basis := Basis.from_euler(Vector3(pitch, camera.rotation.y, 0))
@@ -362,6 +367,13 @@ func _physics_process(delta: float) -> void:
 		global_position = global_position.lerp(target,blend)
 		var previous_yaw := rotation.y
 		rotation.y = lerp_angle(rotation.y, _remote_yaw, blend)
+		if field_site and _remote_seat >= 0.98:
+			var peer := get_multiplayer_authority()
+			if not is_instance_valid(vehicle) or not vehicle.has_occupant(peer):
+				vehicle = field_site.occupied_car(peer)
+			if is_instance_valid(vehicle):
+				global_position = vehicle.crew_seat_position(1) if vehicle.passenger_id==peer else vehicle.driver_position()
+				rotation.y = vehicle.horizontal_heading()
 		var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
 		car_pose = lerpf(car_pose, _remote_seat, blend)
 		_posture = _posture.lerp(_remote_posture, blend)
@@ -370,6 +382,8 @@ func _physics_process(delta: float) -> void:
 		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge,
 			_remote_fists, _remote_service, _remote_service_item, _posture, _car_look_yaw)
 		_pose_heist_extras(delta)
+		if field_site and field_site.get_parent().casino.lounge.seats.has(get_multiplayer_authority()):
+			model.stool_pose()
 		return
 	var bar: Node3D = field_site.get_parent().bar
 	if heist_time_ends>0.0 and field_site.get_parent().clock.seconds()>=heist_time_ends:
@@ -396,16 +410,28 @@ func _physics_process(delta: float) -> void:
 	if is_finite(_heist_heading):
 		_heist_heading = INF
 		car_pose = 0.0
+	var lounge: Node3D = field_site.get_parent().casino.lounge
+	if lounge.seats.has(multiplayer.get_unique_id()) and lounge.near(self):
+		velocity = Vector3.ZERO
+		_sync_cameras()
+		_render_and_sync(delta,Vector2.ZERO,true,0.0)
+		model.stool_pose()
+		return
 	var transit: Node3D = field_site.get_parent().transit
 	var transit_text: String = transit.prompt(self,multiplayer.get_unique_id()) if input_enabled and not field_site.get_parent().train_view else ""
+	if transit_text.is_empty() and input_enabled and not field_site.get_parent().train_view:
+		transit_text = field_site.get_parent().taxi.prompt(self,multiplayer.get_unique_id())
 	_transit_prompt.text = "[%s] %s" % [Bindings.display_name(&"interact"), transit_text] if not transit_text.is_empty() else ""
+	if is_instance_valid(taxi_vehicle):
+		_ride_taxi(delta)
+		return
 	if transit_seat.x >= 0:
 		_ride_transit(delta, transit.lines[transit_seat.x].car)
 		return
 
-	if field_site and (not is_instance_valid(vehicle) or vehicle.driver_id != multiplayer.get_unique_id() and car_pose <= 0.0 and not _seat_engaged):
-		vehicle = field_site.driven_car(multiplayer.get_unique_id())
-	if is_instance_valid(vehicle) and (vehicle.driver_id == multiplayer.get_unique_id() or car_pose > 0.0 or _seat_engaged):
+	if field_site and (not is_instance_valid(vehicle) or not vehicle.has_occupant(multiplayer.get_unique_id()) and car_pose <= 0.0 and not _seat_engaged):
+		vehicle = field_site.occupied_car(multiplayer.get_unique_id())
+	if is_instance_valid(vehicle) and (vehicle.has_occupant(multiplayer.get_unique_id()) or car_pose > 0.0 or _seat_engaged):
 		_ride(delta, vehicle)
 		return
 	var axes := Vector2.ZERO
@@ -414,7 +440,8 @@ func _physics_process(delta: float) -> void:
 	var slide_pressed := false
 	if heist_time_scale>0.0 and _movement_enabled() and not gear.locked() and not gear.activity_blocks_movement():
 		axes = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		jump = Input.is_action_just_pressed("jump")
+		jump = Input.is_action_just_pressed("jump") and not leaving_stool
+		leaving_stool = false
 		crouch_pressed = Input.is_action_just_pressed("crouch")
 		slide_pressed = Input.is_action_just_pressed("fly_down")
 	_move_local(delta, axes, jump, crouch_pressed, slide_pressed)
@@ -776,6 +803,35 @@ func raise_phone(active: bool) -> void:
 		_set_third_person(_phone_was_third)
 
 
+func set_taxi_seat(car: Node3D, exit_at: Vector3) -> void:
+	taxi_vehicle = car
+	collider.set_deferred("disabled",is_instance_valid(car))
+	car_pose = 1.0 if is_instance_valid(car) else 0.0
+	if is_instance_valid(car):
+		gear.pack_mount()
+		_reset_posture()
+		_transit_heading = INF
+	elif exit_at.is_finite():
+		teleport_on_foot(exit_at)
+
+
+func _ride_taxi(delta: float) -> void:
+	var previous_yaw := rotation.y
+	var heading: float = taxi_vehicle.horizontal_heading()
+	if is_finite(_transit_heading):
+		_view_yaw += angle_difference(_transit_heading,heading)
+	else:
+		_view_yaw = heading
+	_transit_heading = heading
+	rotation.y = heading
+	global_position = taxi_vehicle.to_global(Vector3(0.42,0.77,0.85))
+	velocity = Vector3.ZERO
+	running = false
+	_shot_facing_time = 0.0
+	_sync_cameras()
+	_render_and_sync(delta,Vector2.ZERO,true,angle_difference(previous_yaw,rotation.y)/delta)
+
+
 func set_transit_seat(assignment: Vector2i, exit_at: Vector3) -> void:
 	transit_seat = assignment
 	collider.set_deferred("disabled", assignment.x >= 0)
@@ -858,14 +914,16 @@ func _ride_transit(delta: float, car: Node3D) -> void:
 
 
 func _ride(delta: float, car: Car) -> void:
-	var driving := car.driver_id == multiplayer.get_unique_id()
+	var seated := car.has_occupant(multiplayer.get_unique_id())
+	if seated:
+		_passenger_seat = car.passenger_id==multiplayer.get_unique_id()
 	var previous_yaw := rotation.y
 	var car_heading := car.horizontal_heading()
-	if driving != _seat_engaged:
-		_seat_engaged = driving
+	if seated != _seat_engaged:
+		_seat_engaged = seated
 		_seat_elapsed = 0.0
 		_seat_origin = global_position
-		if driving:
+		if seated:
 			_seat_was_third = third_person
 			_set_third_person(false)
 			_car_look_yaw = 0.0
@@ -874,21 +932,23 @@ func _ride(delta: float, car: Car) -> void:
 			collider.disabled = true
 	_seat_elapsed = minf(_seat_elapsed + delta / Car.DOOR_TIME, 1.0)
 	var blend := smoothstep(0.0, 1.0, _seat_elapsed)
-	var endpoint := car.driver_position() if driving else car.exit_position()
+	var endpoint := car.driver_position() if seated else car.exit_position()
+	if _passenger_seat:
+		endpoint = car.crew_seat_position(1) if seated else car.passenger_exit_position()
 	if _seat_elapsed < 1.0:
-		var waypoint := car.door_position()
+		var waypoint := car.passenger_door_position() if _passenger_seat else car.door_position()
 		var entering_door := _seat_origin.lerp(waypoint, blend)
 		var leaving_door := waypoint.lerp(endpoint, blend)
 		global_position = entering_door.lerp(leaving_door, blend)
 	else:
 		global_position = endpoint
-	car_pose = blend if driving else 1.0 - blend
+	car_pose = blend if seated else 1.0 - blend
 	rotation.y = lerp_angle(rotation.y, car_heading, 1.0 - exp(-10.0 * delta))
-	if driving and _seat_elapsed < 1.0:
+	if seated and _seat_elapsed < 1.0:
 		_car_look_yaw = lerpf(_car_look_yaw, 0.0, 1.0 - exp(-7.0 * delta))
 		camera.rotation.x = lerpf(camera.rotation.x, spawn_pitch, 1.0 - exp(-6.0 * delta))
 	_view_yaw = car_heading + _car_look_yaw
-	if driving:
+	if seated and not _passenger_seat:
 		var control := Vector3.ZERO
 		if _movement_enabled() and _seat_elapsed >= 1.0:
 			var axes := Input.get_vector("vehicle_left","vehicle_right","vehicle_forward","vehicle_reverse")
@@ -901,7 +961,7 @@ func _ride(delta: float, car: Car) -> void:
 		if _movement_enabled() and not car.is_in_group("player_helicopter") and not car.is_in_group("player_fighter"):
 			control = field_site.get_parent().waypoints.controls(car,control)
 		car.submit_controls(control)
-	elif _seat_elapsed >= 1.0:
+	elif not seated and _seat_elapsed >= 1.0:
 		camera.rotation = Vector3(_seat_pitch,0,0)
 		collider.disabled = false
 		_set_third_person(_seat_was_third)
@@ -949,7 +1009,7 @@ func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pi
 	_remote_kit = kit
 	_remote_throw_charge = clampf(charge, -1.0, 1.0)
 	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 1)) if fists.is_finite() else Vector3.ZERO
-	_remote_service = service.clamp(Vector2(-1, -12), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
+	_remote_service = service.clamp(Vector2(-1, -19), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
 	_remote_service_item = part
 	_remote_posture = posture.clamp(Vector2.ZERO, Vector2.ONE) if posture.is_finite() else Vector2.ZERO
 	_remote_car_look = clampf(car_look, -PI, PI) if is_finite(car_look) else 0.0

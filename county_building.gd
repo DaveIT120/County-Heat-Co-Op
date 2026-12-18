@@ -16,9 +16,9 @@ const RoomLayout := preload("res://county_room_layout.gd")
 const FloorPlan := preload("res://county_floor_plan.gd")
 const Tower := preload("res://county_tower_plan.gd")
 const SIGNS := {"bank":"COUNTY TRUST", "police":"COUNTY POLICE", "jeweler":"OPAL & ORE",
-	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS", "dealer":"COUNTY AUTO SALES"}
+	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "guns":"COUNTY GUNS", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS", "dealer":"COUNTY AUTO SALES"}
 const ACCENTS := {"bank":"#555d4e", "police":"#344d73", "jeweler":"#22645b", "fuel":"#d45739",
-	"cafe":"#a44337", "market":"#527549", "stash":"#494738", "garage":"#445e66", "dealer":"#334f65"}
+	"cafe":"#a44337", "guns":"#29424b", "market":"#527549", "stash":"#494738", "casino":"#38283f", "garage":"#445e66", "dealer":"#334f65"}
 var pieces: Array[Transform3D] = []
 var colors: Array[Color] = []
 static var cube: BoxMesh
@@ -63,6 +63,9 @@ func _box(p: Vector3, size: Vector3, tint: String, solid := false) -> void:
 func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> void:
 	set_meta("kind",kind)
 	profile = Property.make(absi(String(name).hash()) + variation, kind)
+	if kind=="casino":
+		profile.title = "County Grand Casino"
+		profile.difficulty = 7.5
 	if kind=="stash":
 		set_meta("stash_tier",variation)
 		profile.title = ["Abgelegenes Lagerhaus","Abgelegenes Labor","Großes Lagerhaus"][variation-1]
@@ -134,7 +137,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		_home_garage(w,front,apron,wall,accent)
 	if kind in ["house","villa","terrace"]:
 		_garden(w, front, variation)
-	var multilevel := urban or kind in ["house","villa"] or (kind=="stash" and variation>1)
+	var multilevel := urban or kind in ["house","villa","casino"] or (kind=="stash" and variation>1)
 	if not multilevel:
 		_box(Vector3(0,h+0.12,0),Vector3(w+0.6,0.24,d+0.7),accent,true)
 	if multilevel:
@@ -178,6 +181,8 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		_box(register+Vector3.UP*0.06,Vector3(0.43,0.12,0.34),DARK)
 		_box(register+Vector3(0,0.23,0.08),Vector3(0.37,0.25,0.07),"#536e71")
 		set_meta("cashier_station",Vector3(register.x,0.10,register.z-0.98))
+	if kind=="casino":
+		preload("res://county_casino_floor.gd").furnish(self)
 	set_meta("exterior_visual",_batch(440.0 if storeys<10 else 1040.0))
 	if not panes.is_empty():
 		if glazing == null:
@@ -227,6 +232,12 @@ func _build_rear_wall() -> void:
 	var half := footprint.x/2
 	var material := preload("res://prop_mesh.gd").material(_wall_color)
 	var props := preload("res://prop_mesh.gd")
+	if get_meta("kind","") == "casino":
+		var dims := Vector3(footprint.x,ground_height,0.26)
+		var at := Vector3(0,ground_height/2,front)
+		props.box(_rear_shell,dims,at,material)
+		props.solid_box(_rear_shell,dims,at)
+		return
 	rear_door = add_door(_rear_shell,Vector3(x,0.07,front),0.0,1.65,2.4,room_generation())
 	# Pursuit and the map use building-local door coordinates.
 	for gap in [Vector2(-half,x-0.825),Vector2(x+0.825,half)]:
@@ -342,7 +353,7 @@ func clear_bar_house() -> void:
 
 
 func _build_ground_room() -> void:
-	if get_meta("underground_bar",false):
+	if get_meta("underground_bar",false) or get_meta("kind","")=="casino":
 		ground_room = _room_shell(0.0,0.0)
 		ground_room.profile = profile
 		return
@@ -498,7 +509,7 @@ func _pool(at: Vector3, dims: Vector2) -> void:
 
 # Blade signs face traffic in both directions along the street.
 func _street_sign(kind: String, w: float, front: float, h: float, accent: String) -> void:
-	var titles := {"police":"POLICE","bank":"BANK","jeweler":"JEWELRY","fuel":"GAS","cafe":"CAFE","market":"GROCERY","garage":"SERVICE","dealer":"AUTO SALES"}
+	var titles := {"guns":"GUNS","police":"POLICE","bank":"BANK","jeweler":"JEWELRY","fuel":"GAS","cafe":"CAFE","market":"GROCERY","garage":"SERVICE","dealer":"AUTO SALES"}
 	var at := Vector3(w*0.36,h+0.9,front+0.8)
 	_box(at-Vector3.UP*0.95,Vector3(0.16,2.4,0.16),DARK)
 	_box(at,Vector3(0.28,1.35,3.8),accent)
@@ -581,6 +592,8 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 		storeys = 1
 	elif kind == "stash":
 		storeys = variation-1
+	elif kind == "casino":
+		storeys = 3
 	base_height = base
 	room_size = Vector2(w,d)
 	interior_seed = variation
@@ -593,13 +606,14 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 		if not tower_layout:
 			_stairs(lane,lower,y)
 			var slab := Rect2(-w/2,-d/2,w-STAIR_WIDTH,d)
+			var fascia := "#282030" if kind=="casino" else TRIM
 			for section in subtract_duct(slab) if has_room_duct() else [slab]:
 				var center: Vector2 = section.get_center()
-				_box(Vector3(center.x,y-0.09,center.y),Vector3(section.size.x,0.18,section.size.y),TRIM,true)
+				_box(Vector3(center.x,y-0.09,center.y),Vector3(section.size.x,0.18,section.size.y),fascia,true)
 		var landing := (d-run)/2
 		for side in [-1,1]:
 			if not tower_layout:
-				_box(Vector3(lane,y-0.09,side*(run+landing)/2),Vector3(STAIR_WIDTH,0.18,landing),TRIM,true)
+				_box(Vector3(lane,y-0.09,side*(run+landing)/2),Vector3(STAIR_WIDTH,0.18,landing),"#282030" if kind=="casino" else TRIM,true)
 			_box(Vector3(side*w/2,y+STOREY/2,0),Vector3(0.20,STOREY,d),wall,true)
 			var balcony: bool = side == 1 and (kind in ["villa","terrace","apartment"] or kind == "hotel" and level%3 == 0)
 			if kind=="stash":
@@ -851,16 +865,21 @@ func _stairs(x: float, bottom: float, top: float) -> void:
 	var rise := top-bottom
 	var run := stair_run()
 	var steps := ceili(rise/0.18)
+	var casino: bool = get_meta("kind","")=="casino"
 	for i in steps:
 		var step_top := bottom+(i+1)*rise/steps
-		_box(Vector3(x,step_top-0.085,run*(0.5-(i+0.5)/steps)),Vector3(STAIR_WIDTH,0.17,run/steps+0.015),"#aa9279")
+		var z := run*(0.5-(i+0.5)/steps)
+		_box(Vector3(x,step_top-0.085,z),Vector3(STAIR_WIDTH,0.17,run/steps+0.015),"#302034" if casino else "#aa9279")
+		if casino:
+			_box(Vector3(x,step_top,z),Vector3(1.63,0.016,run/steps),"#802844")
+			_box(Vector3(x,step_top-0.007,z+run/steps*0.5),Vector3(1.87,0.034,0.024),"#d4a84e")
 	# A continuous walking surface avoids snagging a capsule on individual risers.
 	var slope := Basis(Vector3.RIGHT,atan2(rise,run))
 	var middle := Vector3(x,(bottom+top)/2,0)
 	_solid(Transform3D(slope,middle-slope.y*0.08),Vector3(STAIR_WIDTH,0.16,Vector2(run,rise).length()))
 	var rail := Vector3(x+STAIR_WIDTH*0.43,(bottom+top)/2+0.87,0)
 	pieces.append(Transform3D(slope * Basis.IDENTITY.scaled(Vector3(0.075,0.085,Vector2(run,rise).length())),rail))
-	colors.append(Color(DARK))
+	colors.append(Color("#d4a84e" if casino else DARK))
 	for i in 5:
 		var t := i/4.0
 		_box(Vector3(rail.x,lerpf(bottom,top,t)+0.43,run*(0.5-t)),Vector3(0.05,0.86,0.05),DARK)
@@ -1247,7 +1266,7 @@ func _load_upper_room(index: int) -> Node3D:
 			room.set_meta("stash_floor",index+1)
 		var kind: String = get_meta("kind")
 		var interior := preload("res://city_interior.gd").new()
-		if get_meta("underground_bar",false):
+		if get_meta("underground_bar",false) or kind=="casino":
 			loaded_rooms[index] = room
 			return room
 		if uses_generated_rooms():
@@ -1330,7 +1349,7 @@ func _room_at(point: Vector3, floor_index: int) -> int:
 
 func _entry_for(outside: Vector3) -> Fixture:
 	var here := to_local(outside)
-	return rear_door if here.z < 0.0 or not is_instance_valid(front_door) else front_door
+	return rear_door if is_instance_valid(rear_door) and (here.z < 0.0 or not is_instance_valid(front_door)) else front_door
 
 
 func _entrance_corner(outside: Vector3, entry: Fixture) -> Vector3:
@@ -1521,7 +1540,7 @@ func _route_step(steps: Array[Dictionary], at: Vector3, door: Node3D = null, out
 
 func _furnish(kind: String, w: float, d: float, front: float, accent: String) -> void:
 	# Keep the middle aisle open from curb to counter.
-	if kind not in ["market","bank"] and not uses_generated_rooms():
+	if kind not in ["market","bank","guns"] and not uses_generated_rooms():
 		_box(Vector3(-w*0.22,0.58,-d*0.23),Vector3(w*0.34,1.16,1.05),accent,true)
 	match kind:
 		"bank", "police":

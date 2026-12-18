@@ -67,7 +67,8 @@ func build(heist_layout: Script = null) -> void:
 	_route([Vector2(-740,120),Vector2(-710,120),_junction(-610,117)],9)
 	_route([_junction(612,220),Vector2(714,160),Vector2(768,160)],9)
 	_route([Vector2(1048,160),Vector2(1120,160),Vector2(1250,20),Vector2(1150,-250)],9)
-	_route([Vector2(1320,-720),Vector2(1400,-824),Vector2(1440,-900),Vector2(1440,-929)],10)
+	_route([_junction(510,-411),Vector2(536,-503),Vector2(510,-620)],9)
+	_route([Vector2(875,-890),Vector2(1010,-1020),Vector2(1150,-1150),Vector2(1248,-1310),Vector2(1248,-1379),Vector2(1248,-1410)],10)
 	_link_bridge(Vector2(-1020,120),Vector2(-740,120),9)
 	_link_bridge(Vector2(768,160),Vector2(1048,160),9)
 	_link_bridge(Vector2(-112,-40),Vector2(112,-40),11)
@@ -274,9 +275,26 @@ func reserved(p: Vector2) -> bool:
 	return false
 
 
+var _decks: Array[Dictionary] = []
+
+
+func navigation_height(point: Vector2, direction: Vector2, ground: float) -> float:
+	for deck in _decks:
+		var corridor: Rect2 = deck.rect
+		if not corridor.has_point(point):
+			continue
+		var vertical := corridor.size.y > corridor.size.x
+		if vertical != (absf(direction.y) > absf(direction.x)):
+			continue
+		var offset := point - corridor.get_center()
+		return _deck_height(offset.y if vertical else offset.x, deck.half_length, deck.height)
+	return ground
+
+
 func _build_viaduct(bridge_name: String, corridor: Rect2, height: float) -> void:
 	var length := int(maxf(corridor.size.x, corridor.size.y))
 	var half_length := length / 2
+	_decks.append({"rect":corridor,"half_length":half_length,"height":height})
 	var width := minf(corridor.size.x, corridor.size.y)
 	var bridge := Node3D.new()
 	bridge.name = bridge_name

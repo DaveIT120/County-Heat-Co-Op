@@ -88,7 +88,7 @@ func build(identity: Dictionary, police := false) -> void:
 	collider.shape = capsule
 	collider.position.y = 0.84
 	add_child(collider)
-	_jacket = Color("#566349" if response_uniform=="military" else "#0e0f11" if response_uniform=="swat_shield" else "#9c1c1c" if response_uniform=="swat_medic" else "#303740" if response_uniform=="swat" else "#28282d" if response_uniform=="mafia" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
+	_jacket = Color("#364954" if response_uniform=="security" else "#566349" if response_uniform=="military" else "#0e0f11" if response_uniform=="swat_shield" else "#9c1c1c" if response_uniform=="swat_medic" else "#303740" if response_uniform=="swat" else "#28282d" if response_uniform=="mafia" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
 	_jacket = identity.get("uniform_color",_jacket)
 	_proxy = Proxy.new()
 	add_child(_proxy)
@@ -287,7 +287,7 @@ func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, hea
 
 
 func receive_shot(amount: int, from: Vector3, attacker: int, shove: float, point := Vector3.INF) -> bool:
-	var damage := amount if uniform else health
+	var damage := amount if uniform or response_uniform=="security" else health
 	if damage>=health:
 		fatal_point = point
 		var hit := point if point.is_finite() else global_position+Vector3.UP*1.1

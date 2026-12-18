@@ -153,7 +153,7 @@ func _receive_mask_pose(peer: int, start: float, wearing: bool) -> void:
 
 
 func viable(site: Node3D) -> bool:
-	return is_instance_valid(site) and not site.get_meta("private_property",false) and not site.get_meta("underground_bar",false) and site.get_meta("kind","") in ["house","villa","terrace","apartment","office","hotel","market","bank","jeweler","cafe","garage","dealer","fuel","stash"]
+	return is_instance_valid(site) and not site.get_meta("private_property",false) and not site.get_meta("underground_bar",false) and site.get_meta("kind","") in ["house","villa","terrace","apartment","office","hotel","market","bank","jeweler","cafe","garage","dealer","fuel","stash","casino"]
 
 
 func can_fire(peer: int, at: Vector3) -> bool:
@@ -324,6 +324,9 @@ func loot_manifest(site: Node3D) -> Dictionary:
 	var floor_index: int = entry.next
 	site.ensure_ground_room()
 	var room: Node3D = site.ground_room if floor_index==0 else site._load_upper_room(floor_index-1)
+	if floor_index==0 and site.has_meta("drink_cases"):
+		for crate in site.get_meta("drink_cases"):
+			entry.items[crate.action] = [0,crate.global_position]
 	if floor_index==0 and site.has_meta("bank_vault"):
 		var vault: Node3D = site.get_meta("bank_vault")
 		entry.items[vault.action] = [0,vault.global_position]

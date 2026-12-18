@@ -21,30 +21,31 @@ func build_garage(number: int) -> void:
 	var approach := Transform3D(tilt,Vector3(0,ENTRY_HEIGHT-approach_rise/2,23.0)-tilt.y*0.125)
 	var size := Vector3(10,0.25,Vector2(8,approach_rise).length())
 	pieces.append(Transform3D(tilt*Basis.IDENTITY.scaled(size),approach.origin))
-	colors.append(Color("#666965"))
+	colors.append(Color("#484c49"))
 	_solid(approach,size)
-	var concrete := "#adafa9"
-	var edge := "#566669"
+	var concrete := "#606660"
+	var edge := "#38464a"
 	for level in decks:
+		var deck_tint := concrete if level==decks-1 else "#444b49"
 		var y := ENTRY_HEIGHT+level*RISE
 		# The east bay stays open above the ramp. Full-width landings connect each lap.
-		_box(Vector3(-5,y-0.12,0),Vector3(34,0.24,DEPTH),concrete,true)
+		_box(Vector3(-5,y-0.12,0),Vector3(34,0.24,DEPTH),deck_tint,true)
 		for side in [-1,1]:
-			_box(Vector3(17,y-0.12,side*(DEPTH+RUN_LENGTH)/4),Vector3(10,0.24,(DEPTH-RUN_LENGTH)/2),concrete,true)
+			_box(Vector3(17,y-0.12,side*(DEPTH+RUN_LENGTH)/4),Vector3(10,0.24,(DEPTH-RUN_LENGTH)/2),deck_tint,true)
 			_box(Vector3(side*(WIDTH/2-0.2),y+0.48,0),Vector3(0.35,0.96,DEPTH),edge,true)
 			if level > 0 or side < 0:
 				_box(Vector3(0,y+0.48,side*DEPTH/2),Vector3(WIDTH,0.96,0.35),edge,true)
 		for z in [-12,0,12]:
 			for x in [-21,-3,21]:
-				_box(Vector3(x,y+RISE/2,z),Vector3(0.65,RISE,0.65),concrete,true)
+				_box(Vector3(x,y+RISE/2,z),Vector3(0.65,RISE,0.65),deck_tint,true)
 		for z in range(-14,15,3):
-			_box(Vector3(-18.5,y+0.015,z),Vector3(5.2,0.02,0.1),"#fff0bb")
+			_box(Vector3(-18.5,y+0.015,z),Vector3(5.2,0.02,0.1),"#b5ad88")
 		if level < decks-1:
 			var slope := Basis(Vector3.RIGHT,atan2(RISE,RUN_LENGTH))
 			var pose := Transform3D(slope,Vector3(17,y+RISE/2,0)-slope.y*0.11)
 			var dims := Vector3(9.8,0.22,Vector2(RUN_LENGTH,RISE).length())
 			pieces.append(Transform3D(slope*Basis.IDENTITY.scaled(dims),pose.origin))
-			colors.append(Color(concrete))
+			colors.append(Color(deck_tint))
 			_solid(pose,dims)
 		var sign_label := Label3D.new()
 		sign_label.text = "P  /  COUNTY PARKING %02d" % number if level == 0 else "P%d" % (level+1)

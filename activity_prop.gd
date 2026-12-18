@@ -5,6 +5,14 @@ const Items := preload("res://item_models.gd")
 
 
 static func build(root: Node3D, item: StringName) -> void:
+	if String(item).begins_with("lounge_"):
+		const Drinks := preload("res://casino_drinks.gd")
+		var index := int(String(item).get_slice("_",1))
+		var remaining := int(String(item).get_slice("_",2))
+		if index>=0 and index<Drinks.MENU.size():
+			root.set_meta("drink",index)
+			Drinks.build(root,index,clampi(remaining,1,Drinks.MENU[index].sips))
+		return
 	match item:
 		&"blunt":
 			_build_smoking_props(root)
