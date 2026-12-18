@@ -10,6 +10,7 @@ const SLOT_PAYOUT := [4, 8, 24, 80]
 const LIMIT := 500
 const REACH := 2.2
 
+var lounge := preload("res://casino_bar.gd").new()
 var world: Node
 var entry := preload("res://county_casino_entry.gd").new()
 var dialog: PanelContainer
@@ -37,6 +38,9 @@ func setup(owner: Node, interface: Node) -> void:
 	entry.setup(world,interface)
 	for site in world.city.buildings:
 		if site.get_meta("kind","") == "casino":
+			lounge.name = "GoldRoom"
+			site.add_child(lounge)
+			lounge.setup(world,site,interface)
 			var crowd := preload("res://county_casino_crowd.gd").new()
 			crowd.name = "CasinoCrowd"
 			crowd.casino = self
@@ -114,6 +118,7 @@ func setup(owner: Node, interface: Node) -> void:
 
 
 func reset() -> void:
+	lounge.reset()
 	entry.finish(false)
 	if dialog.visible:
 		world._show_panel(null)
@@ -122,11 +127,15 @@ func reset() -> void:
 
 
 func _clear_peer(peer: int) -> void:
+	lounge.clear_peer(peer)
 	active.erase(peer)
 	_last_action.erase(peer)
 
 
 func try_open(player: Node3D) -> bool:
+	if lounge.near(player):
+		lounge.interact(player)
+		return true
 	if not is_instance_valid(player) or player.health <= 0 or player.car_pose > 0.03:
 		return false
 	var site: Node3D = world.city.nearest_building(player.global_position, 2.5)

@@ -304,6 +304,34 @@ func holster_sidearm(id: StringName) -> Node3D:
 	return holster
 
 
+func bar_pose(delta: float, phase: float, glass: StringName, glance: float) -> void:
+	animate(delta,Vector2.ZERO,true,0.0,glance,0.0,0,0.0,&"",0.0,-1.0,
+		Vector3.ZERO,Vector2(phase,-19.0),glass)
+	for leg in 2:
+		_thighs[leg].rotation.x = 1.37
+		_shins[leg].rotation.x = -1.73
+	_reach_hand(0,Vector3(-0.19,0.03,-0.23),1.0)
+
+
+func slot_pose(elapsed: float, angry: bool) -> void:
+	var result := elapsed - 1.65
+	var excitement := smoothstep(0.0,0.35,elapsed) * (1.0-smoothstep(-0.08,0.18,result))
+	var loss := smoothstep(0.0,0.42,result) * (1.0-smoothstep(1.4,2.2,result))
+	var bounce := sin(elapsed*15.0)*excitement
+	var slam := sin(clampf(result,0.0,0.6)*PI/0.6) if angry else 0.0
+	_torso.rotation.x = -0.10 - excitement*0.16 - bounce*0.055 - loss*(0.14 if angry else 0.32)
+	_head.rotation = Vector3(0.08+bounce*0.07-loss*0.36,sin(result*12.0)*loss*0.25 if angry else 0.0,0)
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		_thighs[i].rotation.x = 1.46
+		_shins[i].rotation.x = -1.69
+		var hand := Vector3(side*0.21,0.17,-0.39)
+		hand = hand.lerp(Vector3(side*0.24,0.46+side*bounce*0.10,-0.32),excitement)
+		var frustrated := Vector3(side*0.24,0.16+slam*0.40,-0.39)
+		var sad := Vector3(side*0.13,0.53,-0.21) if i==1 else Vector3(-0.24,0.03,-0.23)
+		_reach_hand(i,hand.lerp(frustrated if angry else sad,loss),1.0)
+
+
 func dealer_pose(lean: float, reach := 0.0, offering := false) -> void:
 	_torso.rotation.x = lean*0.20
 	_head.rotation.x = -lean*0.12
@@ -408,7 +436,19 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		for i in 2:
 			var side := -1.0 if i==0 else 1.0
 			_reach_hand(i,Vector3(side*0.14,0.035,-0.23),0.94)
-	if servicing and service.y in [-17.0,-18.0]:
+	if servicing and service.y==-19.0 and is_instance_valid(_service_model) and _service_model.has_meta("drink"):
+		const Drinks := preload("res://casino_drinks.gd")
+		var index: int = _service_model.get_meta("drink")
+		var motion := Drinks.sip(index,service.x)
+		var height: float = Drinks.MENU[index].height
+		var tilt := Basis(Vector3.RIGHT,motion.y)
+		var rim := Vector3(0.24,0.25+height*0.6,-0.32).lerp(Vector3(0.02,0.53,-0.19),motion.x)
+		rim.x += motion.z*0.04
+		var bottom := rim-tilt.y*height
+		_reach_hand(1,bottom+tilt.y*height*0.4+Vector3.RIGHT*0.06,1.0)
+		_head.rotation.x = motion.y*0.24
+		_service_model.global_transform = _torso.global_transform*Transform3D(tilt,bottom)
+	elif servicing and service.y in [-17.0,-18.0]:
 		_pose_blunt(service.x,service.y==-18.0)
 	elif servicing and service.y==-11.0:
 		_reach_hand(1,Vector3(0.10,0.57,-0.33),1.0)
@@ -531,7 +571,7 @@ func _set_service_item(item: StringName) -> void:
 		_service_model.queue_free()
 		_service_model = null
 	_service_id = item
-	if item!=&"" and (item in [&"face_mask",&"wire_cutters",&"water_bottle",&"park_book",&"county_phone"] or String(item).begins_with("bar_drink_") or not Catalog.item(item).is_empty()):
+	if item!=&"" and (item in [&"face_mask",&"wire_cutters",&"water_bottle",&"park_book",&"county_phone"] or String(item).begins_with("lounge_") or String(item).begins_with("bar_drink_") or not Catalog.item(item).is_empty()):
 		_service_model = Props.pivot(_service_anchor, Vector3.ZERO)
 		_service_model.scale = Vector3.ONE * 0.64
 		preload("res://activity_prop.gd").build(_service_model,item)

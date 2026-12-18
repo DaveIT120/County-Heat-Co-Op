@@ -298,6 +298,22 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_lens_material.set_shader_parameter("opacity", fade)
 		_lens_material.set_shader_parameter("sniper", sniper)
 		_lens_material.set_shader_parameter("lens_zoom", 1.0 if sniper else float(magnification))
+	if servicing and service.y==-19.0 and is_instance_valid(_service_prop) and _service_prop.has_meta("drink"):
+		const Drinks := preload("res://casino_drinks.gd")
+		var index: int = _service_prop.get_meta("drink")
+		var motion := Drinks.sip(index,service.x)
+		var height: float = Drinks.MENU[index].height
+		var tilt := Basis(Vector3.RIGHT,motion.y)
+		var rim := Vector3(0.155,-0.175+height*0.65,-0.54).lerp(Vector3(0.015,-0.048,-0.165),motion.x)
+		rim.x += 0.035*motion.z
+		var bottom := rim-tilt.y*height
+		_right.position = bottom+tilt.y*height*0.40+Vector3(0.064,0,0)
+		_right.rotation = Vector3(motion.y,-0.31,0.12+motion.z*0.13)
+		_service_prop.transform = Transform3D(_right.basis.inverse()*tilt,_right.basis.inverse()*(bottom-_right.position))
+		_left.position = Vector3(-0.25,-0.40,-0.46)
+		_left.rotation = Vector3.ZERO
+		_connect_arms(0.26)
+		return
 	if servicing and service.y==-17.0:
 		_pose_blunt(service.x)
 		return
@@ -378,6 +394,9 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 				_carried.position = Vector3(0,-0.27,-0.73) + Vector3(0,0.12,0.20)*maxf(0.0,throw_charge)
 				_carried.rotation = Vector3.ZERO
 				var grip := 0.39 if _carried_id == &"painting" else 0.25
+				if Catalog.Valuables.DRINK_CASES.has(_carried_id):
+					grip = 0.35
+					_carried.position.y -= 0.13
 				_right.position = _carried.position + Vector3(grip,-0.08,0.05)
 				_left.position = _carried.position + Vector3(-grip,-0.08,0.05)
 			elif _carried_id in Catalog.Valuables.MELEE:

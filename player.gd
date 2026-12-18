@@ -184,7 +184,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if transit_seat.x>=0 and (not event is InputEventMouseMotion or field_site.get_parent().transit.cinematic.boarding()):
 		return
-	if gear.busy() and not event is InputEventMouseMotion:
+	if gear.busy() and gear.drink_index<0 and not event is InputEventMouseMotion:
 		return
 	if event.is_action_pressed("toggle_camera"):
 		_set_third_person(not third_person)
@@ -842,7 +842,7 @@ func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pi
 	_remote_kit = kit
 	_remote_throw_charge = clampf(charge, -1.0, 1.0)
 	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 1)) if fists.is_finite() else Vector3.ZERO
-	_remote_service = service.clamp(Vector2(-1, -12), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
+	_remote_service = service.clamp(Vector2(-1, -19), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
 	_remote_service_item = part
 	_remote_posture = posture.clamp(Vector2.ZERO, Vector2.ONE) if posture.is_finite() else Vector2.ZERO
 	_remote_car_look = clampf(car_look, -PI, PI) if is_finite(car_look) else 0.0

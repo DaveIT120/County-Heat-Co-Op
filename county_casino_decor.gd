@@ -79,6 +79,8 @@ func interior(site: Node3D, floor_index: int, y: float, ceiling: float) -> void:
 	for side in [-1.0, 1.0]:
 		_box(Vector3(side * 1.25, y + 0.044, 0), Vector3(0.065, 0.006, depth - 1.15), palette[2])
 		for z in [-9.0, 0.0, 9.0]:
+			if floor_index==0 and side==1.0 and z==-9.0:
+				continue
 			var x: float = side * (half.x - 5)
 			_box(Vector3(x, y + 0.18, z), Vector3(0.73, 0.36, 0.73), GOLD)
 			_box(Vector3(x, (y + ceiling) * 0.5, z), Vector3(0.573, ceiling - y - 0.55, 0.10), palette[2])
@@ -175,7 +177,7 @@ func _box(at: Vector3, size: Vector3, tint: String, lit := false, basis := Basis
 	var key := Vector2i(Color(tint).to_rgba32(), int(lit))
 	if not _groups.has(key):
 		_groups[key] = {"tint": tint, "lit": lit, "transforms": []}
-	_groups[key].transforms.append(Transform3D(basis.scaled_local(size), at))
+	_groups[key].transforms.append(Transform3D(basis * Basis.from_scale(size), at))
 
 
 func _flush(site: Node3D, name: String, distance: float) -> void:

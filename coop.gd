@@ -689,7 +689,7 @@ func _input(event: InputEvent) -> void:
 			taxi.leave()
 			get_viewport().set_input_as_handled()
 		return
-	if _active_panel == casino.dialog:
+	if _active_panel in [casino.dialog,casino.lounge.dialog]:
 		if event.is_action_pressed("pause_menu"):
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
@@ -842,6 +842,7 @@ func _show_panel(panel: Control) -> void:
 	if _active_panel == casino.dialog and panel != casino.dialog:
 		casino.closed()
 	casino.dialog.visible = panel == casino.dialog
+	casino.lounge.dialog.visible = panel == casino.lounge.dialog
 	taxi.dialog.visible = panel == taxi.dialog
 	if _active_panel == field_menu and panel != field_menu:
 		field_menu.close()
@@ -1236,6 +1237,7 @@ func _roster_ready() -> void:
 		military_base.sync_peer(peer_id)
 		taxi.sync_peer(peer_id)
 		security.sync_test_sites(peer_id)
+		casino.lounge.sync(peer_id)
 		population.sync_response(peer_id)
 		clock.sync_clock.rpc_id(peer_id,clock.minutes,clock.seconds())
 		var stock := {}

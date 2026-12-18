@@ -290,6 +290,9 @@ func loot_manifest(site: Node3D) -> Dictionary:
 	var floor_index: int = entry.next
 	site.ensure_ground_room()
 	var room: Node3D = site.ground_room if floor_index==0 else site._load_upper_room(floor_index-1)
+	if floor_index==0 and site.has_meta("drink_cases"):
+		for crate in site.get_meta("drink_cases"):
+			entry.items[crate.action] = [0,crate.global_position]
 	if floor_index==0 and site.has_meta("bank_vault"):
 		var vault: Node3D = site.get_meta("bank_vault")
 		entry.items[vault.action] = [0,vault.global_position]

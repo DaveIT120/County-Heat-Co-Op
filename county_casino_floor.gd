@@ -14,6 +14,7 @@ static func furnish(site: Node3D) -> void:
 	var decor := Decor.new()
 	decor.exterior(site)
 	_entry_doors(site.front_door)
+	_stockroom(site,half)
 	for floor_index in site.storeys + 1:
 		var y: float = site.floor_height(floor_index)
 		var top: bool = floor_index == site.storeys
@@ -24,6 +25,8 @@ static func furnish(site: Node3D) -> void:
 		decor.interior(site, floor_index, y, ceiling)
 		for side in [-1, 1]:
 			for z in [-9.0, 0.0, 9.0]:
+				if floor_index==0 and side==1 and z==-9.0:
+					continue
 				site._box(Vector3(side * (half.x - 5), y + pillar_height * 0.5, z), Vector3(0.55, pillar_height, 0.55), DARK, true)
 		for x in [-12.0, 0.0, 12.0]:
 			site._box(Vector3(x, y + 3.04, 0), Vector3(3.2, 0.12, 0.46), "#ffddb0")
@@ -44,7 +47,7 @@ static func furnish(site: Node3D) -> void:
 				var station := center + Vector3(0, 0, row * 12.0)
 				_table(site, station, game)
 				_station(site,floor_index,game,row,station)
-		for index in 9:
+		for index in range(6 if floor_index==0 else 9):
 			_slot(site,floor_index,index,Vector3(-16.0+index*4.0,y,-half.y+0.69),1.0)
 		for index in 4:
 			var x: float = [-16.0,-5.0,4.0,15.0][index]
@@ -73,10 +76,70 @@ static func _slot(site: Node3D, floor_index: int, index: int, at: Vector3, facin
 	_station(site,floor_index,1,index,at,facing)
 
 
+static func _stockroom(site: Node3D, half: Vector2) -> void:
+	var y: float = site.floor_height(0)+0.05
+	var height: float = site.floor_height(1)-y-0.10
+	var back := -half.y
+	var front := back+4.6
+	var left := half.x-12.0
+	var entry := (left+half.x)*0.5
+	var side := back+2.35
+	site.set_meta("bar_position",Vector3(entry,y,front+2.4))
+	# Both openings are 1.8 m wide, with clear aisles for carrying a case.
+	for span in [Vector2(left,entry-0.9),Vector2(entry+0.9,half.x)]:
+		var mid: float = (span.x+span.y)/2
+		site._box(Vector3(mid,y+height/2,front),Vector3(span.y-span.x,height,0.18),DARK,true)
+	for span in [Vector2(back,side-0.9),Vector2(side+0.9,front)]:
+		site._box(Vector3(left,y+height/2,(span.x+span.y)/2),Vector3(0.18,height,span.y-span.x),DARK,true)
+	var lintel := height-2.42
+	site._box(Vector3(entry,y+height-lintel/2,front),Vector3(1.8,lintel,0.18),DARK,true)
+	site._box(Vector3(left,y+height-lintel/2,side),Vector3(0.18,lintel,1.8),DARK,true)
+	var service: Node3D = site.add_door(site,Vector3(entry,y,front),PI,1.8,2.42)
+	var staff: Node3D = site.add_door(site,Vector3(left,y,side),PI/2,1.8,2.42)
+	for door in [service,staff]:
+		door.set_meta("casino_stockroom",true)
+		for edge in [-1,1]:
+			Props.box(door,Vector3(0.085,2.48,0.24),Vector3(edge*0.94,1.24,0),Props.material(GOLD,0.55))
+		Props.box(door,Vector3(1.97,0.085,0.24),Vector3(0,2.47,0),Props.material(GOLD,0.55))
+		var face := -1
+		Props.box(door.door,Vector3(1.53,0.34,0.024),Vector3(0.9,1.59,face*0.062),Props.material("#201b29"))
+		var plaque := _sign(door.door,"Nur für Personal" if door==staff else "Getränkelager",Vector3(0.9,1.59,face*0.08))
+		plaque.pixel_size = 0.0028
+		plaque.rotation.y = PI
+	for level in [2.64,height-0.13]:
+		site._box(Vector3(left-0.10,y+level,side),Vector3(0.06,0.055,4.6),GOLD)
+		site._box(Vector3(left+6,y+level,front+0.10),Vector3(12,0.055,0.06),GOLD)
+	site._box(Vector3(left+6,y+0.005,side),Vector3(11.76,0.035,4.34),"#58434a")
+	site._box(Vector3(half.x-0.18,y+height/2,side),Vector3(0.10,height,4.36),"#473445",true)
+	var stock: Array[Node3D] = []
+	for bay in 3:
+		var x := left+2.05+bay*3.6
+		for edge in [-1,1]:
+			site._box(Vector3(x+edge*1.48,y+1.12,back+0.67),Vector3(0.09,2.24,0.94),"#46312a",true)
+		for level in [0.24,1.08,1.92]:
+			site._box(Vector3(x,y+level,back+0.67),Vector3(2.94,0.09,0.94),"#986844",true)
+			site._box(Vector3(x,y+level,back+1.15),Vector3(2.94,0.045,0.03),GOLD)
+		for row in 2:
+			for column in 3:
+				var crate := Fixture.new()
+				crate.position = Vector3(x+(column-1)*0.92,y+0.47+row*0.84,back+0.79)
+				site.add_child(crate)
+				var item: StringName = [&"wine_case",&"whisky_case",&"champagne_case"][bay]
+				crate.build("loose",stock.size(),"casino",item)
+				stock.append(crate)
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(x,y+2.68,side)
+		lamp.light_color = Color("#ffdaae")
+		lamp.omni_range = 3.7
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 12
+		site.add_child(lamp)
+	site.set_meta("drink_cases",stock)
+
+
 static func _entry_doors(fixture: Node3D) -> void:
 	fixture.set_meta("casino_entrance",true)
-	var leaf: Node3D = fixture.door
-	for child in leaf.get_children():
+	for child in fixture.door.get_children():
 		if child is MeshInstance3D:
 			child.hide()
 	var brass := Props.material("#d2ab5d",0.58,0.28)
@@ -85,8 +148,18 @@ static func _entry_doors(fixture: Node3D) -> void:
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.albedo_color.a = 0.39
 	var width: float = fixture.doorway_width
+	fixture._swing.get_child(0).free()
+	fixture.second_leaf = Props.pivot(fixture,Vector3(width/2,0,0))
 	for side in [0,1]:
-		var center: float = width * (0.25 + 0.5 * side)
+		var leaf: Node3D = fixture.door if side==0 else fixture.second_leaf
+		var direction := 1.0 if side==0 else -1.0
+		var center := direction * width * 0.25
+		var body: StaticBody3D = fixture._swing if side==0 else StaticBody3D.new()
+		if side==1:
+			leaf.add_child(body)
+			body.set_meta("interaction",fixture.action)
+		Props.solid_box(body,Vector3(width/2,2.55,0.095),Vector3(center,1.275,0))
+		leaf.rotation.y = direction * 1.53 if fixture.opened else 0.0
 		Props.box(leaf,Vector3(width * 0.49,0.78,0.10),Vector3(center,0.39,0),wood)
 		Props.box(leaf,Vector3(width * 0.49,1.61,0.038),Vector3(center,1.57,0),glass)
 		for edge in [-1,1]:
@@ -94,7 +167,7 @@ static func _entry_doors(fixture: Node3D) -> void:
 		for y in [0.09,0.77,1.92,2.50]:
 			Props.box(leaf,Vector3(width*0.49,0.075,0.13),Vector3(center,y,0),brass)
 		for face in [-1,1]:
-			var handle_x: float = width / 2.0 + (side * 2 - 1) * 0.13
+			var handle_x: float = direction * (width / 2.0 - 0.13)
 			Props.box(leaf,Vector3(0.075,0.46,0.085),Vector3(handle_x,1.13,face*0.11),brass)
 			var diamond := Props.box(leaf,Vector3(0.29,0.29,0.035),Vector3(center,1.55,face*0.048),brass)
 			diamond.rotation.z = PI / 4.0

@@ -265,9 +265,10 @@ func _staff_spot(site: Node3D, floor_index: int, seed: int, time: int) -> Vector
 	return site.to_global(position)
 
 
-func _staff_activity(site: Node3D, floor_index: int, seed: int) -> Dictionary:
+func _staff_activity(site: Node3D, floor_index: int, seed: int, staff_slot := 0) -> Dictionary:
 	if site.get_meta("kind","")=="casino":
-		var at: Vector3 = site.to_global(Vector3(-5.0 if seed%2==0 else 5.0,site.floor_height(floor_index),0.0))
+		var guard_x := -5.0 if staff_slot==0 else 5.0
+		var at: Vector3 = site.to_global(Vector3(guard_x,site.floor_height(floor_index),0.0))
 		return {"at":at,"kind":"break","label":"Bewacht das Casino","shift":0,"seated":false,"floor":floor_index}
 	var minute: float = world.clock.minutes+posmod(seed,52)
 	var slot := floori(minute/(23.0+posmod(seed,13)))
@@ -358,7 +359,8 @@ func _spawn_staff(id: String, data: Array) -> void:
 		if multiplayer.is_server() and not _guard_clocks.has(id):
 			_set_guard_clock(id,Vector2(0,world.clock.seconds()))
 		return
-	var schedule := _staff_activity(site,floor_index,seed)
+	actor.set_meta("staff_slot",int(data[2]))
+	var schedule := _staff_activity(site,floor_index,seed,int(data[2]))
 	var previous: Dictionary = _staff_memory.get(id,{})
 	var resume: bool = previous.get("shift",-1)==schedule.shift
 	var location: Vector3 = previous.at if resume else schedule.at
@@ -432,7 +434,7 @@ func _update_staff(delta: float) -> void:
 			continue
 		var site: Node3D = actor.get_meta("staff_site")
 		var floor_index: int = actor.get_meta("staff_floor")
-		var schedule := _staff_activity(site,floor_index,int(actor.profile.seed))
+		var schedule := _staff_activity(site,floor_index,int(actor.profile.seed),actor.get_meta("staff_slot"))
 		var target: Vector3 = schedule.at
 		if schedule.seated:
 			var desk := _desk_key(target)

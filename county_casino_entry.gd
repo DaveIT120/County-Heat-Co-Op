@@ -57,10 +57,10 @@ func enter(action: StringName, player: Node3D) -> bool:
 	_begin(player,site,false)
 	_blackjack = blackjack
 	var front: float = site.footprint.y * 0.5
-	_camera.look_at_from_position(site.to_global(Vector3(2.1,1.66,front+4.0)),door.global_position+Vector3.UP*1.52)
+	_camera.look_at_from_position(site.to_global(Vector3(0,1.66,front+4.0)),door.global_position+Vector3.UP*1.52)
 	_camera.make_current()
 	world.field_site.interiors.set_casino_entrance(action,true)
-	_sequence.tween_property(_camera,"global_position",site.to_global(Vector3(0,1.65,front+0.6)),0.85)
+	_sequence.tween_property(_camera,"global_position",site.to_global(Vector3(0,1.65,front-1.6)),1.28)
 	_sequence.tween_property(_fade,"color:a",1.0,0.22)
 	_sequence.tween_callback(_cards.bind(blackjack,false))
 	_sequence.tween_property(_fade,"color:a",0.0,0.23)
@@ -68,9 +68,7 @@ func enter(action: StringName, player: Node3D) -> bool:
 	_sequence.tween_callback(_cards.bind(blackjack,true))
 	_sequence.tween_interval(0.73)
 	_sequence.tween_callback(_slot_loss.bind(slots))
-	_sequence.tween_interval(1.76)
-	_sequence.tween_callback(_react_to_loss)
-	_sequence.tween_interval(0.62)
+	_sequence.tween_method(_slot_pose,0.0,2.65,2.65)
 	_sequence.tween_callback(_roulette.bind(roulette))
 	_sequence.tween_interval(0.86)
 	_sequence.tween_property(_fade,"color:a",1.0,0.26)
@@ -128,27 +126,23 @@ func _slot_loss(station: Node3D) -> void:
 		station.to_global(Vector3(0,1.24,-0.73)))
 	_patron = Crew.new()
 	_site.add_child(_patron)
-	_patron.global_position = station.to_global(Vector3(-0.19,0.78,-0.12))
+	_patron.global_position = station.to_global(Vector3(0,0.70,-0.40))
 	_patron.global_rotation.y = station.global_rotation.y
 	_patron.build(Color("#793e5f"),false,"",{"style":1})
-	_patron.dealer_pose(0.42,0.72)
+	preload("res://county_casino_crowd.gd").add_stool(_patron)
+	_patron.slot_pose(0.0,false)
 	station.present({"symbols":[0,1,3]})
 
 
-func _react_to_loss() -> void:
-	if not is_instance_valid(_patron):
-		return
-	var reaction := create_tween()
-	reaction.tween_method(_dejected_pose,0.0,1.0,0.55)
-
-
-func _dejected_pose(weight: float) -> void:
+func _slot_pose(elapsed: float) -> void:
 	if is_instance_valid(_patron):
-		_patron.dealer_pose(weight,0.0)
-		_patron._head.rotation.x = weight * 0.48
+		_patron.slot_pose(elapsed,false)
 
 
 func _roulette(station: Node3D) -> void:
+	if is_instance_valid(_patron):
+		_patron.queue_free()
+		_patron = null
 	_camera.look_at_from_position(station.to_global(Vector3(-0.74,2.1,-0.80)),
 		station.to_global(Vector3(-0.63,1.12,-1.55)))
 	station.present({"pocket":17})
