@@ -255,6 +255,8 @@ func _van_arrive(id: String,route: int,start: float) -> void:
 		length += path[i-1].distance_to(path[i])
 	var van := _build_van()
 	add_child(van)
+	# Motor läuft, solange der Transporter da ist (mit Blaulicht im Leerlauf vor dem Gebäude).
+	preload("res://vehicle_engine_sound.gd").attach(van,Vector3(0,1.0,-2.2),-1.0,-17.0)
 	vans[id] = {"node":van,"path":path,"length":length,"start":start,"route":route,"unloaded":false,
 		"duration":length/VAN_SPEED*1.35}
 	_place_van(vans[id],start)

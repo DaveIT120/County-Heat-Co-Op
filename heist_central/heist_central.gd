@@ -191,6 +191,7 @@ func _make_van() -> void:
 	van.name = "VespersVan"
 	add_child(van)
 	van.build()
+	preload("res://vehicle_engine_sound.gd").attach(van,Vector3(0,0.9,Van.FRONT+0.6),8.0,-18.0)
 	var outside: Vector3 = world.bar.outside
 	var land := world.get_node("Landscape")
 	var edge: Dictionary = land.roads.travel.start_edge(Vector2(outside.x,outside.z))
