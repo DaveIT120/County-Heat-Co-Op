@@ -313,8 +313,8 @@ func _alarm_sound(on: bool) -> void:
 			bell.stream = Sounds.track(&"heist_alarm")
 			bell.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 			bell.unit_size = 7.0
-			bell.volume_db = -9.0
-			bell.max_db = -5.0
+			bell.volume_db = -17.0
+			bell.max_db = -13.0
 			bell.max_distance = 75.0
 			bell.panning_strength = 0.6
 			add_child(bell)
@@ -338,8 +338,8 @@ func _alarm_sound(on: bool) -> void:
 	if on:
 		var camera := get_viewport().get_camera_3d()
 		var distance := camera.global_position.distance_to(building.to_global(Vector3(18,0,14))) if camera else INF
-		# Grundton: auf dem Gelände -22 dB, bis 220 m langsam ausgeblendet.
-		_alarm_bed.volume_db = lerpf(-22.0,-60.0,clampf((distance-90.0)/130.0,0.0,1.0))
+		# Grundton: auf dem Gelände -31 dB, bis 220 m langsam ausgeblendet.
+		_alarm_bed.volume_db = lerpf(-31.0,-60.0,clampf((distance-90.0)/130.0,0.0,1.0))
 
 
 func _edge(key: String,value: Variant) -> bool:
