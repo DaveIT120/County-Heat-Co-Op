@@ -182,7 +182,9 @@ static func compact(room: Node3D,distance: float,textured := true) -> void:
 static func _collect(root: Node3D,pose: Transform3D,result: Array) -> void:
 	for node in root.get_children():
 		var child := node as Node3D
-		if not child or not child.visible:
+		# Bewegliche Teile (Rolltor, Tresortür …) nicht einbacken: Sonst fährt beim Öffnen nur die
+		# Kollision weg, das Bild bleibt geschlossen stehen.
+		if not child or not child.visible or child.has_meta("keep_live"):
 			continue
 		var at := pose*child.transform
 		if child is MeshInstance3D:

@@ -147,6 +147,7 @@ func _anteroom() -> void:
 
 func _vault_door() -> void:
 	door = StaticBody3D.new()
+	door.set_meta("keep_live",true)
 	add_child(door)
 	door.position = Vector3(29.72,L.CELLAR+1.81,10)
 	var model := Models.part("heist_vault_door","Tresortuer")
@@ -221,6 +222,7 @@ func _escape_ramp() -> void:
 		_lamp(Vector3(x,y,22.38))
 	Materials.light(self,Vector3(35.3,2.2,24),Color("#ffd9a0"),0.9,4.5)
 	gate = StaticBody3D.new()
+	gate.set_meta("keep_live",true)
 	add_child(gate)
 	gate.position = Vector3(35.93,0,24)
 	Materials.solid(gate,gate,Vector3(0.14,2.4,3.28),Vector3.UP*1.2,mat.iron)
@@ -242,4 +244,5 @@ func _lamp(at: Vector3) -> void:
 
 func set_open(opened: bool) -> void:
 	door.position.z = 13.88 if opened else 10.0
-	gate.position.y = 3.2 if opened else 0.0
+	# Nur bis knapp über die Öffnung hochfahren: Weiter oben schaute das Tor im Fenster darüber heraus.
+	gate.position.y = 2.3 if opened else 0.0

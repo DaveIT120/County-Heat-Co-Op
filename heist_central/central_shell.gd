@@ -211,6 +211,7 @@ func _build_portal() -> void:
 	Materials.beam(south,Vector3(18,5.83,29.0),Vector3(22.1,4.63,29.0),0.175,0.25,mat.trim)
 	label(south,"ZENTRALAMT FÜR STATISTIK",Vector3(18,4.42,29.513),0.0069,Color("#382a20"))
 	portal = StaticBody3D.new()
+	portal.set_meta("keep_live",true)
 	add_child(portal)
 	portal.position = Vector3(18,2,28)
 	var door := Models.part(X,"Portaltuer")

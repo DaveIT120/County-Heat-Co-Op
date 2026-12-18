@@ -66,6 +66,7 @@ func _build_shell() -> void:
 	for z in range(10):
 		P.box(west_wall,Vector3(0.22,2.95,0.088),Vector3(27,5.275,z),mat.rail)
 	entrance = StaticBody3D.new()
+	entrance.set_meta("keep_live",true)
 	add_child(entrance)
 	entrance.position = Vector3(27,8.37,2.05)
 	Materials.solid(entrance,entrance,Vector3(0.17,2.34,1.79),Vector3.ZERO,mat.iron)
