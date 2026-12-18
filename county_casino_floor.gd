@@ -19,8 +19,8 @@ static func furnish(site: Node3D) -> void:
 		var y: float = site.floor_height(floor_index)
 		var top: bool = floor_index == site.storeys
 		var title: String = ["SPIELHALLE", "SPIELTISCHE", "VIP-SALON", "TRESOR"][floor_index]
-		_sign(site, title, Vector3(half.x - 4.0, y + 2.6, 4))
-		var ceiling: float = site.floor_height(floor_index + 1) - 0.035
+		var ceiling: float = site.floor_height(floor_index + 1) - 0.035 - (0.12 if top else 0.18)
+		_plaque(site,title,Vector3(half.x-5,y+2.38,0.33),2.65,1.0)
 		var pillar_height := ceiling - y
 		decor.interior(site, floor_index, y, ceiling)
 		for side in [-1, 1]:
@@ -29,9 +29,8 @@ static func furnish(site: Node3D) -> void:
 					continue
 				site._box(Vector3(side * (half.x - 5), y + pillar_height * 0.5, z), Vector3(0.55, pillar_height, 0.55), DARK, true)
 		for x in [-12.0, 0.0, 12.0]:
-			site._box(Vector3(x, y + 3.04, 0), Vector3(3.2, 0.12, 0.46), "#ffddb0")
 			var light := OmniLight3D.new()
-			light.position = Vector3(x, y + 2.85, 0)
+			light.position = Vector3(x, ceiling - 0.22, 0)
 			light.light_color = Color("#ffe4bb")
 			light.light_energy = 1.0
 			light.omni_range = 12.0
@@ -55,13 +54,31 @@ static func furnish(site: Node3D) -> void:
 	_sign(site, "COUNTY GRAND CASINO", Vector3(0, 4.07, half.y + 0.59))
 
 
+static func _plaque(site: Node3D, text: String, center: Vector3, width: float, facing: float) -> void:
+	site._box(center,Vector3(width,0.46,0.12),GOLD)
+	site._box(center,Vector3(width-0.06,0.40,0.14),DARK)
+	for face in [facing,-facing]:
+		var label := _sign(site,text,center+Vector3.BACK*0.078*face)
+		label.pixel_size = 0.0036
+		label.double_sided = false
+		if face<0:
+			label.rotation.y = PI
+
+
 static func _station(site: Node3D, floor_index: int, game: int, row: int, at: Vector3, facing := 1.0) -> void:
-	var sign := _sign(site,GAMES[game] + "  [E]",at+Vector3(0,2.26,0.18*facing))
+	var height := 1.94 if game==1 else 2.47
+	var width := 2.30 if game==1 else 2.05
+	var center := at+Vector3(0,height,0)
+	_plaque(site,GAMES[game]+"  [E]",center,width,facing)
+	if game!=1:
+		var ceiling: float = site.floor_height(floor_index+1)-0.215
+		var drop := ceiling-center.y
+		for side in [-1,1]:
+			site._box(center+Vector3(side*0.77,drop/2,0),Vector3(0.036,drop,0.036),GOLD)
 	var marker := Station.new()
 	marker.name = "CasinoStation_%d_%d_%d" % [floor_index,game,row]
 	marker.position = at+Vector3(0,0,1.52*facing)
 	if facing < 0:
-		sign.rotation.y = PI
 		marker.rotation.y = PI
 	site.add_child(marker)
 	marker.build(game)
@@ -189,7 +206,13 @@ static func _table(site: Node3D, at: Vector3, game: int) -> void:
 
 
 static func _vault(site: Node3D, y: float) -> void:
-	var wall := "#616673"
+	var wall := "#262231"
+	for face in [-1,1]:
+		for height in [0.18,2.88]:
+			site._box(Vector3(0,y+height,-13+face*0.17),Vector3(13.96,0.05,0.025),GOLD)
+			for side in [-1,1]:
+				site._box(Vector3(side*4.0,y+height,-3+face*0.17),Vector3(5.96,0.05,0.025),GOLD)
+				site._box(Vector3(side*(7+face*0.17),y+height,-8),Vector3(0.025,0.05,9.96),GOLD)
 	for side in [-1, 1]:
 		site._box(Vector3(side * 7.0, y + 1.55, -8.0), Vector3(0.32, 3.10, 10.0), wall, true)
 		site._box(Vector3(side * 4.0, y + 1.55, -3.0), Vector3(6.0, 3.10, 0.32), wall, true)
@@ -208,6 +231,7 @@ static func _vault(site: Node3D, y: float) -> void:
 
 static func _sign(site: Node3D, title: String, at: Vector3) -> Label3D:
 	var sign := Label3D.new()
+	sign.double_sided = false
 	sign.text = title
 	sign.position = at
 	sign.font_size = 56

@@ -470,6 +470,8 @@ func _context_label() -> String:
 		return "%s   ·   [%s] Set down" % [Catalog.item(held_item).name,Bindings.display_name(&"customize_weapon")]
 	if str(_focus).begins_with("interior_"):
 		var prop = get_tree().get_first_node_in_group(_focus)
+		if prop and prop.has_meta("casino_stockroom") and not prop.opened and not site.get_parent().crime.masked(multiplayer.get_unique_id()):
+			return "Getränkelager · Maske erforderlich"
 		if prop and prop.has_meta("casino_entrance"):
 			var label := "Casino betreten" if prop.to_local(player.global_position).z > 0.0 else "Casino verlassen"
 			return "[%s] %s" % [Bindings.display_name(&"interact"),label]

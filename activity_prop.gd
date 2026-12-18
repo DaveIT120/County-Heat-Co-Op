@@ -14,8 +14,8 @@ static func build(root: Node3D, item: StringName) -> void:
 			Drinks.build(root,index,clampi(remaining,1,Drinks.MENU[index].sips))
 		return
 	match item:
-		&"blunt":
-			_build_smoking_props(root)
+		&"blunt",&"vip_cigar":
+			_build_smoking_props(root,item==&"vip_cigar")
 		&"county_phone":
 			var rim := Props.material("#3d5d65",0.56,0.34)
 			var screen := Props.material("#151e26",0.16,0.19)
@@ -52,14 +52,20 @@ static func build(root: Node3D, item: StringName) -> void:
 			Items.build(root,item,true)
 
 
-static func _build_smoking_props(root: Node3D) -> void:
+static func _build_smoking_props(root: Node3D, cigar: bool) -> void:
 	var roll := Props.pivot(root,Vector3.ZERO)
 	roll.name = "Roll"
-	preload("res://city_valuables.gd").model(roll,&"blunt")
+	if cigar:
+		Props.cylinder(roll,0.015,0.14,Vector3.ZERO,Props.material("#713822")).rotation.x = PI/2
+		Props.cylinder(roll,0.016,0.021,Vector3.BACK*0.036,Props.material("#f7bc4c",0.6)).rotation.x = PI/2
+		Props.cylinder(roll,0.015,0.012,Vector3.FORWARD*0.065,Props.material("#8c8580")).rotation.x = PI/2
+	else:
+		preload("res://city_valuables.gd").model(roll,&"blunt")
 	var ember := Props.material("#fc791d")
 	ember.emission_enabled = true
 	ember.emission = ember.albedo_color
-	Props.ellipsoid(roll,Vector3(0.010,0.010,0.007),Vector3.FORWARD*0.066,ember).name = "Ember"
+	var radius := 0.014 if cigar else 0.010
+	Props.ellipsoid(roll,Vector3(radius,radius,0.007),Vector3.FORWARD*(0.071 if cigar else 0.066),ember).name = "Ember"
 
 	var lighter := Props.pivot(root,Vector3.ZERO)
 	lighter.name = "Lighter"

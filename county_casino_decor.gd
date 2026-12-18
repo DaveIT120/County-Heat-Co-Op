@@ -69,6 +69,16 @@ func interior(site: Node3D, floor_index: int, y: float, ceiling: float) -> void:
 	var half: Vector2 = site.footprint / 2.0
 	var palette: Array = FLOOR_PALETTES[floor_index]
 	_stairwell(half, y, ceiling, site.stair_run(), site.STAIR_WIDTH, palette)
+	_lighting(half,ceiling,floor_index)
+	if floor_index == 0:
+		# Only the ground floor has solid flooring beneath the flight.
+		var under := Vector3(half.x - site.STAIR_WIDTH / 2.0, y + 0.005, 0)
+		_box(under, Vector3(site.STAIR_WIDTH, 0.016, site.stair_run()), palette[0])
+		_box(under + Vector3.UP * 0.014, Vector3(1.63, 0.016, site.stair_run()), "#802844")
+		for side in [-1, 1]:
+			_box(under + Vector3(side * 0.8, 0.024, 0), Vector3(0.033, 0.008, site.stair_run()), GOLD)
+	for side in [-1, 1]:
+		_box(Vector3(0, ceiling - 0.38, side * (half.y - 0.15)), Vector3(half.x * 2 - 0.4, 0.05, 0.03), GOLD)
 	var width := half.x * 2.0 - 4.9
 	var depth := half.y * 2.0 - 1.0
 	var left := -0.75
@@ -92,7 +102,7 @@ func interior(site: Node3D, floor_index: int, y: float, ceiling: float) -> void:
 		for z in [-11.5, 0.8, 12.0]:
 			_diamond(Vector3(x, y + 0.036, z), 0.46, true, palette[2])
 	for x in [-9.0, 9.0]:
-		_chandelier(Vector3(x, y + 2.83, 0), 1.22 if floor_index == 2 else 0.93)
+		_chandelier(Vector3(x, ceiling - 0.36, 0), 1.22 if floor_index == 2 else 0.93)
 	_side_lounge(site, Vector3(-half.x + 1.8, y, 4.0), palette[1])
 	_side_lounge(site, Vector3(-half.x + 1.8, y, -5.0), palette[1])
 	match floor_index:
@@ -115,8 +125,29 @@ func _rug_border(at: Vector3, size: Vector2, tint: String) -> void:
 		_box(at + Vector3(0, 0, side * size.y * 0.5), Vector3(size.x, 0.006, 0.075), tint)
 
 
+func _lighting(half: Vector2, ceiling: float, level: int) -> void:
+	var accent: String = ["#fc685f","#33d4b8","#bb74ff","#ff9c43"][level]
+	# Recessed ceiling channels stop short of the stair opening.
+	for x in [-12.0,0.0,12.0]:
+		var center := Vector3(x,ceiling-0.035,0)
+		_box(center,Vector3(3.4,0.07,0.58),ONYX)
+		_box(center-Vector3.UP*0.043,Vector3(3.22,0.024,0.39),"#ffcf85",true)
+		for side in [-1,1]:
+			for inset in [0.0,0.22]:
+				var tint := accent if inset==0 else GOLD
+				_box(center+Vector3(side*(4.4-inset),0.012,0),Vector3(0.055,0.05,26-2*inset),tint,inset==0)
+				_box(center+Vector3(0,0.012,side*(13-inset)),Vector3(8.8-2*inset,0.05,0.055),tint,inset==0)
+	for side in [-1,1]:
+		var end := Vector3(0,ceiling-0.21,side*(half.y-0.12))
+		_box(end,Vector3(half.x*2-0.42,0.15,0.10),ONYX)
+		_box(end-Vector3.BACK*side*0.06,Vector3(half.x*2-0.48,0.045,0.025),accent,true)
+		var wall := Vector3(side*(half.x-(0.28 if side>0 else 0.12)),ceiling-0.21,0)
+		_box(wall,Vector3(0.10,0.15,half.y*2-0.34),ONYX)
+		_box(wall-Vector3.RIGHT*side*0.06,Vector3(0.025,0.045,half.y*2-0.36),accent,true)
+
+
 func _chandelier(at: Vector3, radius: float) -> void:
-	_box(at + Vector3.UP * 0.2, Vector3(0.075, 0.36, 0.075), GOLD)
+	_box(at + Vector3.UP * 0.2, Vector3(0.075, 0.39, 0.075), GOLD)
 	for index in 12:
 		var angle := TAU * index / 12.0
 		var point := at + Vector3(sin(angle), 0, cos(angle)) * radius

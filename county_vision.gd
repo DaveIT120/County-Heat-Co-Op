@@ -18,10 +18,10 @@ static func outline(at: Vector3, direction: Vector3, reach: float, space: Physic
 	return points
 
 
-static func sees(origin: Vector3, facing: Vector3, at: Vector3, reach: float, space: PhysicsDirectSpaceState3D, exclude: Array[RID]) -> bool:
+static func sees(origin: Vector3, facing: Vector3, at: Vector3, reach: float, space: PhysicsDirectSpaceState3D, exclude: Array[RID], vertical_limit := 2.7) -> bool:
 	var offset := at-origin
 	var flat := offset.slide(Vector3.UP)
-	if flat.length_squared()>reach*reach or absf(offset.y)>2.7:
+	if flat.length_squared()>reach*reach or absf(offset.y)>vertical_limit:
 		return false
 	if flat.length_squared()>0.03 and flat.normalized().dot(facing.slide(Vector3.UP).normalized())<cos(HALF_ANGLE):
 		return false

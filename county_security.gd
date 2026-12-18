@@ -167,6 +167,10 @@ func _stream_sites() -> void:
 			var floor_index: int = site.floor_for(player.global_position)
 			if not wanted.has(site):
 				wanted[site] = {}
+			if site.get_meta("kind","")=="casino":
+				for level in site.storeys+1:
+					wanted[site][level] = true
+				continue
 			wanted[site][floor_index] = true
 			if floor_index>0:
 				wanted[site][floor_index-1] = true
@@ -226,7 +230,7 @@ func _stream_sites() -> void:
 	for site in _nearby:
 		_install_floor(site,0)
 		for floor_index in _nearby[site]:
-			if floor_index>0 and site.loaded_rooms.has(floor_index-1):
+			if floor_index>0 and (site.get_meta("kind","")=="casino" or site.loaded_rooms.has(floor_index-1)):
 				_install_floor(site,floor_index)
 
 
@@ -566,7 +570,8 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 	if _installed[site].has(floor_index):
 		return
 	var difficulty: float = site.profile.difficulty
-	if difficulty<2.8 or (floor_index>0 and difficulty<6.0):
+	var casino: bool = site.get_meta("kind","")=="casino"
+	if not casino and (difficulty<2.8 or (floor_index>0 and difficulty<6.0)):
 		return
 	var root := Node3D.new()
 	root.name = "Security_%d" % floor_index
@@ -580,16 +585,40 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 	var cameras: Array[Node3D] = []
 	var gray := Props.material("#464f54")
 	var lens := Props.material("#b7cfd5")
-	for i in (2 if difficulty>=8.0 else 1):
+	# Each pair contains a camera position and its resting target in floor coordinates.
+	var mounts := []
+	if casino:
+		mounts = [
+			[Vector2(-13,14),Vector2(-6,7)], [Vector2(13,14),Vector2(6,7)],
+			[Vector2(-15,-12),Vector2(-9,-5)], [Vector2(19,3.8),Vector2(14,-3)],
+			[Vector2(-5,1),Vector2(4,1)], [Vector2(7,-8),Vector2(13,-6)]
+		]
+		if floor_index==site.storeys:
+			mounts[5] = [Vector2(14,-12),Vector2(10,-5)]
+			mounts.append_array([
+				[Vector2(-4,-2.62),Vector2(0,0)], [Vector2(4,-2.62),Vector2(0,-1)],
+				[Vector2(-6.42,-3.6),Vector2(0,-10)], [Vector2(6.42,-12.4),Vector2(0,-5)]
+			])
+	for i in (mounts.size() if casino else (2 if difficulty>=8.0 else 1)):
 		var side := -1.0 if i==0 else 1.0
 		var at := Vector2(side*site.footprint.x*0.32,z)
 		var heading := side*0.54
-		if i<monitored.size():
+		var height := 2.18
+		if casino:
+			at = mounts[i][0]
+			var aim := at.direction_to(mounts[i][1])
+			heading = atan2(-aim.x,-aim.y)
+			var ceiling: float = site.floor_height(floor_index+1)-y-0.035-(0.12 if floor_index==site.storeys else 0.18)
+			height = ceiling-0.34
+			Props.box(root,Vector3(0.25,0.05,0.25),Vector3(at.x,y+ceiling-0.02,at.y),gray)
+			Props.box(root,Vector3(0.064,0.25,0.064),Vector3(at.x,y+height+0.20,at.y),gray)
+		elif i<monitored.size():
 			var monitored_room: Rect2 = monitored[i].rect
 			at = monitored_room.end-Vector2(.44,.45)
 			var aim := at.direction_to(monitored_room.get_center())
 			heading = atan2(-aim.x,-aim.y)
-		var camera := Props.pivot(root,Vector3(at.x,y+2.18,at.y))
+		var camera := Props.pivot(root,Vector3(at.x,y+height,at.y))
+		camera.set_meta("mount_height",height)
 		camera.rotation.y = heading
 		camera.set_meta("sweep",heading)
 		Props.box(camera,Vector3(0.23,0.17,0.42),Vector3.ZERO,gray)
@@ -637,12 +666,30 @@ func _update_cameras() -> void:
 				camera.rotation.x = -0.25
 
 
+func _casino_witnesses(local: Node3D, allow: bool, space: PhysicsDirectSpaceState3D, vertices: PackedVector3Array) -> void:
+	var site := world.casino.lounge.get_parent() as Node3D
+	if not site or not _nearby.has(site):
+		return
+	var crowd := site.get_node("CasinoCrowd")
+	var levels := {}
+	for player in world.players.get_children():
+		if player.health>0 and site.inside_footprint(player.global_position,0.0):
+			levels[site.floor_for(player.global_position-Vector3.UP*0.68)] = true
+	for level in levels:
+		for guest in crowd.guests(level):
+			if guest.kind=="game" and world.casino.current_station==world.casino.get_path_to(guest.station):
+				continue
+			var actor: Node3D = guest.node
+			_record_vision(actor,actor.global_position-Vector3.UP*0.68,10.0,"guest",local,allow,space,vertices)
+
+
 func _scan_vision() -> void:
 	vision_sources.clear()
 	var local := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as Node3D
 	var space := get_world_3d().direct_space_state
 	var allow: bool = local!=null and world.crime.masked(multiplayer.get_unique_id()) and world.crime.wanted(multiplayer.get_unique_id())==0
 	var vertices := PackedVector3Array()
+	_casino_witnesses(local,allow,space,vertices)
 	var nearby: Array[Vector3] = []
 	for player in world.players.get_children():
 		nearby.append(player.global_position)
@@ -663,7 +710,10 @@ func _scan_vision() -> void:
 		for floor_data: Dictionary in floors.values():
 			for camera: Node3D in floor_data.cameras:
 				if _device_active(camera):
-					_record_vision(camera,camera.global_position-Vector3.UP*2.08,13.0,"camera",local,allow,space,vertices)
+					var base: Vector3 = camera.global_position-Vector3.UP*(float(camera.get_meta("mount_height"))-0.10)
+					if not nearby.any(func(at): return absf(at.y-base.y)<3.0):
+						continue
+					_record_vision(camera,base,13.0,"camera",local,allow,space,vertices)
 	if multiplayer.is_server():
 		for player in world.players.get_children():
 			_player_awareness(player,space)
@@ -692,13 +742,17 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 			var eyes := actor.global_position
 			var target := player.global_position+Vector3.UP*(0.36 if camera else 0.1)
 			var exclude: Array[RID] = [player.get_rid()]
-			if not camera:
+			var guest: bool = source.kind=="guest"
+			if guest:
+				eyes.y += 0.62
+			elif not camera:
 				eyes.y += 1.12 if source.kind=="patrol" else 1.39
 				exclude.append(actor.get_rid())
-			if not Vision.sees(eyes,-actor.global_basis.z,target,source.reach,space,exclude):
+			var vertical_limit := maxf(2.7,float(actor.get_meta("mount_height"))-0.25) if camera else 2.7
+			if not Vision.sees(eyes,-actor.global_basis.z,target,source.reach,space,exclude,vertical_limit):
 				continue
-			if world.crime.wanted(peer)>0 or (not camera and (source.kind!="civilian" or actor is Citizen and actor.civilian_sidearm!=&"")):
-				if camera:
+			if world.crime.wanted(peer)>0 or (not camera and not guest and (source.kind!="civilian" or actor is Citizen and actor.civilian_sidearm!=&"")):
+				if camera or guest:
 					world.crime.spot(peer,player.global_position)
 				else:
 					world.population.vision_alert(actor,peer,player.global_position)
@@ -706,19 +760,20 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 			var id := actor.get_instance_id()
 			visible[id] = true
 			var progress := minf(1.0,float(scores.get(id,{}).get("value",0.0))+0.14)
-			if progress>=1.0 and camera:
+			if progress>=1.0 and (camera or guest):
 				world.crime.alarm(peer,player.global_position)
 				scores.erase(id)
 				continue
 			scores[id] = {"value":progress,"at":actor.global_position,
-				"suspect":player.global_position-Vector3.UP*0.85,"seen":true,"camera":camera,"hold_until":world.clock.seconds()+3.4}
+				"suspect":player.global_position-Vector3.UP*0.85,"seen":true,"camera":camera,"guest":guest,"hold_until":world.clock.seconds()+3.4}
 			if progress>=1.0:
 				world.population.vision_alert(actor,peer,player.global_position)
 	for id in scores.keys():
 		var watch: Dictionary = scores[id]
 		var source := instance_from_id(id) as Node3D
 		var camera: bool = watch.get("camera",false)
-		if not masked or not is_instance_valid(source) or (camera and (not _device_active(source) or world.crime.wanted(peer)>0)):
+		var reported: bool = (camera or watch.get("guest",false)) and world.crime.wanted(peer)>0
+		if not masked or reported or not is_instance_valid(source) or (camera and not _device_active(source)):
 			scores.erase(id)
 			continue
 		var actor := source as Citizen

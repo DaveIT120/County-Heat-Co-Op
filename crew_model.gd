@@ -575,7 +575,7 @@ func _set_service_item(item: StringName) -> void:
 		_service_model.queue_free()
 		_service_model = null
 	_service_id = item
-	if item!=&"" and (item in [&"face_mask",&"wire_cutters",&"water_bottle",&"park_book",&"county_phone"] or String(item).begins_with("lounge_") or String(item).begins_with("bar_drink_") or not Catalog.item(item).is_empty()):
+	if item!=&"" and (item in [&"face_mask",&"wire_cutters",&"water_bottle",&"park_book",&"county_phone",&"vip_cigar"] or String(item).begins_with("lounge_") or String(item).begins_with("bar_drink_") or not Catalog.item(item).is_empty()):
 		_service_model = Props.pivot(_service_anchor, Vector3.ZERO)
 		_service_model.scale = Vector3.ONE * 0.64
 		preload("res://activity_prop.gd").build(_service_model,item)
