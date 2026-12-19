@@ -23,6 +23,7 @@ var trunk := preload("res://car_trunk.gd").new()
 var glovebox := preload("res://car_trunk.gd").new()
 var driver_id := 0
 var passenger_id := 0
+var rear_id := 0
 var _passenger_door_time := 0.0
 var _passenger_door: Node3D
 var engine_on := false
@@ -295,6 +296,7 @@ func _build() -> void:
 	Props.box(_passenger_door,Vector3(.04,.06,.19),Vector3(-.067,.15,.49),steel)
 	Props.area(_passenger_door,Vector3(.24,.55,.97),Vector3(.13,.06,.57),&"enter_passenger")
 	Props.area(_passenger_door,Vector3(.16,.19,.34),Vector3(-.12,.15,.49),&"exit_passenger")
+	Props.area(self,Vector3(.18,.50,.66),Vector3(door_width-.08,.94,.98),&"exit_passenger")
 	Props.area(_driver_door, Vector3(0.24, 0.55, 0.97), Vector3(-0.13, 0.06, 0.57), &"enter_car")
 	Props.area(_driver_door, Vector3(0.16, 0.19, 0.34), Vector3(0.12, 0.15, 0.49), &"exit_car")
 	_steering = Props.pivot(self,Vector3(-0.43,0.96 if low_cockpit else 1.17,-0.39 if low_cockpit else -0.46))
@@ -425,8 +427,8 @@ func passenger_door_position() -> Vector3:
 	return to_global(Vector3(1.25 if civilian_style=="bigvan" else 1.06,0.75,0.15))
 
 
-func passenger_exit_position() -> Vector3:
-	return to_global(Vector3(1.86 if civilian_style=="bigvan" else 1.66,0.91,0.12))
+func passenger_exit_position(seat := 1) -> Vector3:
+	return to_global(Vector3(1.86 if civilian_style=="bigvan" else 1.66,0.91,1.10 if seat==3 else 0.12))
 
 
 func top_speed() -> float:
@@ -442,12 +444,22 @@ func needs_pick() -> bool:
 	return false
 
 
+func passenger_seat(peer: int) -> int:
+	if peer>0 and rear_id==peer:
+		return 3
+	return 1 if peer>0 and passenger_id==peer else 0
+
+
+func has_passengers() -> bool:
+	return passenger_id!=0 or rear_id!=0
+
+
 func has_occupant(peer: int) -> bool:
-	return peer>0 and (peer==driver_id or peer==passenger_id)
+	return peer>0 and (peer==driver_id or passenger_seat(peer)>0)
 
 
 func passenger_available() -> bool:
-	return is_instance_valid(_passenger_door) and not has_meta("county_taxi") and not wrecked and passenger_id==0 and not needs_pick() and (driver_id!=0 or not traffic_mode) and not is_instance_valid(traffic_driver)
+	return is_instance_valid(_passenger_door) and not has_meta("county_taxi") and not wrecked and (passenger_id==0 or rear_id==0) and not needs_pick() and (driver_id!=0 or not traffic_mode) and not is_instance_valid(traffic_driver)
 
 
 func request_control(action: StringName) -> void:
@@ -477,9 +489,9 @@ func _use_control(peer: int, action: StringName,pick := false) -> void:
 		if passenger_available() and _passenger_door_time<=0 and absf(speed)<=0.8 and player.global_position.distance_to(passenger_door_position())<=3.2:
 			_set_passenger(peer)
 		return
-	if passenger_id==peer:
+	if passenger_seat(peer)>0:
 		if action==&"incapacitated" or (action==&"exit_passenger" and _passenger_door_time<=0 and absf(speed)<1.0):
-			_set_passenger(0)
+			_set_passenger(0,peer)
 		return
 	if action == &"enter_car" and not wrecked and driver_id == 0 and _door_time <= 0.0:
 		var occupied := is_instance_valid(traffic_driver)
@@ -725,8 +737,11 @@ func _set_driver(peer: int) -> void:
 	_publish_state()
 
 
-func _set_passenger(peer: int) -> void:
-	passenger_id = peer
+func _set_passenger(peer: int, leaving := 0) -> void:
+	if (peer!=0 and passenger_id!=0) or (leaving!=0 and leaving==rear_id):
+		rear_id = peer
+	else:
+		passenger_id = peer
 	_passenger_door_time = DOOR_TIME
 	_latch.play()
 	_publish_state()
@@ -736,8 +751,8 @@ func release_peer(peer: int) -> void:
 	glovebox.release(peer)
 	if multiplayer.is_server() and driver_id == peer:
 		_set_driver(0)
-	elif multiplayer.is_server() and passenger_id==peer:
-		_set_passenger(0)
+	elif multiplayer.is_server() and passenger_seat(peer)>0:
+		_set_passenger(0,peer)
 
 
 func reset_session() -> void:
@@ -751,6 +766,7 @@ func reset_session() -> void:
 	glovebox.snapshot([],0)
 	driver_id = 0
 	passenger_id = 0
+	rear_id = 0
 	_passenger_door_time = 0.0
 	traffic_driver = null
 	player_owned = false
@@ -793,7 +809,7 @@ func sync_peer(peer: int) -> void:
 	if multiplayer.is_server():
 		trunk.snapshot.rpc_id(peer,trunk.inventory.slots,trunk.revision)
 		glovebox.snapshot.rpc_id(peer,glovebox.inventory.slots,glovebox.revision)
-		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned,passenger_id,_passenger_door_time)
+		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned,passenger_id,_passenger_door_time,rear_id)
 		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color)
 		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
 
@@ -1119,6 +1135,7 @@ func _explode() -> void:
 	station = 0
 	_stop_engine()
 	passenger_id = 0
+	rear_id = 0
 	if driver_id != 0:
 		_set_driver(0)
 	else:
@@ -1192,7 +1209,7 @@ func _sample_ground() -> void:
 
 func _publish_state() -> void:
 	if not multiplayer.get_peers().is_empty():
-		_receive_state.rpc(driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned,passenger_id,_passenger_door_time)
+		_receive_state.rpc(driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned,passenger_id,_passenger_door_time,rear_id)
 
 
 func _publish_condition() -> void:
@@ -1221,10 +1238,11 @@ func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: 
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float, hotwire := false, owned := false, passenger := 0, passenger_timer := 0.0) -> void:
-	if passenger_id!=passenger:
+func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, door_timer: float, hotwire := false, owned := false, passenger := 0, passenger_timer := 0.0, rear := 0) -> void:
+	if passenger_id!=passenger or rear_id!=rear:
 		_latch.play()
 	passenger_id = passenger
+	rear_id = rear
 	_passenger_door_time = passenger_timer
 	needs_hotwire = hotwire
 	if owned:

@@ -46,7 +46,11 @@ static func read(name: String) -> Dictionary:
 
 static func character(player) -> Dictionary:
 	var gear = player.gear
-	return {"profile":str(player.appearance.get("id","")),"position":player.vehicle.exit_position() if is_instance_valid(player.vehicle) else player.global_position,
+	var position: Vector3 = player.global_position
+	if is_instance_valid(player.vehicle):
+		var seat: int = player.vehicle.passenger_seat(player.get_multiplayer_authority())
+		position = player.vehicle.passenger_exit_position(seat) if seat>0 else player.vehicle.exit_position()
+	return {"profile":str(player.appearance.get("id","")),"position":position,
 		"yaw":player.rotation.y,"health":player.health,"slots":gear.inventory.slots.duplicate(true),"outfit":gear.outfit.duplicate(),
 		"weapons":gear._weapons.duplicate(true),"assigned":gear._assigned.duplicate(),"weapon":gear.weapon_id,
 		"equipped":gear.equipped,"held":gear.held_slot()}

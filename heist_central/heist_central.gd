@@ -996,10 +996,10 @@ func _handle(peer: int,action: String,value: Variant) -> void:
 		_scene("c1")
 		return
 	if action=="board" and quest.phase==Quest.Phase.OFFERED and quest.scene.is_empty():
-		# E am Van: bereit melden. Solo startet sofort, im Koop bei allen Spielern der Sitzung (1/2 → 2/2).
+		# E am Van: bereit melden. Solo startet sofort, im Koop bei allen Spielern der Sitzung.
 		if not is_instance_valid(van) or player.global_position.distance_to(van.global_position)>5.0:
 			return
-		if peer not in crew and crew.size()<4:
+		if peer not in crew and crew.size()<world.MAX_PLAYERS:
 			quest.crew.append(peer)
 		quest.ready[peer] = true
 		_check_departure()
@@ -2589,7 +2589,7 @@ func _update_ballot() -> void:
 	if _planner_for_drive or not is_instance_valid(_route_info):
 		return
 	if quest.phase==Quest.Phase.BOARDING:
-		_route_info.text = "Crew im Fahrzeug: %d / 4" % crew.size()
+		_route_info.text = "Crew im Fahrzeug: %d / %d" % [crew.size(),world.MAX_PLAYERS]
 	else:
 		var mine: String = quest.votes.get(multiplayer.get_unique_id(),"")
 		var leading := quest.vote_winner()

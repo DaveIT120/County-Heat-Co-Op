@@ -353,8 +353,8 @@ func _stream() -> void:
 			if not occupancy.has(id):
 				changes[id] = 0
 		_change_occupancy(changes)
-		if world.motion_peer!=0:
-			_change_occupancy.rpc_id(world.motion_peer,changes)
+		for peer in world.motion_targets():
+			_change_occupancy.rpc_id(peer,changes)
 	candidates.sort_custom(func(a,b): return a[0]<b[0])
 	var wanted := {}
 	var active_feet := PackedVector3Array()

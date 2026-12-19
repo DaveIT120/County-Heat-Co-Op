@@ -1,10 +1,10 @@
 # County Heat Co-Op
 
-A two-player PvE heist game for co-op play over Hamachi.
+A PvE heist game for up to three players for co-op play over Hamachi.
 
 ## Play the prototype
 
-On Windows, double-click **Start Game.bat**. If prompted, select your Godot 4 executable. Set the optional `GODOT_EXE` environment variable to its full path to remember a custom installation.
+On Windows, double-click **Start Game.bat**. If prompted, select Godot 4.5 or a newer 4.x release. You can also place the extracted Godot executable (for example, `Godot_v4.5-stable_win64.exe`) in `bin/`. Godot 4.3 can crash during startup. Set the optional `GODOT_EXE` environment variable to its full path to remember a custom installation.
 
 On Linux, install Godot 4.5 or later and run `sh start.sh` from the repository root. The launcher finds `godot4` or `godot` on your PATH, imports the assets, and starts the game. For a standalone download, run `GODOT_EXE="/full/path/to/Godot" sh start.sh`.
 
@@ -34,9 +34,9 @@ The sedan is parked to the left of the spawn road. Look at the driver's door and
 
 Hard impacts damage the sedan. It catches fire at 10% body condition and explodes at 0%. The **WERKSTATT** pallet next to the car supplies spares and fuel. The range stocks tier 2–5 upgrades. Open the hood with **E** for engine-bay work or stand at a wheel to replace tires. Choose **Am Auto nutzen** in the inventory and complete the part's installation steps. Close the hood before starting the engine.
 
-Press **Tab** to open the co-op menu. One player selects **Hosten**. The second player enters the host's Hamachi IPv4 address and selects **Beitreten**. The host listens on UDP port 7000. For two copies on the same PC, enter `127.0.0.1` in the second copy.
+Press **Tab** to open the co-op menu. One player selects **Hosten**. Up to two guests enter the host's Hamachi IPv4 address and select **Beitreten**. The host listens on UDP port 7000 and can start with one or both guests. For local testing, enter `127.0.0.1` in each guest window.
 
-The host wears amber and the guest wears teal. Each player sees the other player's movement, jump and look direction from either camera mode.
+Use a separate profile for each player so the host can restore their progress. All three players can share a car. Guests use the passenger door in turn to take the front and rear seats.
 
 ### Player HUD controls
 

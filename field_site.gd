@@ -727,11 +727,17 @@ func _physics_process(delta: float) -> void:
 	_pickup_tick += delta
 	if _pickup_tick >= 0.067:
 		_pickup_tick = 0.0
+		# A restored checkpoint can wake many items in the same frame.
+		# Keep transform updates below the ENet packet limit for each guest.
+		_pickup_pose_revision += 1
 		var poses := {}
 		for action in _awake_pickups:
 			poses[action] = _awake_pickups[action].global_transform
-		_pickup_pose_revision += 1
-		_receive_pickup_poses.rpc(poses, _pickup_pose_revision)
+			if poses.size()==12:
+				_receive_pickup_poses.rpc(poses,_pickup_pose_revision)
+				poses = {}
+		if not poses.is_empty():
+			_receive_pickup_poses.rpc(poses,_pickup_pose_revision)
 
 
 func toss_coin(player: CharacterBody3D, aim: Vector3) -> void:
@@ -957,7 +963,7 @@ func looked_at(player: CharacterBody3D) -> StringName:
 			if player.car_pose>.03:
 				if focus!=player.vehicle:
 					return &""
-				if focus.passenger_id==player.get_multiplayer_authority():
+				if focus.passenger_seat(player.get_multiplayer_authority())>0:
 					return &"exit_passenger" if action in [&"enter_passenger",&"exit_passenger"] else &""
 				if action in [&"enter_passenger",&"exit_passenger"]:
 					return &""

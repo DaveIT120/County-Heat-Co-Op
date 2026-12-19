@@ -504,8 +504,8 @@ func _context_label() -> String:
 				description = "Pull driver out" if is_instance_valid(site.focused_car.traffic_driver) else "Open driver's door" if site.focused_car.driver_id == 0 else "Driver's seat occupied"
 			&"enter_passenger":
 				if not site.focused_car.passenger_available():
-					return "Beifahrersitz nicht verfügbar"
-				description = "Auf dem Beifahrersitz einsteigen"
+					return "Kein freier Mitfahrplatz"
+				description = "Hinten rechts einsteigen" if site.focused_car.passenger_id!=0 else "Auf dem Beifahrersitz einsteigen"
 			&"exit_passenger":
 				description = "Rechts aussteigen" if absf(site.focused_car.speed)<1.0 else "Zum Aussteigen anhalten"
 			&"exit_car":

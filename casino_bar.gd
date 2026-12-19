@@ -4,8 +4,8 @@ const Drinks := preload("res://casino_drinks.gd")
 const Props := preload("res://prop_mesh.gd")
 const Crew := preload("res://crew_model.gd")
 const Bindings := preload("res://keybindings.gd")
-const STOOLS := [-5.1,-3.9,-2.7,-1.5,1.5,2.7,3.9,5.1]
-const PLAYER_STOOLS := [3,4]
+const STOOLS := [-5.1,-3.9,-2.7,-1.5,0.0,1.5,2.7,3.9,5.1]
+const PLAYER_STOOLS := [3,4,5]
 var seats := {}
 
 const PLACES := [-5.25,-4.5,-3.75,-3.0,-2.25,-1.5,-0.75,0.0,0.75,1.5,2.25,3.0,3.75,4.5,5.25]

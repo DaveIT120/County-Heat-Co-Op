@@ -2,6 +2,7 @@ extends Node3D
 
 const HEIST_PATH := "res://heist_central/heist_central.gd"
 const PORT := 7000
+const MAX_PLAYERS := 3
 const PLAYER := preload("res://player.tscn")
 const Bindings := preload("res://keybindings.gd")
 const ServiceDialog := preload("res://vehicle_service_dialog.gd")
@@ -16,7 +17,11 @@ const CountyMarket := preload("res://county_market.gd")
 const Checkpoint := preload("res://county_checkpoint.gd")
 const Profiles := preload("res://county_profiles.gd")
 var profiles := Profiles.new()
-var _guest_profile := {}
+var _guest_profiles := {}
+var _guest_slots := {}
+var _guest_keys := {}
+var _pending_saves := {}
+var _guest_saves := {}
 var home := preload("res://county_start_menu.gd").new()
 var keypad := preload("res://bank_keypad.gd").new()
 var cables := preload("res://cable_dialog.gd").new()
@@ -29,11 +34,11 @@ var save_button := Button.new()
 var save_status := Label.new()
 var save_request := 0
 var saving := false
-var lobby_ready := 0
+var _ready_peers := {}
+var _motion_targets := PackedInt32Array()
 var motion_peer := 0
 var _link_started_ms := -1
 var _last_rtt_ms := 0
-var guest_checkpoint := {}
 ## Aktueller Spielstand (Kampagne). Zuneigung und Heist-Fortschritt gehören zu ihm, nicht zum Rechner.
 var run_id := ""
 var run_name := ""
@@ -361,6 +366,10 @@ func _new_run(name := "") -> void:
 
 
 func _enter_run(data: Dictionary,file := "") -> void:
+	_guest_saves = data.get("guests",{}).duplicate(true)
+	var legacy: Dictionary = data.get("guest",{})
+	if not legacy.is_empty():
+		_guest_saves[str(legacy.get("profile",""))] = legacy
 	# Ältere Speicherpunkte ohne Kennung teilen sich den Stand "alt" (erbt einmal die alte Zuneigung).
 	run_id = str(data.get("run","alt"))
 	run_name = str(data.get("run_name","Älterer Spielstand"))
@@ -490,7 +499,6 @@ func _return_home() -> void:
 	run_id = ""
 	run_name = ""
 	saving = false
-	lobby_ready = 0
 	home.refresh()
 	home.message.text = ""
 	_show_panel(home)
@@ -503,16 +511,20 @@ func save_checkpoint() -> void:
 		_ask_save.rpc_id(1)
 		return
 	save_request += 1
-	var peers := multiplayer.get_peers()
+	var peers := _ready_peers.keys()
 	if peers.is_empty():
-		_write_checkpoint({})
+		_write_checkpoint()
 		return
 	saving = true
-	_collect_guest.rpc_id(peers[0],save_request)
+	_pending_saves.clear()
+	for peer in peers:
+		_pending_saves[peer] = true
+		_collect_guest.rpc_id(peer,save_request)
 	var token := save_request
 	await get_tree().create_timer(5.0).timeout
 	if saving and save_request==token:
 		saving = false
+		_pending_saves.clear()
 		_save_notice("Speichern fehlgeschlagen: Mitspieler antwortet nicht.")
 
 
@@ -533,20 +545,33 @@ func _collect_guest(token: int) -> void:
 
 @rpc("any_peer","call_remote","reliable")
 func _guest_data(token: int,data: Dictionary) -> void:
-	if multiplayer.is_server() and saving and token==save_request:
-		saving = false
-		data.profile = str(_guest_profile.get("id",""))
-		data.wallet = market.account(multiplayer.get_remote_sender_id())
-		data.crime = crime._state(multiplayer.get_remote_sender_id())
-		_write_checkpoint(data)
+	var peer := multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or not saving or token!=save_request or not _pending_saves.has(peer):
+		return
+	data.profile = str(_guest_profiles[peer].get("id",""))
+	data.wallet = market.account(peer).duplicate(true)
+	data.crime = crime._state(peer).duplicate(true)
+	_pending_saves[peer] = data
+	for reply in _pending_saves.values():
+		if not reply is Dictionary:
+			return
+	for id in _pending_saves:
+		_guest_saves[_save_key(id)] = _pending_saves[id]
+	_pending_saves.clear()
+	saving = false
+	_write_checkpoint()
 
 
-func _write_checkpoint(guest: Dictionary) -> void:
+func _save_key(peer: int) -> String:
+	return _guest_keys[peer]
+
+
+func _write_checkpoint() -> void:
 	if run_id.is_empty():
 		_new_run()
 	var host := Checkpoint.character(players.get_node("1"))
 	host.progress = progress_snapshot()
-	var result := Checkpoint.write({"version":1,"host":host,"guest":guest,"world":Checkpoint.county(self),
+	var result := Checkpoint.write({"version":1,"host":host,"guests":_guest_saves,"world":Checkpoint.county(self),
 		"run":run_id,"run_name":run_name})
 	var notice := "Spielstand gespeichert." if result==OK else "Speichern fehlgeschlagen: "+error_string(result)
 	_save_notice(notice)
@@ -1165,7 +1190,7 @@ func _change_appearance(peer: int,raw: Dictionary) -> void:
 	if not player.appearance.is_empty() and str(player.appearance.get("id",""))!=profile.id:
 		return
 	if peer!=multiplayer.get_unique_id():
-		_guest_profile = profile
+		_guest_profiles[peer] = profile
 	_receive_appearance(peer,profile)
 	var property_changed := false
 	for owner in property_owners.values():
@@ -1193,11 +1218,12 @@ func _make_player(peer_id: int) -> Node:
 	player.set("input_enabled", _active_panel == null)
 	player.set("map_movement",_active_panel==world_map)
 	player.set("field_site", field_site)
-	player.position = Vector3(-47.5 if peer_id == 1 else -45.4,1.0,15.6)
+	var slot: int = _guest_slots.get(peer_id,0 if peer_id==1 else 1)
+	player.position = Vector3(-47.5+slot*2.1,1.0,15.6)
 	if peer_id != 1:
-		player.set("jacket_color", Color("#44a6ae"))
+		player.set("jacket_color", Color("#44a6ae" if slot==1 else "#9774d2"))
 	var is_local := peer_id==multiplayer.get_unique_id()
-	var appearance: Dictionary = profiles.current() if is_local else _guest_profile if multiplayer.is_server() else {}
+	var appearance: Dictionary = profiles.current() if is_local else _guest_profiles.get(peer_id,{})
 	if not appearance.is_empty():
 		player.appearance = appearance.duplicate()
 		player.jacket_color = Profiles.color(appearance,"shirt")
@@ -1212,6 +1238,14 @@ func _clear_players() -> void:
 	if is_instance_valid(bar.cast):
 		bar.cast.reset()
 	motion_peer = 0
+	_motion_targets.clear()
+	_ready_peers.clear()
+	_guest_profiles.clear()
+	_guest_slots.clear()
+	_guest_keys.clear()
+	_guest_saves.clear()
+	_pending_saves.clear()
+	saving = false
 	if _active_panel == field_menu:
 		_show_panel(null)
 	for player in players.get_children():
@@ -1225,7 +1259,7 @@ func _set_session_active(active: bool) -> void:
 	leave_button.disabled = not active
 	address.editable = not active
 	lobby_start.visible = active and multiplayer.is_server() and not in_game
-	lobby_start.disabled = lobby_ready==0
+	lobby_start.disabled = _guest_profiles.is_empty()
 	lobby_save.visible = not active or multiplayer.is_server() and not in_game
 	lobby_back.visible = not in_game
 	$Interface/Menu/Fields/Actions/Resume.visible = in_game
@@ -1252,7 +1286,7 @@ func _start_solo(message: String) -> void:
 
 func _host() -> void:
 	var peer := ENetMultiplayerPeer.new()
-	var result := peer.create_server(PORT, 1, 2)
+	var result := peer.create_server(PORT, MAX_PLAYERS-1, 2)
 	if result != OK:
 		status.text = "Host konnte UDP-Port %s nicht öffnen (%s)." % [PORT, error_string(result)]
 		return
@@ -1270,9 +1304,8 @@ func _host() -> void:
 	clock.sync_clock(CountyClock.START)
 	multiplayer.multiplayer_peer = peer
 	in_game = false
-	lobby_ready = 0
 	_set_session_active(true)
-	status.text = "Host aktiv. Warte auf Mitspieler (UDP %s)." % PORT
+	status.text = "Crew: 1 / %d   ·   Warte auf Mitspieler (UDP %s)." % [MAX_PLAYERS,PORT]
 
 
 func _join() -> void:
@@ -1308,6 +1341,8 @@ func _leave() -> void:
 
 
 func _configure_link(peer_id: int) -> void:
+	if not multiplayer.is_server() and peer_id!=1:
+		return
 	var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if transport:
 		var link := transport.get_peer(peer_id)
@@ -1326,14 +1361,32 @@ func _connected() -> void:
 
 @rpc("any_peer","call_remote","reliable")
 func _ready_for_lobby(appearance := {}) -> void:
-	if multiplayer.is_server() and lobby_ready!=multiplayer.get_remote_sender_id():
-		_guest_profile = Profiles.sanitize(appearance)
-		lobby_ready = multiplayer.get_remote_sender_id()
-		if in_game:
-			_spawn_guest(lobby_ready)
-		else:
-			lobby_start.disabled = false
-			status.text = "Mitspieler verbunden. Sitzung kann starten."
+	var peer := multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or peer not in multiplayer.get_peers() or _guest_profiles.has(peer):
+		return
+	var slot := 2 if 1 in _guest_slots.values() else 1
+	_guest_slots[peer] = slot
+	_guest_profiles[peer] = Profiles.sanitize(appearance)
+	var key := str(_guest_profiles[peer].get("id","slot_%d" % slot))
+	# Two local test windows may be using the same profile.
+	_guest_keys[peer] = key+"#2" if key in _guest_keys.values() else key
+	if in_game:
+		_spawn_guests()
+	_refresh_crew()
+
+
+func _refresh_crew() -> void:
+	lobby_start.disabled = _guest_profiles.is_empty()
+	var message := "Crew: %d / %d" % [1+_guest_profiles.size(),MAX_PLAYERS]
+	status.text = message + ("   ·   Sitzung kann starten." if not in_game and not lobby_start.disabled else "")
+	for peer in _guest_profiles:
+		if peer in multiplayer.get_peers():
+			_crew_status.rpc_id(peer,message)
+
+
+@rpc("authority","call_remote","reliable")
+func _crew_status(message: String) -> void:
+	status.text = message + ("   ·   Warte auf den Host." if not in_game else "")
 
 
 func _connection_failed() -> void:
@@ -1361,7 +1414,7 @@ func _server_disconnected() -> void:
 
 
 func _start_coop() -> void:
-	if not multiplayer.is_server() or not lobby_ready in multiplayer.get_peers() or in_game:
+	if not multiplayer.is_server() or _guest_profiles.is_empty() or in_game:
 		return
 	var data := {}
 	if lobby_save.selected>0:
@@ -1377,38 +1430,69 @@ func _start_coop() -> void:
 		_enter_run(data,lobby_save.get_item_metadata(lobby_save.selected))
 	else:
 		_new_run()
-	guest_checkpoint = data.get("guest",{})
-	if str(guest_checkpoint.get("profile","")) not in ["",str(_guest_profile.get("id",""))]:
-		guest_checkpoint = {}
-	_spawn_guest(lobby_ready)
+	_spawn_guests()
 	_show_panel(null)
 
 
-func _spawn_guest(peer_id: int) -> void:
-	if not players.has_node(str(peer_id)):
-		players.add_child(_make_player(peer_id))
-		_prepare_roster.rpc_id(peer_id,peer_id,profiles.current())
+func _spawn_guests() -> void:
+	for peer in _guest_profiles:
+		if not players.has_node(str(peer)):
+			players.add_child(_make_player(peer))
+	for peer in _guest_profiles:
+		_prepare_roster.rpc_id(peer,profiles.current(),_guest_profiles,_guest_slots)
 
 
 @rpc("authority","call_remote","reliable")
-func _prepare_roster(peer_id: int,host_profile := {}) -> void:
-	if peer_id!=multiplayer.get_unique_id():
-		return
-	for id: int in [1,peer_id]:
+func _prepare_roster(host_profile: Dictionary, guests: Dictionary, slots: Dictionary) -> void:
+	_guest_slots = slots
+	_guest_profiles = guests
+	for id in [1]+guests.keys():
 		if not players.has_node(str(id)):
 			var player := _make_player(id)
 			if id==1 and not host_profile.is_empty():
 				player.appearance = Profiles.sanitize(host_profile)
 				player.jacket_color = Profiles.color(player.appearance,"shirt")
 			players.add_child(player)
-	_roster_ready.rpc_id(1)
+	_roster_ready.rpc_id(1,guests.keys())
+
+
+func motion_targets() -> PackedInt32Array:
+	if _motion_targets.is_empty() and motion_peer!=0:
+		return PackedInt32Array([motion_peer])
+	return _motion_targets
+
+
+@rpc("authority","call_remote","reliable")
+func _set_motion_targets(ids: PackedInt32Array) -> void:
+	_motion_targets = ids
+	motion_peer = ids[0] if not ids.is_empty() else 0
+
+
+func _sync_motion_targets() -> void:
+	# Only send movement after the receiver has created that player's RPC node.
+	_set_motion_targets(PackedInt32Array(_ready_peers.keys()))
+	for peer in _ready_peers:
+		var ids := PackedInt32Array([1])
+		for other in _ready_peers:
+			if other!=peer and peer in _ready_peers[other]:
+				ids.append(other)
+		_set_motion_targets.rpc_id(peer,ids)
 
 
 @rpc("any_peer","call_remote","reliable")
-func _roster_ready() -> void:
+func _roster_ready(roster: Array) -> void:
 	var peer_id := multiplayer.get_remote_sender_id()
-	if multiplayer.is_server() and in_game and peer_id==lobby_ready and motion_peer!=peer_id and players.has_node(str(peer_id)):
-		motion_peer = peer_id
+	if multiplayer.is_server() and in_game and _guest_profiles.has(peer_id) and players.has_node(str(peer_id)):
+		var initial := not _ready_peers.has(peer_id)
+		_ready_peers[peer_id] = roster
+		_sync_motion_targets()
+		if not initial:
+			return
+		var guest_key := _save_key(peer_id)
+		if _guest_slots[peer_id]==1 and _guest_saves.has("") and not _guest_saves.has(guest_key):
+			_guest_saves[guest_key] = _guest_saves[""]
+			_guest_saves.erase("")
+		var guest_checkpoint: Dictionary = _guest_saves.get(guest_key,{}).duplicate(true)
 		if guest_checkpoint.has("crime"):
 			crime.states[peer_id] = guest_checkpoint.crime
 		if guest_checkpoint.has("wallet"):
@@ -1436,7 +1520,7 @@ func _roster_ready() -> void:
 		sent.run = run_id
 		sent.run_name = run_name
 		_begin_guest.rpc_id(peer_id,sent,stock,security._opened)
-		status.text = "Mitspieler verbunden."
+		_refresh_crew()
 
 
 @rpc("authority","call_remote","reliable")
@@ -1444,7 +1528,6 @@ func _begin_guest(data: Dictionary,stock: Dictionary,locks: Dictionary) -> void:
 	var peer := multiplayer.get_unique_id()
 	if not players.has_node("1") or not players.has_node(str(peer)):
 		return
-	motion_peer = 1
 	in_game = true
 	security._opened = locks
 	for key in stock:
@@ -1456,22 +1539,30 @@ func _begin_guest(data: Dictionary,stock: Dictionary,locks: Dictionary) -> void:
 	if data.has("position"):
 		Checkpoint.restore_character(players.get_node(str(peer)),data)
 	restore_progress(data.get("progress",{}))
-	status.text = "Mit %s verbunden." % address.text
+	status.text = "Crew: %d / %d" % [players.get_child_count(),MAX_PLAYERS]
 	_show_panel(null)
 
 
 func _peer_disconnected(peer_id: int) -> void:
+	if peer_id==1:
+		return
+	_guest_profiles.erase(peer_id)
+	_guest_slots.erase(peer_id)
+	_guest_keys.erase(peer_id)
+	_ready_peers.erase(peer_id)
 	if multiplayer.is_server():
 		_log_disconnect(peer_id)
 		security._locks.erase(peer_id)
-		lobby_ready = 0
-		motion_peer = 0
-		lobby_start.disabled = true
+		if _pending_saves.has(peer_id):
+			_pending_saves.clear()
+			saving = false
+			_save_notice("Speichern abgebrochen. Mitspieler getrennt.")
 		for vehicle in get_tree().get_nodes_in_group("county_vehicle"):
 			vehicle.release_peer(peer_id)
 		field_site.release_pickup_claims(peer_id)
-		var player := players.get_node_or_null(str(peer_id))
-		if player:
-			players.remove_child(player)
-			player.queue_free()
-		status.text = "Warte auf Mitspieler (UDP %s)." % PORT
+		_sync_motion_targets()
+		_refresh_crew()
+	var player := players.get_node_or_null(str(peer_id))
+	if player:
+		players.remove_child(player)
+		player.queue_free()
