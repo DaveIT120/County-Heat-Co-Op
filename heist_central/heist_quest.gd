@@ -36,6 +36,7 @@ var work_at := Vector3.ZERO
 var layout_day := -1
 var difficulty := 1
 var repeat_run := false
+var ladder_times := {} # Peer -> climb start, negative once inside
 var sequence := 0
 var scene := ""
 var scene_start := 0.0
@@ -81,7 +82,7 @@ func snapshot() -> Dictionary:
 		"boss_hp":boss_hp,"boss_max":boss_max,"boss_awake":boss_awake,"boss_down":boss_down,"roof_reached":roof_reached,
 		"key_peer":key_peer,"key_inserted":key_inserted,"assault":assault,"work_peer":work_peer,"work_dropped":work_dropped,
 		"work_at":work_at,"layout_day":layout_day,"difficulty":difficulty,"repeat_run":repeat_run,
-		"sequence":sequence,"scene":scene,"scene_start":scene_start,"scene_ends":scene_ends,
+		"ladder_times":ladder_times,"sequence":sequence,"scene":scene,"scene_start":scene_start,"scene_ends":scene_ends,
 		"disabled_devices":disabled_devices,"opened":opened,"card_spot":card_spot,"downed":downed,"revive":revive
 	}
 

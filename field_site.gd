@@ -1234,13 +1234,15 @@ func police_clear_window(officer: CharacterBody3D, target: Vector3) -> bool:
 
 
 func queue_police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, escort: Car = null, damage := 24, origin := Vector3.INF) -> void:
+	if get_tree().paused:
+		return
 	if multiplayer.is_server():
 		_police_shots.append({"officer":officer.get_instance_id(),"at":target,
 			"player":player.get_instance_id() if player else 0,"escort":escort.get_instance_id() if escort else 0,"damage":damage,"origin":origin})
 
 
 func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, escort: Car = null, damage := 24, origin := Vector3.INF) -> void:
-	if not multiplayer.is_server():
+	if get_tree().paused or not multiplayer.is_server():
 		return
 	var from := origin if origin.is_finite() else officer.global_position+Vector3.UP*1.35
 	var excluded: Array[RID] = [officer.get_rid()]

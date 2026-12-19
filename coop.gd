@@ -60,6 +60,7 @@ var train_view := false
 var phone: Control
 var military_base: Node3D
 var heist: Node3D
+var groups := preload("res://county_groups.gd").new()
 var casino: Node
 var taxi: Node3D
 var lock_dialog: CountyLockDialog
@@ -302,6 +303,7 @@ func _summon_vehicle(id: String) -> void:
 
 
 func _setup_frontend() -> void:
+	groups.setup(self)
 	var fields := $Interface/Menu/Fields
 	fields.add_child(local_ips)
 	fields.move_child(local_ips,1)
@@ -588,6 +590,7 @@ func _save_notice(message: String) -> void:
 
 
 func open_lobby() -> void:
+	groups.open_button.visible = in_game
 	var ips := PackedStringArray()
 	for ip in IP.get_local_addresses():
 		if "." in ip and not ":" in ip and not ip.begins_with("127."):
@@ -782,7 +785,7 @@ func _input(event: InputEvent) -> void:
 	if heist and not heist.cinema.id.is_empty() and not event is InputEventMouseButton and not event is InputEventMouseMotion:
 		get_viewport().set_input_as_handled()
 		return
-	if _active_panel==menu and (event.is_action_pressed("pause_menu") or event.is_action_pressed("coop_menu")):
+	if _active_panel in [menu,groups] and (event.is_action_pressed("pause_menu") or event.is_action_pressed("coop_menu")):
 		_exit_lobby()
 		get_viewport().set_input_as_handled()
 		return
@@ -1054,6 +1057,7 @@ func _show_panel(panel: Control) -> void:
 	home.visible = panel==home
 	keypad.visible = panel==keypad
 	cables.visible = panel==cables
+	groups.visible = panel == groups
 	menu.visible = panel == menu
 	pause_menu.visible = panel == pause_menu
 	settings_menu.visible = panel == settings_menu
@@ -1231,6 +1235,7 @@ func _make_player(peer_id: int) -> Node:
 
 
 func _clear_players() -> void:
+	groups.reset()
 	taxi.reset()
 	casino.reset()
 	if bar.transitioning():
@@ -1505,8 +1510,6 @@ func _roster_ready(roster: Array) -> void:
 		if is_instance_valid(bar.cast):
 			bar.cast.sync_peer(peer_id)
 		military_base.sync_peer(peer_id)
-		if heist:
-			heist.sync_peer(peer_id)
 		taxi.sync_peer(peer_id)
 		security.sync_test_sites(peer_id)
 		casino.lounge.sync(peer_id)
@@ -1520,6 +1523,10 @@ func _roster_ready(roster: Array) -> void:
 		sent.run = run_id
 		sent.run_name = run_name
 		_begin_guest.rpc_id(peer_id,sent,stock,security._opened)
+		# Guest restoration resets the quest and position. Send live state afterwards.
+		if heist:
+			heist.sync_peer(peer_id)
+		groups.sync()
 		_refresh_crew()
 
 
@@ -1566,3 +1573,7 @@ func _peer_disconnected(peer_id: int) -> void:
 	if player:
 		players.remove_child(player)
 		player.queue_free()
+	if multiplayer.is_server() and in_game:
+		groups.depart(peer_id)
+		if heist:
+			heist.peer_departed(peer_id)

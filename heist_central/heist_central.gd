@@ -101,6 +101,9 @@ var _objective_glints: Array[MeshInstance3D] = []
 
 func setup(host: Node3D) -> void:
 	world = host
+	# Keep the timeline and network clock running while the simulation is paused.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	world.clock.process_mode = Node.PROCESS_MODE_ALWAYS
 	fences = Fence.new()
 	fences.name = "SecurityPerimeter"
 	add_child(fences)
@@ -112,6 +115,7 @@ func setup(host: Node3D) -> void:
 	building.build(world.clock)
 	building.display_time(world.clock.minutes)
 	security = Security.new()
+	security.process_mode = Node.PROCESS_MODE_PAUSABLE
 	security.name = "Security"
 	building.add_child(security)
 	security.setup(self)
@@ -254,7 +258,7 @@ func _process(delta: float) -> void:
 			_resume_checked = true
 			if quest.phase==Quest.Phase.NONE and _save_data().get("offer_pending",false):
 				quest.owner = multiplayer.get_unique_id()
-				quest.crew.append(quest.owner)
+				quest.crew = PackedInt32Array(_session_peers())
 				quest.phase = Quest.Phase.OFFERED
 				quest.repeat_run = int(_save_data().get("completed_count",0))>0
 				_make_van()
@@ -432,7 +436,7 @@ func _pin_riders() -> void:
 		return
 	for i in crew.size():
 		var player := _player(crew[i])
-		if not player or not controls(player) or (quest.entry_pending and quest.scene in ["c4c","c4d"]):
+		if not player or not controls(player) or quest.entry_pending or _climb>=0.0:
 			continue
 		var seat: Vector3 = van.seat(i)
 		player.global_position = seat
@@ -468,7 +472,10 @@ func _tick_mission(delta: float) -> void:
 	if _moving:
 		_move_van(delta)
 	_tick_heat()
-	if not quest.active():
+	if not quest.active() or not quest.scene.is_empty():
+		return
+	_tick_ladders(now)
+	if _froze_world:
 		return
 	_tick_roof_ammo(now)
 	var alive := 0
@@ -494,7 +501,7 @@ func _tick_mission(delta: float) -> void:
 		var local := building.to_local(player.global_position)
 		if local.y<L.CELLAR+2.0 and L.BUILDING.has_point(Vector2(player.global_position.x,player.global_position.z)):
 			quest.shaft_reached = true
-		if not quest.entry_pending and not quest.boss_awake and local.y>21.95 and local.x>27.0 and local.z<9.0 and local.z>0.0 and local.x<36.0:
+		if quest.scene.is_empty() and not quest.entry_pending and not quest.boss_awake and local.y>21.95 and local.x>27.0 and local.z<9.0 and local.z>0.0 and local.x<36.0:
 			_start_boss(false)
 	for peer in benched:
 		_bench(peer)
@@ -728,15 +735,16 @@ func _begin_infiltration() -> void:
 	_publish()
 
 
-func _enter_site() -> void:
+func _enter_site(regroup := true) -> void:
 	_roll_card_spot()
 	quest.entry_pending = false
 	quest.phase = Quest.Phase.LOUD if quest.route=="e" else Quest.Phase.INFILTRATION
 	quest.layout_day = world.clock.day_index()
 	quest.difficulty = clampi(crew.size(),1,3)
 	var entry: Vector3 = ENTRY_POINTS[quest.route]
-	for i in crew.size():
-		_place_peer(crew[i],building.to_global(entry+Vector3.RIGHT*i*0.39))
+	if regroup:
+		for i in crew.size():
+			_place_peer(crew[i],building.to_global(entry+Vector3.RIGHT*i*0.82))
 	_mask_crew()
 	if quest.route=="e":
 		set_alarm(2)
@@ -747,6 +755,8 @@ func _enter_site() -> void:
 
 
 func controls(player: CharacterBody3D) -> bool:
+	if float(quest.ladder_times.get(player.get_multiplayer_authority(),-1.0))>=0.0:
+		return true
 	if _climb>=0.0 and player.is_multiplayer_authority():
 		return true
 	if not is_instance_valid(van) or player.get_multiplayer_authority() not in crew:
@@ -804,10 +814,13 @@ func tick_player(player: CharacterBody3D,delta := 1.0/60.0) -> void:
 		_tick_climb(player,delta)
 		return
 	var index := maxi(0,crew.find(player.get_multiplayer_authority()))
-	if quest.entry_pending and quest.scene in ["c4c","c4d"]:
+	var climb := float(quest.ladder_times.get(player.get_multiplayer_authority(),-1.0))
+	if climb>=0.0 or (quest.entry_pending and quest.scene in ["c4c","c4d"]):
 		var path := entries.traversal_points(quest.route)
 		if path.size()>1:
 			var t: float = clampf((world.clock.seconds()-quest.scene_start-0.8*index)/maxf(0.1,quest.scene_ends-quest.scene_start-2.6),0.0,1.0)
+			if climb>=0.0:
+				t = clampf((world.clock.seconds()-climb)/(float(Cinema.DURATIONS.c4c)-2.6),0.0,1.0)
 			var sample := t*(path.size()-1)
 			var first := mini(floori(sample),path.size()-2)
 			player.global_position = path[first].lerp(path[first+1],sample-first)
@@ -988,10 +1001,11 @@ func _handle(peer: int,action: String,value: Variant) -> void:
 			return
 		reset_session()
 		quest.owner = peer
-		quest.crew.append(peer)
+		quest.crew = PackedInt32Array(_session_peers())
 		quest.phase = Quest.Phase.OFFERED
 		quest.repeat_run = int(value.get("completed",0))>0
-		_remember_offer(peer,true)
+		for member in crew:
+			_remember_offer(member,true)
 		_make_van()
 		_scene("c1")
 		return
@@ -1012,8 +1026,6 @@ func _handle(peer: int,action: String,value: Variant) -> void:
 		return
 	if action=="unready" and quest.phase==Quest.Phase.OFFERED:
 		quest.ready.erase(peer)
-		if peer!=quest.owner and peer in quest.crew:
-			quest.crew.remove_at(quest.crew.find(peer))
 		_publish()
 		return
 	if peer not in crew:
@@ -1038,6 +1050,8 @@ func _handle(peer: int,action: String,value: Variant) -> void:
 		_skip_drive()
 		return
 	if not quest.active() or not quest.scene.is_empty():
+		return
+	if float(quest.ladder_times.get(peer,-1.0))>=0.0:
 		return
 	if action.begins_with("route_"):
 		_handle_entry(peer,action.trim_prefix("route_"),player)
@@ -1153,6 +1167,11 @@ func _handle_entry(peer: int,action: String,player: CharacterBody3D) -> void:
 	var marker: Area3D = entries.markers.get(action)
 	if not quest.entry_pending or not marker or marker.collision_layer!=2 or player.global_position.distance_to(marker.global_position)>2.8:
 		return
+	if action=="ladder" and (crew.size()>1 or not quest.ladder_times.is_empty()):
+		if not quest.ladder_times.has(peer):
+			quest.ladder_times[peer] = world.clock.seconds()
+			_publish()
+		return
 	if _operations.has(peer):
 		var running: Dictionary = _operations[peer]
 		# Läuft für diesen Einstieg schon ein Minispiel (Fenster wurde beim Spieler geschlossen),
@@ -1183,6 +1202,30 @@ const BLAST_DELAY := 3.4
 func _gate_blast() -> void:
 	fences.blast_gate("main")
 	Sounds.play_at(self,&"car_blast",L.point(L.MAIN_GATE,1.5),120.0,-2.0,0.82)
+
+
+func _tick_ladders(now: float) -> void:
+	if not quest.entry_pending or quest.ladder_times.is_empty():
+		return
+	var changed := false
+	var completed := 0
+	for peer in crew:
+		if not quest.ladder_times.has(peer):
+			continue
+		var started := float(quest.ladder_times[peer])
+		if started>=0.0:
+			if now-started<float(Cinema.DURATIONS.c4c):
+				continue
+			quest.ladder_times[peer] = -1.0
+			_place_peer(peer,building.to_global(ENTRY_POINTS.c+Vector3.RIGHT*crew.find(peer)*0.82))
+			changed = true
+		completed += 1
+	if completed==crew.size() and completed>0:
+		quest.opened.append("ladder")
+		quest.ladder_times.clear()
+		_enter_site(false)
+	elif changed:
+		_publish()
 
 
 func _finish_entry(action: String) -> void:
@@ -1458,6 +1501,7 @@ func _teardown_mission() -> void:
 ## Gefallenes Crewmitglied ist in der Bar wieder aufgewacht: es ist für diesen Einbruch raus.
 func _bench(peer: int) -> void:
 	_fallen.erase(peer)
+	quest.ladder_times.erase(peer)
 	if peer in quest.crew:
 		quest.crew.remove_at(quest.crew.find(peer))
 	quest.votes.erase(peer)
@@ -1512,7 +1556,8 @@ func _fail() -> void:
 	data.attempt_day = world.clock.day_index()
 	data.offer_pending = false
 	_set_save(data)
-	_remember_offer(quest.owner,false)
+	for member in crew:
+		_remember_offer(member,false)
 	_moving = false
 	quest.phase = Quest.Phase.FAILED
 	quest.scene = ""
@@ -1645,7 +1690,41 @@ func _scene(id: String) -> void:
 
 
 func sync_peer(peer: int) -> void:
-	_receive_snapshot.rpc_id(peer,_snapshot())
+	if peer not in crew and quest.phase>=Quest.Phase.OFFERED and quest.phase<=Quest.Phase.DEBRIEF:
+		quest.crew.append(peer)
+		_remember_offer(peer,true)
+		var leader := _player(quest.owner)
+		if quest.roof_reached and not quest.boss_down:
+			_place_peer(peer,building.to_global(L.roof_landing(crew.find(peer))+Vector3.UP*0.95))
+		elif quest.entry_pending:
+			_place_peer(peer,entries.start_point(quest.route,crew.find(peer)))
+		elif leader and quest.active():
+			_place_peer(peer,leader.global_position+Vector3.RIGHT*0.8)
+		_publish()
+	else:
+		_receive_snapshot.rpc_id(peer,_snapshot())
+
+
+func peer_departed(peer: int) -> void:
+	if peer not in crew:
+		return
+	quest.crew.remove_at(crew.find(peer))
+	quest.ready.erase(peer)
+	quest.votes.erase(peer)
+	quest.ladder_times.erase(peer)
+	quest.downed.erase(peer)
+	quest.revive.erase(peer)
+	_operations.erase(peer)
+	_parts.erase(peer)
+	if quest.owner==peer and not crew.is_empty():
+		quest.owner = crew[0]
+	if quest.key_peer==peer and not quest.key_inserted:
+		quest.key_peer = 0
+	if quest.work_peer==peer:
+		quest.work_peer = 0
+		quest.work_dropped = true
+		quest.work_at = work.global_position
+	_publish()
 
 
 func _snapshot() -> Dictionary:
@@ -1768,14 +1847,61 @@ func _update_objects() -> void:
 		security.disable(id,quest.disabled_devices[id])
 
 
+var _freeze_start := 0.0
+var _froze_world := false
+var _ladder_seen := -1.0
+
+
+func _freeze_world(freeze: bool) -> void:
+	if freeze and not get_tree().paused:
+		_froze_world = true
+		_freeze_start = world.clock.seconds()
+		world.field_site._police_shots.clear()
+		get_tree().paused = true
+	elif not freeze and _froze_world:
+		_froze_world = false
+		get_tree().paused = false
+		if multiplayer.is_server():
+			var elapsed: float = maxf(0.0,world.clock.seconds()-_freeze_start)
+			for peer in quest.downed:
+				quest.downed[peer] += elapsed
+			for job in quest.revive.values():
+				job.start += elapsed
+
+
+func _exit_tree() -> void:
+	_freeze_world(false)
+
+
 func _consume_scene() -> void:
+	var me := multiplayer.get_unique_id()
+	var shared := not quest.scene.is_empty()
+	var all_watching: bool = world.players.get_child_count()>0
+	for member in world.players.get_children():
+		var peer: int = member.get_multiplayer_authority()
+		if peer not in crew or (not shared and float(quest.ladder_times.get(peer,-1.0))<0.0):
+			all_watching = false
+			break
+	_freeze_world(all_watching)
+	var climb := float(quest.ladder_times.get(me,-1.0))
+	if not shared:
+		if climb>=0.0 and climb!=_ladder_seen:
+			_ladder_seen = climb
+			cinema.play("c4c",_reference("c4c"),climb,false)
+		elif climb<0.0:
+			_ladder_seen = -1.0
+			cinema.stop()
+		return
 	if quest.scene.is_empty() or quest.sequence<=_scene_seen or multiplayer.get_unique_id() not in crew:
 		return
 	_scene_seen = quest.sequence
 	var reference := _reference(quest.scene)
 	var data := _save_data()
-	var skip: bool = quest.scene=="c3" or quest.scene in data.get("cinematics_seen",[])
+	var skip: bool = multiplayer.get_peers().is_empty() and (quest.scene=="c3" or quest.scene in data.get("cinematics_seen",[]))
 	if is_instance_valid(reference):
+		_climb = -1.0
+		_close_lock()
+		_planner.hide()
 		cinema.play(quest.scene,reference,quest.scene_start,skip)
 
 
@@ -1836,6 +1962,9 @@ func cinematic_finished(scene: String) -> void:
 
 
 func reset_session(clear_offer := false) -> void:
+	_freeze_world(false)
+	_climb = -1.0
+	_ladder_seen = -1.0
 	if clear_offer:
 		_local_offer(false)
 	_resume_checked = clear_offer
@@ -1879,7 +2008,7 @@ func reset_session(clear_offer := false) -> void:
 	if is_instance_valid(_planner):
 		_planner.hide()
 	_close_lock()
-	_scene_seen = _serial
+	_scene_seen = _serial if multiplayer.is_server() else 0
 	if int(_save_data().get("completed_count",0))>0:
 		_place_display()
 
@@ -1894,7 +2023,7 @@ func _debug_route(route: String,peer: int) -> void:
 	if not world.clock.night:
 		world.clock.set_period("night")
 	quest.owner = peer
-	quest.crew.append(peer)
+	quest.crew = PackedInt32Array(_session_peers())
 	quest.route = route
 	_make_van()
 	var land := world.get_node("Landscape")
@@ -2609,6 +2738,8 @@ func _objective_points(peer: int) -> Array[Vector3]:
 	if peer not in crew or not quest.active():
 		return points
 	if quest.entry_pending:
+		if quest.ladder_times.has(peer):
+			return points
 		for marker: Area3D in entries.markers.values():
 			if marker.collision_layer==2:
 				points.append(marker.global_position+Vector3.UP*0.34)
@@ -2703,6 +2834,8 @@ func _draw_ui(delta: float) -> void:
 				if quest.entry_pending:
 					objective = {"b":"Öffne den Kanal und krieche zum Ausstieg.","c":"Schneide beide Zaunfelder im Dunkeln und benutze die Leiter.",
 						"d":"Befestige das Seil und rutsche zum Uhrturm.","e":"Bringe Glockenschlag am Haupttor an."}.get(quest.route,"Einstieg sichern")
+					if quest.ladder_times.has(multiplayer.get_unique_id()):
+						objective = "Westgalerie erreicht · Warte auf die Crew"
 				elif not quest.shaft_reached:
 					objective = "Finde den Weg ins Gewölbe"
 					target = building.to_global(Vector3(2.5,0,6.6))

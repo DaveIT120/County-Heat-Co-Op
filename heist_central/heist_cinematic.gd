@@ -171,6 +171,9 @@ func play(scene: String,reference: Node3D,world_start: float,skip := false) -> v
 		_roof_fill.position = Vector3(0.4,0.55,-0.2)
 	_roof_fill.visible = id in ["c5","c5b","c5c"]
 	base = reference
+	camera.environment = manager.world.bar._environment if id in ["c1","c10"] else null
+	if id in ["c1","c10"]:
+		manager.world.bar.rooms.tick(base.global_position,world_start)
 	start = world_start
 	scene_length = DURATIONS[id]
 	last_cut = -1
@@ -646,6 +649,8 @@ func _spawn_actors() -> void:
 	_scene_props = Node3D.new()
 	manager.add_child(_scene_props)
 	for peer in manager.crew:
+		if id=="c4c" and peer!=multiplayer.get_unique_id():
+			continue
 		var member: Node3D = manager._player(peer)
 		if not member:
 			continue

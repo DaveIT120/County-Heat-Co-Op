@@ -73,8 +73,21 @@ func run() -> void:
 	heist.set_process(false)
 	if host:
 		world.clock.sync_clock.rpc_id(world.motion_peer,world.clock.minutes,world.clock.seconds())
-		heist._debug_route("a",1)
-		heist.quest.phase = Quest.Phase.OFFERED
+		var guest_id: int = world.motion_peer
+		var vesper: Node3D = world.bar.cast.members.vesper
+		heist._place_peer(guest_id,vesper.global_position+Vector3.BACK*0.8)
+		world.open_lobby()
+		world.groups.open_button.pressed.emit()
+		check(world.groups.visible and world.groups.rows.get_child_count()>=4,"host opens roster")
+		world.groups.request("create")
+		world.groups.request("invite",guest_id)
+		check(await wait_until(func(): return world.groups.leaders.get(guest_id)==1),"guest joined host group")
+		check(await wait_until(func(): return heist.cinema.id=="c1"),"guest Vesper offer plays for host")
+		check(paused and not heist.security.can_process() and not world.field_site.can_process() and world.clock.can_process(),"NPCs and firing pause while clock runs")
+		check(await wait_until(func(): return FileAccess.file_exists(rendezvous.path_join("intro"))),"guest sees intro")
+		heist.quest.scene = ""
+		heist._publish()
+		check(not paused,"simulation resumes")
 		world.clock.set_period("day")
 		var at: Vector3 = heist.van.to_global(Vector3(1.7,1.0,0.2))
 		heist._place_peer(1,at)
@@ -92,13 +105,47 @@ func run() -> void:
 		check(await wait_until(func(): return heist.quest.votes.get(world.motion_peer)=="c"),"host receives guest route vote")
 		heist.quest.route = heist.quest.vote_winner()
 		check(heist.quest.route=="c","guest vote determines route")
-		heist._enter_site()
+		heist._begin_infiltration()
+		heist.quest.opened = PackedStringArray(["cut_outer","cut_inner"])
+		heist._publish()
+		var ladder: Vector3 = heist.entries.markers.ladder.global_position
+		heist._place_peer(1,ladder)
+		heist._place_peer(guest_id,ladder)
+		heist.request("route_ladder")
+		check(not paused and heist.cinema.id=="c4c" and not heist.quest.ladder_times.has(guest_id),"individual ladder")
+		heist._tick_ladders(world.clock.seconds()+11)
+		var landing := player.global_position
+		check(heist._player(guest_id).global_position==ladder,"other player remains at ladder")
+		check(await wait_until(func(): return heist.quest.ladder_times.has(guest_id)),"guest initiates own climb")
+		heist._tick_ladders(world.clock.seconds()+11)
+		check(not heist.quest.entry_pending and player.global_position==landing,"second climb preserves first landing")
+		heist.quest.route = "b"
+		heist._begin_infiltration()
+		heist.quest.opened = PackedStringArray(["drain"])
+		heist._place_peer(guest_id,heist.entries.drain_end())
+		heist._tick_drain(guest_id,heist._player(guest_id))
+		check(heist.cinema.id=="c4b" and paused,"guest triggers shared canal exit")
+		check(await wait_until(func(): return FileAccess.file_exists(rendezvous.path_join("canal"))),"guest sees shared canal scene")
+		heist.quest.scene_ends = world.clock.seconds()
+		heist._tick_mission(0.0)
+		landing = player.global_position
+		var before: Vector3 = heist._player(guest_id).global_position
+		check(landing.distance_to(before)<1.0 and landing.distance_to(heist.building.to_global(heist.ENTRY_POINTS.b))<0.1,"both leave canal together")
+		check(await wait_until(func(): return FileAccess.file_exists(rendezvous.path_join("inside"))),"guest confirms landing")
+		heist._scene("c6")
+		heist.quest.scene = ""
+		heist._publish()
+		check(player.global_position==landing and heist._player(guest_id).global_position==before,"drill preserves both positions")
 		heist._start_boss(true)
 		heist.quest.boss_hp = 1337
 		heist.boss.health = 1337
 		heist._publish()
 		check(await wait_until(func(): return FileAccess.file_exists(rendezvous.path_join("seen"))),"guest observed boss HP and synchronized cinematic start")
 		heist.quest.scene = ""
+		heist._stage_tower_intro()
+		heist.quest.scene_ends = world.clock.seconds()
+		heist._tick_mission(0.0)
+		check(heist.quest.roof_reached and player.global_position.distance_to(heist._player(guest_id).global_position)<3.0,"crew reunited on roof")
 		heist.quest.boss_down = true
 		heist.quest.boss_hp = 0
 		heist.quest.key_inserted = true
@@ -112,12 +159,28 @@ func run() -> void:
 		check(await wait_until(func(): return heist.quest.work_peer==world.motion_peer),"host validates guest as carrier")
 		check(await wait_until(func(): return FileAccess.file_exists(rendezvous.path_join("done"))),"guest sees carried objective")
 	else:
+		check(await wait_until(func(): return world.groups.invitations.has(me)),"guest receives invitation")
+		world.open_lobby()
+		world.groups.open_button.pressed.emit()
+		check(world.groups.visible and world.groups.rows.get_child_count()>=5,"guest sees invitation controls")
+		world.groups.request("accept")
+		check(await wait_until(func(): return world.groups.leaders.get(me)==1),"membership replicated")
+		heist.request("offer",{"trust":1,"day":-1})
+		check(await wait_until(func(): return heist.cinema.id=="c1" and paused),"guest watches Vesper")
+		FileAccess.open(rendezvous.path_join("intro"),FileAccess.WRITE).store_line("intro")
 		check(await wait_until(func(): return heist.quest.phase==Quest.Phase.OFFERED and heist.quest.ready.has(1)),"guest sees host waiting at the van")
 		heist.request("board")
 		check(await wait_until(func(): return heist.quest.phase==Quest.Phase.BOARDING and world.clock.night),"guest boards at night")
 		FileAccess.open(rendezvous.path_join("night"),FileAccess.WRITE).store_line("night")
 		check(await wait_until(func(): return heist.quest.phase==Quest.Phase.DRIVING),"guest sees planning phase")
 		heist.request("vote","c")
+		check(await wait_until(func(): return heist.quest.ladder_times.get(1)==-1.0),"host climb replicated")
+		check(heist.cinema.id.is_empty() and not paused,"guest still free")
+		heist.request("route_ladder")
+		check(await wait_until(func(): return heist.cinema.id=="c4b" and paused),"guest watches canal scene")
+		FileAccess.open(rendezvous.path_join("canal"),FileAccess.WRITE).store_line("canal")
+		check(await wait_until(func(): return not paused and player.global_position.distance_to(heist.building.to_global(heist.ENTRY_POINTS.b))<1.0),"guest inside after canal")
+		FileAccess.open(rendezvous.path_join("inside"),FileAccess.WRITE).store_line("inside")
 		check(await wait_until(func(): return heist.quest.boss_hp==1337 and heist.cinema.id=="c5_vault"),"guest sees host HP and boss cinematic")
 		check(absf(heist.cinema.start-heist.quest.scene_start)<0.1,"cinematic start uses host timestamp")
 		FileAccess.open(rendezvous.path_join("seen"),FileAccess.WRITE).store_line("seen")
