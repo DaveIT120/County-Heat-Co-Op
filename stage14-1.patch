@@ -1,0 +1,414 @@
+diff --git a/heist_central/central_layout.gd b/heist_central/central_layout.gd
+index f4dd284..68681a5 100644
+--- a/heist_central/central_layout.gd
++++ b/heist_central/central_layout.gd
+@@ -69,6 +69,8 @@ const WORK_ANCHORS := [Vector3(1.47,0,19.7),Vector3(6.6,0,1.64),Vector3(18.9,0,1
+ const PATROL_NODES := {
+ 	"yard_door":Vector3(18,0,31.0),"yard_south":Vector3(18,-0.65,46),
+ 	"yard_gate":Vector3(-94,-0.65,84),"yard_lane":Vector3(18,-0.65,84),
++	# Um den Brunnen im Hof herum (der gerade Weg Hof-Süd → Hofgasse lief mitten hindurch).
++	"yard_fountain_s":Vector3(12.5,-0.65,45.5),"yard_fountain_n":Vector3(12.5,-0.65,53.5),
+ 	"yard_service":Vector3(63,-0.65,84),"yard_east":Vector3(133,-0.65,84),
+ 	"yard_ne":Vector3(133,-0.65,-39),"yard_nw":Vector3(-99,-0.65,-39),"yard_sw":Vector3(-99,-0.65,84),
+ 	"south":Vector3(18,0,27.0),"west_south":Vector3(12.2,0,22.0),"west":Vector3(5.83,0,19.6),
+@@ -94,7 +96,7 @@ const PATROL_NODES := {
+ 	"t9":Vector3(35.08,19.5333,6.71),"t10":Vector3(35.08,19.5333,7.90)
+ }
+ const PATROL_EDGES := [
+-	["south","yard_door"],["yard_door","yard_south"],["yard_south","yard_lane"],
++	["south","yard_door"],["yard_door","yard_south"],["yard_south","yard_fountain_s"],["yard_fountain_s","yard_fountain_n"],["yard_fountain_n","yard_lane"],
+ 	["yard_lane","yard_gate"],["yard_gate","yard_sw"],["yard_sw","yard_nw"],["yard_nw","yard_ne"],
+ 	["yard_ne","yard_east"],["yard_east","yard_service"],["yard_service","yard_lane"],
+ 	["south","west_south"],["west_south","west"],["west","west_mid"],["west_mid","west_north"],
+diff --git a/heist_central/central_scenario.gd b/heist_central/central_scenario.gd
+index 4b028fd..f323f97 100644
+--- a/heist_central/central_scenario.gd
++++ b/heist_central/central_scenario.gd
+@@ -121,7 +121,13 @@ static func _all_entries_clear(cameras: Array[Dictionary]) -> bool:
+ 
+ ## Kürzester Weg nach Länge (Dijkstra) – für Einheiten, die quer übers Gelände anrücken. route_between
+ ## zählt nur Kanten und nimmt dabei gern einen weiten Umweg über den Hof.
+-static func shortest_route(start: String,finish: String,blocked := {}) -> Array[String]:
++## penalty: zusätzliche Kosten (Meter) für bestimmte Kanten, Schlüssel edge_key(a,b) – so verteilen
++## sich Einheiten auf verschiedene Wege, statt alle denselben Gang zu nehmen.
++static func edge_key(a: String,b: String) -> String:
++	return a+"|"+b if a<b else b+"|"+a
++
++
++static func shortest_route(start: String,finish: String,blocked := {},penalty := {}) -> Array[String]:
+ 	if blocked.has(start) or blocked.has(finish) or not L.PATROL_NODES.has(start) or not L.PATROL_NODES.has(finish):
+ 		return []
+ 	var cost := {start:0.0}
+@@ -148,7 +154,7 @@ static func shortest_route(start: String,finish: String,blocked := {}) -> Array[
+ 			var next: String = edge[1] if edge[0]==point else edge[0]
+ 			if done.has(next) or blocked.has(next):
+ 				continue
+-			var step: float = float(cost[point])+(L.PATROL_NODES[point] as Vector3).distance_to(L.PATROL_NODES[next])
++			var step: float = float(cost[point])+(L.PATROL_NODES[point] as Vector3).distance_to(L.PATROL_NODES[next])+float(penalty.get(edge_key(point,next),0.0))
+ 			if not cost.has(next) or step<float(cost[next]):
+ 				cost[next] = step
+ 				previous[next] = point
+@@ -180,3 +186,30 @@ static func route_between(start: String,finish: String,blocked := {}) -> Array[S
+ 				previous[next] = point
+ 				queue.append(next)
+ 	return []
++
++
++## Wegkosten von jedem Knoten bis finish (Dijkstra rückwärts), für „von wo aus loslaufen?“.
++static func distances_to(finish: String,blocked := {},penalty := {}) -> Dictionary:
++	var cost := {finish:0.0}
++	var open: Array[String] = [finish]
++	var done := {}
++	while not open.is_empty():
++		var best := 0
++		for i in open.size():
++			if float(cost[open[i]])<float(cost[open[best]]):
++				best = i
++		var point: String = open[best]
++		open.remove_at(best)
++		done[point] = true
++		for edge in L.PATROL_EDGES:
++			if point not in edge:
++				continue
++			var next: String = edge[1] if edge[0]==point else edge[0]
++			if done.has(next) or blocked.has(next):
++				continue
++			var step: float = float(cost[point])+(L.PATROL_NODES[point] as Vector3).distance_to(L.PATROL_NODES[next])+float(penalty.get(edge_key(point,next),0.0))
++			if not cost.has(next) or step<float(cost[next]):
++				cost[next] = step
++				if next not in open:
++					open.append(next)
++	return cost
+diff --git a/heist_central/central_security.gd b/heist_central/central_security.gd
+index a391f1b..fcb87ba 100644
+--- a/heist_central/central_security.gd
++++ b/heist_central/central_security.gd
+@@ -43,6 +43,9 @@ var vans := {}
+ const ASSAULT_INTERVAL := 30.0
+ const OVERHEAL := 124
+ var _assault_next := INF
++## Gefechtsplätze der SEK-Einheiten (id -> lokale Position), alle 0,8 s neu verteilt (_plan_slots).
++var _slots := {}
++var _slots_next := 0.0
+ var _assault_wave := 0
+ var brass := P.material("#8a7a52",0.48)
+ var glass := P.material("#59717b",0.23,0.12)
+@@ -537,39 +540,126 @@ func _assault_move(id: String,data: Dictionary,actor: Citizen,delta: float,now:
+ 		actor.response_look = Vector3.INF
+ 		return Vector3.ZERO
+ 	actor.response_look = target.global_position+Vector3.UP*0.9
++	if now>=_slots_next:
++		_slots_next = now+0.8
++		_plan_slots()
+ 	var goal := to_local(target.global_position-Vector3.UP*0.89)
+ 	var stop := 7.5
++	var speed := 2.4
+ 	data.healing = false
+-	match data.role:
+-		"swat_shield":
+-			# Zwischen Spieler und den nächsten Verbündeten stellen.
+-			var ally := _closest_ally(goal,actor,false)
+-			if ally:
+-				var ally_at := ally.position
+-				var line := (goal-ally_at)*Vector3(1,0,1)
+-				if line.length()>3.2:
+-					goal = ally_at+line.normalized()*2.1
+-					stop = 0.35
+-			else:
+-				stop = 4.5
+-		"swat_medic":
+-			var patient := _closest_ally(actor.position,actor,true)
+-			if patient:
+-				goal = patient.position
+-				stop = 1.3
+-				if actor.position.distance_to(goal)<1.9:
+-					data.healing = true
+-					actor.response_look = patient.global_position+Vector3.UP*1.0
+-					if now>=float(data.get("heal_next",0.0)):
+-						data.heal_next = now+0.7
+-						patient.health = mini(OVERHEAL,patient.health+12)
+-						manager.world_sound(&"heist_ratchet",actor.global_position+Vector3.UP,10.0,-20.0,1.8)
++	if data.role=="swat_medic":
++		var patient := _closest_ally(actor.position,actor,true)
++		if patient:
++			goal = patient.position
++			stop = 1.3
++			if actor.position.distance_to(goal)<1.9:
++				data.healing = true
++				actor.response_look = patient.global_position+Vector3.UP*1.0
++				if now>=float(data.get("heal_next",0.0)):
++					data.heal_next = now+0.7
++					patient.health = mini(OVERHEAL,patient.health+12)
++					manager.world_sound(&"heist_ratchet",actor.global_position+Vector3.UP,10.0,-20.0,1.8)
++		else:
++			# Hinter der Feuerlinie bleiben, nicht davor.
++			var buddy := _closest_ally(actor.position,actor,false)
++			if buddy:
++				goal = buddy.position+(buddy.position-goal).normalized()*2.6
++				stop = 1.0
++	elif _slots.has(id):
++		# Eigener Platz in der Feuerlinie um den Spieler (_plan_slots): alle im Halbkreis, mit Abstand,
++		# keiner steht einem anderen in der Schusslinie – auch die Schildträger nicht.
++		goal = _slots[id]
++		stop = 0.45
++		if data.role=="swat_shield":
++			speed = 2.05
++	# Als Trupp vorrücken: Wer den anderen weit voraus ist, geht langsamer.
++	speed *= _cohesion(actor,target)
++	data.route_goal = to_local(target.global_position-Vector3.UP*0.89) if data.role!="swat_medic" else goal
++	return _go_to(data,actor,goal,stop,speed,delta,now)
++
++
++## Verteilt die SEK-Einheiten jedes Spielers auf Plätze in einem Bogen vor ihm (Seite, von der der
++## Trupp kommt). Abstand mindestens 2,2 m, Schildträger an den Enden des Bogens, damit niemand hinter
++## einem Schild steht. Plätze, die hinter einer Wand lägen, rücken an die Wand heran (Sichtlinie).
++func _plan_slots() -> void:
++	_slots.clear()
++	var squads := {}
++	for id in units:
++		var data: Dictionary = units[id]
++		var actor: Citizen = data.actor
++		if not data.role in ["swat","swat_shield"] or actor.health<=0 or not actor.visible:
++			continue
++		var target := _closest_crew(actor.global_position)
++		if target==null:
++			continue
++		if not squads.has(target):
++			squads[target] = []
++		squads[target].append(id)
++	var space := get_world_3d().direct_space_state
++	for target: CharacterBody3D in squads:
++		var members: Array = squads[target]
++		var center := to_local(target.global_position-Vector3.UP*0.89)
++		var approach := Vector3.ZERO
++		for id in members:
++			approach += (units[id].actor.position-center)*Vector3(1,0,1)
++		approach = approach.normalized() if approach.length()>0.1 else Vector3.BACK
++		var base_angle := atan2(approach.x,approach.z)
++		# Reihenfolge nach heutigem Winkel um den Spieler, damit sich niemand quer durch den Trupp drängt.
++		members.sort_custom(func(a,b):
++			var pa: Vector3 = units[a].actor.position-center
++			var pb: Vector3 = units[b].actor.position-center
++			return wrapf(atan2(pa.x,pa.z)-base_angle,-PI,PI)<wrapf(atan2(pb.x,pb.z)-base_angle,-PI,PI))
++		# Schilde an die Ränder, Gewehrschützen in die Mitte.
++		var shields := members.filter(func(id): return units[id].role=="swat_shield")
++		var rifles := members.filter(func(id): return units[id].role!="swat_shield")
++		var order: Array = []
++		for i in shields.size():
++			if i%2==0:
++				order.push_front(shields[i])
+ 			else:
+-				var buddy := _closest_ally(actor.position,actor,false)
+-				if buddy:
+-					goal = buddy.position+(buddy.position-goal).normalized()*2.2
+-					stop = 1.0
+-	return _go_to(data,actor,goal,stop,2.4 if data.role!="swat_shield" else 2.05,delta,now)
++				order.push_back(shields[i])
++		var middle := order.size()/2 if shields.size()%2==0 else (order.size()+1)/2
++		for rifle in rifles:
++			order.insert(middle,rifle)
++			middle += 1
++		var count := order.size()
++		var radius := clampf(5.5+count*0.45,6.0,9.5)
++		var spread := minf(deg_to_rad(150.0),2.4*float(count-1)/radius)
++		for i in count:
++			var angle := base_angle+(0.0 if count==1 else lerpf(-spread*0.5,spread*0.5,float(i)/float(count-1)))
++			var slot := center+Vector3(sin(angle),0.0,cos(angle))*radius
++			_slots[order[i]] = _reachable_slot(space,center,slot)
++
++
++## Liegt zwischen Spieler und Platz eine Wand, rückt der Platz bis kurz davor heran.
++func _reachable_slot(space: PhysicsDirectSpaceState3D,center: Vector3,slot: Vector3) -> Vector3:
++	var eye := to_global(center+Vector3.UP*1.3)
++	var query := PhysicsRayQueryParameters3D.create(eye,to_global(slot+Vector3.UP*1.3),1)
++	var hit := space.intersect_ray(query)
++	if not hit.is_empty():
++		var reach := to_local(hit.position)
++		var flat := (reach-center)*Vector3(1,0,1)
++		slot = center+flat.normalized()*maxf(1.6,flat.length()-0.7)
++	return slot
++
++
++## 1.0, solange der Trupp zusammen ist; 0.55 für den, der den anderen über 5 m voraus ist.
++func _cohesion(actor: Citizen,target: CharacterBody3D) -> float:
++	var mine := actor.global_position.distance_to(target.global_position)
++	var others := 0.0
++	var count := 0
++	for data in units.values():
++		var other: Citizen = data.actor
++		if other==actor or not data.role in ASSAULT_ROLES or other.health<=0 or not other.visible:
++			continue
++		# Nur der eigene Trupp in der Nähe zählt – Nachzügler aus dem nächsten Wagen bremsen niemanden.
++		if other.global_position.distance_to(actor.global_position)>18.0:
++			continue
++		others += other.global_position.distance_to(target.global_position)
++		count += 1
++	if count==0:
++		return 1.0
++	return 0.55 if mine<others/count-5.0 and mine>9.0 else 1.0
+ 
+ 
+ ## Nächster lebender Kollege. wounded: nur wer unter dem Überheil-Maximum liegt (für Sanitäter).
+@@ -593,11 +683,20 @@ func _closest_ally(from: Vector3,me: Citizen,wounded: bool) -> Citizen:
+ 
+ func _go_to(data: Dictionary,actor: Citizen,goal: Vector3,stop: float,speed: float,delta: float,now: float) -> Vector3:
+ 	if actor.position.distance_to(goal)<stop:
++		data.stuck = 0.0
+ 		return Vector3.ZERO
+-	if now>=float(data.get("nav_next",0)):
++	var assault: bool = data.get("role","") in ASSAULT_ROLES
++	# SEK: Der Weg führt zum Spieler (route_goal), der Platz im Bogen wird erst auf den letzten Metern
++	# angesteuert – sonst wechselt der Zielknoten mit jeder Neuverteilung der Plätze.
++	var destination := _nearest_node(data.get("route_goal",goal) if assault else goal)
++	# SEK: Den gewählten Weg behalten, solange das Ziel gleich bleibt und niemand festhängt – sonst
++	# springt die Planung zwischen gleich guten Wegen hin und her und der Trupp pendelt auf der Stelle.
++	var keep: bool = assault and not (data.get("nav",[]) as Array).is_empty() and data.get("nav_dest","")==destination and not data.get("force_replan",false)
++	if now>=float(data.get("nav_next",0)) and not keep:
+ 		data.nav_next = now+2.0
++		data.nav_dest = destination
++		data.force_replan = false
+ 		var origin := _nearest_node(actor.position)
+-		var destination := _nearest_node(goal)
+ 		var blocked := {}
+ 		if "cellar" not in manager.quest.opened:
+ 			blocked["cellar_up"] = true
+@@ -605,27 +704,127 @@ func _go_to(data: Dictionary,actor: Citizen,goal: Vector3,stop: float,speed: flo
+ 			blocked["service_out"] = true
+ 		if "tower" not in manager.quest.opened and manager.quest.route!="d":
+ 			blocked["t0"] = true
+-		var path := Scenario.shortest_route(origin,destination,blocked)
+-		# Den Startknoten überspringen, wenn wir schon auf dem Weg zum nächsten sind – sonst läuft die
+-		# Einheit bei jeder Neuplanung zurück zum Startknoten und pendelt dort (blieb am Tor stehen).
+-		while path.size()>1:
+-			var first: Vector3 = L.PATROL_NODES[path[0]]
+-			var second: Vector3 = L.PATROL_NODES[path[1]]
+-			if actor.position.distance_to(first)<0.7 or actor.position.distance_to(second)<first.distance_to(second)+0.3:
+-				path.pop_front()
+-			else:
+-				break
+-		if path.size()<=1:
++		# Wege, die Kollegen schon nehmen, kosten mehr: der Trupp fächert sich auf, wo es Alternativen gibt.
++		var penalty := {}
++		if assault:
++			for other in units.values():
++				if is_same(other,data) or not other.get("role","") in ASSAULT_ROLES:
++					continue
++				var route: Array = other.get("nav",[])
++				for i in range(route.size()-1):
++					var key := Scenario.edge_key(route[i],route[i+1])
++					penalty[key] = float(penalty.get(key,0.0))+5.0
++			var avoid: String = data.get("avoid_edge","")
++			if not avoid.is_empty() and now<float(data.get("avoid_until",0.0)):
++				penalty[avoid] = float(penalty.get(avoid,0.0))+60.0
++		var path: Array[String] = []
++		if assault:
++			path = _route_from_here(actor.position,destination,blocked,penalty)
++		else:
++			path = Scenario.shortest_route(origin,destination,blocked,penalty)
++			# Den Startknoten überspringen, wenn wir schon auf dem Weg zum nächsten sind – sonst läuft die
++			# Einheit bei jeder Neuplanung zurück zum Startknoten und pendelt dort (blieb am Tor stehen).
++			while path.size()>1:
++				var first: Vector3 = L.PATROL_NODES[path[0]]
++				var second: Vector3 = L.PATROL_NODES[path[1]]
++				if actor.position.distance_to(first)<0.7 or actor.position.distance_to(second)<first.distance_to(second)+0.3:
++					path.pop_front()
++				else:
++					break
++		if path.size()<=1 and (not assault or path.is_empty() or _clear_line(actor.position,goal)):
+ 			path = []
+ 		data.nav = path
+ 	var nav: Array = data.get("nav",[])
++	# Nah am Ziel und freie Sicht: direkt hingehen statt über den letzten Wegpunkt.
++	if assault and not nav.is_empty() and actor.position.distance_to(goal)<12.0 and absf(actor.position.y-goal.y)<0.4 and _clear_line(actor.position,goal):
++		nav.clear()
+ 	var target: Vector3 = goal if nav.is_empty() else L.PATROL_NODES[nav[0]]
+-	var progress := actor.walk_to(to_global(target),speed,delta)
++	var aim := to_global(target)
++	if assault:
++		aim += _separation(actor)
++		# Festgefahren (Möbel, Kollegen): kurz seitlich ausweichen und neu planen, diese Kante meiden.
++		if now<float(data.get("side_until",0.0)):
++			var forward := (aim-actor.global_position)*Vector3(1,0,1)
++			if forward.length()>0.05:
++				aim = actor.global_position+forward.normalized().rotated(Vector3.UP,float(data.get("side",1.0))*1.2)*2.0
++	var progress := actor.walk_to(aim,speed,delta)
++	if assault:
++		# Festgefahren heißt: seit 2 s dem aktuellen Wegziel nicht nähergekommen (auch wenn die Einheit
++		# an einem Hindernis hin und her rutscht).
++		var remaining := actor.position.distance_to(target)
++		if not (data.get("track_target",Vector3.INF) as Vector3).is_equal_approx(target):
++			data.track_target = target
++			data.track_best = remaining
++			data.track_since = now
++		elif remaining<float(data.track_best)-0.4:
++			data.track_best = remaining
++			data.track_since = now
++		if now-float(data.track_since)>2.0:
++			data.track_since = now
++			data.track_best = remaining
++			data.side = -float(data.get("side",1.0))
++			data.side_until = now+0.9
++			data.nav_next = now+0.8
++			data.force_replan = true
++			if nav.size()>=1:
++				data.avoid_edge = Scenario.edge_key(_nearest_node(actor.position),nav[0])
++				data.avoid_until = now+8.0
+ 	if not nav.is_empty() and actor.position.distance_to(target)<0.48:
+ 		nav.pop_front()
+ 	return progress
+ 
+ 
++## Einstieg ins Wegenetz: der Knoten, von dem aus der Weg zum Ziel insgesamt am kürzesten ist und den
++## die Einheit von hier aus gerade erreichen kann (freie Linie). So gibt es kein Hin und Her zwischen
++## „nächstem Knoten“ und Abkürzung, und niemand läuft quer über Hindernisse.
++func _route_from_here(at: Vector3,destination: String,blocked: Dictionary,penalty: Dictionary) -> Array[String]:
++	var cost := Scenario.distances_to(destination,blocked,penalty)
++	var ranked: Array = []
++	for node in cost:
++		var point: Vector3 = L.PATROL_NODES[node]
++		# Nur Knoten auf derselben Höhe als Einstieg (Schwellen, Treppen und Rampen über die Kanten).
++		if absf(point.y-at.y)>0.4:
++			continue
++		ranked.append([at.distance_to(point)+float(cost[node]),node])
++	ranked.sort_custom(func(a,b): return a[0]<b[0])
++	for entry in ranked.slice(0,8):
++		var node: String = entry[1]
++		if at.distance_to(L.PATROL_NODES[node])<0.7 or _clear_line(at,L.PATROL_NODES[node]):
++			return Scenario.shortest_route(node,destination,blocked,penalty)
++	return Scenario.shortest_route(_nearest_node(at),destination,blocked,penalty)
++
++
++## Abstand zu Kollegen halten (weniger als 1,6 m): kleiner Schub weg von ihnen.
++func _separation(actor: Citizen) -> Vector3:
++	var push := Vector3.ZERO
++	for other_data in units.values():
++		var other: Citizen = other_data.actor
++		if other==actor or other.health<=0 or not other.visible:
++			continue
++		var offset := (actor.global_position-other.global_position)*Vector3(1,0,1)
++		var distance := offset.length()
++		if distance>0.01 and distance<1.6:
++			push += offset/distance*(1.6-distance)
++	return push.limit_length(1.2)
++
++
++## Freie gerade Strecke? Keine Wand dazwischen und kein Boden, der höher liegt als die Linie
++## (Einheiten laufen gerade auf ihr Ziel zu und würden sonst in einen Hügel oder eine Kante laufen).
++func _clear_line(from: Vector3,to: Vector3) -> bool:
++	var space := get_world_3d().direct_space_state
++	var query := PhysicsRayQueryParameters3D.create(to_global(from+Vector3.UP*0.6),to_global(to+Vector3.UP*0.6),1)
++	if not space.intersect_ray(query).is_empty():
++		return false
++	var steps := clampi(int(from.distance_to(to)/2.5),1,24)
++	for i in range(1,steps):
++		var point := from.lerp(to,float(i)/float(steps))
++		var down := PhysicsRayQueryParameters3D.create(to_global(point+Vector3.UP*1.4),to_global(point-Vector3.UP*0.6),1)
++		var ground := space.intersect_ray(down)
++		if ground.is_empty() or to_local(ground.position).y>point.y+0.22:
++			return false
++	return true
++
++
+ func _nearest_node(at: Vector3) -> String:
+ 	var distance := INF
+ 	var name := ""

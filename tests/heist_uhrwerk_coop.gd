@@ -108,6 +108,12 @@ func run() -> void:
 		heist._begin_infiltration()
 		heist.quest.opened = PackedStringArray(["cut_outer","cut_inner"])
 		heist._publish()
+		check(await wait_until(func(): return heist.is_downed(guest_id)),"host confirms guest down during entry")
+		heist._handle(1,"revive_start",guest_id)
+		check(heist.quest.revive.has(1),"host can revive guest during entry")
+		if heist.quest.revive.has(1):
+			heist.quest.revive[1].start -= 6.0
+			heist._handle(1,"revive_done",guest_id)
 		var ladder: Vector3 = heist.entries.markers.ladder.global_position
 		heist._place_peer(1,ladder)
 		heist._place_peer(guest_id,ladder)
@@ -174,6 +180,13 @@ func run() -> void:
 		FileAccess.open(rendezvous.path_join("night"),FileAccess.WRITE).store_line("night")
 		check(await wait_until(func(): return heist.quest.phase==Quest.Phase.DRIVING),"guest sees planning phase")
 		heist.request("vote","c")
+		check(await wait_until(func(): return heist.quest.entry_pending and "cut_inner" in heist.quest.opened),"guest reaches infiltration")
+		var stale: Dictionary = heist._snapshot().duplicate(true)
+		player.apply_damage(500,player.global_position)
+		heist._receive_snapshot(stale)
+		player.apply_damage(500,player.global_position)
+		check(player.health==1 and heist.is_downed(me),"older snapshot and follow-up hit cannot kill guest")
+		check(await wait_until(func(): return player.health==heist.REVIVE_HEALTH and not heist.is_downed(me)),"guest receives revive")
 		check(await wait_until(func(): return heist.quest.ladder_times.get(1)==-1.0),"host climb replicated")
 		check(heist.cinema.id.is_empty() and not paused,"guest still free")
 		heist.request("route_ladder")

@@ -967,6 +967,8 @@ func request_offer(trust: int) -> void:
 
 func request(action: String,value: Variant = null) -> void:
 	if action.begins_with("ladder_"):
+		if is_downed(multiplayer.get_unique_id()):
+			return
 		_start_climb(action=="ladder_bottom")
 		return
 	if multiplayer.is_server():
@@ -1475,6 +1477,9 @@ func _complete() -> void:
 ## Nach Erfolg oder Scheitern: Wachen, Kameras, Boss, Bohrer-Arbeit und HUD-Anzeigen weg,
 ## Zeitlupe aufheben. Die Quest-Phase (COMPLETE/FAILED) bleibt für die Zielanzeige stehen.
 func _teardown_mission() -> void:
+	quest.downed.clear()
+	quest.revive.clear()
+	quest.ladder_times.clear()
 	_moving = false
 	_close_lock()
 	_parts.clear()
@@ -1762,6 +1767,12 @@ func _receive_snapshot(state: Dictionary) -> void:
 		van.queue_free()
 		van = null
 	quest.receive(state.quest)
+	var me := multiplayer.get_unique_id()
+	if _pending_down_until>=0.0:
+		if quest.downed.has(me) or not quest.active() or me not in crew:
+			_pending_down_until = -1.0
+		else:
+			quest.downed[me] = _pending_down_until
 	if quest.boss_awake:
 		_build_boss(_boss_at)
 		boss.position = _boss_at
@@ -1962,6 +1973,7 @@ func cinematic_finished(scene: String) -> void:
 
 
 func reset_session(clear_offer := false) -> void:
+	_pending_down_until = -1.0
 	_freeze_world(false)
 	_climb = -1.0
 	_ladder_seen = -1.0
@@ -2163,6 +2175,8 @@ var _revive_hold := 0.0
 var _revive_target := 0
 var _revive_wait_release := false
 var _bleeding := false
+# A guest can receive an older quest snapshot while the reliable down request is in flight.
+var _pending_down_until := -1.0
 var _down_layer: CanvasLayer
 var _down_label: Label
 var _down_bar: ProgressBar
@@ -2175,15 +2189,16 @@ func is_downed(peer: int) -> bool:
 ## Auf dem Rechner des Spielers selbst gefragt (apply_damage): Darf er zu Boden gehen statt zu sterben?
 func would_down(player: CharacterBody3D) -> bool:
 	var peer := player.get_multiplayer_authority()
-	if _bleeding or not quest.active() or peer not in crew or is_downed(peer) or controls(player) or quest.entry_pending:
+	if _bleeding or not quest.active() or peer not in crew or is_downed(peer):
 		return false
-	return _standing_mates(peer)>0
+	# Only the host has an up-to-date view of the remaining crew.
+	return _standing_mates(peer)>0 if multiplayer.is_server() else crew.size()>1
 
 
 func _standing_mates(peer: int) -> int:
 	var count := 0
 	for other in crew:
-		if other==peer or is_downed(other):
+		if other==peer or is_downed(other) or _fallen.has(other):
 			continue
 		var mate := _player(other)
 		if mate and mate.health>0:
@@ -2194,7 +2209,10 @@ func _standing_mates(peer: int) -> int:
 func go_down(player: CharacterBody3D) -> void:
 	var peer := player.get_multiplayer_authority()
 	# Sofort lokal (keine Verzögerung bis zur Host-Antwort), der Host bestätigt und verteilt.
-	quest.downed[peer] = world.clock.seconds()+BLEED_OUT
+	_climb = -1.0
+	if not multiplayer.is_server():
+		_pending_down_until = world.clock.seconds()+BLEED_OUT
+		quest.downed[peer] = _pending_down_until
 	request("downed")
 
 
@@ -2204,8 +2222,13 @@ func _handle_down(peer: int,player: CharacterBody3D,action: String,value: Varian
 		"downed":
 			if not quest.active() or peer not in crew:
 				return
-			if not quest.downed.has(peer) or multiplayer.get_unique_id()==peer:
-				quest.downed[peer] = now+BLEED_OUT
+			if quest.downed.has(peer):
+				_publish()
+				return
+			quest.downed[peer] = now+BLEED_OUT
+			if float(quest.ladder_times.get(peer,-1.0))>=0.0:
+				quest.ladder_times.erase(peer)
+				_place_peer(peer,entries.traversal_points("c")[0])
 			_operations.erase(peer)
 			_close_lock_peer(peer)
 			quest.revive.erase(peer)
@@ -2258,6 +2281,7 @@ func _send_revived(peer: int) -> void:
 
 @rpc("authority","call_remote","reliable")
 func _revived() -> void:
+	_pending_down_until = -1.0
 	var me := _player(multiplayer.get_unique_id())
 	quest.downed.erase(multiplayer.get_unique_id())
 	if me and me.health>0:
@@ -2276,6 +2300,7 @@ func _send_bleed_out(peer: int) -> void:
 
 @rpc("authority","call_remote","reliable")
 func _bleed_out() -> void:
+	_pending_down_until = -1.0
 	var me := _player(multiplayer.get_unique_id())
 	quest.downed.erase(multiplayer.get_unique_id())
 	if me and me.health>0:

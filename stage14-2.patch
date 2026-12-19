@@ -1,0 +1,87 @@
+diff --git a/coop.gd b/coop.gd
+index 705d87c..f640ac4 100644
+--- a/coop.gd
++++ b/coop.gd
+@@ -234,7 +234,7 @@ func open_clothing() -> void:
+ 		var price: int = Wardrobe.STORE[id]
+ 		var unlocked: bool = market.clothing_unlocked(wallet,id)
+ 		var purchase := Button.new()
+-		purchase.text = "%s · $%d" % [Wardrobe.item(id).name,price] if unlocked else "Gesperrt · "+str(Wardrobe.item(id).name)
++		purchase.text = ("%s · gratis" % Wardrobe.item(id).name if price==0 else "%s · $%d" % [Wardrobe.item(id).name,price]) if unlocked else "Gesperrt · "+str(Wardrobe.item(id).name)
+ 		purchase.disabled = not unlocked or wallet.money<price
+ 		purchase.pressed.connect(_buy_clothing_from_catalog.bind(id))
+ 		_clothing_list.add_child(purchase)
+@@ -243,7 +243,7 @@ func open_clothing() -> void:
+ 	close.pressed.connect(clothing_menu.hide)
+ 	_clothing_list.add_child(close)
+ 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+-	clothing_menu.popup_centered(Vector2i(320,270))
++	clothing_menu.popup_centered(Vector2i(320,310))
+ 
+ 
+ func _buy_clothing_from_catalog(id: StringName) -> void:
+diff --git a/heist_central/heist_central.gd b/heist_central/heist_central.gd
+index 1011571..6260988 100644
+--- a/heist_central/heist_central.gd
++++ b/heist_central/heist_central.gd
+@@ -1344,7 +1344,14 @@ func _complete() -> void:
+ 		world.market._publish(peer,wallet)
+ 		if world.bar.cast:
+ 			world.bar.cast._bond(peer,"vesper","heist")
+-		var first := peer==quest.owner and not quest.repeat_run
++		# Vespers Zylinder: jeder, der dabei war und ihn noch nicht hat, schaltet ihn frei –
++		# im Kleidungskatalog (kostenlos nachholbar) und einmal direkt ins Inventar.
++		var unlocked: Array = wallet.get("wardrobe",[])
++		var first := not &"vespers_hat" in unlocked
++		if first:
++			unlocked.append(&"vespers_hat")
++			wallet.wardrobe = unlocked
++			world.market._publish(peer,wallet)
+ 		if peer==multiplayer.get_unique_id():
+ 			_reward_profile(world.clock.day_index(),payout,first)
+ 		elif multiplayer.get_peers().has(peer):
+@@ -1478,8 +1485,12 @@ func _reward_profile(day: int,payout: int,first: bool) -> void:
+ 	if first:
+ 		data.vespers_hat = true
+ 		var player := _player(multiplayer.get_unique_id())
+-		if player and player.gear and player.gear.take_loot(&"vespers_hat",1)==0:
+-			player.gear.outfit[&"headwear"] = &"vespers_hat"
++		if player and player.gear:
++			if player.gear.take_loot(&"vespers_hat",1)==0:
++				# Inventar voll: direkt aufsetzen.
++				player.gear.outfit[&"headwear"] = &"vespers_hat"
++				player.gear._outfit_changed()
++		preload("res://unlock_popup.gd").show_unlock(self,&"vespers_hat","Im Inventar · jederzeit gratis im Kleidungskatalog")
+ 	_set_save(data)
+ 	_show_notice("Das Uhrwerk abgeschlossen · $%d · +120 Zuneigung%s" % [payout," · Vespers alter Zylinder im Profil" if first else ""])
+ 	Sounds.play_effect(self,&"heist_payout",-6.0)
+diff --git a/inventory_icon.gd b/inventory_icon.gd
+index dae0a05..63dc45a 100644
+--- a/inventory_icon.gd
++++ b/inventory_icon.gd
+@@ -59,6 +59,12 @@ func _draw() -> void:
+ 		match Outfits.item(item).get("slot"):
+ 			&"shirt": _shirt(Color("#53ad99"))
+ 			&"vest": _shirt(Color(Outfits.item(item).color).lightened(0.35))
++			&"headwear":
++				# Zylinder: Krempe, hoher Kopf, rotes Band.
++				draw_rect(Rect2(10, 22, 27, 4), Color("#151417"))
++				draw_rect(Rect2(15, 6, 17, 17), Color("#1f1d22"))
++				draw_rect(Rect2(15, 18, 17, 3), Color("#8f1426"))
++				draw_line(Vector2(16, 7), Vector2(16, 17), Color("#3a3640"), 1.0)
+ 			&"eyewear":
+ 				draw_rect(Rect2(9, 12, 12, 8), DARK)
+ 				draw_rect(Rect2(26, 12, 12, 8), DARK)
+diff --git a/outfit_catalog.gd b/outfit_catalog.gd
+index b9fed17..f3994ac 100644
+--- a/outfit_catalog.gd
++++ b/outfit_catalog.gd
+@@ -2,7 +2,7 @@ extends RefCounted
+ 
+ const SLOTS := {&"shirt": "Oberteil", &"eyewear": "Brille", &"vest": "Schutzweste", &"headwear": "Kopfbedeckung"}
+ const SHIRTS := [&"", &"hawaiian_shirt", &"crew_tee", &"burgundy_tee", &"county_blazer"]
+-const STORE := {&"crew_tee":35,&"burgundy_tee":45,&"sunglasses":60,&"hawaiian_shirt":85,&"county_blazer":180}
++const STORE := {&"crew_tee":35,&"burgundy_tee":45,&"sunglasses":60,&"hawaiian_shirt":85,&"county_blazer":180,&"vespers_hat":0}
+ const STARTER := [&"crew_tee",&"burgundy_tee",&"sunglasses"]
+ const PATTERNS := {&"island_sample":&"hawaiian_shirt",&"tailor_sample":&"county_blazer"}
+ const ITEMS := {

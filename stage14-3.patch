@@ -1,0 +1,12 @@
+diff --git a/coop.gd b/coop.gd
+index f640ac4..7a0a0da 100644
+--- a/coop.gd
++++ b/coop.gd
+@@ -90,6 +90,7 @@ var city: Node3D
+ func _ready() -> void:
+ 	profiles.load_profiles()
+ 	preload("res://county_audio_settings.gd").setup($Interface/Settings/Fields)
++	preload("res://county_display_settings.gd").setup($Interface/Settings/Fields)
+ 	city = $Landscape.get_node("City")
+ 	bar.name = "UndergroundBar"
+ 	add_child(bar)

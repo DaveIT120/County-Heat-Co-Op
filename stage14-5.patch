@@ -1,0 +1,66 @@
+diff --git a/heist_central/central_materials.gd b/heist_central/central_materials.gd
+index 01bbb54..5d087cd 100644
+--- a/heist_central/central_materials.gd
++++ b/heist_central/central_materials.gd
+@@ -182,7 +182,9 @@ static func compact(room: Node3D,distance: float,textured := true) -> void:
+ static func _collect(root: Node3D,pose: Transform3D,result: Array) -> void:
+ 	for node in root.get_children():
+ 		var child := node as Node3D
+-		if not child or not child.visible:
++		# Bewegliche Teile (Rolltor, Tresortür …) nicht einbacken: Sonst fährt beim Öffnen nur die
++		# Kollision weg, das Bild bleibt geschlossen stehen.
++		if not child or not child.visible or child.has_meta("keep_live"):
+ 			continue
+ 		var at := pose*child.transform
+ 		if child is MeshInstance3D:
+diff --git a/heist_central/central_shell.gd b/heist_central/central_shell.gd
+index 948dd31..9f53696 100644
+--- a/heist_central/central_shell.gd
++++ b/heist_central/central_shell.gd
+@@ -211,6 +211,7 @@ func _build_portal() -> void:
+ 	Materials.beam(south,Vector3(18,5.83,29.0),Vector3(22.1,4.63,29.0),0.175,0.25,mat.trim)
+ 	label(south,"ZENTRALAMT FÜR STATISTIK",Vector3(18,4.42,29.513),0.0069,Color("#382a20"))
+ 	portal = StaticBody3D.new()
++	portal.set_meta("keep_live",true)
+ 	add_child(portal)
+ 	portal.position = Vector3(18,2,28)
+ 	var door := Models.part(X,"Portaltuer")
+diff --git a/heist_central/central_tower.gd b/heist_central/central_tower.gd
+index d6fe71c..76cd1e4 100644
+--- a/heist_central/central_tower.gd
++++ b/heist_central/central_tower.gd
+@@ -66,6 +66,7 @@ func _build_shell() -> void:
+ 	for z in range(10):
+ 		P.box(west_wall,Vector3(0.22,2.95,0.088),Vector3(27,5.275,z),mat.rail)
+ 	entrance = StaticBody3D.new()
++	entrance.set_meta("keep_live",true)
+ 	add_child(entrance)
+ 	entrance.position = Vector3(27,8.37,2.05)
+ 	Materials.solid(entrance,entrance,Vector3(0.17,2.34,1.79),Vector3.ZERO,mat.iron)
+diff --git a/heist_central/central_vault.gd b/heist_central/central_vault.gd
+index 87ba7bb..ecc5eed 100644
+--- a/heist_central/central_vault.gd
++++ b/heist_central/central_vault.gd
+@@ -147,6 +147,7 @@ func _anteroom() -> void:
+ 
+ func _vault_door() -> void:
+ 	door = StaticBody3D.new()
++	door.set_meta("keep_live",true)
+ 	add_child(door)
+ 	door.position = Vector3(29.72,L.CELLAR+1.81,10)
+ 	var model := Models.part("heist_vault_door","Tresortuer")
+@@ -221,6 +222,7 @@ func _escape_ramp() -> void:
+ 		_lamp(Vector3(x,y,22.38))
+ 	Materials.light(self,Vector3(35.3,2.2,24),Color("#ffd9a0"),0.9,4.5)
+ 	gate = StaticBody3D.new()
++	gate.set_meta("keep_live",true)
+ 	add_child(gate)
+ 	gate.position = Vector3(35.93,0,24)
+ 	Materials.solid(gate,gate,Vector3(0.14,2.4,3.28),Vector3.UP*1.2,mat.iron)
+@@ -242,4 +244,5 @@ func _lamp(at: Vector3) -> void:
+ 
+ func set_open(opened: bool) -> void:
+ 	door.position.z = 13.88 if opened else 10.0
+-	gate.position.y = 3.2 if opened else 0.0
++	# Nur bis knapp über die Öffnung hochfahren: Weiter oben schaute das Tor im Fenster darüber heraus.
++	gate.position.y = 2.3 if opened else 0.0

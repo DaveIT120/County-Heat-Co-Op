@@ -1,0 +1,39 @@
+diff --git a/assets/audio/heist/SOURCES.md b/assets/audio/heist/SOURCES.md
+index 63c4024..21cb2f5 100644
+--- a/assets/audio/heist/SOURCES.md
++++ b/assets/audio/heist/SOURCES.md
+@@ -7,7 +7,7 @@ Alle Quellen sind CC0 (gemeinfrei). Bearbeitet (Tonhöhe, Hall, Mischung, Pegel)
+ | grate_bolt, grate_off, wire_cut (Teil), skill_miss, tower_bell | Kenney, *Impact Sounds* (CC0) – Mirror github.com/ETdoFresh/kenney.nl |
+ | wire_cut (Teil), van_rear | Kenney, *RPG Audio* (CC0) |
+ | skill_hit, skill_done, keypad_*, clock_tick, sting_*, vault_door, boss_slam, time_*, laser_trip, camera_spot, van_slide, zipline, work_pickup, payout, drill_start, drill_stop | Wyzowl, *SFX Kit* 1.0.0 (CC0) – github.com/wyzowl/sfx-kit |
+-| drill_loop, alarm_bell, hall_tone | im Projekt synthetisiert (gemeinfrei) |
++| drill_loop, alarm_bell, hall_tone | im Projekt synthetisiert (gemeinfrei; alarm_bell: leiser Zweiklang A4–F4) |
+ 
+ ## Zweite Runde (Leiter, Minispiele, Zwischensequenzen)
+ - ladder_step, hatch_slam, breaker_clunk, debris: Kenney „Impact Sounds“ (CC0), umgepitcht.
+diff --git a/heist_central/heist_central.gd b/heist_central/heist_central.gd
+index 6260988..0e21ee2 100644
+--- a/heist_central/heist_central.gd
++++ b/heist_central/heist_central.gd
+@@ -313,8 +313,8 @@ func _alarm_sound(on: bool) -> void:
+ 			bell.stream = Sounds.track(&"heist_alarm")
+ 			bell.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+ 			bell.unit_size = 7.0
+-			bell.volume_db = -9.0
+-			bell.max_db = -5.0
++			bell.volume_db = -17.0
++			bell.max_db = -13.0
+ 			bell.max_distance = 75.0
+ 			bell.panning_strength = 0.6
+ 			add_child(bell)
+@@ -338,8 +338,8 @@ func _alarm_sound(on: bool) -> void:
+ 	if on:
+ 		var camera := get_viewport().get_camera_3d()
+ 		var distance := camera.global_position.distance_to(building.to_global(Vector3(18,0,14))) if camera else INF
+-		# Grundton: auf dem Gelände -22 dB, bis 220 m langsam ausgeblendet.
+-		_alarm_bed.volume_db = lerpf(-22.0,-60.0,clampf((distance-90.0)/130.0,0.0,1.0))
++		# Grundton: auf dem Gelände -31 dB, bis 220 m langsam ausgeblendet.
++		_alarm_bed.volume_db = lerpf(-31.0,-60.0,clampf((distance-90.0)/130.0,0.0,1.0))
+ 
+ 
+ func _edge(key: String,value: Variant) -> bool:

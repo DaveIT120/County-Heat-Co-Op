@@ -1,0 +1,19 @@
+diff --git a/tools/voices/lines_en.json b/tools/voices/lines_en.json
+index 013ddef..4c2d05e 100644
+--- a/tools/voices/lines_en.json
++++ b/tools/voices/lines_en.json
+@@ -129,5 +129,11 @@
+  "Die Stunde schlägt.": "The hour strikes.",
+  "Dann eben rückwärts.": "Then backwards it is.",
+  "Neunzehn Minuten …": "Nineteen minutes...",
+- "und": "and"
+-}
++ "und": "and",
++ "Wir bekommen Besuch. Kommt zum Eingang und holt die Teile für den Bohrer.": "We've got company. Come to the entrance and grab the parts for the drill.",
++ "Erst der Direktor. Ohne seinen Schlüssel bringt der Bohrer nichts.": "The director first. Without his key, the drill is useless.",
++ "Raus aus meiner Uhr.": "Get out of my clock.",
++ "Meine Uhr wartet.": "My clock is waiting.",
++ "Zahl. Wie immer.": "Tails. As always.",
++ "Kopf? Verdammt. Das zahlst du mir.": "Heads? Damn. You will pay for that."
++}
+\ No newline at end of file
