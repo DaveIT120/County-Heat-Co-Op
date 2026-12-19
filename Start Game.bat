@@ -3,21 +3,27 @@ setlocal
 pushd "%~dp0" || exit /b 1
 if /i "%~1"=="--shortcut" goto shortcut
 if exist "bin\County Heat Co-Op.exe" goto packaged
-set "engine=%GODOT_EXE%"
-if defined engine if exist "%engine%" goto play
 set "engine="
-for %%G in (godot.exe godot4.exe) do if not defined engine set "engine=%%~$PATH:G"
+if defined GODOT_EXE call :check_engine "%GODOT_EXE%"
+if not defined engine for %%G in ("bin\Godot_v4*-stable_win64.exe" "Godot_v4*-stable_win64.exe") do if not defined engine call :check_engine "%%~fG"
+if not defined engine for %%G in (godot4.exe godot.exe) do if not defined engine call :check_engine "%%~$PATH:G"
 if defined engine goto play
-for %%G in ("Godot_v4*-stable_win64.exe") do if exist "%%~fG" set "engine=%%~fG"
+echo County Heat requires Godot 4.5 or later in the 4.x series.
+echo Select a compatible executable or put it in the bin folder.
+for /f "usebackq delims=" %%G in (`powershell.exe -NoProfile -STA -Command "Add-Type -AssemblyName System.Windows.Forms; $p = New-Object System.Windows.Forms.OpenFileDialog; $p.Title = 'Select Godot 4.5 or later'; $p.Filter = 'Godot executable (*.exe)|*.exe'; if ($p.ShowDialog() -eq 'OK') { $p.FileName }"`) do call :check_engine "%%G"
 if defined engine goto play
-set "engine=%TEMP%\county-heat-godot-4.3\Godot_v4.3-stable_win64.exe"
-if exist "%engine%" goto play
-echo Select your Godot 4 executable to start County Heat.
-set "engine="
-for /f "usebackq delims=" %%G in (`powershell.exe -NoProfile -STA -Command "Add-Type -AssemblyName System.Windows.Forms; $p = New-Object System.Windows.Forms.OpenFileDialog; $p.Title = 'Select Godot 4'; $p.Filter = 'Godot executable (*.exe)|*.exe'; if ($p.ShowDialog() -eq 'OK') { $p.FileName }"`) do set "engine=%%G"
-if not defined engine exit /b 1
+popd
+exit /b 1
+
+:check_engine
+if "%~1"=="" exit /b 0
+if not exist "%~1" exit /b 0
+for /f "tokens=1,2 delims=." %%V in ('"%~1" --version') do if "%%V"=="4" if %%W GEQ 5 set "engine=%~1"
+if not defined engine echo Skipping incompatible Godot executable "%~1".
+exit /b 0
 
 :play
+echo Starting with "%engine%"
 echo Checking Godot asset imports...
 start "" /wait "%engine%" --headless --path "." --import
 set "result=%errorlevel%"
