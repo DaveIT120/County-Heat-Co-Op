@@ -29,6 +29,8 @@ func build(kind: int) -> void:
 	game = kind
 	set_meta("casino_game", game)
 	add_to_group("casino_station")
+	if game in [0, 2, 3]:
+		_build_dealer()
 	match game:
 		0: _build_blackjack()
 		1: _build_slots()
@@ -82,8 +84,13 @@ func clear_cards() -> void:
 func _build_blackjack() -> void:
 	_card_root = Node3D.new()
 	add_child(_card_root)
+	for index in 12:
+		Props.box(self, Vector3(0.12, 0.004, 0.17), Vector3(-1.16, 1.029 + index * 0.004, TABLE_Z - 0.12), Props.material("#633349"))
+
+
+func _build_dealer() -> void:
 	_dealer = Crew.new()
-	_dealer.position = Vector3(0, 0.85, TABLE_Z - 0.98)
+	_dealer.position = Vector3(-0.72 if game == 2 else 0.0, 0.85, TABLE_Z - 0.98)
 	_dealer.rotation.y = PI
 	add_child(_dealer)
 	_dealer.build(Color("#222433"), false, "", {"style":2, "pants":0, "shoes":0, "skin":2})
@@ -97,8 +104,6 @@ func _build_blackjack() -> void:
 		var bow := Props.box(_dealer._torso, Vector3(0.045, 0.035, 0.019), Vector3(side * 0.022, 0.371, -0.163), burgundy)
 		bow.rotation.z = side * 0.25
 	Props.box(_dealer._torso, Vector3(0.052, 0.026, 0.015), Vector3(0.135, 0.27, -0.138), tuxedo)
-	for index in 12:
-		Props.box(self, Vector3(0.12, 0.004, 0.17), Vector3(-1.16, 1.029 + index * 0.004, TABLE_Z - 0.12), Props.material("#633349"))
 	_pose_dealer(0.0)
 
 
@@ -152,13 +157,17 @@ func _deal(data: Dictionary) -> float:
 		_animation.kill()
 		return 0.0
 	var duration := dealt * 0.18
+	_dealer_gesture(duration)
+	return duration
+
+
+func _dealer_gesture(duration: float) -> void:
 	if _dealer_animation and _dealer_animation.is_running():
 		_dealer_animation.kill()
 	_dealer_animation = create_tween()
 	var reach_time := minf(duration * 0.5, 0.20)
 	_dealer_animation.tween_method(_pose_dealer, 0.0, 1.0, reach_time)
 	_dealer_animation.tween_method(_pose_dealer, 1.0, 0.0, duration - reach_time)
-	return duration
 
 
 func _new_card(value: int) -> Node3D:
@@ -228,6 +237,7 @@ func _build_roulette() -> void:
 
 
 func _spin_wheel(pocket: int) -> float:
+	_dealer_gesture(0.85)
 	var duration := 1.7
 	var angle := TAU * WHEEL_ORDER.find(pocket) / WHEEL_ORDER.size()
 	var initial := _rotor.rotation.y
@@ -255,6 +265,7 @@ func _build_dice() -> void:
 
 
 func _roll_dice(values: Array) -> float:
+	_dealer_gesture(0.85)
 	var duration := 0.72
 	_animation.set_parallel(true)
 	for index in 2:

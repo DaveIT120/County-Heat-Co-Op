@@ -129,7 +129,6 @@ func _slot_loss(station: Node3D) -> void:
 	_patron.global_position = station.to_global(Vector3(0,0.70,-0.40))
 	_patron.global_rotation.y = station.global_rotation.y
 	_patron.build(Color("#793e5f"),false,"",{"style":1})
-	preload("res://county_casino_crowd.gd").add_stool(_patron)
 	_patron.slot_pose(0.0,false)
 	station.present({"symbols":[0,1,3]})
 

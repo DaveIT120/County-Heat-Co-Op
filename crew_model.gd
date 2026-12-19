@@ -788,6 +788,8 @@ func _pose_blunt(phase: float, idle: bool) -> void:
 	var head_basis := _head.global_basis.orthonormalized()
 	var mouth_roll := lips-head_basis.z*0.063
 	var hand_at := to_local(mouth_roll+head_basis*Vector3(0.035,-0.03,-0.022))
+	if _service_id == &"vip_cigar":
+		hand_at = _torso.to_local(mouth_roll + head_basis * Vector3(0.012,-0.024,0.014))
 	var hand := rest.lerp(hand_at,lift).lerp(rest,release)
 	_reach_hand(1,hand,0.98)
 	var lighter_at := mouth_roll+head_basis*Vector3(-0.012,-0.076,-0.050)
@@ -798,6 +800,9 @@ func _pose_blunt(phase: float, idle: bool) -> void:
 		var at_lips := lift*(1.0-release) if idle else lift
 		var roll_at := to_global(rest+Vector3(0,0.03,-0.02)).lerp(mouth_roll,at_lips)
 		var orientation := global_basis.orthonormalized().slerp(head_basis,at_lips)
+		if _service_id == &"vip_cigar":
+			var grip := _forearms[1].to_global(Vector3(0,-0.23,0))
+			roll_at = grip + orientation * Vector3(-0.012,0.024,-0.014)
 		preload("res://activity_prop.gd").pose_smoking(_service_model,orientation,roll_at,lighter_at,phase,idle,lips)
 
 

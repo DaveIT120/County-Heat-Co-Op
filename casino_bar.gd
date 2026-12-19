@@ -7,6 +7,7 @@ const Bindings := preload("res://keybindings.gd")
 const STOOLS := [-5.1,-3.9,-2.7,-1.5,0.0,1.5,2.7,3.9,5.1]
 const PLAYER_STOOLS := [3,4,5]
 var seats := {}
+var chairs: Array = []
 
 const PLACES := [-5.25,-4.5,-3.75,-3.0,-2.25,-1.5,-0.75,0.0,0.75,1.5,2.25,3.0,3.75,4.5,5.25]
 var world: Node
@@ -20,6 +21,7 @@ var serving := 0.0
 
 func setup(host: Node, site: Node3D, interface: Node) -> void:
 	world = host
+	chairs = site.get_meta("lounge_chairs", [])
 	position = site.get_meta("bar_position")
 	_build_bar()
 	interface.add_child(dialog)
@@ -75,9 +77,7 @@ func _build_bar() -> void:
 	for i in range(-29,30):
 		Props.box(self,Vector3(0.025,0.8,0.03),Vector3(i*0.2,0.51,0.35),brass)
 	for x in STOOLS:
-		Props.cylinder(self,0.24,0.05,Vector3(x,0.03,1.02),brass)
-		Props.cylinder(self,0.045,0.64,Vector3(x,0.35,1.02),brass)
-		Props.cylinder(self,0.26,0.14,Vector3(x,0.69,1.02),Props.material("#862b4a"))
+		preload("res://casino_stool.gd").place(self,Vector3(x,0,1.02))
 	var wall_height: float = get_parent().floor_height(1)-position.y-0.10
 	for side in [-1,1]:
 		var x: float = side*3.43
@@ -166,7 +166,27 @@ func near(player: Node3D) -> bool:
 	return absf(at.x)<5.86 and at.z>0.32 and at.z<2.1 and absf(at.y-0.85)<1.1
 
 
+func _near_chair(player: Node3D) -> int:
+	if not player or player.health<=0 or player.car_pose>0.03 or chairs.is_empty():
+		return -1
+	var at: Vector3 = get_parent().to_local(player.global_position)
+	if absf(at.x - chairs[0].x)>1.35:
+		return -1
+	for i in chairs.size():
+		var offset: Vector3 = at - chairs[i]
+		if offset.x>=-0.48 and offset.length_squared()<1.35*1.35:
+			return STOOLS.size()+i
+	return -1
+
+
+func near_seat(player: Node3D) -> bool:
+	return near(player) or _near_chair(player)>=0
+
+
 func _available(player: Node3D) -> int:
+	var chair := _near_chair(player)
+	if chair>=0 and not seats.values().has(chair):
+		return chair
 	if near(player):
 		var at := to_local(player.global_position)
 		for index in PLAYER_STOOLS:
@@ -202,7 +222,7 @@ func _assign(peer: int,index: int) -> void:
 	if index==-1:
 		if not seats.has(peer):
 			return
-	elif index not in PLAYER_STOOLS or seats.has(peer) or _available(world.field_site._pickup_player(peer))!=index:
+	elif index<0 or seats.has(peer) or _available(world.field_site._pickup_player(peer))!=index:
 		return
 	_set_seat(peer,index)
 	if not multiplayer.get_peers().is_empty():
@@ -210,6 +230,8 @@ func _assign(peer: int,index: int) -> void:
 
 
 func seat_position(index: int) -> Vector3:
+	if index>=STOOLS.size():
+		return get_parent().to_global(chairs[index-STOOLS.size()])
 	return to_global(Vector3(STOOLS[index],0.88,1.02))
 
 
@@ -223,17 +245,28 @@ func _set_seat(peer: int,index: int) -> void:
 	if peer!=multiplayer.get_unique_id():
 		return
 	var player: Node3D = world.field_site._pickup_player(peer)
-	if not near(player):
+	if not near_seat(player):
 		return
 	if index>=0:
 		player.teleport_on_foot(seat_position(index))
-		player.face_service(to_global(Vector3(STOOLS[index],1.45,-0.75)))
+		if index>=STOOLS.size():
+			player.face_service(seat_position(index)+get_parent().global_basis*Vector3(-1.9,0.46,0))
+		else:
+			player.face_service(to_global(Vector3(STOOLS[index],1.45,-0.75)))
 	elif previous>=0:
 		player.leaving_stool = Input.is_action_pressed("jump")
-		player.global_position = to_global(Vector3(STOOLS[previous],0.91,1.83))
+		if previous>=STOOLS.size():
+			player.global_position = seat_position(previous)+get_parent().global_basis*Vector3(0.94,0.22,0)
+		else:
+			player.global_position = to_global(Vector3(STOOLS[previous],0.91,1.83))
 
 
 func prompt(player: Node3D) -> String:
+	var chair := _near_chair(player)
+	if chair>=0:
+		if seats.has(multiplayer.get_unique_id()):
+			return stand_hint().strip_edges()
+		return "Besetzt" if seats.values().has(chair) else "[%s] Hinsetzen" % Bindings.display_name(&"interact")
 	if not near(player):
 		return ""
 	var peer := multiplayer.get_unique_id()
@@ -250,6 +283,11 @@ func interact(player: Node3D) -> void:
 		player.gear.notice("Erst die Hände frei machen.")
 		return
 	var peer := multiplayer.get_unique_id()
+	var chair := _near_chair(player)
+	if chair>=0:
+		if not seats.has(peer) and not seats.values().has(chair):
+			change_seat(chair)
+		return
 	if orders.has(peer):
 		_order(-1)
 		return
@@ -371,7 +409,7 @@ func _process(delta: float) -> void:
 	if not seats.is_empty() and multiplayer.is_server():
 		for peer in seats.keys():
 			var occupant: Node3D = world.field_site._pickup_player(peer)
-			if not near(occupant):
+			if not near_seat(occupant) or (seats[peer]>=STOOLS.size() and _near_chair(occupant)!=seats[peer]):
 				_assign(peer,-1)
 	var player: Node3D = world.field_site._pickup_player(multiplayer.get_unique_id())
 	if dialog.visible and not near(player):

@@ -411,7 +411,7 @@ func _physics_process(delta: float) -> void:
 		_heist_heading = INF
 		car_pose = 0.0
 	var lounge: Node3D = field_site.get_parent().casino.lounge
-	if lounge.seats.has(multiplayer.get_unique_id()) and lounge.near(self):
+	if lounge.seats.has(multiplayer.get_unique_id()) and lounge.near_seat(self):
 		velocity = Vector3.ZERO
 		_sync_cameras()
 		_render_and_sync(delta,Vector2.ZERO,true,0.0)

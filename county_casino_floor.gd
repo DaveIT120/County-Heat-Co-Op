@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Fixture := preload("res://city_fixture.gd")
+const Stool := preload("res://casino_stool.gd")
 const Props := preload("res://prop_mesh.gd")
 const Station := preload("res://county_casino_station.gd")
 const Decor := preload("res://county_casino_decor.gd")
@@ -90,6 +91,7 @@ static func _slot(site: Node3D, floor_index: int, index: int, at: Vector3, facin
 	for x in [-0.244,0.0,0.244]:
 		site._box(at+Vector3(x,1.25,0.455*facing),Vector3(0.218,0.34,0.018),"#f3e7d0")
 	site._box(at+Vector3(0,0.86,0.47*facing),Vector3(0.86,0.10,0.14),"#81394e")
+	Stool.place(site,at+Vector3(0,0.035,1.12*facing),0.0 if facing>0 else PI,0.56)
 	_station(site,floor_index,1,index,at,facing)
 
 
@@ -195,7 +197,11 @@ static func _table(site: Node3D, at: Vector3, game: int) -> void:
 	site._box(at + Vector3.UP * 0.92, Vector3(3.2, 0.12, 1.58), GOLD, true)
 	site._box(at + Vector3.UP * 0.99, Vector3(2.95, 0.04, 1.33), "#286352")
 	for side in [-1, 1]:
-		site._box(at + Vector3(side * 1.03, 0.42, 1.7), Vector3(0.52, 0.84, 0.52), "#803c52", true)
+		var seat := at + Vector3(side * 1.03, 0.03, 1.7)
+		Stool.place(site,seat,side*0.18)
+		site._solid(Transform3D(Basis.IDENTITY,seat+Vector3.UP*0.39),Vector3(0.52,0.78,0.52))
+	if game == 0:
+		Stool.place(site,at+Vector3(0,0.035,1.64),0.0,0.56)
 	if game == 2:
 		var wheel := CylinderMesh.new()
 		wheel.top_radius = 0.48

@@ -133,7 +133,7 @@ func _clear_peer(peer: int) -> void:
 
 
 func try_open(player: Node3D) -> bool:
-	if lounge.near(player):
+	if lounge.near_seat(player):
 		lounge.interact(player)
 		return true
 	if not is_instance_valid(player) or player.health <= 0 or player.car_pose > 0.03:

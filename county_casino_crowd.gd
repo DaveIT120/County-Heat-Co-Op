@@ -133,13 +133,6 @@ func _dress_vip(actor: Node3D,index: int) -> void:
 	Props.box(actor._forearms[0],Vector3(0.128,0.04,0.13),Vector3(0,-0.16,0),gold)
 	var cash := Props.material("#7dba89")
 	var ink := Props.material("#285844")
-	# Bundle the counted notes on the low table in front of this seat.
-	for i in 2:
-		var inward := -1.0 if index%2==0 else 1.0
-		var pile := Props.pivot(actor,Vector3(inward*(0.13+0.24*i),-0.218,-1.16))
-		pile.rotation.y = i*0.23
-		Props.box(pile,Vector3(0.18,0.054,0.09),Vector3.ZERO,cash)
-		Props.box(pile,Vector3(0.036,0.058,0.094),Vector3.ZERO,silk)
 	var stack := Props.pivot(actor._torso,Vector3(-0.09,0.21,-0.32))
 	Props.box(stack,Vector3(0.18,0.048,0.09),Vector3.ZERO,cash)
 	Props.box(stack,Vector3(0.036,0.052,0.094),Vector3.ZERO,silk)
@@ -246,22 +239,14 @@ func _stream() -> void:
 	for guest in guests(_floor):
 		var index: int = guest.index
 		var actor := _person(index+2 if guest.kind=="game" else index,guest.node.position,guest.kind=="vip")
-		actor.rotation.y = guest.node.rotation.y
+		actor.rotation.y = -PI/2 if guest.kind=="vip" else guest.node.rotation.y
 		match guest.kind:
 			"vip": _dress_vip(actor,index)
 			"bar": _patrons.append({"actor":actor,"seat":index,"round":-1,"offset":index*4.37})
 			"walk": _walkers.append({"actor":actor,"guest":guest})
 			"game":
 				actor.slot_pose(5.0,false)
-				add_stool(actor)
 				_players.append({"elapsed":5.0,"angry":index%2==0,"actor":actor,"station":guest.station,"wait":1.25+index*0.85,"offset":index*0.75})
-
-
-static func add_stool(actor: Node3D) -> void:
-	const Stool := preload("res://prop_mesh.gd")
-	Stool.cylinder(actor,0.24,0.06,Vector3(0,-0.61,0),Stool.material("#ba9459",0.6))
-	Stool.cylinder(actor,0.055,0.50,Vector3(0,-0.36,0),Stool.material("#ba9459",0.6))
-	Stool.cylinder(actor,0.26,0.115,Vector3(0,-0.13,0),Stool.material("#802f4b"))
 
 
 func _person(index: int, at: Vector3, vip := false) -> Node3D:

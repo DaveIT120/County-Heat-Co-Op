@@ -196,6 +196,26 @@ func _side_lounge(site: Node3D, at: Vector3, tint: String) -> void:
 	_box(at + Vector3(1.45, 0.49, 0), Vector3(0.81, 0.054, 1.49), GOLD)
 	_box(at + Vector3(1.45, 0.53, 0), Vector3(0.70, 0.045, 1.36), "#d8c6ae")
 
+	for side in [-1, 1]:
+		for i in 2:
+			var cash := at + Vector3(1.38 + i * 0.14, 0.5815, side * (0.20 + i * 0.25))
+			var angle := Basis(Vector3.UP, side * (0.14 - i * 0.39))
+			_box(cash, Vector3(0.18, 0.054, 0.09), "#7dba89", false, angle)
+			_box(cash, Vector3(0.036, 0.058, 0.094), "#f7eadd", false, angle)
+
+	var chair := at + Vector3(2.56, 0, 0)
+	_box(chair + Vector3.UP * 0.22, Vector3(0.64, 0.38, 0.68), ONYX)
+	_box(chair + Vector3.UP * 0.40, Vector3(0.74, 0.05, 0.80), GOLD)
+	_box(chair + Vector3.UP * 0.49, Vector3(0.72, 0.16, 0.78), tint)
+	_box(chair + Vector3(0.32, 0.78, 0), Vector3(0.15, 0.76, 0.82), tint)
+	_box(chair + Vector3(0.32, 1.16, 0), Vector3(0.16, 0.028, 0.83), GOLD)
+	for side in [-1, 1]:
+		_box(chair + Vector3(0, 0.62, side * 0.37), Vector3(0.68, 0.32, 0.11), tint)
+		_box(chair + Vector3(0, 0.78, side * 0.37), Vector3(0.69, 0.025, 0.12), GOLD)
+	var chairs: Array = site.get_meta("lounge_chairs", [])
+	chairs.append(chair + Vector3.UP * 0.71)
+	site.set_meta("lounge_chairs", chairs)
+
 
 func _reception(site: Node3D, at: Vector3, tint: String) -> void:
 	site._box(at + Vector3.UP * 0.53, Vector3(5.1, 1.06, 0.97), ONYX, true)
