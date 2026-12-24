@@ -65,6 +65,8 @@ func build(land: Node3D, roads: Node3D) -> void:
 		_commit(root, tile.paint, paint, "Markings")
 		_commit(root, tile.walk, _walk_surface, "CountySidewalk")
 		_commit_pavement(root,tile.walk_collision)
+	# Je 384 m ein Mesh pro Material statt drei Meshes je 128-m-Kachel (Aussehen unverändert).
+	preload("res://static_merge.gd").merge(root,[],384.0)
 
 
 func _bus_bay(bay: Dictionary) -> void:

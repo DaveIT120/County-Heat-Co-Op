@@ -63,6 +63,7 @@ func setup(host: Node3D) -> void:
 	station = _land.station
 	for spec in station.services:
 		_rail_service(spec)
+	preload("res://static_merge.gd").merge(self,[],256.0)
 	_build_wagon_dialog()
 	cinematic = TrainCinematic.new()
 	add_child(cinematic)
@@ -454,7 +455,10 @@ func _stop_sign(code: String, stop: Dictionary, heading: Vector2) -> void:
 	Props.solid_box(fixture,Vector3(1.72,0.52,0.47),Vector3(0,0.25,0))
 	for side in [-1,1]:
 		Props.box(fixture,Vector3(0.08,0.42,0.42),Vector3(float(side)*0.71,0.21,0),_stop_metal)
-	Props.compact_boxes(fixture)
+	# Setup fasst die unbewegten Teile aller Haltestellen am Ende zusammen (static_merge.gd).
+	for part in fixture.get_children():
+		if part is MeshInstance3D:
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _stop_print(parent: Node3D,caption: String,at: Vector3,scale_value: float,font: int,tint: Color) -> void:

@@ -132,6 +132,7 @@ func use(player: Node3D,enter: bool) -> void:
 	player.gear.rig.hide()
 	player.collider.set_deferred("disabled",true)
 	_camera.environment = _environment if not enter else null
+	_camera.far = player.camera.far
 	_camera.global_transform = player.camera.global_transform
 	_camera.make_current()
 	world.set_train_view(true)
@@ -196,6 +197,7 @@ func _begin_phase() -> void:
 			_fade.color = Color.BLACK
 			_rider.teleport_on_foot(phase.from+Vector3.UP*C.RIDER_CENTER)
 			_camera.environment = _environment if contains(_rider.global_position) else null
+			_camera.far = C.FAR if contains(_rider.global_position) else _normal_far.x
 			_camera.global_transform = Transform3D(Basis.looking_at((phase.look-phase.from-Vector3.UP*C.HEAD).normalized()),phase.from+Vector3.UP*C.HEAD)
 
 
@@ -350,15 +352,20 @@ func _update_view(player: Node3D) -> void:
 	if inside:
 		player.camera.near = C.NEAR
 		player.third_person_camera.near = C.NEAR
+		player.camera.far = C.FAR
+		player.third_person_camera.far = C.FAR
 	elif _cell_view:
 		player.camera.near = _normal_near.x
 		player.third_person_camera.near = _normal_near.y
+		player.camera.far = _normal_far.x
+		player.third_person_camera.far = _normal_far.y
 	_cell_view = inside
 	if inside:
 		world.minimap.hide()
 
 
 var _normal_near := Vector2(0.05,0.05)
+var _normal_far := Vector2(4000.0,4000.0)
 var _view_player: Node3D
 
 
@@ -371,6 +378,7 @@ func _process(_delta: float) -> void:
 		_cell_view = false
 		if player:
 			_normal_near = Vector2(player.camera.near,player.third_person_camera.near)
+			_normal_far = Vector2(player.camera.far,player.third_person_camera.far)
 	if not player:
 		if not _phases.is_empty():
 			_finish(false)

@@ -29,6 +29,9 @@ static func merge(root: Node3D, skip: Array = [], cell := CELL) -> int:
 			var mesh: Mesh = part[0]
 			var surface: int = part[1]
 			var pose: Transform3D = part[2]
+			if _stretched(pose.basis):
+				mesh = _with_true_normals(mesh, surface, pose.basis)
+				surface = 0
 			tool.append_from(mesh, surface, pose)
 			any = true
 		if not any:
@@ -50,6 +53,26 @@ static func merge(root: Node3D, skip: Array = [], cell := CELL) -> int:
 		mesh.get_parent().remove_child(mesh)
 		mesh.queue_free()
 	return made
+
+
+static func _stretched(basis: Basis) -> bool:
+	var size := basis.get_scale().abs()
+	return not (is_equal_approx(size.x, size.y) and is_equal_approx(size.y, size.z))
+
+
+## SurfaceTool dreht Normalen nur mit. Bei ungleich skalierten Teilen (z. B. flachgedrückte Kugeln als
+## Büsche) wäre das Licht falsch, darum die Normalen vorher passend verzerren.
+static func _with_true_normals(mesh: Mesh, surface: int, basis: Basis) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(surface)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var inverse := basis.inverse()
+	var turn := inverse * inverse.transposed()
+	for index in normals.size():
+		normals[index] = turn * normals[index]
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return result
 
 
 static func _collect(root: Node3D, node: Node, skip: Array, groups: Dictionary, originals: Array[MeshInstance3D], cell: float) -> void:
@@ -87,6 +110,9 @@ static func _take(root: Node3D, part: MeshInstance3D, groups: Dictionary, origin
 		if material == null:
 			material = mesh.surface_get_material(surface)
 		if material == null:
+			return
+		# Durchsichtiges einzeln lassen: Godot sortiert Glas pro Mesh von hinten nach vorn.
+		if material is BaseMaterial3D and (material as BaseMaterial3D).transparency in [BaseMaterial3D.TRANSPARENCY_ALPHA, BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS]:
 			return
 		if mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_primitive_type(surface) != Mesh.PRIMITIVE_TRIANGLES:
 			return

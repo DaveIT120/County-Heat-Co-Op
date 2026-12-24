@@ -12,8 +12,15 @@ const MID := 170.0
 const MID_EVERY := 4
 const FAR_EVERY := 15
 
+## Teile, die auf dem Bildschirm kleiner als etwa 1,3 Pixel wären (1280×800, normales Sichtfeld), werden
+## nicht gezeichnet: Sichtweite = Diagonale × SPECK. Figuren sind ausgenommen, große Teile sowieso.
+const SPECK := 450.0
+const SPECK_MIN := 60.0
+const SPECK_BATCH := 600
+
 static var focus := PackedVector3Array()
 static var tick := 0
+var _unsized: Array[WeakRef] = []
 
 
 func _init() -> void:
@@ -27,6 +34,36 @@ func _ready() -> void:
 	for label in get_tree().root.find_children("*", "Label3D", true, false):
 		_limit_label(label)
 	get_tree().node_added.connect(_limit_label)
+	for mesh in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		_limit_speck(mesh)
+	get_tree().node_added.connect(_queue_speck)
+
+
+func _queue_speck(node: Node) -> void:
+	# Größe und Lage stehen beim Einhängen oft noch nicht fest; _process holt sie im nächsten Bild nach.
+	if node is MeshInstance3D or node is MultiMeshInstance3D:
+		_unsized.append(weakref(node))
+
+
+func _process(_delta: float) -> void:
+	for index in mini(SPECK_BATCH, _unsized.size()):
+		var mesh := _unsized.pop_back().get_ref() as GeometryInstance3D
+		if mesh and mesh.is_inside_tree():
+			_limit_speck(mesh)
+
+
+func _limit_speck(mesh: GeometryInstance3D) -> void:
+	if mesh is Label3D or mesh.visibility_range_end > 0.0 or mesh.visibility_range_begin > 0.0:
+		return
+	var size := (mesh.global_transform * mesh.get_aabb()).size.length()
+	if size <= 0.0 or size > 6.0:
+		return
+	var walk: Node = mesh.get_parent()
+	while walk:
+		if walk is SubViewport or walk is Camera3D or walk.is_in_group("county_actor") or walk.has_method("raise_hands"):
+			return
+		walk = walk.get_parent()
+	mesh.visibility_range_end = maxf(SPECK_MIN, size * SPECK)
 
 
 func _limit_label(node: Node) -> void:

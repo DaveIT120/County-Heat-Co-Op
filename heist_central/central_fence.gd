@@ -47,6 +47,8 @@ func build(game_clock: Node) -> void:
 	_approach()
 	Materials.compact(decoration,1400.0)
 	Materials.retexture(self)
+	preload("res://static_merge.gd").merge(decoration,[],48.0)
+	preload("res://static_merge.gd").merge(barriers,[],48.0)
 
 
 func _make_mesh_material() -> void:

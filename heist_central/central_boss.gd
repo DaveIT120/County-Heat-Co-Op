@@ -41,6 +41,8 @@ func setup(heist: Node3D,crew_size: int) -> void:
 	mission = heist
 	maximum = roundi(2400.0*(0.6+0.4*crew_size))
 	health = maximum
+	always_detailed = true
+	detail_reach = 90.0
 	var looks := {"skin":1,"hair":4,"eyes":1,"shirt":5,"pants":1,"shoes":0,"face":1,"cut":0,"build":1,"style":2,
 		"detail_seed":30517,"face_detail":{"beard":2,"brow":1.7,"brow_tilt":-0.08,"eye_height":0.9,"nose":1.25,"cheer":false,"freckles":false,"blush":false,"mole":true}}
 	build({"seed":30517,"owner":"Direktor Aurel Kranich","description":"Hüter der gezählten Stunden","uniform":"kranich","uniform_color":jacket,"appearance":looks},true)

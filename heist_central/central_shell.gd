@@ -8,6 +8,7 @@ const Models := preload("res://heist_central/blender_models.gd")
 ## Blender-Außenteile (art/blender/heist_exterior.blend).
 const X := "heist_exterior"
 const WINDOWS := {"2.4":"Fenster_240","2.7":"Fenster_270","2.2":"Fenster_220"}
+const Merge := preload("res://static_merge.gd")
 var mat := Materials.new()
 var body := StaticBody3D.new()
 var envelope := Node3D.new()
@@ -55,6 +56,17 @@ func build(game_clock: Node) -> void:
 		if piece is MultiMeshInstance3D or (piece is MeshInstance3D and piece.visible and piece.material_override==mat.zinc):
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	Materials.retexture(self)
+	# Putz, Lambris, Böden und Ziegel haben eigene Shader und blieben bisher Einzelteile. Je Bauteil
+	# zusammenfassen; bewegliche Teile (keep_live) und Glas bleiben einzeln. Kleine Zellen innen,
+	# weil der Renderer höchstens 8 Lampen je Mesh berücksichtigt.
+	for part in [envelope,south,west,roof]:
+		Merge.merge(part,[],14.0)
+	for part in structure.get_children():
+		Merge.merge(part,[],14.0)
+	Merge.merge(tower.west_wall,[],14.0)
+	Merge.merge(tower.clockwork,tower.wheels+[tower.pendulum],14.0)
+	Merge.merge(tower,tower.flaps.values()+[tower.clockwork,tower.west_wall,tower.entrance,tower.clapper],20.0)
+	Merge.merge(vault,[vault.door,vault.gate],7.0)
 
 
 func _build_shell() -> void:

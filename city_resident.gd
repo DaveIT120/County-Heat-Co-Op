@@ -59,6 +59,9 @@ var _jacket: Color
 var dealer_style := -1
 const DEALER_JACKETS := [Color("#3c3048"),Color("#52604b"),Color("#2b485b"),Color("#744439")]
 var _detail_tick := 0.0
+## Bosse: immer das volle Modell bis detail_reach, nie auf den Aufbau anderer Figuren warten.
+var always_detailed := false
+var detail_reach := 28.0
 static var _detail_frame := -1
 static var _detail_builds := 0
 
@@ -243,13 +246,13 @@ func _select_detail(delta: float) -> void:
 		return
 	_detail_tick = 0.35
 	var camera := get_viewport().get_camera_3d()
-	var detail_distance := 28.0 if not is_instance_valid(body) or not body.visible else 33.0
-	var close: bool = is_instance_valid(camera) and not get_viewport().disable_3d and camera.global_position.distance_squared_to(global_position)<detail_distance*detail_distance and not get_meta("battle_proxy",false)
+	var detail_distance := detail_reach if not is_instance_valid(body) or not body.visible else detail_reach+5.0
+	var close: bool = is_instance_valid(camera) and not get_viewport().disable_3d and camera.global_position.distance_squared_to(global_position)<detail_distance*detail_distance
 	var frame := Engine.get_process_frames()
 	if frame!=_detail_frame:
 		_detail_frame = frame
 		_detail_builds = 0
-	if close and not is_instance_valid(body) and _detail_builds>=2:
+	if close and not is_instance_valid(body) and _detail_builds>=2 and not always_detailed:
 		close = false
 		_detail_tick = 0.065
 	if close and not is_instance_valid(body):

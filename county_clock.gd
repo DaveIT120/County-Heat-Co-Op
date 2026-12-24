@@ -17,7 +17,6 @@ var _lighting_tick := 0.0
 var _active_lights: Array[Light3D] = []
 var crowded_combat := false
 var _crowd_until := 0.0
-var _combat_proxies: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -156,17 +155,6 @@ func _update_combat_budget() -> void:
 		for vehicle in get_tree().get_nodes_in_group("county_vehicle"):
 			if vehicle.has_method("combat_detail"):
 				vehicle.combat_detail(crowded)
-	var next: Array[Node3D] = []
-	if crowded_combat:
-		armed.sort_custom(func(a,b): return a[0]<b[0])
-		for entry in armed.slice(4):
-			var actor: Node3D = entry[1]
-			actor.set_meta("battle_proxy",true)
-			next.append(actor)
-	for actor in _combat_proxies:
-		if is_instance_valid(actor) and not next.has(actor):
-			actor.remove_meta("battle_proxy")
-	_combat_proxies = next
 
 
 func _select_local_lights() -> void:

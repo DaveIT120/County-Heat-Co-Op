@@ -368,12 +368,34 @@ func _tree_part(bottom: float, top: float, height: float, color: Color) -> Cylin
 	return mesh
 
 
+## Setzt die Baumteile (Mesh, Höhe) zu einem Mesh mit einer Oberfläche zusammen; die Farben stehen
+## in den Vertices.
+func _tree_mesh(parts: Array) -> ArrayMesh:
+	var result := SurfaceTool.new()
+	result.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for part in parts:
+		var piece: CylinderMesh = part[0]
+		var arrays := piece.get_mesh_arrays()
+		result.set_color((piece.material as StandardMaterial3D).albedo_color)
+		for index in arrays[Mesh.ARRAY_INDEX]:
+			result.set_normal(arrays[Mesh.ARRAY_NORMAL][index])
+			result.add_vertex(arrays[Mesh.ARRAY_VERTEX][index] + Vector3.UP * float(part[1]))
+	result.index()
+	var surface := StandardMaterial3D.new()
+	surface.vertex_color_use_as_albedo = true
+	surface.vertex_color_is_srgb = true
+	result.set_material(surface)
+	return result.commit()
+
+
 func _grow_woodland() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 81973
 	var trunk := _tree_part(0.38, 0.28, 4.0, Color("#6a4e38"))
 	var branches := _tree_part(2.6, 0, 6.8, Color("#315942"))
 	var crown := _tree_part(1.9, 0, 5.2, Color("#467451"))
+	# Stamm, Äste und Krone sind ein Mesh mit Vertexfarben: ein Draw Call je Hain statt drei.
+	var tree := _tree_mesh([[trunk,1.95],[branches,5.6],[crown,8.0]])
 	var bark_collision := CylinderShape3D.new()
 	bark_collision.radius = 0.38
 	bark_collision.height = 4.0
@@ -382,13 +404,11 @@ func _grow_woodland() -> void:
 			var grove := StaticBody3D.new()
 			grove.name = "Grove_%d_%d" % [x, z]
 			grove.position = Vector3(x, 0, z)
-			var stems: Array[Transform3D] = []
-			var boughs: Array[Transform3D] = []
-			var tops: Array[Transform3D] = []
+			var bases: Array[Transform3D] = []
 			var saplings := StaticBody3D.new()
 			saplings.name = "Saplings"
 			saplings.set_meta("saplings", true)
-			var sapling_poses: Array[Array] = []
+			var sapling_poses: Array[Transform3D] = []
 			for attempt in 34:
 				var point := Vector2(x + rng.randf_range(4, TILE - 4), z + rng.randf_range(4, TILE - 4))
 				var trail_x := 42 * sin(point.y * 0.005) + 10 * sin(point.y * 0.019)
@@ -403,34 +423,24 @@ func _grow_woodland() -> void:
 				var basis := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * s)
 				var base := Vector3(point.x - x, _ground_y(point.x, point.y), point.y - z)
 				var stem := Transform3D(basis, base + Vector3.UP * 1.95 * s)
-				var bough := Transform3D(basis, base + Vector3.UP * 5.6 * s)
-				var top := Transform3D(basis, base + Vector3.UP * 8.0 * s)
 				if small:
 					var owner_id := saplings.create_shape_owner(saplings)
 					saplings.shape_owner_set_transform(owner_id, stem)
 					saplings.shape_owner_add_shape(owner_id, bark_collision)
-					sapling_poses.append([base, stem, bough, top])
+					sapling_poses.append(Transform3D(basis, base))
 					continue
-				stems.append(stem)
-				boughs.append(bough)
-				tops.append(top)
+				bases.append(Transform3D(basis, base))
 				var owner_id := grove.create_shape_owner(grove)
 				grove.shape_owner_set_transform(owner_id, stem)
 				grove.shape_owner_add_shape(owner_id, bark_collision)
 			add_child(grove)
-			_batch(grove, trunk, stems)
-			_batch(grove, branches, boughs)
-			_batch(grove, crown, tops)
+			_batch(grove, tree, bases)
 			if sapling_poses.is_empty():
 				saplings.free()
 				continue
 			grove.add_child(saplings)
 			saplings.set_meta("poses", sapling_poses)
-			for index in range(3):
-				var transforms: Array[Transform3D] = []
-				for poses in sapling_poses:
-					transforms.append(poses[index + 1])
-				_batch(saplings, [trunk, branches, crown][index], transforms)
+			_batch(saplings, tree, sapling_poses)
 
 
 func fell_sapling(path: NodePath, owner_id: int, direction: Vector3, animated := true) -> bool:
@@ -456,13 +466,9 @@ func fell_sapling(path: NodePath, owner_id: int, direction: Vector3, animated :=
 
 
 func _tilt_sapling(angle: float, body: StaticBody3D, index: int, axis: Vector3) -> void:
-	var poses: Array = body.get_meta("poses")[index]
-	var base: Vector3 = poses[0]
-	var turn := Basis(axis, angle)
-	for part in range(3):
-		var mesh := body.get_child(part) as MultiMeshInstance3D
-		var original: Transform3D = poses[part + 1]
-		mesh.multimesh.set_instance_transform(index, Transform3D(turn * original.basis, base + turn * (original.origin - base)))
+	var original: Transform3D = body.get_meta("poses")[index]
+	var mesh := body.get_child(0) as MultiMeshInstance3D
+	mesh.multimesh.set_instance_transform(index, Transform3D(Basis(axis, angle) * original.basis, original.origin))
 
 
 func fallen_saplings() -> Array:

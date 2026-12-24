@@ -8,6 +8,9 @@ const FLOOR := 0.34
 const HEAD := 1.70
 const RIDER_CENTER := 0.88
 const NEAR := 0.05
+## Die Bar liegt weit außerhalb der Karte. Ohne eigene Sichtweite zeichnet die Kamera hinter den
+## Wänden die komplette Stadt mit (Raumgröße: BOUNDS, 50 m).
+const FAR := 140.0
 const USE_REACH := 3.2
 const FADE := 0.6
 const HOUSE_OPEN := 0.8
