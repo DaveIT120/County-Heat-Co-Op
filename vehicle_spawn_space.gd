@@ -30,4 +30,8 @@ static func clear_at(context: Node3D, pose: Transform3D, players: Node3D, ignore
 		var offset: Vector3 = pose.affine_inverse() * vehicle.global_position
 		if absf(offset.x)<(2.40 if aircraft else 2.35 if large else 2.18) and absf(offset.z-center.z)<(5.98 if aircraft else 4.75 if large else 4.12) and absf(offset.y)<1.95:
 			return false
+	# Ferne Busse und Bahnen haben keine Kollision, stehen aber trotzdem im Weg.
+	for coach in context.get_tree().get_nodes_in_group("transit_vehicle"):
+		if not coach.solid and coach.is_visible_in_tree() and coach.gap_to(pose.origin+Vector3.UP)<(6.0 if fighter else 4.2 if aircraft else 2.6):
+			return false
 	return true

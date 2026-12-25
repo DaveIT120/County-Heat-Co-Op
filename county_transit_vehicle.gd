@@ -15,10 +15,13 @@ var length_m := 11.8
 var door_offset := 2.45
 var doors_open := false
 var coaches: Array[Node3D] = []
+var solid := true
 var _doors: Array[Node3D] = []
 var _door_amount := 0.0
 var _door_collider: CollisionShape3D
 var _coach_width := 2.55
+## Länge nur dieses Wagens; length_m meint beim vordersten Wagen den ganzen Zug.
+var _cabin_length := 11.8
 
 
 func build(service: String, tint := Color.TRANSPARENT, consist := 0) -> void:
@@ -40,6 +43,7 @@ func build(service: String, tint := Color.TRANSPARENT, consist := 0) -> void:
 func _build_coach(service: String, cabin_length: float, tint: Color, ends: Array, driver_cab: bool) -> void:
 	kind = service
 	length_m = cabin_length
+	_cabin_length = cabin_length
 	var rail := service in ["regional","express"]
 	var roof := 3.14 if rail else 2.93 if kind=="tram" else 2.83
 	_coach_width = 2.78 if rail else 2.55
@@ -106,17 +110,37 @@ func _build_coach(service: String, cabin_length: float, tint: Color, ends: Array
 	_update_own_doors(1.0)
 
 
-## Versetzen ohne Physik-Weg: Als statischer Körper wird die neue Lage direkt übernommen.
-func begin_jump() -> void:
-	for coach in coaches:
-		PhysicsServer3D.body_set_mode(coach.get_rid(),PhysicsServer3D.BODY_MODE_STATIC)
+## Nur nahe Wagen stehen in der Physik (county_transit.gd, SOLID_RANGE). Alle anderen sind komplett
+## herausgenommen und kosten dort nichts, egal wie weit sie fahren oder springen.
+func set_solid(value: bool) -> void:
+	if solid==value or not is_inside_tree():
+		return
+	solid = value
+	collision_layer = 1 if solid else 0
+	if not solid:
+		PhysicsServer3D.body_set_space(get_rid(),RID())
+		return
+	PhysicsServer3D.body_set_mode(get_rid(),PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_space(get_rid(),get_world_3d().space)
+	settle()
 
 
-func end_jump() -> void:
-	for coach in coaches:
-		coach.force_update_transform()
-	for coach in coaches:
-		PhysicsServer3D.body_set_mode(coach.get_rid(),PhysicsServer3D.BODY_MODE_KINEMATIC)
+## Lage ohne Physik-Weg übernehmen: Als statischer Körper gilt sie sofort, danach fährt er wieder.
+func settle() -> void:
+	if not solid:
+		return
+	force_update_transform()
+	PhysicsServer3D.body_set_mode(get_rid(),PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_state(get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,global_transform)
+	PhysicsServer3D.body_set_mode(get_rid(),PhysicsServer3D.BODY_MODE_KINEMATIC)
+
+
+## Abstand von einem Punkt zur Außenhaut dieses Wagens (0 = drinnen).
+func gap_to(at: Vector3) -> float:
+	var local := global_transform.affine_inverse()*at
+	var nose := 3.7 if kind=="express" else 0.0
+	return Vector3(maxf(0.0,absf(local.x)-_coach_width*0.5),maxf(0.0,maxf(-local.y,local.y-3.2)),
+		maxf(0.0,absf(local.z)-_cabin_length*0.5-nose)).length()
 
 
 func _shell(size: Vector3, at: Vector3, material: Material) -> void:

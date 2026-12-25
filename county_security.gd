@@ -1241,7 +1241,8 @@ func _check_stash_intruders() -> void:
 
 
 func _alert_stash_for_hotwire(peer: int, car: Node3D) -> void:
-	var site := car.get_meta("stash_site",null) as Node3D
+	# get_meta() meldet auch mit null als Vorgabe einen Fehler, wenn der Eintrag fehlt.
+	var site := car.get_meta("stash_site") as Node3D if car.has_meta("stash_site") else null
 	if not is_instance_valid(site):
 		return
 	_publish_stash_alert(site.name,peer,world.clock.seconds()+45.0)

@@ -1255,6 +1255,10 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	var bypass: bool = waypoint.get("bypass",false) or waypoint.get("passing",false)
 	if response and not bypass and _wait_for_response_obstacle(data,location,direction,minf(13.0,distance+3.0),delta):
 		return false
+	if world.transit.vehicle_ahead(car.global_position,direction,3.4+minf(4.0,absf(car.speed)*0.25)):
+		car.speed = 0.0
+		data.blocked = float(data.get("blocked",0.0))+delta if response else 0.0
+		return false
 	var near_vehicle := false
 	for other in get_tree().get_nodes_in_group("county_vehicle"):
 		if other==car or not _traffic_car_live(other) or absf(other.global_position.y-car.global_position.y)>1.65:
