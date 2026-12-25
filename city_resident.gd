@@ -252,9 +252,10 @@ func _select_detail(delta: float) -> void:
 	if frame!=_detail_frame:
 		_detail_frame = frame
 		_detail_builds = 0
-	if close and not is_instance_valid(body) and _detail_builds>=2 and not always_detailed:
+	if close and not is_instance_valid(body) and _detail_builds>=1 and not always_detailed:
+		# Im nächsten Bild gleich wieder versuchen: So bekommt eine Gruppe pro Bild eine Figur.
 		close = false
-		_detail_tick = 0.065
+		_detail_tick = 0.0
 	if close and not is_instance_valid(body):
 		_detail_builds += 1
 		body = Crew.new()

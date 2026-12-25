@@ -274,8 +274,14 @@ func _physics_process(delta: float) -> void:
 		return
 	room_timer = 0.25
 	var visitors := _layout_visitors()
+	# Ein Raum kostet mehrere Millisekunden. Höchstens einer pro Schritt, der nächste gleich im
+	# folgenden Bild, damit beim Rennen durch die Stadt nichts ruckelt.
 	for building in buildings:
+		var had_room: bool = is_instance_valid(building.ground_room)
 		building.stream_ground_room(visitors)
+		if not had_room and is_instance_valid(building.ground_room):
+			room_timer = 0.0
+			return
 	for building in multilevel_buildings:
 		building.update_rooms(visitors)
 	var clock = get_parent().get_parent().clock

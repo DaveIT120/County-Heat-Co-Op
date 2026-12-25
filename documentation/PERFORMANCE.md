@@ -8,13 +8,15 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 - In Innenräumen kleine Zellen (7–14 m) nehmen, weil höchstens 8 Lampen je Mesh wirken.
 - `sim_lod.gd` blendet Teile aus, die kleiner als etwa 1,3 Pixel wären. Figuren sind ausgenommen.
 - Räume außerhalb der Karte brauchen eine eigene Sichtweite (siehe `FAR` in `underground_bar_config.gd`).
+- Körper mit vielen Kollisionsformen nie einfach weit versetzen: Die Physik prüft alles auf dem Weg. Züge und Busse nutzen `begin_jump()`/`end_jump()` und haben nur in der Nähe eines Spielers Kollision (`SOLID_RANGE`).
+- Teures Aufbauen (Räume, Figuren) auf Bilder verteilen, höchstens eins pro Bild.
 - Figuren in der Nähe behalten immer ihr volles Modell. Keine Ersatzfiguren wegen Gedränge.
 
 ## Messen
 
 - `tests/perf_compare.gd`: 15 feste Kameras, Zeit und Draw Calls; mit `BILDER=ordner` je ein Bild zum Vergleichen.
 - `tests/profile_report.gd`: Bericht auf echter Hardware.
-- `tests/boss_always_visible.gd`, `tests/bar_view_distance.gd`: Regressionstests.
+- `tests/boss_always_visible.gd`, `tests/bar_view_distance.gd`, `tests/transit_jump.gd`: Regressionstests.
 - `tests/benchmark_simulation.gd` zeigt headless in Godot 4.5 immer rund 6,9 ms (Bremse des Headless-Betriebs). Mit `--fixed-fps 60` starten.
 
 ## Geprüfte Einstellungen

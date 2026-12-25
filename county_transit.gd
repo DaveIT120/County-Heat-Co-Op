@@ -1,6 +1,10 @@
 extends Node3D
 
 const Bus := preload("res://county_transit_vehicle.gd")
+## Ab dieser Strecke pro Bild gilt eine Bewegung als Sprung.
+const JUMP := 12.0
+## Halbe Wagenlänge (9 m) plus Abstand, den ein schneller Zug in gut zwei Sekunden zurücklegt.
+const SOLID_RANGE := 80.0
 const Props := preload("res://prop_mesh.gd")
 const FARE := 2
 const DWELL := 11.0
@@ -549,28 +553,55 @@ func _place(line: Dictionary, force := false) -> void:
 			break
 	if vehicle.visible != nearby:
 		vehicle.visible = nearby
-		for coach in vehicle.coaches:
-			coach.set_deferred("collision_layer",1 if nearby else 0)
+		if not nearby:
+			for coach in vehicle.coaches:
+				coach.set_deferred("collision_layer",0)
 	if not nearby and not force:
 		if line.has("rail"):
 			_rail_sound(line,false)
 		return
+	# Weit weg wird die Lage nicht nachgeführt, beim Näherkommen springt der Zug also hunderte Meter.
+	# Die Physik wertet das als Bewegung und prüft alles dazwischen (über 200.000 Paare, 0,3 s Standbild).
+	var front := _rail_frame(line.rail,line.display_distance+vehicle.coach_offset(0)) if line.has("rail") else Transform3D(Basis.IDENTITY,_ground(at,0.08))
+	var jump := vehicle.position.distance_squared_to(front.origin)>JUMP*JUMP
+	if jump:
+		vehicle.begin_jump()
 	if line.has("rail"):
-		vehicle.transform = _rail_frame(line.rail,line.display_distance+vehicle.coach_offset(0))
-		var relative := vehicle.transform.affine_inverse()
-		for index in range(1,vehicle.coaches.size()):
-			var pose := _rail_frame(line.rail,line.display_distance+vehicle.coach_offset(index))
-			vehicle.coaches[index].transform = relative*pose
+		# Steht der Zug, bleibt er unangetastet: Sonst meldet jeder Wagen der Physik jedes Bild eine Bewegung.
+		if jump or not vehicle.transform.is_equal_approx(front):
+			vehicle.transform = front
+			var relative := front.affine_inverse()
+			for index in range(1,vehicle.coaches.size()):
+				var pose := _rail_frame(line.rail,line.display_distance+vehicle.coach_offset(index))
+				vehicle.coaches[index].transform = relative*pose
 	else:
-		var desired := _ground(at,0.08)
+		var desired := front.origin
 		if not vehicle.position.is_equal_approx(desired):
 			vehicle.position = desired
 		if not is_equal_approx(vehicle.rotation.y,float(line.display_yaw)):
 			vehicle.rotation.y = line.display_yaw
+	if jump:
+		vehicle.end_jump()
+	if nearby:
+		_update_collision(vehicle)
 	vehicle.doors_open = line.stop >= 0 and line.dwell > 0.7
 	vehicle.update_doors(get_physics_process_delta_time())
 	if line.has("rail"):
 		_rail_sound(line,nearby)
+
+
+## Kollision nur dort, wo jemand einsteigen, danebenstehen oder dagegenlaufen kann. Weiter weg ist
+## das Fahrzeug nur Bild und Ton.
+func _update_collision(vehicle: Bus) -> void:
+	for coach in vehicle.coaches:
+		var solid := false
+		for player in world.players.get_children():
+			if player.global_position.distance_squared_to(coach.global_position)<SOLID_RANGE*SOLID_RANGE:
+				solid = true
+				break
+		var layer := 1 if solid else 0
+		if coach.collision_layer!=layer:
+			coach.collision_layer = layer
 
 
 func _rail_sound(line: Dictionary,nearby: bool) -> void:

@@ -30,6 +30,8 @@ var roads
 var _homes: Array[Dictionary] = []
 var _active := {}
 var _destinations := {"park": [], "market": [], "parking": [], "work": [], "police": []}
+const PLANS_PER_STEP := 8
+var _plan_index := 0
 var _refresh := 0.0
 var _dispatches: Array[Dictionary] = []
 var _air_units := {}
@@ -230,6 +232,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(world):
 		return
 	_refresh -= delta
+	_plan_ahead()
 	if _refresh <= 0.0:
 		_refresh = 0.80
 		_stream()
@@ -281,6 +284,23 @@ func _physics_process(delta: float) -> void:
 		_tick_incidents()
 
 
+## Tagesplan je Haushalt, über die Bilder zwischen zwei _stream-Läufen verteilt vorausberechnet
+## (über 300 Haushalte auf einmal kosten spürbar Zeit). Höchstens knapp eine Sekunde alt.
+func _plan_ahead() -> void:
+	for step in mini(PLANS_PER_STEP,_homes.size()):
+		_plan_index = posmod(_plan_index+1,_homes.size())
+		var record: Dictionary = _homes[_plan_index]
+		record.planned = virtual_activity(record,clock.minutes)
+		record.planned_at = clock.minutes
+
+
+func _planned_activity(record: Dictionary) -> Dictionary:
+	# Nach einem Zeitsprung (/time, Spielstand) oder beim ersten Mal sofort frisch rechnen.
+	if not record.has("planned") or absf(clock.minutes-float(record.planned_at))>1.6 or not is_instance_valid(record.planned.site):
+		return virtual_activity(record,clock.minutes)
+	return record.planned.duplicate()
+
+
 func _stream() -> void:
 	var visitors := PackedVector3Array()
 	for player in world.players.get_children():
@@ -294,7 +314,7 @@ func _stream() -> void:
 			continue
 		var score := INF
 		var resident: Dictionary = _active.get(index,{})
-		var timeline := virtual_activity(_homes[index],clock.minutes)
+		var timeline := _planned_activity(_homes[index])
 		if multiplayer.is_server() and int(_actor_states.get(NodePath("Resident%d" % index),{}).get("health",100))>0:
 			var location: Node3D = timeline.site if not timeline.trip and timeline.at.distance_squared_to(timeline.site.global_position)<4.0 else null
 			if not resident.is_empty():

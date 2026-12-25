@@ -106,6 +106,19 @@ func _build_coach(service: String, cabin_length: float, tint: Color, ends: Array
 	_update_own_doors(1.0)
 
 
+## Versetzen ohne Physik-Weg: Als statischer Körper wird die neue Lage direkt übernommen.
+func begin_jump() -> void:
+	for coach in coaches:
+		PhysicsServer3D.body_set_mode(coach.get_rid(),PhysicsServer3D.BODY_MODE_STATIC)
+
+
+func end_jump() -> void:
+	for coach in coaches:
+		coach.force_update_transform()
+	for coach in coaches:
+		PhysicsServer3D.body_set_mode(coach.get_rid(),PhysicsServer3D.BODY_MODE_KINEMATIC)
+
+
 func _shell(size: Vector3, at: Vector3, material: Material) -> void:
 	Props.box(self,size,at,material)
 	Props.solid_box(self,size,at)
