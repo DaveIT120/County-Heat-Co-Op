@@ -8,6 +8,7 @@ const PALETTE := ["#667a71","#9b5b51","#637d99","#a4895e","#545968","#986f93"]
 var body: Node3D
 var nameplate: Label3D
 var profile: Dictionary
+static var LAMP_PARTS: int = preload("res://weapon_catalog.gd").encode_parts({&"light":&"weapon_light"}) << 4
 var health := 100
 var uniform := false
 var armed := false
@@ -50,6 +51,8 @@ var heard_at := Vector3.INF
 var heard_until := -1.0
 var search_started := -1.0
 var search_origin := ""
+## Setzt county_lighting.gd: Waffen- bzw. Taschenlampe leuchtet.
+var torch_lit := false
 var panic_until := -1.0
 var panic_at := Vector3.INF
 var panic_peer := 0
@@ -525,6 +528,8 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 	elif activity=="Joggt":
 		local_motion *= 1.7
 	var kit := (1 | preload("res://weapon_catalog.gd").AIM_KIT) if armed and health > 0 else 0
+	if kit!=0 and torch_lit:
+		kit |= LAMP_PARTS
 	var laying := lying_down or health == 0
 	var chair_offset := Vector3.ZERO
 	if seated and seated_at.is_finite():

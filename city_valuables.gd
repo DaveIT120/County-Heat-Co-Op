@@ -6,7 +6,7 @@ const DRINK_CASES := {
 	&"whisky_case":["WHISKY","#a35526","#9b5722"],
 	&"champagne_case":["CHAMPAGNER","#285343","#214334"]
 }
-const MELEE := [&"knife", &"brass_knuckles"]
+const MELEE := [&"knife", &"brass_knuckles", &"flashlight"]
 # Display name, stack, trunk footprint, rarity, description, average value.
 const ITEMS := {
 	&"boltcutter":["Bolzenschneider",1,Vector2i(2,1),1,"Öffnet markierte Stellen am Militärzaun.",130],
@@ -20,6 +20,7 @@ const ITEMS := {
 	&"safe_key":["Safe key",1,Vector2i.ONE,2,"Opens keyed safes around the county.",10],
 	&"lockpick":["Lockpick",8,Vector2i.ONE,2,"A small lockpick.",15],
 	&"knife":["Knife",1,Vector2i.ONE,2,"A melee weapon for slot 4.",35],
+	&"flashlight":["Taschenlampe",1,Vector2i.ONE,1,"Schwere Metalllampe für Slot 4. Leuchtet und schlägt zu.",30],
 	&"brass_knuckles":["Brass knuckles",1,Vector2i.ONE,2,"A melee weapon for slot 4.",25],
 	&"antique_clock":["Mantel clock",1,Vector2i(2,2),3,"A heavy collectible clock. Requires both hands.",125],
 	&"gold_watch":["Goldene Armbanduhr",1,Vector2i.ONE,3,"Elegante Herrenuhr mit goldenem Gehäuse, weißem Zifferblatt und braunem Lederarmband, leicht glänzend",650],
@@ -139,6 +140,14 @@ static func model(root: Node3D,id: StringName) -> void:
 		&"knife":
 			Props.box(root,Vector3(0.038,0.035,0.115),Vector3.ZERO,dark)
 			Props.box(root,Vector3(0.027,0.011,0.145),Vector3.FORWARD*0.12,Props.material("#9da9ad",0.7))
+		&"flashlight":
+			var tube := Props.cylinder(root,0.021,0.205,Vector3.ZERO,dark)
+			tube.rotation.x = PI*0.5
+			var head := Props.taper(root,0.036,0.023,0.062,1,Vector3(0,0,-0.128),dark)
+			head.rotation.x = -PI*0.5
+			var lens := Props.cylinder(root,0.032,0.005,Vector3(0,0,-0.160),Props.material("#eef4ff"))
+			lens.rotation.x = PI*0.5
+			Props.box(root,Vector3(0.010,0.006,0.024),Vector3(0,0.022,-0.045),brass)
 		&"brass_knuckles":
 			Props.box(root,Vector3(0.117,0.025,0.038),Vector3.ZERO,brass)
 			for i in 4:

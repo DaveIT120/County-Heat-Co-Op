@@ -32,6 +32,7 @@ var attachments: Dictionary:
 		return _weapons.get(weapon_id, {}).get("parts", {})
 var equipped := false
 var customizing := false
+var lamp_switch := false
 var loaded: int:
 	get:
 		return _weapons.get(weapon_id, {}).get("loaded", 0)
@@ -159,6 +160,19 @@ func handle_input(event: InputEvent) -> bool:
 	else:
 		return false
 	return true
+
+
+## Lampe an der gezogenen Waffe oder die Taschenlampe in der Hand.
+func has_lamp() -> bool:
+	return equipped and held_item==&"" and attachments.get(&"light",&"")==&"weapon_light" or held_item==&"flashlight"
+
+
+func toggle_lamp() -> void:
+	if not has_lamp():
+		notice("Keine Lampe zur Hand. Waffenlampe anbauen oder Taschenlampe (Slot 4) nehmen.")
+		return
+	lamp_switch = not lamp_switch
+	_play_sound(&"latch")
 
 
 func wants_aim() -> bool:
@@ -905,6 +919,7 @@ func select_slot(index: int) -> void:
 	if carrying_cargo():
 		notice("Große Beute ablegen, werfen oder im Kofferraum verstauen.")
 		return
+	var previous := held_item
 	_set_carried_item(&"")
 	if index < _assigned.size() and _assigned[index] != &"":
 		equip_weapon(_assigned[index])
@@ -913,10 +928,10 @@ func select_slot(index: int) -> void:
 		if index == 2:
 			hold_item(&"grenade")
 		elif index == 3:
-			for item in Catalog.Valuables.MELEE:
-				if inventory.count(item) > 0:
-					hold_item(item)
-					break
+			# Mehrmals drücken wechselt durch alle Nahkampfwaffen.
+			var owned: Array = Catalog.Valuables.MELEE.filter(func(item): return inventory.count(item)>0 or item==previous)
+			if not owned.is_empty():
+				hold_item(owned[(owned.find(previous)+1)%owned.size()])
 	player.hud.active_slot = index
 	player.hud.queue_redraw()
 

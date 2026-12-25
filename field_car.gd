@@ -84,7 +84,6 @@ var _driver_hands: Node3D
 var _display: Label3D
 var _instruments: Label3D
 var _wheels: Array[Node3D] = []
-var _headlamps: Array[SpotLight3D] = []
 var _head_skins: Array[StandardMaterial3D] = []
 var _tail_skins: Array[StandardMaterial3D] = []
 var _radio: AudioStreamPlayer3D
@@ -259,15 +258,6 @@ func _build() -> void:
 			Props.box(self,Vector3(0.25,0.12,0.05),CivilianBody.road_lamp_position(civilian_style,side,true),lamp)
 		else:
 			Props.box(self, Vector3(0.31, 0.19, 0.053), Vector3(side * 0.66, 0.76, -1.949), lamp)
-		var light := SpotLight3D.new()
-		light.position = Vector3(side*(0.76 if large else 0.65),0.79 if large else 0.76,-2.31 if large else -2.01)
-		light.rotation_degrees.x = -6
-		light.light_color = Color("#fff1cd")
-		light.light_energy = 4.2
-		light.spot_range = 30.0
-		light.spot_angle = 33.0
-		add_child(light)
-		_headlamps.append(light)
 		var tail := Props.material("#743633")
 		tail.emission_enabled = true
 		tail.emission = Color("#f14828")
@@ -527,6 +517,7 @@ func _use_control(peer: int, action: StringName,pick := false) -> void:
 				world_site().get_parent().security.begin_car(peer,self,true)
 				return
 			engine_on = not engine_on and not hood_open and _can_run()
+			headlights_on = engine_on and _after_dark()
 		&"car_lights":
 			headlights_on = not headlights_on
 		&"car_radio":
@@ -722,7 +713,17 @@ func condition_text() -> String:
 	return "Karosserie %d%%  ·  Motor %d%%  ·  Reifen %d%%\nZündung %d%%  ·  Leitung %d%%  ·  Tank %d%%" % [ceilf(condition.x), ceilf(condition.y), ceilf(tire_health), ceilf(condition.z), ceilf(condition.w), ceilf(fuel)]
 
 
+## Nachts gehen die Scheinwerfer beim Losfahren von selbst an.
+func _after_dark() -> bool:
+	var site := world_site()
+	var host: Node = site.get_parent() if site else null
+	return host!=null and host.get("clock")!=null and host.clock.night
+
+
 func take_driver_seat(peer: int) -> void:
+	if engine_on and _after_dark():
+		headlights_on = true
+		_refresh_dashboard()
 	player_owned = player_owned or traffic_mode
 	traffic_mode = false
 	_traffic_end()
@@ -730,6 +731,9 @@ func take_driver_seat(peer: int) -> void:
 
 
 func _set_driver(peer: int) -> void:
+	if peer==0 and headlights_on:
+		headlights_on = false
+		_refresh_dashboard()
 	driver_id = peer
 	_controls = Vector3.ZERO
 	_door_time = DOOR_TIME
@@ -1288,7 +1292,5 @@ func _refresh_dashboard() -> void:
 	elif _radio.stream != Sounds.track(frequency) or not _radio.playing:
 		_radio.stream = Sounds.track(frequency)
 		_radio.play()
-	for lamp in _headlamps:
-		lamp.visible = headlights_on
 	for skin in _head_skins:
 		skin.emission_energy_multiplier = 1.4 if headlights_on else 0.0

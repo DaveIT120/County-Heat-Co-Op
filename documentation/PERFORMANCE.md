@@ -16,12 +16,14 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 - Etagen bleiben nach dem letzten Besuch 15 s stehen (`ROOM_LINGER`), Einrichtung wird nur bis 72 m gezeichnet.
 - `hud.gd`: Was sich jedes Bild ändert, gehört in `_draw_live()`, alles andere in `_draw()`.
 - Physik ist **Jolt** (Projekteinstellungen). Körper dürfen nicht ungleichmäßig skaliert sein (siehe `_fit_collider()` beim Boss).
+- Licht (`county_lighting.gd`): feste Zahl echter Lichter (8 Raumlampen, 4 Scheinwerferpaare, 4 Polizeilampen, 1 eigene Lampe), alle ohne Schatten. Alles Weitere leuchtet im Sammelbild (MultiMesh). **Keine Lampen an einzelne Autos, Räume oder Figuren hängen.** Schatten wirft nur Sonne oder Mond (dasselbe Licht); im Haus ist der Mondschatten aus.
 
 ## Messen
 
 - `tests/perf_compare.gd`: 15 feste Kameras, Zeit und Draw Calls; mit `BILDER=ordner` je ein Bild zum Vergleichen.
 - `tests/profile_report.gd`: Bericht auf echter Hardware.
 - `tests/boss_always_visible.gd`, `tests/bar_view_distance.gd`, `tests/transit_jump.gd`, `tests/physics_engine.gd`: Regressionstests.
+- `tests/night_lighting.gd`: Nachtlicht, Verstecken im Dunkeln und die Zahl echter Lichter.
 - `tests/benchmark_simulation.gd` zeigt headless in Godot 4.5 immer rund 6,9 ms (Bremse des Headless-Betriebs). Mit `--fixed-fps 60` starten.
 
 ## Geprüfte Einstellungen

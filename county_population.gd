@@ -33,6 +33,8 @@ const AIR_REPLACEMENT := 75.0
 const STUCK_TIME := 10.0
 const STUCK_TIME_NEAR := 18.0
 const LEFT_BEHIND_TIME := 25.0
+## So dicht dran zählt als "fast gefunden" und hält den Flucht-Countdown zurück.
+const NEAR_MISS := 14.0
 const PANIC_SPEED := 4.8
 var _cheat_npcs := {}
 var _cheat_npc_serial := 0
@@ -1258,8 +1260,8 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	if (urgent or car.emergency=="") and not path[data.step].get("passing",false) and not path[data.step].get("bypass",false):
 		var now: float = clock.seconds()
 		if now >= float(data.get("check_traffic_at",0.0)):
-			data.check_traffic_at = now+0.25
-			_plan_pass(car,path,data.step,location)
+			# Kein Platz zum Vorbeifahren: später wieder fragen, die Prüfung kostet Physikabfragen.
+			data.check_traffic_at = now+(0.25 if _plan_pass(car,path,data.step,location) or urgent else 1.5)
 	var waypoint: Dictionary = path[data.step]
 	var target: Vector2 = waypoint.at
 	var distance := location.distance_to(target)
@@ -1272,8 +1274,9 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	if turn == 0 and data.step+1 < path.size():
 		turn = path[data.step+1].turn
 	car.blink(turn,clock.seconds())
-	if car.headlights_on != clock.night:
-		car.headlights_on = clock.night
+	var lamps: bool = clock.night and not (data.has("crew") and world.lighting.driver_forgets(car))
+	if car.headlights_on != lamps:
+		car.headlights_on = lamps
 		car._refresh_dashboard()
 	var stop_for_red: bool = waypoint.controlled and not urgent and not data.committed and not clock.cars_may_cross(waypoint.east)
 	if stop_for_red and distance <= 0.45:
@@ -1299,8 +1302,9 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 		data.blocked = float(data.get("blocked",0.0))+delta if response else 0.0
 		return false
 	var near_vehicle := false
+	var ignored := instance_from_id(int(car.get_meta("ignores",0))) if car.has_meta("ignores") else null
 	for other in get_tree().get_nodes_in_group("county_vehicle"):
-		if other==car or not _traffic_car_live(other) or absf(other.global_position.y-car.global_position.y)>1.65:
+		if other==car or other==ignored or not _traffic_car_live(other) or absf(other.global_position.y-car.global_position.y)>1.65:
 			continue
 		var gap := 5.2+minf(4.0,absf(car.speed)*0.25)
 		var other_at := _xy(other.global_position)
@@ -1309,6 +1313,7 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 			car.speed = 0.0
 			if response and _stationary_obstacle(other):
 				data.blocked = float(data.get("blocked",0.0))+delta
+				_push_aside(data,other,direction)
 			else:
 				data.blocked = 0.0
 			return false
@@ -1346,6 +1351,7 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 				car.speed = 0.0
 				if response and _stationary_obstacle(obstacle):
 					data.blocked = float(data.get("blocked",0.0))+delta
+					_push_aside(data,obstacle,direction)
 				return false
 	car.rotation.y = yaw
 	if parking:
@@ -1377,7 +1383,8 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 
 
 # Splice a short passing lane into this car's private route, then resume at the merge point.
-func _plan_pass(car: Vehicle, path: Array, step: int, origin: Vector2) -> void:
+# Falsch: Ein Hindernis steht im Weg, aber es gibt gerade keinen Platz.
+func _plan_pass(car: Vehicle, path: Array, step: int, origin: Vector2) -> bool:
 	var look := step
 	while look+1 < path.size() and origin.distance_squared_to(path[look].at)<16.0:
 		look += 1
@@ -1388,7 +1395,9 @@ func _plan_pass(car: Vehicle, path: Array, step: int, origin: Vector2) -> void:
 		if not other is Vehicle or other == car or absf(other.global_position.y-car.global_position.y)>2.0:
 			continue
 		if car.emergency=="":
-			if other.emergency!="police" or not _stationary_obstacle(other):
+			# Auch Zivilisten fahren um leere Autos herum, nicht nur um Streifenwagen. Entfernung zuerst:
+			# Das läuft für jedes Auto gegen jedes andere.
+			if origin.distance_squared_to(_xy(other.global_position))>370.0 or not _stationary_obstacle(other):
 				continue
 		elif other.emergency!="" or _stationary_obstacle(other):
 			continue
@@ -1397,12 +1406,12 @@ func _plan_pass(car: Vehicle, path: Array, step: int, origin: Vector2) -> void:
 			obstacle = point
 			nearest = forward.dot(point-origin)
 	if nearest == 19.0:
-		return
+		return true
 	var join := look
 	while join < path.size() and forward.dot(path[join].at-obstacle)<7.0:
 		join += 1
 	if join == path.size() or origin.distance_to(path[join].at)>42.0:
-		return
+		return false
 	for side: float in [-1.0,1.0]:
 		var offset := Vector2(-forward.y,forward.x)*side*4.2
 		var entry := obstacle-forward*4.8+offset
@@ -1419,7 +1428,8 @@ func _plan_pass(car: Vehicle, path: Array, step: int, origin: Vector2) -> void:
 			path.remove_at(step)
 		for point: Vector2 in [exit_point,entry]:
 			path.insert(step,{"at":point,"turn":0,"east":traffic_light.get("east",false),"controlled":point==entry and not traffic_light.is_empty(),"passing":true})
-		return
+		return true
+	return false
 
 
 func _pass_clear(car: Vehicle, start: Vector2, points: Array) -> bool:
@@ -1445,6 +1455,59 @@ func _stationary_obstacle(vehicle: Node3D) -> bool:
 	return vehicle.wrecked or (absf(vehicle.speed)<0.40 and vehicle.driver_id==0 and not is_instance_valid(vehicle.traffic_driver))
 
 
+## Leeres Auto im Weg: Die Streife drückt es zur Seite. Geht das nirgends, fährt sie hindurch, statt
+## endlos davor zu rangieren.
+func _push_aside(data: Dictionary, obstacle: Node3D, direction: Vector2) -> void:
+	if not multiplayer.is_server() or float(data.get("blocked",0.0))<0.45 or not obstacle is CharacterBody3D or not _stationary_obstacle(obstacle):
+		return
+	var now: float = clock.seconds()
+	if now<float(obstacle.get_meta("pushed_until",0.0)):
+		return
+	obstacle.set_meta("pushed_until",now+1.2)
+	var car: Vehicle = data.car
+	var right := Vector2(-direction.y,direction.x)
+	var lateral := right.dot(_xy(obstacle.global_position)-_xy(car.global_position))
+	var first := 1.0 if lateral>=0.0 else -1.0
+	for room: float in [2.9,3.8]:
+		for side: float in [first,-first]:
+			var shift := right*(side*room-lateral)
+			var target := _xy(obstacle.global_position)+shift
+			var destination := Vector3(target.x,obstacle.global_position.y+_ground(target).y-_ground(_xy(obstacle.global_position)).y,target.y)
+			if absf(destination.y-obstacle.global_position.y)<0.9 and not obstacle.test_move(obstacle.global_transform.translated(Vector3.UP*0.25),Vector3(shift.x,0,shift.y)):
+				var path := world.get_path_to(obstacle)
+				_slide_car(path,destination)
+				if not multiplayer.get_peers().is_empty():
+					_slide_car.rpc(path,destination)
+				return
+	var pair := [world.get_path_to(car),world.get_path_to(obstacle)]
+	_pass_through(pair[0],pair[1])
+	if not multiplayer.get_peers().is_empty():
+		_pass_through.rpc(pair[0],pair[1])
+
+
+@rpc("authority","call_remote","reliable")
+func _slide_car(path: NodePath, destination: Vector3) -> void:
+	var obstacle := world.get_node_or_null(path) as CharacterBody3D
+	if obstacle:
+		obstacle.set("_remote_transform",Transform3D(obstacle.global_basis,destination))
+		obstacle.create_tween().tween_property(obstacle,"global_position",destination,0.7).set_trans(Tween.TRANS_SINE)
+
+
+@rpc("authority","call_remote","reliable")
+func _pass_through(path: NodePath, blocker: NodePath) -> void:
+	var car := world.get_node_or_null(path) as CharacterBody3D
+	var obstacle := world.get_node_or_null(blocker) as CharacterBody3D
+	if not car or not obstacle:
+		return
+	car.set_meta("ignores",obstacle.get_instance_id())
+	car.add_collision_exception_with(obstacle)
+	await get_tree().create_timer(5.0).timeout
+	if is_instance_valid(car):
+		car.remove_meta("ignores")
+		if is_instance_valid(obstacle):
+			car.remove_collision_exception_with(obstacle)
+
+
 func _wait_for_response_obstacle(data: Dictionary, from: Vector2, direction: Vector2, reach: float, delta: float) -> bool:
 	var now: float = clock.seconds()
 	var car: Vehicle = data.car
@@ -1453,7 +1516,7 @@ func _wait_for_response_obstacle(data: Dictionary, from: Vector2, direction: Vec
 		data.obstacle_id = 0
 		var closest := reach*reach
 		for vehicle in get_tree().get_nodes_in_group("county_vehicle"):
-			if vehicle==car or absf(vehicle.global_position.y-car.global_position.y)>1.65 or not _stationary_obstacle(vehicle):
+			if vehicle==car or vehicle.get_instance_id()==int(car.get_meta("ignores",0)) or absf(vehicle.global_position.y-car.global_position.y)>1.65 or not _stationary_obstacle(vehicle):
 				continue
 			var at := _xy(vehicle.global_position)
 			var distance := from.distance_squared_to(at)
@@ -1467,9 +1530,10 @@ func _wait_for_response_obstacle(data: Dictionary, from: Vector2, direction: Vec
 				return true
 	var id := int(data.get("obstacle_id",0))
 	var ahead := instance_from_id(id) as Node3D if id!=0 else null
-	if ahead and _stationary_obstacle(ahead) and _in_lane(from,direction,_xy(ahead.global_position),5.8,2.0):
+	if ahead and id!=int(car.get_meta("ignores",0)) and _stationary_obstacle(ahead) and _in_lane(from,direction,_xy(ahead.global_position),5.8,2.0):
 		car.speed = 0.0
 		data.blocked = float(data.get("blocked",0.0))+delta
+		_push_aside(data,ahead,direction)
 		return true
 	return false
 
@@ -1963,7 +2027,7 @@ func watch_hostile(actor: Citizen, only_wanted := false) -> void:
 		if player.health<=0 or (only_wanted and world.crime.wanted(peer)<=0):
 			continue
 		var exclude: Array[RID] = [actor.get_rid(),player.get_rid()]
-		if not Vision.sees(eye,-actor.global_basis.z,player.collider.global_position,27.0,get_world_3d().direct_space_state,exclude):
+		if not Vision.sees(eye,-actor.global_basis.z,player.collider.global_position,minf(27.0,world.lighting.sight_limit(actor,peer)),get_world_3d().direct_space_state,exclude):
 			continue
 		var path := get_path_to(actor)
 		var until: float = clock.seconds()+13.0
@@ -2543,6 +2607,9 @@ func _can_see(actor: Citizen, target: Vector3) -> bool:
 
 func _suspect_sight(officer: Citizen, suspect: CharacterBody3D, suspect_car: Node3D = null) -> Vector3:
 	var reach := 138.0 if is_instance_valid(officer.seated_car) else 70.0
+	if is_instance_valid(suspect):
+		# Im dunklen Zimmer entdeckt einen nur, wer eine Lampe hat oder direkt davor steht.
+		reach = minf(reach,world.lighting.sight_limit(officer,suspect.get_multiplayer_authority()))
 	if not is_instance_valid(suspect) or suspect.global_position.distance_squared_to(officer.global_position)>reach*reach:
 		return Vector3.INF
 	var from := officer.global_position+Vector3.UP*1.35
@@ -2583,7 +2650,7 @@ func _in_escape_cone(officer: Citizen, suspect: Node3D) -> bool:
 	var watcher: Node3D = officer.seated_car if is_instance_valid(officer.seated_car) else officer
 	var offset := suspect.global_position-Vector3.UP*0.85-watcher.global_position
 	var flat := offset.slide(Vector3.UP)
-	if absf(offset.y)>2.7 or flat.length()>Vision.ESCAPE_REACH:
+	if absf(offset.y)>2.7 or flat.length()>world.lighting.cone_reach(watcher,Vision.ESCAPE_REACH):
 		return false
 	return flat.length_squared()<1.0 or flat.normalized().dot(-watcher.global_basis.z.slide(Vector3.UP).normalized())>=cos(Vision.HALF_ANGLE)
 
@@ -2725,6 +2792,13 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 	if sweeping:
 		lead = area
 		contact = now
+	if multiplayer.is_server() and wanted and not mafia:
+		for responder in data.crew:
+			if responder.health>0 and responder.global_position.distance_squared_to(suspect.global_position)<NEAR_MISS*NEAR_MISS:
+				world.crime.unit_near(data.peer)
+		var goal: Vector3 = world.crime.last_position(data.peer)
+		if goal.is_finite() and _xy(car.global_position).distance_squared_to(_xy(goal))<38.0*38.0:
+			world.crime.unit_on_scene(data.peer)
 	var by_car := sweeping and (int(data.serial)%2==0 or is_instance_valid(suspect_car))
 	if multiplayer.is_server() and wanted and not mafia and _should_relocate(data,lead,contact,now):
 		_relocate_unit(data,lead,now)
@@ -2763,7 +2837,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			_route_search_car(data,lead,now)
 		elif not recovering and not bypass and not search and wanted and lead.is_finite() and now>=float(data.next_route) and (strategy_changed or data.get("searching",false) or (garage and data.get("garage_target")!=garage) or lead.distance_squared_to(data.approach)>reroute_distance*reroute_distance):
 			_route_response_car(data,lead,now)
-		var arrived := not recovering and _drive(data,delta,10.0 if by_car and data.get("searching",false) else response_speed(data.role,data.chasing),pedestrians)
+		var arrived := not recovering and _drive(data,delta,10.0 if by_car and data.get("searching",false) and _xy(car.global_position).distance_to(_xy(area))<75.0 else response_speed(data.role,data.chasing),pedestrians)
 		var on_scene := car.global_position.distance_squared_to(data.approach)<48.0*48.0
 		var park_and_walk: bool = not data.chasing and on_scene and not suspect_car and int(data.get("recovery_failures",0))>=4
 		if arrived or park_and_walk:

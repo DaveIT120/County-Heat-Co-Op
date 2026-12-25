@@ -63,6 +63,7 @@ var heist: Node3D
 var groups := preload("res://county_groups.gd").new()
 var casino: Node
 var taxi: Node3D
+var lighting: Node3D
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
@@ -123,6 +124,10 @@ func _ready() -> void:
 	security.name = "CountySecurity"
 	security.world = self
 	add_child(security)
+	lighting = preload("res://county_lighting.gd").new()
+	lighting.name = "Lighting"
+	add_child(lighting)
+	lighting.setup(self)
 	market = CountyMarket.new()
 	market.name = "CountyMarket"
 	add_child(market)

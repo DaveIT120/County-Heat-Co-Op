@@ -5,7 +5,7 @@ const SLOT_ACTIONS := [&"select_primary", &"select_secondary", &"select_throwabl
 const VEHICLE_MOVEMENT := {&"vehicle_forward":&"move_forward",&"vehicle_reverse":&"move_back",
 	&"vehicle_left":&"move_left",&"vehicle_right":&"move_right"}
 const SHARED := [&"pause_menu",&"coop_menu",&"command_chat",&"command_chat_alt",&"interact",&"field_inventory",
-	&"world_map",&"phone",&"property_info",&"toggle_mask",&"wardrobe",&"customize_weapon"]
+	&"world_map",&"phone",&"property_info",&"toggle_mask",&"wardrobe",&"customize_weapon",&"toggle_flashlight"]
 const PLAYER := 1
 const VEHICLE := 2
 const ACTIONS := {
@@ -42,6 +42,7 @@ const ACTIONS := {
 	&"property_info": ["Gebäude und Beute", KEY_L],
 	&"toggle_mask": ["Maske aufsetzen oder abnehmen", KEY_N],
 	&"wardrobe": ["Kleidung und Ausrüstung", KEY_O],
+	&"toggle_flashlight": ["Taschenlampe / Autolicht", KEY_Q],
 	&"toss_coin": ["1-Dollar-Münze werfen", KEY_K],
 	&"holster": ["Waffe ziehen / wegstecken", KEY_H],
 	&"vehicle_forward": ["Beschleunigen", KEY_W],

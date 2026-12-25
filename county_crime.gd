@@ -4,10 +4,16 @@ const Citizen := preload("res://city_resident.gd")
 const MASK_TIME := 1.15
 const CALL_TIME := 3.2
 const ABANDONED_FOR := 2880.0
-## Flucht: Nach ESCAPE_GRACE Sekunden ohne Sichtkontakt läuft der Countdown, bei 0 sind alle Sterne weg.
-## Bis die erste Streife da war (höchstens RESPONSE_TIME), startet er nicht.
-const ESCAPE_GRACE := 3.0
-const RESPONSE_TIME := 45.0
+## Ablauf einer Fahndung:
+## 1. Alle Einheiten fahren zum gemeldeten Ort und suchen dort (kein Countdown).
+## 2. Finden sie den Spieler, beginnt die Jagd; danach suchen sie dort, wo er zuletzt gesehen wurde.
+## 3. ESCAPE_GRACE Sekunden erfolglose Suche vor Ort, ohne dem Spieler nahe zu kommen: Der
+##    Flucht-Countdown läuft, gesucht wird im ungefähren Gebiet. Bei 0 sind alle Sterne weg.
+## Kommt gar keine Einheit an, geht es nach RESPONSE_TIME trotzdem mit Schritt 3 weiter.
+const ESCAPE_GRACE := 20.0
+const RESPONSE_TIME := 120.0
+## So lange nach dem letzten Kontakt laufen die Einheiten noch auf den Punkt selbst zu, dann suchen sie drumherum.
+const SWEEP_AFTER := 4.0
 const ESCAPE_BASE := 20.0
 const ESCAPE_PER_STAR := 12.0
 ## Während der Flucht kennt die Polizei nur ein ungefähres Gebiet um den Spieler. Alle AREA_INTERVAL
@@ -39,7 +45,7 @@ func _state(peer: int) -> Dictionary:
 	if not states.has(peer):
 		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"last_seen":-100.0,
 			"position":Vector3.INF,"next_dispatch":0.0,"lead_time":-100.0,
-			"engaged":false,"since":0.0,"escape_until":0.0,"escape_start":0.0,"area":Vector3.INF,"next_area":0.0}
+			"engaged":false,"since":0.0,"arrived":0.0,"near_at":-100.0,"escape_until":0.0,"escape_start":0.0,"area":Vector3.INF,"next_area":0.0}
 	return states[peer]
 
 
@@ -70,10 +76,27 @@ func escape_left(peer: int) -> float:
 	return maxf(0.0,until-world.clock.seconds()) if until>0.0 and wanted(peer)>0 else -1.0
 
 
-## Mitte des Gebiets, das die Polizei gerade absucht; Vector3.INF, wenn keine Flucht läuft.
+## Mitte des Gebiets, das die Polizei gerade absucht: vor der Flucht der letzte bekannte Ort, während der
+## Flucht die ungefähre Gegend des Spielers. Vector3.INF, solange sie ihn sieht.
 func search_area(peer: int) -> Vector3:
 	var state := _state(peer)
-	return state.area if float(state.escape_until)>0.0 and int(state.stars)>0 else Vector3.INF
+	if int(state.stars)<=0:
+		return Vector3.INF
+	if float(state.escape_until)>0.0:
+		return state.area
+	return state.position if world.clock.seconds()-float(state.lead_time)>SWEEP_AFTER else Vector3.INF
+
+
+## Eine Einheit ist am gesuchten Ort angekommen (nur Host).
+func unit_on_scene(peer: int) -> void:
+	var state := _state(peer)
+	if float(state.arrived)<=0.0:
+		state.arrived = world.clock.seconds()
+
+
+## Eine Einheit ist dicht am Spieler, auch ohne ihn zu sehen: Der Countdown wartet.
+func unit_near(peer: int) -> void:
+	_state(peer).near_at = world.clock.seconds()
 
 
 func escape_time(stars: int) -> float:
@@ -308,6 +331,8 @@ func _confirm(peer: int, at: Vector3, escalation := 0) -> void:
 	if state.stars == 0:
 		state.victims = 0
 		state.engaged = false
+		state.arrived = 0.0
+		state.near_at = -100.0
 		state.since = world.clock.seconds()
 	var level := clampi(state.stars+escalation,1,5)
 	var changed := level != int(state.stars)
@@ -516,7 +541,7 @@ func _tick_host() -> void:
 		if player == null or player.health <= 0:
 			state.stars = 0
 		elif lock<=0:
-			var lost: bool = now-float(state.last_seen)>ESCAPE_GRACE and (state.engaged or now-float(state.since)>RESPONSE_TIME)
+			var lost := _trail_cold(state,now)
 			if not lost:
 				_set_escape(peer,0.0)
 			elif float(state.escape_until)<=0.0:
@@ -538,6 +563,15 @@ func _tick_host() -> void:
 	for id in robbed_until.keys():
 		if world.clock.minutes >= float(robbed_until[id]):
 			finish_restock(id)
+
+
+func _trail_cold(state: Dictionary, now: float) -> bool:
+	if float(state.escape_until)>0.0:
+		# Läuft der Countdown schon, beendet ihn nur ein neuer Kontakt.
+		return now-float(state.last_seen)>1.0
+	if now-maxf(float(state.last_seen),float(state.near_at))<=ESCAPE_GRACE:
+		return false
+	return state.engaged or float(state.arrived)>0.0 and now-float(state.arrived)>ESCAPE_GRACE or now-float(state.since)>RESPONSE_TIME
 
 
 func _set_escape(peer: int, until: float) -> void:

@@ -59,20 +59,24 @@ const PARTS := {
 	&"brake": "Compensator",
 	&"suppressor": "Suppressor",
 	&"choke": "Tight choke",
+	&"weapon_light": "Waffenlampe",
 }
 
-const SLOT_NAMES := {&"sight": "Sight", &"magazine": "Magazine", &"barrel": "Barrel"}
-const SLOT_ORDER := [&"sight", &"magazine", &"barrel"]
+const SLOT_NAMES := {&"sight": "Sight", &"magazine": "Magazine", &"barrel": "Barrel", &"light": "Light"}
+const SLOT_ORDER := [&"sight", &"magazine", &"barrel", &"light"]
 const SLOT_PARTS := {
 	&"sight": [&"dot", &"compact_scope", &"scope", &"holo", &"scope_4x", &"scope_16x"],
 	&"magazine": [&"extended", &"drum", &"quick_mag"],
 	&"barrel": [&"brake", &"suppressor", &"choke"],
+	&"light": [&"weapon_light"],
 }
-# The three slot indices use three bits each. Zero means the stock configuration.
+# The four slot indices use three bits each. Zero means the stock configuration.
 const PART_INDEX_BITS := 3
 const PART_INDEX_MASK := (1 << PART_INDEX_BITS) - 1
-const AIM_KIT := 1 << (4 + PART_INDEX_BITS * 3)
+const AIM_KIT := 1 << (4 + PART_INDEX_BITS * 4)
 const DEPLOY_KIT := AIM_KIT << 1
+## Taschenlampe (an der Waffe oder in der Hand) ist eingeschaltet.
+const LIGHT_KIT := DEPLOY_KIT << 1
 const BASE_FOV := 75.0
 const OPTICAL_ZOOM := {
 	&"compact_scope": [1, 2],
@@ -127,7 +131,7 @@ static func item(id: StringName) -> Dictionary:
 	if WEAPONS.has(id):
 		var spec := weapon(id)
 		return {"name": spec.name, "stack": 1, "size": Vector2i(3 if spec.style in [&"belt", &"mounted", &"launcher", &"flamethrower"] else 2, 1),
-			"rarity": 1, "description": "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin und Laufaufsatz." % [AMMO[spec.ammo][0], spec.capacity]}
+			"rarity": 1, "description": "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin, Laufaufsatz und Lampe." % [AMMO[spec.ammo][0], spec.capacity]}
 	if id == &"primary_ammo":
 		return {"name": "Primärmunition", "stack": 1, "size": Vector2i(1, 1), "rarity": 1,
 			"description": "Zwei Magazine. Passen sich beim Aufheben der Waffe im Primär-Slot an."}
@@ -165,6 +169,7 @@ static func part_description(id: StringName) -> String:
 		&"quick_mag": return "Magazin mit Standardkapazität und kürzerer Nachladezeit."
 		&"brake": return "Laufaufsatz, der den Rückstoß im Spiel verringert."
 		&"suppressor": return "Laufaufsatz, der Schüsse leiser macht und ihre hörbare Reichweite verkürzt."
+		&"weapon_light": return "Taschenlampe für die Waffe. Ein- und ausschalten mit der Lampentaste."
 		&"choke": return "Laufaufsatz für eine geringere Streuung."
 	return "Universeller Waffenaufsatz."
 
@@ -178,6 +183,7 @@ static func factory_parts(id: StringName) -> Dictionary:
 		&"sight": &"scope" if id in [&"bolt_rifle", &"marksman_rifle"] else &"",
 		&"magazine": &"",
 		&"barrel": &"suppressor" if id == &"quiet_smg" else &"",
+		&"light": &"",
 	}
 
 

@@ -56,6 +56,7 @@ var _pickup_left := 0.0
 var _live: Control
 var _escape := -1.0
 var _escape_blink := false
+var _in_dark := false
 var _live_shown := false
 @onready var _pen: CanvasItem = self
 
@@ -79,6 +80,13 @@ func set_escape(left: float) -> void:
 	_escape = next
 	_escape_blink = blink
 	_live.queue_redraw()
+
+
+## Unsichtbar für alle ohne Lampe (county_lighting.gd).
+func set_hidden_in_dark(active: bool) -> void:
+	if active!=_in_dark:
+		_in_dark = active
+		queue_redraw()
 
 
 func update_county(time: String, property_name: String, difficulty: String, show_county := true, mask_available := false) -> void:
@@ -329,6 +337,10 @@ func _draw() -> void:
 		_pen.draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112, 4)), MUTED)
 		_pen.draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112 * _throw_charge, 4)), ACCENT)
 	var hp := Vector2(18, area.y - 78)
+	if _in_dark:
+		var shade := hp + Vector2(0, -28 if vest_label.is_empty() else -56)
+		_pen.draw_rect(Rect2(shade, Vector2(174, 24)), PANEL)
+		_label(shade + Vector2(12, 17), "Im Dunkeln verborgen", 13, Color("#9fb8ea"), 156)
 	_pen.draw_rect(Rect2(hp, Vector2(174, 60)), PANEL)
 	_label(hp + Vector2(12, 21), "GESUNDHEIT", 12, MUTED)
 	_label(hp + Vector2(125, 22), str(health), 18, TEXT)

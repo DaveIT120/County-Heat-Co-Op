@@ -78,6 +78,11 @@ var _cycle := 1.0
 var _geometry_scale := Vector3.ONE
 
 
+var _view_light: Environment
+var _view_key: DirectionalLight3D
+var _brightness := 1.0
+
+
 func _ready() -> void:
 	layer = 2
 	_blur = ColorRect.new()
@@ -121,7 +126,9 @@ func _ready() -> void:
 	environment.environment.ambient_light_color = Color("#d1dce7")
 	environment.environment.ambient_light_energy = 0.7
 	viewport.add_child(environment)
+	_view_light = environment.environment
 	var key := DirectionalLight3D.new()
+	_view_key = key
 	key.rotation_degrees = Vector3(-35, -30, 0)
 	key.light_energy = 1.1
 	viewport.add_child(key)
@@ -191,6 +198,15 @@ func _segment(segment: MeshInstance3D, start: Vector3, end: Vector3) -> void:
 	var up := Vector3.RIGHT if absf(axis.normalized().y) > 0.97 else Vector3.UP
 	segment.position = (start + end) * 0.5
 	segment.basis = Basis.looking_at(axis, up) * Basis.from_scale(Vector3(1, 1, axis.length() + 0.024))
+
+
+## Hände und Waffe so hell wie die Umgebung.
+func set_brightness(level: float) -> void:
+	if absf(level-_brightness)<0.004:
+		return
+	_brightness = move_toward(_brightness,level,0.03)
+	_view_light.ambient_light_energy = 0.7*_brightness
+	_view_key.light_energy = 1.1*_brightness
 
 
 func set_equipped(equipped: bool) -> void:

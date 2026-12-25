@@ -816,7 +816,8 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 				eyes.y += 1.12 if source.kind=="patrol" else 1.39
 				exclude.append(actor.get_rid())
 			var vertical_limit := maxf(2.7,float(actor.get_meta("mount_height"))-0.25) if camera else 2.7
-			if not Vision.sees(eyes,-actor.global_basis.z,target,source.reach,space,exclude,vertical_limit):
+			var reach: float = source.reach if camera or guest else minf(source.reach,world.lighting.sight_limit(actor,peer))
+			if not Vision.sees(eyes,-actor.global_basis.z,target,reach,space,exclude,vertical_limit):
 				continue
 			if world.crime.wanted(peer)>0 or (not camera and not guest and (source.kind!="civilian" or actor is Citizen and actor.civilian_sidearm!=&"")):
 				if camera or guest:
@@ -944,6 +945,8 @@ func _footfall(peer: int, loud: bool) -> void:
 
 func _record_vision(source: Node3D, at: Vector3, reach: float, kind: String, local: Node3D,
 		allow: bool, space: PhysicsDirectSpaceState3D, vertices: PackedVector3Array) -> void:
+	if kind in ["police","patrol","civilian"]:
+		reach = world.lighting.cone_reach(source,reach)
 	var hunting := _escaping and kind in ["police","patrol"]
 	var drawn := 48.0 if hunting else 28.0
 	var visible_here := local!=null and local.global_position.distance_squared_to(at)<drawn*drawn

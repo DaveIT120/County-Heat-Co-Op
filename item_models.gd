@@ -186,7 +186,13 @@ static func _shirt(root: Node3D, held: bool) -> void:
 static func _attachment(root: Node3D, id: StringName) -> void:
 	var metal := Props.material("#465255", 0.54)
 	var dark := Props.material("#272e33")
-	if id in Catalog.SLOT_PARTS[&"barrel"] or id == &"drum":
+	if id == &"weapon_light":
+		var tube := Props.cylinder(root, 0.030, 0.13, Vector3.ZERO, dark)
+		tube.rotation.z = PI * 0.5
+		var glass := Props.cylinder(root, 0.026, 0.006, Vector3(-0.067, 0, 0), Props.material("#eaf2ff"))
+		glass.rotation.z = PI * 0.5
+		Props.box(root, Vector3(0.070, 0.022, 0.034), Vector3(0.01, 0.034, 0), metal)
+	elif id in Catalog.SLOT_PARTS[&"barrel"] or id == &"drum":
 		var ring := Props.cylinder(root, 0.073 if id == &"drum" else 0.030, 0.062 if id == &"drum" else 0.19 if id == &"suppressor" else 0.10, Vector3.ZERO, dark)
 		ring.rotation.z = PI * 0.5
 		Props.box(root, Vector3(0.046, 0.027, 0.061), Vector3(0, -0.031, 0.014), metal)

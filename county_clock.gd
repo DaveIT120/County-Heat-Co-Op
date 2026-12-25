@@ -12,6 +12,13 @@ var _render := 0.0
 var sunlight: DirectionalLight3D
 var atmosphere: Environment
 var night := false
+## 0 = Tag, 1 = Nacht; Grundwert des Umgebungslichts im Freien (county_lighting.gd dämpft ihn in Häusern).
+var darkness := 0.0
+var moonlit := false
+var outdoor_ambient := 0.47
+## Anteil des Mondlichts an der Kamera: unter einem Dach fast null, denn weder Decken noch Schatten
+## sind dort immer da. Unter 0,08 Energie entfällt auch der Schatten.
+var sheltered_moon := 1.0
 var _sky: ShaderMaterial
 var _lighting_tick := 0.0
 var _active_lights: Array[Light3D] = []
@@ -119,15 +126,30 @@ func _render_sky() -> void:
 	var source := Vector3(sin(azimuth)*cos(asin(altitude)),altitude,cos(azimuth)*cos(asin(altitude)))
 	_sky.set_shader_parameter("sun_direction",source)
 	_sky.set_shader_parameter("sun_visibility",smoothstep(-0.02,0.12,altitude))
+	_sky.set_shader_parameter("moon_direction",-source)
+	_sky.set_shader_parameter("moon_visibility",smoothstep(-0.02,0.14,-altitude))
 	atmosphere.fog_light_color = horizon
 	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	atmosphere.ambient_light_color = Color("#5d75a5").lerp(Color("#e6eced"), daylight)
-	atmosphere.ambient_light_energy = lerpf(0.30, 0.47, daylight)
-	sunlight.light_color = Color.WHITE.lerp(Color("#ffac75"), twilight)
-	sunlight.light_energy = daylight * smoothstep(-0.03, 0.26, altitude) * 0.85
+	darkness = 1.0-smoothstep(-0.10,0.12,altitude)
+	outdoor_ambient = lerpf(0.36, 0.47, daylight)
+	if not get_parent().get("in_game"):
+		atmosphere.ambient_light_energy = outdoor_ambient
+	# Sonne und Mond sind dasselbe Licht: Nachts kostet es damit genau so viel wie am Tag.
+	moonlit = altitude<-0.03
+	if moonlit:
+		sunlight.light_color = Color("#a9c1f2")
+		sunlight.light_energy = smoothstep(0.03,0.24,-altitude)*0.42*sheltered_moon
+	else:
+		sunlight.light_color = Color.WHITE.lerp(Color("#ffac75"), twilight)
+		sunlight.light_energy = daylight * smoothstep(-0.03, 0.26, altitude) * 0.85
+	sunlight.shadow_opacity = 0.86 if moonlit else 1.0
+	# Der Nebel verdeckt sonst Mond und Sterne.
+	atmosphere.fog_sky_affect = lerpf(1.0,0.22,darkness)
 	sunlight.shadow_enabled = sunlight.light_energy>0.08 and not crowded_combat
-	if altitude > 0.0:
-		sunlight.look_at(sunlight.global_position-source,Vector3.FORWARD if altitude > 0.98 else Vector3.UP)
+	var from := -source if moonlit else source
+	if from.y > 0.0:
+		sunlight.look_at(sunlight.global_position-from,Vector3.FORWARD if from.y > 0.98 else Vector3.UP)
 	var next_night := altitude < 0.06
 	if next_night != night:
 		night = next_night

@@ -192,6 +192,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		field_site.get_parent().waypoints.toggle_drive(self)
 		get_viewport().set_input_as_handled()
 		return
+	if event.is_action_pressed("toggle_flashlight") and not gear.locked():
+		if is_instance_valid(vehicle) and vehicle.driver_id==multiplayer.get_unique_id():
+			vehicle.request_control(&"car_lights")
+		elif car_pose<=0.03:
+			gear.toggle_lamp()
+		return
 	if gear.locked():
 		return
 	var heist: Node3D = field_site.get_parent().heist
@@ -366,6 +372,12 @@ func _head_yaw() -> float:
 
 func facing_heading() -> float:
 	return _view_yaw if is_multiplayer_authority() else _remote_yaw + _remote_head_yaw
+
+
+func lamp_lit() -> bool:
+	if not is_multiplayer_authority():
+		return (_remote_kit & Catalog.LIGHT_KIT)!=0 and health>0
+	return gear!=null and gear.lamp_switch and gear.has_lamp() and health>0 and car_pose<0.03
 
 
 func has_drawn_firearm() -> bool:
@@ -845,6 +857,8 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	if gear.deploying:
 		kit |= Catalog.DEPLOY_KIT
 	kit |= Catalog.encode_parts(gear.attachments) << 4
+	if lamp_lit():
+		kit |= Catalog.LIGHT_KIT
 	var progress := gear.rig.action_progress()
 	var interaction: Vector2 = gear.activity_pose()
 	var tool: StringName = gear.activity_tool()

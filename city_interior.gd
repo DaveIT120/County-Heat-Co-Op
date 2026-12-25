@@ -453,16 +453,6 @@ func furnish_upper(building, kind: String, left: float, partition: float, stair_
 	var first: float = rooms.front().span.x
 	var last: float = rooms.back().span.y
 	box(Vector3(hall,0.015,(first+last)/2),Vector3(stair_edge-partition,0.025,last-first-0.18),"#79898a")
-	var light := OmniLight3D.new()
-	light.position = Vector3(hall,height-0.38,0)
-	light.light_color = Color("#ffedcf")
-	light.light_energy = 1.1
-	light.omni_range = 9.0
-	light.distance_fade_enabled = true
-	light.distance_fade_begin = 14.0
-	light.add_to_group("county_night_light")
-	light.hide()
-	room.add_child(light)
 	for index in rooms.size():
 		var spec: Dictionary = rooms[index]
 		var span: Vector2 = spec.span
@@ -519,17 +509,6 @@ func furnish(building, kind: String, w: float, d: float, h: float, seed_number: 
 	# Flush ceiling fixture and a framed print on the inside of the rear wall.
 	box(Vector3(0,h-0.12,0), Vector3(1.35,0.18,0.8), INK)
 	box(Vector3(0,h-0.22,0), Vector3(1.17,0.04,0.65), "#ffebad")
-	var ceiling_light := OmniLight3D.new()
-	ceiling_light.position = Vector3(0,h-0.40,0)
-	ceiling_light.light_color = Color("#ffedcf")
-	ceiling_light.light_energy = 1.15
-	ceiling_light.omni_range = minf(10.0, minf(w,d)*0.63)
-	ceiling_light.distance_fade_enabled = true
-	ceiling_light.distance_fade_begin = 14
-	ceiling_light.distance_fade_length = 8
-	ceiling_light.add_to_group("county_night_light")
-	ceiling_light.visible = false
-	room.add_child(ceiling_light)
 	# Hang artwork on the solid left wall, clear of the street-facing glass.
 	_fixture("painting",Vector3(-w/2+0.17,1.73,-d*0.34),PI/2)
 	var fixture_type: String = ["closet","vase","safe"][seed_number%3]

@@ -123,21 +123,65 @@ func run() -> void:
 	check(not fresh.is_empty() and flat(fresh.car.global_position,jam)>10.0,"und kommt %.0f m weiter neu auf die Straße" % (flat(fresh.car.global_position,jam) if not fresh.is_empty() else 0.0))
 	cage.queue_free()
 
+	# Leere Autos auf der Straße: Streife kommt trotzdem an.
+	for wall in [false,true]:
+		clear()
+		await frames(5)
+		var far: Vector3 = start+Vector3(170,0,60)
+		player.global_position = Vector3(-1500,60,1500)
+		set_stars(1,start)
+		population._pending_units.clear()
+		var route: Array = population.roads.travel.route(Vector2(far.x,far.z),Vector2(start.x,start.z))
+		var from: Vector2 = route[0].at
+		var next: Vector2 = route[1].at
+		var heading := from.direction_to(next)
+		var blockers := []
+		for at_step in ([3,6] if route.size()>8 else [2]):
+			var here: Vector2 = route[at_step].at
+			var along: Vector2 = here.direction_to(route[at_step+1].at)
+			for lane in ([-2.4,0.0,2.4] if wall else [0.0]):
+				var empty := preload("res://citizen_car.gd").new()
+				population.add_child(empty); empty.build(40+blockers.size())
+				empty.traffic_mode = true
+				empty.global_transform = Transform3D(Basis(Vector3.UP,atan2(-along.x,-along.y)),population._ground(here+Vector2(-along.y,along.x)*lane)+Vector3.UP*0.05)
+				blockers.append(empty)
+		population.dispatch(9050+int(wall),Transform3D(Basis(Vector3.UP,atan2(-heading.x,-heading.y)),population._ground(from)+Vector3.UP*0.05),start,"police",1,NodePath(),2)
+		var unit: Dictionary = population._dispatches.back()
+		var took := -1.0
+		for step in 90:
+			crime.spot(1,start)
+			await frames(30)
+			if not population._dispatches.has(unit): break
+			if unit.arrival>=0.0 or flat(unit.car.global_position,start)<45.0:
+				took = step*0.5
+				break
+		check(took>0.0,"Streife kommt %s durch (%.0f s)" % ["an sechs quer verteilten leeren Autos" if wall else "an leeren Autos",took])
+		for empty in blockers: empty.free()
+
 	# Flucht-Countdown
 	clear()
 	player.global_position = Vector3(-1500,60,1500)
 	set_stars(2,start)
 	for unit in population._dispatches.duplicate(): population._remove_unit(unit.serial)
 	await frames(240)
-	check(crime.escape_left(1)<0.0,"Countdown wartet auf die erste Streife")
-	crime._state(1).engaged = true
+	check(crime.escape_left(1)<0.0,"kein Countdown, bevor eine Streife am gemeldeten Ort war")
+	crime.unit_on_scene(1)
+	await frames(600)
+	check(crime.escape_left(1)<0.0,"10 s Suche vor Ort: noch kein Countdown")
+	crime.unit_near(1)
+	await frames(720)
+	check(crime.escape_left(1)<0.0,"Streife war dicht dran: Countdown wartet weiter")
+	await frames(520)
 	await frames(5)
 	var left: float = crime.escape_left(1)
 	check(left>crime.escape_time(2)-1.0,"ohne Sicht läuft der Countdown (%.0f s)" % left)
 	await frames(300)
 	check(crime.escape_left(1)<left-4.0 and crime.wanted(1)==2,"er zählt herunter, die Sterne bleiben")
 	check(player.hud._escape>0.0,"Anzeige über den Sternen")
-	# Rote Kegel während der Flucht
+	# Rote Kegel während der Flucht (ohne die inzwischen eingetroffenen Einheiten)
+	for unit in population._dispatches.duplicate(): population._remove_unit(unit.serial)
+	population._pending_units.clear()
+	crime._state(1).next_dispatch = 1e9
 	player.global_position = start
 	var officer: Node3D = preload("res://city_resident.gd").new()
 	population.add_child(officer)
@@ -184,13 +228,14 @@ func run() -> void:
 		population.dispatch(9100+i,Transform3D(Basis.IDENTITY,population._ground(edge.at)+Vector3.UP*0.05),start,"police",1,NodePath(),4)
 	crime._state(1).engaged = true
 	crime._state(1).last_seen = -50.0
+	crime._state(1).near_at = -50.0
 	await frames(5)
 	var area: Vector3 = crime.search_area(1)
 	check(area.is_finite() and flat(area,hideout)>5.0 and flat(area,hideout)<20.0,"Gebiet liegt %.0f m neben dem Spieler" % flat(area,hideout))
 	var spots := {}
 	var walked := 0
 	var drove := 0
-	for step in 100:
+	for step in 170:
 		crime._state(1).escape_until = w.clock.seconds()+40.0
 		await frames(20)
 		for unit in population._dispatches:
