@@ -6,10 +6,15 @@ const Props := preload("res://prop_mesh.gd")
 const Property := preload("res://property_profile.gd")
 const Vision := preload("res://county_vision.gd")
 const MAX_NEAR_STAFF := 26
+## Personal erscheint ab 12 m vor einem Gebäude und verschwindet erst wieder ab KEEP_RANGE.
+const KEEP_RANGE := 75.0
+const MAX_KEPT_STAFF := 20
 const LOCK_PERIOD := 2.0
 var world: Node3D
 var _nearby := {}
 var _staff := {}
+var _kept := {}
+var _staff_gone := {}
 var _staff_memory := {}
 var _stash_guards_ready := false
 var _stash_alerts := {}
@@ -179,6 +184,7 @@ func _stream_sites() -> void:
 				wanted[site][floor_index-1] = true
 			if floor_index<site.storeys:
 				wanted[site][floor_index+1] = true
+	_keep_left_sites(wanted)
 	_nearby = wanted
 	var people := {}
 	for site in _nearby:
@@ -220,7 +226,7 @@ func _stream_sites() -> void:
 		var site: Node3D = actor.get_meta("staff_site")
 		if actor.has_meta("stash_guard"):
 			continue
-		if not people.has(id) and not _register_jobs.has(id) and actor.call_progress<0.0 and not _nearby.has(site):
+		if not people.has(id) and not _register_jobs.has(id) and actor.call_progress<0.0 and not _nearby.has(site) and not _kept.has(site) and (actor.panic_until<0.0 or not multiplayer.is_server()):
 			_staff_memory[id] = {"at":actor.global_position,"yaw":actor.rotation.y,"shift":actor.get_meta("staff_shift",-1)}
 			if multiplayer.is_server() and actor.has_meta("cashier"):
 				_register_jobs.erase(id)
@@ -228,13 +234,53 @@ func _stream_sites() -> void:
 			actor.queue_free()
 			_staff.erase(id)
 	for id in people:
-		if not _staff.has(id):
+		if not _staff.has(id) and float(_staff_gone.get(id,0.0))<=world.clock.seconds():
 			_spawn_staff(id,people[id])
 	for site in _nearby:
 		_install_floor(site,0)
 		for floor_index in _nearby[site]:
 			if floor_index>0 and (site.get_meta("kind","")=="casino" or site.loaded_rooms.has(floor_index-1)):
 				_install_floor(site,floor_index)
+
+
+## Verlassene Gebäude behalten ihr Personal, solange ein Spieler in der Nähe ist. Die Obergrenze hält
+## die Zahl der Figuren klein, wenn man an vielen Häusern vorbeiläuft; die fernsten gehen zuerst.
+func _keep_left_sites(wanted: Dictionary) -> void:
+	for site in _nearby:
+		if not wanted.has(site):
+			_kept[site] = _nearby[site]
+	var gaps := []
+	for site in _kept.keys():
+		var gap := INF
+		if is_instance_valid(site):
+			for player in world.players.get_children():
+				var offset: Vector3 = player.global_position-site.global_position
+				gap = minf(gap,Vector2(offset.x,offset.z).length()-maxf(site.footprint.x,site.footprint.y)*0.5)
+		if wanted.has(site) or gap>KEEP_RANGE:
+			_kept.erase(site)
+		else:
+			gaps.append([gap,site])
+	gaps.sort_custom(func(a,b): return a[0]<b[0])
+	var counts := {}
+	for actor: Citizen in _staff.values():
+		var home: Node3D = actor.get_meta("staff_site")
+		counts[home] = int(counts.get(home,0))+1
+	var total := 0
+	for entry in gaps:
+		total += int(counts.get(entry[1],0))
+		if total>MAX_KEPT_STAFF:
+			_kept.erase(entry[1])
+
+
+## Geflohen und außer Sicht: Der Platz bleibt eine Weile leer.
+func staff_vanished(id: String) -> bool:
+	if not _staff.has(id):
+		return false
+	_staff[id].queue_free()
+	_staff.erase(id)
+	_staff_memory.erase(id)
+	_staff_gone[id] = world.clock.seconds()+world.population.GONE_TIME
+	return true
 
 
 func staff_count(site: Node3D, _floor: int) -> int:
@@ -418,10 +464,16 @@ func _update_staff(delta: float) -> void:
 			desks[_desk_key(worker.seated_at)] = worker
 	for actor: Citizen in _staff.values():
 		actor.seated_at = Vector3.INF
+	var frame_delta := delta
 	for actor: Citizen in _staff.values():
+		delta = frame_delta
 		if actor.has_meta("stash_guard"):
 			_update_stash_guard(actor,delta)
 			continue
+		if actor.panic_until<0.0 and _kept.has(actor.get_meta("staff_site")):
+			delta = preload("res://sim_lod.gd").step(actor,frame_delta,30.0,60.0,&"_lod_staff")
+			if delta<=0.0:
+				continue
 		if actor is BankGuard:
 			_update_guard(actor,delta,moment)
 			continue
@@ -453,6 +505,8 @@ func _update_staff(delta: float) -> void:
 			else:
 				desks[desk] = actor
 		var nearby_floors: Dictionary = _nearby.get(site,{})
+		if nearby_floors.is_empty() and _kept.has(site) and (floor_index==0 or site.loaded_rooms.has(floor_index-1)):
+			nearby_floors = _kept[site]
 		if not nearby_floors.has(floor_index) and not nearby_floors.has(site.floor_for(actor.global_position)) and not nearby_floors.has(schedule.get("floor",floor_index)) and actor.call_progress<0.0:
 			if actor.get_meta("staff_shift",-1)!=schedule.shift:
 				actor.global_position = target
@@ -1504,6 +1558,8 @@ func reset_session() -> void:
 	for actor in _staff.values():
 		actor.queue_free()
 	_staff.clear()
+	_kept.clear()
+	_staff_gone.clear()
 	for site in _installed.keys():
 		_remove_security(site)
 	_locks.clear()

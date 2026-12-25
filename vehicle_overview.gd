@@ -72,6 +72,14 @@ func _label() -> Label:
 
 
 func _process(delta: float) -> void:
+	if not is_instance_valid(car):
+		# Der Wagen wurde aus der Welt entfernt, während das Menü offen war.
+		_stats.text = "Fahrzeug ist nicht mehr da."
+		for row in _rows:
+			row.text = ""
+		_model.hide()
+		set_process(false)
+		return
 	_model.rotation.y += delta * 0.21
 	_clock += delta
 	if _clock >= 0.2:

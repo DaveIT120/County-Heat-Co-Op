@@ -64,8 +64,8 @@ func run() -> void:
 	check(actor.global_position.distance_to(shooter.global_position)>before+6.0,"Zivilist läuft weg (%.1f -> %.1f m)" % [before,actor.global_position.distance_to(shooter.global_position)])
 	if host:
 		w.crime._confirm(guest,shooter.global_position,4)
-	check(await until(func(): return population._air_units.has(guest) and w.crime.wanted(guest)>=3),"Hubschrauber jagt den Gast")
-	var pilot: Node3D = population._air_units[guest]
+	check(await until(func(): return population._air_units.has(Vector2i(guest,0)) and w.crime.wanted(guest)>=3),"Hubschrauber jagt den Gast")
+	var pilot: Node3D = population._air_units[Vector2i(guest,0)]
 	check(await until(func(): return pilot.aim.is_finite() and pilot.aim.distance_to(shooter.global_position)<3.0,45.0),"Kreis liegt auf dem Gast")
 	await create_timer(2.0).timeout
 	if not host:
@@ -74,7 +74,7 @@ func run() -> void:
 		for i in 40:
 			player._render_and_sync(0.05,Vector2.ZERO,true,0.0)
 			await create_timer(0.05).timeout
-	check(await until(func(): return w.crime.wanted(guest)==0 and not population._air_units.has(guest),12.0),"Bar: Sterne und Hubschrauber weg")
+	check(await until(func(): return w.crime.wanted(guest)==0 and not population._air_units.has(Vector2i(guest,0)),12.0),"Bar: Sterne und Hubschrauber weg")
 	await create_timer(2.0).timeout
 	print("failures: ",failures)
 	quit(failures)

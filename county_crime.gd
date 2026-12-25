@@ -4,7 +4,12 @@ const Citizen := preload("res://city_resident.gd")
 const MASK_TIME := 1.15
 const CALL_TIME := 3.2
 const ABANDONED_FOR := 2880.0
-const STAR_INTERVAL := 120.0
+## Flucht: Nach ESCAPE_GRACE Sekunden ohne Sichtkontakt läuft der Countdown, bei 0 sind alle Sterne weg.
+## Bis die erste Streife da war (höchstens RESPONSE_TIME), startet er nicht.
+const ESCAPE_GRACE := 3.0
+const RESPONSE_TIME := 45.0
+const ESCAPE_BASE := 20.0
+const ESCAPE_PER_STAR := 12.0
 
 var world: Node3D
 var states := {}
@@ -27,7 +32,8 @@ var heist_locks := {}
 func _state(peer: int) -> Dictionary:
 	if not states.has(peer):
 		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"last_seen":-100.0,
-			"position":Vector3.INF,"next_dispatch":0.0,"next_decay":0.0}
+			"position":Vector3.INF,"next_dispatch":0.0,"lead_time":-100.0,"seen_at":Vector3.INF,
+			"engaged":false,"since":0.0,"escape_until":0.0}
 	return states[peer]
 
 
@@ -45,6 +51,27 @@ func last_position(peer: int) -> Vector3:
 
 func last_contact(peer: int) -> float:
 	return _state(peer).last_seen
+
+
+## Zeitpunkt der letzten Meldung, die alle Einheiten kennen (last_position).
+func lead_time(peer: int) -> float:
+	return _state(peer).lead_time
+
+
+## Wo die Polizei den Spieler zuletzt gesehen hat, auch wenn nur eine einzelne Streife ihn sah.
+func air_lead(peer: int) -> Vector3:
+	var state := _state(peer)
+	return state.seen_at if Vector3(state.seen_at).is_finite() and float(state.last_seen)>float(state.lead_time) else state.position
+
+
+## Restliche Sekunden bis zum Entkommen, -1 ohne laufende Flucht.
+func escape_left(peer: int) -> float:
+	var until := float(_state(peer).escape_until)
+	return maxf(0.0,until-world.clock.seconds()) if until>0.0 and wanted(peer)>0 else -1.0
+
+
+func escape_time(stars: int) -> float:
+	return ESCAPE_BASE+ESCAPE_PER_STAR*stars
 
 
 func can_change_mask(peer: int, player: Node3D) -> bool:
@@ -161,14 +188,27 @@ func can_fire(peer: int, at: Vector3) -> bool:
 	return masked(peer) or range_bounds.has_point(Vector2(at.x,at.z))
 
 
-func spot(peer: int, at: Vector3) -> void:
+## Meldung an alle Einheiten: Hubschrauber, Zeugen, Kameras und Beamte zu Fuß.
+func spot(peer: int, at: Vector3, contact := true) -> void:
 	if multiplayer.is_server() and wanted(peer) > 0:
 		var state := _state(peer)
 		state.position = at
 		state.last_seen = world.clock.seconds()
+		state.lead_time = state.last_seen
+		state.seen_at = at
+		state.engaged = state.engaged or contact
 		if state.last_seen >= float(state.get("next_lead",0.0)) and not multiplayer.get_peers().is_empty():
 			state.next_lead = state.last_seen+0.40
 			_receive_lead.rpc(peer,at,state.last_seen)
+
+
+## Eine Streife sieht den Spieler im Auto: Die Flucht ist unterbrochen, aber nur diese Streife weiß, wo er ist.
+func sighted(peer: int, at: Vector3) -> void:
+	if multiplayer.is_server() and wanted(peer) > 0:
+		var state := _state(peer)
+		state.last_seen = world.clock.seconds()
+		state.seen_at = at
+		state.engaged = true
 
 
 @rpc("authority","call_remote","unreliable_ordered")
@@ -176,6 +216,7 @@ func _receive_lead(peer: int, at: Vector3, time: float) -> void:
 	var state := _state(peer)
 	state.position = at
 	state.last_seen = time
+	state.lead_time = time
 
 
 func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked := false) -> void:
@@ -184,7 +225,10 @@ func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked
 	if is_instance_valid(witness) and ((witness is Citizen and not witness.reports_to_police()) or witness.has_meta("cashier") or world.security.is_subdued(witness)):
 		return
 	if wanted(peer)>0:
-		spot(peer,at)
+		if police and world.field_site.occupied_car(peer)!=null:
+			sighted(peer,at)
+		else:
+			spot(peer,at)
 		if not attacked:
 			return
 	if police:
@@ -265,17 +309,17 @@ func _confirm(peer: int, at: Vector3, escalation := 0) -> void:
 			state.stars = lock
 			state.next_dispatch = 0.0
 			_publish(peer)
-		state.next_decay = world.clock.seconds()+STAR_INTERVAL
 		spot(peer,at)
 		_send_response(peer,state)
 		return
 	if state.stars == 0:
 		state.victims = 0
-		state.next_decay = world.clock.seconds()+STAR_INTERVAL
+		state.engaged = false
+		state.since = world.clock.seconds()
 	var level := clampi(state.stars+escalation,1,5)
 	var changed := level != int(state.stars)
 	state.stars = level
-	spot(peer,at)
+	spot(peer,at,false)
 	if changed:
 		state.next_dispatch = 0.0
 		_publish(peer)
@@ -417,6 +461,7 @@ func _physics_process(delta: float) -> void:
 		var call: float = _call_views.get(peer,-1.0)
 		player.hud.crime_display(masked(peer),wanted(peer),progress if progress<1.0 else -1.0,
 			clampf((now-call)/CALL_TIME,0.0,1.0) if call>=0.0 else -1.0)
+		player.hud.set_escape(escape_left(peer))
 
 
 func _tick_host() -> void:
@@ -464,7 +509,7 @@ func _tick_host() -> void:
 			continue
 		var lock := int(heist_locks.get(peer,-1))
 		if lock>0 and player and player.health>0:
-			state.next_decay = now+STAR_INTERVAL
+			_set_escape(peer,0.0)
 			if int(state.stars)!=lock:
 				state.stars = lock
 				state.next_dispatch = 0.0
@@ -476,10 +521,14 @@ func _tick_host() -> void:
 		var before := int(state.stars)
 		if player == null or player.health <= 0:
 			state.stars = 0
-		elif now>=float(state.next_decay):
-			var ticks := 1+floori((now-float(state.next_decay))/STAR_INTERVAL)
-			state.next_decay += ticks*STAR_INTERVAL
-			state.stars = maxi(0,before-ticks)
+		elif lock<=0:
+			var lost: bool = now-float(state.last_seen)>ESCAPE_GRACE and (state.engaged or now-float(state.since)>RESPONSE_TIME)
+			if not lost:
+				_set_escape(peer,0.0)
+			elif float(state.escape_until)<=0.0:
+				_set_escape(peer,now+escape_time(before))
+			elif now>=float(state.escape_until):
+				state.stars = 0
 		if state.stars!=before:
 			state.next_dispatch = 0.0
 			if state.stars==0:
@@ -491,6 +540,19 @@ func _tick_host() -> void:
 	for id in robbed_until.keys():
 		if world.clock.minutes >= float(robbed_until[id]):
 			finish_restock(id)
+
+
+func _set_escape(peer: int, until: float) -> void:
+	if float(_state(peer).escape_until)==until:
+		return
+	_receive_escape(peer,until)
+	if not multiplayer.get_peers().is_empty():
+		_receive_escape.rpc(peer,until)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_escape(peer: int, until: float) -> void:
+	_state(peer).escape_until = until
 
 
 func _publish(peer: int) -> void:
@@ -506,6 +568,9 @@ func _receive(peer: int, mask: bool, stars: int, traffic: bool) -> void:
 	state.masked = mask
 	state.traffic = traffic
 	state.stars = stars
+	if stars==0:
+		state.escape_until = 0.0
+		state.engaged = false
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if player and player.get("model"):
 		player.model.set_masked(mask)
@@ -564,6 +629,7 @@ func sync_peer(peer: int) -> void:
 			_record_loot.rpc_id(peer,key,fixture)
 	for id in states:
 		_receive.rpc_id(peer,id,states[id].masked,states[id].stars,states[id].traffic)
+		_receive_escape.rpc_id(peer,id,states[id].escape_until)
 		if states[id].position.is_finite():
 			_receive_lead.rpc_id(peer,id,states[id].position,states[id].last_seen)
 	for id in robbed_until:

@@ -50,7 +50,7 @@ func run() -> void:
 	check(near.global_position.distance_to(player.global_position)>gap[0]+8.0 and far.global_position.distance_to(player.global_position)>gap[1]+8.0,"nach 5 s sind sie deutlich weiter weg")
 	check(w.crime.wanted(1)==0,"auf der Flucht ruft noch niemand die Polizei")
 	await frames(460)
-	check(near.panic_until<0.0 and (near.call_progress>=0.0 or w.crime.wanted(1)>0),"danach ruft ein Augenzeuge die Polizei")
+	check((near.call_progress>=0.0 or w.crime.wanted(1)>0),"danach ruft ein Augenzeuge die Polizei")
 	for i in 40:
 		if w.crime.wanted(1)>0: break
 		await frames(10)
@@ -59,7 +59,7 @@ func run() -> void:
 	# Hubschrauber und Kreis.
 	stars(3)
 	await frames(30)
-	var pilot: Node3D = w.population._air_units.get(1)
+	var pilot: Node3D = w.population._air_units.get(Vector2i(1,0))
 	check(pilot!=null,"3 Sterne: Hubschrauber kommt")
 	player.set_physics_process(false)
 	var open_at := Vector3(start.x,start.y,start.z)

@@ -54,6 +54,8 @@ var _pickup_icon: Control
 var _pickup_label: Label
 var _pickup_left := 0.0
 var _live: Control
+var _escape := -1.0
+var _escape_blink := false
 var _live_shown := false
 @onready var _pen: CanvasItem = self
 
@@ -66,6 +68,17 @@ func crime_display(masked: bool, stars: int, progress: float, report: float) -> 
 	_mask_meter = progress
 	_report_meter = report
 	queue_redraw()
+
+
+## Sekunden bis zum Entkommen (-1 = keine Flucht). Gezeichnet wird auf der schnellen Ebene.
+func set_escape(left: float) -> void:
+	var next := ceilf(left) if left>=0.0 else -1.0
+	var blink := left>=0.0 and fposmod(left,0.7)<0.4
+	if next==_escape and blink==_escape_blink:
+		return
+	_escape = next
+	_escape_blink = blink
+	_live.queue_redraw()
 
 
 func update_county(time: String, property_name: String, difficulty: String, show_county := true, mask_available := false) -> void:
@@ -262,6 +275,10 @@ func _draw_live() -> void:
 		_draw_awareness(center,scale_factor)
 	if not _scope_only:
 		_draw_hits(center, area)
+	if _escape>=0.0 and county_visible and not _scope_only:
+		var plate := Vector2(area.x/2-76.0,27)
+		_pen.draw_rect(Rect2(plate,Vector2(152,21)),PANEL)
+		_pen.draw_string(ThemeDB.fallback_font,plate+Vector2(0,15),"ENTKOMMEN  %d:%02d" % [int(_escape)/60,int(_escape)%60],HORIZONTAL_ALIGNMENT_CENTER,152,13,Color("#ff3b34") if _escape_blink else Color("#8a2622"))
 	_pen = self
 
 

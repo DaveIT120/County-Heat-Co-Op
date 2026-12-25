@@ -12,6 +12,9 @@ const RINGS := [0.0, 0.48, 0.91, 1.0]
 const SEGMENTS := 24
 const LAMP := Vector3(0, 0.30, -1.90)
 const SEARCH_RADIUS := 22.0
+## Treffer bis zum Absturz (Scharfschützen- und schwere MG-Treffer zählen dreifach).
+const HEALTH := 24
+const FLANK := 9.0
 const RED := Color(1.0, 0.09, 0.10)
 
 var rotor: Node3D
@@ -23,6 +26,16 @@ var cruise_y := 58.0
 ## Mitte des Suchkreises, auf Höhe der Figur.
 var aim := Vector3.INF
 var in_sight := false
+## Platz im Verband: 0 hält den Kreis auf dem Verdächtigen, 1 und 2 sichern daneben ab.
+var slot := 0
+var health := HEALTH
+var downed := false
+var _fall := Vector3.ZERO
+var _spin := 0.0
+var _landed := false
+var _body: AnimatableBody3D
+var _fx: Node3D
+var _boom: AudioStreamPlayer3D
 var next_sight := 0.0
 var next_sync := 0.0
 var _search := 0.0
@@ -63,6 +76,28 @@ func _ready() -> void:
 	Merge.merge(self,[rotor,tail_rotor])
 	Merge.merge(rotor)
 	Merge.merge(tail_rotor)
+	_skip = slot%2==1
+	angle = slot*TAU/3.0
+	# Nur Kugeln treffen diesen Körper; für Autos, Figuren und Sichtlinien ist er Luft.
+	_body = AnimatableBody3D.new()
+	_body.sync_to_physics = false
+	_body.collision_layer = preload("res://car_wheel.gd").SHOT_LAYER
+	_body.collision_mask = 0
+	_body.set_meta("air_unit",self)
+	add_child(_body)
+	Props.solid_box(_body,Vector3(2.4,2.3,4.4),Vector3(0,1.25,-0.23))
+	Props.solid_box(_body,Vector3(0.7,1.0,3.8),Vector3(0,1.55,3.5))
+	_fx = preload("res://car_damage_effect.gd").new()
+	_fx.position = Vector3(0,2.0,0.9)
+	_fx.scale = Vector3.ONE*2.0
+	add_child(_fx)
+	_boom = AudioStreamPlayer3D.new()
+	_boom.bus = &"Effects"
+	_boom.stream = preload("res://field_audio.gd").track(&"car_blast")
+	_boom.max_distance = 160.0
+	_boom.unit_size = 14.0
+	add_child(_boom)
+	set_physics_process(false)
 	light = SpotLight3D.new()
 	light.position = LAMP
 	light.spot_range = 155.0
@@ -95,12 +130,12 @@ func patrol(lead: Vector3, now: float, delta: float, _night: bool) -> void:
 		altitude_at = now+0.32
 		var ahead := global_position.move_toward(destination,30.0)
 		var space := get_world_3d().direct_space_state
-		cruise_y = maxf(54.0,lead.y+40.0)
+		cruise_y = maxf(54.0,lead.y+40.0)+slot*7.0
 		for point in [global_position,ahead,destination]:
 			var query := PhysicsRayQueryParameters3D.create(Vector3(point.x,240,point.z),Vector3(point.x,-8,point.z),1)
 			var hit := space.intersect_ray(query)
 			if not hit.is_empty():
-				cruise_y = maxf(cruise_y,float(hit.position.y)+27.0)
+				cruise_y = maxf(cruise_y,float(hit.position.y)+27.0+slot*7.0)
 	destination.y = cruise_y
 	if global_position.y<cruise_y-4.0:
 		destination.x = global_position.x
@@ -117,9 +152,12 @@ func track(lead: Vector3, unseen: float, delta: float) -> void:
 	if not lead.is_finite():
 		return
 	var target := lead
-	if not in_sight and unseen>1.5:
-		_search = fposmod(_search+delta*0.6,TAU)
-		target += Vector3(cos(_search),0,sin(_search))*minf((unseen-1.5)*3.0,SEARCH_RADIUS)
+	_search = fposmod(_search+delta*0.6,TAU)
+	var reach := minf((unseen-1.5)*3.0,SEARCH_RADIUS) if unseen>1.5 else 0.0
+	if slot>0:
+		reach = maxf(reach,FLANK)
+	var turn := _search+slot*TAU/3.0
+	target += Vector3(cos(turn),0,sin(turn))*reach
 	if not aim.is_finite():
 		aim = target
 	aim = aim.move_toward(target,clampf(aim.distance_to(target)*5.0,10.0,34.0)*delta)
@@ -194,6 +232,58 @@ func footprint(suspect: Node3D) -> PackedVector3Array:
 			var hit := _ray(from,from+(through-from)*1.5,ignored)
 			points.append(hit.position+hit.normal*0.2 if not hit.is_empty() else Vector3.INF)
 	return points
+
+
+## Schaden anzeigen: ab halber Panzerung brennt das Triebwerk.
+func show_damage(left: int) -> void:
+	health = left
+	if health<=HEALTH/2 and not _landed:
+		_fx.set_state(true,false)
+
+
+## Abschuss: trudelt brennend zu Boden und explodiert dort. Läuft auf jedem Rechner für sich.
+func fall(at: Vector3, heading: float) -> void:
+	downed = true
+	in_sight = false
+	global_position = at
+	rotation.y = heading
+	_fall = -global_basis.z*9.0
+	_fx.set_state(true,false)
+	_circle.hide()
+	light.hide()
+	_body.queue_free()
+	set_physics_process(true)
+
+
+func _physics_process(delta: float) -> void:
+	if not downed or _landed:
+		return
+	_spin = move_toward(_spin,4.6,delta*3.4)
+	_fall.y = maxf(_fall.y-11.0*delta,-38.0)
+	rotation.y += _spin*delta
+	rotation.z = move_toward(rotation.z,0.42,delta*0.35)
+	rotation.x = move_toward(rotation.x,-0.30,delta*0.25)
+	rotor.rotate_y(delta*17.0)
+	var next := global_position+_fall*delta
+	_query.exclude = []
+	_query.from = global_position+Vector3.UP
+	_query.to = next
+	var hit := get_world_3d().direct_space_state.intersect_ray(_query)
+	if hit.is_empty() and next.y>-20.0:
+		global_position = next
+		return
+	_landed = true
+	if not hit.is_empty():
+		global_position = hit.position+Vector3.UP*0.25
+	_fx.scale = Vector3.ONE*3.4
+	_fx.set_state(false,true)
+	_fx.blast()
+	_boom.play()
+	if multiplayer.is_server():
+		for actor in get_tree().get_nodes_in_group("county_actor"):
+			if actor.global_position.distance_squared_to(global_position)<100.0:
+				actor.receive_blast(global_position+Vector3.UP,10.0,0)
+	get_tree().create_timer(14.0).timeout.connect(queue_free)
 
 
 func draw_circle(suspect: Node3D, night: bool) -> void:

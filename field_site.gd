@@ -20,7 +20,7 @@ const IMPACT_SHADER := preload("res://bullet_hole.gdshader")
 const MAX_HOLES := 128
 const NEAR_DISTANCE := 1.45
 const HELIPAD_COURT := Rect2(-57,-19,22,11)
-const RANGE_CENTER := Vector2(548.0, -575.0)
+const RANGE_CENTER := Vector2(568.0, -575.0)
 const RANGE_SIZE := Vector2(41.0, 52.0)
 const ENTER_RANGE := &"enter_shooting_range"
 const LEAVE_RANGE := &"leave_shooting_range"
@@ -1156,6 +1156,13 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 					population.actor_hurt(collider,peer)
 				if health_before > 0 and collider.health==0 and get_parent().crime:
 					get_parent().crime.killed(peer,collider.uniform,impact)
+		if collider and collider.has_meta("air_unit"):
+			if population != null:
+				population.air_hit(collider.get_meta("air_unit"),3 if weapon in [&"heavy_mg",&"bolt_rifle",&"marksman_rifle"] else 1)
+			confirmed = true
+			# Kein Einschussloch in der Luft: Der Hubschrauber fliegt weiter.
+			collider = null
+			hit = {}
 		if collider is Fixture and collider.kind == "vase":
 			interiors.activate(collider,peer)
 		if collider == _officer and _officer != null:

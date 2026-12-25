@@ -8,6 +8,9 @@ const STEP := 32
 const TILE := 256
 const LEVEL_CENTER := Rect2(-705,-505,1410,1010)
 const CLEARINGS := [Vector2.ZERO, Vector2(510, -620), Vector2(-810, 410), Vector2(1200, 980)]
+const Field := preload("res://field_site.gd")
+## Schießstand samt Rand für Baumkronen.
+const RANGE := Rect2(Field.RANGE_CENTER.x-Field.RANGE_SIZE.x*0.5-4.0,Field.RANGE_CENTER.y-Field.RANGE_SIZE.y*0.5-4.0,Field.RANGE_SIZE.x+8.0,Field.RANGE_SIZE.y+8.0)
 var hills := FastNoiseLite.new()
 var roads := preload("res://county_roads.gd").new()
 var road_texture: ImageTexture
@@ -412,7 +415,7 @@ func _grow_woodland() -> void:
 			for attempt in 34:
 				var point := Vector2(x + rng.randf_range(4, TILE - 4), z + rng.randf_range(4, TILE - 4))
 				var trail_x := 42 * sin(point.y * 0.005) + 10 * sin(point.y * 0.019)
-				if absf(point.x - trail_x) < 8 or _in_clearing(point) or roads.reserved(point) or station.reserves_landscape(point) or Airbase.SITE.grow(8).has_point(point) or _blocks_woodland(point):
+				if absf(point.x - trail_x) < 8 or _in_clearing(point) or roads.reserved(point) or station.reserves_landscape(point) or Airbase.SITE.grow(8).has_point(point) or RANGE.has_point(point) or _blocks_woodland(point):
 					continue
 				if heist_layout and heist_layout.SITE.grow(8).has_point(point):
 					continue
