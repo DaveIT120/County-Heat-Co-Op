@@ -172,6 +172,39 @@ func run() -> void:
 	check(crime.wanted(1)==0 and crime.escape_left(1)<0.0,"Countdown abgelaufen: alle Sterne weg")
 	clear()
 
+	# Suche im ungefähren Gebiet: Spieler steht versteckt 90 m neben der letzten Meldung.
+	var hideout := Vector3(start.x+70,-3.0,start.z+60)
+	player.global_position = hideout
+	set_stars(3,start)
+	population._pending_units.clear()
+	for unit in population._air_units.keys(): population._remove_air(unit)
+	population._air_ready = {Vector2i(1,0):1e9}
+	for i in 4:
+		var edge: Dictionary = population.roads.travel.start_edge(Vector2(start.x+i*14-20,start.z+14))
+		population.dispatch(9100+i,Transform3D(Basis.IDENTITY,population._ground(edge.at)+Vector3.UP*0.05),start,"police",1,NodePath(),4)
+	crime._state(1).engaged = true
+	crime._state(1).last_seen = -50.0
+	await frames(5)
+	var area: Vector3 = crime.search_area(1)
+	check(area.is_finite() and flat(area,hideout)>5.0 and flat(area,hideout)<20.0,"Gebiet liegt %.0f m neben dem Spieler" % flat(area,hideout))
+	var spots := {}
+	var walked := 0
+	var drove := 0
+	for step in 100:
+		crime._state(1).escape_until = w.clock.seconds()+40.0
+		await frames(20)
+		for unit in population._dispatches:
+			if unit.peer!=1: continue
+			if unit.arrival<0.0:
+				if flat(unit.car.global_position,hideout)<75.0: drove += 1; spots[Vector2i((Vector2(unit.car.global_position.x,unit.car.global_position.z)/8.0).floor())] = true
+			else:
+				for man in unit.crew:
+					if is_instance_valid(man) and flat(man.global_position,hideout)<75.0: walked += 1; spots[Vector2i((Vector2(man.global_position.x,man.global_position.z)/8.0).floor())] = true
+	check(crime.wanted(1)==3 and crime.escape_left(1)>0.0,"Spieler im Versteck bleibt unentdeckt")
+	check(drove>10 and walked>10 and spots.size()>=12,"Polizei sucht im Wagen (%d) und zu Fuß (%d) an %d Stellen" % [drove,walked,spots.size()])
+	clear()
+	population._air_ready.clear()
+
 	# Zivilist verschwindet außer Sicht
 	player.global_position = start
 	population._spawn_cheat_npc(501,"civilian",Transform3D(Basis.IDENTITY,start+Vector3(20,-0.85,6)),100)

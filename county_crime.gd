@@ -10,6 +10,12 @@ const ESCAPE_GRACE := 3.0
 const RESPONSE_TIME := 45.0
 const ESCAPE_BASE := 20.0
 const ESCAPE_PER_STAR := 12.0
+## Während der Flucht kennt die Polizei nur ein ungefähres Gebiet um den Spieler. Alle AREA_INTERVAL
+## Sekunden gibt es ein neues; je länger die Flucht dauert, desto weiter liegt es daneben.
+const AREA_INTERVAL := 12.0
+const AREA_ERROR := 18.0
+const AREA_ERROR_GROWTH := 0.6
+const AREA_ERROR_MAX := 50.0
 
 var world: Node3D
 var states := {}
@@ -33,7 +39,7 @@ func _state(peer: int) -> Dictionary:
 	if not states.has(peer):
 		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"last_seen":-100.0,
 			"position":Vector3.INF,"next_dispatch":0.0,"lead_time":-100.0,
-			"engaged":false,"since":0.0,"escape_until":0.0}
+			"engaged":false,"since":0.0,"escape_until":0.0,"escape_start":0.0,"area":Vector3.INF,"next_area":0.0}
 	return states[peer]
 
 
@@ -62,6 +68,12 @@ func lead_time(peer: int) -> float:
 func escape_left(peer: int) -> float:
 	var until := float(_state(peer).escape_until)
 	return maxf(0.0,until-world.clock.seconds()) if until>0.0 and wanted(peer)>0 else -1.0
+
+
+## Mitte des Gebiets, das die Polizei gerade absucht; Vector3.INF, wenn keine Flucht läuft.
+func search_area(peer: int) -> Vector3:
+	var state := _state(peer)
+	return state.area if float(state.escape_until)>0.0 and int(state.stars)>0 else Vector3.INF
 
 
 func escape_time(stars: int) -> float:
@@ -311,7 +323,8 @@ func _send_response(peer: int, state: Dictionary) -> void:
 	var now: float = world.clock.seconds()
 	if wanted(peer) > 0 and state.position.is_finite() and now >= float(state.next_dispatch):
 		state.next_dispatch = now+2.0
-		world.population.ensure_pursuit(peer,state.stars,state.position)
+		var area := search_area(peer)
+		world.population.ensure_pursuit(peer,state.stars,area if area.is_finite() else state.position)
 
 
 func mark_robbed(peer: int, site: Node3D) -> void:
@@ -507,9 +520,13 @@ func _tick_host() -> void:
 			if not lost:
 				_set_escape(peer,0.0)
 			elif float(state.escape_until)<=0.0:
+				state.escape_start = now
 				_set_escape(peer,now+escape_time(before))
+				_guess_area(peer,player,now)
 			elif now>=float(state.escape_until):
 				state.stars = 0
+			elif now>=float(state.next_area):
+				_guess_area(peer,player,now)
 		if state.stars!=before:
 			state.next_dispatch = 0.0
 			if state.stars==0:
@@ -534,6 +551,24 @@ func _set_escape(peer: int, until: float) -> void:
 @rpc("authority","call_remote","reliable")
 func _receive_escape(peer: int, until: float) -> void:
 	_state(peer).escape_until = until
+	if until<=0.0:
+		_state(peer).area = Vector3.INF
+
+
+func _guess_area(peer: int, player: Node3D, now: float) -> void:
+	var state := _state(peer)
+	state.next_area = now+AREA_INTERVAL
+	var error := minf(AREA_ERROR+(now-float(state.escape_start))*AREA_ERROR_GROWTH,AREA_ERROR_MAX)
+	var offset := Vector2.from_angle(randf()*TAU)*error*randf_range(0.45,1.0)
+	var at := player.global_position+Vector3(offset.x,0,offset.y)
+	_receive_area(peer,at)
+	if not multiplayer.get_peers().is_empty():
+		_receive_area.rpc(peer,at)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_area(peer: int, at: Vector3) -> void:
+	_state(peer).area = at
 
 
 func _publish(peer: int) -> void:
@@ -611,6 +646,8 @@ func sync_peer(peer: int) -> void:
 	for id in states:
 		_receive.rpc_id(peer,id,states[id].masked,states[id].stars,states[id].traffic)
 		_receive_escape.rpc_id(peer,id,states[id].escape_until)
+		if Vector3(states[id].area).is_finite():
+			_receive_area.rpc_id(peer,id,states[id].area)
 		if states[id].position.is_finite():
 			_receive_lead.rpc_id(peer,id,states[id].position,states[id].last_seen)
 	for id in robbed_until:

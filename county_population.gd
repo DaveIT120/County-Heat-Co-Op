@@ -2127,7 +2127,9 @@ func _update_air(delta: float) -> void:
 			continue
 		var pilot: Helicopter = _air_units[unit]
 		var suspect := world.players.get_node_or_null(str(peer)) as Node3D
-		pilot.patrol(world.crime.last_position(peer),now,delta,clock.night)
+		var area: Vector3 = world.crime.search_area(peer)
+		var known: Vector3 = area if area.is_finite() else world.crime.last_position(peer)
+		pilot.patrol(known,now,delta,clock.night)
 		if not multiplayer.is_server():
 			pilot.follow_host(delta)
 		else:
@@ -2137,7 +2139,7 @@ func _update_air(delta: float) -> void:
 				pilot.in_sight = suspect!=null and suspect.health>0 and pilot.sees(suspect)
 				if pilot.in_sight:
 					world.crime.spot(peer,suspect.global_position)
-			var lead: Vector3 = suspect.global_position if watched.has(peer) and suspect else world.crime.last_position(peer)
+			var lead: Vector3 = suspect.global_position if watched.has(peer) and suspect else known
 			pilot.track(lead,now-world.crime.last_contact(peer),delta)
 			if not multiplayer.get_peers().is_empty() and now>=pilot.next_sync:
 				pilot.next_sync = now+0.10
@@ -2717,6 +2719,13 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			break
 	var lead: Vector3 = suspect.global_position if mafia else world.crime.last_position(data.peer) if wanted else data.approach
 	var contact: float = world.crime.lead_time(data.peer)
+	# Flucht: Alle suchen das ungefähre Gebiet ab, jede zweite Einheit im Wagen, die anderen zu Fuß.
+	var area: Vector3 = world.crime.search_area(data.peer) if wanted and not mafia else Vector3.INF
+	var sweeping := area.is_finite()
+	if sweeping:
+		lead = area
+		contact = now
+	var by_car := sweeping and (int(data.serial)%2==0 or is_instance_valid(suspect_car))
 	if multiplayer.is_server() and wanted and not mafia and _should_relocate(data,lead,contact,now):
 		_relocate_unit(data,lead,now)
 		return
@@ -2749,12 +2758,12 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			var step: Dictionary = data.driving[data.step]
 			bypass = step.get("bypass",false) or step.get("passing",false)
 		var strategy_changed: bool = (data.chasing and data.has("response_stop")) or float(data.next_route)==0.0
-		var search: bool = not mafia and wanted and not sees_suspect and not garage and is_instance_valid(suspect_car) and now-contact>6.0
+		var search: bool = not mafia and wanted and not sees_suspect and not garage and is_instance_valid(suspect_car) and now-contact>6.0 or by_car
 		if not recovering and not bypass and search and (not data.get("searching",false) or data.step>=data.driving.size()):
 			_route_search_car(data,lead,now)
 		elif not recovering and not bypass and not search and wanted and lead.is_finite() and now>=float(data.next_route) and (strategy_changed or data.get("searching",false) or (garage and data.get("garage_target")!=garage) or lead.distance_squared_to(data.approach)>reroute_distance*reroute_distance):
 			_route_response_car(data,lead,now)
-		var arrived := not recovering and _drive(data,delta,response_speed(data.role,data.chasing),pedestrians)
+		var arrived := not recovering and _drive(data,delta,10.0 if by_car and data.get("searching",false) else response_speed(data.role,data.chasing),pedestrians)
 		var on_scene := car.global_position.distance_squared_to(data.approach)<48.0*48.0
 		var park_and_walk: bool = not data.chasing and on_scene and not suspect_car and int(data.get("recovery_failures",0))>=4
 		if arrived or park_and_walk:
@@ -3554,6 +3563,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 	var duty := ""
 	officer.set_meta("breaching",false)
 	target += data.car.global_basis.x*(index*1.55)
+	var sweep := Vector3.INF
 	officer.armed = false
 	officer.response_look = Vector3.INF
 	if index==0 and not suspect and data.role in ["police","swat","military"] and (not subject or subject.health<=0 or not _fight_rival(subject)):
@@ -3590,7 +3600,11 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 		officer.armed = same_floor and visible_point.is_finite() and visible_point.distance_to(officer.global_position)<32.0
 		var site := _pursuit_building(target) if suspect else null
 		var balcony: Node3D = site.balcony_at(target) if site else null
-		if suspect and not visible_point.is_finite() and not site and officer.global_position.distance_squared_to(target)<22.0*22.0 and now-world.crime.lead_time(data.peer)>4.5:
+		if suspect and data.role!="mafia" and not visible_point.is_finite():
+			sweep = _sweep_point(world.crime.search_area(data.peer),int(data.serial),index,now)
+			if sweep.is_finite():
+				target = sweep
+		if suspect and not sweep.is_finite() and not visible_point.is_finite() and not site and officer.global_position.distance_squared_to(target)<22.0*22.0 and now-world.crime.lead_time(data.peer)>4.5:
 			var heading := float(int(data.serial)+index)*0.93+floorf(now/8.0)*1.5
 			target = _pavement(_xy(target)+Vector2.from_angle(heading)*(4.0+float(index%3)*2.8))
 		var assignment := _balcony_assignment(data,index,site) if balcony else ""
@@ -3622,9 +3636,23 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 			if multiplayer.is_server() and officer.can_fire_on_sight(suspect.get_instance_id() if suspect else subject.get_instance_id(), now) and now >= officer.next_response_action:
 				officer.next_response_action = now+randf_range(0.82,1.24)+index*0.12
 				world.field_site.queue_police_shot(officer,visible_point,suspect)
-	var motion := _follow_building_route(officer,target,4.7 if suspect else 3.0,delta,now) if officer.global_position.distance_to(target)>0.88 else Vector3.ZERO
-	var activity := "Versorgt Verletzte" if data.role=="medical" else "Im Einsatz" if officer.armed else "Ermittelt"
+	var motion := _follow_building_route(officer,target,3.4 if sweep.is_finite() else 4.7 if suspect else 3.0,delta,now) if officer.global_position.distance_to(target)>0.88 else Vector3.ZERO
+	if sweep.is_finite() and motion.length()<delta*0.4:
+		# Angekommen: umschauen, der Sichtkegel schwenkt mit.
+		officer.rotation.y += sin(now*0.8+index*1.7)*1.5*delta
+	var activity := "Sucht die Umgebung ab" if sweep.is_finite() else "Versorgt Verletzte" if data.role=="medical" else "Im Einsatz" if officer.armed else "Ermittelt"
 	officer.pose(delta,motion,duty if not duty.is_empty() else activity,false)
+
+
+## Suchpunkt eines Beamten im Gebiet; wechselt alle 9 Sekunden und ist auf allen Rechnern gleich.
+func _sweep_point(area: Vector3, serial: int, index: int, now: float) -> Vector3:
+	if not area.is_finite():
+		return Vector3.INF
+	var leg := floori((now+index*2.3)/9.0)
+	var pick := absi(hash(Vector3i(serial,index,leg)))
+	var angle := float(pick%360)*TAU/360.0
+	var reach := 5.0+float((pick/360)%26)
+	return _pavement(_xy(area)+Vector2.from_angle(angle)*reach)
 
 
 func _collect_scene_evidence(officer: Citizen, data: Dictionary, now: float, delta: float) -> bool:
