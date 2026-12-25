@@ -18,6 +18,11 @@ const MAX_EMERGENCY_UNITS := 10
 const MAX_PENDING_UNITS := 24
 const SPAWN_NPCS := ["npc","civilian","armed_civilian","police","stash_guard","armored_guard","shady_dealer"]
 const MAX_CHEAT_NPCS := 16
+## Schüsse ohne Schalldämpfer: Hörweite im Freien, durch Wände, Dauer und Tempo der Flucht.
+const PANIC_RANGE := 45.0
+const PANIC_THROUGH_WALLS := 21.0
+const PANIC_TIME := 12.0
+const PANIC_SPEED := 4.8
 var _cheat_npcs := {}
 var _cheat_npc_serial := 0
 const DEALER_POLICE_ROLES := ["police","patrol_police","swat","military"]
@@ -254,7 +259,7 @@ func _physics_process(delta: float) -> void:
 		# gemessen an allen Spielern, nicht nur an der eigenen Kamera.
 		var tier := SimLod.tier(avatar.global_position, close_distance, 130.0)
 		var elapsed := float(data.get("update_elapsed",0.0))+delta
-		if tier>0 and not is_instance_valid(data.car) and avatar.call_progress<0.0:
+		if tier>0 and not is_instance_valid(data.car) and avatar.call_progress<0.0 and avatar.panic_until<0.0:
 			data.update_elapsed = elapsed
 			if int((_resident_tick+avatar.get_instance_id())%(4 if tier==1 else 12))>=_steps:
 				continue
@@ -271,7 +276,7 @@ func _physics_process(delta: float) -> void:
 				continue
 		if model in ["stash_guard","armored_guard","armed_civilian","police"]:
 			watch_hostile(actor,model in ["armed_civilian","police"])
-		if not world.security.pose_subdued(actor,delta) and not react_with_sidearm(actor,delta):
+		if not world.security.pose_subdued(actor,delta) and not react_with_sidearm(actor,delta) and not flee_gunshot(actor,delta):
 			actor.pose(delta,Vector3.ZERO,actor.profile.description,false)
 	for data in _dispatches.duplicate():
 		# Einsatzwagen fern aller Spieler rechnen seltener (sim_lod.gd); ohne Wagen wie bisher.
@@ -495,7 +500,7 @@ func _update_station_people(frame_delta: float) -> void:
 			else:
 				actor.pose_driver(delta)
 			continue
-		if actor.call_progress>=0.0 or react_with_sidearm(actor,delta) or investigate(actor,delta):
+		if actor.call_progress>=0.0 or react_with_sidearm(actor,delta) or flee_gunshot(actor,delta) or investigate(actor,delta):
 			continue
 		var route: PackedVector3Array = entry.route
 		if route.is_empty():
@@ -782,6 +787,11 @@ func _update_resident(data: Dictionary, delta: float, pedestrians: PackedVector2
 	if avatar.call_progress>=0.0:
 		avatar.pose(delta,Vector3.ZERO,ACTIVITY.calling,false)
 		return
+	if avatar.panic_until>0.0 and not is_instance_valid(data.car):
+		if flee_gunshot(avatar,delta):
+			return
+		if avatar.panic_until<0.0:
+			_resume_after_panic(data)
 	if world.security.repair_device(avatar,delta):
 		return
 	if is_instance_valid(data.car) and not _traffic_car_live(data.car):
@@ -1624,6 +1634,133 @@ func investigate(actor: Citizen, delta: float) -> bool:
 	return true
 
 
+## Lauter Schuss (nur Host): Unbewaffnete Zivilisten in Hörweite laufen vor dem Schützen weg.
+func gunshot(at: Vector3, peer: int) -> void:
+	if not multiplayer.is_server() or not world.crime.masked(peer):
+		return
+	var now: float = clock.seconds()
+	var space := get_world_3d().direct_space_state
+	var paths: Array[NodePath] = []
+	var witnesses: Array[bool] = []
+	for body in get_tree().get_nodes_in_group("county_actor"):
+		var actor := body as Citizen
+		if not actor or not _can_panic(actor) or actor.panic_until-now>PANIC_TIME-1.5:
+			continue
+		var ears := actor.global_position+Vector3.UP*1.35
+		var distance := ears.distance_to(at)
+		var height := absf(ears.y-at.y)
+		if distance>PANIC_RANGE or height>5.0:
+			continue
+		var open := space.intersect_ray(PhysicsRayQueryParameters3D.create(ears,at,1)).is_empty()
+		if not open and (distance>PANIC_THROUGH_WALLS or height>1.65):
+			continue
+		paths.append(get_path_to(actor))
+		witnesses.append(open)
+	if paths.is_empty():
+		return
+	_panic(paths,witnesses,at,now+PANIC_TIME,peer)
+	if not multiplayer.get_peers().is_empty():
+		_panic.rpc(paths,witnesses,at,now+PANIC_TIME,peer)
+
+
+func _can_panic(actor: Citizen) -> bool:
+	return actor.health>0 and not actor.uniform and actor.response_uniform=="" and actor.civilian_sidearm==&"" \
+		and not actor is BankGuard and actor.reports_to_police() and not actor.has_meta("cashier") and not actor.has_meta("airbase_post") \
+		and not is_instance_valid(actor.seated_car) and actor.call_progress<0.0 and not world.security.is_subdued(actor)
+
+
+@rpc("authority","call_remote","reliable")
+func _panic(paths: Array[NodePath], witnesses: Array[bool], at: Vector3, until: float, peer: int) -> void:
+	for i in paths.size():
+		var actor := get_node_or_null(paths[i]) as Citizen
+		if not actor:
+			continue
+		if actor.panic_until<0.0:
+			actor.panic_saw = false
+			actor.panic_goal = Vector3.INF
+			actor.panic_cower = 0.0
+			actor.navigation.clear()
+			actor.nav_blocked = 0.0
+		actor.panic_until = until
+		actor.panic_at = at
+		actor.panic_peer = peer
+		actor.panic_saw = actor.panic_saw or witnesses[i]
+		actor.heard_until = -1.0
+		actor.resting = false
+
+
+## true, solange die Figur vor einem Schuss flieht. Wer den Schützen gesehen hat, ruft danach die Polizei.
+func flee_gunshot(actor: Citizen, delta: float) -> bool:
+	if actor.panic_until<0.0:
+		return false
+	var now: float = clock.seconds()
+	if now>=actor.panic_until or actor.health<=0:
+		actor.panic_until = -1.0
+		actor.navigation.clear()
+		actor.nav_blocked = 0.0
+		if multiplayer.is_server() and actor.health>0 and actor.panic_saw and world.crime.wanted(actor.panic_peer)==0:
+			world.crime.evidence(actor.panic_peer,actor.panic_at,actor)
+		return false
+	if actor.impact_left>0.0 or actor.call_progress>=0.0:
+		return false
+	var shooter := world.players.get_node_or_null(str(actor.panic_peer)) as Node3D
+	var danger: Vector3 = shooter.global_position if shooter else actor.panic_at
+	var at := actor.global_position
+	var site := _pursuit_building(at)
+	var indoors: bool = site!=null and site.pursuit_contains(at)
+	if now>=actor.panic_cower and (not actor.panic_goal.is_finite() or _xy(at).distance_to(_xy(actor.panic_goal))<1.2 or actor.nav_blocked>0.45):
+		actor.panic_goal = _panic_goal(actor,danger,indoors)
+		actor.navigation.clear()
+		actor.nav_blocked = 0.0
+		if not actor.panic_goal.is_finite():
+			actor.panic_cower = now+1.5
+	if now<actor.panic_cower:
+		# Kein Fluchtweg: in Deckung kauern.
+		actor.pose(delta,Vector3.ZERO,"Flieht vor Schüssen",false,true)
+		return true
+	var motion := Vector3.ZERO
+	if indoors:
+		motion = actor.walk_to(Vector3(actor.panic_goal.x,at.y,actor.panic_goal.z),PANIC_SPEED,delta)
+		actor.nav_blocked = actor.nav_blocked+delta if motion.length()<PANIC_SPEED*delta*0.25 else 0.0
+	else:
+		motion = _follow_building_route(actor,actor.panic_goal,PANIC_SPEED,delta,now)
+	actor.pose(delta,motion,"Flieht vor Schüssen",false)
+	return true
+
+
+func _panic_goal(actor: Citizen, danger: Vector3, indoors: bool) -> Vector3:
+	var from := actor.global_position+Vector3.UP*0.9
+	var away := (from-danger).slide(Vector3.UP).normalized()
+	if away.is_zero_approx():
+		away = actor.global_basis.z
+	var space := get_world_3d().direct_space_state
+	var best := 0.0
+	var goal := Vector3.INF
+	for angle: float in [0.0,0.5,-0.5,1.0,-1.0,1.5,-1.5]:
+		var heading := away.rotated(Vector3.UP,angle*actor.avoidance_side)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from,from+heading*18.0,1,[actor.get_rid()]))
+		var free := 18.0 if hit.is_empty() else from.distance_to(hit.position)-0.6
+		var score := free*(1.0-absf(angle)*0.22)
+		if free>1.8 and score>best:
+			best = score
+			goal = actor.global_position+heading*free
+	if goal.is_finite() and not indoors:
+		goal.y = _ground(_xy(goal)).y
+	return goal
+
+
+func _resume_after_panic(data: Dictionary) -> void:
+	data.walking = []
+	data.crossing = false
+	data.obstructed = 0.0
+	if data.has("transit_trip"):
+		var target: Node3D = data.transit_trip.target
+		data.erase("transit_trip")
+		_travel(data,target)
+	else:
+		_plan(data,data.task)
+
+
 func cheat_spawn_npc(peer: int, model: String) -> String:
 	if not multiplayer.is_server() or not model in SPAWN_NPCS:
 		return "Unbekannter NPC."
@@ -1846,12 +1983,29 @@ func _update_air(delta: float) -> void:
 					_remove_air.rpc(peer)
 			continue
 		var pilot: Helicopter = _air_units[peer]
+		var suspect := world.players.get_node_or_null(str(peer)) as Node3D
 		pilot.patrol(world.crime.last_position(peer),now,delta,clock.night)
-		if multiplayer.is_server() and now>=float(pilot.get_meta("next_sight",0.0)):
-			pilot.set_meta("next_sight",now+0.30)
-			var suspect := world.players.get_node_or_null(str(peer)) as Node3D
-			if suspect and pilot.sees(suspect.global_position+Vector3.UP*0.4):
-				world.crime.spot(peer,suspect.global_position)
+		if not multiplayer.is_server():
+			pilot.follow_host(delta)
+		else:
+			# Gesehen wird nur, wer im roten Kreis steht und nichts über sich hat.
+			if now>=pilot.next_sight:
+				pilot.next_sight = now+0.15
+				pilot.in_sight = suspect!=null and suspect.health>0 and pilot.sees(suspect)
+				if pilot.in_sight:
+					world.crime.spot(peer,suspect.global_position)
+			var lead: Vector3 = suspect.global_position if pilot.in_sight and suspect else world.crime.last_position(peer)
+			pilot.track(lead,now-world.crime.last_contact(peer),delta)
+			if not multiplayer.get_peers().is_empty() and now>=pilot.next_sync:
+				pilot.next_sync = now+0.10
+				_air_pose.rpc(peer,pilot.global_position,pilot.rotation.y,pilot.aim)
+		pilot.draw_circle(suspect,clock.night)
+
+
+@rpc("authority","call_remote","unreliable_ordered")
+func _air_pose(peer: int, at: Vector3, heading: float, aim: Vector3) -> void:
+	if _air_units.has(peer):
+		_air_units[peer].receive_pose(at,heading,aim)
 
 
 func sync_response(peer: int) -> void:

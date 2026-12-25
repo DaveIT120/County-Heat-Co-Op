@@ -435,6 +435,8 @@ func _update_staff(delta: float) -> void:
 		if actor.call_progress>=0.0:
 			actor.pose(delta,Vector3.ZERO,"Ruft die Polizei",false)
 			continue
+		if world.population.flee_gunshot(actor,delta):
+			continue
 		if repair_device(actor,delta):
 			continue
 		if world.population.investigate(actor,delta):
@@ -831,7 +833,7 @@ func hear(at: Vector3, radius: float, source_peer := 0) -> void:
 			continue
 		if actor.heard_until>now and (actor.search_origin=="Sucht nach dem Verdächtigen" or actor.heard_at.distance_squared_to(at)<2.5*2.5):
 			continue
-		if actor is BankGuard:
+		if actor is BankGuard or actor.panic_until>now:
 			continue
 		_start_search(actor,Vector3(at.x,actor.global_position.y,at.z),"Untersucht ein Geräusch")
 

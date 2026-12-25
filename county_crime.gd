@@ -245,7 +245,16 @@ func killed(peer: int, was_police: bool, at: Vector3) -> void:
 		_confirm(peer,at if world.clock.seconds()-state.last_seen < 4.0 else state.position,escalation)
 
 
+## In der Bar ist man untergetaucht: Dort gibt es keine Sterne, auch keine neuen.
+func hidden_in_bar(peer: int) -> bool:
+	var bar: Node3D = world.get("bar")
+	var player := world.players.get_node_or_null(str(peer)) as Node3D
+	return is_instance_valid(bar) and player!=null and bar.contains(player.global_position)
+
+
 func _confirm(peer: int, at: Vector3, escalation := 0) -> void:
+	if hidden_in_bar(peer):
+		return
 	var state := _state(peer)
 	var lock := int(heist_locks.get(peer,-1))
 	if lock==0:
@@ -445,6 +454,14 @@ func _tick_host() -> void:
 	for peer in states.keys():
 		var state: Dictionary = states[peer]
 		var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+		if hidden_in_bar(peer):
+			if int(state.stars)>0:
+				state.stars = 0
+				state.traffic = false
+				state.victims = 0
+				state.next_dispatch = 0.0
+				_publish(peer)
+			continue
 		var lock := int(heist_locks.get(peer,-1))
 		if lock>0 and player and player.health>0:
 			state.next_decay = now+STAR_INTERVAL

@@ -947,6 +947,8 @@ func looked_at(player: CharacterBody3D) -> StringName:
 	var query := PhysicsRayQueryParameters3D.create(view.global_position, view.global_position - view.global_basis.z * 9.0, 3)
 	var ignored: Array[RID] = [player.get_rid()]
 	if player.car_pose > 0.8 and is_instance_valid(player.vehicle):
+		if player.chasing_vehicle():
+			return _outside_view_action(player)
 		ignored.append(player.vehicle.get_rid())
 	query.exclude = ignored
 	query.collide_with_areas = true
@@ -976,6 +978,20 @@ func looked_at(player: CharacterBody3D) -> StringName:
 			break
 		focus = focus.get_parent()
 	return action
+
+
+## Von außen sieht man Türgriff und Zündung nicht: Benutzen startet den Motor, im Stand steigt man aus.
+func _outside_view_action(player: CharacterBody3D) -> StringName:
+	var ridden: Car = player.vehicle
+	var peer: int = player.get_multiplayer_authority()
+	var parked: bool = absf(ridden.speed)<1.0 and (not ridden.has_method("grounded_for_exit") or ridden.grounded_for_exit())
+	if ridden.passenger_seat(peer)>0:
+		return &"exit_passenger" if parked else &""
+	if ridden.driver_id!=peer:
+		return &""
+	if not ridden.engine_on and not ridden.wrecked and not ridden.hood_open and ridden._can_run() and not ridden.is_in_group("player_aircraft") and not ridden.is_in_group("player_helicopter"):
+		return &"car_ignition"
+	return &"exit_car" if parked else &""
 
 
 func driven_car(peer: int) -> Car:
@@ -1165,14 +1181,18 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		_find_threatened_peers(peer, from, impact, threatened)
 	get_parent().security.register_warning_shot(shooter,from,endpoints)
 	_notify_threatened(threatened,from)
-	get_parent().security.hear(from,8.0 if suppressed else 21.0,peer)
+	var quiet: bool = suppressed and &"suppressor" in Catalog.choices(weapon, &"barrel")
+	# Mit Schalldämpfer hört kein NPC den Schuss. Ohne laufen Zivilisten weg, der Rest sieht nach.
+	if not quiet:
+		if population != null:
+			population.gunshot(from,peer)
+		get_parent().security.hear(from,21.0,peer)
 	if confirmed:
 		count_target_hits(targets)
 		hit_feedback(peer, &"headshot" if headshot else &"shot")
 	for vehicle in vehicle_hits:
 		var damage: Dictionary = vehicle_hits[vehicle]
 		vehicle.receive_bullet_damage(damage.body,damage.wheels,weapon)
-	var quiet: bool = suppressed and &"suppressor" in Catalog.choices(weapon, &"barrel")
 	var visible_muzzle := muzzle_shot and cover.is_empty()
 	if not ejection.is_finite() or shooter.global_position.distance_to(ejection) > 3.0:
 		ejection = from

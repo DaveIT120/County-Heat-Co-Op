@@ -16,6 +16,7 @@ const CAMERA_OFFSETS := [
 	Vector3(0.85, 0.22, 3.3),
 	Vector3(-0.85, 0.22, 3.3),
 ]
+const CAR_VIEW_DISTANCE := [1.0, 1.45, 0.78]
 const SYNC_INTERVAL_MS := 50
 const MAX_PREDICTION := 0.10
 const PlayerHUD := preload("res://hud.gd")
@@ -75,6 +76,12 @@ var _slide_speed := 0.0
 var _slide_heading := Vector3.ZERO
 var _shot_facing_time := 0.0
 var _camera_view := 0
+## Ansicht im Auto: -1 = wie zu Fuß, danach das zuletzt im Auto Gewählte (0 innen, 1 außen).
+var _car_view := -1
+var _chased: Car
+var _chase_heading := 0.0
+var _chase_height := 1.5
+var _chase_offset := Vector3(0,0.8,5.6)
 var _camera_offset: Vector3 = CAMERA_OFFSETS[0]
 var _view_yaw := 0.0
 var _next_motion_ms := 0
@@ -202,6 +209,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if not is_instance_valid(taxi_vehicle) and transit_seat.x < 0 and (car_pose<=0.03 or event.is_action("interact")) and gear.handle_input(event):
 		return
+	if car_pose > 0.03 and _ridden_vehicle() and not phone_raised:
+		if event.is_action_pressed("toggle_camera"):
+			_set_third_person(not third_person)
+			_car_view = int(third_person)
+			return
+		if third_person and event.is_action_pressed("cycle_camera_view"):
+			_cycle_camera_view()
+			return
 	if car_pose > 0.03 and not event is InputEventMouseMotion:
 		return
 	if transit_seat.x>=0 and (not event is InputEventMouseMotion or field_site.get_parent().transit.cinematic.boarding()):
@@ -271,6 +286,11 @@ func _sync_cameras() -> void:
 		if _passenger_seat>0:
 			eyes += vehicle.crew_seat_position(_passenger_seat) - vehicle.driver_position()
 		camera.global_transform = Transform3D(vehicle.global_basis.orthonormalized()*Basis(Vector3.UP,_car_look_yaw)*Basis(Vector3.RIGHT,_seat_pitch),eyes)
+	var ridden := _ridden_vehicle()
+	if ridden:
+		_sync_chase_camera(ridden)
+		return
+	_leave_chase_camera()
 	var pitch := clampf(camera.rotation.x, deg_to_rad(-65.0), deg_to_rad(50.0))
 	var look_basis := Basis.from_euler(Vector3(pitch, camera.rotation.y, 0))
 	var arm_offset_basis := Basis.looking_at(-_camera_offset)
@@ -278,6 +298,66 @@ func _sync_cameras() -> void:
 	camera_arm.basis = look_basis * arm_offset_basis
 	camera_arm.spring_length = _camera_offset.length()
 	third_person_camera.basis = arm_offset_basis.inverse()
+
+
+## Auto, Hubschrauber, Jet oder Taxi, in dem der Spieler sitzt oder gerade ein- und aussteigt.
+func _ridden_vehicle() -> Car:
+	if is_instance_valid(taxi_vehicle):
+		return taxi_vehicle as Car
+	return vehicle if is_instance_valid(vehicle) and (_seat_engaged or car_pose>0.0) else null
+
+
+## Außenansicht in einem Fahrzeug: Türgriff und Zündung sind dann nicht anzuschauen (field_site.gd).
+func chasing_vehicle() -> bool:
+	return third_person and _seat_engaged and is_instance_valid(vehicle)
+
+
+## Kamera hinter dem Fahrzeug. Beim Ein- und Aussteigen gleitet sie von der Figur zum Auto und zurück.
+func _sync_chase_camera(ridden: Car) -> void:
+	if _chased!=ridden:
+		_chased = ridden
+		_chase_heading = ridden.horizontal_heading()
+		_measure_vehicle(ridden)
+	var heading := _chase_heading+angle_difference(ridden.horizontal_heading(),_view_yaw)
+	var pitch := clampf(_seat_pitch if _seat_engaged else camera.rotation.x,deg_to_rad(-65.0),deg_to_rad(30.0))
+	var distance: Vector3 = _chase_offset*float(CAR_VIEW_DISTANCE[_camera_view])
+	var offset := _camera_offset.lerp(distance,car_pose)
+	var arm_offset_basis := Basis.looking_at(-offset)
+	var pivot := to_global(Vector3(0,_arm_height,0)).lerp(ridden.global_position+Vector3.UP*_chase_height,car_pose)
+	camera_arm.global_transform = Transform3D(Basis.from_euler(Vector3(pitch,heading,0))*arm_offset_basis,pivot)
+	camera_arm.spring_length = offset.length()
+	third_person_camera.basis = arm_offset_basis.inverse()
+
+
+## Abstand und Höhe richten sich nach der Größe des Fahrzeugs; es selbst darf die Kamera nicht heranziehen.
+func _measure_vehicle(ridden: Car) -> void:
+	var box := AABB(Vector3(-0.85,0,-1.8),Vector3(1.7,1.45,3.7))
+	for part in ridden.get_children():
+		if part is CollisionShape3D and part.shape is BoxShape3D:
+			box = box.merge(part.transform*AABB(-part.shape.size*0.5,part.shape.size))
+	_chase_height = box.end.y+0.1
+	_chase_offset = Vector3(0,0.35+box.end.y*0.3,box.end.z+2.9+box.size.length()*0.25)
+	camera_arm.clear_excluded_objects()
+	camera_arm.add_excluded_object(get_rid())
+	camera_arm.add_excluded_object(ridden.get_rid())
+	for body in ridden.find_children("*","PhysicsBody3D",true,false):
+		camera_arm.add_excluded_object(body.get_rid())
+
+
+func _follow_vehicle(ridden: Car, delta: float) -> void:
+	if _chased==ridden:
+		_chase_heading = lerp_angle(_chase_heading,ridden.horizontal_heading(),1.0-exp(-6.0*delta))
+	if third_person:
+		model.visible = camera_arm.get_hit_length()>0.85
+
+
+func _leave_chase_camera() -> void:
+	if _chased==null:
+		return
+	_chased = null
+	camera_arm.transform = Transform3D(Basis.IDENTITY,Vector3(0,_arm_height,0))
+	camera_arm.clear_excluded_objects()
+	camera_arm.add_excluded_object(get_rid())
 
 
 func _head_yaw() -> float:
@@ -828,6 +908,7 @@ func _ride_taxi(delta: float) -> void:
 	_transit_heading = heading
 	rotation.y = heading
 	global_position = taxi_vehicle.to_global(Vector3(0.42,0.77,0.85))
+	_follow_vehicle(taxi_vehicle, delta)
 	velocity = Vector3.ZERO
 	running = false
 	_shot_facing_time = 0.0
@@ -928,7 +1009,8 @@ func _ride(delta: float, car: Car) -> void:
 		_seat_origin = global_position
 		if seated:
 			_seat_was_third = third_person
-			_set_third_person(false)
+			if _car_view>=0:
+				_set_third_person(_car_view==1)
 			_car_look_yaw = 0.0
 			_seat_pitch = spawn_pitch
 			_reset_posture()
@@ -946,7 +1028,8 @@ func _ride(delta: float, car: Car) -> void:
 	else:
 		global_position = endpoint
 	car_pose = blend if seated else 1.0 - blend
-	rotation.y = lerp_angle(rotation.y, car_heading, 1.0 - exp(-10.0 * delta))
+	rotation.y = lerp_angle(rotation.y, car_heading, 1.0 - exp(-10.0 * delta)) if _seat_elapsed < 1.0 else car_heading
+	_follow_vehicle(car, delta)
 	if seated and _seat_elapsed < 1.0:
 		_car_look_yaw = lerpf(_car_look_yaw, 0.0, 1.0 - exp(-7.0 * delta))
 		camera.rotation.x = lerpf(camera.rotation.x, spawn_pitch, 1.0 - exp(-6.0 * delta))

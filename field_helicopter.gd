@@ -21,53 +21,13 @@ func _build() -> void:
 	body_color = Color("#d8813d")
 	_paint = Props.material(body_color.to_html(),0.36,0.44)
 	_faded_paint = _paint
-	var trim := Props.material("#273339")
-	var window := Props.material("#9dcdd448",0.15,0.17)
-	window.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	window.cull_mode = BaseMaterial3D.CULL_DISABLED
 	Props.solid_box(self,Vector3(2.24,2.25,4.35),Vector3(0,1.12,-0.23))
 	Props.solid_box(self,Vector3(0.52,0.75,3.8),Vector3(0,1.41,3.35))
-	Props.box(self,Vector3(2.22,0.19,3.70),Vector3(0,0.53,-0.28),_paint)
-	Props.box(self,Vector3(2.17,0.18,3.42),Vector3(0,2.22,-0.05),_paint)
-	Props.box(self,Vector3(2.20,1.60,0.15),Vector3(0,1.40,1.48),_paint)
-	var nose := Props.box(self,Vector3(2.16,0.30,1.03),Vector3(0,0.75,-1.92),_paint)
-	nose.rotation.x = -0.13
-	var windshield_base := Vector3(0,0.88,-2.36)
-	var windshield_top := Vector3(0,2.15,-1.76)
-	var rise := windshield_top-windshield_base
-	var windshield := Props.pivot(self,windshield_base.lerp(windshield_top,0.5))
-	windshield.rotation.x = atan2(rise.z,rise.y)
-	Props.box(windshield,Vector3(2.04,rise.length(),0.035),Vector3.ZERO,window)
-	for x in [-1.04,0.0,1.04]:
-		Props.box(windshield,Vector3(0.065,rise.length()+0.055,0.085),Vector3.RIGHT*x,trim)
-	for side in [-1,1]:
-		for z in [-1.64,1.46]:
-			Props.box(self,Vector3(0.095,1.62,0.10),Vector3(side*1.03,1.40,z),_paint)
-		Props.box(self,Vector3(0.07,0.60,1.10),Vector3(side*1.05,0.89,0.78),_paint)
-		Props.box(self,Vector3(0.035,0.99,1.10),Vector3(side*1.05,1.62,0.78),window)
-		for z in [-0.82,0.79]:
-			Props.box(self,Vector3(0.12,0.57,0.13),Vector3(side*0.91,0.32,z),trim).rotation.z = side*0.43
-		Props.box(self,Vector3(0.16,0.10,3.30),Vector3(side*1.11,0.06,0),trim)
-		Props.box(self,Vector3(0.49,0.17,0.49),Vector3(side*0.49,0.92,-0.40),trim)
-		Props.box(self,Vector3(0.47,0.57,0.12),Vector3(side*0.49,1.20,-0.14),trim)
-	var boom := Props.box(self,Vector3(0.48,0.51,3.8),Vector3(0,1.48,3.33),_paint)
-	boom.rotation.x = -0.11
-	Props.box(self,Vector3(0.18,1.14,0.62),Vector3(0,1.95,5.08),_paint)
-	Props.box(self,Vector3(1.50,0.12,0.49),Vector3(0,1.66,4.12),trim)
-	_rotor = Props.pivot(self,Vector3(0,2.51,0))
-	Props.cylinder(_rotor,0.14,0.40,Vector3.ZERO,trim)
-	for quarter in 2:
-		Props.box(_rotor,Vector3(8.15,0.04,0.22),Vector3.UP*0.15,trim).rotation.y = quarter*PI/2
-	_tail_rotor = Props.pivot(self,Vector3(0.25,2.02,5.11))
-	for quarter in 2:
-		Props.box(_tail_rotor,Vector3(0.05,1.12,0.08),Vector3.ZERO,trim).rotation.x = quarter*PI/2
-
-	_driver_door = Props.pivot(self,Vector3(-1.07,0.90,-1.51))
-	Props.box(_driver_door,Vector3(0.075,0.61,1.72),Vector3(0,0,0.85),_paint)
-	Props.box(_driver_door,Vector3(0.035,0.94,1.64),Vector3(0,0.77,0.85),window)
-	Props.box(_driver_door,Vector3(0.12,0.087,0.25),Vector3(0,0.15,1.31),trim)
-	Props.box(self,Vector3(0.075,0.61,1.72),Vector3(1.07,0.90,-0.66),_paint)
-	Props.box(self,Vector3(0.035,0.94,1.64),Vector3(1.07,1.67,-0.66),window)
+	var shell := build_shell(self,_paint)
+	var trim: Material = shell.trim
+	_rotor = shell.rotor
+	_tail_rotor = shell.tail
+	_driver_door = shell.door
 	Props.area(_driver_door,Vector3(0.30,0.85,1.54),Vector3(-0.15,0.08,0.85),&"enter_car")
 	Props.area(_driver_door,Vector3(0.38,0.36,0.38),Vector3(0.18,0.20,1.26),&"exit_car")
 	_hood = Props.pivot(self,Vector3(0,2.17,1.36))
@@ -88,6 +48,56 @@ func _build() -> void:
 	_latch.stream = Sounds.track(&"latch")
 	_blast_audio = _source(Vector3(0,1.75,0.9),-5.0,38.0)
 	_blast_audio.stream = Sounds.track(&"car_blast")
+
+
+## Sichtbarer Aufbau ohne Kollision und Bedienung. Der Polizeihubschrauber nutzt denselben.
+static func build_shell(root: Node3D, paint: Material) -> Dictionary:
+	var trim := Props.material("#273339")
+	var window := Props.material("#9dcdd448",0.15,0.17)
+	window.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	window.cull_mode = BaseMaterial3D.CULL_DISABLED
+	Props.box(root,Vector3(2.22,0.19,3.70),Vector3(0,0.53,-0.28),paint)
+	Props.box(root,Vector3(2.17,0.18,3.42),Vector3(0,2.22,-0.05),paint)
+	Props.box(root,Vector3(2.20,1.60,0.15),Vector3(0,1.40,1.48),paint)
+	var nose := Props.box(root,Vector3(2.16,0.30,1.03),Vector3(0,0.75,-1.92),paint)
+	nose.rotation.x = -0.13
+	var windshield_base := Vector3(0,0.88,-2.36)
+	var windshield_top := Vector3(0,2.15,-1.76)
+	var rise := windshield_top-windshield_base
+	var windshield := Props.pivot(root,windshield_base.lerp(windshield_top,0.5))
+	windshield.rotation.x = atan2(rise.z,rise.y)
+	Props.box(windshield,Vector3(2.04,rise.length(),0.035),Vector3.ZERO,window)
+	for x in [-1.04,0.0,1.04]:
+		Props.box(windshield,Vector3(0.065,rise.length()+0.055,0.085),Vector3.RIGHT*x,trim)
+	for side in [-1,1]:
+		for z in [-1.64,1.46]:
+			Props.box(root,Vector3(0.095,1.62,0.10),Vector3(side*1.03,1.40,z),paint)
+		Props.box(root,Vector3(0.07,0.60,1.10),Vector3(side*1.05,0.89,0.78),paint)
+		Props.box(root,Vector3(0.035,0.99,1.10),Vector3(side*1.05,1.62,0.78),window)
+		for z in [-0.82,0.79]:
+			Props.box(root,Vector3(0.12,0.57,0.13),Vector3(side*0.91,0.32,z),trim).rotation.z = side*0.43
+		Props.box(root,Vector3(0.16,0.10,3.30),Vector3(side*1.11,0.06,0),trim)
+		Props.box(root,Vector3(0.49,0.17,0.49),Vector3(side*0.49,0.92,-0.40),trim)
+		Props.box(root,Vector3(0.47,0.57,0.12),Vector3(side*0.49,1.20,-0.14),trim)
+	var boom := Props.box(root,Vector3(0.48,0.51,3.8),Vector3(0,1.48,3.33),paint)
+	boom.rotation.x = -0.11
+	Props.box(root,Vector3(0.18,1.14,0.62),Vector3(0,1.95,5.08),paint)
+	Props.box(root,Vector3(1.50,0.12,0.49),Vector3(0,1.66,4.12),trim)
+	var rotor := Props.pivot(root,Vector3(0,2.51,0))
+	Props.cylinder(rotor,0.14,0.40,Vector3.ZERO,trim)
+	for quarter in 2:
+		Props.box(rotor,Vector3(8.15,0.04,0.22),Vector3.UP*0.15,trim).rotation.y = quarter*PI/2
+	var tail := Props.pivot(root,Vector3(0.25,2.02,5.11))
+	for quarter in 2:
+		Props.box(tail,Vector3(0.05,1.12,0.08),Vector3.ZERO,trim).rotation.x = quarter*PI/2
+
+	var door := Props.pivot(root,Vector3(-1.07,0.90,-1.51))
+	Props.box(door,Vector3(0.075,0.61,1.72),Vector3(0,0,0.85),paint)
+	Props.box(door,Vector3(0.035,0.94,1.64),Vector3(0,0.77,0.85),window)
+	Props.box(door,Vector3(0.12,0.087,0.25),Vector3(0,0.15,1.31),trim)
+	Props.box(root,Vector3(0.075,0.61,1.72),Vector3(1.07,0.90,-0.66),paint)
+	Props.box(root,Vector3(0.035,0.94,1.64),Vector3(1.07,1.67,-0.66),window)
+	return {"rotor":rotor,"tail":tail,"door":door,"trim":trim}
 
 
 func driver_position() -> Vector3:
