@@ -12,11 +12,16 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 - Teures Aufbauen (Räume, Figuren) auf Bilder verteilen, höchstens eins pro Bild.
 - Figuren in der Nähe behalten immer ihr volles Modell. Keine Ersatzfiguren wegen Gedränge.
 
+- Figurenlogik läuft über `SimLod.per_frame()` höchstens einmal je gezeichnetem Bild. Unter 60 FPS rechnete Godot sie sonst doppelt und dreifach und hielt das Spiel dadurch langsam.
+- Etagen bleiben nach dem letzten Besuch 15 s stehen (`ROOM_LINGER`), Einrichtung wird nur bis 72 m gezeichnet.
+- `hud.gd`: Was sich jedes Bild ändert, gehört in `_draw_live()`, alles andere in `_draw()`.
+- Physik ist **Jolt** (Projekteinstellungen). Körper dürfen nicht ungleichmäßig skaliert sein (siehe `_fit_collider()` beim Boss).
+
 ## Messen
 
 - `tests/perf_compare.gd`: 15 feste Kameras, Zeit und Draw Calls; mit `BILDER=ordner` je ein Bild zum Vergleichen.
 - `tests/profile_report.gd`: Bericht auf echter Hardware.
-- `tests/boss_always_visible.gd`, `tests/bar_view_distance.gd`, `tests/transit_jump.gd`: Regressionstests.
+- `tests/boss_always_visible.gd`, `tests/bar_view_distance.gd`, `tests/transit_jump.gd`, `tests/physics_engine.gd`: Regressionstests.
 - `tests/benchmark_simulation.gd` zeigt headless in Godot 4.5 immer rund 6,9 ms (Bremse des Headless-Betriebs). Mit `--fixed-fps 60` starten.
 
 ## Geprüfte Einstellungen

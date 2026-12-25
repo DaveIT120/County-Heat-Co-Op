@@ -52,6 +52,14 @@ func _process(_delta: float) -> void:
 			_limit_speck(mesh)
 
 
+## Begrenzt die Sichtweite aller Teile unter root. Für Innenräume und Technik, die man aus größerer
+## Entfernung ohnehin nicht sehen kann (hinter Wänden, unter der Erde).
+static func cap_range(root: Node, limit: float) -> void:
+	for mesh: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
+		if mesh.visibility_range_end <= 0.0 or mesh.visibility_range_end > limit:
+			mesh.visibility_range_end = limit
+
+
 func _limit_speck(mesh: GeometryInstance3D) -> void:
 	if mesh is Label3D or mesh.visibility_range_end > 0.0 or mesh.visibility_range_begin > 0.0:
 		return
@@ -98,6 +106,20 @@ static func distance_squared(at: Vector3) -> float:
 	for point in focus:
 		best = minf(best, point.distance_squared_to(at))
 	return best
+
+
+## Fällt das Spiel unter 60 FPS, führt Godot mehrere Physikschritte pro Bild aus. Figuren und
+## Einsätze so oft zu rechnen, wie man sie gar nicht sieht, macht das Bild nur noch langsamer.
+## Gibt pro gezeichnetem Bild einmal die aufgelaufene Zeit zurück, sonst 0.0.
+static func per_frame(node: Node, delta: float) -> float:
+	var frame := Engine.get_process_frames()
+	var pending: float = node.get_meta(&"_frame_pending", 0.0) + delta
+	if int(node.get_meta(&"_frame_last", -1)) == frame:
+		node.set_meta(&"_frame_pending", pending)
+		return 0.0
+	node.set_meta(&"_frame_last", frame)
+	node.set_meta(&"_frame_pending", 0.0)
+	return minf(pending, 0.1)
 
 
 ## 0 = nah, 1 = mittel, 2 = weit.

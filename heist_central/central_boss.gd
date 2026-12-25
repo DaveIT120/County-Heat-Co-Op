@@ -8,6 +8,7 @@ const Models := preload("res://heist_central/blender_models.gd")
 const Sounds := preload("res://field_audio.gd")
 const BLAST_RADIUS := 2.85
 const TIME_RADIUS := 4.1
+const STRETCH := Vector3(0.95,1.15,0.95)
 
 var mission: Node3D
 var maximum := 2400
@@ -50,7 +51,8 @@ func setup(heist: Node3D,crew_size: int) -> void:
 	_jacket = jacket
 	armed = false
 	nameplate.text = "Direktor Aurel Kranich"
-	scale = Vector3(0.95,1.15,0.95)
+	scale = STRETCH
+	_fit_collider()
 	back_clock = P.pivot(self,Vector3(0,1.17,0.18))
 	if Models.exists("heist_boss"):
 		_build_back_clock()
@@ -71,6 +73,22 @@ func setup(heist: Node3D,crew_size: int) -> void:
 			P.box(gun,Vector3(0.064,0.14,0.088),Vector3(0,-0.06,0.012),grip).rotation.x = -0.25
 		gun.hide()
 		revolvers.append(gun)
+
+
+## Jolt kann Körper nur gleichmäßig skalieren und nimmt sonst den Mittelwert. Die Kapsel gleicht das
+## aus, damit Kopf- und Schultertreffer genau dort zählen, wo man Kranich sieht.
+func _fit_collider() -> void:
+	if ProjectSettings.get_setting("physics/3d/physics_engine")!="Jolt Physics":
+		return
+	var even := (STRETCH.x+STRETCH.y+STRETCH.z)/3.0
+	for child in get_children():
+		var collider := child as CollisionShape3D
+		if collider and collider.shape is CapsuleShape3D:
+			var fitted := CapsuleShape3D.new()
+			fitted.radius = collider.shape.radius*STRETCH.x/even
+			fitted.height = collider.shape.height*STRETCH.y/even
+			collider.shape = fitted
+			collider.position.y *= STRETCH.y/even
 
 
 func receive_shot(amount: int, from: Vector3, attacker: int, shove: float, point := Vector3.INF) -> bool:

@@ -32,6 +32,7 @@ var _active := {}
 var _destinations := {"park": [], "market": [], "parking": [], "work": [], "police": []}
 const PLANS_PER_STEP := 8
 var _plan_index := 0
+var _steps := 1
 var _refresh := 0.0
 var _dispatches: Array[Dictionary] = []
 var _air_units := {}
@@ -231,6 +232,11 @@ func virtual_activity(record: Dictionary, minute: float) -> Dictionary:
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(world):
 		return
+	delta = SimLod.per_frame(self,delta)
+	if delta<=0.0:
+		return
+	# Wie viele 60stel Sekunden dieser Durchlauf nachholt; hält die Taktung ferner Figuren gleich.
+	_steps = maxi(1,roundi(delta*60.0))
 	_refresh -= delta
 	_plan_ahead()
 	if _refresh <= 0.0:
@@ -240,7 +246,7 @@ func _physics_process(delta: float) -> void:
 	var crossing_people := _crossing_people()
 	if multiplayer.is_server():
 		_clear_unattended_lanes(delta)
-	_resident_tick += 1
+	_resident_tick += _steps
 	var close_distance := 28.0 if clock.crowded_combat else 53.0
 	for data: Dictionary in _active.values():
 		var avatar: Citizen = data.avatar
@@ -250,7 +256,7 @@ func _physics_process(delta: float) -> void:
 		var elapsed := float(data.get("update_elapsed",0.0))+delta
 		if tier>0 and not is_instance_valid(data.car) and avatar.call_progress<0.0:
 			data.update_elapsed = elapsed
-			if int((_resident_tick+avatar.get_instance_id())%(4 if tier==1 else 12))!=0:
+			if int((_resident_tick+avatar.get_instance_id())%(4 if tier==1 else 12))>=_steps:
 				continue
 		data.erase("update_elapsed")
 		_update_resident(data,elapsed,crossing_people)
@@ -2487,7 +2493,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			_respond(data,officer,index,now,delta)
 			continue
 		var budget_delta: float = float(officer.get_meta("response_delta",0.0))+delta
-		if (_resident_tick+officer.get_instance_id())%2!=0:
+		if (_resident_tick+officer.get_instance_id())%2>=_steps:
 			officer.set_meta("response_delta",budget_delta)
 			continue
 		officer.set_meta("response_delta",0.0)

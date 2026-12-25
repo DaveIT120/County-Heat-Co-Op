@@ -70,6 +70,9 @@ func setup(host: Node3D) -> void:
 	for spec in station.services:
 		_rail_service(spec)
 	preload("res://static_merge.gd").merge(self,[],256.0)
+	for part in get_children():
+		if part is MeshInstance3D and part.name.begins_with("Zusammengefasst"):
+			part.visibility_range_end = 620.0
 	_build_wagon_dialog()
 	cinematic = TrainCinematic.new()
 	add_child(cinematic)

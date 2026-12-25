@@ -1,6 +1,7 @@
 extends StaticBody3D
 
 const WALLS := ["#ead8b6", "#b96e54", "#c5cfbd", "#99b3ae", "#dad0c1"]
+const SimLod := preload("res://sim_lod.gd")
 const ROOFS := ["#734a3e", "#47515b", "#586754"]
 const GLASS := "#507982"
 const DARK := "#363d40"
@@ -381,9 +382,16 @@ func _build_ground_room() -> void:
 	ground_room._batch(85.0)
 
 
+## Eingerichtete Räume gibt es eigentlich nur im Umkreis von 56 m (stream_ground_room). Streifenwagen
+## lassen sie aber überall in der Stadt entstehen; gezeichnet werden sie trotzdem nur in der Nähe.
+const ROOM_VIEW := 72.0
+
+
 func ensure_ground_room() -> void:
 	if ground_height > 0.0 and not is_instance_valid(ground_room):
 		_build_ground_room()
+		if get_meta("kind","")!="casino":
+			SimLod.cap_range(ground_room,ROOM_VIEW+maxf(footprint.x,footprint.y)*0.5)
 
 
 func stream_ground_room(visitors: PackedVector3Array) -> void:
@@ -1240,8 +1248,19 @@ func _tower_stairs(flight: Dictionary, lower: float, upper: float) -> void:
 	_solid(Transform3D(slope,surface-slope.y*0.08),Vector3(STAIR_WIDTH,0.16,Vector2(length,rise).length()))
 
 
-func update_rooms(visitors: PackedVector3Array) -> void:
+## Eingerichtete Etagen bleiben nach dem letzten Besuch noch eine Weile stehen: Ein Trupp im
+## Treppenhaus hat sie sonst ständig neu aufgebaut (mehrere Millisekunden je Etage).
+const ROOM_LINGER := 15000
+const ROOM_LIMIT := 14
+var _room_used := {}
+
+
+## true, solange noch Nachbaretagen auf den Aufbau warten (höchstens eine pro Aufruf).
+func update_rooms(visitors: PackedVector3Array) -> bool:
 	var wanted := {}
+	var built := false
+	var waiting := false
+	var now := Time.get_ticks_msec()
 	for visitor in visitors:
 		var p := to_local(visitor)
 		if absf(p.x)>footprint.x/2+2.35 or absf(p.z)>footprint.y/2+2.35 or p.y<base_height-1.6:
@@ -1249,16 +1268,26 @@ func update_rooms(visitors: PackedVector3Array) -> void:
 		var nearest := clampi(floori((p.y-base_height)/STOREY),0,storeys-1)
 		for index in range(maxi(0,nearest-1),mini(storeys,nearest+2)):
 			wanted[index] = true
+			_room_used[index] = now
 			if loaded_rooms.has(index):
 				continue
+			if index!=nearest and built:
+				waiting = true
+				continue
 			_load_upper_room(index)
-	for index in loaded_rooms.keys():
-		if not wanted.has(index):
-			loaded_rooms[index].queue_free()
-			loaded_rooms.erase(index)
+			built = true
+	var oldest := -1
+	for index in loaded_rooms:
+		if not wanted.has(index) and (oldest<0 or int(_room_used.get(index,0))<int(_room_used.get(oldest,0))):
+			oldest = index
+	if oldest>=0 and (loaded_rooms.size()>ROOM_LIMIT or now-int(_room_used.get(oldest,0))>ROOM_LINGER):
+		loaded_rooms[oldest].queue_free()
+		loaded_rooms.erase(oldest)
+	return waiting
 
 
 func _load_upper_room(index: int) -> Node3D:
+	_room_used[index] = Time.get_ticks_msec()
 	if not loaded_rooms.has(index):
 		var room = _room_shell(0,base_height+index*STOREY)
 		room.profile = profile
@@ -1280,6 +1309,7 @@ func _load_upper_room(index: int) -> Node3D:
 				-room_size.x/2,_hall_partition(),_stair_lane()-STAIR_WIDTH/2,_plan.floors[index+1],STOREY,layout_seed()+37*(index+1))
 			room.set_meta("hall_doors",doors)
 		room._batch()
+		SimLod.cap_range(room,ROOM_VIEW+maxf(footprint.x,footprint.y)*0.5)
 		loaded_rooms[index] = room
 	return loaded_rooms[index]
 

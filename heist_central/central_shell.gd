@@ -9,6 +9,7 @@ const Models := preload("res://heist_central/blender_models.gd")
 const X := "heist_exterior"
 const WINDOWS := {"2.4":"Fenster_240","2.7":"Fenster_270","2.2":"Fenster_220"}
 const Merge := preload("res://static_merge.gd")
+const SimLod := preload("res://sim_lod.gd")
 var mat := Materials.new()
 var body := StaticBody3D.new()
 var envelope := Node3D.new()
@@ -67,6 +68,11 @@ func build(game_clock: Node) -> void:
 	Merge.merge(tower.clockwork,tower.wheels+[tower.pendulum],14.0)
 	Merge.merge(tower,tower.flaps.values()+[tower.clockwork,tower.west_wall,tower.entrance,tower.clapper],20.0)
 	Merge.merge(vault,[vault.door,vault.gate],7.0)
+	# Gewölbe, Uhrwerk und Dachaufbauten sieht man aus der Stadt nicht.
+	SimLod.cap_range(vault,130.0)
+	SimLod.cap_range(tower.clockwork,220.0)
+	SimLod.cap_range(structure,360.0)
+	SimLod.cap_range(arena,360.0)
 
 
 func _build_shell() -> void:

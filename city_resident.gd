@@ -276,6 +276,21 @@ func _select_detail(delta: float) -> void:
 	_proxy.visible = not close and is_instance_valid(camera) and camera.global_position.distance_squared_to(global_position)<76.0*76.0
 
 
+var _unseen := 0.0
+
+
+func _on_screen() -> bool:
+	var camera := get_viewport().get_camera_3d()
+	if not camera:
+		return false
+	var at := global_position+Vector3.UP
+	if camera.global_position.distance_squared_to(at)<9.0:
+		return true
+	var side := camera.global_basis.x*0.9
+	return camera.is_position_in_frustum(at) or camera.is_position_in_frustum(at+side) or camera.is_position_in_frustum(at-side) \
+		or camera.is_position_in_frustum(at+Vector3.UP) or camera.is_position_in_frustum(at-Vector3.UP)
+
+
 func set_distance_detail(delta: float) -> void:
 	_select_detail(delta)
 
@@ -512,7 +527,12 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 	_proxy.rotation.x = -PI/2.0 if laying else 0.0
 	if _proxy.visible and not laying:
 		_proxy.pose(delta,Vector2(local_motion.x,local_motion.z).length(),armed,seated,surrender)
-	if is_instance_valid(body) and body.visible:
+	# Außerhalb des Bildes reicht eine grobe Haltung; sobald die Figur ins Bild kommt, läuft sie voll.
+	_unseen = 0.0 if always_detailed or laying or _on_screen() else _unseen+delta
+	if is_instance_valid(body) and body.visible and (_unseen<=0.0 or _unseen>=0.12):
+		if _unseen>0.0:
+			delta = _unseen
+			_unseen = 0.0001
 		if is_instance_valid(_holster):
 			_holster.visible = health>0 and not armed
 		var gaze := _response_angles() if response_look.is_finite() else Vector2(look*0.22,look)

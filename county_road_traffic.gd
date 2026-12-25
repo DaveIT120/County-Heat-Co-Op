@@ -104,6 +104,9 @@ func _lane_position(lane: Dictionary, index: int, progress: float) -> Dictionary
 func _physics_process(delta: float) -> void:
 	if not world.in_game:
 		return
+	delta = preload("res://sim_lod.gd").per_frame(self,delta)
+	if delta<=0.0:
+		return
 	for id: Vector2i in cars.keys():
 		_advance(id,delta)
 	_tick += delta

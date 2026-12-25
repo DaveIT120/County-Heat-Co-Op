@@ -372,6 +372,9 @@ func _build_van() -> Node3D:
 func _physics_process(delta: float) -> void:
 	if deployment.is_empty():
 		return
+	delta = preload("res://sim_lod.gd").per_frame(self,delta)
+	if delta<=0.0:
+		return
 	var now: float = manager.world.clock.seconds()
 	_torch_tick -= delta
 	if _torch_tick<=0.0:

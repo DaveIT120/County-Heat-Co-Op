@@ -283,7 +283,8 @@ func _physics_process(delta: float) -> void:
 			room_timer = 0.0
 			return
 	for building in multilevel_buildings:
-		building.update_rooms(visitors)
+		if building.update_rooms(visitors):
+			room_timer = 0.0
 	var clock = get_parent().get_parent().clock
 	if clock and multiplayer.is_server():
 		for building in buildings:

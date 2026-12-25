@@ -123,6 +123,7 @@ func setup(host: Node3D) -> void:
 	entries.name = "EntryRoutes"
 	add_child(entries)
 	entries.build(self)
+	preload("res://sim_lod.gd").cap_range(entries,360.0)
 	cinema = Cinema.new()
 	cinema.name = "Cinematic"
 	add_child(cinema)

@@ -108,6 +108,13 @@ static func compact(root: Node3D, skip: Node = null, vest: Node = null) -> void:
 	_compact(root, skip, vest, root == vest)
 
 
+static func _on_head(part: Node) -> bool:
+	var figure := part.get_parent()
+	while figure and not figure.get("_head") is Node3D:
+		figure = figure.get_parent()
+	return figure != null and (figure.get("_head") as Node).is_ancestor_of(part)
+
+
 static func _compact(root: Node3D, skip: Node, vest: Node, in_vest: bool) -> void:
 	var instances := []
 	_collect(root, Transform3D.IDENTITY, instances, skip, vest, in_vest)
@@ -122,7 +129,14 @@ static func _compact(root: Node3D, skip: Node, vest: Node, in_vest: bool) -> voi
 		var entry: Array = instances[index]
 		multi.set_instance_transform(index, entry[0])
 		multi.set_instance_color(index, entry[1])
-		entry[2].hide()
+		# Das Einzelteil steckt jetzt im MultiMesh. Versteckt würde es trotzdem bei jeder Bewegung
+		# der Figur mitgerechnet, darum ganz entfernen. Am Kopf hält crew_face.gd noch Verweise.
+		var part: Node = entry[2]
+		if part.get_child_count() > 0 or _on_head(part):
+			part.hide()
+		else:
+			part.get_parent().remove_child(part)
+			part.queue_free()
 	var visual := MultiMeshInstance3D.new()
 	visual.multimesh = multi
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

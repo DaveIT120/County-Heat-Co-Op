@@ -131,6 +131,9 @@ func _lock_key(fixture: Node3D, site: Node3D) -> StringName:
 func _physics_process(delta: float) -> void:
 	if not world:
 		return
+	delta = preload("res://sim_lod.gd").per_frame(self,delta)
+	if delta<=0.0:
+		return
 	_next_scan -= delta
 	_update_cameras()
 	if multiplayer.is_server():

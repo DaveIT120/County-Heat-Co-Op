@@ -53,6 +53,9 @@ var _pickup_toast: PanelContainer
 var _pickup_icon: Control
 var _pickup_label: Label
 var _pickup_left := 0.0
+var _live: Control
+var _live_shown := false
+@onready var _pen: CanvasItem = self
 
 
 func crime_display(masked: bool, stars: int, progress: float, report: float) -> void:
@@ -79,6 +82,13 @@ func update_county(time: String, property_name: String, difficulty: String, show
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_live = Control.new()
+	_live.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_live)
+	_live.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_live.draw.connect(_draw_live)
+	# Jede Änderung an den Anzeigen (queue_redraw von außen) zieht die Ebene mit nach.
+	draw.connect(_live.queue_redraw)
 	_pickup_toast = PanelContainer.new()
 	add_child(_pickup_toast)
 	_pickup_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -124,7 +134,7 @@ func show_hit(amount: int, origin: Vector3, blocked := 0) -> void:
 func show_incoming_fire(origin: Vector3) -> void:
 	incoming_origin = origin
 	incoming_time = INCOMING_DURATION
-	queue_redraw()
+	_live.queue_redraw()
 
 
 func set_aim_display(optical_crosshair: bool, magnification: int, scope_only := false) -> void:
@@ -145,7 +155,7 @@ func set_throw_charge(value: float) -> void:
 func confirm_hit(kind: StringName) -> void:
 	_marker_kind = kind
 	_marker_time = 0.52 if kind in [&"parry", &"parried", &"blocked"] else 0.34 if kind == &"headshot" else 0.23
-	queue_redraw()
+	_live.queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -156,15 +166,22 @@ func _process(delta: float) -> void:
 			_pickup_toast.hide()
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if captured != reticle_visible or hit_time > 0.0 or incoming_time > 0.0 or _marker_time > 0.0 or captured and not hearing_cues.is_empty():
-		reticle_visible = captured
+		if captured != reticle_visible:
+			reticle_visible = captured
+			queue_redraw()
 		hit_time = maxf(0.0, hit_time - delta)
 		incoming_time = maxf(0.0, incoming_time - delta)
 		_marker_time = maxf(0.0, _marker_time - delta)
-		queue_redraw()
+		_live.queue_redraw()
+		_live_shown = true
+	elif _live_shown:
+		# Ein letztes Mal, damit nichts Abgelaufenes stehen bleibt.
+		_live_shown = false
+		_live.queue_redraw()
 
 
 func _label(pos: Vector2, value: String, pixels: int, color: Color, width := -1.0) -> void:
-	draw_string(ThemeDB.fallback_font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, width, pixels, color)
+	_pen.draw_string(ThemeDB.fallback_font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, width, pixels, color)
 
 
 func _bearing(origin: Vector3) -> Vector2:
@@ -184,10 +201,10 @@ func _draw_incoming(center: Vector2) -> void:
 	var outward := bearing.normalized()
 	var side := outward.orthogonal()
 	var fade := minf(1.0, incoming_time * 2.8)
-	draw_arc(center, 95, angle - 0.235, angle + 0.235, 22, Color(PANEL, fade), 9, true)
-	draw_arc(center, 95, angle - 0.235, angle + 0.235, 22, Color(ACCENT, fade), 4, true)
+	_pen.draw_arc(center, 95, angle - 0.235, angle + 0.235, 22, Color(PANEL, fade), 9, true)
+	_pen.draw_arc(center, 95, angle - 0.235, angle + 0.235, 22, Color(ACCENT, fade), 4, true)
 	var arrow := PackedVector2Array([center + outward * 113, center + outward * 103 + side * 6, center + outward * 103 - side * 6])
-	draw_colored_polygon(arrow, Color(ACCENT, fade))
+	_pen.draw_colored_polygon(arrow, Color(ACCENT, fade))
 
 
 func _draw_awareness(center: Vector2, scale_factor: float) -> void:
@@ -205,16 +222,16 @@ func _draw_awareness(center: Vector2, scale_factor: float) -> void:
 		var dot := center+direction*distance
 		var value := clampf(float(marker.value),0.0,1.0)
 		var ink := HIT if marker.calling else ACCENT.lerp(HIT,value)
-		draw_colored_polygon(PackedVector2Array([dot+direction*9,dot-direction*2+side*6,dot-direction*2-side*6]),ink)
+		_pen.draw_colored_polygon(PackedVector2Array([dot+direction*9,dot-direction*2+side*6,dot-direction*2-side*6]),ink)
 		var bar := dot-direction*8
-		draw_line(bar-side*17,bar+side*17,PANEL,7,true)
-		draw_line(bar-side*16,bar+side*(32.0*value-16.0),ink,3,true)
+		_pen.draw_line(bar-side*17,bar+side*17,PANEL,7,true)
+		_pen.draw_line(bar-side*16,bar+side*(32.0*value-16.0),ink,3,true)
 		if marker.calling:
 			_label(dot-direction*22-Vector2(3,-4),"!",18,HIT)
 		elif marker.get("camera",false):
 			var lens := dot-direction*22
-			draw_rect(Rect2(lens-Vector2(7,4),Vector2(11,8)),ink,false,1.4)
-			draw_colored_polygon(PackedVector2Array([lens+Vector2(4,0),lens+Vector2(8,-4),lens+Vector2(8,4)]),ink)
+			_pen.draw_rect(Rect2(lens-Vector2(7,4),Vector2(11,8)),ink,false,1.4)
+			_pen.draw_colored_polygon(PackedVector2Array([lens+Vector2(4,0),lens+Vector2(8,-4),lens+Vector2(8,4)]),ink)
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		for actor in hearing_cues:
@@ -224,38 +241,52 @@ func _draw_awareness(center: Vector2, scale_factor: float) -> void:
 			if camera.is_position_behind(point):
 				continue
 			var at := camera.unproject_position(point)/scale_factor
-			draw_circle(at,10.5,PANEL)
+			_pen.draw_circle(at,10.5,PANEL)
 			_label(at+Vector2(-4.2,5.7),"?",16,ACCENT)
 
 
-func _draw() -> void:
+## Alles, was sich im Gefecht jedes Bild ändert: Fadenkreuz, Treffer, Beschuss, Warnungen. Liegt auf
+## einer eigenen Ebene, damit die rund 30 Texte der Anzeigen nicht jedes Mal mit neu entstehen.
+func _draw_live() -> void:
+	_pen = _live
 	var scale_factor := clampf(minf(size.x / 800.0, size.y / 450.0), 0.4, 1.25)
-	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_factor)
+	_pen.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_factor)
 	var area := size / scale_factor
 	var center := area * 0.5
 	if reticle_visible and not _optical_crosshair:
-		draw_circle(center, 3.0, PANEL)
-		draw_circle(center, 1.6, TEXT)
-	if reticle_visible and _scope_zoom > 0:
-		var zoom_pos := Vector2(center.x - 24, center.y + 42 if _scope_only else area.y - 61)
-		if not _scope_only:
-			draw_rect(Rect2(zoom_pos, Vector2(48, 25)), PANEL)
-		draw_string(ThemeDB.fallback_font, zoom_pos + Vector2(0, 18), "%d×" % _scope_zoom, HORIZONTAL_ALIGNMENT_CENTER, 48, 15, ACCENT)
+		_pen.draw_circle(center, 3.0, PANEL)
+		_pen.draw_circle(center, 1.6, TEXT)
 	if _marker_time > 0.0:
 		_draw_marker(center)
 	if reticle_visible:
 		_draw_awareness(center,scale_factor)
+	if not _scope_only:
+		_draw_hits(center, area)
+	_pen = self
+
+
+func _draw() -> void:
+	_pen = self
+	var scale_factor := clampf(minf(size.x / 800.0, size.y / 450.0), 0.4, 1.25)
+	_pen.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_factor)
+	var area := size / scale_factor
+	var center := area * 0.5
+	if reticle_visible and _scope_zoom > 0:
+		var zoom_pos := Vector2(center.x - 24, center.y + 42 if _scope_only else area.y - 61)
+		if not _scope_only:
+			_pen.draw_rect(Rect2(zoom_pos, Vector2(48, 25)), PANEL)
+		_pen.draw_string(ThemeDB.fallback_font, zoom_pos + Vector2(0, 18), "%d×" % _scope_zoom, HORIZONTAL_ALIGNMENT_CENTER, 48, 15, ACCENT)
 	if _scope_only:
 		return
 	if county_visible and is_instance_valid(player) and player.field_site:
 		_draw_compass(area)
 	if county_visible and not county_time.is_empty():
-		draw_rect(Rect2(Vector2(18,34),Vector2(120,26)), PANEL)
+		_pen.draw_rect(Rect2(Vector2(18,34),Vector2(120,26)), PANEL)
 		_label(Vector2(28,52),county_time,14,ACCENT,107)
-		draw_rect(Rect2(Vector2(143,34),Vector2(96,26)), PANEL)
+		_pen.draw_rect(Rect2(Vector2(143,34),Vector2(96,26)), PANEL)
 		_label(Vector2(153,52),"$%d" % county_money,14,TEXT,81)
 	if county_visible and not property_label.is_empty():
-		draw_rect(Rect2(Vector2(18,65),Vector2(330,45)), PANEL)
+		_pen.draw_rect(Rect2(Vector2(18,65),Vector2(330,45)), PANEL)
 		_label(Vector2(28,83),property_label,14,TEXT,280)
 		var actions := "[%s] Beute" % Bindings.display_name(&"property_info")
 		if _mask_available:
@@ -265,7 +296,7 @@ func _draw() -> void:
 		_label(Vector2(20,79),"[%s halten] Maske abziehen" % Bindings.display_name(&"toggle_mask"),13,ACCENT)
 	if county_visible and (_masked or _wanted>0):
 		var line := Vector2(area.x/2-76.0,48)
-		draw_rect(Rect2(line,Vector2(152,29)),PANEL)
+		_pen.draw_rect(Rect2(line,Vector2(152,29)),PANEL)
 		for i in 5:
 			_label(line+Vector2(18+i*24,21),"★" if i<_wanted else "☆",19,ACCENT if i<_wanted else MUTED)
 	if _mask_meter >= 0.0:
@@ -276,26 +307,26 @@ func _draw() -> void:
 		_action_meter(center+Vector2(-87,97),"Notruf wird aufgebaut",_report_meter,HIT)
 	if _throw_charge >= 0.0:
 		var power_pos := center + Vector2(-60, 59)
-		draw_rect(Rect2(power_pos, Vector2(120, 26)), PANEL)
-		draw_string(ThemeDB.fallback_font, power_pos + Vector2(0, 14), "WURFKRAFT", HORIZONTAL_ALIGNMENT_CENTER, 120, 11, TEXT)
-		draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112, 4)), MUTED)
-		draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112 * _throw_charge, 4)), ACCENT)
+		_pen.draw_rect(Rect2(power_pos, Vector2(120, 26)), PANEL)
+		_pen.draw_string(ThemeDB.fallback_font, power_pos + Vector2(0, 14), "WURFKRAFT", HORIZONTAL_ALIGNMENT_CENTER, 120, 11, TEXT)
+		_pen.draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112, 4)), MUTED)
+		_pen.draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112 * _throw_charge, 4)), ACCENT)
 	var hp := Vector2(18, area.y - 78)
-	draw_rect(Rect2(hp, Vector2(174, 60)), PANEL)
+	_pen.draw_rect(Rect2(hp, Vector2(174, 60)), PANEL)
 	_label(hp + Vector2(12, 21), "GESUNDHEIT", 12, MUTED)
 	_label(hp + Vector2(125, 22), str(health), 18, TEXT)
-	draw_rect(Rect2(hp + Vector2(12, 35), Vector2(150, 9)), Color("#404b50"))
-	draw_rect(Rect2(hp + Vector2(12, 35), Vector2(1.5 * health, 9)), HIT if health <= 30 else Color("#81dcaf"))
+	_pen.draw_rect(Rect2(hp + Vector2(12, 35), Vector2(150, 9)), Color("#404b50"))
+	_pen.draw_rect(Rect2(hp + Vector2(12, 35), Vector2(1.5 * health, 9)), HIT if health <= 30 else Color("#81dcaf"))
 	if not vest_label.is_empty():
-		draw_rect(Rect2(hp + Vector2(0, -28), Vector2(174, 24)), PANEL)
+		_pen.draw_rect(Rect2(hp + Vector2(0, -28), Vector2(174, 24)), PANEL)
 		_label(hp + Vector2(12, -11), vest_label, 13, ACCENT, 150)
 
 	var slots := Vector2(area.x - 544, area.y - 78)
 	for i in SLOT_NAMES.size():
 		var pos := slots + Vector2(i * 106, 0)
-		draw_rect(Rect2(pos, Vector2(102, 60)), PANEL)
+		_pen.draw_rect(Rect2(pos, Vector2(102, 60)), PANEL)
 		if i == active_slot:
-			draw_rect(Rect2(pos, Vector2(102, 3)), ACCENT)
+			_pen.draw_rect(Rect2(pos, Vector2(102, 3)), ACCENT)
 		_label(pos + Vector2(8, 24), SLOT_NAMES[i], 12, ACCENT if i == active_slot else MUTED,74)
 		var shortcut := Bindings.display_name(Bindings.SLOT_ACTIONS[i])
 		if shortcut.length() <= 3:
@@ -307,9 +338,11 @@ func _draw() -> void:
 	if active_slot < 2:
 		var title := calibers[active_slot] if not calibers[active_slot].is_empty() else "Munition"
 		detail = "%s  ·  ∞" % title if infinite_ammo and not calibers[active_slot].is_empty() else "%s  ·  %d / %d" % [title, magazine[active_slot], reserve[active_slot]]
-	draw_rect(Rect2(slots + Vector2(270, -31), Vector2(256, 28)), PANEL)
+	_pen.draw_rect(Rect2(slots + Vector2(270, -31), Vector2(256, 28)), PANEL)
 	_label(slots + Vector2(280, -11), detail, 15, TEXT, 238)
 
+
+func _draw_hits(center: Vector2, area: Vector2) -> void:
 	if incoming_time > 0.0:
 		_draw_incoming(center)
 	if hit_time <= 0.0:
@@ -318,18 +351,18 @@ func _draw() -> void:
 	var bearing := _bearing(hit_origin)
 	if bearing.length_squared() > 0.001:
 		var angle := bearing.angle()
-		draw_arc(center, 62, angle - 0.33, angle + 0.33, 22, Color(HIT, fade), 6, true)
-	draw_rect(Rect2(Vector2.ZERO, area), Color(HIT, 0.22 * maxf(0, (hit_time - 0.75) / 0.35)))
+		_pen.draw_arc(center, 62, angle - 0.33, angle + 0.33, 22, Color(HIT, fade), 6, true)
+	_pen.draw_rect(Rect2(Vector2.ZERO, area), Color(HIT, 0.22 * maxf(0, (hit_time - 0.75) / 0.35)))
 	_label(center + Vector2(-16, 95), "−%d" % damage_amount, 20, Color(HIT, fade))
 	if armor_blocked > 0:
 		_label(center + Vector2(-58, 117), "Weste −%d Schaden" % armor_blocked, 14, Color(ACCENT, fade))
 
 
 func _action_meter(at: Vector2, title: String, progress: float, tint: Color) -> void:
-	draw_rect(Rect2(at,Vector2(174,27)),PANEL)
+	_pen.draw_rect(Rect2(at,Vector2(174,27)),PANEL)
 	_label(at+Vector2(9,15),title,12,TEXT,156)
-	draw_rect(Rect2(at+Vector2(8,19),Vector2(158,4)),MUTED)
-	draw_rect(Rect2(at+Vector2(8,19),Vector2(158*progress,4)),tint)
+	_pen.draw_rect(Rect2(at+Vector2(8,19),Vector2(158,4)),MUTED)
+	_pen.draw_rect(Rect2(at+Vector2(8,19),Vector2(158*progress,4)),tint)
 
 
 func _draw_compass(area: Vector2) -> void:
@@ -342,17 +375,17 @@ func _draw_compass(area: Vector2) -> void:
 	var offset: Vector2 = nav.marker-Vector2(player.global_position.x,player.global_position.z)
 	var heading := angle_difference(axis.angle(),nav.bearing.angle() if not nav.instruction.is_empty() else offset.angle())
 	var center := Vector2(area.x*0.5,23)
-	draw_rect(Rect2(center-Vector2(126,14),Vector2(252,29)),PANEL)
+	_pen.draw_rect(Rect2(center-Vector2(126,14),Vector2(252,29)),PANEL)
 	for direction in [["N",-PI/2],["O",0.0],["S",PI/2],["W",PI]]:
 		var angle := angle_difference(axis.angle(),float(direction[1]))
 		if absf(angle)<1.17:
 			_label(center+Vector2(angle*103.0-4,2),direction[0],11,MUTED)
 	var pin := center+Vector2(clampf(heading*102,-114,114),7)
 	var tint := Color("#61dbf1")
-	draw_colored_polygon(PackedVector2Array([pin+Vector2(0,-5),pin+Vector2(5,0),pin+Vector2(0,5),pin+Vector2(-5,0)]),tint)
+	_pen.draw_colored_polygon(PackedVector2Array([pin+Vector2(0,-5),pin+Vector2(5,0),pin+Vector2(0,5),pin+Vector2(-5,0)]),tint)
 	if nav.instruction.is_empty():
 		return
-	draw_rect(Rect2(center+Vector2(-126,15),Vector2(252,27)),PANEL)
+	_pen.draw_rect(Rect2(center+Vector2(-126,15),Vector2(252,27)),PANEL)
 	var distance := "%.1f km" % (nav.remaining/1000.0) if nav.remaining>=1000 else "%d m" % roundi(nav.remaining)
 	_label(center+Vector2(-114,34),nav.instruction,15,tint)
 	_label(center+Vector2(57,34),distance,14,TEXT)
@@ -380,7 +413,7 @@ func _draw_marker(center: Vector2) -> void:
 	var reach := 13.0 if _marker_kind == &"headshot" else 11.0
 	var stroke := 3.0 if _marker_kind == &"headshot" else 2.0
 	for direction in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		draw_line(center + direction * 5, center + direction * reach, Color(PANEL, fade), stroke + 2.0, true)
-		draw_line(center + direction * 5, center + direction * reach, Color(color, fade), stroke, true)
+		_pen.draw_line(center + direction * 5, center + direction * reach, Color(PANEL, fade), stroke + 2.0, true)
+		_pen.draw_line(center + direction * 5, center + direction * reach, Color(color, fade), stroke, true)
 	if not label.is_empty():
-		draw_string(ThemeDB.fallback_font, center + Vector2(-65, -22), label, HORIZONTAL_ALIGNMENT_CENTER, 130, 13, Color(color, fade))
+		_pen.draw_string(ThemeDB.fallback_font, center + Vector2(-65, -22), label, HORIZONTAL_ALIGNMENT_CENTER, 130, 13, Color(color, fade))
