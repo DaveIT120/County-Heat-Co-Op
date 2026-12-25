@@ -1759,6 +1759,8 @@ func flee_gunshot(actor: Citizen, delta: float) -> bool:
 			actor.panic_leaving = actor.panic_goal.is_finite()
 		if not actor.panic_goal.is_finite():
 			actor.panic_goal = _panic_goal(actor,danger,indoors)
+			# Nach dem Ausweichen den Ausgang wieder versuchen.
+			actor.panic_trapped = false
 		actor.navigation.clear()
 		actor.nav_blocked = 0.0
 		if not actor.panic_goal.is_finite():
@@ -2125,7 +2127,7 @@ func _update_air(delta: float) -> void:
 			continue
 		var pilot: Helicopter = _air_units[unit]
 		var suspect := world.players.get_node_or_null(str(peer)) as Node3D
-		pilot.patrol(world.crime.air_lead(peer),now,delta,clock.night)
+		pilot.patrol(world.crime.last_position(peer),now,delta,clock.night)
 		if not multiplayer.is_server():
 			pilot.follow_host(delta)
 		else:
@@ -2135,7 +2137,7 @@ func _update_air(delta: float) -> void:
 				pilot.in_sight = suspect!=null and suspect.health>0 and pilot.sees(suspect)
 				if pilot.in_sight:
 					world.crime.spot(peer,suspect.global_position)
-			var lead: Vector3 = suspect.global_position if watched.has(peer) and suspect else world.crime.air_lead(peer)
+			var lead: Vector3 = suspect.global_position if watched.has(peer) and suspect else world.crime.last_position(peer)
 			pilot.track(lead,now-world.crime.last_contact(peer),delta)
 			if not multiplayer.get_peers().is_empty() and now>=pilot.next_sync:
 				pilot.next_sync = now+0.10
@@ -2538,7 +2540,7 @@ func _can_see(actor: Citizen, target: Vector3) -> bool:
 
 
 func _suspect_sight(officer: Citizen, suspect: CharacterBody3D, suspect_car: Node3D = null) -> Vector3:
-	var reach := 85.0 if is_instance_valid(officer.seated_car) else 70.0
+	var reach := 138.0 if is_instance_valid(officer.seated_car) else 70.0
 	if not is_instance_valid(suspect) or suspect.global_position.distance_squared_to(officer.global_position)>reach*reach:
 		return Vector3.INF
 	var from := officer.global_position+Vector3.UP*1.35
@@ -2566,10 +2568,22 @@ func _tracked_suspect(officer: Citizen, suspect: CharacterBody3D, suspect_car: N
 	var car_id := suspect_car.get_instance_id() if is_instance_valid(suspect_car) else 0
 	if cache.get("peer",0)==peer and cache.get("car",-1)==car_id and now<float(cache.next) and suspect.global_position.distance_squared_to(cache.at)<4.0:
 		return cache.point
-	var point := _suspect_sight(officer,suspect,suspect_car)
+	# Während der Flucht sieht die Polizei nur, was in ihrem roten Kegel liegt; ihn zeigt county_security.gd.
+	var point := Vector3.INF
+	if officer.response_uniform=="mafia" or world.crime.escape_left(peer)<0.0 or _in_escape_cone(officer,suspect):
+		point = _suspect_sight(officer,suspect,suspect_car)
 	officer.set_meta("suspect_sight",{"peer":peer,"car":car_id,"at":suspect.global_position,"point":point,
 		"next":now+0.095+float(officer.get_instance_id()%5)*0.016})
 	return point
+
+
+func _in_escape_cone(officer: Citizen, suspect: Node3D) -> bool:
+	var watcher: Node3D = officer.seated_car if is_instance_valid(officer.seated_car) else officer
+	var offset := suspect.global_position-Vector3.UP*0.85-watcher.global_position
+	var flat := offset.slide(Vector3.UP)
+	if absf(offset.y)>2.7 or flat.length()>Vision.ESCAPE_REACH:
+		return false
+	return flat.length_squared()<1.0 or flat.normalized().dot(-watcher.global_basis.z.slide(Vector3.UP).normalized())>=cos(Vision.HALF_ANGLE)
 
 
 @rpc("authority","call_remote","reliable")
@@ -2697,12 +2711,12 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 	for crew in data.crew:
 		if wanted and crew.health>0 and _tracked_suspect(crew,suspect,suspect_car).is_finite():
 			sees_suspect = true
-			_report_sight(data,suspect,suspect_car!=null)
+			world.crime.spot(data.peer,suspect.global_position)
 			if suspect_car and data.arrival>=0.0 and not car.wrecked and not car.player_owned:
 				data.returning = true
 			break
-	var lead: Vector3 = suspect.global_position if mafia else _unit_lead(data) if wanted else data.approach
-	var contact := _unit_contact(data)
+	var lead: Vector3 = suspect.global_position if mafia else world.crime.last_position(data.peer) if wanted else data.approach
+	var contact: float = world.crime.lead_time(data.peer)
 	if multiplayer.is_server() and wanted and not mafia and _should_relocate(data,lead,contact,now):
 		_relocate_unit(data,lead,now)
 		return
@@ -2799,25 +2813,6 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			continue
 		officer.set_meta("response_delta",0.0)
 		_respond(data,officer,index,now,budget_delta)
-
-
-## Wer den Verdächtigen im Auto sieht, weiß es nur selbst: Streifen geben die Jagd nicht weiter. Alle
-## Einheiten auf einmal führt nur der Hubschrauber. Zu Fuß meldet jeder Beamte die Stelle wie gewohnt.
-func _report_sight(data: Dictionary, suspect: Node3D, in_car: bool) -> void:
-	data.own_lead = suspect.global_position
-	data.own_time = clock.seconds()
-	if in_car:
-		world.crime.sighted(data.peer,suspect.global_position)
-	else:
-		world.crime.spot(data.peer,suspect.global_position)
-
-
-func _unit_lead(data: Dictionary) -> Vector3:
-	return data.own_lead if float(data.get("own_time",-1000.0))>world.crime.lead_time(data.peer) else world.crime.last_position(data.peer)
-
-
-func _unit_contact(data: Dictionary) -> float:
-	return maxf(float(data.get("own_time",-1000.0)),world.crime.lead_time(data.peer))
 
 
 ## Hängt der Wagen fest (oder ist die Besatzung weit abgehängt), obwohl die Einheit weiß, wo der Spieler ist?
@@ -3577,11 +3572,11 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 		var same_floor := true
 		if suspect and suspect.health > 0:
 			visible_point = _tracked_suspect(officer,suspect)
-			var last: Vector3 = suspect.global_position if data.role=="mafia" else _unit_lead(data)
+			var last: Vector3 = suspect.global_position if data.role=="mafia" else world.crime.last_position(data.peer)
 			if last.is_finite():
 				target = last-Vector3.UP*0.82
 			if visible_point.is_finite():
-				_report_sight(data,suspect,world.field_site.occupied_car(data.peer)!=null)
+				world.crime.spot(data.peer,suspect.global_position)
 				var shape: CapsuleShape3D = suspect.collider.shape
 				target = suspect.collider.global_position-Vector3.UP*(shape.height*0.5-0.045)
 				same_floor = _pursuit_same_floor(officer.global_position,target)
@@ -3595,7 +3590,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 		officer.armed = same_floor and visible_point.is_finite() and visible_point.distance_to(officer.global_position)<32.0
 		var site := _pursuit_building(target) if suspect else null
 		var balcony: Node3D = site.balcony_at(target) if site else null
-		if suspect and not visible_point.is_finite() and not site and officer.global_position.distance_squared_to(target)<22.0*22.0 and now-_unit_contact(data)>4.5:
+		if suspect and not visible_point.is_finite() and not site and officer.global_position.distance_squared_to(target)<22.0*22.0 and now-world.crime.lead_time(data.peer)>4.5:
 			var heading := float(int(data.serial)+index)*0.93+floorf(now/8.0)*1.5
 			target = _pavement(_xy(target)+Vector2.from_angle(heading)*(4.0+float(index%3)*2.8))
 		var assignment := _balcony_assignment(data,index,site) if balcony else ""

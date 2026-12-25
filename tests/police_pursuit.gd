@@ -69,20 +69,20 @@ func run() -> void:
 	population.ensure_pursuit(1,5,start)
 	check(population._air_units.size()==3,"Ersatz kommt nach der Wartezeit")
 
-	# Autojagd: Nur der Hubschrauber meldet an alle.
+	# Autojagd: Streifen und Hubschrauber melden an alle.
 	clear()
 	await frames(5)
 	var car: Node3D = field.car
 	car.driver_id = 1; player.vehicle = car
 	player.global_position = car.driver_position()
 	set_stars(1,Vector3(-300,1,-300))
-	await frames(2)
-	var stale: Vector3 = crime.last_position(1)
-	var data := {"peer":1}
-	await create_timer(0.02).timeout
-	population._report_sight(data,player,true)
-	check(crime.last_position(1)==stale and flat(population._unit_lead(data),player.global_position)<0.1,"Streife sieht das Auto: nur sie kennt die Stelle")
-	check(flat(population._unit_lead({"peer":1}),stale)<0.1,"andere Streifen fahren zur alten Meldung")
+	population._pending_units.clear()
+	var watch := Transform3D(Basis(Vector3.UP,PI*0.5),car.global_position+Vector3(14,0.1,0))
+	population.dispatch(9000,watch,player.global_position,"police",1,NodePath(),4)
+	await frames(12)
+	check(flat(crime.last_position(1),player.global_position)<2.0,"Streife sieht das Auto: alle wissen es")
+	clear()
+	await frames(3)
 	set_stars(3,Vector3(-300,1,-300))
 	await frames(2)
 	var eye := pilot(0)
@@ -137,6 +137,32 @@ func run() -> void:
 	await frames(300)
 	check(crime.escape_left(1)<left-4.0 and crime.wanted(1)==2,"er zählt herunter, die Sterne bleiben")
 	check(player.hud._escape>0.0,"Anzeige über den Sternen")
+	# Rote Kegel während der Flucht
+	player.global_position = start
+	var officer: Node3D = preload("res://city_resident.gd").new()
+	population.add_child(officer)
+	officer.build({"seed":3,"owner":"Test","description":"","uniform":"police"},true)
+	officer.global_position = start+Vector3(0,-0.85,20)
+	officer.rotation.y = PI
+	await frames(3)
+	w.security._scan_vision()
+	var cone: Dictionary = {}
+	for source in w.security.vision_sources:
+		if source.body==officer: cone = source
+	check(cone.path.size()>3 and cone.reach==26.0,"Polizeikegel sind während der Flucht wieder da")
+	check(crime.escape_left(1)>0.0 and not population._tracked_suspect(officer,player).is_finite(),"abgewandter Beamter in 20 m sieht nichts")
+	officer.rotation.y = 0.0
+	officer.set_meta("suspect_sight",{})
+	check(population._tracked_suspect(officer,player).is_finite(),"im Kegel wird man gesehen")
+	w.security._scan_vision()
+	check(crime.escape_left(1)<0.0 or crime.last_contact(1)>=w.clock.seconds()-0.1,"und die Jagd beginnt neu")
+	await frames(2)
+	w.security._scan_vision()
+	for source in w.security.vision_sources:
+		if source.body==officer: cone = source
+	check(cone.path.is_empty(),"in der Verfolgung sind die Kegel weg")
+	officer.free()
+	player.global_position = Vector3(-1500,60,1500)
 	crime.spot(1,start)
 	await frames(3)
 	check(crime.escape_left(1)<0.0 and crime.wanted(1)==2,"gesehen: Countdown weg, Jagd geht weiter")

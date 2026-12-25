@@ -1,6 +1,8 @@
 extends RefCounted
 
 const HALF_ANGLE := 0.53
+## Reichweite der Polizeikegel, solange der Flucht-Countdown läuft.
+const ESCAPE_REACH := 26.0
 const RED := Color(0.94,0.12,0.15,0.24)
 
 

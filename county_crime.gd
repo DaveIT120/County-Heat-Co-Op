@@ -32,7 +32,7 @@ var heist_locks := {}
 func _state(peer: int) -> Dictionary:
 	if not states.has(peer):
 		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"last_seen":-100.0,
-			"position":Vector3.INF,"next_dispatch":0.0,"lead_time":-100.0,"seen_at":Vector3.INF,
+			"position":Vector3.INF,"next_dispatch":0.0,"lead_time":-100.0,
 			"engaged":false,"since":0.0,"escape_until":0.0}
 	return states[peer]
 
@@ -53,15 +53,9 @@ func last_contact(peer: int) -> float:
 	return _state(peer).last_seen
 
 
-## Zeitpunkt der letzten Meldung, die alle Einheiten kennen (last_position).
+## Zeitpunkt der letzten Meldung (last_position).
 func lead_time(peer: int) -> float:
 	return _state(peer).lead_time
-
-
-## Wo die Polizei den Spieler zuletzt gesehen hat, auch wenn nur eine einzelne Streife ihn sah.
-func air_lead(peer: int) -> Vector3:
-	var state := _state(peer)
-	return state.seen_at if Vector3(state.seen_at).is_finite() and float(state.last_seen)>float(state.lead_time) else state.position
 
 
 ## Restliche Sekunden bis zum Entkommen, -1 ohne laufende Flucht.
@@ -188,27 +182,17 @@ func can_fire(peer: int, at: Vector3) -> bool:
 	return masked(peer) or range_bounds.has_point(Vector2(at.x,at.z))
 
 
-## Meldung an alle Einheiten: Hubschrauber, Zeugen, Kameras und Beamte zu Fuß.
+## Meldung an alle Einheiten: Hubschrauber, Streifen, Beamte zu Fuß, Zeugen und Kameras.
 func spot(peer: int, at: Vector3, contact := true) -> void:
 	if multiplayer.is_server() and wanted(peer) > 0:
 		var state := _state(peer)
 		state.position = at
 		state.last_seen = world.clock.seconds()
 		state.lead_time = state.last_seen
-		state.seen_at = at
 		state.engaged = state.engaged or contact
 		if state.last_seen >= float(state.get("next_lead",0.0)) and not multiplayer.get_peers().is_empty():
 			state.next_lead = state.last_seen+0.40
 			_receive_lead.rpc(peer,at,state.last_seen)
-
-
-## Eine Streife sieht den Spieler im Auto: Die Flucht ist unterbrochen, aber nur diese Streife weiß, wo er ist.
-func sighted(peer: int, at: Vector3) -> void:
-	if multiplayer.is_server() and wanted(peer) > 0:
-		var state := _state(peer)
-		state.last_seen = world.clock.seconds()
-		state.seen_at = at
-		state.engaged = true
 
 
 @rpc("authority","call_remote","unreliable_ordered")
@@ -225,10 +209,7 @@ func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked
 	if is_instance_valid(witness) and ((witness is Citizen and not witness.reports_to_police()) or witness.has_meta("cashier") or world.security.is_subdued(witness)):
 		return
 	if wanted(peer)>0:
-		if police and world.field_site.occupied_car(peer)!=null:
-			sighted(peer,at)
-		else:
-			spot(peer,at)
+		spot(peer,at)
 		if not attacked:
 			return
 	if police:

@@ -34,6 +34,7 @@ var _opened := {}
 var local_intimidation_target: Citizen
 var _next_scan := 0.0
 var _cones: MeshInstance3D
+var _escaping := false
 var _cone_material: StandardMaterial3D
 var vision_sources: Array[Dictionary] = []
 var _test_profiles := {}
@@ -746,7 +747,14 @@ func _scan_vision() -> void:
 	vision_sources.clear()
 	var local := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as Node3D
 	var space := get_world_3d().direct_space_state
-	var allow: bool = local!=null and world.crime.masked(multiplayer.get_unique_id()) and world.crime.wanted(multiplayer.get_unique_id())==0
+	var me := multiplayer.get_unique_id()
+	# Kegel sieht man beim Schleichen und wieder, sobald der Flucht-Countdown läuft.
+	_escaping = local!=null and world.crime.escape_left(me)>=0.0
+	var chase_over: bool = world.players.get_children().any(func(player): return world.crime.escape_left(player.get_multiplayer_authority())>=0.0)
+	var police_reach := Vision.ESCAPE_REACH if chase_over else 0.0
+	var masked: bool = local!=null and world.crime.masked(me)
+	var allow: bool = masked and (world.crime.wanted(me)==0 or _escaping)
+	var allow_police := allow or _escaping
 	var vertices := PackedVector3Array()
 	_casino_witnesses(local,allow,space,vertices)
 	var nearby: Array[Vector3] = []
@@ -757,14 +765,14 @@ func _scan_vision() -> void:
 			continue
 		if not body.uniform and not nearby.any(func(at): return at.distance_squared_to(body.global_position)<48.0*48.0):
 			continue
-		_record_vision(body,body.global_position+Vector3.UP*0.09,16.0 if body.uniform else 10.0,
-			"police" if body.uniform else "civilian",local,allow,space,vertices)
+		_record_vision(body,body.global_position+Vector3.UP*0.09,maxf(16.0,police_reach) if body.uniform else 10.0,
+			"police" if body.uniform else "civilian",local,allow_police if body.uniform else allow,space,vertices)
 	for unit in world.population._dispatches:
 		var car: Node3D = unit.car
 		if not is_instance_valid(car) or car.wrecked or unit.role=="mafia" or unit.role.ends_with("medical"):
 			continue
-		_record_vision(car,car.global_position+Vector3.UP*0.09,13.0 if unit.arrival<0.0 and is_instance_valid(car.traffic_driver) and not car.player_owned else 0.0,
-			"patrol",local,allow,space,vertices)
+		_record_vision(car,car.global_position+Vector3.UP*0.09,maxf(13.0,police_reach) if unit.arrival<0.0 and is_instance_valid(car.traffic_driver) and not car.player_owned else 0.0,
+			"patrol",local,allow_police,space,vertices)
 	for floors: Dictionary in _installed.values():
 		for floor_data: Dictionary in floors.values():
 			for camera: Node3D in floor_data.cameras:
@@ -776,7 +784,7 @@ func _scan_vision() -> void:
 	if multiplayer.is_server():
 		for player in world.players.get_children():
 			_player_awareness(player,space)
-	if not vertices.is_empty() and allow and not get_viewport().disable_3d:
+	if not vertices.is_empty() and allow_police and not get_viewport().disable_3d:
 		var mesh := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -936,14 +944,16 @@ func _footfall(peer: int, loud: bool) -> void:
 
 func _record_vision(source: Node3D, at: Vector3, reach: float, kind: String, local: Node3D,
 		allow: bool, space: PhysicsDirectSpaceState3D, vertices: PackedVector3Array) -> void:
-	var visible_here := local!=null and local.global_position.distance_squared_to(at)<28.0*28.0
+	var hunting := _escaping and kind in ["police","patrol"]
+	var drawn := 48.0 if hunting else 28.0
+	var visible_here := local!=null and local.global_position.distance_squared_to(at)<drawn*drawn
 	var exclude: Array[RID] = []
 	if source is CollisionObject3D:
 		exclude.append(source.get_rid())
 	var path := PackedVector3Array()
 	if allow and reach>0.0:
 		path = Vision.outline(at,-source.global_basis.z,reach,space if visible_here else null,exclude)
-	var seen := kind=="camera" or (not allow and kind in ["police","patrol"])
+	var seen := hunting or kind=="camera" or (not allow and kind in ["police","patrol"])
 	if allow and local and not seen and local.global_position.distance_squared_to(at)<80.0*80.0:
 		var eye: Vector3 = local.tracer_eye_origin()
 		var camera := get_viewport().get_camera_3d()
