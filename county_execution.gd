@@ -18,9 +18,9 @@ const STYLES := [
 	[2.30,1.45,[0.45,0.85],0.80],
 	[2.60,1.75,[0.42,0.80,1.18],0.82],
 	[2.30,1.50,[0.50,1.00],0.90],
-	[2.95,2.60,[],0.46],
+	[2.95,2.60,[],0.58],
 	[1.0,1.0,[],0.5],
-	[1.75,1.40,[],0.50],
+	[1.85,1.35,[],0.54],
 	[2.00,1.35,[0.60],0.60],
 	[1.70,1.00,[],0.70],
 ]
@@ -82,6 +82,14 @@ static func seconds(style: int, share: float) -> float:
 ## Der Spieler steckt gerade in einer Hinrichtung.
 func active(peer: int) -> bool:
 	return _active.has(peer)
+
+
+## Körper, um den herum die Hände in der Ich-Ansicht greifen.
+func held_body(player: CharacterBody3D) -> Node3D:
+	var job: Dictionary = _active.get(player.get_multiplayer_authority(),{})
+	if job.is_empty() or not is_instance_valid(job.victim) or job.victim.health<=0 or int(job.style) in [PISTOL,LONG,BUTT]:
+		return null
+	return job.victim.body if is_instance_valid(job.victim.body) else null
 
 
 func protects(peer: int) -> bool:
@@ -148,17 +156,18 @@ static func level(style: int, time: float) -> float:
 ## Lautlos von hinten. x: linke Hand am Opfer, y: Waffe angesetzt oder ausgeholt, z: Schnitt oder Schlag.
 static func sneak(style: int, time: float) -> Vector3:
 	var end: float = STYLES[style][0]
+	if style==SLIT:
+		# Ausholen, dann kurz und hart zustechen.
+		return Vector3(smoothstep(0.0,0.24,time),smoothstep(0.25,0.75,time),smoothstep(1.20,1.33,time))
 	var kill: float = STYLES[style][1]
 	var hold := smoothstep(0.0,0.24,time)*(1.0-smoothstep(end-0.34,end,time))
-	if style==SLIT:
-		return Vector3(hold,smoothstep(0.28,0.80,time),smoothstep(kill-0.30,kill,time))
 	return Vector3(hold,smoothstep(0.08,kill-0.22,time),smoothstep(kill-0.13,kill,time)*(1.0-smoothstep(kill+0.12,end,time)*0.6))
 
 
 # ---------------------------------------------------------------- Ziel und Start
 
 func target(player: CharacterBody3D) -> Citizen:
-	if _injured.is_empty() or world.bodies.carrying(player.get_multiplayer_authority()) or player.car_pose>0.03 or not player.is_on_floor():
+	if world.bodies.carrying(player.get_multiplayer_authority()) or player.car_pose>0.03 or not player.is_on_floor():
 		return null
 	var best: Citizen
 	var nearest := REACH
@@ -174,7 +183,35 @@ func target(player: CharacterBody3D) -> Citizen:
 		if distance<nearest and (distance<0.7 or offset.normalized().dot(facing)>0.45):
 			nearest = distance
 			best = actor
-	return best
+	return best if best else _cowed_target(player,facing)
+
+
+## Eingeschüchtert: Hände hoch, an der Kasse oder in der Ecke. Den kann man immer hinrichten, von jeder Seite.
+func cowed(actor: Citizen) -> bool:
+	if not actor or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null or is_instance_valid(actor.seated_car):
+		return false
+	return world.security.is_subdued(actor) or actor.panic_cower>world.clock.seconds() or int(world.security._register_display.get(String(actor.name),-1))>=0
+
+
+var _cowed_tick := 0
+var _cowed_actor: Citizen
+
+
+func _cowed_target(player: CharacterBody3D, facing: Vector3) -> Citizen:
+	var now := Time.get_ticks_msec()
+	if now>=_cowed_tick:
+		_cowed_tick = now+90
+		_cowed_actor = null
+		var nearest := REACH
+		for body in get_tree().get_nodes_in_group("county_actor"):
+			var offset: Vector3 = body.global_position-(player.global_position-Vector3.UP*0.8)
+			if offset.length_squared()>REACH*REACH or absf(offset.y)>0.7 or not cowed(body as Citizen):
+				continue
+			offset.y = 0.0
+			if offset.length()<nearest and (offset.length()<0.7 or offset.normalized().dot(facing)>0.45):
+				nearest = offset.length()
+				_cowed_actor = body
+	return _cowed_actor if is_instance_valid(_cowed_actor) and cowed(_cowed_actor) else null
 
 
 ## Geduckt und unbemerkt dicht hinter jemandem: Figur, die man würgen kann.
@@ -260,7 +297,7 @@ func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool) -> void:
 		return
 	var weapon: StringName = player.gear.weapon_id if player.is_multiplayer_authority() else player._remote_weapon
 	var style := CHOKE
-	if victim.is_injured():
+	if victim.is_injured() or cowed(victim):
 		style = _style(player,loaded)
 	elif world.crime.wanted(peer)>0 or not _can_choke(player,victim,1.0):
 		return
@@ -331,7 +368,9 @@ func _advance(peer: int, delta: float) -> void:
 		if toward.length_squared()>0.01:
 			if job.style>=CHOKE:
 				toward = -toward # Der Täter steht hinter ihm.
-			victim.rotation.y = lerp_angle(victim.rotation.y,atan2(-toward.x,-toward.z),1.0-exp(-14.0*delta))
+			# Fürs Messer dreht er ihn halb zur Seite, sonst wäre der Hals nicht zu erreichen.
+			var twist := -1.20 if job.style==SLIT else -0.62 if job.style==CHOKE else 0.0
+			victim.rotation.y = lerp_angle(victim.rotation.y,atan2(-toward.x,-toward.z)+twist,1.0-exp(-14.0*delta))
 	while int(job.blows)<plan[2].size() and time>=float(plan[2][job.blows]):
 		job.blows += 1
 		if head.is_finite() and job.style==CRACK:

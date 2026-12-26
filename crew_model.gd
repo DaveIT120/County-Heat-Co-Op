@@ -885,17 +885,17 @@ func _pose_execution(share: float, style: int) -> void:
 		_carry_anchor.hide()
 		_hips.rotation.x = 0.10*hold
 		_torso.rotation.y = sin(time*8.0)*0.05*hold
-		_reach_hand(1,Vector3(-0.10,0.45,-0.44),hold)
-		_reach_hand(0,Vector3(-0.02,0.52,-0.34),hold)
+		_reach_hand(1,Vector3(0.02,0.46,-0.62),hold)
+		_reach_hand(0,Vector3(-0.06,0.60,-0.44),hold)
 		return
 	if style in [Execution.SLIT,Execution.CRACK,Execution.CLUB]:
 		var part := Execution.sneak(style,time)
 		var right := Vector3(0.22,0.16,-0.24)
 		var toward := Vector3(0.1,0.55,-0.8)
 		if style==Execution.SLIT:
-			# Linke Hand auf den Mund, die Klinge quer über den Hals.
-			right = right.lerp(Vector3(-0.10,0.45,-0.42),part.y).lerp(Vector3(0.25,0.42,-0.28),part.z)
-			toward = toward.lerp(Vector3(-1.0,0.05,0.05),part.y)
+			# Linke Hand auf den Mund, die Klinge von vorn in den Hals.
+			right = right.lerp(Vector3(0.40,0.45,-0.40),part.y).lerp(Vector3(0.21,0.43,-0.47),part.z)
+			toward = toward.lerp(Vector3(-1.0,-0.05,-0.12),part.y)
 			_reach_hand(0,Vector3(-0.05,0.55,-0.38),part.x)
 		else:
 			right = right.lerp(Vector3(0.30,0.74,-0.02) if style==Execution.CLUB else Vector3(0.36,0.46,-0.04),part.y).lerp(Vector3(0.02,0.58,-0.46),part.z)
@@ -954,7 +954,10 @@ func pose_choked(delta: float, time: float, style := 5) -> void:
 		_head.rotation = Vector3(0.20*held+0.25*hurt,shiver*1.5,shiver)
 		_torso.rotation = Vector3(0.16*held+0.38*hurt,shiver,0)
 		_reach_hand(0,Vector3(-0.07,0.44,-0.20),held)
-		_reach_hand(1,Vector3(0.10,0.42+shiver,-0.20),held)
+		if style==Execution.SLIT:
+			_reach_hand(1,Vector3(0.24,0.12+shiver,-0.26),held*0.8)
+		else:
+			_reach_hand(1,Vector3(0.10,0.42+shiver,-0.20),held)
 		_hips.position.y -= 0.05*held+0.10*hurt
 		for index in 2:
 			_thighs[index].rotation = Vector3(0.22*held+0.25*hurt,0,0)
@@ -975,11 +978,13 @@ func pose_choked(delta: float, time: float, style := 5) -> void:
 
 
 ## Schwer verletzt auf den Knien. execution: Sekunden seit Beginn der Hinrichtung und Art, sonst x<0.
-func pose_kneeling(delta: float, idle: float, execution: Vector2) -> void:
+func pose_kneeling(delta: float, idle: float, execution: Vector2, kneels := false) -> void:
 	const Execution := preload("res://county_execution.gd")
 	animate(delta,Vector2.ZERO,true,0.0,0.0,0.0)
 	var sway := sin(idle*1.7)
-	_hips.position.y = -0.35+sin(idle*3.1)*0.006
+	# Wer noch stand (eingeschüchtert), geht erst in die Knie.
+	var drop := 1.0 if execution.x<0.0 else smoothstep(0.0,0.32,execution.x) if kneels else 1.0
+	_hips.position.y = -0.35*drop+sin(idle*3.1)*0.006
 	_hips.rotation = Vector3(-0.10,0,sway*0.03)
 	_torso.rotation = Vector3(-0.30+sway*0.03,0,0.05)
 	_head.rotation = Vector3(-0.22+sway*0.05,sin(idle*0.8)*0.2,0)
@@ -1007,8 +1012,8 @@ func pose_kneeling(delta: float, idle: float, execution: Vector2) -> void:
 		_reach_hand(1,Vector3(0.02,0.16,-0.17),0.95)
 		_reach_hand(0,Vector3(-0.17,-0.10,-0.22),0.8)
 	for index in 2:
-		_thighs[index].rotation = Vector3(lerpf(0.10,0.45+index*0.25,lying),0,(-0.09 if index==0 else 0.09))
-		_shins[index].rotation = Vector3(lerpf(-1.62,-0.75,lying),0,0)
+		_thighs[index].rotation = Vector3(lerpf(0.10,0.45+index*0.25,lying)+sin(drop*PI)*0.55,0,(-0.09 if index==0 else 0.09))
+		_shins[index].rotation = Vector3(lerpf(-1.62,-0.75,lying)*drop-sin(drop*PI)*0.5,0,0)
 	if lying>0.0:
 		_hips.position.y = lerpf(_hips.position.y,-0.02,lying)
 		rotation.x = lying*1.45

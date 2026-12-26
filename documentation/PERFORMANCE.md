@@ -45,3 +45,6 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 
 - Verkehrskontrolle (`county_traffic_stop.gd`): ohne laufende Kontrolle nur ein Vergleich je Spieler, ob sein Wagen gerade eine Haltelinie überfährt. Prüfung: `tests/traffic_stop.gd`, zu zweit `tests/traffic_stop_coop.gd`.
 - Nachschub für leere Häuser (`county_newcomers.gd`): Der Host sieht einmal je Sekunde nach, es gibt dafür keine zusätzlichen Figuren über `MAX_ACTIVE` hinaus. Prüfung: `tests/newcomers.gd`.
+
+- Leichenverstecke (`county_body_storage.gd`): je Art ein Mesh für den Korpus und eins für den Deckel, draußen nur im Umkreis von 85 m gebaut, höchstens drei je halbe Sekunde. Gesucht wird nur, wenn jemand eine Leiche trägt oder eine versteckt ist. Prüfung: `tests/body_storage.gd`, zu zweit `tests/body_storage_coop.gd`.
+- Ich-Ansicht bei Hinrichtungen: zwei unsichtbare Klötze (`view_holdout.gdshader`) radieren Hände hinter dem Opfer aus, nur solange die Hinrichtung läuft.

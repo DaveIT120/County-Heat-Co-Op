@@ -92,6 +92,9 @@ func build(type: String, seed_value: int, property_kind := "house", fixed_reward
 			Props.solid_box(_swing,Vector3(1,h,0.08),Vector3(0.5,h/2,0))
 			Props.box(door,Vector3(0.09,0.18,0.09),Vector3(0.83,h*0.52,0.075),Props.material("#ccae72"))
 			set_meta("loot_shelf",h*.48+.10)
+			if kind=="closet":
+				# Unten ist Platz für eine Leiche (county_body_storage.gd).
+				add_to_group("body_container")
 			show_unsearched_loot(h+.22)
 	var state = get_tree().get_first_node_in_group("city_loot_state")
 	if state and state.states.has(action):

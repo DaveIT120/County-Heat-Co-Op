@@ -252,3 +252,9 @@ Patrol cars wait at junctions. Drive past a red light in front of one and it fol
 A break-in also starts with a blue star. It turns yellow (guns) as soon as there is proof that someone was killed: a body or blood is reported, a witness saw it, or an officer dies.
 
 Crashed cars stay with hazard lights until an officer has looked at them. After three deaths in a building, new people slowly arrive on foot through the front or back door. Sneaking up behind someone with a knife, brass knuckles or a flashlight gives each its own silent kill. Car damage no longer reduces speed; bad tyres only steer worse.
+
+## Hiding bodies
+
+Carry a body to a container and press **E**. Dumpsters (two bodies) and bins stand beside buildings; freezers, laundry baskets, trunks, lockers and wardrobes stand inside. Manholes near junctions take any number, but what goes in is gone for good. Nobody finds a body in a closed container. Press **E** again to take it out; a wardrobe has to be opened first, and while it is open the body can be seen.
+
+Intimidated people (hands up, at the till, cowering) can be executed at any time, from any side and with any weapon, even while the police are after you.

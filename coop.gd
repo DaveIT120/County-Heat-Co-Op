@@ -66,6 +66,7 @@ var taxi: Node3D
 var lighting: Node3D
 var gore: Node3D
 var traffic_stops: Node3D
+var storage: Node3D
 var execution: Node3D
 var bodies: Node3D
 var lock_dialog: CountyLockDialog
@@ -153,6 +154,10 @@ func _ready() -> void:
 	traffic_stops.name = "TrafficStops"
 	add_child(traffic_stops)
 	traffic_stops.setup(self)
+	storage = preload("res://county_body_storage.gd").new()
+	storage.name = "BodyStorage"
+	add_child(storage)
+	storage.setup(self)
 	market = CountyMarket.new()
 	market.name = "CountyMarket"
 	add_child(market)
@@ -1352,6 +1357,7 @@ func _start_solo(message: String) -> void:
 	security.reset_session()
 	gore.reset_session()
 	traffic_stops.reset_session()
+	storage.reset_session()
 	execution.reset_session()
 	bodies.reset_session()
 	transit.reset_session()
@@ -1379,6 +1385,7 @@ func _host() -> void:
 	security.reset_session()
 	gore.reset_session()
 	traffic_stops.reset_session()
+	storage.reset_session()
 	execution.reset_session()
 	bodies.reset_session()
 	transit.reset_session()
@@ -1411,6 +1418,7 @@ func _join() -> void:
 	security.reset_session()
 	gore.reset_session()
 	traffic_stops.reset_session()
+	storage.reset_session()
 	execution.reset_session()
 	bodies.reset_session()
 	transit.reset_session()

@@ -215,6 +215,7 @@ func _furnish_generated_room(spec: Dictionary,walls: Array,index: int,y: float) 
 				box(station+Vector3.UP*1.14,Vector3(1.65,0.10,0.83),"#b5afb0")
 		return
 	_place_storage(rect,spec.use,point,y)
+	_place_body_box(rect,spec.use,point,y,index)
 	if not furnished:
 		return
 	match spec.use:
@@ -284,6 +285,31 @@ func _place_storage(rect: Rect2,use: String,main: Vector2,y: float) -> void:
 				continue
 			var direction := PI if z>rect.get_center().y else 0.0
 			_fixture(kind,Vector3(x,y,z),direction)
+			return
+
+
+## Platz für eine Leiche: Truhe, Kühltruhe, Wäschekorb oder Spind in einer freien Ecke, höchstens zwei je Etage.
+func _place_body_box(rect: Rect2,use: String,main: Vector2,y: float,index: int) -> void:
+	const Storage := preload("res://county_body_storage.gd")
+	var kind := "freezer" if use in ["kitchen","staff_kitchen","cafe_room","stock"] else "hamper" if use in ["washroom","bedroom","guest"] else "locker" if use in ["parts","tools","archive","server","manager","open_office"] else "trunk" if use in ["lounge","study","dining","reception"] else ""
+	if kind=="" or int(room.get_meta("body_boxes",0))>=2:
+		return
+	var size: Vector3 = Storage.KINDS[kind][2]
+	var taken: Array[Rect2] = [Rect2(main-Vector2(1.75,1.55),Vector2(3.5,3.1)),
+		Rect2(rect.position.x+0.05,rect.get_center().y-0.55,1.05,1.1),Rect2(rect.end.x-1.2,rect.end.y-1.6,1.2,1.6)]
+	for child in room.get_children():
+		if child is Fixture and child.kind in ["closet","cabinet","drawer","safe"]:
+			taken.append(Rect2(Vector2(child.position.x,child.position.z)-Vector2(0.6,1.15),Vector2(1.2,2.3)))
+	for x in [rect.end.x-size.x*0.5-0.16,rect.position.x+size.x*0.5+0.16]:
+		for z in [rect.position.y+size.z*0.5+0.16,rect.end.y-size.z*0.5-0.16]:
+			var at := Vector2(x,z)
+			var front: bool = z<rect.get_center().y
+			var needed := Rect2(at-Vector2(size.x,size.z)*0.5,Vector2(size.x,size.z)).grow_side(SIDE_BOTTOM if front else SIDE_TOP,0.75)
+			if taken.any(func(zone): return zone.intersects(needed)) or not _clear_floor_area(needed.get_center(),needed.size):
+				continue
+			var property := room.get_parent() as Node3D
+			Storage.build(room,kind,"%s/%d/%d/%d" % [property.name,property.room_generation(),roundi(room.position.y*10.0),index],Vector3(x,y,z),0.0 if front else PI)
+			room.set_meta("body_boxes",int(room.get_meta("body_boxes",0))+1)
 			return
 
 

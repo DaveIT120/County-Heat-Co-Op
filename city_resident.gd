@@ -570,7 +570,7 @@ func pose_injured(delta: float) -> void:
 		if int(execution_pose.y)>=5:
 			body.pose_choked(delta,execution_pose.x,int(execution_pose.y))
 		else:
-			body.pose_kneeling(delta,idle_time,execution_pose)
+			body.pose_kneeling(delta,idle_time,execution_pose,injured_until<0.0)
 	nameplate.visible = execution_pose.x<0.0
 	if int(execution_pose.y)>=5:
 		_proxy.scale.y = 1.0

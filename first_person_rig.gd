@@ -448,6 +448,64 @@ func set_customizing(active: bool) -> void:
 		_reset_weapon_pose()
 
 
+var _holdout: Array[MeshInstance3D] = []
+var _held_body: Node3D
+var _neck := Transform3D.IDENTITY
+var _neck_known := false
+
+
+## Hände und Waffe liegen in einer eigenen Bühne über dem Bild. Damit ein Arm bei einer Hinrichtung hinter
+## Kopf oder Schultern des Opfers verschwindet, stehen dort unsichtbare Klötze, die ihn ausradieren.
+func hold_out(body: Node3D, view: Camera3D) -> void:
+	_neck_known = is_instance_valid(body) and body.is_visible_in_tree() and view!=null
+	if not _neck_known:
+		_held_body = null
+		for block in _holdout:
+			block.hide()
+		return
+	if _holdout.is_empty():
+		var eraser := ShaderMaterial.new()
+		eraser.shader = preload("res://view_holdout.gdshader")
+		for i in 2:
+			var block := MeshInstance3D.new()
+			block.mesh = BoxMesh.new()
+			block.material_override = eraser
+			block.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_rig.get_parent().add_child(block)
+			_holdout.append(block)
+	if body!=_held_body:
+		_held_body = body
+		for i in 2:
+			var bounds := _bounds(body._head if i==0 else body._torso,[body._head,body._arms[0],body._arms[1]] if i==1 else [])
+			(_holdout[i].mesh as BoxMesh).size = bounds.size*Vector3(0.93,0.97,0.93)
+			_holdout[i].set_meta("at",bounds.get_center())
+	var widen := tan(deg_to_rad(view.fov*0.5))/tan(deg_to_rad(VIEWMODEL_FOV*0.5))
+	var stage := Transform3D(Basis.from_scale(Vector3(1.0/widen,1.0/widen,1.0)),Vector3.ZERO)*view.global_transform.affine_inverse()
+	_neck = stage*body._head.global_transform
+	for i in 2:
+		var pose: Transform3D = _neck if i==0 else stage*body._torso.global_transform
+		_holdout[i].transform = pose.translated_local(_holdout[i].get_meta("at"))
+		_holdout[i].show()
+
+
+static func _bounds(root: Node3D, skip: Array) -> AABB:
+	var result := AABB()
+	var first := true
+	var pending: Array = [[root,Transform3D.IDENTITY]]
+	while not pending.is_empty():
+		var entry: Array = pending.pop_back()
+		for child in entry[0].get_children():
+			if not child is Node3D or child in skip or not child.visible:
+				continue
+			var pose: Transform3D = entry[1]*child.transform
+			if child is MeshInstance3D or child is MultiMeshInstance3D:
+				var box: AABB = pose*child.get_aabb()
+				result = box if first else result.merge(box)
+				first = false
+			pending.append([child,pose])
+	return result if not first else AABB(Vector3(-0.12,0,-0.12),Vector3(0.24,0.27,0.24))
+
+
 func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false, throw_charge := -1.0, magnification := 1, fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, deployment := 0.0) -> void:
 	if _reload_shell:
 		_reload_shell.hide()
@@ -530,9 +588,11 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		var time := Execution.seconds(Execution.CHOKE, service.x)
 		var hold := smoothstep(0.0, 0.28, time)*(1.0-smoothstep(2.62, 2.95, time))
 		var tug := sin(time*17.0)*0.006*hold
-		_right.position = Vector3(0.27, -0.36, -0.42).lerp(Vector3(-0.055, -0.150+tug, -0.50), hold)
+		var grasp := _neck*Vector3(-0.03, -0.035+tug, -0.125) if _neck_known else Vector3(-0.055, -0.150+tug, -0.50)
+		var press := _neck*Vector3(0.0, 0.15+tug, 0.17) if _neck_known else Vector3(-0.135, -0.135+tug, -0.46)
+		_right.position = Vector3(0.27, -0.36, -0.42).lerp(grasp, hold)
 		_right.rotation = Vector3(0.10, 1.05, -0.20)*hold
-		_left.position = Vector3(-0.27, -0.36, -0.42).lerp(Vector3(-0.135, -0.135+tug, -0.46), hold)
+		_left.position = Vector3(-0.27, -0.36, -0.42).lerp(press, hold)
 		_left.rotation = Vector3(0.05, -0.30, 0.35)*hold
 		_connect_arms(0.20)
 		return
@@ -805,9 +865,12 @@ func _pose_sneak(style: int, time: float) -> void:
 	var toward := Vector3(0.05, 0.75, -0.65)
 	var left := Vector3(-0.14, -0.13, -0.50)
 	if style==Execution.SLIT:
-		right = right.lerp(Vector3(0.06, -0.125, -0.47), part.y).lerp(Vector3(0.29, -0.08, -0.40), part.z)
-		toward = toward.lerp(Vector3(-1.0, 0.10, -0.12), part.y).lerp(Vector3(-0.75, 0.35, -0.55), part.z)
-		left = Vector3(-0.075, -0.045, -0.50)
+		# Das Opfer ist zur Seite gedreht: linke Hand auf dem Mund, die Klinge sticht von vorn in den Hals.
+		var throat := _neck*Vector3(0.03, -0.015, -0.055) if _neck_known else Vector3(0.05, -0.12, -0.50)
+		var out := (_neck.basis*Vector3(0.20, 0.10, -1.0)).normalized() if _neck_known else Vector3(0.95, 0.10, 0.1)
+		right = right.lerp(throat+out*0.36, part.y).lerp(throat+out*0.155, part.z)
+		toward = toward.lerp(-out, part.y)
+		left = _neck*Vector3(0.12, 0.075, -0.06) if _neck_known else Vector3(-0.075, -0.045, -0.50)
 	else:
 		right = right.lerp(Vector3(0.25, 0.06, -0.33) if style==Execution.CLUB else Vector3(0.33, -0.08, -0.34), part.y).lerp(Vector3(0.045, -0.035, -0.62), part.z)
 		toward = toward.lerp(Vector3(0.10, 0.80, 0.60), part.y).lerp(Vector3(-0.10, 0.10, -1.0), part.z)
@@ -815,7 +878,7 @@ func _pose_sneak(style: int, time: float) -> void:
 			var jab := Execution.swing(style, time).y
 			right = Vector3(0.27, -0.27, -0.40 - minf(0.0, jab) * 0.10).lerp(Vector3(0.10, -0.25, -0.66), clampf(jab, 0.0, 1.0))
 	_right.position = right
-	_right.rotation = Vector3(lerpf(0.95, 0.30, part.z), -0.12, 0.10) if style!=Execution.SLIT else Vector3(0.45, 0.75*part.y, 0.15)
+	_right.rotation = Vector3(lerpf(0.95, 0.30, part.z), -0.12, 0.10) if style!=Execution.SLIT else Vector3(0.45, 0.95*part.y, 0.15)
 	_left.position = Vector3(-0.27, -0.34, -0.44).lerp(left, part.x)
 	_left.rotation = Vector3(0.25, -0.40, 0.40)*part.x
 	if not is_instance_valid(_carried):

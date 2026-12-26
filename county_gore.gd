@@ -444,6 +444,8 @@ func _find_witness() -> void:
 		# Die Leiche selbst: Sie zählt dort, wo sie gerade liegt oder getragen wird.
 		place.at = world.bodies.place(place.body)
 		place.until = time+10.0 if place.at.is_finite() else 0.0
+		if world.storage.hidden(place.body):
+			return
 	if time>float(place.until):
 		_drop_scene(place.id,false)
 		return

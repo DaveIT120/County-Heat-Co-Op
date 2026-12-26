@@ -269,12 +269,14 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_finisher = &""
 	_cleanable = false
 	if available and site and not driving and dragging():
-		_finisher = &"drop_body"
+		_finisher = &"stow_body" if site.get_parent().storage.near(player,true) else &"drop_body"
 	elif available and site and not driving:
 		if can_execute() and site.get_parent().execution.target(player):
 			_finisher = &"execute"
 		elif not carrying_cargo() and not busy() and not deploying and site.get_parent().execution.stealth_target(player):
 			_finisher = &"choke"
+		elif not carrying_cargo() and not busy() and not deploying and site.get_parent().storage.near(player,false):
+			_finisher = &"take_body"
 		elif not carrying_cargo() and not busy() and not deploying and site.get_parent().bodies.reachable(player)!="":
 			_finisher = &"grab_body"
 		_cleanable = not carrying_cargo() and site.get_parent().gore.reachable(player)!=0
@@ -312,6 +314,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_fire_pressed = false
 	_mount_aim_pressed = false
 	var first_person_aim: bool = aim and not player.third_person
+	rig.hold_out(site.get_parent().execution.held_body(player) if site and not player.third_person else null,player.camera)
 	rig.update_view(delta, not player.at_terminal and (not player.third_person or customizing) and (not driving or player.phone_raised), planar_speed, grounded, player.running,
 		first_person_aim,throw_charge,magnification,fists.pose,activity_pose(),activity_tool(),player._posture,
 		smoothstep(0.02,0.43,deployment_time))
@@ -420,6 +423,16 @@ func execution_shot(style: int) -> void:
 func _finish_off() -> bool:
 	if _finisher in [&"execute",&"choke"]:
 		site.get_parent().execution.request(player)
+		return true
+	if _finisher in [&"stow_body",&"take_body"]:
+		var storage: Node3D = site.get_parent().storage
+		var box: Node3D = storage.near(player,_finisher==&"stow_body")
+		if box and _finisher==&"take_body":
+			storage.request_take(box)
+		elif box and storage.full(box):
+			notice("%s ist voll." % storage.label(box))
+		elif box:
+			storage.request_stow(box)
 		return true
 	# Türen und Beute gehen vor, sonst käme man neben einer Leiche an nichts heran.
 	if _finisher==&"drop_body" and not _passage_ahead():
@@ -530,11 +543,19 @@ func _context_label() -> String:
 	var wipe := "[%s] Blut wegwischen" % Bindings.display_name(&"inspect_weapon") if _cleanable and _message_time<=0.0 else ""
 	if _finisher==&"" or _finisher==&"grab_body" and _focus!=&"":
 		return label if wipe.is_empty() else wipe if label.is_empty() else label+"     "+wipe
+	if _finisher in [&"stow_body",&"take_body"]:
+		var storage: Node3D = site.get_parent().storage
+		var box: Node3D = storage.near(player,_finisher==&"stow_body")
+		if box:
+			var name_text: String = storage.label(box)
+			if _finisher==&"take_body":
+				return "[%s] Leiche herausholen (%s)" % [Bindings.display_name(&"interact"),name_text]
+			return "%s ist voll" % name_text if storage.full(box) else "[%s] Leiche verstecken (%s)" % [Bindings.display_name(&"interact"),name_text]
 	if _finisher==&"drop_body":
 		var over: bool = site.get_parent().bodies.railing(player)>0.0
 		var hint := "[%s] %s" % [Bindings.display_name(&"fire"),"Darüber werfen" if over else "Werfen"]
 		return label+"     "+hint if _passage_ahead() and not label.is_empty() else "[%s] Ablegen     %s" % [Bindings.display_name(&"interact"),hint]
-	var title: String = {&"grab_body":"Leiche tragen",&"execute":"Hinrichten",&"choke":["Lautlos würgen","","Kehle durchschneiden","Von hinten ausschalten","Von hinten niederschlagen"][site.get_parent().execution.stealth_style(player)-5]}[_finisher]
+	var title: String = {&"grab_body":"Leiche tragen",&"execute":"Hinrichten",&"stow_body":"",&"take_body":"",&"choke":["Lautlos würgen","","Kehle durchschneiden","Von hinten ausschalten","Von hinten niederschlagen"][site.get_parent().execution.stealth_style(player)-5]}[_finisher]
 	var extra := "[%s] %s" % [Bindings.display_name(&"interact"),title]
 	return extra if wipe.is_empty() or _finisher!=&"grab_body" else extra+"     "+wipe
 

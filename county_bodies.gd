@@ -97,7 +97,7 @@ func reachable(player: Node3D) -> String:
 	var nearest := REACH
 	for id in _bodies:
 		var data: Dictionary = _bodies[id]
-		if data.carrier!=0 or not is_instance_valid(data.corpse):
+		if data.carrier!=0 or not is_instance_valid(data.corpse) or data.get("store","")!="" and not data.corpse.visible:
 			continue
 		var distance: float = feet.distance_to(data.corpse.resting_place())
 		if distance<nearest:
@@ -181,6 +181,7 @@ func _take(id: String, peer: int) -> void:
 	var data: Dictionary = _bodies.get(id,{})
 	if data.is_empty() or not is_instance_valid(data.corpse):
 		return
+	world.storage.taken(data)
 	data.carrier = peer
 	data.share = 0.0
 	data.corpse.pick_up()
@@ -315,5 +316,5 @@ func _rested(at: Vector3, id: String) -> void:
 @rpc("authority","call_remote","reliable")
 func _settle_at(id: String, at: Vector3) -> void:
 	var data: Dictionary = _bodies.get(id,{})
-	if not data.is_empty() and is_instance_valid(data.corpse) and data.carrier==0:
+	if not data.is_empty() and is_instance_valid(data.corpse) and data.carrier==0 and data.get("store","")=="":
 		data.corpse.rest_at(at)
