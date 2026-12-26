@@ -52,6 +52,8 @@ var heist_cues: Array[Dictionary] = []
 var hearing_cues: Array[Node3D] = []
 var _masked := false
 var _wanted := 0
+## Blauer Stern: Festnahme ohne Schusswaffen (county_traffic_stop.gd).
+var _blue := 0
 var _mask_meter := -1.0
 var _report_meter := -1.0
 var _mask_available := false
@@ -76,6 +78,12 @@ func crime_display(masked: bool, stars: int, progress: float, report: float) -> 
 	_mask_meter = progress
 	_report_meter = report
 	queue_redraw()
+
+
+func set_blue_star(count: int) -> void:
+	if count!=_blue:
+		_blue = count
+		queue_redraw()
 
 
 ## Sekunden bis zum Entkommen (-1 = keine Flucht). Gezeichnet wird auf der schnellen Ebene.
@@ -326,11 +334,11 @@ func _draw() -> void:
 		_label(Vector2(28,102),"%s  ·  %s" % [property_difficulty,actions],12,MUTED,311)
 	elif county_visible and _masked and _mask_available:
 		_label(Vector2(20,79),"[%s halten] Maske abziehen" % Bindings.display_name(&"toggle_mask"),13,ACCENT)
-	if county_visible and (_masked or _wanted>0):
+	if county_visible and (_masked or _wanted>0 or _blue>0):
 		var line := Vector2(area.x/2-76.0,48)
 		_pen.draw_rect(Rect2(line,Vector2(152,29)),PANEL)
 		for i in 5:
-			_label(line+Vector2(18+i*24,21),"★" if i<_wanted else "☆",19,ACCENT if i<_wanted else MUTED)
+			_label(line+Vector2(18+i*24,21),"★" if i<maxi(_wanted,_blue) else "☆",19,Color("#4d8dff") if i<_blue else ACCENT if i<_wanted else MUTED)
 	if _mask_meter >= 0.0:
 		_action_meter(center+Vector2(-87,64),"Maske abnehmen" if _masked else "Maske aufsetzen",_mask_meter,ACCENT)
 	if raid_progress>=0.0 and county_visible:

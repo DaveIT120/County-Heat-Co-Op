@@ -42,6 +42,13 @@ const STUCK_TIME := 10.0
 const STUCK_TIME_NEAR := 18.0
 const LEFT_BEHIND_TIME := 25.0
 const STUCK_DRIVER := 30.0
+const NEAR_STATION := 170.0
+## Sekunden, die eine Streife an einer Kreuzung steht.
+const PATROL_POST := 16.0
+## Weiter weg löst sich eine Streife auf, damit eine neue bei den Spielern fahren kann.
+const PATROL_REACH := 330.0
+## Unfallwagen werden so lange nicht zur Seite geräumt.
+const CRASH_SCENE := 180.0
 ## So dicht dran zählt als "fast gefunden" und hält den Flucht-Countdown zurück.
 const PANIC_SPEED := 4.8
 var _cheat_npcs := {}
@@ -1348,7 +1355,7 @@ func _clear_unattended_lanes(delta: float) -> void:
 		_shoulder_scan = 1.4
 		for node in get_tree().get_nodes_in_group("county_vehicle"):
 			var car := node as Vehicle
-			if not _traffic_car_live(car) or car.get_meta("commuter",false) or car.has_meta("county_taxi") or car.emergency!="" or car.player_owned or car.wrecked or car.driver_id!=0 or is_instance_valid(car.traffic_driver):
+			if not _traffic_car_live(car) or car.get_meta("commuter",false) or car.has_meta("county_taxi") or car.emergency!="" or car.player_owned or car.wrecked or car.driver_id!=0 or is_instance_valid(car.traffic_driver) or clock.seconds()<float(car.get_meta("crash_until",0.0)):
 				continue
 			var id := car.get_instance_id()
 			var at := _xy(car.global_position)
@@ -2282,6 +2289,45 @@ func ensure_pursuit(peer: int, stars: int, at: Vector3) -> void:
 		_pursuit_seen[key] = demand[role]
 
 
+## Posten einer Streife: am Rand einer breiten Straße kurz vor einer Ampelkreuzung, möglichst in der Nähe
+## des Wagens. Alle Rechner kommen aus Seriennummer und Runde auf denselben Ort.
+func _route_patrol(data: Dictionary, pick: int, now: float, wish := Vector3.INF) -> void:
+	var here := _xy(data.approach)
+	var near: Array = roads.signal_junctions.filter(func(junction): return junction.centre.distance_to(here)<230.0 and junction.centre.distance_to(here)>30.0)
+	if near.is_empty():
+		near = roads.signal_junctions
+	var junction: Dictionary = near[posmod(pick,near.size())]
+	if wish.is_finite():
+		for other: Dictionary in roads.signal_junctions:
+			if other.centre.distance_squared_to(_xy(wish))<junction.centre.distance_squared_to(_xy(wish)):
+				junction = other
+	_route_response_car(data,_ground(junction.centre),now)
+	data.approach = _ground(junction.centre)
+	var post := _patrol_post(junction,pick)
+	if post.is_empty():
+		return
+	var route: Array[Dictionary] = roads.travel.route(_xy(data.car.global_position),post[0])
+	if route.is_empty():
+		return
+	for point: Vector2 in post:
+		route.append({"at":point,"controlled":false,"east":false,"turn":0})
+	data.driving = route
+	data.step = 0
+	data.approach = _ground(post[1])
+
+
+func _patrol_post(junction: Dictionary, pick: int) -> Array:
+	for i in 4:
+		var way: Vector2 = [junction.east,junction.south,-junction.east,-junction.south][posmod(pick+i,4)]
+		var edge: Dictionary = roads.travel.start_edge(junction.centre-way*27.0)
+		if edge.is_empty() or float(edge.segment.width)<5.0 or roads.SPANS.any(func(span): return span.grow(12.0).has_point(edge.at)):
+			continue
+		var tangent: Vector2 = edge.direction if edge.direction.dot(way)>0.0 else -edge.direction
+		var shoulder: float = float(edge.segment.width)-1.24
+		return [edge.at-tangent*12.0+roads.travel.right(tangent)*2.65,edge.at+roads.travel.right(tangent)*shoulder]
+	return []
+
+
 func _response_available(unit: Dictionary) -> bool:
 	return is_instance_valid(unit.car) and not unit.car.wrecked and not unit.car.player_owned and unit.crew.any(func(actor):
 		return is_instance_valid(actor) and actor.health>0)
@@ -2386,6 +2432,7 @@ func _air_pose(unit: Vector2i, at: Vector3, heading: float, aim: Vector3) -> voi
 
 func sync_response(peer: int) -> void:
 	road_traffic.sync_peer(peer)
+	world.traffic_stops.sync_peer.call_deferred(peer)
 	for serial in _cheat_npcs:
 		var actor: Citizen = _cheat_npcs[serial]
 		if actor.health>0:
@@ -2452,7 +2499,7 @@ func _dispatch_unit(station: Node3D, at: Vector3, departure: float, role: String
 		var patrols := 0
 		for unit in _pending_units + _dispatches:
 			patrols += int(unit.role.begins_with("patrol"))
-		if patrols >= 5:
+		if patrols >= 3:
 			return
 	if _pending_units.size() >= MAX_PENDING_UNITS:
 		if role.begins_with("patrol"):
@@ -2505,9 +2552,14 @@ func _pump_dispatches() -> void:
 		if request.peer==0 and now-request.departure > 26.0:
 			_pending_units.erase(request)
 			continue
-		if request.role!="mafia" and (count>=MAX_EMERGENCY_UNITS or (request.peer==0 and ambient>=6)):
+		if request.role!="mafia" and (count>=MAX_EMERGENCY_UNITS or (request.peer==0 and ambient>=(6 if request.role.begins_with("patrol") else 9))):
 			continue
-		var pose := _emergency_spawn_pose(request.station) if request.station else Transform3D(Basis.IDENTITY,Vector3.INF)
+		var pose := Transform3D(Basis.IDENTITY,Vector3.INF)
+		if request.peer==0 and (not request.station or request.station.global_position.distance_to(request.at)>NEAR_STATION):
+			# Unfälle und Schlägereien: Eine Streife aus der Gegend, sonst ist alles vorbei, bis sie da ist.
+			pose = _reinforcement_spawn_pose(request.at)
+		elif request.station:
+			pose = _emergency_spawn_pose(request.station)
 		if not pose.origin.is_finite() and request.peer>0:
 			var suspect := world.players.get_node_or_null(str(request.peer)) as CharacterBody3D
 			if request.role=="mafia" and (not suspect or suspect.health<=0):
@@ -2526,6 +2578,8 @@ func _pump_dispatches() -> void:
 		dispatch(_dispatch_sequence,pose,request.at,request.role,request.peer,request.subject,request.crew,phase)
 		if not multiplayer.get_peers().is_empty():
 			dispatch.rpc(_dispatch_sequence,pose,request.at,request.role,request.peer,request.subject,request.crew,phase)
+		if request.has("stop"):
+			world.traffic_stops.join(request.stop,_dispatch_sequence)
 		count += 1
 		ambient += int(request.peer==0)
 
@@ -2541,7 +2595,8 @@ func _reinforcement_spawn_pose(at: Vector3, large := false, distant := false) ->
 		for i in 8:
 			var direction := Vector2.from_angle((i+first)*TAU/8)
 			var edge: Dictionary = roads.travel.start_edge(center+direction*float(radius))
-			if edge.is_empty() or center.distance_squared_to(edge.at)<minimum*minimum:
+			# Auf einer Brücke käme der Wagen unter der Fahrbahn heraus.
+			if edge.is_empty() or center.distance_squared_to(edge.at)<minimum*minimum or roads.SPANS.any(func(span): return span.grow(9.0).has_point(edge.at)):
 				continue
 			var forward: Vector2 = edge.direction
 			if forward.dot(center-edge.at)<0.0:
@@ -2574,6 +2629,10 @@ func _reinforcement_spawn_pose(at: Vector3, large := false, distant := false) ->
 func traffic_collision(first: Node3D, second: Node3D, momentum: float) -> void:
 	if not multiplayer.is_server() or momentum < 3.6:
 		return
+	for car in [first,second]:
+		road_traffic.crashed(car)
+		if car.driver_id==0:
+			car.set_meta("crash_until",clock.seconds()+CRASH_SCENE)
 	var site := (first.global_position+second.global_position)*0.5
 	var cell := Vector2i((_xy(site)/22.0).floor())
 	if clock.seconds() < float(_collision_reports.get(cell,0.0)):
@@ -2788,7 +2847,12 @@ func _tick_incidents() -> void:
 			_patrol_started = true
 			for i in patrol_count:
 				var station: Node3D = _destinations.police[(index+i)%_destinations.police.size()]
-				var street: Vector2 = roads.signal_junctions[posmod(index*19+i*23,roads.signal_junctions.size())].centre
+				# Streifen fahren dort, wo Spieler sind.
+				var someone: Node3D = world.players.get_child(randi()%world.players.get_child_count())
+				var around: Array = roads.signal_junctions.filter(func(junction): return junction.centre.distance_to(_xy(someone.global_position))<170.0)
+				if around.is_empty():
+					continue
+				var street: Vector2 = around[randi()%around.size()].centre
 				var role := "patrol_medical" if patrol_count==1 and index%6==0 else "patrol_police"
 				_dispatch_unit(station,_ground(street),now+1.0+i*0.95,role)
 	if now >= _event_at:
@@ -2924,7 +2988,10 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 			responder.health = member.health
 			responder.occupy_vehicle(member.seat>=0,car,member.seat)
 			responder.global_position = member.at
-	_route_response_car(data,at,clock.seconds())
+	if role=="patrol_police" and data.arrival<0.0:
+		_route_patrol(data,serial*17,clock.seconds(),at)
+	else:
+		_route_response_car(data,at,clock.seconds())
 	if data.arrival>=0.0:
 		data.response_stop = car.global_position
 	_dispatches.append(data)
@@ -3026,6 +3093,9 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 	if not data.crew.any(func(actor): return is_instance_valid(actor) and actor.health>0):
 		_desert(data)
 		return
+	if world.traffic_stops.controls(data):
+		world.traffic_stops.tick_unit(data,delta,pedestrians)
+		return
 	if _update_mafia_conflict(data,delta):
 		return
 	if data.role in DEALER_POLICE_ROLES and _update_unit_dealer(data,delta):
@@ -3068,6 +3138,22 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 	if multiplayer.is_server() and wanted and not mafia and _should_relocate(data,lead,contact,now):
 		_relocate_unit(data,lead,now)
 		return
+	# Am Unfall versperren oft die Wracks die Straße: das letzte Stück zu Fuß.
+	if data.peer==0 and data.arrival<0.0 and data.role in ["police","medical"]:
+		var left := _xy(car.global_position).distance_to(_xy(data.approach))
+		if left<13.0 or left<45.0 and now-float(data.get("moved_at",now))>4.0:
+			_disembark(data)
+			return
+	# Auch Unfallhilfe und Streifen dürfen nirgends hängen bleiben.
+	if data.peer==0 and data.arrival<0.0 and not data.has("dealer_target") and not car.has_meta("post") \
+		and (_should_relocate(data,data.approach,now,now) or data.role=="patrol_police" and not _anyone_within(car.global_position,PATROL_REACH)) and multiplayer.is_server():
+		if data.role=="patrol_police":
+			_remove_unit(data.serial)
+			if not multiplayer.get_peers().is_empty():
+				_remove_unit.rpc(data.serial)
+		else:
+			_relocate_unit(data,data.approach,now)
+		return
 	if mafia and is_instance_valid(suspect_car) and not city.garage_at(suspect_car.global_position,true):
 		var trailing: Vector3 = suspect_car.global_position+suspect_car.global_basis.z*(8.0+posmod(int(data.serial),3)*3.0)
 		lead = Vector3(trailing.x,lead.y,trailing.z)
@@ -3107,14 +3193,24 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 		var park_and_walk: bool = not data.chasing and on_scene and not suspect_car and int(data.get("recovery_failures",0))>=4
 		if arrived or park_and_walk:
 			if data.role.begins_with("patrol"):
+				# An der Kreuzung eine Weile stehen und den Verkehr beobachten.
+				if data.role=="patrol_police" and not data.has("post_until"):
+					data.post_until = now+PATROL_POST+float(int(data.serial)%4)*4.0
+					car.set_meta("post",true)
+				if now<float(data.get("post_until",0.0)):
+					car.speed = 0.0
+					for responder in data.crew:
+						responder.pose_driver(delta)
+					return
+				data.erase("post_until")
+				car.remove_meta("post")
 				var leg: int = int(data.get("patrol_leg",0))+1
 				data.patrol_leg = leg
 				if leg > 5:
 					_free_unit(data)
 					_dispatches.erase(data)
 				else:
-					var street: Vector2 = roads.signal_junctions[posmod(int(data.serial)*17+leg*13,roads.signal_junctions.size())].centre
-					_route_response_car(data,_ground(street),now)
+					_route_patrol(data,int(data.serial)*17+leg*13,now)
 			elif search:
 				_route_search_car(data,lead,now)
 			elif is_instance_valid(suspect_car) and wanted and not garage:
@@ -3187,6 +3283,13 @@ func _should_relocate(data: Dictionary, lead: Vector3, contact: float, now: floa
 		return false
 	var near: bool = world.players.get_children().any(func(player): return _xy(player.global_position).distance_to(at)<45.0)
 	return now-float(data.moved_at)>(STUCK_TIME_NEAR if near else STUCK_TIME)
+
+
+func _anyone_within(at: Vector3, reach: float) -> bool:
+	for player in world.players.get_children():
+		if player.global_position.distance_squared_to(at)<reach*reach:
+			return true
+	return false
 
 
 ## Einheit auflösen und mit derselben Besatzung auf einer freien Straße neu losschicken.
@@ -3971,6 +4074,9 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 		return
 	var subject := get_node_or_null(data.subject) as Citizen if not data.subject.is_empty() else null
 	var suspect := world.players.get_node_or_null(str(data.peer)) as CharacterBody3D if not data.has("dismissed_at") and (data.role=="mafia" or world.crime.wanted(data.peer)>0) else null
+	# Einbruch ohne bekannten Toten: Taser statt Pistole.
+	var gentle: bool = suspect!=null and data.role=="police" and (world.crime.nonlethal(data.peer) or world.traffic_stops.phase(data.peer)==world.traffic_stops.ARREST)
+	world.traffic_stops._taser(officer,gentle)
 	var target: Vector3 = data.target
 	var duty := ""
 	officer.set_meta("breaching",false)
@@ -4052,7 +4158,10 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 		if officer.armed:
 			if assignment in ["","breach"] and officer.global_position.distance_to(target)<5.4 and _pursuit_same_area(officer.global_position,target):
 				target = officer.global_position
-			if multiplayer.is_server() and officer.can_fire_on_sight(suspect.get_instance_id() if suspect else subject.get_instance_id(), now) and now >= officer.next_response_action:
+			if gentle:
+				if multiplayer.is_server():
+					world.traffic_stops.tase(data.peer,data,officer,suspect,world.field_site.occupied_car(data.peer),13.0 if through.is_finite() else 7.5,now,delta)
+			elif multiplayer.is_server() and officer.can_fire_on_sight(suspect.get_instance_id() if suspect else subject.get_instance_id(), now) and now >= officer.next_response_action:
 				officer.next_response_action = now+randf_range(0.82,1.24)+index*0.12
 				world.field_site.queue_police_shot(officer,visible_point,suspect,null,24,through)
 	var motion := _follow_building_route(officer,target,3.4 if sweep.is_finite() else 4.7 if suspect else 3.0,delta,now) if officer.global_position.distance_to(target)>0.88 else Vector3.ZERO

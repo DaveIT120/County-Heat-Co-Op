@@ -27,6 +27,10 @@ const DETAIL := 34.0
 const DRIVER_DETAIL := 20.0
 const LANE := 2.65
 const LOOK_TIME := 0.2
+const TRAIL := 1.5
+## So lange bleibt ein Unfallwagen stehen, bis die Polizei da war; danach dauert es noch CRASH_CHECK Sekunden.
+const CRASH_WAIT := 180.0
+const CRASH_CHECK := 14.0
 const PARKED := Vector3(0,-600,0)
 const DESERTED_TIME := 90.0
 ## Kommt ein Fahrer nicht voran (rote Ampeln zählen nicht), versucht er nach TURN_AFTER Sekunden zu wenden;
@@ -45,6 +49,7 @@ var _tick := 0.0
 var _net_tick := 0.0
 var _sequence := 0
 var _dead_ends := {}
+var _closed_roads := {}
 var _left_cars: Array[Dictionary] = []
 var _people := PackedVector2Array()
 var _vehicles: Array[Node3D] = []
@@ -67,7 +72,60 @@ func setup(host: Node3D, landscape: Node3D) -> void:
 			_build_portal(curve.sample_baked(31.0),curve.sample_baked(56.0),road.radius)
 		if maxf(absf(finish.x),absf(finish.y))>=2035.0:
 			_build_portal(curve.sample_baked(distance-31.0),curve.sample_baked(distance-56.0),road.radius)
+	_find_doubles()
 	_find_dead_ends()
+
+
+## An manchen Stellen liegen zwei Straßen fast übereinander (Landstraße auf einer Stadtstraße). Dort kämen
+## sich die Autos auf derselben Spur entgegen, darum fahren sie nur auf der einen.
+func _find_doubles() -> void:
+	var travel = land.roads.travel
+	var roads: Array = travel.street_segments
+	for index in roads.size():
+		var road: Dictionary = roads[index]
+		var lane: PackedVector2Array = road.curve
+		var length := _lane_length(lane)
+		var shared := 0.0
+		var mark := 14.0
+		while mark<length-14.0:
+			var here := _lane_at(lane,mark)
+			for entry: Vector2i in travel._edge_cells.get(Vector2i((here[0]/travel.EDGE_CELL).floor()),[]):
+				var other: Dictionary = roads[entry.x]
+				if entry.x==index or _closed_roads.has(Vector2i(other.a,other.b)) or not road.rural and other.rural or road.rural==other.rural and entry.x>index:
+					continue
+				var a: Vector2 = other.curve[entry.y]
+				var b: Vector2 = other.curve[entry.y+1]
+				if absf(a.direction_to(b).dot(here[1]))>0.85 and Geometry2D.get_closest_point_to_segment(here[0],a,b).distance_to(here[0])<8.5:
+					shared += 5.0
+					break
+			mark += 5.0
+		if shared>=10.0:
+			_close(road)
+	# Spitze Einmündungen: Noch weit vor der Kreuzung liegt die Gegenspur der einen auf der Spur der anderen.
+	var arms := {}
+	for road: Dictionary in roads:
+		for node in [road.a,road.b]:
+			if not arms.has(node):
+				arms[node] = []
+			arms[node].append(road)
+	for node in arms:
+		for first: Dictionary in arms[node]:
+			for second: Dictionary in arms[node]:
+				if first==second or _closed_roads.has(Vector2i(first.a,first.b)) or _closed_roads.has(Vector2i(second.a,second.b)):
+					continue
+				if absf(_leaving(first,node).angle_to(_leaving(second,node)))<deg_to_rad(46.0):
+					var spare := first if first.rural and not second.rural or first.rural==second.rural and _lane_length(first.curve)<_lane_length(second.curve) else second
+					_close(spare)
+
+
+func _close(road: Dictionary) -> void:
+	_closed_roads[Vector2i(road.a,road.b)] = true
+	_closed_roads[Vector2i(road.b,road.a)] = true
+
+
+func _leaving(road: Dictionary, node: int) -> Vector2:
+	var lane: PackedVector2Array = land.roads.travel.lanes[Vector2i(node,road.b if road.a==node else road.a)]
+	return lane[0].direction_to(_lane_at(lane,minf(22.0,_lane_length(lane)*0.7))[0])
 
 
 ## Sackgassen (Zufahrten von Grundstücken): Dort fährt niemand hinein.
@@ -75,7 +133,9 @@ func _find_dead_ends() -> void:
 	var graph: AStar2D = land.roads.travel.graph
 	var degree := {}
 	for id in graph.get_point_ids():
-		degree[id] = graph.get_point_connections(id).size()
+		degree[id] = 0
+		for next in graph.get_point_connections(id):
+			degree[id] += int(not _closed_roads.has(Vector2i(id,next)))
 	var open := Array(graph.get_point_ids())
 	while not open.is_empty():
 		var id: int = open.pop_back()
@@ -84,8 +144,9 @@ func _find_dead_ends() -> void:
 			continue
 		_dead_ends[id] = true
 		for next in graph.get_point_connections(id):
-			degree[next] -= 1
-			open.append(next)
+			if not _closed_roads.has(Vector2i(id,next)):
+				degree[next] -= 1
+				open.append(next)
 
 
 func _build_portal(at: Vector2, interior: Vector2, width: float) -> void:
@@ -143,46 +204,77 @@ func _portal_piece(root: StaticBody3D,at: Vector3,dims: Vector3,angle: float,mat
 ## in die nächste. Jeder Eintrag: Ort, Haltelinie (0 nein, 1 Nord-Süd, 2 Ost-West), Tempo.
 func _append_leg(ride: Dictionary, a: int, b: int, next: int) -> void:
 	var travel = land.roads.travel
-	var graph: AStar2D = travel.graph
 	var lane: PackedVector2Array = travel.lanes[Vector2i(a,b)]
-	var length := 0.0
-	for i in lane.size()-1:
-		length += lane[i].distance_to(lane[i+1])
+	var length := _lane_length(lane)
 	var rural: bool = not land.roads.CITY_BOUNDS.has_point(lane[lane.size()/2])
 	var cruise := 15.0 if rural else 9.5+float(int(ride.seed)%5)*0.45
-	var trim_start := minf(11.0,length*0.35) if graph.get_point_connections(a).size()>2 else 0.0
-	var trim_end := minf(11.0,length*0.35) if graph.get_point_connections(b).size()>2 else 0.0
-	var signal_at := length-minf(travel.stop_center_offset,length*0.55) if travel.intersections.has(graph.get_point_position(b)) else -1.0
-	var gone := 0.0
-	for i in lane.size():
-		if i>0:
-			var piece := lane[i-1].distance_to(lane[i])
-			var way := lane[i-1].direction_to(lane[i])
-			if signal_at>gone and signal_at<=gone+piece:
-				_append_point(ride,lane[i-1]+way*(signal_at-gone)+travel.right(way)*LANE,2 if absf(way.x)>absf(way.y) else 1,cruise)
-			gone += piece
-		if gone<trim_start or gone>length-trim_end:
-			continue
-		var tangent := lane[maxi(0,i-1)].direction_to(lane[mini(i+1,lane.size()-1)])
-		_append_point(ride,lane[i]+travel.right(tangent)*LANE,0,cruise)
-	if next<0:
+	var from := _trim(a,length)
+	var to := length-_trim(b,length)
+	var signal_at := length-minf(travel.stop_center_offset,length*0.55) if travel.intersections.has(travel.graph.get_point_position(b)) else -1.0
+	var steps := maxi(1,ceili((to-from)/4.5))
+	var marks: Array[float] = []
+	for i in steps+1:
+		marks.append(lerpf(from,to,float(i)/steps))
+	if signal_at>from:
+		marks.append(signal_at)
+		marks.sort()
+	for mark in marks:
+		var spot := _lane_at(lane,mark)
+		_append_point(ride,spot[0]+travel.right(spot[1])*LANE,(2 if absf(spot[1].x)>absf(spot[1].y) else 1) if mark==signal_at else 0,cruise)
+	if next<0 or to>=length:
 		return
-	# Bogen über die Kreuzung
+	# Bogen über die Kreuzung, beginnt und endet genau in Fahrtrichtung der Spuren.
 	var other: PackedVector2Array = travel.lanes[Vector2i(b,next)]
-	var other_length := 0.0
-	for i in other.size()-1:
-		other_length += other[i].distance_to(other[i+1])
-	var incoming := lane[-2].direction_to(lane[-1])
-	var outgoing := other[0].direction_to(other[1])
-	var start: Vector2 = lane[-1]-incoming*trim_end+travel.right(incoming)*LANE
-	var finish: Vector2 = other[0]+outgoing*(minf(11.0,other_length*0.35) if trim_end>0.0 else 0.0)+travel.right(outgoing)*LANE
-	var bend := absf(incoming.angle_to(outgoing))
-	if trim_end<=0.0 or start.distance_to(finish)<1.0:
-		return
-	var corner: Vector2 = lane[-1]+(travel.right(incoming)+travel.right(outgoing)).normalized()*LANE if bend>0.2 else start.lerp(finish,0.5)
-	var pace := lerpf(cruise,4.6,smoothstep(0.25,1.2,bend))
-	for share in [0.0,0.2,0.4,0.6,0.8,1.0]:
-		_append_point(ride,start.lerp(corner,share).lerp(corner.lerp(finish,share),share),0,pace,1 if incoming.cross(outgoing)>0.3 else -1 if incoming.cross(outgoing)< -0.3 else 0)
+	var leave := _lane_at(lane,to)
+	var enter := _lane_at(other,_trim(b,_lane_length(other)))
+	var start: Vector2 = leave[0]+travel.right(leave[1])*LANE
+	var finish: Vector2 = enter[0]+travel.right(enter[1])*LANE
+	var bend: float = leave[1].angle_to(enter[1])
+	var handle := start.distance_to(finish)*lerpf(0.33,0.46,smoothstep(0.4,1.6,absf(bend)))
+	var pace := lerpf(cruise,4.6,smoothstep(0.25,1.2,absf(bend)))
+	var entry: float = ride.length[-1]
+	var pieces := maxi(4,ceili(start.distance_to(finish)/2.0))
+	for i in range(1,pieces+1):
+		_append_point(ride,start.bezier_interpolate(start+leave[1]*handle,finish-enter[1]*handle,finish,float(i)/pieces),0,pace,1 if bend>0.35 else -1 if bend< -0.35 else 0)
+	if travel.graph.get_point_connections(b).size()>2:
+		ride.joints.append([entry,ride.length[-1],b])
+
+
+static func _lane_length(lane: PackedVector2Array) -> float:
+	var total := 0.0
+	for i in lane.size()-1:
+		total += lane[i].distance_to(lane[i+1])
+	return total
+
+
+## Ort und Richtung auf der Straßenmitte; die Richtung ist über ein paar Meter gemittelt.
+static func _lane_at(lane: PackedVector2Array, mark: float) -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	for goal: float in [mark-2.0,mark,mark+2.0]:
+		var left := maxf(0.0,goal)
+		var at := lane[-1]
+		for i in lane.size()-1:
+			var piece := lane[i].distance_to(lane[i+1])
+			if left<=piece:
+				at = lane[i].move_toward(lane[i+1],left)
+				break
+			left -= piece
+		spots.append(at)
+	var way := spots[0].direction_to(spots[2])
+	return [spots[1],way]
+
+
+## Abstand zur Kreuzung, in dem der Bogen beginnt. 0, wo die Straße einfach weitergeht.
+func _trim(node: int, length: float) -> float:
+	var graph: AStar2D = land.roads.travel.graph
+	var arms := graph.get_point_connections(node)
+	if arms.size()>2:
+		return minf(11.0,length*0.36)
+	if arms.size()==2:
+		var here := graph.get_point_position(node)
+		if absf(angle_difference(here.direction_to(graph.get_point_position(arms[0])).angle()+PI,here.direction_to(graph.get_point_position(arms[1])).angle()))>0.2:
+			return minf(8.0,length*0.36)
+	return 0.0
 
 
 func _append_point(ride: Dictionary, at: Vector2, stop: int, pace: float, turn := 0) -> void:
@@ -214,10 +306,10 @@ func _next_node(a: int, b: int) -> int:
 	var options := []
 	var total := 0.0
 	for next in graph.get_point_connections(b):
-		if next==a or _dead_ends.has(next):
+		if next==a or _dead_ends.has(next) or _closed_roads.has(Vector2i(b,next)):
 			continue
 		var ahead := incoming.dot(here.direction_to(graph.get_point_position(next)))
-		if ahead< -0.75:
+		if ahead< -0.6:
 			continue
 		var weight := 3.0 if ahead>0.8 else 1.0
 		options.append([next,weight])
@@ -418,7 +510,7 @@ func _try_spawn() -> void:
 		if edge.is_empty() or edge.at.distance_to(probe)>26.0:
 			continue
 		var road: Dictionary = edge.segment
-		if _dead_ends.has(road.a) or _dead_ends.has(road.b) or not travel.graph.are_points_connected(road.a,road.b):
+		if _dead_ends.has(road.a) or _dead_ends.has(road.b) or _closed_roads.has(Vector2i(road.a,road.b)) or not travel.graph.are_points_connected(road.a,road.b):
 			continue
 		var forward := randf()<0.5
 		var from: int = road.a if forward else road.b
@@ -469,6 +561,9 @@ func _sees(player: Node3D, place: Vector3) -> bool:
 func _tidy() -> void:
 	for id in rides.keys():
 		var car: Vehicle = rides[id].car
+		if car.wrecked or car.burning or not car._can_run():
+			release(car,0)
+			continue
 		var gap := INF
 		var seen := false
 		for player in world.players.get_children():
@@ -477,12 +572,12 @@ func _tidy() -> void:
 			seen = seen or distance<SIGHT_SEEN and distance>SIGHT and _sees(player,car.global_position+Vector3.UP)
 		var stuck: float = rides[id].stuck
 		var watched: bool = stuck>GIVE_UP*0.6 and world.players.get_children().any(func(player): return player.global_position.distance_to(car.global_position)<SIGHT and _sees(player,car.global_position+Vector3.UP))
-		if gap>SIGHT and not seen or stuck>GIVE_UP or stuck>GIVE_UP*0.6 and gap>20.0 and not watched:
+		if rides[id].crash>0.0 and gap<220.0:
+			_settle_crash(id,rides[id])
+		elif gap>SIGHT and not seen or stuck>GIVE_UP or stuck>GIVE_UP*0.6 and gap>20.0 and not watched:
 			_end(id)
 			if not multiplayer.get_peers().is_empty():
 				_end.rpc(id)
-		elif car.wrecked or car.burning or not car._can_run():
-			release(car,0)
 	for i in range(_left_cars.size()-1,-1,-1):
 		var left: Dictionary = _left_cars[i]
 		var car: Vehicle = left.car if is_instance_valid(left.car) else null
@@ -511,7 +606,7 @@ func _begin(id: int, nodes: PackedInt32Array, at: Vector2, model: int, gone := -
 	var car := _take(id,model)
 	var empty: Array[float] = []
 	var ride := {"car":car,"seed":id,"nodes":nodes,"points":PackedVector3Array(),"length":empty.duplicate(),"pace":empty.duplicate(),"turn":[],"stops":{},
-		"index":0,"gone":0.0,"speed":0.0,"limit":0.0,"side":0.0,"side_goal":0.0,"look":randf()*LOOK_TIME,"blocked":0.0,"stuck":0.0,"stuck_at":0.0,"turned":false,"red":false,"honk_at":0.0,"passed":-1,"ignore":0,"ignore_until":0.0}
+		"index":0,"gone":0.0,"speed":0.0,"limit":0.0,"side":0.0,"side_goal":0.0,"look":randf()*LOOK_TIME,"blocked":0.0,"stuck":0.0,"stuck_at":0.0,"turned":false,"red":false,"waiting":false,"joints":[],"inside":-1,"queued_at":0.0,"hold_limit":0.0,"wall":INF,"crash":0.0,"attended":0.0,"honk_at":0.0,"passed":-1,"ignore":0,"ignore_until":0.0}
 	for i in nodes.size()-1:
 		if nodes[i+1]>=0:
 			_append_leg(ride,nodes[i],nodes[i+1],nodes[i+2] if i+2<nodes.size() else -1)
@@ -545,6 +640,7 @@ func _take(id: int, model: int) -> Vehicle:
 	if not car:
 		car = _build_car(model)
 	car.name = "Ride%d" % id
+	car.set_meta("ride",id)
 	return car
 
 
@@ -569,14 +665,14 @@ func _turn_back(id: int, at: Vector3, back: Vector3, next: int) -> void:
 	var travel = land.roads.travel
 	var edge: Array = _edge_under(ride,_xz(at))
 	var nodes := PackedInt32Array([edge[1],edge[0],next])
-	var fresh := {"seed":ride.seed,"points":PackedVector3Array(),"length":[] as Array[float],"pace":[] as Array[float],"turn":[],"stops":{}}
+	var fresh := {"seed":ride.seed,"points":PackedVector3Array(),"length":[] as Array[float],"pace":[] as Array[float],"turn":[],"stops":{},"joints":[]}
 	_append_leg(fresh,nodes[0],nodes[1],next)
 	var way := _xz(back).normalized()
 	var start := _xz(at)
-	var across: Vector2 = -travel.right(-way)
+	var across: Vector2 = travel.right(-way)
 	var best := 0
 	var nearest := INF
-	var goal := start+across*LANE*2.0+way*3.0
+	var goal := start+across*LANE*2.0-way*1.5
 	for i in fresh.points.size():
 		var gap := _xz(fresh.points[i]).distance_squared_to(goal)
 		if gap<nearest:
@@ -587,11 +683,18 @@ func _turn_back(id: int, at: Vector3, back: Vector3, next: int) -> void:
 		ride[key] = fresh[key].duplicate()
 		ride[key].clear()
 	ride.stops = {}
-	for share in [0.0,0.2,0.4,0.6,0.8,1.0]:
-		var bow := start.lerp(start-way*5.5,share).lerp((start-way*5.5+across*LANE*2.0).lerp(target,share),share)
-		_append_point(ride,bow,0,3.2)
+	for share in [0.0,0.17,0.33,0.5,0.67,0.83,1.0]:
+		_append_point(ride,_bow(start,way,across,target,share),0,3.2)
+	var shift: float = ride.length[-1]-float(fresh.length[best])
 	for i in range(best+1,fresh.points.size()):
 		_append_point(ride,_xz(fresh.points[i]),int(fresh.stops.get(i,0)),fresh.pace[i],fresh.turn[i])
+	ride.joints = []
+	for joint in fresh.joints:
+		if joint[0]>fresh.length[best]:
+			ride.joints.append([joint[0]+shift,joint[1]+shift,joint[2]])
+	ride.inside = -1
+	ride.queued_at = 0.0
+	ride.wall = INF
 	ride.nodes = nodes
 	ride.index = 0
 	ride.gone = 0.0
@@ -600,6 +703,11 @@ func _turn_back(id: int, at: Vector3, back: Vector3, next: int) -> void:
 	ride.side_goal = 0.0
 	ride.blocked = 0.0
 	ride.stuck_at = 0.0
+
+
+static func _bow(start: Vector2, way: Vector2, across: Vector2, target: Vector2, share: float) -> Vector2:
+	var far := start+way*4.5
+	return start.bezier_interpolate(far,far+across*LANE*2.0,target,share)
 
 
 ## Auf welchem Stück seiner Strecke er gerade ist.
@@ -622,11 +730,18 @@ func _try_turn(id: int, ride: Dictionary) -> void:
 	var at := _xz(car.global_position)
 	var way := _xz(-car.global_basis.z).normalized()
 	var edge := _edge_under(ride,at)
-	if _dead_ends.has(edge[0]) or _on_junction(at) or not _oncoming_clear(car,at,way):
+	var graph: AStar2D = land.roads.travel.graph
+	# Nur auf freier Strecke, nie in der Schlange vor einer Kreuzung.
+	if _dead_ends.has(edge[0]) or graph.get_point_position(edge[1]).distance_to(at)<38.0 or graph.get_point_position(edge[0]).distance_to(at)<24.0 or not _oncoming_clear(car,at,way):
 		return
-	# Platz für den Bogen?
+	# Platz für den ganzen Bogen?
+	var across: Vector2 = land.roads.travel.right(-way)
+	var bow := PackedVector2Array()
+	for share in 9:
+		bow.append(_bow(at,way,across,at+across*LANE*2.0-way*1.5,share/8.0))
+	bow.append(at+across*LANE*2.0-way*5.0)
 	for other in _vehicles:
-		if other!=car and is_instance_valid(other) and _xz(other.global_position).distance_to(at+way*1.5-land.roads.travel.right(way)*LANE*2.0)<4.0:
+		if other!=car and is_instance_valid(other) and _touch(bow,0.0,other,_half_length(other)+1.3)<INF:
 			return
 	ride.turned = true
 	var next := _next_node(edge[1],edge[0])
@@ -644,6 +759,7 @@ func _end(id: int) -> void:
 	rides.erase(id)
 	if is_instance_valid(ride.car):
 		ride.car.traffic_driver = null
+		ride.car.remove_meta("crash")
 		# Beschädigte kommen nicht zurück in den Vorrat.
 		if ride.car.condition.x<99.0 or _spare.size()>=COUNT:
 			ride.car.queue_free()
@@ -695,6 +811,8 @@ func _release(id: int) -> void:
 		car.get_meta("figure").queue_free()
 		car.remove_meta("figure")
 	car.remove_meta("commuter")
+	car.remove_meta("ride")
+	car.remove_meta("crash")
 	_split_up(car)
 	car.traffic_driver = null
 	car.speed = 0.0
@@ -746,22 +864,33 @@ func _advance(id: int, ride: Dictionary, delta: float) -> void:
 		if ride.look<=0.0:
 			ride.look = LOOK_TIME
 			_decide(ride,LOOK_TIME)
-			if absf(ride.gone-ride.stuck_at)>2.5 or ride.red:
+			if absf(ride.gone-ride.stuck_at)>2.5:
 				ride.stuck_at = ride.gone
-				ride.stuck = 0.0 if not ride.red else ride.stuck
+				ride.stuck = 0.0
+			elif ride.waiting or ride.crash>0.0:
+				pass # In der Schlange vor einer Ampel oder Kreuzung steckt niemand fest.
 			else:
 				ride.stuck += LOOK_TIME
 				if ride.stuck>TURN_AFTER and not ride.turned:
 					_try_turn(id,ride)
 		var limit: float = ride.limit
 		ride.speed = move_toward(ride.speed,limit,delta*(3.0 if limit>ride.speed else 9.0))
-		ride.gone += ride.speed*delta
+		# Nie in den Wagen davor hinein, egal wie schnell sich die Lage geändert hat.
+		var next_gone: float = ride.gone+ride.speed*delta
+		if next_gone>ride.wall:
+			next_gone = maxf(ride.gone,ride.wall)
+			ride.speed = 0.0
+		ride.gone = next_gone
 	else:
 		ride.gone += ride.speed*delta
 		if ride.has("target"):
 			ride.target += ride.speed*delta
 			var error: float = ride.target-ride.gone
 			ride.gone = ride.target if absf(error)>12.0 else ride.gone+error*minf(1.0,delta*3.0)
+		ride.look -= delta
+		if ride.look<=0.0:
+			ride.look = LOOK_TIME
+			_dress(car,ride,world.clock.seconds())
 	ride.gone = minf(ride.gone,float(length[-1]))
 	_place(ride,delta)
 
@@ -784,10 +913,10 @@ func _place(ride: Dictionary, delta: float) -> void:
 	if way.length_squared()<0.01:
 		way = b-a
 	way = way.normalized()
-	ride.side = move_toward(ride.side,ride.side_goal,delta*minf(2.4,absf(ride.speed)*0.5))
+	ride.side = move_toward(ride.side,ride.side_goal,delta*minf(2.4,absf(ride.speed)*0.85))
 	var left := Vector3.UP.cross(way).normalized()
 	at += left*ride.side
-	var steer: float = clampf((ride.side_goal-ride.side)*0.10,-0.22,0.22)
+	var steer: float = clampf((ride.side_goal-ride.side)*0.35,-0.42,0.42)*minf(1.0,ride.speed*0.6)
 	var pose := Basis.looking_at(way.rotated(Vector3.UP,steer),Vector3.UP)
 	car.global_transform = Transform3D(pose,at)
 	car.speed = ride.speed
@@ -844,42 +973,64 @@ func _decide(ride: Dictionary, delta: float) -> void:
 			elif gap<1.2:
 				ride.waited = 0.0
 			break
-	var reach: float = 7.0+ride.speed*1.5
+	var own := _half_length(car)
+	var reach: float = 7.0+ride.speed*1.6+own
+	var side: float = ride.side
+	var trail := _trail(ride,reach+3.0)
 	var stopped_by := 0
 	var swerve := 0.0
 	var make_way := false
+	var free := INF
+	ride.waiting = ride.red
 	for other in _vehicles:
 		if other==car or not is_instance_valid(other) or absf(other.global_position.y-height)>2.2:
 			continue
 		var offset := _xz(other.global_position)-at
-		var gap := offset.length()
-		if gap>36.0:
+		if offset.length_squared()>34.0*34.0:
 			continue
 		var along := offset.dot(way)
-		var across := way.cross(offset)
 		if other.get("siren_on") and along<2.0:
 			make_way = true
-		var standing: bool = absf(other.speed)<0.4 and not other.has_meta("commuter") and other.driver_id==0 and not is_instance_valid(other.traffic_driver)
-		if standing and along> -7.0 and along<20.0 and absf(across)<2.3:
-			# Stehendes Auto: links vorbei, wenn nichts entgegenkommt, sonst dahinter warten.
-			if _oncoming_clear(car,at,way):
-				swerve = 3.5
-				continue
-		if along<0.5 or along>reach:
+		if along< -7.0:
 			continue
-		# Gemessen an der eigenen Spur, nicht geradeaus: In Kurven ist der Gegenverkehr kein Hindernis.
-		var facing := _xz(-other.global_basis.z).dot(way)
-		if _xz(_point_at(ride,ride.gone+along)+Vector3(way.y,0,-way.x)*float(ride.side)).distance_to(_xz(other.global_position))>(1.55 if facing< -0.6 else 1.9):
-			continue
+		var across := way.cross(offset)
+		var length := _half_length(other)
+		var crashed: bool = other.has_meta("crash")
+		var standing: bool = absf(other.speed)<0.4 and (crashed or other.has_meta("post") or not other.has_meta("commuter") and not is_instance_valid(other.traffic_driver) and (other.driver_id==0 or ride.blocked>5.0))
+		if standing and along<20.0 and absf(across)<2.4:
+			# Stehendes Auto: links vorbei, wenn nichts entgegenkommt. Ist es zu nah zum Ausscheren, geht das nicht.
+			var room := along-own-length
+			if _oncoming_clear(car,at,way) and (room>3.0 or side>2.2 or along<0.0):
+				swerve = 3.6
+				if side<3.0 and room>-0.5:
+					limit = minf(limit,maxf(2.6,room*0.8))
+				if side>2.2 or room>3.4-side*0.9:
+					continue
 		if other.get_instance_id()==ride.ignore and now<ride.ignore_until:
 			continue
-		limit = minf(limit,sqrt(2.0*5.0*maxf(0.0,along-6.2)))
-		if along<9.5:
-			stopped_by = 1 if other.driver_id!=0 else 2
-			# Zwei warten an einer Kreuzung aufeinander: Nach einer Weile fährt einer.
-			if stopped_by==2 and ride.blocked>2.0 and absf(other.speed)<0.4 and is_instance_valid(other.traffic_driver) and facing<0.8:
+		var gap := _touch(trail,side,other,length)
+		if gap==INF or gap<0.8 and along<0.3:
+			continue
+		var facing := _xz(-other.global_basis.z).dot(way)
+		var room := gap-own-(3.6 if standing else 0.7)
+		var pace := maxf(0.0,other.speed*facing)
+		limit = minf(limit,sqrt(2.0*4.5*maxf(0.0,room)+pace*pace*0.85) if room>0.0 else 0.0 if room<0.4-0.6 else pace*0.6)
+		free = minf(free,maxf(0.0,gap-own-0.25)+pace*LOOK_TIME*1.5)
+		if room<2.5 and pace<0.6:
+			stopped_by = maxi(stopped_by,3 if other.driver_id!=0 else 2) if stopped_by!=1 else 1
+			if other.driver_id!=0:
+				stopped_by = 1
+			var lead := _ride_of(other)
+			if not lead.is_empty():
+				ride.waiting = ride.waiting or lead.waiting
+			elif ride.blocked>6.0 and is_instance_valid(other.traffic_driver) and facing<0.8:
+				# Bewohner oder Streife, und beide warten aufeinander.
 				ride.ignore = other.get_instance_id()
 				ride.ignore_until = now+4.0
+	if not _may_enter(ride,own,now):
+		limit = minf(limit,ride.hold_limit)
+		ride.waiting = true
+	ride.wall = ride.gone+free
 	for player in world.players.get_children():
 		if player.car_pose>0.03 or absf(player.global_position.y-height)>2.5:
 			continue
@@ -903,6 +1054,9 @@ func _decide(ride: Dictionary, delta: float) -> void:
 		swerve = -1.5
 		limit = minf(limit,3.5)
 	ride.side_goal = swerve
+	if ride.crash>0.0:
+		limit = 0.0
+		ride.side_goal = side
 	ride.limit = maxf(0.0,limit)
 	ride.blocked = ride.blocked+delta if ride.speed<0.5 and limit<0.5 and stopped_by>0 else 0.0
 	if stopped_by==1 and ride.blocked>1.2 and now>ride.honk_at:
@@ -911,6 +1065,113 @@ func _decide(ride: Dictionary, delta: float) -> void:
 		if not multiplayer.get_peers().is_empty():
 			_honk.rpc(car.name)
 	_dress(car,ride,now)
+
+
+func _half_length(car: Node3D) -> float:
+	return 2.85 if car.get("civilian_style")=="bigvan" else 2.1
+
+
+func _ride_of(car: Node3D) -> Dictionary:
+	return rides.get(int(car.get_meta("ride")),{}) if car.has_meta("ride") else {}
+
+
+## Punkte auf der eigenen Strecke voraus, alle TRAIL Meter.
+func _trail(ride: Dictionary, reach: float, from := 0.0) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	var points: PackedVector3Array = ride.points
+	var length: Array = ride.length
+	var index: int = ride.index
+	var gone := from
+	while gone<=reach:
+		var goal: float = ride.gone+gone
+		if goal>float(length[-1]):
+			break
+		while index<points.size()-2 and float(length[index+1])<goal:
+			index += 1
+		var at := points[index].lerp(points[index+1],clampf((goal-float(length[index]))/maxf(0.01,float(length[index+1])-float(length[index])),0.0,1.0))
+		result.append(Vector2(at.x,at.z))
+		gone += TRAIL
+	return result
+
+
+## Wie weit voraus die eigene Spur an diesen Wagen stößt, INF, wenn gar nicht. Gemessen am gedrehten
+## Kasten des anderen, damit auch lange und quer stehende Wagen stimmen.
+func _touch(trail: PackedVector2Array, side: float, other: Node3D, length: float) -> float:
+	var centre := _xz(other.global_position)
+	var forward := _xz(-other.global_basis.z).normalized()
+	for i in trail.size():
+		if not _covers(_beside(trail,i,side),centre,forward,length):
+			continue
+		if i==0:
+			return 0.0
+		# Zwischen den beiden Punkten genau nachsehen, sonst wäre der Abstand bis zu TRAIL Meter falsch.
+		var near := _beside(trail,i-1,side)
+		var far := _beside(trail,i,side)
+		var low := 0.0
+		var high := 1.0
+		for step in 4:
+			var middle := (low+high)*0.5
+			if _covers(near.lerp(far,middle),centre,forward,length):
+				high = middle
+			else:
+				low = middle
+		return (i-1+low)*TRAIL
+	return INF
+
+
+static func _beside(trail: PackedVector2Array, i: int, side: float) -> Vector2:
+	if side==0.0:
+		return trail[i]
+	var way := (trail[mini(i+1,trail.size()-1)]-trail[maxi(0,i-1)]).normalized()
+	return trail[i]+Vector2(way.y,-way.x)*side
+
+
+static func _covers(at: Vector2, centre: Vector2, forward: Vector2, length: float) -> bool:
+	var offset := at-centre
+	return absf(offset.dot(forward))<length+0.35 and absf(forward.cross(offset))<2.02
+
+
+## Kreuzung: Hinein darf nur, wessen Weg den der Wagen darin nicht schneidet, und nur, wenn dahinter
+## Platz ist. Wer zuerst da war, fährt zuerst.
+func _may_enter(ride: Dictionary, own: float, now: float) -> bool:
+	while not ride.joints.is_empty() and ride.gone>float(ride.joints[0][1])+own:
+		ride.joints.pop_front()
+	if ride.joints.is_empty():
+		return true
+	var joint: Array = ride.joints[0]
+	var ahead: float = float(joint[0])-ride.gone-own
+	if ahead<0.6 or ahead>18.0:
+		ride.inside = joint[2] if ahead<0.6 else -1
+		ride.queued_at = 0.0
+		return true
+	ride.inside = -1
+	if ride.red:
+		return true
+	if ride.queued_at<=0.0:
+		ride.queued_at = now
+	ride.hold_limit = 0.0 if ahead<1.0 else sqrt(2.0*4.5*maxf(0.0,ahead-0.9))
+	var mine := PackedVector2Array()
+	var exit := PackedVector2Array()
+	for id in rides:
+		var other: Dictionary = rides[id]
+		if other.car==ride.car or other.joints.is_empty() or other.joints[0][2]!=joint[2]:
+			continue
+		var first: bool = other.inside==joint[2] or other.queued_at>0.0 and not other.red and (other.queued_at<ride.queued_at or other.queued_at==ride.queued_at and int(id)<int(ride.seed)) and now-ride.queued_at<9.0
+		if not first or other.nodes==ride.nodes and other.gone>ride.gone and other.joints[0][0]==joint[0]:
+			continue
+		if mine.is_empty():
+			mine = _trail(ride,float(joint[1])-ride.gone+4.0,maxf(0.0,float(joint[0])-ride.gone-1.0))
+		var theirs := _trail(other,float(other.joints[0][1])-other.gone+4.0,maxf(-0.0,float(other.joints[0][0])-other.gone-1.0) if other.inside!=joint[2] else 0.0)
+		for a in mine:
+			for b in theirs:
+				if a.distance_squared_to(b)<2.5*2.5:
+					return false
+	# Hinter der Kreuzung staut es sich: davor warten, statt sie zu blockieren.
+	exit = _trail(ride,float(joint[1])-ride.gone+own*2.0+1.5,float(joint[1])-ride.gone)
+	for other in _vehicles:
+		if other!=ride.car and is_instance_valid(other) and absf(other.speed)<1.2 and _xz(other.global_position).distance_squared_to(exit[0] if not exit.is_empty() else Vector2.INF)<12.0*12.0 and _touch(exit,0.0,other,_half_length(other))<INF:
+			return false
+	return true
 
 
 func _oncoming(car: Node3D, at: Vector2, way: Vector2) -> bool:
@@ -938,6 +1199,43 @@ func _oncoming_clear(car: Node3D, at: Vector2, way: Vector2) -> bool:
 	return true
 
 
+## Zusammenstoß: Der Wagen bleibt mit Warnblinker stehen, bis die Polizei ihn sich angesehen hat (nur Host).
+func crashed(car: Node3D) -> void:
+	var ride := _ride_of(car)
+	if ride.is_empty() or ride.crash>0.0:
+		return
+	_set_crash(int(car.get_meta("ride")),world.clock.seconds())
+	if not multiplayer.get_peers().is_empty():
+		_set_crash.rpc(int(car.get_meta("ride")),world.clock.seconds())
+
+
+@rpc("authority","call_remote","reliable")
+func _set_crash(id: int, since: float) -> void:
+	var ride: Dictionary = rides.get(id,{})
+	if ride.is_empty():
+		return
+	ride.crash = since
+	ride.attended = 0.0
+	if since>0.0:
+		ride.car.set_meta("crash",true)
+		ride.speed = 0.0
+	else:
+		ride.car.remove_meta("crash")
+		ride.stuck = 0.0
+
+
+## War schon eine Streife da? Dann darf er nach kurzer Zeit weiter.
+func _settle_crash(id: int, ride: Dictionary) -> void:
+	for unit in world.population._dispatches:
+		if unit.role=="police" and unit.crew.any(func(officer): return is_instance_valid(officer) and officer.health>0 and officer.visible and not is_instance_valid(officer.seated_car) and officer.global_position.distance_to(ride.car.global_position)<14.0):
+			ride.attended += 0.3
+			break
+	if ride.attended>CRASH_CHECK or world.clock.seconds()-ride.crash>CRASH_WAIT:
+		_set_crash(id,0.0)
+		if not multiplayer.get_peers().is_empty():
+			_set_crash.rpc(id,0.0)
+
+
 @rpc("authority","call_remote","unreliable")
 func _honk(label: StringName) -> void:
 	var car := get_node_or_null(NodePath(label)) as Node3D
@@ -948,7 +1246,11 @@ func _honk(label: StringName) -> void:
 ## Blinker und Motor, nur in der Nähe.
 func _dress(car: Vehicle, ride: Dictionary, now: float) -> void:
 	var near := SimLod.distance_squared(car.global_position)<42.0*42.0
-	car.blink(int(ride.passed) if near else 0,now)
+	if ride.crash>0.0:
+		for lamp in car.lamps:
+			lamp.visible = near and fposmod(now,0.9)<0.45
+	else:
+		car.blink(int(ride.passed) if near else 0,now)
 	if near and ride.speed>0.4:
 		car._engine.pitch_scale = 0.72+minf(ride.speed,21.0)*0.035
 		car._engine.max_distance = 45.0

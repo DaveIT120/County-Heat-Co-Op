@@ -1220,6 +1220,26 @@ func ejection_position(fallback: Vector3, weapon: StringName) -> Vector3:
 	return fallback
 
 
+var _taser: Node3D
+
+
+## Gelber Taser statt der Dienstwaffe in der Hand (county_traffic_stop.gd).
+func show_taser(drawn: bool) -> void:
+	if drawn and not _taser:
+		_taser = Props.pivot(_held_pistol,Vector3.ZERO)
+		var yellow := Props.material("#f2c21d",0.05,0.5)
+		var black := Props.material("#1b1d20",0.1,0.6)
+		Props.box(_taser,Vector3(0.036,0.046,0.150),Vector3(0,0.034,-0.050),yellow)
+		Props.box(_taser,Vector3(0.034,0.105,0.044),Vector3(0,-0.030,0.012),black)
+		Props.box(_taser,Vector3(0.042,0.040,0.034),Vector3(0,0.034,-0.138),black)
+		for part: MeshInstance3D in _taser.find_children("*","MeshInstance3D",true,false):
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _taser:
+		_taser.visible = drawn
+		if is_instance_valid(_geometry):
+			_geometry.visible = not drawn
+
+
 func _show_weapon(weapon: StringName, kit: int) -> void:
 	if _weapon_id != weapon:
 		if is_instance_valid(_geometry):

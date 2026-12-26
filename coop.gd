@@ -65,6 +65,7 @@ var casino: Node
 var taxi: Node3D
 var lighting: Node3D
 var gore: Node3D
+var traffic_stops: Node3D
 var execution: Node3D
 var bodies: Node3D
 var lock_dialog: CountyLockDialog
@@ -148,6 +149,10 @@ func _ready() -> void:
 	bodies.name = "Bodies"
 	add_child(bodies)
 	bodies.setup(self)
+	traffic_stops = preload("res://county_traffic_stop.gd").new()
+	traffic_stops.name = "TrafficStops"
+	add_child(traffic_stops)
+	traffic_stops.setup(self)
 	market = CountyMarket.new()
 	market.name = "CountyMarket"
 	add_child(market)
@@ -1005,6 +1010,9 @@ func _input(event: InputEvent) -> void:
 				lounge.change_seat(stool)
 				get_viewport().set_input_as_handled()
 				return
+	if _active_panel == null and local_gear and traffic_stops.answer(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _active_panel == null and local_gear and not local_gear.busy():
 		if event.is_action_pressed("phone"):
 			_show_panel(phone)
@@ -1343,6 +1351,7 @@ func _start_solo(message: String) -> void:
 	_receive_property_owners({})
 	security.reset_session()
 	gore.reset_session()
+	traffic_stops.reset_session()
 	execution.reset_session()
 	bodies.reset_session()
 	transit.reset_session()
@@ -1369,6 +1378,7 @@ func _host() -> void:
 	_receive_property_owners({})
 	security.reset_session()
 	gore.reset_session()
+	traffic_stops.reset_session()
 	execution.reset_session()
 	bodies.reset_session()
 	transit.reset_session()
@@ -1400,6 +1410,7 @@ func _join() -> void:
 	_receive_property_owners({})
 	security.reset_session()
 	gore.reset_session()
+	traffic_stops.reset_session()
 	execution.reset_session()
 	bodies.reset_session()
 	transit.reset_session()

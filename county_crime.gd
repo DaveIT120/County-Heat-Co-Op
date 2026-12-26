@@ -24,6 +24,9 @@ const AREA_INTERVAL := 12.0
 const STAR_POINTS := [0,5,8,12,18]
 const STAR_GAP := 25.0
 const AREA_ERROR := 18.0
+## So lange und so nah gilt ein Mord für einen Zeugen als beobachtet.
+const MURDER_FRESH := 12.0
+const MURDER_SIGHT := 18.0
 const AREA_ERROR_GROWTH := 0.6
 const AREA_ERROR_MAX := 50.0
 
@@ -47,7 +50,7 @@ var heist_locks := {}
 
 func _state(peer: int) -> Dictionary:
 	if not states.has(peer):
-		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"star_at":-100.0,"last_seen":-100.0,
+		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"nonlethal":false,"kill_at":Vector3.INF,"kill_time":-100.0,"star_at":-100.0,"last_seen":-100.0,
 			"position":Vector3.INF,"next_dispatch":0.0,"lead_time":-100.0,
 			"engaged":false,"since":0.0,"arrived":0.0,"escape_until":0.0,"escape_start":0.0,"area":Vector3.INF,"next_area":0.0}
 	return states[peer]
@@ -59,6 +62,45 @@ func masked(peer: int) -> bool:
 
 func wanted(peer: int) -> int:
 	return _state(peer).stars
+
+
+## Nur ein Einbruch, kein Toter bekannt: Die Polizei will festnehmen, benutzt Taser und der Stern ist blau.
+func nonlethal(peer: int) -> bool:
+	var state := _state(peer)
+	return int(state.stars)>0 and bool(state.get("nonlethal",false))
+
+
+## Es gibt einen Beweis für einen Toten: Aus dem blauen Stern wird ein gelber.
+func turn_lethal(peer: int) -> void:
+	if multiplayer.is_server() and nonlethal(peer):
+		var state := _state(peer)
+		state.nonlethal = false
+		state.star_at = world.clock.seconds()
+		state.victims = 0
+		_publish(peer)
+
+
+## Festgenommen: Fahndung vorbei, Maske ab.
+func arrested(peer: int) -> void:
+	drop_calls(peer)
+	var state := _state(peer)
+	state.stars = 0
+	state.masked = false
+	state.traffic = false
+	state.nonlethal = false
+	state.victims = 0
+	state.next_dispatch = 0.0
+	_mask_jobs.erase(peer)
+	_publish(peer)
+
+
+## Hat dieser Zeuge gerade einen Mord des Spielers gesehen?
+func _saw_murder(peer: int, witness: Node3D) -> bool:
+	var state := _state(peer)
+	var at: Vector3 = state.get("kill_at",Vector3.INF)
+	if not at.is_finite() or world.clock.seconds()-float(state.kill_time)>MURDER_FRESH or not is_instance_valid(witness) or not witness is Citizen or witness.global_position.distance_to(at)>MURDER_SIGHT:
+		return false
+	return world.population._can_see(witness,at+Vector3.UP*0.5)
 
 
 func last_position(peer: int) -> Vector3:
@@ -244,14 +286,17 @@ func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked
 		return
 	if wanted(peer)>0:
 		spot(peer,at)
+		if police and nonlethal(peer) and _saw_murder(peer,witness):
+			turn_lethal(peer)
 		if not attacked:
 			return
 	if police:
-		_confirm(peer,at)
+		_confirm(peer,at,0,_saw_murder(peer,witness))
 		return
 	if not is_instance_valid(witness) or witness.health <= 0 or witness.call_progress>=0.0:
 		return
 	_start_call(peer,at,witness,false)
+	_calls[peer][witness.get_instance_id()]["murder"] = _saw_murder(peer,witness)
 
 
 func office_call(peer: int, at: Vector3, owner: Node3D) -> void:
@@ -270,7 +315,7 @@ func _start_call(peer: int, at: Vector3, witness: Node3D, trespass: bool) -> voi
 
 ## Ein Zivilist hat Blut gefunden (county_gore.gd) und ruft an.
 func blood_call(peer: int, at: Vector3, witness: Node3D, place: int) -> void:
-	if wanted(peer)>0 or hidden_in_bar(peer):
+	if wanted(peer)>0 and not nonlethal(peer) or hidden_in_bar(peer):
 		return
 	_start_call(peer,at,witness,true)
 	_calls[peer][witness.get_instance_id()]["blood"] = place
@@ -301,6 +346,7 @@ func drop_calls(peer: int) -> void:
 
 
 func confirm_blood(peer: int, at: Vector3) -> void:
+	turn_lethal(peer)
 	_confirm(peer,at)
 
 
@@ -315,7 +361,7 @@ func calling_cues(peer: int) -> Array[Dictionary]:
 
 func alarm(peer: int, at: Vector3) -> void:
 	if multiplayer.is_server() and masked(peer):
-		_confirm(peer,at)
+		_confirm(peer,at,0,false)
 
 
 func pedestrian_hit(peer: int, at: Vector3) -> void:
@@ -338,7 +384,19 @@ func killed(peer: int, was_police: bool, at: Vector3) -> void:
 	if not multiplayer.is_server():
 		return
 	var state := _state(peer)
+	state.kill_at = at
+	state.kill_time = world.clock.seconds()
+	# Wer gerade die Polizei ruft und den Mord sieht, meldet auch den.
+	for id in _calls.get(peer,{}):
+		var caller := instance_from_id(id) as Node3D
+		if is_instance_valid(caller) and _saw_murder(peer,caller):
+			_calls[peer][id]["murder"] = true
 	if state.stars<=0:
+		return
+	if nonlethal(peer):
+		# Ein toter Polizist oder ein Mord vor Zeugen ist der Beweis. Sonst muss erst jemand die Leiche finden.
+		if was_police or world.clock.seconds()-float(state.last_seen)<1.5:
+			turn_lethal(peer)
 		return
 	# Jeder weitere Stern kostet mehr und kommt frühestens STAR_GAP Sekunden nach dem letzten.
 	state.victims += 2 if was_police else 1
@@ -356,7 +414,7 @@ func hidden_in_bar(peer: int) -> bool:
 	return is_instance_valid(bar) and player!=null and bar.contains(player.global_position)
 
 
-func _confirm(peer: int, at: Vector3, escalation := 0) -> void:
+func _confirm(peer: int, at: Vector3, escalation := 0, lethal := true) -> void:
 	if hidden_in_bar(peer):
 		return
 	var state := _state(peer)
@@ -365,6 +423,7 @@ func _confirm(peer: int, at: Vector3, escalation := 0) -> void:
 		return
 	if lock>0:
 		escalation = 0
+		state.nonlethal = false
 		if int(state.stars)!=lock:
 			state.stars = lock
 			state.next_dispatch = 0.0
@@ -373,10 +432,13 @@ func _confirm(peer: int, at: Vector3, escalation := 0) -> void:
 		_send_response(peer,state)
 		return
 	if state.stars == 0:
+		state.nonlethal = not lethal
 		state.victims = 0
 		state.engaged = false
 		state.arrived = 0.0
 		state.since = world.clock.seconds()
+	if escalation>0:
+		state.nonlethal = false
 	var level := clampi(state.stars+escalation,1,5)
 	var changed := level != int(state.stars)
 	state.stars = level
@@ -530,6 +592,7 @@ func _physics_process(delta: float) -> void:
 		player.hud.crime_display(masked(peer),wanted(peer),progress if progress<1.0 else -1.0,
 			clampf((now-call)/CALL_TIME,0.0,1.0) if call>=0.0 else -1.0)
 		player.hud.set_escape(escape_left(peer))
+		player.hud.set_blue_star(int(nonlethal(peer) or world.traffic_stops.blue(peer)>0))
 
 
 func _tick_host() -> void:
@@ -554,15 +617,19 @@ func _tick_host() -> void:
 			var silenced: bool = is_instance_valid(actor) and world.security.is_subdued(actor)
 			var finished := not silenced and now-float(call.start)>=CALL_TIME
 			var reportable: bool = call.get("trespass",false) or masked(peer)
-			if not is_instance_valid(actor) or actor.health<=0 or not reportable or wanted(peer)>0 or silenced or finished:
+			# Bei einem blauen Stern zählt noch, wer einen Toten meldet.
+			var settled: bool = wanted(peer)>0 and not (nonlethal(peer) and (call.has("blood") or call.get("murder",false)))
+			if not is_instance_valid(actor) or actor.health<=0 or not reportable or settled or silenced or finished:
 				calls.erase(id)
 				if is_instance_valid(actor):
 					actor.call_progress = -1.0
-					if finished and reportable and actor.health>0 and wanted(peer)==0:
+					if finished and reportable and actor.health>0 and not settled:
 						if call.has("blood"):
 							world.gore.report(int(call.blood))
 						else:
-							_confirm(peer,call.at)
+							if call.get("murder",false):
+								turn_lethal(peer)
+							_confirm(peer,call.at,0,call.get("murder",false))
 			else:
 				actor.call_progress = (now-call.start)/CALL_TIME
 		if calls.is_empty():
@@ -664,14 +731,15 @@ func _receive_area(peer: int, at: Vector3) -> void:
 
 func _publish(peer: int) -> void:
 	var state := _state(peer)
-	_receive(peer,state.masked,state.stars,state.traffic)
+	_receive(peer,state.masked,state.stars,state.traffic,state.get("nonlethal",false))
 	if not multiplayer.get_peers().is_empty():
-		_receive.rpc(peer,state.masked,state.stars,state.traffic)
+		_receive.rpc(peer,state.masked,state.stars,state.traffic,state.get("nonlethal",false))
 
 
 @rpc("authority","call_remote","reliable")
-func _receive(peer: int, mask: bool, stars: int, traffic: bool) -> void:
+func _receive(peer: int, mask: bool, stars: int, traffic: bool, gentle: bool) -> void:
 	var state := _state(peer)
+	state.nonlethal = gentle and stars>0
 	state.masked = mask
 	state.traffic = traffic
 	state.stars = stars
@@ -735,7 +803,7 @@ func sync_peer(peer: int) -> void:
 		for fixture in _loot_progress[key]:
 			_record_loot.rpc_id(peer,key,fixture)
 	for id in states:
-		_receive.rpc_id(peer,id,states[id].masked,states[id].stars,states[id].traffic)
+		_receive.rpc_id(peer,id,states[id].masked,states[id].stars,states[id].traffic,states[id].get("nonlethal",false))
 		_receive_escape.rpc_id(peer,id,states[id].escape_until)
 		if Vector3(states[id].area).is_finite():
 			_receive_area.rpc_id(peer,id,states[id].area)
