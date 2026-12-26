@@ -62,7 +62,7 @@ const PARTS := {
 	&"weapon_light": "Waffenlampe",
 }
 
-const SLOT_NAMES := {&"sight": "Sight", &"magazine": "Magazine", &"barrel": "Barrel", &"light": "Light"}
+const SLOT_NAMES := {&"sight": "Sight", &"magazine": "Magazine", &"barrel": "Barrel", &"light": "Lampe"}
 const SLOT_ORDER := [&"sight", &"magazine", &"barrel", &"light"]
 const SLOT_PARTS := {
 	&"sight": [&"dot", &"compact_scope", &"scope", &"holo", &"scope_4x", &"scope_16x"],

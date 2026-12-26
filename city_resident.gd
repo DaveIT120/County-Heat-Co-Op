@@ -53,6 +53,7 @@ var search_started := -1.0
 var search_origin := ""
 ## Setzt county_lighting.gd: Waffen- bzw. Taschenlampe leuchtet.
 var torch_lit := false
+var phone_lamp := false
 var panic_until := -1.0
 var panic_at := Vector3.INF
 var panic_peer := 0
@@ -578,6 +579,8 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 				prop = &"wire_cutters"
 		if mode.x<0.0 and not armed and not laying and not surrender and strike<=0.0 and reaction<=0.0 and call_progress<0.0:
 			mode = _casual_activity(local_motion.length_squared()>0.05)
+			if phone_lamp:
+				mode = Vector2(0.5,-13)
 			if mode.y==-13.0:
 				prop = &"county_phone"
 		body.expression = _expression(activity,laying,surrender)

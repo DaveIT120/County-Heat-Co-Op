@@ -102,8 +102,8 @@ func run() -> void:
 	for i in 12:
 		var car := preload("res://citizen_car.gd").new(); w.population.add_child(car); car.build(60+i); car.global_position = start+Vector3(-30+i*5,0.1,25); car.headlights_on = true; car._refresh_dashboard()
 	await frames(60)
-	check(real_lights()<=light.HEADLIGHTS+light.TORCHES+light.LAMPS+1,"12 Autos und 14 Polizisten: nur %d echte Lichter" % real_lights())
-	check(light._glows.multimesh.visible_instance_count>=12 and light._beams.multimesh.visible_instance_count>=9,"alle anderen leuchten im Sammelbild (%d/%d)" % [light._glows.multimesh.visible_instance_count,light._beams.multimesh.visible_instance_count])
+	check(real_lights()<=light.TORCHES+light.LAMPS+1,"12 Autos und 14 Polizisten: nur %d echte Lichter" % real_lights())
+	check(light._volumes.cone_count()>=12 and light._beams.multimesh.visible_instance_count>=9,"alle anderen leuchten im Sammelbild (%d/%d)" % [light._volumes.cone_count(),light._beams.multimesh.visible_instance_count])
 	# Scheinwerfer beim Losfahren
 	var own: Node3D = w.field_site.car
 	own.take_driver_seat(1); own.needs_hotwire = false; own._door_time = 0.0
@@ -111,5 +111,45 @@ func run() -> void:
 	check(own.engine_on and own.headlights_on,"eigenes Auto: Licht geht nachts mit dem Motor an")
 	own._use_control(1,&"car_lights")
 	check(not own.headlights_on,"und lässt sich ausschalten")
+	own._set_driver(0)
+	# Zimmer von außen
+	player.set_physics_process(true)
+	await frames(60)
+	var rooms: MultiMesh = light._volumes._rooms.multimesh
+	check(light._volumes._rooms.visible and rooms.visible_instance_count>20 and light._volumes._slots.size()>0 and light._volumes._slots.size()<rooms.visible_instance_count,"%d Zimmer in der Nähe von außen abgedunkelt, %d davon mit Licht" % [rooms.visible_instance_count,light._volumes._slots.size()])
+	# Waffe aus altem Spielstand: Lampe lässt sich anbauen, Menü läuft durch
+	gear.held_item = &""; gear.inventory.add(&"pistol",1); gear.inventory.add(&"weapon_light",1)
+	gear._weapons[&"pistol"] = {"loaded":12,"parts":{&"sight":&"",&"magazine":&"",&"barrel":&""}}
+	gear.equip_weapon(&"pistol"); await frames(200)
+	check(gear.open_customization(),"Anpassen geöffnet")
+	w.field_menu.open(gear,true); await frames(3)
+	var buttons: Array = w.field_menu.find_children("*","Button",true,false).filter(func(b): return b.text.contains("Waffenlampe"))
+	check(buttons.size()==1 and not buttons[0].disabled,"Waffenlampe steht im Menü")
+	if not buttons.is_empty(): buttons[0].pressed.emit()
+	await frames(3)
+	check(gear.attachments[&"light"]==&"weapon_light" and gear.rig._parts.lamp.visible,"Waffenlampe angebaut (alter Spielstand)")
+	w.field_menu.close(); gear.close_customization()
+	# Leuchtspur beginnt an der Mündung im Bild
+	for id: StringName in [&"pistol",&"light_carbine"]:
+		gear.equip_weapon(id); await frames(60)
+		var eye: Camera3D = player.camera
+		var barrel: Vector3 = w.field_site._visible_barrel(1,player.tracer_eye_origin(),id,false)
+		var on_screen: Vector3 = eye.global_transform.affine_inverse()*barrel
+		var gun: Vector3 = gear.rig._geometry.global_transform*preload("res://weapon_models.gd").muzzle_offset(gear.rig._parts,false)
+		var error := (Vector2(on_screen.x,on_screen.y)/-on_screen.z/tan(deg_to_rad(eye.fov*0.5))-Vector2(gun.x,gun.y)/-gun.z/tan(deg_to_rad(gear.rig.VIEWMODEL_FOV*0.5))).length()
+		check(error<0.01 and barrel.distance_to(eye.global_position)>0.3,"%s: Leuchtspur beginnt an der Mündung" % id)
+	# Handylicht
+	var users := 0
+	var asked := 0
+	var night_room: Vector3 = spot.call(dark)-Vector3.UP*0.95
+	for i in 40:
+		var citizen: Node3D = preload("res://city_resident.gd").new(); citizen.name = "Resident%d" % (900+i)
+		w.population.add_child(citizen); citizen.build({"seed":i,"owner":"T","description":""}); citizen.global_position = night_room
+		asked += 1; users += int(light.phone_light(citizen)); citizen.global_position = start
+		if light.phone_light(citizen): users = -999
+		citizen.free()
+	check(users>8 and users<32,"%d von %d Bewohnern nehmen im dunklen Zimmer das Handylicht, draußen keiner" % [users,asked])
+	w.clock.set_period("day"); await frames(60)
+	check(not light._volumes._rooms.visible,"am Tag sind die dunklen Zimmer aus")
 	print("failures: ",failures)
 	quit(failures)

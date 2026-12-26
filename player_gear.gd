@@ -29,7 +29,11 @@ var _weapons: Dictionary = {}
 var _assigned: Array[StringName] = [&"", &""]
 var attachments: Dictionary:
 	get:
-		return _weapons.get(weapon_id, {}).get("parts", {})
+		var parts: Dictionary = _weapons.get(weapon_id, {}).get("parts", {})
+		# Waffen aus älteren Spielständen kennen den Lampenplatz noch nicht.
+		if not parts.is_empty() and not parts.has(&"light"):
+			parts[&"light"] = &""
+		return parts
 var equipped := false
 var customizing := false
 var lamp_switch := false
@@ -1083,7 +1087,7 @@ func change_part(slot: StringName, next: StringName = &"") -> String:
 		return ""
 	if next != &"":
 		if next not in Catalog.choices(weapon_id, slot) or inventory.remove(next, 1) != 1:
-			return "Take this part from the supply table."
+			return "Teil fehlt: am Schießstand, bei County Guns oder als Beute holen."
 	attachments[slot] = next
 	var dropped := false
 	if previous != &"":

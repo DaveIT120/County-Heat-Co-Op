@@ -721,6 +721,16 @@ func _pose_fists(fists: Vector3) -> void:
 		hand.rotation = Vector3(-0.18 + windup - fists.z * 0.55, side * (0.10 + push * 0.32), side * (0.27 - push * 0.18 + fists.z * 0.42))
 
 
+## Mündung der Ich-Waffe als Ort in der Welt. Die Waffe hat ihre eigene Kamera mit anderem Blickwinkel;
+## umgerechnet liegt der Punkt genau dort im Bild, wo die Mündung zu sehen ist.
+func barrel_in_world(view: Camera3D, suppressed: bool) -> Vector3:
+	if not _pistol_held or not is_instance_valid(_geometry):
+		return Vector3.INF
+	var at: Vector3 = _geometry.global_transform*Models.muzzle_offset(_parts,suppressed)
+	var widen := tan(deg_to_rad(view.fov*0.5))/tan(deg_to_rad(VIEWMODEL_FOV*0.5))
+	return view.global_transform*Vector3(at.x*widen,at.y*widen,at.z)
+
+
 func kick() -> void:
 	_recoil = 1.0
 	_kick_side = randf_range(-1.0, 1.0)

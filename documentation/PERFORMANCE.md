@@ -16,7 +16,8 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 - Etagen bleiben nach dem letzten Besuch 15 s stehen (`ROOM_LINGER`), Einrichtung wird nur bis 72 m gezeichnet.
 - `hud.gd`: Was sich jedes Bild ändert, gehört in `_draw_live()`, alles andere in `_draw()`.
 - Physik ist **Jolt** (Projekteinstellungen). Körper dürfen nicht ungleichmäßig skaliert sein (siehe `_fit_collider()` beim Boss).
-- Licht (`county_lighting.gd`): feste Zahl echter Lichter (8 Raumlampen, 4 Scheinwerferpaare, 4 Polizeilampen, 1 eigene Lampe), alle ohne Schatten. Alles Weitere leuchtet im Sammelbild (MultiMesh). **Keine Lampen an einzelne Autos, Räume oder Figuren hängen.** Schatten wirft nur Sonne oder Mond (dasselbe Licht); im Haus ist der Mondschatten aus.
+- Licht (`county_lighting.gd`): feste Zahl echter Lampen (8 Raumlampen, 4 Taschenlampen, 1 eigene), alle ohne Schatten. **Keine Lampen an einzelne Autos, Räume oder Figuren hängen.** Schatten wirft nur Sonne oder Mond (dasselbe Licht); im Haus ist der Mondschatten aus.
+- Scheinwerfer, Taschenlampen im Freien und von außen gesehene Zimmer sind projizierte Quader (`county_light_volumes.gd`), je ein Draw Call. Grund: Der Renderer erlaubt nur acht Lampen je Mesh, auf der großen Straße fallen echte Scheinwerfer deshalb aus.
 
 ## Messen
 
