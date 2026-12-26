@@ -180,6 +180,9 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	_service_anchor = _pivot(_forearms[1], Vector3(0, -0.23, -0.067))
 	if response_uniform=="kranich" and KranichRig.available():
 		KranichRig.new().dress(self)
+	# Fit custom clothes and hair before replacing the base meshes and batching.
+	if appearance.has("women_style"):
+		_style_woman(int(appearance.women_style))
 	if not defer_texture:
 		CrewBody.dress(self)
 	if npc_render:
@@ -188,6 +191,23 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	elif textured and not defer_texture:
 		texture_up()
+
+
+func _style_woman(variant: int) -> void:
+	const Style := preload("res://bar_cast/cast_style.gd")
+	var hair := _hair_material.albedo_color
+	var gold := Color("#e7bb67")
+	Style.female_body(self, _plain_color, _pants_material.albedo_color)
+	match variant % 4:
+		0: Style.long_hair(_head, hair, 0.43)
+		1: Style.bun(_head, hair)
+		2: Style.ponytail(_head, hair, gold)
+		3: Style.braids(_head, hair, gold)
+	if variant%4 != 0:
+		for side in [-1,1]:
+			Style.box(_head, Vector3(0.038,0.19,0.055), Vector3(side*0.121,0.164,-0.072), hair, Vector3(0,0,side*0.12))
+	Style.earrings(_head, gold, 0.032)
+	Style.friendly_face(_head, ["#674331","#547b83","#647346","#754a32"][variant%4], hair, "#9d3950", false)
 
 
 func _tick_face(delta: float) -> void:
@@ -683,8 +703,15 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		var rim := Vector3(0.24,0.25+height*0.6,-0.32).lerp(Vector3(0.02,0.53,-0.19),motion.x)
 		rim.x += motion.z*0.04
 		var bottom := rim-tilt.y*height
+		if _service_model.has_meta("straw_tip"):
+			_head.rotation.x = -0.15*motion.x
+			var lips := _torso.to_local(_head.to_global(Vector3(0,0.091,-0.119)))
+			var pose := Drinks.straw_pose(_service_model,motion,Vector3(0.24,0.25-height*0.4,-0.32),lips)
+			tilt = pose.basis
+			bottom = pose.origin
+		else:
+			_head.rotation.x = motion.y*0.24
 		_reach_hand(1,bottom+tilt.y*height*0.4+Vector3.RIGHT*0.06,1.0)
-		_head.rotation.x = motion.y*0.24
 		_service_model.global_transform = _torso.global_transform*Transform3D(tilt,bottom)
 	elif servicing and service.y in [-17.0,-18.0]:
 		_pose_blunt(service.x,service.y==-18.0)

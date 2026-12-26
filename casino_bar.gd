@@ -74,8 +74,9 @@ func _build_bar() -> void:
 	Props.box(self,Vector3(width,0.10,0.79),Vector3(center,1.03,0),black)
 	for y in [0.10,0.92,1.01]:
 		Props.box(self,Vector3(width,0.035,0.81),Vector3(center,y,0),brass if y<1 else amber)
-	for i in range(-29,30):
-		Props.box(self,Vector3(0.025,0.8,0.03),Vector3(i*0.2,0.51,0.35),brass)
+	var trim := Props.repeated_boxes(self,Vector3(0.025,0.8,0.03),brass,59)
+	for i in trim.instance_count:
+		trim.set_instance_transform(i,Transform3D(Basis.IDENTITY,Vector3((i-29)*0.2,0.51,0.35)))
 	for x in STOOLS:
 		preload("res://casino_stool.gd").place(self,Vector3(x,0,1.02))
 	var wall_height: float = get_parent().floor_height(1)-position.y-0.10
@@ -117,7 +118,7 @@ func _build_bar() -> void:
 	bartender.build(Color("#222030"),false,"",{"style":2,"skin":2})
 	Props.box(bartender._torso,Vector3(0.115,0.31,0.012),Vector3(0,0.26,-0.13),Props.material("#eee3d7"))
 	Props.box(bartender._torso,Vector3(0.15,0.054,0.024),Vector3(0,0.39,-0.147),walnut)
-	for mesh in find_children("*","MeshInstance3D",true,false):
+	for mesh in find_children("*","MeshInstance3D",true,false) + find_children("*","MultiMeshInstance3D",true,false):
 		mesh.visibility_range_end = 42
 
 

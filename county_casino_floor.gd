@@ -16,6 +16,8 @@ static func furnish(site: Node3D) -> void:
 	decor.exterior(site)
 	_entry_doors(site.front_door)
 	_stockroom(site,half)
+	var floor_visuals := []
+	site.set_meta("casino_floor_visuals", floor_visuals)
 	for floor_index in site.storeys + 1:
 		var y: float = site.floor_height(floor_index)
 		var top: bool = floor_index == site.storeys
@@ -24,9 +26,11 @@ static func furnish(site: Node3D) -> void:
 		_plaque(site,title,Vector3(half.x-5,y+2.38,0.33),2.65,1.0)
 		var pillar_height := ceiling - y
 		decor.interior(site, floor_index, y, ceiling)
+		var visuals: Array[Node3D] = [site.get_node("CasinoFloorDecor%d" % floor_index)]
+		floor_visuals.append(visuals)
 		for side in [-1, 1]:
 			for z in [-9.0, 0.0, 9.0]:
-				if floor_index==0 and side==1 and z==-9.0:
+				if z==-9.0 and (floor_index==site.storeys or (floor_index==0 and side==1)):
 					continue
 				site._box(Vector3(side * (half.x - 5), y + pillar_height * 0.5, z), Vector3(0.55, pillar_height, 0.55), DARK, true)
 		for x in [-12.0, 0.0, 12.0]:
@@ -39,8 +43,12 @@ static func furnish(site: Node3D) -> void:
 			light.distance_fade_begin = 25.0
 			site.add_child(light)
 		if top:
+			_executive_floor(site, y)
 			_vault(site, y)
 			continue
+		# Keep station paths stable for RPCs. Only register the game visuals,
+		# never lights, security, doors, collision shapes or vault fixtures.
+		var first_game_child := site.get_child_count()
 		for game in [0,2,3]:
 			var center := Vector3(-12.0 + 8.0 * game, y, -5.0)
 			for row in 2:
@@ -52,6 +60,10 @@ static func furnish(site: Node3D) -> void:
 		for index in 4:
 			var x: float = [-16.0,-5.0,4.0,15.0][index]
 			_slot(site,floor_index,index+9,Vector3(x,y,half.y-0.69),-1.0)
+		for i in range(first_game_child, site.get_child_count()):
+			var child := site.get_child(i)
+			if child is Station or child is GeometryInstance3D:
+				visuals.append(child)
 	_sign(site, "COUNTY GRAND CASINO", Vector3(0, 4.07, half.y + 0.59))
 
 
@@ -82,7 +94,9 @@ static func _station(site: Node3D, floor_index: int, game: int, row: int, at: Ve
 	if facing < 0:
 		marker.rotation.y = PI
 	site.add_child(marker)
-	marker.build(game)
+	# Alternate the dealer on opposite rows and across floors.
+	var dealer_style := (floor_index + game)%2 if (row+floor_index+game)%2==0 else -1
+	marker.build(game, dealer_style)
 
 
 static func _slot(site: Node3D, floor_index: int, index: int, at: Vector3, facing: float) -> void:
@@ -211,8 +225,106 @@ static func _table(site: Node3D, at: Vector3, game: int) -> void:
 		props.piece(site, wheel, at + Vector3(-0.88, 1.06, 0), props.material("#654332"))
 
 
+# Rooms face the open central corridor. The east edge stays clear for the stairs.
+static func _suite(site: Node3D, at: Vector3, width: float, title: String, facing: float, rear: float) -> void:
+	var half := width*0.5
+	var wing := half-1.0
+	# Keep the corridor doors fixed while the back walls meet the exterior.
+	var depth := 5.0+rear
+	var middle := (5.0-rear)*0.5*facing
+	var wall := "#302437"
+	site._box(at+Vector3(0,1.56,-rear*facing),Vector3(width,3.12,0.22),wall,true)
+	for side in [-1,1]:
+		var x: float = side*(half-0.11)
+		var front: float = side*(1+wing*0.5)
+		site._box(at+Vector3(x,1.56,middle),Vector3(0.22,3.12,depth),wall,true)
+		site._box(at+Vector3(front,1.56,5*facing),Vector3(wing,3.12,0.22),wall,true)
+		for height in [0.2,2.86]:
+			site._box(at+Vector3(x,height,middle),Vector3(0.25,0.045,depth-0.02),GOLD)
+			site._box(at+Vector3(front,height,5*facing),Vector3(wing,0.045,0.25),GOLD)
+		site._box(at+Vector3(side*1.04,1.24,5*facing),Vector3(0.08,2.48,0.26),GOLD)
+	site._box(at+Vector3(0,2.79,5*facing),Vector3(2,0.66,0.22),wall,true)
+	site.add_door(site,at+Vector3(0,0,5*facing),0 if facing>0 else PI,2.0,2.46)
+	_plaque(site,title,at+Vector3(0,2.70,5.15*facing),3.7,facing)
+	site._box(at+Vector3(0,0.065,middle),Vector3(width-1.4,0.016,depth-1.8),GOLD)
+	site._box(at+Vector3(0,0.076,middle),Vector3(width-1.5,0.014,depth-1.9),"#4c1c35")
+
+
+static func _executive_floor(site: Node3D, y: float) -> void:
+	# End the stair landing after the turn into the corridor.
+	var edge: float = site.footprint.x*0.5-0.12
+	var back_edge: float = site.footprint.y*0.5-0.15
+	var landing: float = site.stair_run()*0.5+2.5
+	var infill := Vector3((18.0+edge)*0.5,y+1.56,-(back_edge+landing)*0.5)
+	site._box(infill,Vector3(edge-18.0,3.12,back_edge-landing),"#302437",true)
+	for height in [0.2,2.86]:
+		site._box(Vector3(infill.x,y+height,-landing),Vector3(edge-18.0,0.045,0.03),GOLD)
+	var office := Vector3(12.75,y,-8)
+	var rear: float = site.footprint.y*0.5-0.24-absf(office.z)
+	_suite(site,office,10.5,"GESCHÄFTSFÜHRUNG",1,rear)
+	site.set_meta("owner_office",Rect2(7.72,office.z-rear+0.11,10.06,rear+4.78))
+	site.set_meta("owner_seat",office+Vector3(0,0.08,-0.65))
+	site.set_meta("note_drop",office+Vector3(0,1.01,0.69))
+	# High-backed leather chair and a walnut desk with a clear handover area.
+	site._box(office+Vector3(0,0.34,-0.65),Vector3(0.75,0.52,0.71),DARK)
+	site._box(office+Vector3(0,0.90,-1.02),Vector3(0.78,1.48,0.15),"#602237")
+	site._box(office+Vector3(0,0.47,0.51),Vector3(3.45,0.8,0.89),"#462a2a",true)
+	site._box(office+Vector3(0,0.86,0.51),Vector3(3.62,0.05,1.03),GOLD)
+	site._box(office+Vector3(0,0.91,0.51),Vector3(3.66,0.07,1.06),DARK,true)
+	for i in 5:
+		var cash := office+Vector3(-1.32+0.20*i,0.98,0.53+0.13*(i%2))
+		site._box(cash,Vector3(0.17,0.064,0.10),"#658b68")
+		site._box(cash,Vector3(0.04,0.067,0.105),"#f6dfb4")
+	site._box(office+Vector3(1.05,1.17,0.46),Vector3(0.72,0.45,0.07),"#171727",true)
+	site._box(office+Vector3(1.05,1.18,0.50),Vector3(0.58,0.025,0.017),GOLD)
+	_plaque(site,"COUNTY GRAND   /   DIREKTION",office+Vector3(0,1.95,-rear+0.22),5.4,1)
+	for side in [-1,1]:
+		var cabinet := office+Vector3(side*3.48,0,-rear+0.55)
+		site._box(cabinet+Vector3.UP*1.35,Vector3(2.28,2.58,0.64),"#402433",true)
+		for row in 4:
+			site._box(cabinet+Vector3(0,0.49+row*0.52,0.34),Vector3(2.16,0.04,0.15),GOLD)
+			for book in 9:
+				var h := 0.27+((row*7+book*3)%5)*0.035
+				site._box(cabinet+Vector3(-0.88+book*0.22,0.51+row*0.52+h/2,0.35),Vector3(0.18,h,0.13),["#275049","#792e42","#bd9351","#25263a"][(book+row)%4])
+		var panel := office+Vector3(side*4.97,1.67,0.38)
+		site._box(panel,Vector3(0.045,1.81,4.35),GOLD)
+		site._box(panel-Vector3(side*0.03,0,0),Vector3(0.04,1.70,4.24),"#163638")
+		for i in 11:
+			site._box(panel+Vector3(-side*0.07,-0.36,-1.85+0.37*i),Vector3(0.04,0.37+0.14*((i*3)%7),0.29),"#bb9357")
+	# Records room and boardroom off the same secured corridor.
+	var archive_width: float = site.footprint.x*0.5-0.14-7.5
+	var archive := Vector3(-7.5-archive_width*0.5,y,-8)
+	_suite(site,archive,archive_width,"ARCHIV",1,rear)
+	for x in [-5.25,-2.35,2.35,5.25]:
+		for row in 4:
+			var rack := archive+Vector3(x,0,-rear+1.25+row*3.15)
+			site._box(rack+Vector3.UP*1.12,Vector3(1.7,2.1,0.72),DARK,true)
+			for slot in 4:
+				site._box(rack+Vector3(0,0.42+slot*0.46,0.37),Vector3(1.58,0.42,0.04),"#544b57")
+				site._box(rack+Vector3(0,0.42+slot*0.46,0.41),Vector3(0.38,0.055,0.055),GOLD)
+	var meeting := Vector3(0,y,8+(rear-5.0)*0.5)
+	_suite(site,Vector3(0,y,8),14,"KONFERENZ",-1,rear)
+	site._box(meeting+Vector3.UP*0.49,Vector3(6,0.82,1.68),DARK,true)
+	site._box(meeting+Vector3.UP*0.91,Vector3(6.32,0.075,1.95),GOLD)
+	site._box(meeting+Vector3.UP*0.96,Vector3(6.21,0.05,1.86),"#472639")
+	for side in [-1,1]:
+		for i in 4:
+			var chair := meeting+Vector3(-2.25+i*1.5,0,side*1.49)
+			site._box(chair+Vector3.UP*0.34,Vector3(0.61,0.52,0.57),"#532338",true)
+			site._box(chair+Vector3(0,0.83,side*0.25),Vector3(0.61,0.89,0.11),"#532338")
+	var screen := Vector3(0,y,8+rear)
+	site._box(screen+Vector3(0,1.72,-0.24),Vector3(5.2,2.12,0.08),GOLD)
+	site._box(screen+Vector3(0,1.72,-0.30),Vector3(5.08,2.02,0.06),"#181628")
+	_plaque(site,"COUNTY GRAND   /   VIP",screen+Vector3(0,1.72,-0.40),4.5,-1)
+
+
 static func _vault(site: Node3D, y: float) -> void:
 	var wall := "#262231"
+	# Solid vault backing preserves the safe location and its persistent action ID.
+	var backing: float = site.footprint.y*0.5-0.12-13.16
+	site._box(Vector3(0,y+1.55,-13.16-backing*0.5),Vector3(15,3.10,backing),wall,true)
+	for side in [-1,1]:
+		site._box(Vector3(side*7.33,y+1.55,-8.08),Vector3(0.34,3.10,10.16),wall,true)
 	for face in [-1,1]:
 		for height in [0.18,2.88]:
 			site._box(Vector3(0,y+height,-13+face*0.17),Vector3(13.96,0.05,0.025),GOLD)
@@ -225,14 +337,35 @@ static func _vault(site: Node3D, y: float) -> void:
 	site._box(Vector3(0, y + 1.55, -13.0), Vector3(14.0, 3.10, 0.32), wall, true)
 	site._box(Vector3(0, y + 2.79, -3.0), Vector3(2.0, 0.62, 0.32), wall, true)
 	var door: Node3D = site.add_door(site, Vector3(0, y, -3.0), 0.0, 2.0, 2.48)
-	door.set_meta("restricted_room", true)
+	door.set_meta("bank_gate", true)
 	var safe := Fixture.new()
 	safe.name = "CasinoSafe"
 	safe.position = Vector3(0, y, -11.8)
 	site.add_child(safe)
-	safe.build("safe", 231, "casino", &"gold_ingot")
+	safe.build("safe", 231, "casino", &"briefcase")
+	safe.kind = "vault"
+	safe.set_meta("gate",door)
+	safe.set_meta("bonus_loot",[&"gold_ingot",&"ruby_necklace",&"diamond_ring",&"gold_ingot"])
+	site.set_meta("bank_vault",safe)
 	safe.scale = Vector3(2.5, 2.0, 1.65)
-	_sign(site, "ZUTRITT NUR FÜR PERSONAL", Vector3(0, y + 2.54, -2.80))
+	_plaque(site,"TRESOR   /   PIN BEI DIREKTION",Vector3(0,y+2.72,-2.79),5.5,1)
+	var keypad := Props.material("#d2ab5d",0.6)
+	var wheel := TorusMesh.new()
+	wheel.inner_radius = 0.146
+	wheel.outer_radius = 0.17
+	Props.piece(safe.door,wheel,Vector3(0.47,0.52,0.13),keypad).rotation.x = PI/2
+	for i in 3:
+		Props.box(safe.door,Vector3(0.31,0.018,0.024),Vector3(0.47,0.52,0.13),keypad).rotation.z = i*PI/3
+	Props.box(safe.door,Vector3(0.19,0.24,0.055),Vector3(0.83,0.55,0.12),Props.material(DARK))
+	for side in [-1,1]:
+		for i in 4:
+			var rack := Vector3(side*(2.15+i*1.07),y,-12.24)
+			site._box(rack+Vector3.UP*1.33,Vector3(1.05,2.60,0.76),DARK,true)
+			for j in 5:
+				site._box(rack+Vector3(0,0.33+0.5*j,0.39),Vector3(0.98,0.45,0.04),"#49535f")
+				site._box(rack+Vector3(0,0.33+0.5*j,0.425),Vector3(0.18,0.04,0.04),GOLD)
+	for i in 9:
+		Props.box(safe.door,Vector3(0.026,0.032,0.025),Vector3(0.79+0.04*(i%3),0.50+0.048*(i/3),0.16),keypad)
 
 
 static func _sign(site: Node3D, title: String, at: Vector3) -> Label3D:

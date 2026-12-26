@@ -104,6 +104,13 @@ func activate(prop, peer := 0) -> void:
 		if is_instance_valid(world.bar.cast):
 			world.bar.cast.loot_taken(world.security.owner_of(prop))
 		var pickup: StringName = get_parent().spawn_collectible(prop.reward,1,{"loot_token":token} if not token.is_empty() else {},at)
+		if prop.has_meta("bonus_loot"):
+			var extras: Array = prop.get_meta("bonus_loot")
+			for i in extras.size():
+				var drop: Vector3 = at + prop.global_basis.orthonormalized()*Vector3((i-1.5)*0.43,0,0.82)
+				var extra_token: Dictionary = world.crime.stamp_loot(world.security.owner_of(prop),prop)
+				extra_token.item = extras[i]
+				get_parent().spawn_collectible(extras[i],1,{"loot_token":extra_token},drop)
 		if prop.kind=="loose" and peer>0:
 			if peer==multiplayer.get_unique_id():
 				get_parent().collect_spawned(pickup)

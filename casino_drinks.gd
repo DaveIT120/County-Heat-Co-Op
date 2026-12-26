@@ -46,6 +46,7 @@ static func build(root: Node3D, index: int, remaining: int) -> void:
 		"hurricane","tiki","highball":
 			var straw := Props.cylinder(root,0.004,h*0.78,Vector3(-r*0.36,h*0.92,0),Props.material("#df4663"))
 			straw.rotation.z = 0.21
+			root.set_meta("straw_tip",straw.transform * (Vector3.UP * h * 0.39))
 			if d.glass=="hurricane":
 				Props.ellipsoid(root,Vector3(top,0.019,top),Vector3.UP*level,Props.material("#fff8de"))
 				Props.taper(root,0.004,0.061,0.035,1,Vector3(r,h+0.048,0),Props.material("#ea5364"))
@@ -81,9 +82,20 @@ static func sip(index: int, phase: float) -> Vector3:
 		"hurricane": sway *= -0.55
 		"tiki": sway *= 1.35
 		"rocks": tilt += 0.13*sin(phase*TAU*3)*lift
-		"highball": lift += 0.045*sin(phase*TAU*5)*lift
+		"highball": sway *= 0.35
 		"flute": sway *= 0.15
 		"wine": sway += sin(phase*TAU*2)*(1.0-lift)*0.7
 		"martini": sway *= -1.2
 		"shot": tilt = smoothstep(0.32,0.44,phase)*(1.0-smoothstep(0.59,0.78,phase))
 	return Vector3(lift,tilt*d.tilt,sway)
+
+
+# Rotate around the straw tip during the sip, keeping it on the lips.
+static func straw_pose(glass: Node3D, motion: Vector3, rest: Vector3, lips: Vector3) -> Transform3D:
+	var tip: Vector3 = glass.get_meta("straw_tip")
+	var angle := motion.x*0.18 + motion.y*0.25
+	var basis := Basis(Vector3.RIGHT,angle)
+	var bottom := rest.lerp(lips - basis*tip,motion.x)
+	bottom.x += motion.z*0.045*(1.0-motion.x)
+	bottom.z -= sin(motion.x*PI)*0.055
+	return Transform3D(basis,bottom)

@@ -286,7 +286,7 @@ func staff_vanished(id: String) -> bool:
 
 func staff_count(site: Node3D, _floor: int) -> int:
 	if site.get_meta("kind","")=="casino":
-		return 2
+		return 3 if _floor==site.storeys else 2
 	if site.has_meta("stash_tier"):
 		return [2,2,3][int(site.get_meta("stash_tier"))-1] if _floor==0 else (1 if site.storeys==1 else 2)
 	var quiet: bool = site.get_meta("kind","") in Property.HOMES
@@ -321,6 +321,8 @@ func _staff_spot(site: Node3D, floor_index: int, seed: int, time: int) -> Vector
 
 func _staff_activity(site: Node3D, floor_index: int, seed: int, staff_slot := 0) -> Dictionary:
 	if site.get_meta("kind","")=="casino":
+		if staff_slot==2 and floor_index==site.storeys:
+			return {"at":site.to_global(site.get_meta("owner_seat")),"shift":0,"seated":true}
 		var guard_x := -5.0 if staff_slot==0 else 5.0
 		var at: Vector3 = site.to_global(Vector3(guard_x,site.floor_height(floor_index),0.0))
 		return {"at":at,"kind":"break","label":"Bewacht das Casino","shift":0,"seated":false,"floor":floor_index}
@@ -388,6 +390,17 @@ func _spawn_staff(id: String, data: Array) -> void:
 	if site.get_meta("kind","")=="casino":
 		identity.description = "Casino-Sicherheitsdienst"
 		identity.sidearm = &"pistol"
+	if site.has_meta("owner_office") and floor_index==site.storeys and int(data[2])==2:
+		actor.set_meta("casino_owner",true)
+		actor.set_meta("stationary",true)
+		actor.always_detailed = true
+		actor.detail_reach = 16.0
+		actor.chair_hip_height = 0.67
+		identity.description = "Casinobesitzer"
+		identity.sidearm = &""
+		identity.uniform_color = Color("#401b33")
+		identity.appearance = {"style":2,"hair":4,"pants":1,"skin":2,"cut":1}
+		identity.office_glasses = true
 	var armored := stash_tier==3 and int(data[2])==0
 	if stash_tier>0:
 		identity.description = "Wachposten"
@@ -427,6 +440,9 @@ func _spawn_staff(id: String, data: Array) -> void:
 	actor.rotation.y = previous.yaw if resume else site.rotation.y
 	if not resume and floor_index>0 and not schedule.seated:
 		actor.rotation.y = site.global_rotation.y+PI/2
+	if actor.has_meta("casino_owner"):
+		actor.global_position = schedule.at
+		actor.rotation.y = site.global_rotation.y+PI
 	if cashier:
 		actor.global_position = site.to_global(site.get_meta("cashier_station"))
 		actor.rotation.y = site.global_rotation.y+(0.0 if site.get_meta("kind")=="market" else PI)
@@ -456,6 +472,72 @@ func _place_stash_guard(actor: Citizen, site: Node3D, floor_index: int, slot: in
 	actor.set_meta("stationary",true)
 
 
+func _in_office(player: Node3D, site: Node3D) -> bool:
+	if not site or not site.has_meta("owner_office"):
+		return false
+	var at := site.to_local(player.global_position)
+	var bounds: Rect2 = site.get_meta("owner_office")
+	return at.y>=site.floor_height(site.storeys) and at.y<site.floor_height(site.storeys+1) and bounds.has_point(Vector2(at.x,at.z))
+
+
+@rpc("authority","call_remote","reliable")
+func _owner_phone(id: String, start: float) -> void:
+	var actor: Citizen = _staff.get(id)
+	if is_instance_valid(actor) and actor.has_meta("casino_owner"):
+		actor.set_meta("dial_start",start)
+
+
+func _update_owner(actor: Citizen, delta: float, now: float) -> void:
+	const Crowd := preload("res://county_casino_crowd.gd")
+	if actor.health<=0:
+		actor.pose(delta,Vector3.ZERO,"",false)
+		return
+	var site: Node3D = actor.get_meta("staff_site")
+	var subdued := is_subdued(actor)
+	if multiplayer.is_server() and not subdued and actor.call_progress<0:
+		for player in world.players.get_children():
+			var peer: int = player.get_multiplayer_authority()
+			if player.health>0 and _in_office(player,site) and world.crime.wanted(peer)==0:
+				world.crime.office_call(peer,player.global_position,actor)
+				break
+	# Keep the call pose visible to peers whose local crime HUD tracks another player.
+	if multiplayer.is_server():
+		var dialing := actor.call_progress>=0 and not subdued
+		if dialing != actor.get_meta("dialing",false):
+			actor.set_meta("dialing",dialing)
+			if not multiplayer.get_peers().is_empty():
+				_owner_phone.rpc(String(actor.name),now if dialing else -1.0)
+	else:
+		var start: float = actor.get_meta("dial_start",-1.0)
+		actor.call_progress = clampf((now-start)/world.crime.CALL_TIME,0,1) if start>=0 and not subdued and now-start<world.crime.CALL_TIME else -1.0
+	var calling := actor.call_progress>=0 and not subdued
+	var phone := calling or fposmod(now,12.0)>6.5
+	var label := "Ruft die Polizei" if calling else ("Telefoniert" if phone else "Zählt Geld")
+	actor.pose(delta,Vector3.ZERO,"Eingeschüchtert" if subdued else label,false,true,subdued)
+	var body: Node3D = actor.body
+	if not is_instance_valid(body) or not body.visible:
+		return
+	if not body.has_meta("office_props"):
+		var props := Crowd.cash_props(body,0)
+		props.phone = Props.pivot(body._head,Vector3(0.145,0.135,-0.01))
+		body.build_phone_prop(props.phone)
+		props.phone.rotation.y = PI/2
+		body.set_meta("office_props",props)
+	var props: Dictionary = body.get_meta("office_props")
+	props.phone.visible = phone and not subdued
+	props.stack.visible = not phone and not subdued
+	props.bill.visible = false
+	if subdued:
+		return
+	if phone:
+		body.stool_pose()
+		body._head.rotation.x = -0.07+0.04*sin(now*5.0)
+		body._reach_hand(1,Vector3(0.18,0.56,-0.02),1.0)
+		body._reach_hand(0,Vector3(-0.2,0.29+0.06*sin(now*4.0),-0.31),1.0)
+	else:
+		Crowd._count_cash(props,now,delta)
+
+
 func _update_staff(delta: float) -> void:
 	var moment: float = world.clock.seconds()
 	var desks := {}
@@ -477,6 +559,9 @@ func _update_staff(delta: float) -> void:
 				continue
 		if actor is BankGuard:
 			_update_guard(actor,delta,moment)
+			continue
+		if actor.has_meta("casino_owner"):
+			_update_owner(actor,delta,moment)
 			continue
 		if pose_subdued(actor,delta):
 			continue
@@ -654,7 +739,7 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 			[Vector2(-5,1),Vector2(4,1)], [Vector2(7,-8),Vector2(13,-6)]
 		]
 		if floor_index==site.storeys:
-			mounts[5] = [Vector2(14,-12),Vector2(10,-5)]
+			mounts[5] = [Vector2(16,-2.62),Vector2(11,1)]
 			mounts.append_array([
 				[Vector2(-4,-2.62),Vector2(0,0)], [Vector2(4,-2.62),Vector2(0,-1)],
 				[Vector2(-6.42,-3.6),Vector2(0,-10)], [Vector2(6.42,-12.4),Vector2(0,-5)]
@@ -761,7 +846,7 @@ func _scan_vision() -> void:
 	for player in world.players.get_children():
 		nearby.append(player.global_position)
 	for body in get_tree().get_nodes_in_group("county_actor"):
-		if body.has_meta("airbase_post") or not body.reports_to_police() or is_subdued(body) or body.has_meta("cashier") or body.health<=0 or body.resting or is_instance_valid(body.seated_car) or body.call_progress>=0.0:
+		if body.has_meta("airbase_post") or not body.reports_to_police() or is_subdued(body) or body.has_meta("cashier") or body.has_meta("casino_owner") or body.health<=0 or body.resting or is_instance_valid(body.seated_car) or body.call_progress>=0.0:
 			continue
 		if not body.uniform and not nearby.any(func(at): return at.distance_squared_to(body.global_position)<48.0*48.0):
 			continue
@@ -886,7 +971,7 @@ func hear(at: Vector3, radius: float, source_peer := 0) -> void:
 	var now: float = world.clock.seconds()
 	var space := get_world_3d().direct_space_state
 	for actor: Node3D in get_tree().get_nodes_in_group("county_actor"):
-		if is_subdued(actor) or actor.has_meta("cashier") or actor.health<=0 or actor.uniform or actor.call_progress>=0.0 or is_instance_valid(actor.seated_car):
+		if is_subdued(actor) or actor.has_meta("cashier") or actor.has_meta("casino_owner") or actor.health<=0 or actor.uniform or actor.call_progress>=0.0 or is_instance_valid(actor.seated_car):
 			continue
 		var ears := actor.global_position+Vector3.UP*1.35
 		var distance := ears.distance_to(at)
@@ -1193,7 +1278,7 @@ func _find_repairs() -> void:
 			continue
 		var at: Vector3 = data.cable.global_position
 		for actor: Citizen in get_tree().get_nodes_in_group("county_actor"):
-			if actor is BankGuard or is_subdued(actor) or actor.has_meta("cashier") or actor.health<=0 or actor.uniform or actor.resting or actor.call_progress>=0.0 or actor.has_meta("device_repair") or is_instance_valid(actor.seated_car) or absf(actor.global_position.y+1.0-at.y)>1.65:
+			if actor is BankGuard or is_subdued(actor) or actor.has_meta("cashier") or actor.has_meta("casino_owner") or actor.health<=0 or actor.uniform or actor.resting or actor.call_progress>=0.0 or actor.has_meta("device_repair") or is_instance_valid(actor.seated_car) or absf(actor.global_position.y+1.0-at.y)>1.65:
 				continue
 			var eyes := actor.global_position+Vector3.UP*1.38
 			var excluded: Array[RID] = [actor.get_rid()]
@@ -1705,7 +1790,7 @@ func _intimidation_target(player: CharacterBody3D) -> Citizen:
 		return null
 	var shop: Node3D = world.city.nearest_building(player.global_position,4.0)
 	var in_shop: bool = shop and shop.has_meta("cashier_station") and shop.inside_footprint(player.global_position,0.0)
-	if not in_shop and not player.has_drawn_firearm():
+	if not in_shop and not _in_office(player,shop) and not player.has_drawn_firearm():
 		return null
 	var eyes: Vector3 = player.tracer_eye_origin()
 	var ray := PhysicsRayQueryParameters3D.create(eyes,eyes+player.view_direction()*5.0,1|Citizen.ACTOR_LAYER,[player.get_rid()])
@@ -1713,6 +1798,8 @@ func _intimidation_target(player: CharacterBody3D) -> Citizen:
 	var actor := hit.get("collider") as Citizen
 	if not actor or actor.health<=0 or is_instance_valid(actor.seated_car):
 		return null
+	if actor.has_meta("casino_owner"):
+		return actor if actor.get_meta("staff_site")==shop and _in_office(player,shop) else null
 	var vendor = world.market.shady_dealers.get(actor.get_meta("shady_dealer",&""))
 	if is_instance_valid(vendor):
 		return actor if vendor.can_trade(player) and player.has_drawn_firearm() else null
@@ -1757,6 +1844,9 @@ func _intimidate(target: Citizen, peer: int) -> void:
 	_subdue(id,deadline)
 	if not multiplayer.get_peers().is_empty():
 		_subdue.rpc(id,deadline)
+	if target.has_meta("casino_owner"):
+		_drop_bank_note(target.get_meta("staff_site"))
+		return
 	if not target.has_meta("cashier"):
 		return
 	var shop: Node3D = target.get_meta("staff_site")
@@ -1801,7 +1891,8 @@ func restock_bank(bank: Node3D) -> void:
 	var vault: Node3D = bank.get_meta("bank_vault")
 	var gate: Node3D = vault.get_meta("gate")
 	const Bank := preload("res://bank_interior.gd")
-	for number in range(1,Bank.LOCKER_COUNT+1):
+	var locker_count := 0 if bank.has_meta("owner_office") else Bank.LOCKER_COUNT
+	for number in range(1,locker_count+1):
 		var action := Bank.locker_action(bank,number)
 		world.field_site.interiors.states.erase(action)
 		_opened.erase(StringName("%s@%d" % [action,bank.room_generation()]))
@@ -1851,9 +1942,9 @@ func _unlock_vault(peer: int, action: StringName,digits: String) -> void:
 		if vault.opened:
 			result = ""
 		elif is_locked(gate):
-			result = "Zuerst das Gitter aufschließen."
+			result = "Zuerst die Tresorraumtür knacken." if site.has_meta("owner_office") else "Zuerst das Gitter aufschließen."
 		elif not record.get("collected",false):
-			result = "Zuerst die Tresornotiz aufheben."
+			result = "Casinobesitzer einschüchtern und Notiz vom Schreibtisch nehmen." if site.has_meta("owner_office") else "Zuerst die Tresornotiz aufheben."
 		elif digits!=record.code:
 			result = "Falscher Code."
 		else:
