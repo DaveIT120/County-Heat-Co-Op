@@ -140,7 +140,7 @@ func update_appearance(profile: Dictionary) -> void:
 	model.set_masked(world.crime.masked(get_multiplayer_authority()))
 	if is_multiplayer_authority():
 		model.set_outfit(gear.outfit)
-		gear.rig.set_shirt(gear.outfit,jacket_color)
+		gear.rig.set_shirt(gear.outfit,jacket_color,int(appearance.get("style",0)))
 		gear.rig.set_skin(preload("res://county_profiles.gd").color(profile,"skin"))
 	else:
 		_remote_outfit = -1
@@ -375,7 +375,25 @@ func facing_heading() -> float:
 	return _view_yaw if is_multiplayer_authority() else _remote_yaw + _remote_head_yaw
 
 
+## Farbe von Händen (Handschuhe oder Haut) und Unterarmen (langer Ärmel oder Haut) am Lenkrad.
+func arm_tints() -> Array[Color]:
+	var worn: Dictionary = gear.outfit if is_multiplayer_authority() and gear else Outfits.decode(maxi(0,_remote_outfit))
+	var skin := preload("res://county_profiles.gd").color(appearance,"skin")
+	var shirt := Outfits.item(worn.get(&"shirt",&""))
+	var hand := Color(Outfits.item(worn.get(&"gloves",&"")).get("color",skin))
+	return [hand,Color(shirt.get("color",jacket_color)) if Outfits.cut(worn,int(appearance.get("style",0)))!=&"tee" else skin]
+
+
+## Handylicht: ein Kreis um die Figur, ohne dass eine Hand frei sein muss.
+func phone_lit() -> bool:
+	if not is_multiplayer_authority():
+		return (_remote_kit & Catalog.PHONE_KIT)!=0 and health>0
+	return gear!=null and gear.phone_switch and health>0 and car_pose<0.03
+
+
 func lamp_lit() -> bool:
+	if phone_lit():
+		return true
 	if not is_multiplayer_authority():
 		return (_remote_kit & Catalog.LIGHT_KIT)!=0 and health>0
 	return gear!=null and gear.lamp_switch and gear.has_lamp() and health>0 and car_pose<0.03
@@ -858,7 +876,9 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	if gear.deploying:
 		kit |= Catalog.DEPLOY_KIT
 	kit |= Catalog.encode_parts(gear.attachments) << 4
-	if lamp_lit():
+	if phone_lit():
+		kit |= Catalog.PHONE_KIT
+	elif lamp_lit():
 		kit |= Catalog.LIGHT_KIT
 	var progress := gear.rig.action_progress()
 	var interaction: Vector2 = gear.activity_pose()

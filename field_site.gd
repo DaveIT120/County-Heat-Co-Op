@@ -347,11 +347,14 @@ func _build_clothing_table() -> void:
 	var stock := Outfits.ITEMS.keys()
 	for index in stock.size():
 		var id: StringName = stock[index]
-		var x := (index - 2) * 0.77
-		var model := Props.pivot(table, Vector3(x, 0.967, -0.04))
+		# Zwei Reihen, damit alles auf dem Tisch liegt.
+		var columns := ceili(stock.size()/2.0)
+		var x := (index%columns-(columns-1)*0.5)*4.16/columns
+		var z := -0.24 if index<columns else 0.20
+		var model := Props.pivot(table, Vector3(x, 0.967, z))
 		Items.build(model, id)
-		_sign(table, Vector3(x, 0.96, 0.39), Outfits.item(id).name)
-		_add_loot(table, model, id, id, 1, Vector3(x, 1.05, 0), Vector3(0.66, 0.30, 0.62))
+		_sign(table, Vector3(x, 0.96, z+0.21), Outfits.item(id).name)
+		_add_loot(table, model, id, id, 1, Vector3(x, 1.05, z), Vector3(4.0/columns, 0.30, 0.42))
 
 
 func _bench(at: Vector3, width: float, depth: float) -> StaticBody3D:
@@ -1487,6 +1490,10 @@ func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedV
 	if ejection.is_finite():
 		var up := Vector3.RIGHT if absf(direction.y) > 0.97 else Vector3.UP
 		Debris.casing(self, Transform3D(Basis.looking_at(direction, up), ejection), wide_case)
+	var barrel := _visible_barrel(_peer,from,weapon,quiet)
+	if not barrel.is_equal_approx(from):
+		from = barrel
+		visible_muzzle = true
 	Sounds.play_at(self,Sounds.shot(weapon,quiet),from,28.0 if quiet else 90.0,-13.0 if quiet else -2.0,randf_range(0.96,1.04))
 	for index in range(endpoints.size()):
 		var impact := endpoints[index]
@@ -1497,6 +1504,19 @@ func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedV
 			_add_bullet_hole(impact, normals[index], target_id)
 		if target_id >= 0 and target_id < _targets.size():
 			_react_to_hit(target_id)
+
+
+## Gerechnet wird der Schuss vom Auge aus; zu sehen sein soll er an der Mündung der gezeichneten Waffe.
+func _visible_barrel(peer: int, from: Vector3, weapon: StringName, quiet: bool) -> Vector3:
+	var shooter := get_parent().get_node_or_null("Players/%d" % peer) as CharacterBody3D if peer>0 else null
+	if not shooter:
+		return from
+	var barrel := from
+	if shooter.is_multiplayer_authority() and not shooter.third_person:
+		barrel = shooter.gear.rig.barrel_in_world(shooter.camera,quiet)
+	elif shooter.model.visible:
+		barrel = shooter.model.muzzle_position(from,weapon,quiet)
+	return barrel if barrel.is_finite() and barrel.distance_to(from)<2.5 else from
 
 
 func _play_tracer(from: Vector3, to: Vector3, gap: float) -> void:

@@ -57,6 +57,9 @@ func run() -> void:
 		w.field_site._request_shot.rpc_id(1,player.global_position+Vector3.UP*0.6,Vector3.UP,&"pistol",0.0,true,false,Vector3.INF)
 	await create_timer(1.0).timeout
 	check(actor.panic_until<0.0,"Schalldämpfer des Gasts: keine Panik")
+	# Beide Seiten laufen nicht im Gleichschritt: der laute Schuss erst, wenn auch der Host geprüft hat.
+	if not host:
+		await create_timer(3.0).timeout
 	if not host:
 		w.field_site._request_shot.rpc_id(1,player.global_position+Vector3.UP*0.6,Vector3.UP,&"pistol",0.0,false,false,Vector3.INF)
 	check(await until(func(): return actor.panic_until>0.0,8.0),"lauter Schuss des Gasts: Panik")

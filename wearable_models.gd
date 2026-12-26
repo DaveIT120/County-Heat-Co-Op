@@ -22,6 +22,18 @@ static func floral_print(root: Node3D, depth := 0.132) -> void:
 			sprig.rotation.z = -0.58
 
 
+static func gloves(root: Node3D, id: StringName) -> void:
+	var cloth := Props.material(Outfits.item(id).color)
+	var hem := Props.material(Color(Outfits.item(id).color).darkened(0.3).to_html(false))
+	for side in [-1, 1]:
+		var pair := Props.pivot(root, Vector3(side * 0.058, 0, 0))
+		pair.rotation.y = side * 0.13
+		Props.box(pair, Vector3(0.082, 0.028, 0.085), Vector3.ZERO, cloth)
+		Props.box(pair, Vector3(0.074, 0.024, 0.062), Vector3(0, 0, -0.070), cloth)
+		Props.box(pair, Vector3(0.026, 0.024, 0.055), Vector3(-side * 0.050, 0, -0.012), cloth).rotation.y = side * 0.45
+		Props.box(pair, Vector3(0.076, 0.032, 0.036), Vector3(0, 0, 0.058), hem)
+
+
 static func glasses(root: Node3D) -> void:
 	var frame := Props.material("#2c2524", 0.4)
 	var lens := Props.material("#302b36", 0.45, 0.25)

@@ -81,6 +81,10 @@ var _service_pending: StringName
 var _driver_door: Node3D
 var _steering: Node3D
 var _driver_hands: Node3D
+var _driver_arms: Node3D
+var _hand_skin: StandardMaterial3D
+var _arm_skin: StandardMaterial3D
+var _driver_figure: Node3D
 var _display: Label3D
 var _instruments: Label3D
 var _wheels: Array[Node3D] = []
@@ -302,10 +306,15 @@ func _build() -> void:
 	Props.box(_steering, Vector3(0.26, 0.025, 0.035), Vector3.ZERO, steel)
 	Props.box(_steering, Vector3(0.085, 0.06, 0.041), Vector3.ZERO, trim)
 	_driver_hands = Props.pivot(_steering, Vector3.ZERO)
-	var glove := Props.material("#373b3a")
+	_hand_skin = StandardMaterial3D.new()
+	_arm_skin = StandardMaterial3D.new()
+	_driver_arms = Props.pivot(_driver_hands, Vector3.ZERO)
 	for side in [-1, 1]:
-		var hand := Props.box(_driver_hands, Vector3(0.067, 0.069, 0.083), Vector3(side * 0.13, 0.077, 0.016), glove)
+		var hand := Props.box(_driver_hands, Vector3(0.067, 0.069, 0.083), Vector3(side * 0.13, 0.077, 0.016), _hand_skin)
 		hand.rotation.z = side * -0.5
+		# Unterarme nur für den Fahrer selbst; alle anderen sehen seine ganze Figur.
+		var arm := Props.box(_driver_arms, Vector3(0.074, 0.070, 0.30), Vector3(side * 0.165, 0.045, 0.185), _arm_skin)
+		arm.rotation = Vector3(0.22, side * 0.24, 0)
 	_driver_hands.hide()
 	var controls := Props.pivot(self,Vector3(0,-0.15,0) if low_cockpit else Vector3.ZERO)
 	controls.name = "DashboardControls"
@@ -720,6 +729,18 @@ func _after_dark() -> bool:
 	return host!=null and host.get("clock")!=null and host.clock.night
 
 
+## Hände am Lenkrad in Haut- oder Handschuhfarbe, Unterarme mit Ärmel.
+func dress_hands() -> void:
+	if not _hand_skin:
+		return
+	var site := world_site()
+	var host: Node = site.get_parent() if site else null
+	_driver_figure = host.players.get_node_or_null(str(driver_id)) if host and host.get("players") else null
+	var tints: Array[Color] = _driver_figure.arm_tints() if _driver_figure else [Color("#373b3a"),Color("#373b3a")]
+	_hand_skin.albedo_color = tints[0]
+	_arm_skin.albedo_color = tints[1]
+
+
 func take_driver_seat(peer: int) -> void:
 	if engine_on and _after_dark():
 		headlights_on = true
@@ -906,7 +927,13 @@ func _physics_process(delta: float) -> void:
 		if wheel.position.z < 0.0:
 			wheel.rotation.y = _controls.x * -0.29
 	_steering.rotation.z = lerpf(_steering.rotation.z, _controls.x * -0.48, 1.0 - exp(-10.0 * delta))
-	_driver_hands.visible = driver_id != 0 and _door_time < 0.45
+	var gripping := driver_id != 0 and _door_time < 0.45
+	if gripping!=_driver_hands.visible:
+		_driver_hands.visible = gripping
+		if gripping:
+			dress_hands()
+	if gripping and _driver_arms:
+		_driver_arms.visible = is_instance_valid(_driver_figure) and _driver_figure.is_multiplayer_authority() and not _driver_figure.third_person
 	_instruments.text = "%02d km/h   %s\nKAR %d%%  TANK %d%%" % [roundi(absf(speed) * 3.6), "RUN" if engine_on else "OFF", ceilf(condition.x), ceilf(fuel)]
 	if not traffic_mode or driver_id!=0:
 		_engine.pitch_scale = 0.65 + absf(speed) * 0.047

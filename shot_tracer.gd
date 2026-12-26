@@ -1,7 +1,8 @@
 extends Node3D
 
 const Props := preload("res://prop_mesh.gd")
-const TRAIL_LENGTH := 7.0
+## So lange bleibt das hintere Ende sichtbar an der Mündung, erst dann zieht es nach.
+const MUZZLE_HOLD := 0.055
 const TRAIL_FADE := 0.115
 
 var from: Vector3
@@ -49,7 +50,7 @@ func _process(delta: float) -> void:
 		set_process(false)
 		return
 	var head := _distance * clampf(_elapsed / _flight, 0.0, 1.0)
-	var tail := maxf(minf(start_gap, head), head - TRAIL_LENGTH * (1.0 - fade * 0.7))
+	var tail := maxf(minf(start_gap, head), _distance * clampf((_elapsed - MUZZLE_HOLD) / _flight, 0.0, 1.0) * 0.96)
 	_beam.visible = head - tail > 0.035
 	_beam.global_position = from + _direction * (head + tail) * 0.5
 	_beam.scale.y = maxf(0.01, head - tail)

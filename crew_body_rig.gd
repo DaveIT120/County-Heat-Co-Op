@@ -13,8 +13,10 @@ extends RefCounted
 const FILE := "res://models/crew_body.glb"
 const SHADER := preload("res://crew_body.gdshader")
 const Fabric := preload("res://character_skin.gd")
-const SLOTS := 12
-enum {SKIN, TOP, PANTS, SHOE, SOLE, SEAM, METAL, HAIR, BELT, WHITE, SKIN_DARK, TOP_DARK}
+const SLOTS := 13
+enum {SKIN, TOP, PANTS, SHOE, SOLE, SEAM, METAL, HAIR, BELT, WHITE, SKIN_DARK, TOP_DARK, GLOVE}
+## Unterhalb davon ist am Unterarm die Hand.
+const WRIST := -0.168
 
 static var _scene: PackedScene
 static var _checked := false
@@ -52,18 +54,28 @@ static func dress(model: Node3D) -> void:
 	refresh(model)
 	_dress_female(model, material)
 	var uniformed: bool = model._uniformed
-	var torso_piece := "RumpfUniform" if uniformed else "RumpfHemd" if model._style==2 else "RumpfShirt"
-	_replace(model, model._torso, [torso_piece], [[Vector3(0.44,0.39,0.255),Vector3(0,0.23,0)],[Vector3(0.113,0.079,0.119),Vector3(0,0.425,0)]], material)
+	var torso_piece := "RumpfUniform" if uniformed else "RumpfHemd" if model._style>=2 else "RumpfShirt"
+	var torso := _replace(model, model._torso, [torso_piece], [[Vector3(0.44,0.39,0.255),Vector3(0,0.23,0)],[Vector3(0.113,0.079,0.119),Vector3(0,0.425,0)]], material)
 	_replace(model, model._hips, ["BeckenUniform" if model._police_look else "Becken"], [[Vector3(0.34,0.19,0.24),Vector3(0,-0.012,0)]], material)
+	var arms := []
+	var long := false
 	for i in 2:
 		var side := "L" if i==0 else "R"
 		var sign := -1.0 if i==0 else 1.0
-		_replace(model, model._arms[i], ["Oberarm"+side], [[Vector3(0.138,0.167,0.146),Vector3(0,-0.06,0)],[Vector3(0.117,0.092,0.119),Vector3(0,-0.154,0)]], material)
+		var upper := _replace(model, model._arms[i], ["Oberarm"+side], [[Vector3(0.138,0.167,0.146),Vector3(0,-0.06,0)],[Vector3(0.117,0.092,0.119),Vector3(0,-0.154,0)]], material)
 		var forearm := _find(model._forearms[i], Vector3(0.108,0.209,0.112), Vector3(0,-0.101,0))
 		var sleeve: bool = forearm != null and forearm.material_override == model._shirt_material
-		_replace(model, model._forearms[i], [("UnterarmLang" if sleeve else "UnterarmHaut")+side], [[Vector3(0.108,0.209,0.112),Vector3(0,-0.101,0)],[Vector3(0.115,0.101,0.123),Vector3(0,-0.226,-0.005)]], material)
+		long = long or sleeve
+		var lower := _replace(model, model._forearms[i], [("UnterarmLang" if sleeve else "UnterarmHaut")+side], [[Vector3(0.108,0.209,0.112),Vector3(0,-0.101,0)],[Vector3(0.115,0.101,0.123),Vector3(0,-0.226,-0.005)]], material)
+		arms.append([upper,lower])
 		_replace(model, model._thighs[i], ["Oberschenkel"+side], [[Vector3(0.15,0.35,0.19),Vector3(0,-0.17,0)],[Vector3(0.007,0.166,0.011),Vector3(sign*0.075,-0.137,-0.024)]], material)
 		_replace(model, model._shins[i], ["Schienbein","SchuhStiefel" if uniformed else "SchuhSneaker"], [[Vector3(0.125,0.31,0.16),Vector3(0,-0.145,0)],[Vector3(0.15,0.113,0.25),Vector3(0,-0.353,-0.05)],[Vector3(0.152,0.024,0.252),Vector3(0,-0.409,-0.05)]], material)
+	if torso and not uniformed:
+		model.set_meta("torso_part", torso)
+	# Bar-Figuren haben eigene Ärmel.
+	if not model.defer_texture and arms.all(func(pair: Array): return pair[0]!=null and pair[1]!=null):
+		model.set_meta("arm_parts", arms)
+		sleeves(model, long, long and model._style==2 and not uniformed, false)
 	# Kopf und Haar teilen sich ein Mesh. Das Haar je nach Schnitt (siehe crew_model._build_face).
 	var head: Node3D = model._head
 	var hair := [[Vector3(0.244,0.063,0.246),Vector3(0,0.257,0.004)],[Vector3(0.227,0.043,0.196),Vector3(0.005,0.292,0.019)],
@@ -173,7 +185,7 @@ static func _apply_slots(model: Node3D, material: ShaderMaterial) -> void:
 	var metals := PackedFloat32Array()
 	metals.resize(SLOTS)
 	var sources := {SKIN:model._skin_material, TOP:model._shirt_material, PANTS:model._pants_material, SHOE:model._leather_material,
-		SOLE:model._sole_material, SEAM:model._seam_material, HAIR:model._hair_material}
+		SOLE:model._sole_material, SEAM:model._seam_material, HAIR:model._hair_material, GLOVE:model._glove_material}
 	for slot in SLOTS:
 		var source: StandardMaterial3D = sources.get(slot)
 		colors[slot] = source.albedo_color if source else Color.WHITE
@@ -202,6 +214,62 @@ static func _apply_slots(model: Node3D, material: ShaderMaterial) -> void:
 	material.set_shader_parameter("slot_color", as_vectors)
 	material.set_shader_parameter("slot_layer", layers)
 	material.set_shader_parameter("slot_metal", metals)
+
+
+## Ärmellänge, weiße Manschette (Anzug) und Handschuhe. Nur andere Farbplätze im selben Mesh, also keine
+## zusätzlichen Draw Calls.
+static func sleeves(model: Node3D, long: bool, suit: bool, gloves: bool) -> void:
+	if not model.has_meta("arm_parts"):
+		return
+	var arms: Array = model.get_meta("arm_parts")
+	for i in 2:
+		var side := "L" if i==0 else "R"
+		arms[i][0].mesh = _arm_mesh("Oberarm"+side, long, false, false)
+		arms[i][1].mesh = _arm_mesh(("UnterarmLang" if long else "UnterarmHaut")+side, long, suit, gloves)
+
+
+static func torso_cut(model: Node3D, buttoned: bool) -> void:
+	if model.has_meta("torso_part"):
+		model.get_meta("torso_part").mesh = _mesh(["RumpfHemd" if buttoned else "RumpfShirt"])
+
+
+static func _arm_mesh(piece: String, long: bool, suit: bool, gloves: bool) -> ArrayMesh:
+	var key := "%s/%d%d%d" % [piece,int(long),int(suit),int(gloves)]
+	if _merged.has(key):
+		return _merged[key]
+	var arrays := _mesh([piece]).surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var out_points := PackedVector3Array()
+	var out_normals := PackedVector3Array()
+	var out_colors := PackedColorArray()
+	var upper := piece.begins_with("Oberarm")
+	# Je Dreieck umfärben (eigene Ecken), sonst verlaufen die Farben ineinander.
+	for t in range(0,indices.size(),3):
+		var height := (points[indices[t]].y+points[indices[t+1]].y+points[indices[t+2]].y)/3.0
+		var slot := int(colors[indices[t]].r*255.0+0.5)
+		if upper and long and slot==SKIN:
+			slot = TOP
+		elif not upper:
+			if gloves and slot in [SKIN,SKIN_DARK] and height<WRIST:
+				slot = GLOVE
+			elif suit and slot==TOP_DARK and height<WRIST:
+				slot = WHITE
+		for corner in 3:
+			out_points.append(points[indices[t+corner]])
+			out_normals.append(normals[indices[t+corner]])
+			out_colors.append(Color(float(slot)/255.0,0,0,1))
+	var result := []
+	result.resize(Mesh.ARRAY_MAX)
+	result[Mesh.ARRAY_VERTEX] = out_points
+	result[Mesh.ARRAY_NORMAL] = out_normals
+	result[Mesh.ARRAY_COLOR] = out_colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,result)
+	_merged[key] = mesh
+	return mesh
 
 
 static func _find(parent: Node3D, size: Vector3, at: Vector3) -> MeshInstance3D:

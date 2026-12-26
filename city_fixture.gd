@@ -104,14 +104,15 @@ func _container_panel(size: Vector3, at: Vector3, material: Material) -> void:
 
 
 func show_unsearched_loot(height: float) -> void:
-	if not Valuables.ITEMS.has(reward):
+	var found := preload("res://weapon_catalog.gd").item(reward)
+	if found.is_empty():
 		return
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = .047
 	mesh.bottom_radius = .025
 	mesh.height = .42
 	var material := StandardMaterial3D.new()
-	var tint := preload("res://weapon_catalog.gd").rarity_color(int(Valuables.ITEMS[reward][3]))
+	var tint := preload("res://weapon_catalog.gd").rarity_color(int(found.rarity))
 	material.albedo_color = Color(tint,.57)
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

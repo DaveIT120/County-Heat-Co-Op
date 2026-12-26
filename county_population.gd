@@ -748,14 +748,55 @@ func _append_inside(data: Dictionary, home: Node3D, room: Node3D) -> void:
 		return
 	if not room or not room.has_meta(room_name+"_waypoint"):
 		return
+	_append_station(data,home,room,room_name,_inside(home))
+
+
+func _append_station(data: Dictionary, home: Node3D, room: Node3D, room_name: String, from: Vector3) -> void:
 	var waypoint: Vector3 = room.get_meta(room_name+"_waypoint")
 	if home.uses_generated_rooms():
-		for step in home.pursuit_route(_inside(home),room.to_global(waypoint)):
+		for step in home.pursuit_route(from,room.to_global(waypoint)):
 			data.walking.append(_walk(step.p,false,step.tower.tower_door(step.floor,step.key) if step.has("tower") else step.door))
 	else:
 		var entry: Vector3 = room.get_meta(room_name+"_entry")
 		_room_entry(data,room,entry)
 		data.walking.append(_walk(room.to_global(waypoint)))
+
+
+## Wer schläft, steht nachts ab und zu auf, geht in Küche oder Bad und wieder ins Bett.
+func _night_stroll(data: Dictionary) -> void:
+	var now: float = clock.seconds()
+	var seed_value := int(data.avatar.profile.seed)
+	if not data.has("stroll_at"):
+		data.stroll_at = now+15.0+float(posmod(seed_value,80))
+	if now<float(data.stroll_at):
+		return
+	data.stroll_at = now+95.0+float(posmod(seed_value,120))
+	var home: Node3D = data.location
+	if not is_instance_valid(home) or home!=data.record.home or home.get("ground_room")==null:
+		return
+	var room: Node3D = home.ground_room
+	if not room.has_meta("bed_waypoint"):
+		return
+	var stations := ["cook","bath"].filter(func(station): return room.has_meta(station+"_waypoint"))
+	if stations.is_empty():
+		return
+	data.stroll = int(data.get("stroll",seed_value))+1
+	var station: String = stations[posmod(data.stroll,stations.size())]
+	var hub := _inside(home)
+	if not home.uses_generated_rooms():
+		_room_entry(data,room,room.get_meta("bed_entry"))
+		data.walking.append(_walk(hub))
+	_append_station(data,home,room,station,data.avatar.global_position)
+	if not home.uses_generated_rooms():
+		_room_entry(data,room,room.get_meta(station+"_entry"))
+		data.walking.append(_walk(hub))
+	_append_station(data,home,room,"bed",room.to_global(room.get_meta(station+"_waypoint")))
+	# Führt der Weg vor die Tür (manche Wohnungen), bleibt er oder sie lieber liegen.
+	if data.walking.any(func(step): return not home.inside_footprint(step.p,0.1)):
+		data.walking = []
+		return
+	for step in data.walking:
+		step.pace = 1.7
 
 
 func _room_entry(data: Dictionary, room: Node3D, entry: Vector3) -> void:
@@ -918,8 +959,12 @@ func _update_resident(data: Dictionary, delta: float, pedestrians: PackedVector2
 		if not data.has("idle_center"):
 			data.idle_center = avatar.global_position
 		data.walking.append(_walk(data.idle_center+offset))
+	if data.task=="sleep" and data.walking.is_empty():
+		_night_stroll(data)
 	var resting: bool = data.task == "sleep" and data.walking.is_empty()
 	var activity: String = ACTIVITY.calling if data.until>clock.seconds() else data.get("park_activity",{}).get("label",ACTIVITY[data.task]) if data.task=="park" else ACTIVITY[data.task]
+	if data.task=="sleep" and not resting and data.has("stroll"):
+		activity = "Geht durchs Haus"
 	avatar.pose(delta,motion,activity,resting)
 
 

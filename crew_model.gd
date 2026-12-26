@@ -70,6 +70,8 @@ var _leather_material: StandardMaterial3D
 var _sole_material: StandardMaterial3D
 var _seam_material: StandardMaterial3D
 var _hair_material: StandardMaterial3D
+var _glove_material: StandardMaterial3D
+var _lapels: Node3D
 var _uniformed := false
 var _police_look := false
 var _style := 0
@@ -122,12 +124,8 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	if not police:
 		var style := int(appearance.get("style",0))
 		if style==2:
-			var lapel := _material(_plain_color.darkened(0.25))
-			var collar := Props.material("#ebe6de")
-			Props.box(_torso,Vector3(0.10,0.12,0.012),Vector3(0,0.35,-0.133),collar)
-			for side in [-1,1]:
-				var edge := Props.box(_torso,Vector3(0.04,0.16,0.014),Vector3(side*0.063,0.32,-0.14),lapel)
-				edge.rotation.z = side*0.30
+			# NPCs: direkt am Rumpf, damit alles in dessen MultiMesh landet.
+			_build_lapels(_torso if npc_render else null)
 	if not appearance.is_empty():
 		_torso.scale.x = [1.0,0.89,1.13][int(appearance.get("build",0))]
 	_mask = Props.box(_head,Vector3(0.246,0.091,0.086),Vector3(0,0.086,-0.099),Props.material("#25292d"))
@@ -495,6 +493,40 @@ func _dress_uhrwerk(role: String) -> void:
 		Props.box(_torso,Vector3(0.038,0.062,0.014),Vector3(0.072,0.28,-0.14),red)
 
 
+func _build_lapels(parent: Node3D = null) -> void:
+	if parent==null:
+		_lapels = Props.pivot(_torso,Vector3.ZERO)
+		parent = _lapels
+	var lapel := _material(_shirt_material.albedo_color.darkened(0.25))
+	Props.box(parent,Vector3(0.10,0.12,0.012),Vector3(0,0.35,-0.133),Props.material("#ebe6de"))
+	for side in [-1,1]:
+		var edge := Props.box(parent,Vector3(0.04,0.16,0.014),Vector3(side*0.063,0.32,-0.14),lapel)
+		edge.rotation.z = side*0.30
+		edge.set_meta("lapel",lapel)
+
+
+## Ärmel, Kragen, Revers und Handschuhe passend zur Kleidung.
+func _dress_cut(outfit: Dictionary) -> void:
+	var cut := Outfits.cut(outfit,_style)
+	var suit := cut==&"suit"
+	if not npc_render and not defer_texture:
+		if suit and not is_instance_valid(_lapels):
+			_build_lapels()
+		if is_instance_valid(_lapels):
+			_lapels.visible = suit
+			for part in _lapels.get_children():
+				if part.has_meta("lapel"):
+					var cloth: StandardMaterial3D = part.get_meta("lapel")
+					cloth.albedo_color = _shirt_material.albedo_color.darkened(0.25)
+					Fabric.sync(cloth)
+	CrewBody.torso_cut(self,cut in [&"suit",&"shirt"])
+	var gloves := Outfits.item(outfit.get(&"gloves",&""))
+	if not gloves.is_empty():
+		_glove_material = _material(Color(gloves.color))
+		Fabric.tag(_glove_material,Fabric.KNIT if outfit[&"gloves"]==&"knit_gloves" else Fabric.NYLON if outfit[&"gloves"]==&"tactical_gloves" else Fabric.LEATHER)
+	CrewBody.sleeves(self,cut!=&"tee",suit,not gloves.is_empty())
+
+
 func set_outfit(outfit: Dictionary) -> void:
 	if outfit == _outfit:
 		return
@@ -503,6 +535,8 @@ func set_outfit(outfit: Dictionary) -> void:
 	_shirt_material.albedo_color = Color(Clothes.HAWAII) if hawaiian else Color(Outfits.item(outfit.get(&"shirt",&"")).get("color",_plain_color))
 	Fabric.sync(_shirt_material)
 	_glasses.visible = outfit.get(&"eyewear") == &"sunglasses"
+	if not _uniformed:
+		_dress_cut(outfit)
 	var vest: StringName = outfit.get(&"vest", &"")
 	if vest != _outfit.get(&"vest", &""):
 		if is_instance_valid(_vest_mesh):

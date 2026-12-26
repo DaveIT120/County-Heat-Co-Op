@@ -46,6 +46,8 @@ static func reward(fixture: String, seed_value: int, kind := "house") -> StringN
 		return &"small_painting" if rng.randf()<0.7 else &"painting"
 	if fixture=="closet" and kind in HOMES and rng.randf()<0.24:
 		return &"island_sample" if rng.randf()<0.6 else &"tailor_sample"
+	if fixture=="closet" and kind in HOMES and rng.randf()<0.20:
+		return [&"knit_gloves",&"work_gloves",&"leather_gloves"][rng.randi()%3]
 	if fixture=="closet" and rng.randf()<0.48:
 		return &"safe_key"
 	if fixture not in ["closet","safe","loose","vase","cabinet","drawer"]:
@@ -80,6 +82,6 @@ static func loot_list(profile: Dictionary, kind: String, layout_seed: int) -> St
 	var names := PackedStringArray()
 	for fixture in fixtures:
 		var id := reward(fixture, layout_seed,kind)
-		if id != &"" and not Valuables.ITEMS[id][0] in names:
+		if Valuables.ITEMS.has(id) and not Valuables.ITEMS[id][0] in names:
 			names.append(Valuables.ITEMS[id][0])
 	return ", ".join(names)

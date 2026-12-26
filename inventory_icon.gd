@@ -59,6 +59,15 @@ func _draw() -> void:
 		match Outfits.item(item).get("slot"):
 			&"shirt": _shirt(Color("#53ad99"))
 			&"vest": _shirt(Color(Outfits.item(item).color).lightened(0.35))
+			&"gloves":
+				var tint := Color(Outfits.item(item).color).lightened(0.18)
+				for x in [9,26]:
+					draw_rect(Rect2(x,13,12,9),tint)
+					for finger in 4:
+						draw_rect(Rect2(x+finger*3,6,2.4,8),tint)
+					draw_rect(Rect2(x+2,23,9,4),tint.darkened(0.35))
+				draw_line(Vector2(22,18),Vector2(24.5,13),tint,3)
+				draw_line(Vector2(25,18),Vector2(22.5,13),tint,3)
 			&"headwear":
 				# Zylinder: Krempe, hoher Kopf, rotes Band.
 				draw_rect(Rect2(10, 22, 27, 4), Color("#151417"))

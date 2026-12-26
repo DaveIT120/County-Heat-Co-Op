@@ -53,6 +53,7 @@ var search_started := -1.0
 var search_origin := ""
 ## Setzt county_lighting.gd: Waffen- bzw. Taschenlampe leuchtet.
 var torch_lit := false
+var phone_lamp := false
 var panic_until := -1.0
 var panic_at := Vector3.INF
 var panic_peer := 0
@@ -369,6 +370,12 @@ func take_death_items() -> Array:
 		items.append({"id":Catalog.weapon(weapon).ammo,"quantity":12})
 	if response_uniform in ["swat","military","swat_shield","swat_medic"]:
 		items.append({"id":&"light_vest" if response_uniform=="military" else &"heavy_vest","quantity":1})
+		if absi(hash(String(name)+"/handschuhe"))%3==0:
+			items.append({"id":&"tactical_gloves","quantity":1})
+	elif response_uniform=="mafia":
+		items.append({"id":&"cash_bundle","quantity":1})
+		if absi(hash(String(name)+"/handschuhe"))%3==0:
+			items.append({"id":&"leather_gloves","quantity":1})
 	elif not uniform:
 		items.append({"id":&"cash_bundle","quantity":1})
 		if posmod(int(profile.get("seed",0)),5)==1:
@@ -572,6 +579,8 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 				prop = &"wire_cutters"
 		if mode.x<0.0 and not armed and not laying and not surrender and strike<=0.0 and reaction<=0.0 and call_progress<0.0:
 			mode = _casual_activity(local_motion.length_squared()>0.05)
+			if phone_lamp:
+				mode = Vector2(0.5,-13)
 			if mode.y==-13.0:
 				prop = &"county_phone"
 		body.expression = _expression(activity,laying,surrender)

@@ -21,7 +21,7 @@ signal changed
 var player: CharacterBody3D
 var site: Node3D
 var inventory := Inventory.new()
-var outfit := {&"shirt": &"", &"eyewear": &"", &"vest": &"", &"headwear": &""}
+var outfit := {&"shirt": &"", &"eyewear": &"", &"vest": &"", &"headwear": &"", &"gloves": &""}
 var held_item: StringName
 var test_caliber := &"rounds"
 var weapon_id: StringName
@@ -29,10 +29,15 @@ var _weapons: Dictionary = {}
 var _assigned: Array[StringName] = [&"", &""]
 var attachments: Dictionary:
 	get:
-		return _weapons.get(weapon_id, {}).get("parts", {})
+		var parts: Dictionary = _weapons.get(weapon_id, {}).get("parts", {})
+		# Waffen aus älteren Spielständen kennen den Lampenplatz noch nicht.
+		if not parts.is_empty() and not parts.has(&"light"):
+			parts[&"light"] = &""
+		return parts
 var equipped := false
 var customizing := false
 var lamp_switch := false
+var phone_switch := false
 var loaded: int:
 	get:
 		return _weapons.get(weapon_id, {}).get("loaded", 0)
@@ -78,7 +83,7 @@ const SMALL_PICKUP_TIME := 0.42
 func _ready() -> void:
 	rig = Rig.new()
 	add_child(rig)
-	rig.set_shirt(outfit, player.jacket_color)
+	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)))
 	if not player.appearance.is_empty():
 		rig.set_skin(preload("res://county_profiles.gd").color(player.appearance,"skin"))
 	rig.action_finished.connect(_finish_action)
@@ -167,10 +172,19 @@ func has_lamp() -> bool:
 	return equipped and held_item==&"" and attachments.get(&"light",&"")==&"weapon_light" or held_item==&"flashlight"
 
 
+func toggle_phone_light() -> void:
+	phone_switch = not phone_switch
+	if phone_switch:
+		lamp_switch = false
+	_play_sound(&"latch")
+
+
 func toggle_lamp() -> void:
+	# Ohne Lampe in der Hand oder an der Waffe leuchtet das Handy.
 	if not has_lamp():
-		notice("Keine Lampe zur Hand. Waffenlampe anbauen oder Taschenlampe (Slot 4) nehmen.")
+		toggle_phone_light()
 		return
+	phone_switch = false
 	lamp_switch = not lamp_switch
 	_play_sound(&"latch")
 
@@ -908,7 +922,9 @@ func remove_outfit_item(slot: StringName) -> void:
 
 func _outfit_changed() -> void:
 	player.model.set_outfit(outfit)
-	rig.set_shirt(outfit, player.jacket_color)
+	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)))
+	if is_instance_valid(player.vehicle) and player.vehicle.has_method("dress_hands"):
+		player.vehicle.dress_hands()
 	player.hud.vest_label = Outfits.item(outfit[&"vest"]).get("name", "")
 	_refresh()
 
@@ -1081,7 +1097,7 @@ func change_part(slot: StringName, next: StringName = &"") -> String:
 		return ""
 	if next != &"":
 		if next not in Catalog.choices(weapon_id, slot) or inventory.remove(next, 1) != 1:
-			return "Take this part from the supply table."
+			return "Teil fehlt: am Schießstand, bei County Guns oder als Beute holen."
 	attachments[slot] = next
 	var dropped := false
 	if previous != &"":

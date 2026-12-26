@@ -39,10 +39,10 @@ func run() -> void:
 	player.set_physics_process(false)
 	player.global_position = spot.call(bright); player._sync_cameras()
 	await frames(90)
-	check(not light.hidden(1) and light._lamps.any(func(l): return l.level>0.9),"beleuchteter Raum: Lampe an, nicht versteckt")
+	check(not light.hidden(1) and light._volumes._house.visible and light._volumes._detail_rooms[light._volumes.detail_room(player.global_position)].lit,"beleuchteter Raum: Lampe an, nicht versteckt")
 	player.global_position = spot.call(dark); player._sync_cameras()
 	await frames(90)
-	check(light.hidden(1) and w.clock.atmosphere.ambient_light_energy<0.02 and w.clock.sunlight.light_energy<0.01 and not w.clock.sunlight.shadow_enabled,"dunkler Raum: wirklich dunkel, versteckt, keine Schattenkosten")
+	check(light.hidden(1) and not light._volumes._detail_rooms[light._volumes.detail_room(player.global_position)].lit and w.clock.sunlight.light_energy<0.01 and not w.clock.sunlight.shadow_enabled,"dunkler Raum: wirklich dunkel, versteckt, keine Schattenkosten")
 	# Polizist mit und ohne Lampe
 	var with_lamp: Node3D
 	var without: Node3D
@@ -77,14 +77,20 @@ func run() -> void:
 	place.call(with_lamp,3.6)
 	check(w.population._suspect_sight(with_lamp,player).is_finite(),"mit Lampe: entdeckt")
 	await frames(20)
-	check(light._torches.any(func(t): return t.visible),"Lampe des Polizisten leuchtet")
+	check(light._volumes.cone_count()>0,"Lampe des Polizisten leuchtet")
 	# eigene Lampen
 	var gear: Node = player.gear
 	gear.toggle_lamp()
-	check(not player.lamp_lit(),"ohne Lampe passiert nichts")
+	await frames(20)
+	check(player.phone_lit() and not light.hidden(1) and light._phones_on and real_lights()==0,"ohne Lampe leuchtet das Handy: Kreis um den Spieler, man ist sichtbar")
+	gear.toggle_lamp()
+	await frames(20)
+	check(not player.phone_lit() and light.hidden(1) and player not in light._phone_users,"Handylicht aus: wieder versteckt")
+	gear.toggle_lamp()
 	gear.inventory.add(&"flashlight",1); gear.hold_item(&"flashlight"); gear.toggle_lamp()
 	await frames(20)
-	check(player.lamp_lit() and light._own.visible and not light.hidden(1),"Taschenlampe an: leuchtet, aber man ist sichtbar")
+	check(not player.phone_lit(),"Taschenlampe löst das Handylicht ab")
+	check(player.lamp_lit() and light._volumes.cone_count()>0 and not light.hidden(1),"Taschenlampe an: leuchtet, aber man ist sichtbar")
 	gear.toggle_lamp()
 	gear._set_carried_item(&"")
 	gear.inventory.add(&"light_carbine",1); gear.inventory.add(&"weapon_light",1)
@@ -102,8 +108,8 @@ func run() -> void:
 	for i in 12:
 		var car := preload("res://citizen_car.gd").new(); w.population.add_child(car); car.build(60+i); car.global_position = start+Vector3(-30+i*5,0.1,25); car.headlights_on = true; car._refresh_dashboard()
 	await frames(60)
-	check(real_lights()<=light.HEADLIGHTS+light.TORCHES+light.LAMPS+1,"12 Autos und 14 Polizisten: nur %d echte Lichter" % real_lights())
-	check(light._glows.multimesh.visible_instance_count>=12 and light._beams.multimesh.visible_instance_count>=9,"alle anderen leuchten im Sammelbild (%d/%d)" % [light._glows.multimesh.visible_instance_count,light._beams.multimesh.visible_instance_count])
+	check(real_lights()<=1,"12 Autos und 14 Polizisten: nur %d echte Lichter" % real_lights())
+	check(light._volumes.cone_count()>=12 and light._beams.multimesh.visible_instance_count>=9,"alle anderen leuchten im Sammelbild (%d/%d)" % [light._volumes.cone_count(),light._beams.multimesh.visible_instance_count])
 	# Scheinwerfer beim Losfahren
 	var own: Node3D = w.field_site.car
 	own.take_driver_seat(1); own.needs_hotwire = false; own._door_time = 0.0
@@ -111,5 +117,64 @@ func run() -> void:
 	check(own.engine_on and own.headlights_on,"eigenes Auto: Licht geht nachts mit dem Motor an")
 	own._use_control(1,&"car_lights")
 	check(not own.headlights_on,"und lässt sich ausschalten")
+	own._set_driver(0)
+	# Zimmer von außen
+	player.set_physics_process(true)
+	await frames(60)
+	var rooms: MultiMesh = light._volumes._rooms.multimesh
+	check(light._volumes._rooms.visible and rooms.visible_instance_count>20 and light._volumes.lit_rooms>0 and light._volumes.lit_rooms<rooms.visible_instance_count,"%d Zimmer in der Nähe von außen abgedunkelt, %d davon mit Licht" % [rooms.visible_instance_count,light._volumes.lit_rooms])
+	# Licht durch offene Türen
+	var tried := 0
+	var shown := false
+	for site in w.city.get_children():
+		if not light.has_rooms(site) or site.storeys>3 or tried>=12: continue
+		tried += 1
+		player.set_physics_process(false); player.global_position = site.to_global(Vector3(0,1.0,0)); player._sync_cameras()
+		await frames(130)
+		if light._volumes._doors.is_empty(): continue
+		for door in light._volumes._doors: door.node.apply(0)
+		await frames(40)
+		var closed: int = light._volumes.open_light_doors()
+		light._volumes._doors[0].node.apply(1)
+		await frames(40)
+		shown = closed==0 and light._volumes.open_light_doors()==1
+		light._volumes._doors[0].node.apply(0)
+		break
+	check(shown,"Licht fällt erst durch die Tür, wenn sie offen ist")
+	player.set_physics_process(true); player.teleport_on_foot(start); await frames(60)
+	# Waffe aus altem Spielstand: Lampe lässt sich anbauen, Menü läuft durch
+	gear.held_item = &""; gear.inventory.add(&"pistol",1); gear.inventory.add(&"weapon_light",1)
+	gear._weapons[&"pistol"] = {"loaded":12,"parts":{&"sight":&"",&"magazine":&"",&"barrel":&""}}
+	gear.equip_weapon(&"pistol"); await frames(200)
+	check(gear.open_customization(),"Anpassen geöffnet")
+	w.field_menu.open(gear,true); await frames(3)
+	var buttons: Array = w.field_menu.find_children("*","Button",true,false).filter(func(b): return b.text.contains("Waffenlampe"))
+	check(buttons.size()==1 and not buttons[0].disabled,"Waffenlampe steht im Menü")
+	if not buttons.is_empty(): buttons[0].pressed.emit()
+	await frames(3)
+	check(gear.attachments[&"light"]==&"weapon_light" and gear.rig._parts.lamp.visible,"Waffenlampe angebaut (alter Spielstand)")
+	w.field_menu.close(); gear.close_customization()
+	# Leuchtspur beginnt an der Mündung im Bild
+	for id: StringName in [&"pistol",&"light_carbine"]:
+		gear.equip_weapon(id); await frames(60)
+		var eye: Camera3D = player.camera
+		var barrel: Vector3 = w.field_site._visible_barrel(1,player.tracer_eye_origin(),id,false)
+		var on_screen: Vector3 = eye.global_transform.affine_inverse()*barrel
+		var gun: Vector3 = gear.rig._geometry.global_transform*preload("res://weapon_models.gd").muzzle_offset(gear.rig._parts,false)
+		var error := (Vector2(on_screen.x,on_screen.y)/-on_screen.z/tan(deg_to_rad(eye.fov*0.5))-Vector2(gun.x,gun.y)/-gun.z/tan(deg_to_rad(gear.rig.VIEWMODEL_FOV*0.5))).length()
+		check(error<0.01 and barrel.distance_to(eye.global_position)>0.3,"%s: Leuchtspur beginnt an der Mündung" % id)
+	# Handylicht
+	var users := 0
+	var asked := 0
+	var night_room: Vector3 = spot.call(dark)-Vector3.UP*0.95
+	for i in 40:
+		var citizen: Node3D = preload("res://city_resident.gd").new(); citizen.name = "Resident%d" % (900+i)
+		w.population.add_child(citizen); citizen.build({"seed":i,"owner":"T","description":""}); citizen.global_position = night_room
+		asked += 1; users += int(light.phone_light(citizen)); citizen.global_position = start
+		if light.phone_light(citizen): users = -999
+		citizen.free()
+	check(users>8 and users<32,"%d von %d Bewohnern nehmen im dunklen Zimmer das Handylicht, draußen keiner" % [users,asked])
+	w.clock.set_period("day"); await frames(60)
+	check(not light._volumes._rooms.visible,"am Tag sind die dunklen Zimmer aus")
 	print("failures: ",failures)
 	quit(failures)

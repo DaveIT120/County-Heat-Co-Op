@@ -13,8 +13,26 @@ const Items := preload("res://item_models.gd")
 const Clothes := preload("res://wearable_models.gd")
 const BLUR := preload("res://customize_blur.gdshader")
 const SCOPE_VIEW := preload("res://scope_view.gdshader")
-const READY := Vector3(0.145, -0.195, -0.68)
+## Waffe nah am Körper. Lange Waffen reichen mit dem Schaft neben die Kamera; das aufgebaute MG bleibt weiter vorn.
+const READY_PISTOL := Vector3(0.150, -0.172, -0.455)
+const READY_LONG := Vector3(0.150, -0.168, -0.405)
+const READY_MOUNTED := Vector3(0.145, -0.195, -0.60)
+## Haltung an der Hüfte: Mündung leicht zur Mitte gedreht, Waffe etwas verkantet.
+const TILT_PISTOL := Vector3(0.035, 0.085, -0.055)
+## Lange Waffen zeigen leicht nach oben, der Schaft läuft unten rechts zur Schulter aus dem Bild.
+const TILT_LONG := Vector3(0.135, 0.120, -0.060)
+const INSPECT := Vector3(0.045, -0.115, -0.50)
 const CENTER := Vector3(0.035, -0.105, -0.72)
+## Handmitten an der Waffe: rechts am Griff, links bei Pistolen davor bzw. unter dem Handschutz.
+const GRIP_AT := Vector3(0.012, -0.064, 0.030)
+const CUP_AT := Vector3(-0.060, -0.074, -0.006)
+const PISTOL_GRIP_AT := Vector3(0.026, -0.064, 0.026)
+const SUPPORT_AT := Vector3(-0.012, -0.022, 0.0)
+## Halber Durchmesser des Scharfschützenbilds, gemessen an der Bildschirmhöhe.
+const SNIPER_VIEW := 0.475
+const UPPER_ARM := 0.31
+const EVADE := Vector3(-0.96, -0.27, 0.0)
+const FOREARM := 0.30
 const VIEWMODEL_FOV := 69.0
 
 var action: StringName
@@ -35,6 +53,12 @@ var _service_id: StringName
 var _reload_shell: MeshInstance3D
 var _sleeve: StandardMaterial3D
 var _skin: Array[StandardMaterial3D] = []
+var _glove: StandardMaterial3D
+var _band: StandardMaterial3D
+var _print: Texture2D
+var _bands: Array[MeshInstance3D] = []
+var _cut: StringName = &"tee"
+var _gloved := false
 var _upper_arms: Array[MeshInstance3D] = []
 var _forearms: Array[MeshInstance3D] = []
 var _cuffs: Array[MeshInstance3D] = []
@@ -51,6 +75,8 @@ var _ads_weight := 0.0
 var _pistol_held := false
 var _customizing := false
 var _recoil := 0.0
+## 1 = linke Hand hat die Waffe losgelassen.
+var _release := 0.0
 var _weapon_id: StringName
 var _style: StringName = &"pistol"
 var _sight: StringName
@@ -80,7 +106,7 @@ var _geometry_scale := Vector3.ONE
 
 var _view_light: Environment
 var _view_key: DirectionalLight3D
-var _brightness := 1.0
+var _view_fill: DirectionalLight3D
 
 
 func _ready() -> void:
@@ -132,14 +158,21 @@ func _ready() -> void:
 	key.rotation_degrees = Vector3(-35, -30, 0)
 	key.light_energy = 1.1
 	viewport.add_child(key)
+	_view_fill = DirectionalLight3D.new()
+	_view_fill.hide()
+	viewport.add_child(_view_fill)
 	_rig = Props.pivot(viewport, Vector3.ZERO)
 	var floor := StaticBody3D.new()
 	viewport.add_child(floor)
 	Props.solid_box(floor, Vector3(16, 0.16, 16), Vector3(0, -1.60, 0))
-	_sleeve = Props.material("#ce833c")
+	_sleeve = StandardMaterial3D.new()
+	_sleeve.albedo_color = Color("#ce833c")
+	_sleeve.roughness = 0.85
+	_glove = _sleeve.duplicate()
+	_band = _sleeve.duplicate()
 	_left = _hand(-1.0)
 	_right = _hand(1.0)
-	_weapon = Props.pivot(_rig, READY)
+	_weapon = Props.pivot(_rig, READY_PISTOL)
 	var orange := Props.material("#ffc552")
 	orange.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flash = Props.box(_weapon, Vector3(0.075, 0.065, 0.11), Vector3(0, 0.042, -0.30), orange)
@@ -175,38 +208,122 @@ func _hand(side: float) -> Node3D:
 	_upper_arms.append(Props.box(_rig, Vector3(0.088, 0.083, 1.0), Vector3.ZERO, skin))
 	_forearms.append(Props.box(_rig, Vector3(0.077, 0.070, 1.0), Vector3.ZERO, skin))
 	_cuffs.append(Props.box(_rig, Vector3(0.108, 0.098, 1.0), Vector3.ZERO, _sleeve))
+	_bands.append(Props.box(_rig, Vector3(0.100, 0.092, 1.0), Vector3.ZERO, _band))
+	hand.set_meta("palm",hand.get_child(0))
 	return hand
 
 
-func _connect_arms(bend: float) -> void:
+## Schulter, Ellbogen, Handgelenk: Ober- und Unterarm behalten ihre Länge, der Ellbogen ergibt sich daraus.
+func _joints(hand: Node3D, side: float, spread: float) -> PackedVector3Array:
+	var shoulder := Vector3(side*0.20,-0.27,0.0)
+	var wrist: Vector3 = hand.position+hand.basis.z*0.038
+	var gap := wrist-shoulder
+	var span := gap.length()
+	var axis := gap/span
+	# Sehr weite Griffe: Die Schulter geht mit nach vorn.
+	var most := (UPPER_ARM+FOREARM)*0.985
+	if span>most:
+		shoulder = wrist-axis*most
+		span = most
+	var along := (span*span+UPPER_ARM*UPPER_ARM-FOREARM*FOREARM)/(2.0*span)
+	var out := sqrt(maxf(0.0,UPPER_ARM*UPPER_ARM-along*along))
+	var elbow := shoulder+axis*along+Vector3(side*(0.42+spread*2.0),-0.80,0.0).slide(axis).normalized()*out
+	return PackedVector3Array([shoulder,elbow,wrist,hand.position-hand.basis.z*0.012])
+
+
+## Hält die Arme in jeder Haltung auseinander: Kommen sie sich zu nah, weicht die linke Hand aus.
+func _keep_apart(spread: float) -> void:
+	var room := arm_room()
+	var home := _left.position
+	if _arm_gap(spread)>=room:
+		return
+	# Immer in dieselbe Richtung und nur so weit wie nötig, sonst zuckt die Hand.
+	var short := 0.0
+	var far := 0.0
+	while far<0.42:
+		far += 0.03
+		_left.position = home+EVADE*far
+		if _arm_gap(spread)>=room:
+			break
+		short = far
+	for step in 5:
+		var middle := (short+far)*0.5
+		_left.position = home+EVADE*middle
+		if _arm_gap(spread)>=room:
+			far = middle
+		else:
+			short = middle
+	_left.position = home+EVADE*far
+
+
+func _arm_gap(spread: float) -> float:
+	var a := _joints(_left,-1.0,spread)
+	var b := _joints(_right,1.0,spread)
+	var nearest := INF
+	for i in 3:
+		for k in 3:
+			var pair := Geometry3D.get_closest_points_between_segments(a[i],a[i+1],b[k],b[k+1])
+			nearest = minf(nearest,pair[0].distance_to(pair[1]))
+	return nearest
+
+
+func arm_room() -> float:
+	return 0.082 if _cut==&"tee" else 0.106 if _cut==&"suit" else 0.098
+
+
+func _connect_arms(spread: float) -> void:
+	_keep_apart(spread)
 	var hands := [_left, _right]
 	for index in hands.size():
-		var side := -1.0 if index == 0 else 1.0
-		var hand: Node3D = hands[index]
-		var shoulder := Vector3(side * 0.285, -0.31, -0.345).lerp(Vector3(side * 0.26, -0.265, -0.20), _ads_weight)
-		var wrist := hand.position + hand.basis.z * 0.038
-		var axis := (wrist - shoulder).normalized()
-		var bend_direction := Vector3(side * 0.84, -0.75, 0.10).slide(axis).normalized()
-		var elbow := shoulder.lerp(wrist, 0.46) + bend_direction * bend
-		_segment(_upper_arms[index], shoulder, elbow)
-		_segment(_forearms[index], elbow, wrist)
-		_segment(_cuffs[index], shoulder, shoulder.lerp(elbow, 0.62))
+		var joints := _joints(hands[index],-1.0 if index==0 else 1.0,spread)
+		var shoulder := joints[0]
+		var elbow := joints[1]
+		var wrist := joints[2]
+		if _cut==&"tee":
+			_segment(_upper_arms[index], shoulder, elbow)
+			_segment(_forearms[index], elbow, wrist)
+			_segment(_cuffs[index], shoulder, shoulder.lerp(elbow, 0.62))
+			if _gloved:
+				_segment(_bands[index], elbow.lerp(wrist,0.80), wrist, 0.92)
+		else:
+			# Langer Ärmel bis zum Handgelenk, am Ende die Manschette (beim Anzug schaut das Hemd heraus).
+			var suit := _cut==&"suit"
+			_segment(_cuffs[index], shoulder, elbow)
+			_segment(_forearms[index], elbow, elbow.lerp(wrist,0.93 if suit else 0.98), 1.34 if suit else 1.22)
+			_segment(_bands[index], elbow.lerp(wrist,0.90 if suit else 0.82), wrist, 0.93 if suit else 1.0)
 
 
-func _segment(segment: MeshInstance3D, start: Vector3, end: Vector3) -> void:
+func _segment(segment: MeshInstance3D, start: Vector3, end: Vector3, thickness := 1.0) -> void:
 	var axis := end - start
 	var up := Vector3.RIGHT if absf(axis.normalized().y) > 0.97 else Vector3.UP
 	segment.position = (start + end) * 0.5
-	segment.basis = Basis.looking_at(axis, up) * Basis.from_scale(Vector3(1, 1, axis.length() + 0.024))
+	segment.basis = Basis.looking_at(axis, up) * Basis.from_scale(Vector3(thickness, thickness, axis.length() + 0.024))
 
 
-## Hände und Waffe so hell wie die Umgebung.
-func set_brightness(level: float) -> void:
-	if absf(level-_brightness)<0.004:
-		return
-	_brightness = move_toward(_brightness,level,0.03)
-	_view_light.ambient_light_energy = 0.7*_brightness
-	_view_key.light_energy = 1.1*_brightness
+## Hände und Waffe haben ihre eigene kleine Bühne und bekämen sonst nichts vom Licht der Welt mit.
+## county_lighting.gd reicht darum Sonne/Mond (0, wenn der Spieler im Schatten steht), Umgebungslicht und
+## die Summe der Lampen in der Nähe weiter. sun und lamp: Richtung zum Licht aus Sicht der Kamera.
+func set_light(ambient: Color, ambient_energy: float, sun: Vector3, sun_color: Color, sun_energy: float,
+		lamp: Vector3, lamp_color: Color, lamp_energy: float) -> void:
+	if _customizing:
+		# An der Werkbank muss man etwas sehen.
+		ambient_energy = maxf(ambient_energy,0.7)
+		ambient = ambient.lerp(Color.WHITE,0.5)
+	if _flash.visible and _weapon.visible:
+		ambient_energy += 0.55
+		ambient = ambient.lerp(Color("#ffc983"),0.6)
+	_view_light.ambient_light_color = ambient
+	_view_light.ambient_light_energy = ambient_energy
+	_shine(_view_key,sun,sun_color,sun_energy)
+	_shine(_view_fill,lamp,lamp_color,lamp_energy)
+
+
+static func _shine(light: DirectionalLight3D, toward: Vector3, color: Color, energy: float) -> void:
+	light.visible = energy>0.004
+	if light.visible:
+		light.light_color = color
+		light.light_energy = energy
+		light.basis = Basis.looking_at(-toward,Vector3.RIGHT if absf(toward.y)>0.98 else Vector3.UP)
 
 
 func set_equipped(equipped: bool) -> void:
@@ -219,8 +336,49 @@ func set_skin(tint: Color) -> void:
 		material.albedo_color = tint
 
 
-func set_shirt(outfit: Dictionary, plain_color: Color) -> void:
-	_sleeve.albedo_color = Color(Clothes.HAWAII) if outfit.get(&"shirt") == &"hawaiian_shirt" else Color(preload("res://outfit_catalog.gd").item(outfit.get(&"shirt",&"")).get("color",plain_color))
+## Kleidung in der Ich-Ansicht: Ärmellänge, Manschetten, Muster und Handschuhe.
+func set_shirt(outfit: Dictionary, plain_color: Color, style := 0) -> void:
+	const Outfits := preload("res://outfit_catalog.gd")
+	var hawaiian: bool = outfit.get(&"shirt")==&"hawaiian_shirt"
+	var tint := Color(Clothes.HAWAII) if hawaiian else Color(Outfits.item(outfit.get(&"shirt",&"")).get("color",plain_color))
+	_sleeve.albedo_color = Color.WHITE if hawaiian else tint
+	_sleeve.albedo_texture = _floral() if hawaiian else null
+	_sleeve.uv1_triplanar = hawaiian
+	_sleeve.uv1_scale = Vector3(8.0,8.0,1.6)
+	_cut = Outfits.cut(outfit,style)
+	var gloves := Outfits.item(outfit.get(&"gloves",&""))
+	_gloved = not gloves.is_empty()
+	if _gloved:
+		_glove.albedo_color = Color(gloves.color)
+		_glove.roughness = 0.5 if outfit[&"gloves"]==&"leather_gloves" else 0.9
+	var long := _cut!=&"tee"
+	_band.albedo_color = Color("#efe9de") if _cut==&"suit" else tint.darkened(0.16) if long else _glove.albedo_color.darkened(0.15)
+	for i in 2:
+		_forearms[i].material_override = _sleeve if long else _skin[i]
+		_upper_arms[i].visible = not long
+		_bands[i].visible = long or _gloved
+		([_left,_right][i].get_meta("palm") as MeshInstance3D).material_override = _glove if _gloved else _skin[i]
+
+
+## Blüten auf Grün als kleine Textur: kein einziger Draw Call mehr.
+func _floral() -> Texture2D:
+	if not _print:
+		var image := Image.create(64,64,false,Image.FORMAT_RGB8)
+		image.fill(Color(Clothes.HAWAII))
+		for flower in [Vector2(15,17),Vector2(47,44),Vector2(46,11),Vector2(14,50)]:
+			for y in 64:
+				for x in 64:
+					var off: Vector2 = Vector2(x,y)-flower
+					var petal := 5.5+2.6*cos(off.angle()*5.0)
+					if off.length()<2.2:
+						image.set_pixel(x,y,Color("#f7d593"))
+					elif off.length()<petal:
+						image.set_pixel(x,y,Color("#e98051"))
+					elif (off-Vector2(9,6)).length()<3.0:
+						image.set_pixel(x,y,Color("#94b586"))
+		image.generate_mipmaps()
+		_print = ImageTexture.create_from_image(image)
+	return _print
 
 
 func set_carried_item(item: StringName) -> void:
@@ -273,6 +431,7 @@ func set_parts(parts: Dictionary) -> void:
 func set_customizing(active: bool) -> void:
 	_customizing = active
 	_blur.visible = active
+	_release = float(active)
 	if active:
 		_weapon.position = CENTER + Vector3(0.20, 0.02, 0)
 		_weapon.rotation_degrees = Vector3(7, -45, 13)
@@ -308,6 +467,9 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		var lens_distance := _aim_distance() - _recoil * 0.012
 		var aperture := radius / (2.0 * lens_distance * tan(deg_to_rad(VIEWMODEL_FOV * 0.5)))
 		var fade := smoothstep(0.66, 0.96, _ads_weight)
+		if sniper:
+			# Auge am Okular: Das Bild füllt fast die ganze Höhe, außen herum bleibt es schwarz.
+			aperture = lerpf(aperture, SNIPER_VIEW, fade)
 		_scope_material.set_shader_parameter("aperture", aperture)
 		_scope_material.set_shader_parameter("opacity", fade)
 		_lens_material.set_shader_parameter("aperture", aperture)
@@ -475,11 +637,12 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			_parts.lever.rotation.x = -sin(smoothstep(0.08, 0.85, _cycle) * PI) * 0.95
 	_apply_feel(delta, cycling)
 	if action == &"" and not _customizing:
-		var hip := READY + Vector3(sin(_phase) * _motion * 0.017, -0.079 * _running - posture.y * 0.055, snap * profile.w + _running * 0.071)
+		var hip := _hold() + Vector3(sin(_phase) * _motion * 0.017, -0.079 * _running - posture.y * 0.055, snap * profile.w + _running * 0.071)
 		var eye: Vector3 = _geometry.transform * _parts.optics.eyes.get(_sight, _parts.optics.eyes[&"iron"])
 		var sighted := Vector3(0.0, 0.0, -_aim_distance() + _recoil * 0.012) - eye
 		_weapon.position = hip.lerp(sighted, _ads_weight)
 		_weapon.rotation = Vector3(snap * profile.x - _running * 0.38 - posture.y * 0.16, _running * 0.18 + _kick_side * snap * profile.y, -_running * 0.27 + posture.y * 0.13 + _kick_side * snap * profile.z) * unsteady
+		_weapon.rotation += _lean()*unsteady
 		if _style == &"mounted":
 			var planting := sin(deployment * PI)
 			_weapon.position += Vector3(-0.09, -0.04, -0.12) * deployment + Vector3.DOWN * planting * 0.15
@@ -487,11 +650,19 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	Models.pose_mount(_parts, deployment)
 	_right.rotation = _weapon.rotation
 	_left.rotation = _weapon.rotation
-	var trigger_grip := Vector3(0.012, -0.067, 0.021).lerp(Vector3(0.046, -0.056, 0.011), _ads_weight)
-	_right.position = _weapon.position + _weapon.basis * (_geometry.transform * trigger_grip)
-	var hand_rest: Vector3 = Vector3(-0.060, -0.047, -0.079 if _style in [&"pistol", &"revolver"] else -0.32).lerp(_parts.support, _ads_weight)
+	var sidearm := _style in [&"pistol", &"revolver"]
+	_right.position = _weapon.position + _weapon.basis * (_geometry.transform * (PISTOL_GRIP_AT if sidearm else GRIP_AT))
+	var hand_rest: Vector3 = CUP_AT if sidearm else SUPPORT_AT + Vector3(0, 0, _parts.support.z)
 	var reload_offset: Vector3 = _parts.magazine.position - _mag_rest
 	_left.position = _weapon.position + _weapon.basis * (_geometry.transform * (hand_rest + reload_offset))
+	if sidearm:
+		# Handgelenke nach außen, damit die Unterarme auseinanderlaufen.
+		_right.basis = _right.basis*Basis(Vector3.UP,0.34)
+		_left.basis = _left.basis*Basis(Vector3.UP,-0.34)
+	# Dreht sich die Mündung nach rechts (Ansehen, Anpassen), müssten sich die Arme kreuzen: links loslassen.
+	var turning := action in [&"inspect",&"pickup"] or _customizing
+	_release = move_toward(_release,smoothstep(0.02,0.25,-_weapon.rotation.y) if turning else 0.0,delta*4.2)
+	_left.position = _left.position.lerp(Vector3(-0.25,-0.37,-0.40),smoothstep(0.0,1.0,_release))
 	if action == &"reload" and _uses_detachable_feed():
 		_pose_feed_swap(action_progress(), visible_view)
 	elif action==&"reload_shell":
@@ -555,6 +726,16 @@ func _pose_fists(fists: Vector3) -> void:
 		hand.rotation = Vector3(-0.18 + windup - fists.z * 0.55, side * (0.10 + push * 0.32), side * (0.27 - push * 0.18 + fists.z * 0.42))
 
 
+## Mündung der Ich-Waffe als Ort in der Welt. Die Waffe hat ihre eigene Kamera mit anderem Blickwinkel;
+## umgerechnet liegt der Punkt genau dort im Bild, wo die Mündung zu sehen ist.
+func barrel_in_world(view: Camera3D, suppressed: bool) -> Vector3:
+	if not _pistol_held or not is_instance_valid(_geometry):
+		return Vector3.INF
+	var at: Vector3 = _geometry.global_transform*Models.muzzle_offset(_parts,suppressed)
+	var widen := tan(deg_to_rad(view.fov*0.5))/tan(deg_to_rad(VIEWMODEL_FOV*0.5))
+	return view.global_transform*Vector3(at.x*widen,at.y*widen,at.z)
+
+
 func kick() -> void:
 	_recoil = 1.0
 	_kick_side = randf_range(-1.0, 1.0)
@@ -580,28 +761,28 @@ func play_action(next: StringName) -> void:
 			_action_duration = Pistol.PICKUP_TIME
 			for bar in _letterbox:
 				bar.show()
-			_weapon.position = READY + Vector3(0.10, -0.42, 0.10)
+			_weapon.position = _hold() + Vector3(0.10, -0.42, 0.10)
 			_weapon.rotation_degrees = Vector3(-39, 20, -23)
-			_pose(CENTER, Vector3(12, -35, 18), 0.49)
+			_pose(INSPECT, Vector3(12, -35, 18), 0.49)
 			_timeline.tween_callback(animation_cue.emit.bind(action))
-			_pose(CENTER + Vector3(0, 0.02, -0.025), Vector3(6, 28, -14), 0.49)
-			_pose(READY, Vector3.ZERO, Pistol.PICKUP_TIME - 0.98)
+			_pose(INSPECT + Vector3(0, 0.02, -0.025), Vector3(6, 28, -14), 0.49)
+			_pose(_hold(), _tilt(), Pistol.PICKUP_TIME - 0.98)
 		&"reload":
 			_action_duration = _reload_time
-			_pose(READY + Vector3(-0.07, 0.055, 0.012), Vector3(13, -17, -23), 0.22)
+			_pose(_hold() + Vector3(-0.07, 0.055, 0.012), Vector3(13, -17, -23), 0.22)
 			_reload_motion()
-			_pose(READY, Vector3.ZERO, 0.28)
+			_pose(_hold(), _tilt(), 0.28)
 		&"reload_shell":
 			_action_duration = 0.42
-			_pose(READY+Vector3(-0.02,0.07,0.015),Vector3(10,-11,-24),0.11)
-			_pose(READY+Vector3(-0.015,0.055,0.012),Vector3(8,-7,-17),0.18)
-			_pose(READY,Vector3.ZERO,0.13)
+			_pose(_hold()+Vector3(-0.02,0.07,0.015),Vector3(10,-11,-24),0.11)
+			_pose(_hold()+Vector3(-0.015,0.055,0.012),Vector3(8,-7,-17),0.18)
+			_pose(_hold(),_tilt(),0.13)
 		&"inspect":
 			_action_duration = Pistol.INSPECT_TIME
-			_pose(CENTER, Vector3(9, -51, 15), 0.36)
+			_pose(INSPECT, Vector3(9, -51, 15), 0.36)
 			_press_check()
-			_pose(CENTER + Vector3(0, 0.015, 0), Vector3(17, 40, -26), 0.40)
-			_pose(READY, Vector3.ZERO, Pistol.INSPECT_TIME - 1.00)
+			_pose(INSPECT + Vector3(0, 0.015, 0), Vector3(17, 40, -26), 0.40)
+			_pose(_hold(), _tilt(), Pistol.INSPECT_TIME - 1.00)
 	_timeline.finished.connect(_finish_action.bind(next))
 
 
@@ -705,6 +886,18 @@ func _press_check() -> void:
 			_timeline.tween_property(_parts.slide, "position:z", _slide_rest.z, 0.12)
 
 
+func _hold() -> Vector3:
+	return READY_PISTOL if _style in [&"pistol", &"revolver"] else READY_MOUNTED if _style==&"mounted" else READY_LONG
+
+
+func _tilt() -> Vector3:
+	return _lean()*(180.0/PI)
+
+
+func _lean() -> Vector3:
+	return Vector3.ZERO if _style==&"mounted" else TILT_PISTOL if _style in [&"pistol", &"revolver"] else TILT_LONG
+
+
 func _pose(at: Vector3, angles: Vector3, duration: float) -> void:
 	_timeline.tween_property(_weapon, "position", at, duration)
 	_timeline.parallel().tween_property(_weapon, "rotation_degrees", angles, duration)
@@ -714,7 +907,7 @@ func _reset_weapon_pose() -> void:
 	_clear_new_clip()
 	_clip_released = false
 	_parts.feed_mount.show()
-	_weapon.position = READY
+	_weapon.position = _hold()
 	_weapon.rotation = Vector3.ZERO
 	_parts.magazine.position = _mag_rest
 	_parts.magazine.rotation = Vector3.ZERO
