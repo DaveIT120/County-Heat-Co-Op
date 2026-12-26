@@ -115,6 +115,8 @@ func build(land, roads) -> void:
 
 
 func _list_estates() -> void:
+	for stash in stash_sites:
+		estate_listings[String(stash.name)] = stash
 	var quotas := {"house":5,"terrace":3,"villa":4}
 	for kind in quotas:
 		var candidates := residences.filter(func(home):

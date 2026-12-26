@@ -56,6 +56,7 @@ var vehicle: Car
 var phone_raised := false
 var _phone_was_third := false
 var leaving_stool := false
+var at_terminal := false
 var transit_seat := Vector2i(-1, -1)
 var taxi_vehicle: Node3D
 var _transit_heading := 0.0
@@ -474,7 +475,7 @@ func _physics_process(delta: float) -> void:
 		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge,
 			_remote_fists, _remote_service, _remote_service_item, _posture, _car_look_yaw)
 		_pose_heist_extras(delta)
-		if field_site and field_site.get_parent().casino.lounge.seats.has(get_multiplayer_authority()):
+		if at_terminal or (field_site and field_site.get_parent().casino.lounge.seats.has(get_multiplayer_authority())):
 			model.stool_pose()
 		return
 	var bar: Node3D = field_site.get_parent().bar
@@ -503,7 +504,7 @@ func _physics_process(delta: float) -> void:
 		_heist_heading = INF
 		car_pose = 0.0
 	var lounge: Node3D = field_site.get_parent().casino.lounge
-	if lounge.seats.has(multiplayer.get_unique_id()) and lounge.near_seat(self):
+	if at_terminal or (lounge.seats.has(multiplayer.get_unique_id()) and lounge.near_seat(self)):
 		velocity = Vector3.ZERO
 		_sync_cameras()
 		_render_and_sync(delta,Vector2.ZERO,true,0.0)
@@ -862,6 +863,10 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	var progress := gear.rig.action_progress()
 	var interaction: Vector2 = gear.activity_pose()
 	var tool: StringName = gear.activity_tool()
+	if at_terminal:
+		kit = 0
+		interaction = Vector2(fposmod(Time.get_ticks_msec()*0.00055,1.0),-4)
+		tool = &""
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge,
 		gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
 	_pose_heist_extras(delta)
@@ -884,7 +889,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 			if target_peer in connected:
 				_receive_motion.rpc_id(target_peer,global_position,world_velocity, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
 					car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item, progress, gear.throw_charge,
-					gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
+					gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0,at_terminal)
 
 
 func raise_phone(active: bool) -> void:
@@ -1094,7 +1099,8 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
 func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2,
 		grounded: bool, kit: int, seat: float, weapon: StringName, outfit: int, carried: StringName, progress: float, charge: float,
-		fists: Vector3, service: Vector2, part: StringName, posture: Vector2, car_look: float) -> void:
+		fists: Vector3, service: Vector2, part: StringName, posture: Vector2, car_look: float, seated_at_pc: bool) -> void:
+	at_terminal = seated_at_pc
 	_received_motion_ms = Time.get_ticks_msec()
 	_remote_velocity = world_velocity.limit_length(180.0) if world_velocity.is_finite() else Vector3.ZERO
 	_remote_position = placement

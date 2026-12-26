@@ -133,7 +133,7 @@ func _order_request(key: String,item: String) -> void:
 
 
 func _order(peer: int,key: String,item: String) -> void:
-	if not multiplayer.is_server() or home_for(peer)!=key or not STOCK.has(item):
+	if not multiplayer.is_server() or not can_order(peer,key) or not STOCK.has(item):
 		return
 	var wallet: Dictionary = world.market.account(peer)
 	var owner: Dictionary = world.property_owners[key]

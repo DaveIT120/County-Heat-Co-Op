@@ -2346,7 +2346,10 @@ func _pump_dispatches() -> void:
 				_pending_units.erase(request)
 				continue
 			var at: Vector3 = suspect.global_position if request.role=="mafia" else request.at
-			pose = _reinforcement_spawn_pose(at,request.get("mafia_van",false),request.role=="mafia")
+			if request.role=="mafia" and request.subject==world.business.CHASE_TAG:
+				pose = _reinforcement_spawn_pose(at)
+			if not pose.origin.is_finite():
+				pose = _reinforcement_spawn_pose(at,request.get("mafia_van",false),request.role=="mafia")
 		if not pose.origin.is_finite():
 			continue
 		_pending_units.erase(request)
@@ -2517,10 +2520,30 @@ func _hide_downed_model(model: Node3D) -> void:
 		model.visible = was_visible
 
 
-func _end_mafia_pursuit(peer: int) -> void:
-	_pending_units = _pending_units.filter(func(unit): return unit.role!="mafia" or unit.peer!=peer)
+func maintain_delivery_chase(peer: int, at: Vector3, tag: NodePath) -> void:
+	var count := 0
 	for unit in _dispatches.duplicate():
-		if unit.role=="mafia" and unit.peer==peer:
+		if unit.role!="mafia" or unit.peer!=peer or unit.subject!=tag:
+			continue
+		if not _traffic_car_live(unit.car) or not _live_mafia_rivals(unit.crew) or unit.car.global_position.distance_to(at)>650.0:
+			_remove_mafia_unit(unit.serial)
+			if not multiplayer.get_peers().is_empty():
+				_remove_mafia_unit.rpc(unit.serial)
+		else:
+			count += 1
+	for request in _pending_units:
+		if request.role=="mafia" and request.peer==peer and request.subject==tag:
+			count += 1
+	while count<2:
+		_pending_units.append({"station":null,"at":at,"departure":clock.seconds()+count*0.9,
+			"role":"mafia","peer":peer,"subject":tag,"crew":2,"mafia_van":false})
+		count += 1
+
+
+func _end_mafia_pursuit(peer: int, tag := NodePath()) -> void:
+	_pending_units = _pending_units.filter(func(unit): return unit.role!="mafia" or unit.peer!=peer or (not tag.is_empty() and unit.subject!=tag))
+	for unit in _dispatches.duplicate():
+		if unit.role=="mafia" and unit.peer==peer and (tag.is_empty() or unit.subject==tag):
 			_remove_mafia_unit(unit.serial)
 			if not multiplayer.get_peers().is_empty():
 				_remove_mafia_unit.rpc(unit.serial)

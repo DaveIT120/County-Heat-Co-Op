@@ -94,6 +94,10 @@ func activate(prop, peer := 0) -> void:
 	if previous==0 and prop.kind=="vase":
 		world.security.hear(prop.global_position+Vector3.UP*0.52,10.5,peer)
 	if previous == 0 and prop.reward != &"":
+		# Roll once on the host. Replicas receive the resulting pickup through spawn_collectible.
+		if prop.has_meta("locker_loot"):
+			var pool: Array = prop.get_meta("locker_loot")
+			prop.reward = pool.pick_random()
 		var at: Vector3 = prop.global_position if prop.kind=="loose" else prop.to_global(Vector3(0,0.27,0.55))
 		if prop.has_meta("loot_shelf"):
 			var shelf: float = prop.get_meta("loot_shelf")

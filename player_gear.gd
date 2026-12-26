@@ -260,7 +260,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_fire_pressed = false
 	_mount_aim_pressed = false
 	var first_person_aim: bool = aim and not player.third_person
-	rig.update_view(delta, (not player.third_person or customizing) and (not driving or player.phone_raised), planar_speed, grounded, player.running,
+	rig.update_view(delta, not player.at_terminal and (not player.third_person or customizing) and (not driving or player.phone_raised), planar_speed, grounded, player.running,
 		first_person_aim,throw_charge,magnification,fists.pose,activity_pose(),activity_tool(),player._posture,
 		smoothstep(0.02,0.43,deployment_time))
 	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0

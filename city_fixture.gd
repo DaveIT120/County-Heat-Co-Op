@@ -130,6 +130,8 @@ func apply(value: int) -> void:
 		var angle := 1.53 if opened else 0.0
 		_door_motion.tween_property(door,"rotation:y",angle,0.65)
 		_door_motion.tween_property(second_leaf,"rotation:y",-angle,0.65)
+	elif kind=="deposit_locker" and has_meta("drawer"):
+		door.position.z = 0.22 if opened else 0.0
 	elif door:
 		door.rotation.y = -1.65 if opened else 0.0
 	else:

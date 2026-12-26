@@ -469,7 +469,8 @@ func furnish_upper(building, kind: String, left: float, partition: float, stair_
 			box(Vector3((left+partition)/2,height/2,span.x),Vector3(partition-left,height,0.13),wall,true)
 		box(Vector3(hall,height-0.15,center),Vector3(0.46,0.09,1.3),"#fff0c1")
 		if kind=="stash":
-			preload("res://stash_interior.gd").furnish_upper_room(room,Rect2(left,span.x,partition-left,span.y-span.x),index)
+			if not room.get_parent().player_owned_layout:
+				preload("res://stash_interior.gd").furnish_upper_room(room,Rect2(left,span.x,partition-left,span.y-span.x),index)
 			continue
 		var furniture := Vector3(left+1.65,0,center-0.45)
 		match spec.use:

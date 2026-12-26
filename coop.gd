@@ -71,6 +71,8 @@ var _buy_property := Button.new()
 var furniture := preload("res://county_furniture.gd").new()
 var _selected_property: Node3D
 var property_owners := {}
+var terminal := preload("res://stash_terminal.gd").new()
+var business := preload("res://county_business.gd").new()
 var bar := preload("res://county_underground_bar.gd").new()
 var garage_menu := PopupPanel.new()
 var _garage_list := VBoxContainer.new()
@@ -106,6 +108,9 @@ func _ready() -> void:
 	bar.build(self)
 	add_child(furniture)
 	furniture.world = self
+	business.name = "CountyBusiness"
+	business.world = self
+	add_child(business)
 	clock = CountyClock.new()
 	clock.name = "CountyClock"
 	clock.add_to_group("county_clock")
@@ -157,6 +162,8 @@ func _ready() -> void:
 	transit.name = "CountyTransit"
 	add_child(transit)
 	transit.setup(self)
+	terminal.world = self
+	$Interface.add_child(terminal)
 	phone = preload("res://county_phone.gd").new()
 	phone.world = self
 	$Interface.add_child(phone)
@@ -645,9 +652,20 @@ func _process(delta: float) -> void:
 	var owned: Dictionary = property_owners.get(str(building.name),{}) if building else {}
 	var difficulty: String = "Schwierigkeit %.1f / 10" % building.profile.difficulty if building and owned.is_empty() else ""
 	if not owned.is_empty():
-		difficulty = "Owned by "+str(owned.name)
+		title = owned.get("title",title)
+		difficulty = "Eigentum von "+str(owned.name)
 	elif building and crime.remaining(building)>0.0:
 		difficulty = crime.timer_text(building)
+	var previous_status: Dictionary = player.hud.business_status
+	var previous_objective: String = player.hud.business_objective
+	player.hud.business_status = {}
+	if building and building.has_meta("stash_tier") and not owned.is_empty() and furniture.home_for(multiplayer.get_unique_id())==String(building.name):
+		player.hud.business_status = business.status(owned)
+	player.hud.business_objective = business.objective(multiplayer.get_unique_id(),player)
+	if not player.hud.business_status.is_empty() and business.at_desk(multiplayer.get_unique_id(),str(building.name)):
+		player.hud.business_objective = "[%s] Lager-PC   %s" % [Bindings.display_name(&"interact"),player.hud.business_objective]
+	if previous_status!=player.hud.business_status or previous_objective!=player.hud.business_objective:
+		player.hud.queue_redraw()
 	player.hud.county_money = market.account(multiplayer.get_unique_id()).money
 	player.hud.update_county(clock.label(),title,difficulty,_active_panel == null,crime.can_change_mask(multiplayer.get_unique_id(),player))
 	var raiding: bool = crime.viable(building) and building.has_method("_load_upper_room") and building.pursuit_contains(player.global_position)
@@ -698,7 +716,7 @@ func _open_property(building: Node3D, from_map: bool) -> void:
 		_property_text.text += "\n\n"+crime.timer_text(building)
 	var owner: Dictionary = property_owners.get(str(building.name),{})
 	if not owner.is_empty():
-		_property_text.text = "%s\nOwned by %s" % [info.title,owner.name]
+		_property_text.text = "%s\nOwned by %s" % [owner.get("title",info.title),owner.name]
 	var peer := multiplayer.get_unique_id()
 	_buy_property.visible = not from_map and owner.is_empty() and _property_price(building)>0 and not crime.masked(peer) and crime.wanted(peer)==0
 	_buy_property.text = "Haus kaufen · $%d" % _property_price(building)
@@ -708,6 +726,8 @@ func _open_property(building: Node3D, from_map: bool) -> void:
 func _property_price(building: Node3D) -> int:
 	if city.estate_listings.get(String(building.name)) != building:
 		return 0
+	if building.has_meta("stash_tier"):
+		return [350000,650000,950000][int(building.get_meta("stash_tier"))-1]
 	var footprint: Vector2 = building.footprint
 	var area := footprint.x * footprint.y
 	var large: bool = building.get_meta("kind") == "villa" or area >= 340.0
@@ -756,6 +776,8 @@ func _buy_home(peer: int,key: String) -> void:
 
 @rpc("authority","call_remote","reliable")
 func _receive_property_owners(owners: Dictionary) -> void:
+	if owners.is_empty():
+		business.reset()
 	var keys: Array = owners.keys()
 	for key in property_owners:
 		if not owners.has(key):
@@ -766,11 +788,13 @@ func _receive_property_owners(owners: Dictionary) -> void:
 		if not site or not site.has_method("set_owned_layout"):
 			continue
 		var owned := owners.has(key)
-		if site.player_owned_layout==owned:
-			continue
+		var changed: bool = site.player_owned_layout!=owned
 		site.set_meta("private_property",owned)
-		site.set_owned_layout(owned)
-		if owned:
+		var record: Dictionary = owners.get(key,{})
+		if owned and site.has_meta("stash_tier"):
+			business.migrate_staff(record)
+		site.set_owned_layout(owned,record.get("equipment",[]),record.get("workers",[]))
+		if owned and changed:
 			population.vacate_home(site)
 			security.vacate_home(site)
 	if is_instance_valid(phone):
@@ -890,6 +914,13 @@ func _input(event: InputEvent) -> void:
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == terminal:
+		if event.is_action_pressed("pause_menu") or event.is_action_pressed("interact") or event.is_action_pressed("jump"):
+			_show_panel(null)
+		elif event is InputEventMouse:
+			terminal.forward_mouse(event)
+		get_viewport().set_input_as_handled()
+		return
 	if _active_panel == phone:
 		if event.is_action_pressed("phone"):
 			_show_panel(null)
@@ -962,6 +993,15 @@ func _input(event: InputEvent) -> void:
 	if _active_panel == null and local_gear and not local_gear.busy():
 		if event.is_action_pressed("phone"):
 			_show_panel(phone)
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("interact"):
+			var address: String = furniture.home_for(multiplayer.get_unique_id())
+			if not address.is_empty() and business.at_desk(multiplayer.get_unique_id(),address):
+				terminal.open(address)
+				get_viewport().set_input_as_handled()
+				return
+		if event.is_action_pressed("interact") and business.try_collect(local_player):
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("interact") and taxi.board(local_player):
@@ -1049,6 +1089,8 @@ func _show_panel(panel: Control) -> void:
 	if panel in [field_menu, phone, property_panel, world_map, chat, service_dialog, paint_dialog] and _piloting_fighter():
 		return
 
+	if _active_panel == terminal and panel != terminal:
+		terminal.leave()
 	if _active_panel == casino.dialog and panel != casino.dialog:
 		casino.closed()
 	casino.dialog.visible = panel == casino.dialog
@@ -1077,6 +1119,7 @@ func _show_panel(panel: Control) -> void:
 	get_viewport().disable_3d = world_map.visible or panel == taxi.dialog
 	world_map.mouse_filter = Control.MOUSE_FILTER_STOP if panel == world_map else Control.MOUSE_FILTER_IGNORE
 	property_panel.visible = panel == property_panel
+	terminal.visible = panel == terminal
 	phone.visible = panel == phone
 	transit.wagon_dialog.visible = panel == transit.wagon_dialog
 	minimap.visible = panel == null and not train_view and not _local_in_bar()
@@ -1087,7 +1130,7 @@ func _show_panel(panel: Control) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if panel == null else Input.MOUSE_MODE_VISIBLE
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player:
-		local_player.hud.visible = not world_map.visible and not train_view and panel != casino.dialog
+		local_player.hud.visible = not world_map.visible and not train_view and panel != casino.dialog and panel != terminal
 		local_player.raise_phone(panel==phone)
 		local_player.set("input_enabled", panel == null)
 		local_player.map_movement = panel==world_map
@@ -1509,6 +1552,7 @@ func _roster_ready(roster: Array) -> void:
 			market._set_account(peer_id,guest_checkpoint.wallet)
 		city.sync_layouts(peer_id)
 		_receive_property_owners.rpc_id(peer_id,property_owners)
+		business.sync_peer(peer_id)
 		field_site.sync_peer(peer_id)
 		crime.sync_peer(peer_id)
 		market.sync_peer(peer_id)
@@ -1563,6 +1607,7 @@ func _peer_disconnected(peer_id: int) -> void:
 	_guest_keys.erase(peer_id)
 	_ready_peers.erase(peer_id)
 	if multiplayer.is_server():
+		business.finish(peer_id)
 		_log_disconnect(peer_id)
 		security._locks.erase(peer_id)
 		if _pending_saves.has(peer_id):

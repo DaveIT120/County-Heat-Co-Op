@@ -32,6 +32,7 @@ var _catalog := OptionButton.new()
 var _purchase := Button.new()
 var _tracking := Label.new()
 var _track_refresh := 0.0
+var _store_key := ""
 var _route := {}
 var _destination := Vector2.INF
 var _owned_marker := Vector2.INF
@@ -108,9 +109,10 @@ func _build_home() -> void:
 	var more := HBoxContainer.new()
 	_home.add_child(more)
 	_app_tile(more,"Web",Color("#4b6f9b"),&"web",_show_web)
+	_app_tile(more,"Estates",Color("#986234"),&"store",_show_estates)
 	var empty := Control.new()
 	empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	empty.size_flags_stretch_ratio = 2.0
+	empty.size_flags_stretch_ratio = 1.0
 	more.add_child(empty)
 
 
@@ -312,6 +314,10 @@ func _switch_page(page: StringName) -> void:
 
 
 func go_back() -> void:
+	if _page==&"store" and not _store_key.is_empty():
+		_switch_page(&"web")
+		_web.refresh()
+		return
 	if _page==&"web" and _web.go_back():
 		return
 	if _page==&"home":
@@ -350,14 +356,20 @@ func refresh_estates() -> void:
 		_web.refresh()
 
 
-func _show_store() -> void:
+func _show_estates() -> void:
+	_show_web()
+	_web.open_estates()
+
+
+func _show_store(address := "") -> void:
+	_store_key = address
 	_switch_page(&"store")
 	_delivery_map.center_on_player()
 	_update_tracking()
 
 
 func _order_selected() -> void:
-	var key: String = world.furniture.home_for(multiplayer.get_unique_id())
+	var key: String = _store_key if not _store_key.is_empty() else world.furniture.home_for(multiplayer.get_unique_id())
 	if not key.is_empty() and _catalog.selected>=0:
 		var item: Variant = _catalog.get_item_metadata(_catalog.selected)
 		if item is String:
@@ -367,13 +379,13 @@ func _order_selected() -> void:
 
 func _update_tracking() -> void:
 	var peer := multiplayer.get_unique_id()
-	var owned: String = world.furniture.home_for(peer)
-	var key: String = world.furniture.tracking(peer)
+	var owned: String = _store_key if world.furniture.can_order(peer,_store_key) else world.furniture.home_for(peer)
+	var key: String = owned if not _store_key.is_empty() else world.furniture.tracking(peer)
 	var status: Dictionary = world.furniture.delivery_status(key)
 	_purchase.disabled = owned.is_empty() or not world.furniture.delivery_status(owned).is_empty()
 	_delivery_map.update_delivery(status)
 	if status.is_empty():
-		_tracking.text = "Betritt dein Haus, um Möbel an diese Adresse zu bestellen." if owned.is_empty() else "Versand an dein Haus"
+		_tracking.text = "Betritt dein Haus, um Möbel an diese Adresse zu bestellen." if owned.is_empty() else "Versand an "+str(world.property_owners[owned].get("title",world.city.estate_listings[owned].profile.title))
 	elif status.seconds<=0:
 		_tracking.text = "%s · Paket liegt vor dem Haus" % status.name
 	else:

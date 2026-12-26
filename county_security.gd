@@ -164,6 +164,8 @@ func _stream_sites() -> void:
 	if not _stash_guards_ready:
 		_stash_guards_ready = true
 		for site in world.city.stash_sites:
+			if site.player_owned_layout:
+				continue
 			for floor_index in range(site.storeys+1):
 				for slot in staff_count(site,floor_index):
 					var id := "StashGuard_%s_%02d_%02d" % [site.name,floor_index,slot]
@@ -1059,6 +1061,7 @@ func _record_vision(source: Node3D, at: Vector3, reach: float, kind: String, loc
 
 
 func vacate_home(site: Node3D) -> void:
+	_stash_alerts.erase(site.name)
 	_remove_security(site)
 	for id in _staff.keys():
 		var actor: Citizen = _staff[id]
@@ -1386,7 +1389,7 @@ func _check_stash_intruders() -> void:
 		if player.health <= 0 or player.car_pose > 0.03:
 			continue
 		var site: Node3D = world.city.nearest_building(player.global_position,2.0)
-		if not site or not site.has_meta("stash_tier"):
+		if not site or site.player_owned_layout or not site.has_meta("stash_tier"):
 			continue
 		var local: Vector3 = site.to_local(player.global_position)
 		var ceiling: float = site.floor_height(site.storeys)+site.STOREY
@@ -1400,7 +1403,7 @@ func _check_stash_intruders() -> void:
 func _alert_stash_for_hotwire(peer: int, car: Node3D) -> void:
 	# get_meta() meldet auch mit null als Vorgabe einen Fehler, wenn der Eintrag fehlt.
 	var site := car.get_meta("stash_site") as Node3D if car.has_meta("stash_site") else null
-	if not is_instance_valid(site):
+	if not is_instance_valid(site) or site.player_owned_layout:
 		return
 	_publish_stash_alert(site.name,peer,world.clock.seconds()+45.0)
 
@@ -1891,7 +1894,8 @@ func restock_bank(bank: Node3D) -> void:
 	var vault: Node3D = bank.get_meta("bank_vault")
 	var gate: Node3D = vault.get_meta("gate")
 	const Bank := preload("res://bank_interior.gd")
-	var locker_count := 0 if bank.has_meta("owner_office") else Bank.LOCKER_COUNT
+	var lockers := bank.get_node_or_null("CasinoLockers")
+	var locker_count := lockers.get_child_count() if lockers else Bank.LOCKER_COUNT
 	for number in range(1,locker_count+1):
 		var action := Bank.locker_action(bank,number)
 		world.field_site.interiors.states.erase(action)

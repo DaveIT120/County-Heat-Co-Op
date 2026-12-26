@@ -7,6 +7,9 @@ const Station := preload("res://county_casino_station.gd")
 const Decor := preload("res://county_casino_decor.gd")
 const GOLD := "#d2ab5d"
 const DARK := "#272232"
+const Bank := preload("res://bank_interior.gd")
+const ARCHIVE_LOOT := [&"cash_bundle", &"casino_chips", &"antique_coin", &"pearl_necklace", &"gold_watch"]
+const VAULT_LOOT := [&"gold_watch", &"gold_ingot", &"diamond_ring", &"ruby_necklace"]
 const GAMES := ["Blackjack", "Spielautomaten", "Roulette", "Craps"]
 
 
@@ -43,8 +46,12 @@ static func furnish(site: Node3D) -> void:
 			light.distance_fade_begin = 25.0
 			site.add_child(light)
 		if top:
-			_executive_floor(site, y)
-			_vault(site, y)
+			var lockers := Node3D.new()
+			lockers.name = "CasinoLockers"
+			site.add_child(lockers)
+			visuals.append(lockers)
+			_executive_floor(site, y, lockers)
+			_vault(site, y, lockers)
 			continue
 		# Keep station paths stable for RPCs. Only register the game visuals,
 		# never lights, security, doors, collision shapes or vault fixtures.
@@ -250,7 +257,41 @@ static func _suite(site: Node3D, at: Vector3, width: float, title: String, facin
 	site._box(at+Vector3(0,0.076,middle),Vector3(width-1.5,0.014,depth-1.9),"#4c1c35")
 
 
-static func _executive_floor(site: Node3D, y: float) -> void:
+# The cabinet is part of the building mesh. Each front has its own bank
+# locker action and a thin collider just ahead of the cabinet collision.
+static func _locker(site: Node3D, lockers: Node3D, at: Vector3, archive: bool) -> void:
+	var number := lockers.get_child_count()+1
+	var locker := Fixture.new()
+	locker.name = "Locker%03d" % number
+	locker.position = at
+	lockers.add_child(locker)
+	locker.kind = "deposit_locker"
+	locker.action = Bank.locker_action(site,number)
+	locker.set_meta("interaction",locker.action)
+	locker.set_meta("number",number)
+	locker.add_to_group(locker.action)
+	var pool := ARCHIVE_LOOT if archive else VAULT_LOOT
+	locker.set_meta("locker_loot",pool)
+	locker.reward = pool[0]
+	var width := 1.58 if archive else 0.98
+	var height := 0.42 if archive else 0.45
+	Props.solid_box(locker,Vector3(width,height,0.06),Vector3.ZERO)
+	var hinge := 0.0 if archive else width*0.5
+	if archive:
+		locker.set_meta("drawer",true)
+	locker.door = Props.pivot(locker,Vector3(-hinge,0,0))
+	var steel := Props.material("#544b57" if archive else "#49535f",0.35)
+	var front := Props.box(locker.door,Vector3(width,height,0.05),Vector3(hinge,0,0),steel)
+	var handle := Props.box(locker.door,Vector3(0.38 if archive else 0.18,0.055,0.055),
+		Vector3(hinge if archive else width*0.8,0,0.045),Props.material(GOLD,0.45))
+	for mesh in [front,handle]:
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var state := site.get_tree().get_first_node_in_group("city_loot_state")
+	if state and state.states.get(locker.action,0)==1:
+		locker.apply(1)
+
+
+static func _executive_floor(site: Node3D, y: float, lockers: Node3D) -> void:
 	# End the stair landing after the turn into the corridor.
 	var edge: float = site.footprint.x*0.5-0.12
 	var back_edge: float = site.footprint.y*0.5-0.15
@@ -300,8 +341,7 @@ static func _executive_floor(site: Node3D, y: float) -> void:
 			var rack := archive+Vector3(x,0,-rear+1.25+row*3.15)
 			site._box(rack+Vector3.UP*1.12,Vector3(1.7,2.1,0.72),DARK,true)
 			for slot in 4:
-				site._box(rack+Vector3(0,0.42+slot*0.46,0.37),Vector3(1.58,0.42,0.04),"#544b57")
-				site._box(rack+Vector3(0,0.42+slot*0.46,0.41),Vector3(0.38,0.055,0.055),GOLD)
+				_locker(site,lockers,rack+Vector3(0,0.42+slot*0.46,0.39),true)
 	var meeting := Vector3(0,y,8+(rear-5.0)*0.5)
 	_suite(site,Vector3(0,y,8),14,"KONFERENZ",-1,rear)
 	site._box(meeting+Vector3.UP*0.49,Vector3(6,0.82,1.68),DARK,true)
@@ -318,7 +358,7 @@ static func _executive_floor(site: Node3D, y: float) -> void:
 	_plaque(site,"COUNTY GRAND   /   VIP",screen+Vector3(0,1.72,-0.40),4.5,-1)
 
 
-static func _vault(site: Node3D, y: float) -> void:
+static func _vault(site: Node3D, y: float, lockers: Node3D) -> void:
 	var wall := "#262231"
 	# Solid vault backing preserves the safe location and its persistent action ID.
 	var backing: float = site.footprint.y*0.5-0.12-13.16
@@ -362,8 +402,7 @@ static func _vault(site: Node3D, y: float) -> void:
 			var rack := Vector3(side*(2.15+i*1.07),y,-12.24)
 			site._box(rack+Vector3.UP*1.33,Vector3(1.05,2.60,0.76),DARK,true)
 			for j in 5:
-				site._box(rack+Vector3(0,0.33+0.5*j,0.39),Vector3(0.98,0.45,0.04),"#49535f")
-				site._box(rack+Vector3(0,0.33+0.5*j,0.425),Vector3(0.18,0.04,0.04),GOLD)
+				_locker(site,lockers,rack+Vector3(0,0.33+0.5*j,0.41),false)
 	for i in 9:
 		Props.box(safe.door,Vector3(0.026,0.032,0.025),Vector3(0.79+0.04*(i%3),0.50+0.048*(i/3),0.16),keypad)
 

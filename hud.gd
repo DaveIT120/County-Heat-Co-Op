@@ -40,6 +40,8 @@ var property_label := ""
 var property_difficulty := ""
 var county_visible := true
 var raid_progress := -1.0
+var business_status := {}
+var business_objective := ""
 var witness_cues: Array[Dictionary] = []
 var heist_cues: Array[Dictionary] = []
 var hearing_cues: Array[Node3D] = []
@@ -337,6 +339,21 @@ func _draw() -> void:
 		_pen.draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112, 4)), MUTED)
 		_pen.draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112 * _throw_charge, 4)), ACCENT)
 	var hp := Vector2(18, area.y - 78)
+	if county_visible:
+		var top := hp+Vector2(0,-6-(28 if _in_dark else 0)-(28 if not vest_label.is_empty() else 0))
+		if not business_status.is_empty():
+			top.y -= 86
+			_pen.draw_rect(Rect2(top,Vector2(218,82)),PANEL)
+			for i in 2:
+				var amount: int = business_status.stock if i==0 else business_status.supplies
+				var row := top+Vector2(12,19+i*37)
+				_label(row,"WARE" if i==0 else "VORRÄTE",13,MUTED)
+				_label(row+Vector2(145,0),"%d %%" % amount,13,TEXT)
+				_pen.draw_rect(Rect2(row+Vector2(0,7),Vector2(194,7)),Color("#404b50"))
+				_pen.draw_rect(Rect2(row+Vector2(0,7),Vector2(1.94*amount,7)),Color("#81dcaf") if i==0 else ACCENT)
+		if business_objective!="":
+			_pen.draw_rect(Rect2(top-Vector2(0,36),Vector2(448,32)),PANEL)
+			_label(top+Vector2(12,-15),business_objective,14,ACCENT,424)
 	if _in_dark:
 		var shade := hp + Vector2(0, -28 if vest_label.is_empty() else -56)
 		_pen.draw_rect(Rect2(shade, Vector2(174, 24)), PANEL)

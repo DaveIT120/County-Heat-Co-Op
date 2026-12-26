@@ -275,6 +275,8 @@ func _draw_overlay() -> void:
 		_draw_route(chart)
 		_draw_landmarks(chart)
 		_draw_owned_homes(chart)
+		for job in world.business.jobs.values():
+			_marker(chart,_xz(job.target),Color("#ffac40"),job.label if expanded else "")
 	var player := _local_player()
 	for peer in world.players.get_children():
 		if peer != player:
@@ -300,8 +302,8 @@ func _draw_overlay() -> void:
 			var status: String = world.crime.timer_text(building) if world.crime.remaining(building)>0.0 else "%.1f / 10" % building.profile.difficulty
 			var owner: Dictionary = world.property_owners.get(str(building.name),{})
 			if not owner.is_empty():
-				status = "Owned by "+str(owner.name)
-			_text(Vector2(24,55),"%s  ·  %s" % [building.profile.title,status],14,owner.get("color",Accent))
+				status = "Eigentum von "+str(owner.name)
+			_text(Vector2(24,55),"%s  ·  %s" % [owner.get("title",building.profile.title),status],14,owner.get("color",Accent))
 		if _has_legend(chart):
 			_draw_legend(chart)
 	if player != null:
@@ -446,12 +448,12 @@ func _estate_point(chart: Rect2, site: Node3D) -> Vector2:
 
 func _draw_estates(chart: Rect2) -> void:
 	for key: String in world.city.estate_listings:
-		if world.property_owners.has(key):
+		if world.property_owners.has(key) and not world.furniture.can_order(multiplayer.get_unique_id(),key):
 			continue
 		var site: Node3D = world.city.estate_listings[key]
 		var point := _estate_point(chart,site)
 		if chart.grow(-10.0).has_point(point):
-			var color := Accent if key == selected_estate else Color("#81e2bd")
+			var color := Accent if key == selected_estate else Color("#f0ba63") if world.property_owners.has(key) else Color("#ce99ed") if site.has_meta("stash_tier") else Color("#81e2bd")
 			_overlay.draw_circle(point,9.0,PANEL_COLOR)
 			Pins.draw(_overlay,point,"owned_home",color)
 
@@ -460,7 +462,7 @@ func _pick_estate(at: Vector2) -> void:
 	var nearest := ""
 	var distance := 13.0 * 13.0
 	for key: String in world.city.estate_listings:
-		if world.property_owners.has(key):
+		if world.property_owners.has(key) and not world.furniture.can_order(multiplayer.get_unique_id(),key):
 			continue
 		var point := _estate_point(_chart,world.city.estate_listings[key])
 		var next := point.distance_squared_to(at)
@@ -755,7 +757,7 @@ func _draw_interior(chart: Rect2) -> void:
 		_text(Vector2(24,31),site.profile.title,23,Ink)
 		var owner: Dictionary = world.property_owners.get(str(site.name),{})
 		if not owner.is_empty():
-			_text(Vector2(24,54),"Owned by "+str(owner.name),13,owner.get("color",Accent))
+			_text(Vector2(24,54),str(owner.get("title",site.profile.title))+" · "+str(owner.name),13,owner.get("color",Accent))
 		_text(Vector2(24,size.y-16),"[%s] Stadtkarte" % Bindings.display_name(&"coop_menu"),13,Ink)
 
 
@@ -875,7 +877,7 @@ func _draw_owned_homes(chart: Rect2) -> void:
 		_overlay.draw_circle(at,10.0,PANEL_COLOR)
 		Pins.draw(_overlay,at,"owned_home",color,1.15)
 		if expanded and at.distance_to(get_local_mouse_position())<12.0:
-			_text(at+Vector2(13,0),"Owned by "+str(owner.name),13,Ink)
+			_text(at+Vector2(13,0),str(owner.get("title",site.profile.title))+" · "+str(owner.name),13,Ink)
 
 
 func _draw_landmarks(chart: Rect2) -> void:

@@ -320,7 +320,22 @@ func loot_pool() -> String:
 	return Property.loot_list(profile, kind, layout_seed())
 
 
-func set_owned_layout(owned: bool) -> void:
+var production_rooms: Array = []
+var production_workers: Array = []
+
+
+func set_owned_layout(owned: bool, equipment: Array = [], workers: Array = []) -> void:
+	var changed := production_rooms != equipment
+	var staff_changed := production_workers != workers
+	production_workers = workers.duplicate()
+	production_rooms = equipment.duplicate()
+	if player_owned_layout==owned and changed and has_meta("stash_tier") and is_instance_valid(ground_room):
+		remove_child(ground_room)
+		ground_room.queue_free()
+		ground_room = null
+		_build_ground_room()
+	elif owned and player_owned_layout and staff_changed and has_meta("stash_tier") and is_instance_valid(ground_room):
+		preload("res://stash_interior.gd").update_staff(ground_room,footprint,equipment,workers)
 	if player_owned_layout==owned:
 		return
 	player_owned_layout = owned
@@ -367,7 +382,10 @@ func _build_ground_room() -> void:
 	ground_room.profile = profile
 	var interior := preload("res://city_interior.gd").new()
 	if get_meta("kind")=="stash":
-		preload("res://stash_interior.gd").furnish_ground(ground_room,footprint,get_meta("stash_tier"),ground_height,STAIR_WIDTH if storeys>0 else 0.0)
+		if player_owned_layout:
+			preload("res://stash_interior.gd").furnish_owned(ground_room,footprint,production_rooms,production_workers)
+		else:
+			preload("res://stash_interior.gd").furnish_ground(ground_room,footprint,get_meta("stash_tier"),ground_height,STAIR_WIDTH if storeys>0 else 0.0)
 	elif uses_generated_rooms():
 		interior.furnish_generated(ground_room,generated_floor(0),ground_height,layout_seed(),true)
 	elif tower_layout:

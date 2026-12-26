@@ -411,6 +411,10 @@ func loot_manifest(site: Node3D) -> Dictionary:
 	if site.has_meta("bank_vault") and floor_index==(site.storeys if site.has_meta("owner_office") else 0):
 		var vault: Node3D = site.get_meta("bank_vault")
 		entry.items[vault.action] = [floor_index,vault.global_position]
+		var lockers := site.get_node_or_null("CasinoLockers")
+		if lockers:
+			for locker in lockers.get_children():
+				entry.items[locker.action] = [floor_index,locker.global_position]
 	if room:
 		for fixture in room.get_children():
 			if fixture.get("reward")!=null and fixture.reward not in [&"",&"safe_key",&"lockpick"]:
