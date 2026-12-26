@@ -1047,9 +1047,13 @@ func _make_corpse(actor: Citizen,push: Vector3,point: Vector3,wound := 0) -> voi
 	var gore: Node3D = manager.world.gore
 	gore.death(point if point.is_finite() else actor.global_position+Vector3.UP*1.1,push,wound,corpse.skin_color,corpse.hair_color)
 	if (wound&gore.DRY)==0:
-		gore.pool_under(corpse.torso(),randf_range(0.42,0.60))
+		gore.pool_under(corpse.torso(),randf_range(0.70,1.0))
 	if temporary and is_instance_valid(source):
 		source.queue_free()
+	# Lautlos Erwürgte kann man wegtragen (county_bodies.gd).
+	if (wound&gore.DRY)!=0:
+		corpse.remove_from_group("heist_corpses")
+		manager.world.bodies.adopt("heist_"+String(actor.name),corpse,actor.last_attacker)
 	actor.hide()
 	var corpses := get_tree().get_nodes_in_group("heist_corpses")
 	if corpses.size()>MAX_CORPSES:

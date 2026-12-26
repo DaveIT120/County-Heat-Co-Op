@@ -1,6 +1,17 @@
 extends Node3D
 
 const Props := preload("res://prop_mesh.gd")
+## Von county_bodies.gd geführt: keine Frist, kann getragen werden.
+signal landed(at: Vector3, speed: float)
+signal rested(at: Vector3)
+var managed := false
+var _moving := 0.0
+var _fall := 0.0
+var _held := false
+var _from := {}
+var _baked: Node3D
+var _bake_run := 0
+var _merged: Array[GeometryInstance3D] = []
 const Gore := preload("res://county_gore.gd")
 const SEVERED_LIFE := 6.5
 const STUMP := "#5a0a0c"
@@ -60,6 +71,7 @@ func _build_from(source: Node3D, push: Vector3, point: Vector3) -> void:
 	var shins: Array = source.get("_shins")
 	var stop := [head_pivot]+arms+forearms+thighs+shins
 	var torso := _copy_part("Torso", torso_pivot, [torso_pivot, hips], stop, 2.1)
+	torso.set_meta("slot","torso")
 	for kind in ["skin","hair"]:
 		var surface := source.get("_%s_material" % kind) as StandardMaterial3D
 		if surface:
@@ -67,6 +79,7 @@ func _build_from(source: Node3D, push: Vector3, point: Vector3) -> void:
 	var head: RigidBody3D = null
 	if (wound&Gore.HEAD)==0:
 		head = _copy_part("Head", head_pivot, [head_pivot], [], 0.72)
+		head.set_meta("slot","head")
 		_join(torso, head, head_pivot.global_position)
 	else:
 		_stump(torso,head_pivot,Vector3(0.10,0.05,0.10))
@@ -79,8 +92,12 @@ func _build_from(source: Node3D, push: Vector3, point: Vector3) -> void:
 			_stump(torso,arms[side],Vector3(0.05,0.12,0.12))
 			_tear(upper,lower,arms[side])
 		_join(upper, lower, forearms[side].global_position)
+		upper.set_meta("slot","arm%d" % side)
+		lower.set_meta("slot","forearm%d" % side)
 		var thigh := _copy_part("Thigh", thighs[side], [thighs[side]], [shins[side]], 0.5)
 		var shin := _copy_part("Shin", shins[side], [shins[side]], [], 0.38)
+		thigh.set_meta("slot","thigh%d" % side)
+		shin.set_meta("slot","shin%d" % side)
 		_join(torso, thigh, thighs[side].global_position)
 		if (wound&Gore.LEG[side])==0:
 			_join(thigh, shin, shins[side].global_position)
@@ -223,8 +240,172 @@ func _join(first: RigidBody3D, second: RigidBody3D, at: Vector3) -> void:
 	joint.node_b = joint.get_path_to(second)
 
 
+# ---------------------------------------------------------------- Tragen und Ruhen (county_bodies.gd)
+
+func pick_up() -> void:
+	_unbake()
+	_held = true
+	_from.clear()
+	for body in _parts:
+		if body not in _severed:
+			body.freeze = true
+			_from[body] = body.global_transform
+
+
+## Alle Teile in die Tragehaltung bringen; share blendet aus der Lage beim Aufheben über.
+func hold(frame: Transform3D, frames: Dictionary, share: float) -> void:
+	for body: RigidBody3D in _from:
+		var goal: Transform3D = frame*(frames[body.get_meta("slot")] as Transform3D)
+		body.global_transform = goal if share>=1.0 else (_from[body] as Transform3D).interpolate_with(goal,share)
+
+
+func let_go(shift: Vector3, speed: Vector3) -> void:
+	_held = false
+	for body: RigidBody3D in _from:
+		body.global_position += shift
+		body.freeze = false
+		body.linear_velocity = speed
+		body.angular_velocity = Vector3(randf_range(-1,1),randf_range(-1,1),randf_range(-1,1))*speed.length()*0.5
+	_from.clear()
+	_moving = 0.0
+	_fall = 0.0
+	set_physics_process(true)
+
+
+func rest_at(at: Vector3) -> void:
+	var offset := at-resting_place()
+	if _held or offset.length()<0.35:
+		return
+	# Beim Verschmelzen dürfen sich die Teile nicht bewegen.
+	var again := _moving>=100.0 or not is_physics_processing()
+	_unbake()
+	for body in _parts:
+		if body not in _severed:
+			body.freeze = true
+			body.global_position += offset
+	_moving = 100.0
+	if again:
+		_bake()
+
+
+func _physics_process(delta: float) -> void:
+	if not managed or _held or _parts.is_empty():
+		set_physics_process(false)
+		return
+	_moving += delta
+	var body := _parts[0]
+	var speed := -body.linear_velocity.y
+	if _fall>6.5 and speed<_fall*0.45:
+		landed.emit(body.global_position,_fall)
+		_fall = 0.0
+	else:
+		_fall = maxf(speed,_fall*0.9)
+	if _moving<2.2 or _moving<16.0 and body.linear_velocity.length()>0.22:
+		return
+	set_physics_process(false)
+	for part in _parts:
+		if part not in _severed:
+			part.freeze = true
+	_bake()
+	rested.emit(resting_place())
+
+
+## Liegt still: alle Teile mit gleichem Material zu einem Mesh verschmelzen, dazu ein MultiMesh für die
+## angesetzten Würfel. Statt fast 40 Draw Calls bleiben zwei; Augen und Mund gibt es nur aus der Nähe.
+## Ein Teil je Bild, sonst gäbe es einen Ruckler. Wird die Leiche vorher aufgehoben, bricht es ab.
+func _bake() -> void:
+	if is_instance_valid(_baked):
+		return
+	_bake_run += 1
+	var run := _bake_run
+	var whole_body := Node3D.new()
+	var done: Array[GeometryInstance3D] = []
+	var frame := global_transform.affine_inverse()
+	var groups := {}
+	var boxes: Array[MultiMeshInstance3D] = []
+	for body in _parts:
+		if body in _severed:
+			continue
+		for child in body.get_children():
+			var single := child as MeshInstance3D
+			var batch := child as MultiMeshInstance3D
+			if single and single.material_override and single.mesh is ArrayMesh and single.mesh.get_surface_count()==1:
+				if not groups.has(single.material_override):
+					groups[single.material_override] = []
+				groups[single.material_override].append(single)
+			elif single:
+				single.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				single.visibility_range_end = 14.0
+			elif batch and not batch.material_override and batch.multimesh.use_colors and not batch.multimesh.use_custom_data \
+				and (boxes.is_empty() or boxes[0].multimesh.mesh==batch.multimesh.mesh):
+				boxes.append(batch)
+	for material in groups:
+		var tool := SurfaceTool.new()
+		for part: MeshInstance3D in groups[material]:
+			if not is_instance_valid(part):
+				whole_body.free()
+				return
+			tool.append_from(part.mesh,0,frame*part.global_transform)
+			done.append(part)
+			await get_tree().process_frame
+			if run!=_bake_run or _held:
+				whole_body.free()
+				return
+		var whole := MeshInstance3D.new()
+		whole.mesh = tool.commit()
+		whole.material_override = material
+		_show_baked(whole,whole_body)
+	if not boxes.is_empty():
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_colors = true
+		multi.mesh = boxes[0].multimesh.mesh
+		for batch in boxes:
+			multi.instance_count += batch.multimesh.instance_count
+		var index := 0
+		for batch in boxes:
+			var pose := frame*batch.global_transform
+			for i in batch.multimesh.instance_count:
+				multi.set_instance_transform(index,pose*batch.multimesh.get_instance_transform(i))
+				multi.set_instance_color(index,batch.multimesh.get_instance_color(i))
+				index += 1
+			done.append(batch)
+		var cluster := MultiMeshInstance3D.new()
+		cluster.multimesh = multi
+		_show_baked(cluster,whole_body)
+	_baked = whole_body
+	add_child(_baked)
+	_merged = done
+	for part in _merged:
+		part.hide()
+
+
+func _show_baked(node: GeometryInstance3D, whole: Node3D) -> void:
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = 110.0
+	whole.add_child(node)
+
+
+func _unbake() -> void:
+	_bake_run += 1
+	if is_instance_valid(_baked):
+		_baked.queue_free()
+	_baked = null
+	for part in _merged:
+		if is_instance_valid(part):
+			part.show()
+	_merged.clear()
+
+
 func _settle() -> void:
 	await get_tree().create_timer(4.0).timeout
+	if managed:
+		await get_tree().create_timer(SEVERED_LIFE-4.0).timeout
+		for body in _severed:
+			body.queue_free()
+			_parts.erase(body)
+		_severed.clear()
+		return
 	for body in _parts:
 		if body not in _severed:
 			body.freeze = true

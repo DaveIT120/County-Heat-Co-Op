@@ -20,6 +20,9 @@ const ESCAPE_PER_STAR := 12.0
 ## Während der Flucht kennt die Polizei nur ein ungefähres Gebiet um den Spieler. Alle AREA_INTERVAL
 ## Sekunden gibt es ein neues; je länger die Flucht dauert, desto weiter liegt es daneben.
 const AREA_INTERVAL := 12.0
+## Punkte bis zum nächsten Stern ab 1, 2, 3, 4 Sternen: Zivilist 1, Polizist 2.
+const STAR_POINTS := [0,5,8,12,18]
+const STAR_GAP := 25.0
 const AREA_ERROR := 18.0
 const AREA_ERROR_GROWTH := 0.6
 const AREA_ERROR_MAX := 50.0
@@ -44,7 +47,7 @@ var heist_locks := {}
 
 func _state(peer: int) -> Dictionary:
 	if not states.has(peer):
-		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"last_seen":-100.0,
+		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"star_at":-100.0,"last_seen":-100.0,
 			"position":Vector3.INF,"next_dispatch":0.0,"lead_time":-100.0,
 			"engaged":false,"since":0.0,"arrived":0.0,"near_at":-100.0,"escape_until":0.0,"escape_start":0.0,"area":Vector3.INF,"next_area":0.0}
 	return states[peer]
@@ -318,12 +321,12 @@ func killed(peer: int, was_police: bool, at: Vector3) -> void:
 	var state := _state(peer)
 	if state.stars<=0:
 		return
-	var escalation := 1
-	if not was_police:
-		state.victims += 1
-		escalation = int(state.victims>=2)
-		state.victims %= 2
+	# Jeder weitere Stern kostet mehr und kommt frühestens STAR_GAP Sekunden nach dem letzten.
+	state.victims += 2 if was_police else 1
+	var need: int = STAR_POINTS[clampi(int(state.stars),1,STAR_POINTS.size()-1)]
+	var escalation := int(state.stars<5 and state.victims>=need and world.clock.seconds()-float(state.star_at)>=STAR_GAP)
 	if escalation>0:
+		state.victims = 0
 		_confirm(peer,at if world.clock.seconds()-state.last_seen < 4.0 else state.position,escalation)
 
 
@@ -359,6 +362,8 @@ func _confirm(peer: int, at: Vector3, escalation := 0) -> void:
 	var level := clampi(state.stars+escalation,1,5)
 	var changed := level != int(state.stars)
 	state.stars = level
+	if changed:
+		state.star_at = world.clock.seconds()
 	spot(peer,at,false)
 	if changed:
 		state.next_dispatch = 0.0

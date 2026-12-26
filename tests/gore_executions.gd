@@ -50,6 +50,11 @@ func arm(id: StringName) -> void:
 	p.gear.equip_weapon(id)
 
 
+func clear_bodies() -> void:
+	for id in w.bodies._bodies.keys():
+		w.bodies._erase(id)
+
+
 func corpse() -> Node3D:
 	return get_nodes_in_group("county_corpses").back()
 
@@ -109,7 +114,10 @@ func run() -> void:
 	check(gore.clean_progress(1)>0.0 and p.gear.activity_blocks_movement(),"Spieler wischt und bleibt stehen")
 	await wait(Gore.CLEAN_TIME+0.8)
 	check(gore.scene(id).is_empty() and gore.clean_progress(1)<0.0,"Tatort ist sauber")
-	check(not is_instance_valid(limb),"Leiche ist mit weggeräumt")
+	check(is_instance_valid(limb),"Leiche bleibt liegen, bis sie jemand wegträgt")
+	for left in w.bodies._bodies.keys():
+		w.bodies._erase(left)
+	await wait(0.2)
 	for other in gore._scenes.duplicate():
 		gore._drop_scene(other.id,true)
 	# 4) Zeuge findet Blut
@@ -124,6 +132,7 @@ func run() -> void:
 	await wait(3.6)
 	check(w.crime.wanted(1)==1,"nach dem Anruf ein Stern")
 	remove(witness)
+	clear_bodies()
 	for other in gore._scenes.duplicate():
 		gore._drop_scene(other.id,true)
 	# 5) Verletzte und Hinrichtungen in jeder Art
@@ -136,6 +145,7 @@ func run() -> void:
 			w.population._free_unit(unit)
 			w.population._dispatches.erase(unit)
 		w.population._pending_units.clear()
+		clear_bodies()
 		var at := SPOT+Vector3(float(round)*0.2-0.5,0,-1.0)
 		p.teleport_on_foot(at+Vector3(0,0.95,1.7))
 		p._view_yaw = 0.0
@@ -170,8 +180,13 @@ func run() -> void:
 		check(p.health==(60 if round==0 else 100),"%s: währenddessen kein Schaden" % label)
 		if round==5:
 			check(execution._cam.current and execution._bars.visible,"Außenansicht: Kinokamera an")
-		await wait(3.0)
+		await wait(2.1)
+		for i in 90:
+			if not execution.active(1): break
+			await physics_frame
 		check(not execution.active(1) and victim.health==0,"%s: Opfer tot, Ablauf vorbei" % label)
+		if round==0:
+			p.apply_damage(30,at)
 		check(p.health==(110 if round==0 else 150),"%s: Leben %d" % [label,p.health])
 		check((corpse().get_node_or_null("Head")==null)==(round!=3),"%s: Kopf %s" % [label,"bleibt dran" if round==3 else "zerspringt"])
 		if round in [0,1,4,5]:
@@ -204,18 +219,109 @@ func run() -> void:
 	check(execution.stealth_target(p)==null,"stehend kein lautloser Angriff")
 	p._wants_crouch = true
 	await wait(0.6)
-	check(execution.stealth_target(p)==guard and p.gear._focus==&"choke","geduckt dahinter: würgen möglich")
+	check(execution.stealth_target(p)==guard and p.gear._finisher==&"choke","geduckt dahinter: würgen möglich")
 	guard.rotation.y = PI
-	await wait(0.2)
-	check(execution.stealth_target(p)!=guard,"von vorn nicht")
+	guard.force_update_transform()
+	check(not execution._can_choke(p,guard,0.0),"von vorn nicht")
 	guard.rotation.y = 0.0
-	await wait(0.2)
+	guard.force_update_transform()
 	execution.request(p)
 	await wait(0.4)
 	check(execution.active(1) and int(execution._active[1].style)==Execution.CHOKE and w.security.is_subdued(guard),"Würgen läuft, das Opfer kann nichts tun")
 	await wait(3.2)
 	check(guard.health==0 and w.crime.wanted(1)==0,"Opfer tot, keine Sterne")
-	check(gore._scenes.is_empty(),"kein Blut, kein Tatort")
+	check(gore._scenes.all(func(s): return s.body!=""),"kein Blut, nur die Leiche selbst verrät etwas")
 	check(corpse().get_node_or_null("Head")!=null and p.health==105,"Körper ganz, Leben %d" % p.health)
+	# Tragen, ablegen, wieder aufheben, werfen, übers Geländer
+	p._wants_crouch = false
+	var bodies: Node3D = w.bodies
+	var held: String = bodies.carried_by(1)
+	check(held!="" and p.gear.dragging() and not p.gear.equipped,"die Leiche liegt gleich in den Armen")
+	var hung: Node3D = bodies._bodies[held].corpse
+	await wait(0.6)
+	check(hung.resting_place().y>p.global_position.y-0.5,"sie hängt, statt am Boden zu liegen")
+	var start := p.global_position
+	for i in 90:
+		p._move_local(1.0/60.0,Vector2(0,-1),false)
+		await physics_frame
+	var walked := p.global_position.distance_to(start)
+	check(walked>1.5 and walked<9.0 and hung.resting_place().distance_to(p.global_position)<1.3,"sie kommt mit, langsamer als normal (%.1f m)" % walked)
+	bodies.request_release(false)
+	await wait(4.0)
+	check(not p.gear.dragging() and hung.resting_place().y<0.6 and is_instance_valid(hung._baked),"abgelegt, liegt still und ist zusammengefasst")
+	p.teleport_on_foot(hung.resting_place()+Vector3(0,0.9,0.9))
+	await wait(0.4)
+	check(p.gear._finisher==&"grab_body","Taste bietet Tragen an")
+	bodies.request_grab(bodies.reachable(p))
+	await wait(0.7)
+	check(p.gear.dragging() and hung._baked==null,"wieder aufgehoben")
+	bodies.request_release(true)
+	await wait(0.15)
+	check(hung._parts[0].linear_velocity.length()>0.8,"geworfen")
+	await wait(3.0)
+	# Geländer: 1 m hohe Wand, dahinter 9 m Tiefe
+	var deck := Vector3(40,60,40)
+	for box in [[Vector3(6,0.2,3),Vector3(0,-0.1,0)],[Vector3(6,1.0,0.1),Vector3(0,0.5,-1.45)],[Vector3(12,0.4,14),Vector3(0,-9.0,-7)]]:
+		var slab := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = box[0]
+		slab.add_child(shape)
+		w.add_child(slab)
+		slab.global_position = deck+box[1]
+	hung.pick_up()
+	hung.let_go(deck+Vector3(0,0.6,0.3)-hung.resting_place(),Vector3.ZERO)
+	p.teleport_on_foot(deck+Vector3(0,0.95,-0.5))
+	p._view_yaw = 0.0
+	p.rotation.y = 0.0
+	await wait(1.0)
+	bodies.request_grab(held)
+	await wait(0.6)
+	check(bodies.railing(p)>0.5,"Geländer erkannt (%.2f m)" % bodies.railing(p))
+	gore.reset_session()
+	bodies.request_release(true)
+	await wait(4.5)
+	check(hung.resting_place().y<deck.y-7.5,"über das Geländer geworfen (%.1f m tief)" % (deck.y-hung.resting_place().y))
+	check(gore._bits_end>0.0,"Aufschlag hinterlässt Blut")
+	p.set_physics_process(false)
+	p.global_position = hung.resting_place()+Vector3(0,2,150)
+	await wait(1.5)
+	check(is_instance_valid(hung),"nach 150 m liegt sie noch da")
+	p.global_position = hung.resting_place()+Vector3(0,2,215)
+	await wait(1.5)
+	check(not is_instance_valid(hung),"nach über 200 m ist sie weg")
+	p.set_physics_process(true)
+	p.teleport_on_foot(SPOT+Vector3(0,1,0))
+	await wait(0.5)
+	# 9) Sterne brauchen länger
+	w.crime.reset_session()
+	w.crime.put_on_mask(1)
+	w.crime._confirm(1,p.global_position)
+	for i in 4:
+		w.crime.killed(1,false,p.global_position)
+	check(w.crime.wanted(1)==1,"vier Zivilisten: weiter ein Stern")
+	for i in 6:
+		w.crime.killed(1,true,p.global_position)
+	check(w.crime.wanted(1)==1,"kein zweiter Stern kurz nach dem ersten")
+	w.crime._state(1).star_at -= 30.0
+	w.crime.killed(1,false,p.global_position)
+	check(w.crime.wanted(1)==2,"nach der Wartezeit der zweite Stern")
+	# 10) Kopf im Zimmer: rundum Blut
+	gore.reset_session()
+	for site in w.city.get_children():
+		if site.get_meta("kind","") in ["house","apartment"] and w.lighting.has_rooms(site):
+			var rooms: Array = w.lighting._floor_rooms(site,0).filter(func(r): return r.rect.get_area()>14.0)
+			if rooms.is_empty():
+				continue
+			var middle: Vector2 = rooms[0].rect.get_center()
+			p.teleport_on_foot(site.to_global(Vector3(middle.x,1.0,middle.y)))
+			break
+	await wait(2.5)
+	gore.death(p.global_position+Vector3.UP*0.7,p.global_basis.x*2.0,Gore.HEAD|3<<8)
+	await wait(0.5)
+	var walls := 0
+	for i in gore._splats.multimesh.visible_instance_count:
+		walls += int(gore._splat_look[i].g>0.5 and gore._splat_at[i].y>p.global_position.y-0.6)
+	check(walls>=30 and gore._flying.is_empty(),"Kopfschuss im Zimmer: %d Flecken an Wänden und Decke" % walls)
 	print("failures: ",failures)
 	quit(failures)

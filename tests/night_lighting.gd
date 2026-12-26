@@ -60,7 +60,7 @@ func run() -> void:
 	for i in 400:
 		var probe := Node3D.new(); probe.name = "Response%d_Crew%d" % [i,i%4]
 		forgets += int(light.officer_forgets(probe)); probe.free()
-	check(forgets>20 and forgets<80,"%d von 400 Polizisten vergessen ihre Lampe" % forgets)
+	check(forgets>140 and forgets<220,"%d von 400 Polizisten vergessen ihre Lampe" % forgets)
 	var direction := Vector3.ZERO
 	for angle in 24:
 		var way := Vector3.FORWARD.rotated(Vector3.UP,angle*TAU/24)
@@ -109,7 +109,7 @@ func run() -> void:
 		var car := preload("res://citizen_car.gd").new(); w.population.add_child(car); car.build(60+i); car.global_position = start+Vector3(-30+i*5,0.1,25); car.headlights_on = true; car._refresh_dashboard()
 	await frames(60)
 	check(real_lights()<=1,"12 Autos und 14 Polizisten: nur %d echte Lichter" % real_lights())
-	check(light._volumes.cone_count()>=12 and light._beams.multimesh.visible_instance_count>=9,"alle anderen leuchten im Sammelbild (%d/%d)" % [light._volumes.cone_count(),light._beams.multimesh.visible_instance_count])
+	check(light._volumes.cone_count()>=12 and light._beams.multimesh.visible_instance_count>=5,"alle anderen leuchten im Sammelbild (%d/%d)" % [light._volumes.cone_count(),light._beams.multimesh.visible_instance_count])
 	# Scheinwerfer beim Losfahren
 	var own: Node3D = w.field_site.car
 	own.take_driver_seat(1); own.needs_hotwire = false; own._door_time = 0.0

@@ -16,17 +16,20 @@ const STYLES := [
 	[2.30,1.45,[0.45,0.85],0.80],
 	[2.60,1.75,[0.42,0.80,1.18],0.82],
 	[2.30,1.50,[0.50,1.00],0.90],
-	[3.10,2.60,[],0.46],
+	[2.95,2.60,[],0.46],
 ]
 const REACH := 2.3
 const HEAL := 50
 const STEALTH_HEAL := 25
+## Unverwundbar ab dem Tastendruck bis so lange nach dem Ende.
+const GRACE := 1.5
 const STEALTH_REACH := 1.45
 const OVERHEALTH := 150
 
 var world: Node3D
 var _injured: Array[Citizen] = []
 var _active := {}
+var _protected := {}
 var _cam := Camera3D.new()
 var _shot := {}
 var _bars: CanvasLayer
@@ -56,6 +59,7 @@ func reset_session() -> void:
 	for peer in _active.keys():
 		_stop(peer)
 	_active.clear()
+	_protected.clear()
 	_injured.clear()
 
 
@@ -72,6 +76,10 @@ static func seconds(style: int, share: float) -> float:
 ## Der Spieler steckt gerade in einer Hinrichtung.
 func active(peer: int) -> bool:
 	return _active.has(peer)
+
+
+func protects(peer: int) -> bool:
+	return _active.has(peer) or _protected.has(peer) and Time.get_ticks_msec()<int(_protected[peer])
 
 
 ## Für gear.activity_pose(): Ablauf 0 bis 1 und -20 minus Art.
@@ -134,7 +142,7 @@ static func level(style: int, time: float) -> float:
 # ---------------------------------------------------------------- Ziel und Start
 
 func target(player: CharacterBody3D) -> Citizen:
-	if _injured.is_empty() or player.car_pose>0.03 or not player.is_on_floor():
+	if _injured.is_empty() or world.bodies.carrying(player.get_multiplayer_authority()) or player.car_pose>0.03 or not player.is_on_floor():
 		return null
 	var best: Citizen
 	var nearest := REACH
@@ -155,7 +163,7 @@ func target(player: CharacterBody3D) -> Citizen:
 
 ## Geduckt und unbemerkt dicht hinter jemandem: Figur, die man würgen kann.
 func stealth_target(player: CharacterBody3D) -> Citizen:
-	if not player._crouched or player.car_pose>0.03 or world.crime.wanted(player.get_multiplayer_authority())>0:
+	if not player._crouched or world.bodies.carrying(player.get_multiplayer_authority()) or player.car_pose>0.03 or world.crime.wanted(player.get_multiplayer_authority())>0:
 		_behind = null
 		return null
 	var now := Time.get_ticks_msec()
@@ -207,6 +215,7 @@ func request(player: CharacterBody3D) -> void:
 	var loaded: bool = gear.equipped and gear._has_round_to_fire()
 	var quiet: bool = gear.attachments.get(&"barrel",&"")==&"suppressor"
 	var path: NodePath = world.population.get_path_to(victim)
+	_protected[player.get_multiplayer_authority()] = Time.get_ticks_msec()+700
 	if multiplayer.is_server():
 		_begin(multiplayer.get_unique_id(),path,loaded,quiet)
 	else:
@@ -328,7 +337,10 @@ func _kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dictionary)
 			world.population.gunshot(from,peer)
 			world.security.hear(from,21.0,peer)
 	if job.style==CHOKE:
+		var heist_guard: bool = victim.get_parent()!=world.population
 		_finish(peer,victim,victim.global_position,Vector3.INF,Vector3.ZERO,Gore.DRY,STEALTH_HEAL)
+		# Er fällt nicht um: Der Täter hält ihn gleich unter den Armen fest.
+		world.bodies.grab(peer,"heist_"+String(victim.name) if heist_guard else world.bodies.latest())
 		return
 	var parts := (Gore.THROAT|2<<8) if job.style==KNIFE else (Gore.HEAD|(4 if job.style==LONG else 3)<<8)
 	_finish(peer,victim,from,head,way*(2.6 if shot else 1.7),parts,HEAL)
@@ -361,6 +373,7 @@ func _stop(peer: int) -> void:
 	_active.erase(peer)
 	if job.is_empty():
 		return
+	_protected[peer] = Time.get_ticks_msec()+roundi(GRACE*1000.0)
 	if is_instance_valid(job.victim):
 		job.victim.execution_pose = Vector2(-1,0)
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D

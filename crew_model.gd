@@ -846,6 +846,14 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 
 ## Hinrichtung (county_execution.gd): Waffe im Gesicht des Opfers, Kolbenstoß, Messer oder Fäuste.
 func _pose_execution(share: float, style: int) -> void:
+	if style==6:
+		# Trägt eine Leiche: Hände unter ihren Achseln, etwas nach hinten gelehnt.
+		_held_pistol.hide()
+		_carry_anchor.hide()
+		_hips.rotation.x += 0.10
+		_reach_hand(0,Vector3(-0.23,0.13,-0.33),1.0)
+		_reach_hand(1,Vector3(0.23,0.13,-0.33),1.0)
+		return
 	const Execution := preload("res://county_execution.gd")
 	var time := Execution.seconds(style,share)
 	if style==Execution.CHOKE:

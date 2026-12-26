@@ -66,12 +66,29 @@ func run() -> void:
 	check(await until(func(): return actor.health==0 and not w.execution.active(guest),8.0),"Opfer tot, Ablauf vorbei")
 	var bodies := get_nodes_in_group("county_corpses")
 	check(bodies.size()==1 and bodies[0].get_node_or_null("Head")==null,"Leiche ohne Kopf")
-	check(await until(func(): return w.gore._scenes.size()==1,3.0),"Tatort bekannt")
+	check(await until(func(): return w.gore._scenes.size()==2 and w.bodies._bodies.size()==1,3.0),"Tatort und Leiche bekannt")
 	if not host:
 		check(player.health==110,"Gast bekommt Leben (%d)" % player.health)
 		w.gore.request_clean(w.gore._scenes[0].id)
 	check(await until(func(): return w.gore.clean_progress(guest)>=0.0,4.0),"Wischen sichtbar")
-	check(await until(func(): return w.gore._scenes.is_empty(),8.0),"Tatort sauber auf beiden Seiten")
+	check(await until(func(): return w.gore._scenes.all(func(s): return s.body!=""),8.0),"Blut weg auf beiden Seiten")
+	var id: String = w.bodies._bodies.keys()[0]
+	var body: Node3D = w.bodies._bodies[id].corpse
+	if not host:
+		player.teleport_on_foot(body.resting_place()+Vector3(0,0.9,0.8))
+		await create_timer(0.6).timeout
+		w.bodies.request_grab(id)
+	check(await until(func(): return w.bodies.carried_by(guest)==id,6.0),"Gast trägt die Leiche")
+	if not host:
+		await create_timer(0.8).timeout
+		player.teleport_on_foot(player.global_position+Vector3(6,0.2,5))
+	await create_timer(2.0).timeout
+	check(body.resting_place().distance_to(shooter.global_position)<1.5,"sie hängt auf beiden Seiten am Gast (%.2f m)" % body.resting_place().distance_to(shooter.global_position))
+	if not host:
+		w.bodies.request_release(false)
+	check(await until(func(): return w.bodies.carried_by(guest)=="",6.0),"abgelegt")
+	await create_timer(4.5).timeout
+	check(body.resting_place().distance_to(shooter.global_position)<2.2 and body.resting_place().y<0.6,"liegt auf beiden Seiten beim Gast")
 	print("failures: ",failures)
 	await create_timer(1.5).timeout
 	quit(failures)

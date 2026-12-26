@@ -52,6 +52,7 @@ var _fire_pressed := false
 var _third_shot_queued := false
 var _third_shot_ready := false
 var _focus: StringName
+var _finisher: StringName
 var _message := ""
 var _message_time := 0.0
 var _camera_was_third := false
@@ -129,7 +130,29 @@ func _tick_drink(delta: float) -> void:
 		notice("Glas leer.")
 
 
+func dragging() -> bool:
+	return site!=null and site.get_parent().bodies.carrying(player.get_multiplayer_authority())
+
+
+## Beide Hände werden gebraucht: Waffe und Gegenstand weg.
+func empty_hands() -> void:
+	pack_mount()
+	_cancel_throw()
+	equipped = false
+	rig.set_equipped(false)
+	_set_carried_item(&"")
+	_refresh()
+
+
 func handle_input(event: InputEvent) -> bool:
+	if dragging():
+		if event.is_action_pressed("inspect_weapon"):
+			site.get_parent().bodies.request_release(false)
+		elif event.is_action_pressed("fire"):
+			site.get_parent().bodies.request_release(true)
+		elif event.is_action_pressed("interact"):
+			_take_pressed = true
+		return not event is InputEventMouseMotion and not event.is_action("toggle_camera") and not event.is_action("cycle_camera_view")
 	if drink_index>=0:
 		if event.is_action_pressed("fire") and sip_time<=0 and not player.phone_raised:
 			sip_time = Drinks.MENU[drink_index].duration
@@ -156,7 +179,9 @@ func handle_input(event: InputEvent) -> bool:
 	elif event.is_action_pressed("reload"):
 		reload()
 	elif event.is_action_pressed("inspect_weapon"):
-		if not site.get_parent().security.try_intimidate(player):
+		if _finisher in [&"execute",&"choke"] and _finish_off():
+			pass
+		elif not site.get_parent().security.try_intimidate(player) and not _finish_off():
 			inspect()
 	elif event.is_action_pressed("holster"):
 		set_equipped(not equipped)
@@ -205,7 +230,7 @@ func _automatic_fire() -> bool:
 
 
 func _can_use_fists() -> bool:
-	return not equipped and (held_item == &"" or held_item in Catalog.Valuables.MELEE) and player.car_pose < 0.03 and not busy() and not customizing
+	return not equipped and not dragging() and (held_item == &"" or held_item in Catalog.Valuables.MELEE) and player.car_pose < 0.03 and not busy() and not customizing
 
 
 func current_zoom() -> int:
@@ -236,17 +261,22 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_fire_delay = maxf(0.0, _fire_delay - delta)
 	_message_time = maxf(0.0, _message_time - delta)
 	var driving: bool = player.car_pose > 0.03
-	var available: bool = player.input_enabled and rig.action==&"" and not customizing and activity_pose().x<0.0 and not player.is_downed()
+	var available: bool = player.input_enabled and rig.action==&"" and not customizing and (activity_pose().x<0.0 or dragging()) and not player.is_downed()
 	_focus = site.looked_at(player) if available and site else &""
 	if available and site and _focus==&"" and site.get_parent().get("heist"):
 		_focus = site.get_parent().heist.nearby_focus(player)
-	if available and site and not driving:
+	_finisher = &""
+	if available and site and not driving and dragging():
+		_finisher = &"drop_body"
+	elif available and site and not driving:
 		if can_execute() and site.get_parent().execution.target(player):
-			_focus = &"execute"
+			_finisher = &"execute"
 		elif not carrying_cargo() and not busy() and not deploying and site.get_parent().execution.stealth_target(player):
-			_focus = &"choke"
-		elif _focus==&"" and not carrying_cargo() and site.get_parent().gore.reachable(player)!=0:
-			_focus = &"clean_blood"
+			_finisher = &"choke"
+		elif not carrying_cargo() and not busy() and not deploying and site.get_parent().bodies.reachable(player)!="":
+			_finisher = &"grab_body"
+		elif not carrying_cargo() and site.get_parent().gore.reachable(player)!=0:
+			_finisher = &"clean_blood"
 	if _take_pressed and available:
 		_interact()
 	available = available and not busy()
@@ -385,12 +415,24 @@ func execution_shot(style: int) -> void:
 	_refresh()
 
 
-func _interact() -> void:
-	if _focus in [&"execute",&"choke"]:
+## Taste für Hinrichten, Würgen und Wegwischen. false: Sie macht, was sie sonst macht.
+func _finish_off() -> bool:
+	if _finisher in [&"execute",&"choke"]:
 		site.get_parent().execution.request(player)
-		return
-	if _focus==&"clean_blood":
+		return true
+	if _finisher==&"grab_body":
+		site.get_parent().bodies.request_grab(site.get_parent().bodies.reachable(player))
+		return true
+	if _finisher==&"clean_blood":
 		site.get_parent().gore.request_clean(site.get_parent().gore.reachable(player))
+		return true
+	return false
+
+
+func _interact() -> void:
+	if dragging() and not (String(_focus).begins_with("interior_door") or site!=null and not site.travel_label(_focus).is_empty()):
+		if _focus!=&"":
+			notice("Erst die Leiche ablegen.")
 		return
 	if String(_focus).begins_with("heist_"):
 		var heist: Node3D = site.get_parent().heist
@@ -480,12 +522,19 @@ func _interact() -> void:
 
 
 func _context_label() -> String:
-	if _focus==&"execute":
-		return "[%s] Hinrichten" % Bindings.display_name(&"interact")
-	if _focus==&"choke":
-		return "[%s] Lautlos würgen" % Bindings.display_name(&"interact")
-	if _focus==&"clean_blood" and _message_time<=0.0:
-		return "[%s] Blut wegwischen" % Bindings.display_name(&"interact")
+	var label := _focus_label()
+	if _finisher==&"" or _finisher==&"clean_blood" and _message_time>0.0:
+		return label
+	if _finisher==&"drop_body":
+		var over: bool = site.get_parent().bodies.railing(player)>0.0
+		var hint := "[%s] Ablegen     [%s] %s" % [Bindings.display_name(&"inspect_weapon"),Bindings.display_name(&"fire"),"Darüber werfen" if over else "Werfen"]
+		return hint if label.is_empty() or not String(_focus).begins_with("interior_door") else label+"     "+hint
+	var title: String = {&"grab_body":"Leiche tragen",&"execute":"Hinrichten",&"choke":"Lautlos würgen",&"clean_blood":"Blut wegwischen"}[_finisher]
+	var extra := "[%s] %s" % [Bindings.display_name(&"inspect_weapon"),title]
+	return extra if label.is_empty() or _finisher not in [&"clean_blood",&"grab_body"] else label+"     "+extra
+
+
+func _focus_label() -> String:
 	if String(_focus).begins_with("heist_"):
 		var heist: Node3D = site.get_parent().heist
 		if heist:
@@ -782,6 +831,8 @@ func activity_pose() -> Vector2:
 	var controlled := _controlled_activity_pose()
 	if controlled.x>=0.0:
 		return controlled
+	if dragging():
+		return Vector2(0.5,-26.0)
 	if _pickup_time>0.0:
 		return Vector2(1.0-_pickup_time/SMALL_PICKUP_TIME,_pickup_height)
 	return controlled

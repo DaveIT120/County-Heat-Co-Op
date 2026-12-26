@@ -66,6 +66,7 @@ var taxi: Node3D
 var lighting: Node3D
 var gore: Node3D
 var execution: Node3D
+var bodies: Node3D
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
@@ -143,6 +144,10 @@ func _ready() -> void:
 	execution.name = "Execution"
 	add_child(execution)
 	execution.setup(self)
+	bodies = preload("res://county_bodies.gd").new()
+	bodies.name = "Bodies"
+	add_child(bodies)
+	bodies.setup(self)
 	market = CountyMarket.new()
 	market.name = "CountyMarket"
 	add_child(market)
@@ -1339,6 +1344,7 @@ func _start_solo(message: String) -> void:
 	security.reset_session()
 	gore.reset_session()
 	execution.reset_session()
+	bodies.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
 	if heist:
@@ -1364,6 +1370,7 @@ func _host() -> void:
 	security.reset_session()
 	gore.reset_session()
 	execution.reset_session()
+	bodies.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
 	if heist:
@@ -1394,6 +1401,7 @@ func _join() -> void:
 	security.reset_session()
 	gore.reset_session()
 	execution.reset_session()
+	bodies.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
 	if heist:

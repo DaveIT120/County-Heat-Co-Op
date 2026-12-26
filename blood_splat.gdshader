@@ -15,6 +15,10 @@ void vertex() {
 	float grow = 1.0 - pow(1.0 - clamp(age / max(timing.y, 0.001), 0.0, 1.0), 2.6);
 	float size = mix(0.22, 1.0, grow) * step(0.0, age) * step(age, timing.z);
 	vec3 at = MODEL_MATRIX[3].xyz + (MODEL_MATRIX[0].xyz * VERTEX.x + MODEL_MATRIX[2].xyz * VERTEX.z) * size;
+	if (INSTANCE_CUSTOM.y > 2.5) {
+		// Laufspur: oben fest, wächst nach unten.
+		at = MODEL_MATRIX[3].xyz + (MODEL_MATRIX[0].xyz * VERTEX.x + MODEL_MATRIX[2].xyz * (VERTEX.z + 1.0) * grow) * step(0.0, age) * step(age, timing.z);
+	}
 	vec3 normal = normalize(cross(MODEL_MATRIX[2].xyz, MODEL_MATRIX[0].xyz));
 	// Weiter weg etwas mehr Abstand zur Wand, sonst flimmert es.
 	float distance_to_eye = distance(at, CAMERA_POSITION_WORLD);
@@ -35,11 +39,17 @@ void fragment() {
 	float rim = mix(0.72 + edge * 0.13, 0.50 + edge * 0.24, splash);
 	float inside = rim - far;
 	// Abgesetzte Tropfen rings um einen Spritzer
-	for (int i = 0; i < 7; i++) {
+	for (int i = 0; i < 11; i++) {
 		float n = seed + float(i) * 3.7;
 		float way = hash(n) * 6.2831;
 		float reach = mix(0.80, 0.58 + hash(n + 1.0) * 0.34, splash);
-		inside = max(inside, (0.035 + hash(n + 2.0) * 0.065) - distance(spot, vec2(cos(way), sin(way)) * reach));
+		inside = max(inside, (0.035 + hash(n + 2.0) * 0.075) - distance(spot, vec2(cos(way), sin(way)) * reach));
+	}
+	if (look.y > 2.5) {
+		// Schmale Spur mit dickem Tropfen am Ende
+		float body = 0.42 + 0.18 * sin(spot.y * 5.0 + seed) - abs(spot.x);
+		float drop = 0.95 - length(vec2(spot.x, (spot.y - 0.90) * 9.0));
+		inside = max(body * step(spot.y, 0.92), drop) * 0.6;
 	}
 	// Weggewischt: es bleiben immer dünnere Streifen, dann nichts.
 	inside -= look.z * (0.30 + 0.9 * abs(sin(spot.x * 9.0 + spot.y * 4.0 + seed)));
@@ -47,14 +57,14 @@ void fragment() {
 		discard;
 	}
 	float thick = smoothstep(0.0, 0.22, inside);
-	vec3 fresh = mix(vec3(0.34, 0.006, 0.008), vec3(0.17, 0.001, 0.004), thick);
+	vec3 fresh = mix(vec3(0.58, 0.008, 0.008), vec3(0.36, 0.003, 0.005), thick);
 	vec3 dry = mix(vec3(0.13, 0.020, 0.012), vec3(0.060, 0.008, 0.006), thick);
 	ALBEDO = mix(fresh, dry, look.w);
-	if (look.y > 1.5) {
+	if (look.y > 1.5 && look.y < 2.5) {
 		// Hirn: ein paar rosa Klumpen in der Mitte
 		float lump = sin(spot.x * 17.0 + seed) * sin(spot.y * 15.0 - seed) + sin((spot.x + spot.y) * 23.0 + seed * 3.0) * 0.4;
 		ALBEDO = mix(ALBEDO, vec3(0.56, 0.21, 0.20), smoothstep(0.55, 0.75, lump) * (1.0 - smoothstep(0.20, 0.45, far)));
 	}
-	ROUGHNESS = mix(0.16, 0.72, look.w);
-	SPECULAR = 0.45;
+	ROUGHNESS = mix(0.42, 0.85, look.w);
+	SPECULAR = 0.12;
 }

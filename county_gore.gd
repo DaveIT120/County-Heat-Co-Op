@@ -10,8 +10,10 @@ extends Node3D
 const Citizen := preload("res://city_resident.gd")
 const Props := preload("res://prop_mesh.gd")
 const Sounds := preload("res://field_audio.gd")
-const SPLATS := 320
-const BITS := 420
+const SPLATS := 1600
+const BITS := 900
+## So viele Flecken entstehen höchstens je Physikschritt; der Rest fliegt noch.
+const SPLATS_PER_STEP := 10
 const SPLAT_LIFE := 240.0
 const PIECE_LIFE := 7.0
 const GRAVITY := 9.8
@@ -25,8 +27,9 @@ const THROAT := 64
 ## Ohne Blut gestorben (gewürgt): keine Lache, kein Tatort.
 const DRY := 128
 
-const MAX_SCENES := 24
+const MAX_SCENES := 48
 const SCENE_SIZE := 3.2
+const WIPE_SIZE := 7.5
 const WITNESS_REACH := 9.0
 const DARK_REACH := 3.5
 const CLEAN_TIME := 2.6
@@ -50,6 +53,7 @@ var _bits_end := 0.0
 var _splat_at := PackedVector3Array()
 var _splat_look: Array[Color] = []
 var _last_hit := -1.0
+var _flying: Array[Dictionary] = []
 var _scenes: Array[Dictionary] = []
 var _next_scene := 1
 var _scan := 0
@@ -96,6 +100,7 @@ func reset_session() -> void:
 	_next_bit = 0
 	_splats_end = 0.0
 	_bits_end = 0.0
+	_flying.clear()
 	_scenes.clear()
 	_jobs.clear()
 	_wipes.clear()
@@ -123,13 +128,17 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not _flying.is_empty():
+		_land_splashes()
 	if _scenes.is_empty() or not multiplayer.is_server():
 		return
 	_tick_jobs()
 	_scan_tick -= delta
 	if _scan_tick<=0.0:
 		_scan_tick = 0.12
-		_find_witness()
+		for i in ceili(_scenes.size()/12.0):
+			if not _scenes.is_empty():
+				_find_witness()
 
 
 # ---------------------------------------------------------------- Bild
@@ -138,10 +147,11 @@ func _physics_process(delta: float) -> void:
 func hit(at: Vector3, way: Vector3, power := 1) -> void:
 	if not _in_view(at):
 		return
-	_spray(at,way,7+power*4,2.0+power*0.8)
+	_spray(at,way,12+power*7,2.2+power*0.9)
 	if now-_last_hit>0.05:
 		_last_hit = now
-		_splash_behind(at,way,0.16+power*0.06,1,3.2)
+		_splash_behind(at,way,0.26+power*0.11,1,4.0)
+		_splash_behind(at,way+Vector3(randf_range(-0.5,0.5),randf_range(-0.6,0.3),randf_range(-0.5,0.5)),0.14+power*0.06,1,3.6)
 
 
 ## Tödlicher Treffer. wound: Körperteile (HEAD, ARM, …) und ab Bit 8 die Wucht 1 bis 4.
@@ -152,11 +162,15 @@ func death(at: Vector3, way: Vector3, wound: int, skin := Color("#c98e69"), hair
 	if wound==0 or (wound&DRY)!=0:
 		return
 	var head := (wound&HEAD)!=0
-	_spray(at,way,14+power*7,2.4+power)
-	_splash_behind(at,way,0.30+power*0.13+(0.22 if head else 0.0),2 if head else 1,5.0)
-	for i in power:
-		var aside := (way+Vector3(randf_range(-0.7,0.7),randf_range(-0.8,0.5),randf_range(-0.7,0.7))).normalized()
-		_splash_behind(at,aside,randf_range(0.14,0.30),1,3.4)
+	var forward := way.normalized() if way.length_squared()>0.001 else Vector3.UP
+	_spray(at,way,(90 if head else 30)+power*10,3.0+power)
+	_splash_behind(at,way,0.50+power*0.14+(0.30 if head else 0.0),2 if head else 1,7.0)
+	# In alle Richtungen, nach hinten am dichtesten: Platzt ein Kopf, ist das ganze Zimmer rot.
+	for i in (66+power*8 if head else 6+power*5):
+		var spread := Vector3(randf_range(-1,1),randf_range(-0.55,0.62),randf_range(-1,1)).normalized()
+		var bias := randf()*(1.1 if head else 1.6)
+		var size := randf_range(0.20,0.78) if head else randf_range(0.14,0.38)
+		_flying.append({"at":at,"way":(spread+forward*bias).normalized(),"size":size,"kind":2 if head and i%5==0 else 1,"reach":7.0 if head else 4.5})
 	if head:
 		# Der Kopf zerspringt: Schädel mit Haut und Haar, Knochen, Hirn.
 		var pieces: Array[Color] = [skin,skin,skin,hair,hair,BONE,BONE,BRAIN,BRAIN,BRAIN,FLESH,FLESH]
@@ -214,9 +228,41 @@ func _splash_behind(at: Vector3, way: Vector3, radius: float, kind: int, reach: 
 
 
 ## Fleck auf eine feste Fläche legen. An Kanten wird er kleiner, damit nichts in der Luft hängt.
+func _moves(node: Node) -> bool:
+	for i in 3:
+		if not node or node==world:
+			return false
+		if node.has_meta("interaction") or node.has_method("activate") or str(node.get("kind")).contains("door"):
+			return true
+		node = node.get_parent()
+	return false
+
+
+## Verteilt viele Spritzer auf mehrere Schritte: kein Ruckler, und es sieht aus, als kämen sie nacheinander an.
+func _land_splashes() -> void:
+	for i in mini(SPLATS_PER_STEP,_flying.size()):
+		var drop: Dictionary = _flying.pop_front()
+		_splash_behind(drop.at,drop.way,drop.size,drop.kind,drop.reach)
+
+
+## An Wänden läuft es herunter.
+func _run_down(at: Vector3, normal: Vector3, radius: float) -> void:
+	var side := Vector3.DOWN.cross(normal).normalized()
+	for i in randi_range(1,3):
+		var top := at+side*randf_range(-0.55,0.55)*radius+Vector3.DOWN*radius*0.3
+		var length := randf_range(0.7,2.2)*radius
+		var below := _ray(top+normal*0.05,top+normal*0.05+Vector3.DOWN*length*2.1)
+		if not below.is_empty():
+			length = maxf(0.05,(top.y-below.position.y)*0.48)
+		var foot := top+Vector3.DOWN*length*2.0
+		if _ray(foot+normal*0.06,foot-normal*0.06).is_empty():
+			continue
+		_write_splat(Basis(side*randf_range(0.016,0.034),Vector3(now+randf()*0.5,randf_range(4.0,9.0),SPLAT_LIFE),Vector3.DOWN*length),top,normal,3)
+
+
 func _place(found: Dictionary, radius: float, way: Vector3, kind: int, grow: float) -> void:
 	# Türen, Autos und Züge bewegen sich, dort bliebe der Fleck in der Luft stehen.
-	if not found.collider is StaticBody3D or found.collider is AnimatableBody3D or found.collider.is_in_group("county_window") or found.collider.has_meta("interaction"):
+	if not found.collider is StaticBody3D or found.collider is AnimatableBody3D or found.collider.is_in_group("county_window") or _moves(found.collider):
 		return
 	var normal: Vector3 = found.normal
 	var along := way.slide(normal) if way.is_finite() else Vector3.ZERO
@@ -240,11 +286,17 @@ func _place(found: Dictionary, radius: float, way: Vector3, kind: int, grow: flo
 		radius *= 0.55
 		if attempt==2 or radius<0.05:
 			return
+	_write_splat(Basis(side*radius,Vector3(now,grow,SPLAT_LIFE),along*radius*stretch),at,normal,kind)
+	if kind>0 and absf(normal.y)<0.4 and radius>0.22:
+		_run_down(at,normal,radius)
+
+
+func _write_splat(shape: Basis, at: Vector3, normal: Vector3, kind: int) -> void:
 	var multi := _splats.multimesh
 	var index := _next_splat
 	_next_splat = (_next_splat+1)%SPLATS
-	var lift: Vector3 = at+normal*(0.006+float(index%16)*0.0004)
-	multi.set_instance_transform(index,Transform3D(Basis(side*radius,Vector3(now,grow,SPLAT_LIFE),along*radius*stretch),lift))
+	var lift: Vector3 = at+normal*(0.006+float(index%24)*0.0003)
+	multi.set_instance_transform(index,Transform3D(shape,lift))
 	var look := Color(randf(),float(kind),0.0,0.0)
 	multi.set_instance_custom_data(index,look)
 	_splat_at[index] = lift
@@ -313,11 +365,11 @@ func _bit(at: Vector3, velocity: Vector3, fly: float, life: float, size: Vector3
 # ---------------------------------------------------------------- Tatorte (Host)
 
 ## Merkt sich einen Tatort. In einer Mission mit eigenem Alarm gibt es keine.
-func add_scene(at: Vector3, peer: int) -> void:
+func add_scene(at: Vector3, peer: int, body := "") -> void:
 	if not multiplayer.is_server() or peer<=0 or int(world.crime.heist_locks.get(peer,-1))>=0:
 		return
 	for place in _scenes:
-		if place.at.distance_squared_to(at)<SCENE_SIZE*SCENE_SIZE:
+		if body=="" and place.body=="" and place.at.distance_squared_to(at)<SCENE_SIZE*SCENE_SIZE:
 			place.peer = peer
 			place.until = world.clock.seconds()+SPLAT_LIFE
 			return
@@ -325,14 +377,14 @@ func add_scene(at: Vector3, peer: int) -> void:
 		_drop_scene(_scenes[0].id,false)
 	var id := _next_scene
 	_next_scene += 1
-	_receive_scene(id,at,peer)
+	_receive_scene(id,at,peer,body)
 	if not multiplayer.get_peers().is_empty():
-		_receive_scene.rpc(id,at,peer)
+		_receive_scene.rpc(id,at,peer,body)
 
 
 @rpc("authority","call_remote","reliable")
-func _receive_scene(id: int, at: Vector3, peer: int) -> void:
-	_scenes.append({"id":id,"at":at,"peer":peer,"until":world.clock.seconds()+SPLAT_LIFE,"seen":false,"caller":0})
+func _receive_scene(id: int, at: Vector3, peer: int, body := "") -> void:
+	_scenes.append({"id":id,"at":at,"peer":peer,"until":world.clock.seconds()+SPLAT_LIFE,"seen":false,"caller":0,"body":body})
 
 
 func scene(id: int) -> Dictionary:
@@ -354,12 +406,8 @@ func _remove_scene(id: int, wiped: bool) -> void:
 	if place.is_empty():
 		return
 	_scenes.erase(place)
-	if not wiped:
-		return
-	_wipe(place.at,0.35)
-	for corpse in get_tree().get_nodes_in_group("county_corpses"):
-		if corpse.resting_place().distance_to(place.at)<SCENE_SIZE:
-			corpse.queue_free()
+	if wiped:
+		_wipe(place.at,0.35)
 
 
 ## Ein Tatort je Durchgang: Wer von den Zivilisten steht nah genug und schaut hin?
@@ -367,6 +415,10 @@ func _find_witness() -> void:
 	_scan = (_scan+1)%_scenes.size()
 	var place: Dictionary = _scenes[_scan]
 	var time: float = world.clock.seconds()
+	if place.body!="":
+		# Die Leiche selbst: Sie zählt dort, wo sie gerade liegt oder getragen wird.
+		place.at = world.bodies.place(place.body)
+		place.until = time+10.0 if place.at.is_finite() else 0.0
 	if time>float(place.until):
 		_drop_scene(place.id,false)
 		return
@@ -411,6 +463,10 @@ func report(id: int) -> void:
 	if place.is_empty():
 		return
 	place.seen = true
+	# Leiche und Blut daneben sind ein Fund, nicht zwei.
+	for other in _scenes:
+		if other.at.is_finite() and other.at.distance_to(place.at)<7.0:
+			other.seen = true
 	var suspect := world.players.get_node_or_null(str(place.peer)) as Node3D
 	if suspect and suspect.global_position.distance_to(place.at)<SUSPECT_RANGE:
 		world.crime.confirm_blood(int(place.peer),place.at)
@@ -425,6 +481,8 @@ func reachable(player: Node3D) -> int:
 	var best := 0
 	var nearest := CLEAN_REACH
 	for place in _scenes:
+		if place.body!="":
+			continue
 		var distance: float = feet.distance_to(place.at)
 		if distance<nearest:
 			nearest = distance
@@ -496,7 +554,7 @@ func _tick_jobs() -> void:
 
 func _wipe(at: Vector3, seconds: float) -> void:
 	for index in _splats.multimesh.visible_instance_count:
-		if _splat_at[index].distance_squared_to(at)<SCENE_SIZE*SCENE_SIZE:
+		if _splat_at[index].distance_squared_to(at)<WIPE_SIZE*WIPE_SIZE:
 			_wipes.append({"index":index,"start":now,"time":seconds,"from":_splat_look[index].b,"at":_splat_at[index]})
 
 

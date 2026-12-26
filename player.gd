@@ -516,6 +516,7 @@ func _physics_process(delta: float) -> void:
 
 	if health>100:
 		_fade_overhealth(delta)
+	hud.protected_now = invulnerable()
 	var heist: Node3D = field_site.get_parent().heist
 	if heist and heist.controls(self):
 		heist.tick_player(self,delta)
@@ -586,7 +587,7 @@ func set_godmode(enabled: bool) -> String:
 func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &"", region: StringName = &"torso") -> void:
 	if not is_multiplayer_authority() or godmode or amount <= 0 or health == 0:
 		return
-	if field_site.get_parent().execution.active(get_multiplayer_authority()):
+	if invulnerable():
 		return
 	# Am Boden liegend nimmt man keinen weiteren Schaden (man verblutet nur, siehe heist_central).
 	if is_downed():
@@ -623,6 +624,11 @@ func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &
 ## Überheilung durch Hinrichtungen: bis limit, hält OVERHEALTH_HOLD Sekunden und schwindet dann.
 const OVERHEALTH_HOLD := 12.0
 var _overhealth_time := 0.0
+
+
+## Während einer Hinrichtung und kurz danach kommt kein Schaden durch.
+func invulnerable() -> bool:
+	return field_site!=null and field_site.get_parent().execution.protects(get_multiplayer_authority())
 
 
 func gain_overhealth(amount: int, limit: int) -> void:
@@ -685,11 +691,15 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	var flight := flying or noclip
 	var sprinting := not flight and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
 	_update_posture(delta, direction, crouch_pressed, slide_pressed, sprinting)
+	var burdened: bool = gear.dragging()
+	if burdened:
+		sprinting = false
+		jump = false
 	if jump and is_on_floor() and not _crouched and not is_downed():
 		velocity.y = JUMP_SPEED
 	running = sprinting and not _crouched
 	var pace := CROUCH_SPEED if _crouched else RUN_SPEED if running else SPEED
-	var movement_speed := pace*Outfits.movement_multiplier(gear.outfit[&"vest"])*heist_time_scale
+	var movement_speed := pace*Outfits.movement_multiplier(gear.outfit[&"vest"])*heist_time_scale*(0.58 if burdened else 1.0)
 	if is_downed():
 		movement_speed = CRAWL_SPEED
 		running = false
@@ -1134,7 +1144,7 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 	var turn_step := BODY_TURN_SPEED * delta
 	var desired := Basis(Vector3.UP, _view_yaw) * Vector3(axes.x, 0.0, axes.y)
 	var firing := shot_pose_active()
-	if gear.wants_aim() or firing:
+	if gear.wants_aim() or firing or gear.dragging():
 		rotation.y = rotate_toward(rotation.y, _view_yaw, turn_step * (3.4 if firing else 2.0))
 		return desired
 	if axes.is_zero_approx():
@@ -1168,7 +1178,7 @@ func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pi
 	_remote_kit = kit
 	_remote_throw_charge = clampf(charge, -1.0, 1.0)
 	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 1)) if fists.is_finite() else Vector3.ZERO
-	_remote_service = service.clamp(Vector2(-1, -25), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
+	_remote_service = service.clamp(Vector2(-1, -26), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
 	_remote_service_item = part
 	_remote_posture = posture.clamp(Vector2.ZERO, Vector2.ONE) if posture.is_finite() else Vector2.ZERO
 	_remote_car_look = clampf(car_look, -PI, PI) if is_finite(car_look) else 0.0

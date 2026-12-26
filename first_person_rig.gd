@@ -448,7 +448,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	var servicing := service.x >= 0.0 and not executing
 	if executing:
 		fists = Execution.swing(int(-service.y)-20, Execution.seconds(int(-service.y)-20, service.x)) if service.y<=-22.0 and service.y>-24.0 else Vector3.ZERO
-	var choking := executing and service.y==-25.0
+	var choking := executing and service.y<=-25.0
 	_weapon.visible = _pistol_held and not servicing and not choking
 	if is_instance_valid(_carried):
 		_carried.visible = not servicing and not choking
@@ -503,6 +503,15 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_connect_arms(0.26)
 		return
 	if choking:
+		if service.y==-26.0:
+			# Leiche unter den Achseln gefasst.
+			var bob := sin(_phase)*_motion*0.012
+			_right.position = Vector3(0.225,-0.335+bob,-0.42)
+			_left.position = Vector3(-0.225,-0.335-bob,-0.42)
+			_right.rotation = Vector3(0.55,0.35,-0.25)
+			_left.rotation = Vector3(0.55,-0.35,0.25)
+			_connect_arms(0.24)
+			return
 		# Von hinten: rechter Unterarm um den Hals, die linke Hand zieht am Handgelenk.
 		var time := Execution.seconds(Execution.CHOKE, service.x)
 		var hold := smoothstep(0.0, 0.28, time)*(1.0-smoothstep(2.62, 2.95, time))

@@ -510,8 +510,10 @@ func _clear_station_people() -> void:
 
 func _update_station_people(frame_delta: float) -> void:
 	for entry in _station_people:
+		if not is_instance_valid(entry.actor):
+			continue
 		var actor: Citizen = entry.actor
-		if not is_instance_valid(actor) or actor.health<=0 or actor.is_queued_for_deletion():
+		if actor.health<=0 or actor.is_queued_for_deletion():
 			continue
 		# Wartende am Bahnhof fern aller Spieler rechnen seltener (sim_lod.gd).
 		var delta := SimLod.step(actor,frame_delta,60.0,150.0,&"_lod_station")
@@ -2486,10 +2488,10 @@ func publish_actor(actor: Citizen) -> void:
 			if civilian_report:
 				world.field_site.tag_civilian_evidence(drop)
 		# Niemand ruft von allein an: Erst wer das Blut findet, holt die Polizei (county_gore.gd).
-		if actor.reports_to_police() and (actor.wound&128)==0:
+		if (actor.wound&128)==0:
 			world.gore.add_scene(actor.global_position,actor.last_attacker)
 		_publish_corpse(actor.global_position,actor.rotation.y,actor._jacket,
-			actor.fatal_impulse if actor.fatal_point.is_finite() else actor.knock,0,actor.fatal_point,path,actor.wound)
+			actor.fatal_impulse if actor.fatal_point.is_finite() else actor.knock,0,actor.fatal_point,path,actor.wound,world.bodies.new_id(actor),actor.last_attacker)
 		actor.hide()
 	if actor.injured_until>=0.0 and actor.health>0:
 		if actor.health>1:
@@ -2533,17 +2535,14 @@ func _receive_actor(path: NodePath, state: Dictionary) -> void:
 			actor.hide()
 
 
-func _publish_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF, actor_path := NodePath(), wound := 0) -> void:
-	_spawn_corpse(at,yaw,jacket,push,peer,point,actor_path,wound)
+func _publish_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF, actor_path := NodePath(), wound := 0, id := "", killer := 0) -> void:
+	_spawn_corpse(at,yaw,jacket,push,peer,point,actor_path,wound,id,killer)
 	if not multiplayer.get_peers().is_empty():
-		_spawn_corpse.rpc(at,yaw,jacket,push,peer,point,actor_path,wound)
+		_spawn_corpse.rpc(at,yaw,jacket,push,peer,point,actor_path,wound,id,killer)
 
 
 @rpc("authority","call_remote","reliable")
-func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF, actor_path := NodePath(), wound := 0) -> void:
-	var existing := get_tree().get_nodes_in_group("county_corpses")
-	if existing.size()>=24:
-		existing.front().queue_free()
+func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF, actor_path := NodePath(), wound := 0, id := "", killer := 0) -> void:
 	var corpse := Ragdoll.new()
 	add_child(corpse)
 	corpse.add_to_group("county_corpses")
@@ -2562,7 +2561,9 @@ func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer :
 	corpse.build(at,yaw,jacket,push,point,source,wound)
 	world.gore.death(point if point.is_finite() else at+Vector3.UP*1.1,push,wound,corpse.skin_color,corpse.hair_color)
 	if (wound&128)==0:
-		world.gore.pool_under(corpse.torso(),randf_range(0.46,0.68))
+		world.gore.pool_under(corpse.torso(),randf_range(0.75,1.10))
+	if id!="" and source:
+		world.bodies.adopt(id,corpse,killer)
 	if temporary and is_instance_valid(source):
 		source.queue_free()
 	preload("res://field_audio.gd").play_at(self,&"object_impact",at,18.0,-13.0,0.73)

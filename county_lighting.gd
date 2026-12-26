@@ -21,7 +21,9 @@ const TORCH_REACH := 34.0
 const DARK_REACH := 2.6
 ## Ohne Taschenlampe bzw. Scheinwerfer sieht die Polizei auch draußen im Mondlicht schlechter.
 const MOONLIT_SHARE := 0.45
-const FORGETFUL_OFFICERS := 12
+const FORGETFUL_OFFICERS := 45
+## Fremde Lampen im Freien: je weiter hinten in der Reihe, desto schwächer, sonst addieren sie sich zu Weiß.
+const TORCH_POWER := [1.35,0.60,0.32,0.18]
 const FORGETFUL_DRIVERS := 9
 ## Häuser mit eigenen, festen Lampen oder ohne Zimmer.
 const ALWAYS_LIT := ["casino","bank","stash","parking","park"]
@@ -102,6 +104,7 @@ func _batch(mesh: Mesh, limit: int, tint: Color) -> MultiMeshInstance3D:
 	skin.albedo_color = tint
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
 	batch.mesh = mesh
 	batch.instance_count = limit
 	batch.visible_instance_count = 0
@@ -469,7 +472,7 @@ func _place_cones() -> void:
 		shapes.append(Color(_car_reach[id],0.62,cos(deg_to_rad(31.0)),cos(deg_to_rad(7.0))))
 	for i in mini(TORCHES,_bearers.size()):
 		if _present(_bearers[i]) and not _phone_only(_bearers[i]):
-			_add_torch(_bearer_pose(_bearers[i]),_torch_reach[i],21.0,2.0,poses,shapes)
+			_add_torch(_bearer_pose(_bearers[i]),_torch_reach[i],21.0,TORCH_POWER[i]*(1.0-0.55*_glare(_bearer_pose(_bearers[i]))),poses,shapes)
 	var places: Array[Vector3] = []
 	for user in _phone_users:
 		if _present(user) and (user.phone_lit() if user.has_method("phone_lit") else user.phone_lamp) and places.size()<PHONES:
@@ -507,6 +510,14 @@ func _bearer_pose(bearer: Node3D) -> Transform3D:
 	return Transform3D(bearer.global_basis.orthonormalized()*Basis(Vector3.RIGHT,-0.20),bearer.global_position+bearer.global_basis*Vector3(0.10,1.26,-0.42))
 
 
+## 0 = der Strahl geht an der Kamera vorbei, 1 = er zeigt genau hinein.
+func _glare(pose: Transform3D) -> float:
+	var view := get_viewport().get_camera_3d()
+	if not view:
+		return 0.0
+	return smoothstep(0.55,0.93,(-pose.basis.z).normalized().dot(pose.origin.direction_to(view.global_position)))
+
+
 func _place_torches(view: Camera3D) -> void:
 	var batch := _beams.multimesh
 	batch.visible_instance_count = _bearers.size()
@@ -523,6 +534,8 @@ func _place_torches(view: Camera3D) -> void:
 			# Den sichtbaren Strahl nicht durch die Wand zeichnen.
 			pose.basis = pose.basis*Basis.from_scale(Vector3.ONE*clampf((_torch_reach[i]-0.9)/7.0,0.12,1.0))
 		batch.set_instance_transform(i,pose)
+		# Wer direkt in den Strahl schaut, sieht ihn kaum: Sonst liegt er als weißer Schleier über dem Bild.
+		batch.set_instance_color(i,Color(1,1,1,(1.0-0.84*_glare(pose))/(1.0+i*0.35)))
 
 
 func _place_own() -> void:
