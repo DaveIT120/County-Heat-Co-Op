@@ -39,6 +39,7 @@ var _cone_material: StandardMaterial3D
 var vision_sources: Array[Dictionary] = []
 var _test_profiles := {}
 var _suspicion := {}
+var _questions := {}
 var _footfalls := {}
 var _devices := {}
 var _disabled := {}
@@ -945,7 +946,6 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 	var peer := player.get_multiplayer_authority()
 	var scores: Dictionary = _suspicion.get(peer,{})
 	var visible := {}
-	var warning: Array[Dictionary] = []
 	var questions: Array[NodePath] = []
 	var masked: bool = world.crime.masked(peer)
 	if masked:
@@ -987,7 +987,7 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 		var source := instance_from_id(id) as Node3D
 		var camera: bool = watch.get("camera",false)
 		var reported: bool = (camera or watch.get("guest",false)) and world.crime.wanted(peer)>0
-		if not masked or reported or not is_instance_valid(source) or (camera and not _device_active(source)):
+		if not masked or reported or not is_instance_valid(source) or not _can_watch(source) or (camera and not _device_active(source)):
 			scores.erase(id)
 			continue
 		var actor := source as Citizen
@@ -999,18 +999,45 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 			watch.seen = false
 		if watch.value<=0.0 or (actor and actor.call_progress>=0.0):
 			scores.erase(id)
-		else:
-			warning.append({"at":watch.at,"value":watch.value,"calling":false,"camera":camera})
 	_suspicion[peer] = scores
+	for actor: Node3D in get_tree().get_nodes_in_group("county_actor"):
+		if actor.health>0 and actor.heard_until>world.clock.seconds() and actor.global_position.distance_squared_to(player.global_position)<28.0*28.0:
+			questions.append(world.population.get_path_to(actor))
+	_send_awareness(peer,questions)
+
+
+func _can_watch(source: Node) -> bool:
+	var actor := source as Citizen
+	return not actor or actor.health>0 and not actor.is_injured()
+
+
+func _send_awareness(peer: int, questions: Array[NodePath]) -> void:
+	_questions[peer] = questions
+	var warning: Array[Dictionary] = []
+	for watch: Dictionary in _suspicion.get(peer,{}).values():
+		warning.append({"at":watch.at,"value":watch.value,"calling":false,"camera":watch.get("camera",false)})
 	for call in world.crime.calling_cues(peer):
 		warning.append(call)
-	for actor: Node3D in get_tree().get_nodes_in_group("county_actor"):
-		if actor.heard_until>world.clock.seconds() and actor.global_position.distance_squared_to(player.global_position)<28.0*28.0:
-			questions.append(world.population.get_path_to(actor))
 	if peer==multiplayer.get_unique_id():
 		_awareness(warning,questions)
 	elif not multiplayer.get_peers().is_empty():
 		_awareness.rpc_id(peer,warning,questions)
+
+
+## Zeuge ausgeschaltet: Seine Anzeige verschwindet sofort, nicht erst mit dem nächsten Durchgang (nur Host).
+func watcher_down(actor: Node) -> void:
+	var id := actor.get_instance_id()
+	var path: NodePath = world.population.get_path_to(actor)
+	for player in world.players.get_children():
+		var peer: int = player.get_multiplayer_authority()
+		var questions: Array[NodePath] = _questions.get(peer,[] as Array[NodePath])
+		var known: bool = _suspicion.get(peer,{}).erase(id)
+		known = world.crime.drop_call(peer,id) or known
+		if path in questions:
+			questions.erase(path)
+			known = true
+		if known:
+			_send_awareness(peer,questions)
 
 
 @rpc("authority","call_remote","unreliable_ordered")
@@ -1704,6 +1731,7 @@ func _hide_lock() -> void:
 
 func reset_session() -> void:
 	_suspicion.clear()
+	_questions.clear()
 	_footfalls.clear()
 	for site in _test_profiles:
 		if is_instance_valid(site):

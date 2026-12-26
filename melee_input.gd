@@ -1,6 +1,21 @@
 extends RefCounted
 
 const HEAVY_TIME := 0.43
+## Haltung der rechten Hand mit Nahkampfwaffe: Ruhe, ausholen, treffen, Deckung. Je Ort und Richtung, in die
+## die Waffe zeigt. Erst Ich-Ansicht (Kameraraum), dann Figur (Rumpfraum). Messer: Klinge unten aus der
+## Faust, Stich von oben. Taschenlampe: wie ein Knüppel.
+const GRIPS := {
+	&"knife":[
+		[[Vector3(0.25,0.005,-0.55),Vector3(-0.30,-0.85,-0.42)],[Vector3(0.20,0.10,-0.48),Vector3(-0.15,-0.42,-0.90)],
+			[Vector3(0.07,-0.13,-0.78),Vector3(-0.42,-0.62,-0.66)],[Vector3(0.11,-0.05,-0.46),Vector3(-1.0,-0.12,-0.20)]],
+		[[Vector3(0.31,0.55,-0.22),Vector3(-0.15,-0.80,-0.58)],[Vector3(0.29,0.80,-0.06),Vector3(-0.05,-0.45,-0.89)],
+			[Vector3(0.03,0.20,-0.46),Vector3(-0.10,-0.80,-0.60)],[Vector3(0.05,0.50,-0.31),Vector3(-1.0,0.0,-0.20)]]],
+	&"flashlight":[
+		[[Vector3(0.25,-0.06,-0.54),Vector3(-0.08,0.02,-1.0)],[Vector3(0.21,0.08,-0.46),Vector3(0.0,0.75,-0.66)],
+			[Vector3(0.03,-0.14,-0.78),Vector3(-0.22,-0.35,-0.90)],[Vector3(0.11,-0.04,-0.46),Vector3(-0.95,0.25,-0.20)]],
+		[[Vector3(0.31,0.46,-0.24),Vector3(0.0,0.0,-1.0)],[Vector3(0.29,0.78,-0.05),Vector3(0.0,0.75,-0.66)],
+			[Vector3(0.04,0.24,-0.46),Vector3(-0.20,-0.35,-0.90)],[Vector3(0.05,0.50,-0.31),Vector3(-0.95,0.25,-0.20)]]],
+}
 
 var pose := Vector3.ZERO
 var _charge := -1.0
@@ -12,6 +27,29 @@ var _strike_sent := false
 var _heavy := false
 var _hand := -1.0
 var _stun := 0.0
+
+
+## Ort und Richtung für die aktuelle Bewegung (pose: Hand, Reichweite, Deckung).
+static func grip(item: StringName, fists: Vector3, third: bool) -> Array:
+	var keys: Array = GRIPS[item][int(third)]
+	var at: Vector3 = keys[0][0]
+	var toward: Vector3 = keys[0][1]
+	var stage: Array = keys[1] if fists.y<0.0 else keys[2]
+	var share := smoothstep(0.0,0.62,-fists.y) if fists.y<0.0 else minf(1.0,fists.y)
+	at = at.lerp(stage[0],share)+Vector3.UP*(0.07*sin(PI*share) if fists.y>0.0 else 0.0)
+	toward = toward.lerp(stage[1],share).lerp(keys[3][1],fists.z).normalized()
+	return [at.lerp(keys[3][0],fists.z)+Vector3(0,-0.05,-0.05)*maxf(0.0,fists.y-1.0),toward]
+
+
+## Faust mit Schlagring: Boxhaltung, beide Hände oben. side -1 links, 1 rechts.
+static func boxing(side: float, fists: Vector3, third: bool) -> Vector3:
+	var reach := fists.y if side==signf(fists.x) else 0.0
+	var push := maxf(0.0,reach)
+	var pull := maxf(0.0,-reach)
+	var lead := 0.05 if side<0.0 else 0.0
+	if third:
+		return Vector3(side*(0.15-push*0.11+pull*0.06),0.45+pull*0.03-push*0.02,-0.27-lead-push*0.24+pull*0.15).lerp(Vector3(side*0.12,0.60,-0.21),fists.z)
+	return Vector3(side*(0.165-push*0.12+pull*0.06),-0.115+push*0.06+pull*0.02,-0.50-lead-push*0.40+pull*0.14).lerp(Vector3(side*0.11,-0.01,-0.41),fists.z)
 
 
 func input(event: InputEvent, gear: Node) -> bool:

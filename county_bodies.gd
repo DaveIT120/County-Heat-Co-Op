@@ -120,6 +120,13 @@ func _make_room() -> void:
 		_erase(farthest)
 
 
+## Der Spieler ist gestorben: Seine Opfer verschwinden, solange der Bildschirm noch rot ist.
+func forget_killer(peer: int) -> void:
+	for id in _bodies.keys():
+		if int(_bodies[id].killer)==peer and int(_bodies[id].carrier) in [0,peer]:
+			_erase(id)
+
+
 func _nearest_player(id: String) -> float:
 	var at := place(id)
 	var gap := INF

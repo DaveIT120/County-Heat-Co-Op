@@ -398,6 +398,20 @@ func _receive_scene(id: int, at: Vector3, peer: int, body := "") -> void:
 	_scenes.append({"id":id,"at":at,"peer":peer,"until":world.clock.seconds()+SPLAT_LIFE,"seen":false,"caller":0,"body":body})
 
 
+## Nach dem Tod des Spielers holt niemand mehr die Polizei wegen seiner Taten (nur Host).
+func forget_killer(peer: int) -> void:
+	for place in _scenes:
+		if int(place.peer)==peer:
+			place.seen = true
+	await get_tree().create_timer(3.2).timeout
+	if not multiplayer.is_server():
+		return
+	world.bodies.forget_killer(peer)
+	for place in _scenes.duplicate():
+		if int(place.peer)==peer:
+			_drop_scene(place.id,true)
+
+
 func scene(id: int) -> Dictionary:
 	for place in _scenes:
 		if place.id==id:

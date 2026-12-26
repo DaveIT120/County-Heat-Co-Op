@@ -138,8 +138,22 @@ static func model(root: Node3D,id: StringName) -> void:
 			Props.box(root,Vector3(0.125,0.015,0.017),Vector3.ZERO,brass)
 			Props.box(root,Vector3(0.08,0.006,0.008),Vector3.RIGHT*0.095,dark)
 		&"knife":
-			Props.box(root,Vector3(0.038,0.035,0.115),Vector3.ZERO,dark)
-			Props.box(root,Vector3(0.027,0.011,0.145),Vector3.FORWARD*0.12,Props.material("#9da9ad",0.7))
+			# Küchenmesser: genieteter Griff, Zwinge, breite Klinge mit Spitze.
+			var steel := Props.material("#c3ccd0",0.75,0.28)
+			Props.box(root,Vector3(0.022,0.034,0.120),Vector3(0,0,0.010),dark)
+			Props.box(root,Vector3(0.024,0.042,0.018),Vector3(0,-0.003,0.073),dark)
+			for i in 3:
+				Props.box(root,Vector3(0.025,0.008,0.008),Vector3(0,0,-0.026+i*0.036),steel)
+			Props.box(root,Vector3(0.026,0.044,0.014),Vector3(0,-0.003,-0.056),steel)
+			Props.box(root,Vector3(0.007,0.052,0.130),Vector3(0,-0.008,-0.127),steel)
+			var tip := PrismMesh.new()
+			tip.left_to_right = 0.0
+			tip.size = Vector3(0.052,0.090,0.007)
+			var point := MeshInstance3D.new()
+			point.mesh = tip
+			point.material_override = steel
+			point.transform = Transform3D(Basis(Vector3.DOWN,Vector3.FORWARD,Vector3.RIGHT),Vector3(0,-0.008,-0.237))
+			root.add_child(point)
 		&"flashlight":
 			var tube := Props.cylinder(root,0.021,0.205,Vector3.ZERO,dark)
 			tube.rotation.x = PI*0.5
@@ -149,9 +163,14 @@ static func model(root: Node3D,id: StringName) -> void:
 			lens.rotation.x = PI*0.5
 			Props.box(root,Vector3(0.010,0.006,0.024),Vector3(0,0.022,-0.045),brass)
 		&"brass_knuckles":
-			Props.box(root,Vector3(0.117,0.025,0.038),Vector3.ZERO,brass)
+			# Vier Ringe über den Knöcheln, davor die Schlagkante.
+			Props.box(root,Vector3(0.104,0.034,0.016),Vector3(0,0,-0.004),brass)
 			for i in 4:
-				Props.box(root,Vector3(0.016,0.027,0.045),Vector3(-0.049+i*0.032,0,-0.025),brass)
+				var at := -0.039+i*0.026
+				Props.box(root,Vector3(0.017,0.022,0.018),Vector3(at,0.002,-0.018),brass)
+				Props.box(root,Vector3(0.022,0.008,0.040),Vector3(at,0.034,0.016),brass)
+			for side in [-1,1]:
+				Props.box(root,Vector3(0.008,0.040,0.044),Vector3(side*0.050,0.012,0.016),brass)
 		&"painting":
 			Props.box(root,Vector3(0.86,0.58,0.055),Vector3.ZERO,brass)
 			Props.box(root,Vector3(0.79,0.51,0.065),Vector3.ZERO,Props.material("#82abb2"))

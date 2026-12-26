@@ -276,6 +276,30 @@ func blood_call(peer: int, at: Vector3, witness: Node3D, place: int) -> void:
 	_calls[peer][witness.get_instance_id()]["blood"] = place
 
 
+## Der Anrufer ist ausgeschaltet.
+func drop_call(peer: int, caller: int) -> bool:
+	var calls: Dictionary = _calls.get(peer,{})
+	if not calls.erase(caller):
+		return false
+	var actor := instance_from_id(caller) as Node3D
+	if is_instance_valid(actor):
+		actor.call_progress = -1.0
+	if calls.is_empty():
+		_calls.erase(peer)
+		_publish_call(peer,-1.0)
+	return true
+
+
+## Laufende Anrufe wegen dieses Spielers abbrechen.
+func drop_calls(peer: int) -> void:
+	for id in _calls.get(peer,{}):
+		var actor := instance_from_id(id) as Node3D
+		if is_instance_valid(actor):
+			actor.call_progress = -1.0
+	if _calls.erase(peer):
+		_publish_call(peer,-1.0)
+
+
 func confirm_blood(peer: int, at: Vector3) -> void:
 	_confirm(peer,at)
 

@@ -335,5 +335,54 @@ func run() -> void:
 	for i in gore._splats.multimesh.visible_instance_count:
 		walls += int(gore._splat_look[i].g>0.5 and gore._splat_at[i].y>p.global_position.y-0.6)
 	check(walls>=30 and gore._flying.is_empty(),"Kopfschuss im Zimmer: %d Flecken an Wänden und Decke" % walls)
+	# 11) Eigener Tod: Leichen, Blut und Anrufe sind weg, fremde Taten bleiben
+	w.crime.states.clear()
+	var caller := await npc("civilian",p.global_position-Vector3.UP*0.95+p.global_basis.z*1.5)
+	var victim := await npc("civilian",p.global_position-Vector3.UP*0.95-p.global_basis.z*1.5)
+	victim.wound = 256; victim.suffer(9999,p.global_position,1,0.5)
+	await wait(0.5)
+	gore.add_scene(p.global_position+Vector3(40,0,0),77)
+	w.crime._start_call(1,p.global_position,caller,true)
+	check(bodies._bodies.values().any(func(b): return b.killer==1) and gore._scenes.any(func(s): return s.peer==1),"vor dem Tod: Leiche und Tatort da")
+	p.godmode = false; p.health = 5
+	p.apply_damage(400,p.global_position+Vector3(3,0,0))
+	check(p.health==0 and not w.crime._calls.has(1) and caller.call_progress<0.0,"Tod bricht den laufenden Anruf ab")
+	await wait(4.5)
+	check(p.health==100 and not bodies._bodies.values().any(func(b): return b.killer==1) and not gore._scenes.any(func(s): return s.peer==1),"nach dem Tod: eigene Leichen und Tatorte sind weg")
+	check(gore._scenes.any(func(s): return s.peer==77) and w.crime.wanted(1)==0,"fremder Tatort bleibt, keine Sterne")
+	# 12) Anzeige über Zeugen verschwindet im selben Moment, in dem sie sterben
+	w.crime.states.clear(); w.crime.put_on_mask(1); await wait(1.2)
+	var onlooker := await npc("civilian",p.global_position-Vector3.UP*0.95-p.global_basis.z*2.0)
+	w.security._suspicion[1] = {onlooker.get_instance_id():{"value":0.6,"at":onlooker.global_position,"seen":true,"hold_until":w.clock.seconds()+3.4}}
+	w.security._send_awareness(1,[] as Array[NodePath])
+	var shown: int = p.hud.witness_cues.size()
+	remove(onlooker)
+	check(shown>=1 and p.hud.witness_cues.size()==shown-1,"Zeuge tot: Anzeige sofort weg (%d -> %d)" % [shown,p.hud.witness_cues.size()])
+	await wait(0.5)
+	check(not w.security._suspicion.get(1,{}).has(onlooker.get_instance_id()),"und sie kommt nicht wieder")
+	# 13) Jede Waffe: Schrot verletzt nur (alle Kugeln eines Schusses), danach Hinrichtung
+	Citizen.injure_chance = 1.0
+	w.crime.states.clear(); w.crime.put_on_mask(1)
+	p.teleport_on_foot(SPOT+Vector3(0,1.0,1.7)); p._view_yaw = 0.0; p.rotation.y = 0.0; await wait(1.0)
+	var styles := {}
+	for tool: StringName in [&"pump_shotgun",&"knife",&"brass_knuckles",&"flashlight",&""]:
+		p.gear._set_carried_item(&""); p.gear.set_equipped(false)
+		var prey := await npc("civilian",SPOT+Vector3(0,0,0.1))
+		if tool==&"pump_shotgun":
+			p.gear.inventory.slots.clear(); p.gear.inventory.add(tool,1)
+			p.gear._weapons[tool] = {"parts":p.gear.Catalog.factory_parts(tool),"loaded":5}; p.gear.equip_weapon(tool)
+			for pellet in 8:
+				prey.wound_power = 3; prey.wound_point = prey.global_position+Vector3.UP*1.0
+				prey.receive_shot(31,p.global_position,1,1.3,prey.wound_point)
+		else:
+			if tool!=&"": p.gear.inventory.add(tool,1); p.gear.hold_item(tool)
+			prey.receive_strike(40,p.global_position,1,2.0,true)
+		await wait(0.5)
+		check(prey.is_injured() and w.execution.target(p)==prey and p.gear.can_execute(),"%s: Opfer kniet, Hinrichtung möglich" % (tool if tool!=&"" else &"Fäuste"))
+		w.execution.request(p); await wait(0.2)
+		styles[tool] = int(w.execution._active.get(1,{}).get("style",-1))
+		await wait(3.2)
+		check(not is_instance_valid(prey) or prey.health==0,"und danach ist es tot")
+	check(styles=={&"pump_shotgun":1,&"knife":2,&"brass_knuckles":3,&"flashlight":3,&"":3},"passende Hinrichtung je Waffe %s" % styles)
 	print("failures: ",failures)
 	quit(failures)

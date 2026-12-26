@@ -12,6 +12,7 @@ const Models := preload("res://weapon_models.gd")
 const Items := preload("res://item_models.gd")
 const Clothes := preload("res://wearable_models.gd")
 const BLUR := preload("res://customize_blur.gdshader")
+const Melee := preload("res://melee_input.gd")
 const Execution := preload("res://county_execution.gd")
 const SCOPE_VIEW := preload("res://scope_view.gdshader")
 ## Waffe nah am Körper. Lange Waffen reichen mit dem Schaft neben die Kamera; das aufgebaute MG bleibt weiter vorn.
@@ -49,6 +50,7 @@ var _weapon: Node3D
 var _geometry: Node3D
 var _carried: Node3D
 var _carried_id: StringName
+var _carried_twin: Node3D
 var _service_prop: Node3D
 var _service_id: StringName
 var _reload_shell: MeshInstance3D
@@ -389,11 +391,17 @@ func set_carried_item(item: StringName) -> void:
 		_rig.remove_child(_carried)
 		_carried.queue_free()
 		_carried = null
+	if is_instance_valid(_carried_twin):
+		_carried_twin.queue_free()
+		_carried_twin = null
 	_carried_id = item
 	if item != &"":
 		_carried = Props.pivot(_rig, Vector3(0.11, -0.23, -0.69))
 		_carried.rotation_degrees = Vector3(8, -15, 2)
 		Items.build(_carried, item, true)
+		if item==&"brass_knuckles":
+			_carried_twin = Props.pivot(_rig, Vector3.ZERO)
+			Items.build(_carried_twin, item, true)
 
 
 func set_weapon(id: StringName) -> void:
@@ -452,6 +460,8 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_weapon.visible = _pistol_held and not servicing and not choking
 	if is_instance_valid(_carried):
 		_carried.visible = not servicing and not choking
+	if is_instance_valid(_carried_twin):
+		_carried_twin.visible = _carried.visible
 	_update_service_prop(service_item if servicing and (service.x>=0.30 or service.y<0.0) else &"")
 	var can_aim := visible_view and _pistol_held and action == &"" and not _customizing
 	_ads_weight = move_toward(_ads_weight, float(aiming and can_aim), delta * 8.5)
@@ -608,9 +618,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 				_right.position = _carried.position + Vector3(grip,-0.08,0.05)
 				_left.position = _carried.position + Vector3(-grip,-0.08,0.05)
 			elif _carried_id in Catalog.Valuables.MELEE:
-				_pose_fists(Vector3(1.0,fists.y,fists.z))
-				_carried.position = _right.position + Vector3(-0.02,0.05,-0.065)
-				_carried.rotation = _right.rotation
+				_pose_melee(fists,executing)
 			elif throw_charge >= 0.0:
 				var draw_back := lerpf(0.16, 1.0, throw_charge)
 				var pull := Vector3(0.21, 0.20, 0.22) * draw_back
@@ -759,6 +767,31 @@ func _update_service_prop(item: StringName) -> void:
 		_service_prop = Props.pivot(_right, Vector3(0, 0.05, -0.055))
 		_service_prop.scale = Vector3.ONE * 0.65
 		preload("res://activity_prop.gd").build(_service_prop,item)
+
+
+## Nahkampfwaffe in der Hand: Haltungen in melee_input.gd.
+func _pose_melee(fists: Vector3, executing: bool) -> void:
+	var sway := Vector3(sin(_phase)*0.010,cos(_phase*2.0)*0.007,0.0)*_motion
+	if _carried_id==&"brass_knuckles":
+		for index in 2:
+			var side := -1.0 if index==0 else 1.0
+			var hand := _left if index==0 else _right
+			var push := maxf(0.0,fists.y) if side==signf(fists.x) else 0.0
+			hand.position = Melee.boxing(side,fists,false)+sway*side
+			hand.rotation = Vector3(0.50-push*0.45+fists.z*0.35,side*(0.24-push*0.16),side*(0.16+push*0.35))
+			var ring := _carried_twin if index==0 else _carried
+			ring.transform = hand.transform*Transform3D(Basis.IDENTITY,Vector3(0,0.010,-0.052))
+		return
+	var held := Melee.grip(_carried_id,fists,false)
+	_right.position = held[0]+sway
+	_right.rotation = Vector3(lerpf(0.95,0.35,clampf(fists.y,0.0,1.0)),-0.12,0.10)
+	_carried.position = _right.position
+	_carried.basis = Basis.looking_at(held[1],Vector3.BACK if absf(held[1].z)<0.93 else Vector3.UP)
+	# Die linke Hand bleibt offen vor dem Körper; bei der Hinrichtung packt sie das Opfer.
+	_left.position = Vector3(-0.23,-0.24,-0.52).lerp(Vector3(-0.12,-0.09,-0.43),fists.z)-sway
+	if executing:
+		_left.position = Vector3(-0.13,-0.20,-0.68)
+	_left.rotation = Vector3(0.40,0.22,-0.25)
 
 
 func _pose_fists(fists: Vector3) -> void:

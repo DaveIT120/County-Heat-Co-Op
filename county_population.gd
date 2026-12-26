@@ -2525,6 +2525,8 @@ func publish_actor(actor: Citizen) -> void:
 	if not multiplayer.is_server():
 		return
 	var path := get_path_to(actor)
+	if actor.health==0 or actor.injured_until>=0.0:
+		world.security.watcher_down(actor)
 	if actor.health == 0 and int(_actor_states.get(path,{}).get("health",100)) > 0:
 		var loot: Array = actor.take_death_items()
 		var civilian_report := not actor.uniform and actor.reports_to_police()
@@ -2676,6 +2678,8 @@ func player_down(peer: int, hit_direction: Vector3) -> void:
 	_corpse_at[peer] = now
 	_end_mafia_pursuit(peer)
 	world.crime.clear_mask(peer)
+	world.crime.drop_calls(peer)
+	world.gore.forget_killer(peer)
 	world.field_site.melee.confirm_melee_death(peer)
 	var at := player.global_position-Vector3.UP*0.80
 	_publish_corpse(at,player.rotation.y,Color("#537686"),hit_direction.limit_length(3.0),peer)

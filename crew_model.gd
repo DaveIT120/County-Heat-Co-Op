@@ -50,6 +50,7 @@ var _outfit: Dictionary = {}
 var _carry_anchor: Node3D
 var _carry_model: Node3D
 var _carried_id: StringName
+var _carry_twin: Node3D
 var _service_anchor: Node3D
 var _service_model: Node3D
 var _service_id: StringName
@@ -569,12 +570,29 @@ func set_carried_item(item: StringName) -> void:
 		_carry_anchor.remove_child(_carry_model)
 		_carry_model.queue_free()
 		_carry_model = null
+	if is_instance_valid(_carry_twin):
+		_carry_twin.queue_free()
+		_carry_twin = null
+	_carry_anchor.position = Vector3(0,-0.235,-0.067)
+	_carry_anchor.rotation = Vector3(-1.03,0,0)
 	_carried_id = item
 	if item != &"" and not Catalog.item(item).is_empty():
 		_held_pistol.hide()
 		_carry_model = Props.pivot(_carry_anchor, Vector3.ZERO)
 		_carry_model.scale = Vector3.ONE * 0.72
 		Items.build(_carry_model, item, true)
+		if item in Catalog.Valuables.MELEE:
+			_carry_model.scale = Vector3.ONE
+			_carry_anchor.position = Vector3(0,-0.235,0)
+		if item==&"brass_knuckles":
+			# Über der Faust, eine an jeder Hand.
+			_carry_anchor.position = Vector3(0,-0.292,0)
+			_carry_anchor.rotation = Vector3(-PI*0.5,0,0)
+			_carry_model.scale = Vector3.ONE*1.25
+			_carry_twin = Props.pivot(_forearms[0],_carry_anchor.position)
+			_carry_twin.rotation = _carry_anchor.rotation
+			_carry_twin.scale = _carry_model.scale
+			Items.build(_carry_twin,item,true)
 
 
 func raise_hands() -> void:
@@ -834,10 +852,14 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 			_thighs[1].rotation.x = 0.95
 			_shins[0].rotation.x = -1.33
 			_shins[1].rotation.x = -1.39
-	elif not _held_pistol.visible and (not _carry_anchor.visible or _carried_id in Catalog.Valuables.MELEE) and seat < 0.04 and (absf(fists.y) > 0.003 or fists.z > 0.003):
+	elif _carry_anchor.visible and _carried_id in Catalog.Valuables.MELEE and seat<0.04 and not executing and charge<0.0:
+		_pose_melee(fists)
+	elif not _held_pistol.visible and not _carry_anchor.visible and seat < 0.04 and (absf(fists.y) > 0.003 or fists.z > 0.003):
 		_pose_fists(fists)
 	if executing:
 		_pose_execution(service.x,int(-service.y)-20)
+	if is_instance_valid(_carry_twin):
+		_carry_twin.visible = _carry_anchor.visible
 	if _carry_anchor.visible and charge >= 0.0:
 		var draw_back := lerpf(0.25, 1.0, charge)
 		_arms[1].rotation = _arms[1].rotation.lerp(Vector3(0.39, 0.22, 0.59), draw_back)
@@ -868,7 +890,10 @@ func _pose_execution(share: float, style: int) -> void:
 		return
 	if style in [Execution.KNIFE,Execution.FISTS]:
 		var fists := Execution.swing(style,time)
-		_pose_fists(fists)
+		if _carried_id in Catalog.Valuables.MELEE:
+			_pose_melee(fists)
+		else:
+			_pose_fists(fists)
 		_hips.rotation.x = -0.16-maxf(0.0,fists.y)*0.22
 		_hips.position.y -= 0.05+maxf(0.0,fists.y)*0.06
 		if fists.x>0.0:
@@ -986,6 +1011,23 @@ func _set_service_item(item: StringName) -> void:
 		_service_model = Props.pivot(_service_anchor, Vector3.ZERO)
 		_service_model.scale = Vector3.ONE * 0.64
 		preload("res://activity_prop.gd").build(_service_model,item)
+
+
+## Nahkampfwaffe: Haltungen in melee_input.gd.
+func _pose_melee(fists: Vector3) -> void:
+	const Melee := preload("res://melee_input.gd")
+	if _carried_id==&"brass_knuckles":
+		for index in 2:
+			_reach_hand(index,Melee.boxing(-1.0 if index==0 else 1.0,fists,true),1.0)
+		_hips.rotation.y = -fists.x*fists.y*0.30
+		return
+	var held := Melee.grip(_carried_id,fists,true)
+	_reach_hand(1,held[0],1.0)
+	_reach_hand(0,Vector3(-0.21,0.20,-0.30).lerp(Vector3(-0.12,0.42,-0.30),fists.z),0.85)
+	var toward: Vector3 = held[1]
+	_carry_anchor.global_basis = _torso.global_basis.orthonormalized()*Basis.looking_at(toward,Vector3.BACK if absf(toward.z)<0.93 else Vector3.UP)
+	_hips.rotation.y = -fists.y*0.22
+	_hips.rotation.x -= maxf(0.0,fists.y)*0.14
 
 
 func _pose_fists(fists: Vector3) -> void:
