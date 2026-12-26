@@ -102,6 +102,23 @@ func run() -> void:
 	check(flat(crime.last_position(1),player.global_position)<1.0,"Hubschrauber sieht das Auto: alle wissen es")
 	car.driver_id = 0; player.vehicle = null
 
+	# Besatzung tot: Der Wagen bleibt stehen
+	clear()
+	await frames(5)
+	population.dispatch(9100,watch,player.global_position,"police",1,NodePath(),2)
+	await frames(12)
+	var squad: Dictionary = population._dispatches.back()
+	var parked: Node3D = squad.car
+	for officer in squad.crew: officer.receive_shot(999,player.global_position,1,0.2)
+	await frames(60*40)
+	check(is_instance_valid(parked) and not parked.is_queued_for_deletion() and population._deserted.size()==1 and population._dispatches.all(func(u): return u.serial!=9100),"40 s nach dem Tod der Besatzung steht der Wagen noch, zählt aber nicht als Einsatz")
+	population._deserted[0].empty_since = -1000.0
+	await frames(90)
+	check(is_instance_valid(parked),"solange ein Spieler in der Nähe ist, bleibt er")
+	parked.global_position += Vector3(400,0,0)
+	await frames(90)
+	check(not is_instance_valid(parked) and population._deserted.is_empty(),"abgelaufen und keiner da: verschwindet")
+
 	# Festgefahrene Streife
 	clear()
 	await frames(5)

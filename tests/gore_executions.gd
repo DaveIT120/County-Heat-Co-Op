@@ -251,15 +251,22 @@ func run() -> void:
 		await physics_frame
 	var walked := p.global_position.distance_to(start)
 	check(walked>1.5 and walked<9.0 and hung.resting_place().distance_to(p.global_position)<1.3,"sie kommt mit, langsamer als normal (%.1f m)" % walked)
-	bodies.request_release(false)
+	var press := func(action: StringName) -> void:
+		var event := InputEventAction.new(); event.action = action; event.pressed = true
+		p.input_enabled = true
+		p.gear.handle_input(event)
+	press.call(&"inspect_weapon"); await wait(0.2)
+	check(p.gear.dragging(),"F legt die Leiche nicht ab")
+	press.call(&"interact")
 	await wait(4.0)
 	check(not p.gear.dragging() and hung.resting_place().y<0.6 and is_instance_valid(hung._baked),"abgelegt, liegt still und ist zusammengefasst")
 	p.teleport_on_foot(hung.resting_place()+Vector3(0,0.9,0.9))
 	await wait(0.4)
 	check(p.gear._finisher==&"grab_body","Taste bietet Tragen an")
-	bodies.request_grab(bodies.reachable(p))
+	p.gear._focus = &""
+	press.call(&"interact")
 	await wait(0.7)
-	check(p.gear.dragging() and hung._baked==null,"wieder aufgehoben")
+	check(p.gear.dragging() and hung._baked==null,"E: wieder aufgehoben")
 	bodies.request_release(true)
 	await wait(0.15)
 	check(hung._parts[0].linear_velocity.length()>0.8,"geworfen")

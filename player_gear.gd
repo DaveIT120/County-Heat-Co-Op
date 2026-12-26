@@ -53,6 +53,7 @@ var _third_shot_queued := false
 var _third_shot_ready := false
 var _focus: StringName
 var _finisher: StringName
+var _cleanable := false
 var _message := ""
 var _message_time := 0.0
 var _camera_was_third := false
@@ -146,9 +147,7 @@ func empty_hands() -> void:
 
 func handle_input(event: InputEvent) -> bool:
 	if dragging():
-		if event.is_action_pressed("inspect_weapon"):
-			site.get_parent().bodies.request_release(false)
-		elif event.is_action_pressed("fire"):
+		if event.is_action_pressed("fire"):
 			site.get_parent().bodies.request_release(true)
 		elif event.is_action_pressed("interact"):
 			_take_pressed = true
@@ -179,9 +178,11 @@ func handle_input(event: InputEvent) -> bool:
 	elif event.is_action_pressed("reload"):
 		reload()
 	elif event.is_action_pressed("inspect_weapon"):
-		if _finisher in [&"execute",&"choke"] and _finish_off():
+		if site.get_parent().security.try_intimidate(player):
 			pass
-		elif not site.get_parent().security.try_intimidate(player) and not _finish_off():
+		elif _cleanable:
+			site.get_parent().gore.request_clean(site.get_parent().gore.reachable(player))
+		else:
 			inspect()
 	elif event.is_action_pressed("holster"):
 		set_equipped(not equipped)
@@ -266,6 +267,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	if available and site and _focus==&"" and site.get_parent().get("heist"):
 		_focus = site.get_parent().heist.nearby_focus(player)
 	_finisher = &""
+	_cleanable = false
 	if available and site and not driving and dragging():
 		_finisher = &"drop_body"
 	elif available and site and not driving:
@@ -275,9 +277,8 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 			_finisher = &"choke"
 		elif not carrying_cargo() and not busy() and not deploying and site.get_parent().bodies.reachable(player)!="":
 			_finisher = &"grab_body"
-		elif not carrying_cargo() and site.get_parent().gore.reachable(player)!=0:
-			_finisher = &"clean_blood"
-	if _take_pressed and available:
+		_cleanable = not carrying_cargo() and site.get_parent().gore.reachable(player)!=0
+	if _take_pressed and available and not _finish_off():
 		_interact()
 	available = available and not busy()
 	_update_mount(delta, available and not driving, grounded)
@@ -415,24 +416,27 @@ func execution_shot(style: int) -> void:
 	_refresh()
 
 
-## Taste für Hinrichten, Würgen und Wegwischen. false: Sie macht, was sie sonst macht.
+## Benutzen-Taste am Gegner oder an der Leiche. false: Sie macht, was sie sonst macht.
 func _finish_off() -> bool:
 	if _finisher in [&"execute",&"choke"]:
 		site.get_parent().execution.request(player)
 		return true
-	if _finisher==&"grab_body":
-		site.get_parent().bodies.request_grab(site.get_parent().bodies.reachable(player))
+	# Türen und Beute gehen vor, sonst käme man neben einer Leiche an nichts heran.
+	if _finisher==&"drop_body" and not _passage_ahead():
+		site.get_parent().bodies.request_release(false)
 		return true
-	if _finisher==&"clean_blood":
-		site.get_parent().gore.request_clean(site.get_parent().gore.reachable(player))
+	if _finisher==&"grab_body" and _focus==&"":
+		site.get_parent().bodies.request_grab(site.get_parent().bodies.reachable(player))
 		return true
 	return false
 
 
+func _passage_ahead() -> bool:
+	return String(_focus).begins_with("interior_door") or site!=null and not site.travel_label(_focus).is_empty()
+
+
 func _interact() -> void:
-	if dragging() and not (String(_focus).begins_with("interior_door") or site!=null and not site.travel_label(_focus).is_empty()):
-		if _focus!=&"":
-			notice("Erst die Leiche ablegen.")
+	if dragging() and not _passage_ahead():
 		return
 	if String(_focus).begins_with("heist_"):
 		var heist: Node3D = site.get_parent().heist
@@ -523,15 +527,16 @@ func _interact() -> void:
 
 func _context_label() -> String:
 	var label := _focus_label()
-	if _finisher==&"" or _finisher==&"clean_blood" and _message_time>0.0:
-		return label
+	var wipe := "[%s] Blut wegwischen" % Bindings.display_name(&"inspect_weapon") if _cleanable and _message_time<=0.0 else ""
+	if _finisher==&"" or _finisher==&"grab_body" and _focus!=&"":
+		return label if wipe.is_empty() else wipe if label.is_empty() else label+"     "+wipe
 	if _finisher==&"drop_body":
 		var over: bool = site.get_parent().bodies.railing(player)>0.0
-		var hint := "[%s] Ablegen     [%s] %s" % [Bindings.display_name(&"inspect_weapon"),Bindings.display_name(&"fire"),"Darüber werfen" if over else "Werfen"]
-		return hint if label.is_empty() or not String(_focus).begins_with("interior_door") else label+"     "+hint
-	var title: String = {&"grab_body":"Leiche tragen",&"execute":"Hinrichten",&"choke":"Lautlos würgen",&"clean_blood":"Blut wegwischen"}[_finisher]
-	var extra := "[%s] %s" % [Bindings.display_name(&"inspect_weapon"),title]
-	return extra if label.is_empty() or _finisher not in [&"clean_blood",&"grab_body"] else label+"     "+extra
+		var hint := "[%s] %s" % [Bindings.display_name(&"fire"),"Darüber werfen" if over else "Werfen"]
+		return label+"     "+hint if _passage_ahead() and not label.is_empty() else "[%s] Ablegen     %s" % [Bindings.display_name(&"interact"),hint]
+	var title: String = {&"grab_body":"Leiche tragen",&"execute":"Hinrichten",&"choke":"Lautlos würgen"}[_finisher]
+	var extra := "[%s] %s" % [Bindings.display_name(&"interact"),title]
+	return extra if wipe.is_empty() or _finisher!=&"grab_body" else extra+"     "+wipe
 
 
 func _focus_label() -> String:

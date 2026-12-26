@@ -21,6 +21,9 @@ const PURSUIT_CREW := 2
 ## So weit sieht und schießt ein Beamter vom Gitter aus durch den Lüftungsschacht.
 const DUCT_REACH := 13.0
 const REPLACE_AFTER := 20.0
+## Wagen ohne lebende Besatzung bleiben mindestens so lange stehen, und solange ein Spieler in der Nähe ist.
+const DESERTED_TIME := 180.0
+const DESERTED_LIMIT := 8
 const SPAWN_NPCS := ["npc","civilian","armed_civilian","police","stash_guard","armored_guard","shady_dealer"]
 const MAX_CHEAT_NPCS := 16
 ## Schüsse ohne Schalldämpfer: Hörweite im Freien, durch Wände, Dauer und Tempo der Flucht.
@@ -57,6 +60,8 @@ var _plan_index := 0
 var _steps := 1
 var _refresh := 0.0
 var _dispatches: Array[Dictionary] = []
+var _deserted: Array[Dictionary] = []
+var _deserted_look := 0.0
 ## Schlüssel: Vector2i(Spieler, Platz im Verband)
 var _air_units := {}
 var _air_ready := {}
@@ -152,6 +157,9 @@ func reset_session() -> void:
 	for data in _dispatches:
 		_free_unit(data)
 	_dispatches.clear()
+	for data in _deserted:
+		_free_unit(data)
+	_deserted.clear()
 	for unit in _air_units.keys():
 		_remove_air(unit)
 	_air_ready.clear()
@@ -315,6 +323,7 @@ func _physics_process(delta: float) -> void:
 			if unit_delta<=0.0:
 				continue
 		_update_dispatch(data,unit_delta,crossing_people)
+	_tidy_deserted(delta)
 	_update_air(delta)
 	_update_sirens()
 	if multiplayer.is_server():
@@ -2301,7 +2310,7 @@ func sync_response(peer: int) -> void:
 	for unit in _air_units:
 		_spawn_air.rpc_id(peer,unit,_air_units[unit].global_position)
 		_air_damage.rpc_id(peer,unit,_air_units[unit].health)
-	for unit in _dispatches:
+	for unit in _dispatches+_deserted:
 		if not is_instance_valid(unit.car):
 			continue
 		var crew := []
@@ -2865,6 +2874,49 @@ func _disembark(data: Dictionary) -> void:
 		responder.nav_target = Vector3.INF
 
 
+## Alle tot: Der Wagen bleibt leer stehen, gehört aber zu keinem Einsatz mehr.
+func _desert(data: Dictionary) -> void:
+	_dispatches.erase(data)
+	var car: Vehicle = data.car
+	if car.despawned:
+		_free_unit(data)
+		return
+	if data.arrival<0.0 and not car.player_owned:
+		_disembark(data)
+		car.speed = 0.0
+	_free_unit(data,true)
+	data.crew = []
+	data.empty_since = clock.seconds()
+	_deserted.append(data)
+
+
+## Nur der Host entscheidet, wann ein leerer Wagen verschwindet.
+func _tidy_deserted(delta: float) -> void:
+	_deserted_look -= delta
+	if _deserted_look>0.0:
+		return
+	_deserted_look = 1.0
+	_deserted = _deserted.filter(func(data): return _traffic_car_live(data.car) and not data.car.player_owned)
+	if not multiplayer.is_server():
+		return
+	for data in _deserted:
+		if (clock.seconds()-float(data.empty_since)>DESERTED_TIME or _deserted.size()>DESERTED_LIMIT) and not _unit_near_player(data):
+			_clear_deserted(data.serial)
+			if not multiplayer.get_peers().is_empty():
+				_clear_deserted.rpc(data.serial)
+			return
+
+
+@rpc("authority","call_remote","reliable")
+func _clear_deserted(serial: int) -> void:
+	for data in _deserted+_dispatches:
+		if data.serial==serial and data.crew.is_empty():
+			_free_unit(data)
+			_deserted.erase(data)
+			_dispatches.erase(data)
+			return
+
+
 func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2Array) -> void:
 	var now: float = clock.seconds()
 	var car: Vehicle = data.get("car") if is_instance_valid(data.get("car")) else null
@@ -2881,8 +2933,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 		return
 	var wanted: bool = suspect!=null and (mafia or stars>0) and suspect.health>0
 	if not data.crew.any(func(actor): return is_instance_valid(actor) and actor.health>0):
-		_free_unit(data,car.player_owned and not car.despawned)
-		_dispatches.erase(data)
+		_desert(data)
 		return
 	if _update_mafia_conflict(data,delta):
 		return
