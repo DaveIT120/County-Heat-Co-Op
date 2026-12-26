@@ -75,6 +75,7 @@ func build(heist_layout: Script = null) -> void:
 	_link_bridge(Vector2(-508,-1610),Vector2(-252,-1610),8)
 	_link_bridge(Vector2(1200,836),Vector2(1200,1124),9)
 	_plan_bus_bays()
+	travel.join_crossings(SPANS)
 	_build_viaduct("WestLink",WEST_LINK,10.5)
 	_build_viaduct("EastLink",EAST_LINK,11.0)
 	_build_viaduct("CentralViaduct", CENTRAL, 10.5)

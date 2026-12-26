@@ -75,8 +75,6 @@ Use `outfit_catalog.gd` for wardrobe items and game protection values. The light
 
 Use `item_models.gd` for shared pickup and hand geometry, and `wearable_models.gd` for worn meshes. Ammo, clothing, and attachments use distinct table and hand meshes. When a supply item is held, the character holsters its weapon model. The same configurable input customizes an equipped gun in gameplay and drops the selected stack from the inventory. Throws spend one item from the held stack.
 
-The static `police_officer.tscn` is a reusable County Police model. Its exported primary and sidearm use weapon catalog IDs. The initial figure has a light carbine, holstered County Pistol, uniform, and patrol vest. It uses an idle pose without gameplay AI.
-
 ## Arsenal and ammunition
 
 | Ammunition | Weapons |
@@ -178,6 +176,10 @@ Near a property, the HUD shows its name and difficulty from 0.1 to 10. Press **L
 Each residence has a seeded owner and a daily schedule. Residents can sleep, use the bathroom, go to work, cook, shop, walk to parks and drive to parking garages. Office shifts last for three to four in-game hours, and cooking lasts roughly two. Distant residents and vehicle trips advance from the schedule without a full model. Moving between floors keeps the staff on their existing shift.
 
 Drivers keep right, indicate turns, and yield to crossing pedestrians. Destinations reserve a free parking bay before residents leave. Public lots and garages share the same reservation system. Traffic cars use the County Sedan's controls, storage, and damage system. Use **E** at a stopped or slow car's driver door to take it, ejecting its visible driver if occupied. Distant sedan models are replaced by full vehicles as players approach. The county runs up to 16 civilian actors, 12 full civilian sedans and 6 active civilian trips.
+
+Through traffic (`county_road_traffic.gd`) fills the streets around each player: up to 14 cars in town by day, 8 at night, 7 in the country and 6 during a chase from two stars. Cars appear out of sight and leave the world past 80 m, or 98 m while a player is looking at them. They obey signals, give way, pass standing vehicles, honk at players in their way and pull over for sirens. A driver who makes no progress for 13 seconds tries to turn around and disappears after 30. The host decides; other players receive the list of junctions and the progress.
+
+Police and other pursuers leave the road when the suspect does (`county_rough_drive.gd`). They drive around houses, trees and steep slopes.
 
 Police and ambulance units patrol periodically. Vehicles wait for a clear spawn position. A civilian fight or crash calls one police car, with an ambulance when needed. Only the nearest active siren is audible, even when several units have their lights on. Response vehicles brake behind other traffic and look for a clear way around stationary vehicles. Driverless civilian cars on the road move to an available shoulder. Officers investigate and can fire at a hostile suspect they can see. Medics treat living casualties and interrupt fights. Residents and officers can die.
 

@@ -9,7 +9,6 @@ const Catalog := preload("res://weapon_catalog.gd")
 const Models := preload("res://weapon_models.gd")
 const Items := preload("res://item_models.gd")
 const Outfits := preload("res://outfit_catalog.gd")
-const PoliceOfficer := preload("res://police_officer.tscn")
 const VehicleParts := preload("res://vehicle_parts.gd")
 const Pickup := preload("res://field_pickup.gd")
 const Wheel := preload("res://car_wheel.gd")
@@ -31,7 +30,6 @@ var helicopters: Array[Car] = []
 var loot_bags: Array[Node3D] = []
 var focused_car: Car
 var melee: Melee
-var _officer: StaticBody3D
 @onready var _landscape: Node3D = get_parent().get_node("Landscape")
 var _loot: Dictionary = {}
 var _targets: Array[Node3D] = []
@@ -83,10 +81,6 @@ func _ready() -> void:
 	_build_service_loot()
 	_build_melee_loot()
 	_build_spawn_button()
-	_officer = PoliceOfficer.instantiate() as StaticBody3D
-	_officer.position = Vector3(-38.1,0.12,7.3)
-	_officer.rotation.y = PI
-	add_child(_officer)
 	_range_geometry = Node3D.new()
 	_range_geometry.name = "RangeGeometry"
 	add_child(_range_geometry)
@@ -399,7 +393,6 @@ func reset_session() -> void:
 	for helicopter in helicopters:
 		helicopter.reset_session()
 	_landscape.reset_saplings()
-	_officer.reset_pose()
 	_last_shot.clear()
 	_deployed.clear()
 	for action in _pickups.keys():
@@ -452,8 +445,6 @@ func sync_peer(peer: int) -> void:
 		_sync_dummy_hits.rpc_id(peer, _dummy_hits)
 		for record in _landscape.fallen_saplings():
 			_fall_sapling.rpc_id(peer, record.path, record.owner, record.direction, false)
-		if not _officer.fallen_direction.is_zero_approx():
-			_fall_officer.rpc_id(peer, _officer.fallen_direction, false)
 		for action in _pickups:
 			var body: Pickup = _pickups[action]
 			_receive_pickup.rpc_id(peer, action, body.item, body.quantity, body.weapon_state, body.global_transform)
@@ -468,8 +459,6 @@ func release_pickup_claims(peer: int) -> void:
 
 func knock_vehicle_obstacle(hit: KinematicCollision3D, direction: Vector3) -> bool:
 	var collider: Object = hit.get_collider()
-	if collider == _officer and knock_officer(direction):
-		return true
 	if collider is StaticBody3D and collider.has_meta("saplings"):
 		var path := _landscape.get_path_to(collider)
 		var owner: int = collider.shape_find_owner(hit.get_collider_shape_index())
@@ -480,22 +469,9 @@ func knock_vehicle_obstacle(hit: KinematicCollision3D, direction: Vector3) -> bo
 	return false
 
 
-func knock_officer(direction: Vector3) -> bool:
-	if not _officer.knock_down(direction):
-		return false
-	if not multiplayer.get_peers().is_empty():
-		_fall_officer.rpc(direction, true)
-	return true
-
-
 @rpc("authority", "call_remote", "reliable")
 func _fall_sapling(path: NodePath, owner: int, direction: Vector3, animated: bool) -> void:
 	_landscape.fell_sapling(path, owner, direction, animated)
-
-
-@rpc("authority", "call_remote", "reliable")
-func _fall_officer(direction: Vector3, animated: bool) -> void:
-	_officer.knock_down(direction, animated)
 
 
 func is_loot(action: StringName) -> bool:
@@ -1185,11 +1161,6 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			hit = {}
 		if collider is Fixture and collider.kind == "vase":
 			interiors.activate(collider,peer)
-		if collider == _officer and _officer != null:
-			_officer.health = maxi(0,_officer.health-31)
-			if _officer.health == 0:
-				var shove := Vector3(direction.x,0,direction.z).normalized()
-				knock_officer(shove if not shove.is_zero_approx() else Vector3.FORWARD)
 		endpoints.append(impact)
 		# Bei Fleisch gibt es kein Einschussloch, sondern Blut (Ziel -3).
 		normals.append(Vector3.ZERO if flesh else hit.get("normal", Vector3.ZERO))
@@ -1205,7 +1176,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 				vehicle_hits[vehicle].body += 1
 		var target := -2 if vehicle == car else int(collider.get_meta("target_index", -1)) if collider else -1
 		targets.append(FLESH if flesh else target)
-		confirmed = confirmed or target >= 0 or vehicle != null or collider == _officer
+		confirmed = confirmed or target >= 0 or vehicle != null
 		_find_threatened_peers(peer, from, impact, threatened)
 	get_parent().security.register_warning_shot(shooter,from,endpoints)
 	_notify_threatened(threatened,from)

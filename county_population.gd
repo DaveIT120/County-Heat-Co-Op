@@ -41,6 +41,7 @@ const AIR_REPLACEMENT := 75.0
 const STUCK_TIME := 10.0
 const STUCK_TIME_NEAR := 18.0
 const LEFT_BEHIND_TIME := 25.0
+const STUCK_DRIVER := 30.0
 ## So dicht dran zählt als "fast gefunden" und hält den Flucht-Countdown zurück.
 const PANIC_SPEED := 4.8
 var _cheat_npcs := {}
@@ -90,6 +91,7 @@ var _corpse_at := {}
 var _mafia_sighting_at := 0.0
 var fleet: GarageFleet
 var road_traffic: Node3D
+var rough: Node3D
 
 
 func build(host: Node3D, landscape: Node3D, county: Node3D, county_clock: Node) -> void:
@@ -132,6 +134,10 @@ func build(host: Node3D, landscape: Node3D, county: Node3D, county_clock: Node) 
 	road_traffic.name = "RegionalTraffic"
 	add_child(road_traffic)
 	road_traffic.setup(host,land)
+	rough = preload("res://county_rough_drive.gd").new()
+	rough.name = "RoughDrive"
+	add_child(rough)
+	rough.setup(host,city)
 
 
 func _nearest(options: Array, from: Vector3) -> Node3D:
@@ -901,6 +907,8 @@ func _update_resident(data: Dictionary, delta: float, pedestrians: PackedVector2
 				_plan(data,activity_at(data.record,clock.minutes))
 		elif is_instance_valid(data.car):
 			avatar.pose_driver(delta)
+			if multiplayer.is_server():
+				_watch_progress(data,delta)
 		return
 	if investigate(avatar,delta):
 		return
@@ -1134,6 +1142,49 @@ func _depart(data: Dictionary, destination: Node3D, on_road := false) -> void:
 	data.avatar.occupy_vehicle(true,car)
 
 
+## Bewohner im Auto, der nicht vorankommt (rote Ampel zählt nicht): erst am Hindernis vorbei, nach
+## STUCK_DRIVER Sekunden verschwindet er, und sein Wagen steht wieder zu Hause.
+func _watch_progress(data: Dictionary, delta: float) -> void:
+	var car: Vehicle = data.car
+	var at := _xy(car.global_position)
+	var waiting: bool = data.step<data.driving.size() and data.driving[data.step].controlled and not clock.cars_may_cross(data.driving[data.step].east) and at.distance_to(data.driving[data.step].at)<2.0
+	if not data.has("progress_at") or at.distance_to(data.progress_at)>2.5:
+		data.progress_at = at
+		data.stuck = 0.0
+		data.freed = false
+	elif not waiting:
+		data.stuck += delta
+	if data.stuck>STUCK_DRIVER*0.4 and not data.freed:
+		data.freed = true
+		var nearest: Node3D
+		var gap := 9.0
+		for other: Node3D in get_tree().get_nodes_in_group("county_vehicle"):
+			if other!=car and other.driver_id==0 and other.global_position.distance_to(car.global_position)<gap:
+				gap = other.global_position.distance_to(car.global_position)
+				nearest = other
+		if nearest:
+			_pass_through(world.get_path_to(car),world.get_path_to(nearest))
+			if not multiplayer.get_peers().is_empty():
+				_pass_through.rpc(world.get_path_to(car),world.get_path_to(nearest))
+	elif data.stuck>STUCK_DRIVER:
+		var path := get_path_to(data.avatar)
+		_give_up_trip(path)
+		if not multiplayer.get_peers().is_empty():
+			_give_up_trip.rpc(path)
+
+
+@rpc("authority","call_remote","reliable")
+func _give_up_trip(path: NodePath) -> void:
+	for data: Dictionary in _active.values():
+		if get_path_to(data.avatar)==path and is_instance_valid(data.car):
+			var car: Vehicle = data.car
+			_vanish(path)
+			if _can_use_car(car):
+				car.global_transform = car._initial_transform
+				car.reset_physics_interpolation()
+			return
+
+
 func _can_use_car(car: Node3D) -> bool:
 	return _traffic_car_live(car) and not car.has_meta("county_taxi") and not car.player_owned and not car.wrecked and car.driver_id == 0
 
@@ -1244,7 +1295,32 @@ func eject_driver(vehicle: Node3D, peer: int) -> void:
 			driver.ejected = 1.0
 			driver.suffer(5,vehicle.global_position,peer,3.8)
 			return
-	vehicle.traffic_driver = null
+	if not road_traffic.release(vehicle,peer):
+		vehicle.traffic_driver = null
+
+
+## Vertriebener Fahrer aus dem fließenden Verkehr: steigt aus und läuft weg (nur Host).
+func leave_car(at: Vector3, yaw: float, thief: int) -> void:
+	for serial in _cheat_npcs.keys():
+		if _cheat_npcs[serial].health<=0 or _cheat_npcs[serial].has_meta("driver") and _out_of_sight(_cheat_npcs[serial]):
+			_remove_cheat_npc(serial)
+			if not multiplayer.get_peers().is_empty():
+				_remove_cheat_npc.rpc(serial)
+	if _cheat_npcs.size()>=MAX_CHEAT_NPCS:
+		return
+	_cheat_npc_serial += 1
+	var pose := Transform3D(Basis(Vector3.UP,yaw),_ground(_xy(at)))
+	_spawn_cheat_npc(_cheat_npc_serial,"civilian",pose,95)
+	if not multiplayer.get_peers().is_empty():
+		_spawn_cheat_npc.rpc(_cheat_npc_serial,"civilian",pose,95)
+	var driver: Citizen = _cheat_npcs[_cheat_npc_serial]
+	driver.set_meta("driver",true)
+	if thief>0:
+		var paths: Array[NodePath] = [get_path_to(driver)]
+		var seen: Array[bool] = [true]
+		_panic(paths,seen,at,clock.seconds()+PANIC_TIME,thief)
+		if not multiplayer.get_peers().is_empty():
+			_panic.rpc(paths,seen,at,clock.seconds()+PANIC_TIME,thief)
 
 
 func _release_car(data: Dictionary) -> void:
@@ -1324,7 +1400,7 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 		return true
 	var location := _xy(car.global_position)
 	var urgent := car.emergency == "police" and car.siren_on
-	if (urgent or car.emergency=="") and not path[data.step].get("passing",false) and not path[data.step].get("bypass",false):
+	if (urgent or car.emergency=="") and not path[data.step].get("rough",false) and not path[data.step].get("passing",false) and not path[data.step].get("bypass",false):
 		var now: float = clock.seconds()
 		if now >= float(data.get("check_traffic_at",0.0)):
 			# Kein Platz zum Vorbeifahren: später wieder fragen, die Prüfung kostet Physikabfragen.
@@ -1385,6 +1461,13 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 				data.blocked = 0.0
 			return false
 	var limit := minf(speed,3.5) if waypoint.get("parking",false) else minf(speed,8.0) if bypass else speed
+	var off_road: bool = waypoint.get("rough",false)
+	if off_road:
+		# Gelände: langsamer, und vor engen Kurven bremsen.
+		var bend := absf(angle_difference(car.rotation.y,atan2(-direction.x,-direction.y)))
+		if data.step+1<path.size() and distance<car.speed*0.9:
+			bend = maxf(bend,absf(direction.angle_to(target.direction_to(path[data.step+1].at))))
+		limit = minf(speed,16.0)*lerpf(1.0,0.30,smoothstep(0.35,1.5,bend))
 	if stop_for_red:
 		limit = minf(limit, sqrt(2.0 * 8.0 * maxf(0.0, distance - 0.35)))
 	var yaw := car.rotation.y
@@ -1435,6 +1518,8 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	if hit and hit.get_normal().y < 0.66:
 		car.speed = 0.0
 		data.blocked = float(data.get("blocked",0.0))+delta
+		if off_road and hit.get_collider() is StaticBody3D:
+			rough.bumped(location+direction*2.8)
 		if hit.get_collider() is Vehicle and not response and hit.get_collider().emergency=="" and lost_speed>3.8:
 			car._damage(lost_speed,0.2)
 			hit.get_collider()._damage(lost_speed*0.63,0.1)
@@ -1792,6 +1877,7 @@ func investigate(actor: Citizen, delta: float) -> bool:
 func gunshot(at: Vector3, peer: int) -> void:
 	if not multiplayer.is_server() or not world.crime.masked(peer):
 		return
+	road_traffic.scare(at)
 	var now: float = clock.seconds()
 	var space := get_world_3d().direct_space_state
 	var paths: Array[NodePath] = []
@@ -2299,6 +2385,7 @@ func _air_pose(unit: Vector2i, at: Vector3, heading: float, aim: Vector3) -> voi
 
 
 func sync_response(peer: int) -> void:
+	road_traffic.sync_peer(peer)
 	for serial in _cheat_npcs:
 		var actor: Citizen = _cheat_npcs[serial]
 		if actor.health>0:
@@ -3500,6 +3587,8 @@ func _route_response_car(data: Dictionary, at: Vector3, now: float) -> void:
 		data.step = 0
 		data.committed = false
 		return
+	if _route_off_road(data,at,now):
+		return
 	var destination := _xy(at)
 	var stop := {}
 	if not data.chasing and not String(data.get("role","")).begins_with("patrol"):
@@ -3531,6 +3620,55 @@ func _route_response_car(data: Dictionary, at: Vector3, now: float) -> void:
 	data.committed = false
 	data.obstacle_id = 0
 	data.obstacle_scan = 0.0
+
+
+## Der Flüchtige ist abseits der Straße (oder der Wagen selbst): quer über das Gelände hinterher.
+## false: Auf der Straße geht es besser.
+func _route_off_road(data: Dictionary, at: Vector3, now: float) -> bool:
+	if String(data.get("role","")).begins_with("patrol") and not data.chasing:
+		return false
+	var here := _xy(data.car.global_position)
+	var goal := _xy(at)
+	var direct := here.distance_to(goal)
+	if direct<6.0 or absf(at.y-_ground(goal).y)>3.5:
+		return false
+	var edge: Dictionary = roads.travel.start_edge(goal)
+	var own: Dictionary = roads.travel.start_edge(here)
+	if edge.is_empty() or own.is_empty():
+		return false
+	var off: float = edge.at.distance_to(goal)-float(edge.segment.width)
+	var astray: float = own.at.distance_to(here)-float(own.segment.width)
+	var wanted: bool = off>4.0 or astray>6.0
+	if not data.chasing:
+		# Zu Fuß Flüchtende: Nur hinfahren, wenn es von der Straße aus weit wäre.
+		wanted = off>32.0 and not city.nearest_building(at,2.0) or astray>14.0 and off>8.0
+	elif not wanted and direct<95.0:
+		# Um den Block herum wäre der Weg viel länger als an den Häusern vorbei.
+		wanted = _route_length(roads.travel.route(here,goal))>direct*2.6+30.0
+	if not wanted:
+		return false
+	var aim := goal
+	if direct>rough.REACH:
+		# Erst auf der Straße so nah wie möglich heran; ist er schon neben der Straße, geradeaus weiter.
+		if astray<6.0 and own.at.distance_to(edge.at)>45.0:
+			return false
+		aim = here.move_toward(goal,rough.REACH*0.8)
+	if rough.busy():
+		data.next_route = now+0.05
+		return not data.driving.is_empty() and data.step<data.driving.size() and data.driving[data.step].get("rough",false)
+	var points: PackedVector2Array = rough.plan(here,aim,0.0 if data.chasing or aim!=goal else 11.0)
+	if points.is_empty():
+		return false
+	var route: Array[Dictionary] = []
+	for point in points:
+		route.append({"at":point,"controlled":false,"east":false,"turn":0,"rough":true})
+	data.driving = route
+	data.step = 0
+	data.committed = false
+	data.obstacle_id = 0
+	data.obstacle_scan = 0.0
+	data.erase("response_stop")
+	return true
 
 
 func _garage_waypoint(at: Vector3) -> Dictionary:

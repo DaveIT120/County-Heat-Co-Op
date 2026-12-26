@@ -126,7 +126,7 @@
 - [x] Durch Türen durchlaufen können ohne extra aufzustehen oder extra zu springen
 - [x] Bei Heists sollen NPCS erst auf der Minimap angezeigt werden wenn sie in line of sight vom Spieler sind.
 - [x] In Parkgaragen, auf Parkplätzen und Untergrund Garagen sollen Autos spawnen.
-- [ ] NPC Autos sollen Hupen, falls sie auf der Straße von Spielern blockiert werden.
+- [x] NPC Autos sollen Hupen, falls sie auf der Straße von Spielern blockiert werden.
 - [x] Werkstatt hinzufügen um Auto zu reparieren, tunen oder umzufärben. Man kann auch Ersatzteile selber kaufen um das Auto selber zu reparieren, was sehr viel weniger kostet.
 - [x] Mehr Auto Varianten hinzufügen und entsprechend auch in den Straßenverkehr einfügen und zu Parkplätzen.
 - [ ] Parkouring Climbing Ledges und andere Movement techs

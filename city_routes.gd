@@ -30,19 +30,139 @@ func add_street(points: Array, curve: Curve2D, width: int, rural := false) -> vo
 				samples.append(curve.sample_baked(lerpf(start,end,float(step)/count)))
 			lanes[Vector2i(previous,id)] = samples
 			street_segments.append({"a": previous, "b": id, "curve": samples, "width": width,"rural":rural})
-			for i in samples.size()-1:
-				var low := Vector2i((samples[i].min(samples[i+1])/EDGE_CELL).floor())
-				var high := Vector2i((samples[i].max(samples[i+1])/EDGE_CELL).floor())
-				for x in range(low.x,high.x+1):
-					for z in range(low.y,high.y+1):
-						var key := Vector2i(x,z)
-						if not _edge_cells.has(key):
-							_edge_cells[key] = []
-						_edge_cells[key].append(Vector2i(street_segments.size()-1,i))
+			_index_segment(street_segments.size()-1)
 			samples = samples.duplicate()
 			samples.reverse()
 			lanes[Vector2i(id,previous)] = samples
 		previous = id
+
+
+func _index_segment(index: int) -> void:
+	var samples: PackedVector2Array = street_segments[index].curve
+	for i in samples.size()-1:
+		var low := Vector2i((samples[i].min(samples[i+1])/EDGE_CELL).floor())
+		var high := Vector2i((samples[i].max(samples[i+1])/EDGE_CELL).floor())
+		for x in range(low.x,high.x+1):
+			for z in range(low.y,high.y+1):
+				var key := Vector2i(x,z)
+				if not _edge_cells.has(key):
+					_edge_cells[key] = []
+				_edge_cells[key].append(Vector2i(index,i))
+
+
+## Straßen, die sich auf gleicher Höhe kreuzen oder in eine andere münden, bekommen dort eine Kreuzung.
+## Ohne sie führte der Weg zum Nachbarhaus über den nächsten gemeinsamen Punkt, oft weit vor der Stadt.
+## decks: Brücken; dort geht es darunter durch. Die alten Einträge in lanes bleiben für die Buslinien.
+func join_crossings(decks: Array) -> void:
+	var cuts := {}
+	var seen := {}
+	for key in _edge_cells:
+		var entries: Array = _edge_cells[key]
+		for i in entries.size():
+			for j in range(i+1,entries.size()):
+				var first: Vector2i = entries[i]
+				var second: Vector2i = entries[j]
+				if first.x==second.x or seen.has([first,second]):
+					continue
+				seen[[first,second]] = true
+				var a: PackedVector2Array = street_segments[first.x].curve
+				var b: PackedVector2Array = street_segments[second.x].curve
+				var at: Variant = Geometry2D.segment_intersects_segment(a[first.y],a[first.y+1],b[second.y],b[second.y+1])
+				if at==null or _on_deck(first.x,at,decks) or _on_deck(second.x,at,decks):
+					continue
+				var node := _cut_node(cuts,first.x,at)
+				var other := _cut_node(cuts,second.x,at)
+				if node<0 and other<0:
+					node = graph.get_available_point_id()
+					graph.add_point(node,at)
+				elif node<0:
+					node = other
+				_cut(cuts,first.x,first.y,at,node)
+				if other>=0 and other!=node:
+					_link(node,other,PackedVector2Array([graph.get_point_position(node),graph.get_point_position(other)]),street_segments[second.x])
+				else:
+					_cut(cuts,second.x,second.y,at,node)
+	# Enden, die knapp vor oder auf einer anderen Straße liegen.
+	for id in graph.get_point_ids():
+		var end := graph.get_point_position(id)
+		if graph.get_point_connections(id).size()!=1 or maxf(absf(end.x),absf(end.y))>2000.0:
+			continue
+		for index in street_segments.size():
+			var road: Dictionary = street_segments[index]
+			if road.a==id or road.b==id:
+				continue
+			for i in road.curve.size()-1:
+				var near := Geometry2D.get_closest_point_to_segment(end,road.curve[i],road.curve[i+1])
+				if near.distance_to(end)<float(road.width)+4.0 and not _on_deck(index,near,decks):
+					var node := _cut_node(cuts,index,near)
+					if node<0:
+						_cut(cuts,index,i,near,id)
+					elif node!=id:
+						_link(id,node,PackedVector2Array([end,graph.get_point_position(node)]),road)
+					break
+	_split(cuts)
+
+
+func _on_deck(index: int, at: Vector2, decks: Array) -> bool:
+	var road: PackedVector2Array = street_segments[index].curve
+	return decks.any(func(deck): return deck.grow(1.0).has_point(at) and deck.grow(1.0).has_point(road[0]) and deck.grow(1.0).has_point(road[-1]))
+
+
+## Vorhandene Kreuzung dieser Straße ganz in der Nähe, sonst -1.
+func _cut_node(cuts: Dictionary, index: int, at: Vector2) -> int:
+	for id in [street_segments[index].a,street_segments[index].b]:
+		if graph.get_point_position(id).distance_to(at)<9.0:
+			return id
+	for cut in cuts.get(index,[]):
+		if graph.get_point_position(cut.node).distance_to(at)<9.0:
+			return cut.node
+	return -1
+
+
+func _cut(cuts: Dictionary, index: int, piece: int, at: Vector2, node: int) -> void:
+	var road: Dictionary = street_segments[index]
+	if node in [road.a,road.b] or cuts.get(index,[]).any(func(cut): return cut.node==node):
+		return
+	if not cuts.has(index):
+		cuts[index] = []
+	cuts[index].append({"order":float(piece)+road.curve[piece].distance_to(at)/maxf(0.01,road.curve[piece].distance_to(road.curve[piece+1])),"node":node})
+
+
+func _split(cuts: Dictionary) -> void:
+	for index: int in cuts:
+		var road: Dictionary = street_segments[index]
+		var list: Array = cuts[index]
+		list.sort_custom(func(a,b): return a.order<b.order)
+		graph.disconnect_points(road.a,road.b)
+		var from: int = road.a
+		var start := 0.0
+		for cut in list+[{"order":float(road.curve.size()-1),"node":road.b}]:
+			var samples := PackedVector2Array([graph.get_point_position(from)])
+			for i in range(floori(start)+1,ceili(cut.order)):
+				samples.append(road.curve[i])
+			samples.append(graph.get_point_position(cut.node))
+			_link(from,cut.node,samples,road)
+			from = cut.node
+			start = cut.order
+	var kept: Array[Dictionary] = []
+	for index in street_segments.size():
+		if not cuts.has(index):
+			kept.append(street_segments[index])
+	street_segments = kept
+	_edge_cells.clear()
+	for index in street_segments.size():
+		_index_segment(index)
+
+
+func _link(a: int, b: int, samples: PackedVector2Array, road: Dictionary) -> void:
+	if graph.are_points_connected(a,b):
+		return
+	graph.connect_points(a,b)
+	lanes[Vector2i(a,b)] = samples
+	street_segments.append({"a":a,"b":b,"curve":samples,"width":road.width,"rural":road.rural})
+	samples = samples.duplicate()
+	samples.reverse()
+	lanes[Vector2i(b,a)] = samples
 
 
 func start_edge(position: Vector2) -> Dictionary:
@@ -113,14 +233,15 @@ func route(from: Vector2, to: Vector2) -> Array[Dictionary]:
 		var end := edge[-1]
 		var outgoing := origin.direction_to(edge[1])
 		var incoming := edge[-2].direction_to(end)
-		_add_point(result,origin+outgoing*11.0+right(outgoing)*2.65)
+		var span := origin.distance_to(end)
+		_add_point(result,origin+outgoing*minf(11.0,span*0.35)+right(outgoing)*2.65)
 		for i in range(1,edge.size()-1):
 			var point := edge[i]
 			if point.distance_to(origin) <= 13.0 or point.distance_to(end) <= stop_center_offset + 2.0:
 				continue
 			_add_point(result,point+right(edge[i-1].direction_to(edge[i+1]))*2.65)
 		if intersections.has(end):
-			_add_point(result,end-incoming*stop_center_offset+right(incoming)*2.65,true,absf(incoming.x)>absf(incoming.y))
+			_add_point(result,end-incoming*minf(stop_center_offset,span*0.55)+right(incoming)*2.65,true,absf(incoming.x)>absf(incoming.y))
 		var turn := 0
 		if id+2 < path.size():
 			var next: PackedVector2Array = lanes[Vector2i(path[id+1],path[id+2])]

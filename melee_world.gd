@@ -100,15 +100,6 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 	elif index >= 0:
 		site.count_target_hits(PackedInt32Array([index]))
 		site.hit_feedback(peer, &"melee")
-	elif collider == site._officer:
-		collider.health = maxi(0,int(collider.health)-(23 if heavy else 10)-(12 if using_tool else 0))
-		if collider.health == 0:
-			if not using_tool:
-				site.get_parent().crime.force_mask(peer)
-			var flat := Vector3(direction.x, 0, direction.z).normalized()
-			if not flat.is_zero_approx():
-				site.knock_officer(flat)
-		site.hit_feedback(peer, &"melee")
 
 
 func _nearby_peer(attacker: int, start: Vector3, stop: Vector3) -> CharacterBody3D:
