@@ -92,8 +92,7 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 				if collider.health>0 and not collider.uniform and site.get_parent().crime.masked(peer):
 					population.vision_alert(collider,peer,from,true)
 			if collider.health==0 and site.get_parent().crime:
-				if not using_tool:
-					site.get_parent().crime.force_mask(peer)
+				site.get_parent().crime.force_mask(peer)
 				site.get_parent().crime.killed(peer,collider.uniform,collider.global_position)
 	elif collider is Fixture and collider.kind == "vase":
 		site.interiors.activate(collider,peer)

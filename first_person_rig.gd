@@ -456,7 +456,8 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	var servicing := service.x >= 0.0 and not executing
 	if executing:
 		fists = Execution.swing(int(-service.y)-20, Execution.seconds(int(-service.y)-20, service.x)) if service.y<=-22.0 and service.y>-24.0 else Vector3.ZERO
-	var choking := executing and service.y<=-25.0
+	var sneaking := executing and service.y<=-27.0
+	var choking := executing and service.y<=-25.0 and not sneaking
 	_weapon.visible = _pistol_held and not servicing and not choking
 	if is_instance_valid(_carried):
 		_carried.visible = not servicing and not choking
@@ -511,6 +512,9 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_left.position = Vector3(-0.25,-0.40,-0.46)
 		_left.rotation = Vector3.ZERO
 		_connect_arms(0.26)
+		return
+	if sneaking:
+		_pose_sneak(int(-service.y)-20, Execution.seconds(int(-service.y)-20, service.x))
 		return
 	if choking:
 		if service.y==-26.0:
@@ -792,6 +796,39 @@ func _pose_melee(fists: Vector3, executing: bool) -> void:
 	if executing:
 		_left.position = Vector3(-0.13,-0.20,-0.68)
 	_left.rotation = Vector3(0.40,0.22,-0.25)
+
+
+## Lautlos von hinten: Messer am Hals, Schlagring in Niere und Schläfe, Taschenlampe auf den Hinterkopf.
+func _pose_sneak(style: int, time: float) -> void:
+	var part := Execution.sneak(style, time)
+	var right := Vector3(0.26, -0.28, -0.44)
+	var toward := Vector3(0.05, 0.75, -0.65)
+	var left := Vector3(-0.14, -0.13, -0.50)
+	if style==Execution.SLIT:
+		right = right.lerp(Vector3(0.06, -0.125, -0.47), part.y).lerp(Vector3(0.29, -0.08, -0.40), part.z)
+		toward = toward.lerp(Vector3(-1.0, 0.10, -0.12), part.y).lerp(Vector3(-0.75, 0.35, -0.55), part.z)
+		left = Vector3(-0.075, -0.045, -0.50)
+	else:
+		right = right.lerp(Vector3(0.25, 0.06, -0.33) if style==Execution.CLUB else Vector3(0.33, -0.08, -0.34), part.y).lerp(Vector3(0.045, -0.035, -0.62), part.z)
+		toward = toward.lerp(Vector3(0.10, 0.80, 0.60), part.y).lerp(Vector3(-0.10, 0.10, -1.0), part.z)
+		if style==Execution.CRACK and time<0.80:
+			var jab := Execution.swing(style, time).y
+			right = Vector3(0.27, -0.27, -0.40 - minf(0.0, jab) * 0.10).lerp(Vector3(0.10, -0.25, -0.66), clampf(jab, 0.0, 1.0))
+	_right.position = right
+	_right.rotation = Vector3(lerpf(0.95, 0.30, part.z), -0.12, 0.10) if style!=Execution.SLIT else Vector3(0.45, 0.75*part.y, 0.15)
+	_left.position = Vector3(-0.27, -0.34, -0.44).lerp(left, part.x)
+	_left.rotation = Vector3(0.25, -0.40, 0.40)*part.x
+	if not is_instance_valid(_carried):
+		pass
+	elif style==Execution.CRACK:
+		_carried.transform = _right.transform*Transform3D(Basis.IDENTITY, Vector3(0, 0.010, -0.052))
+		if is_instance_valid(_carried_twin):
+			_carried_twin.transform = _left.transform*Transform3D(Basis.IDENTITY, Vector3(0, 0.010, -0.052))
+	else:
+		toward = toward.normalized()
+		_carried.position = right
+		_carried.basis = Basis.looking_at(toward, Vector3.BACK if absf(toward.z)<0.93 else Vector3.UP)
+	_connect_arms(0.18)
 
 
 func _pose_fists(fists: Vector3) -> void:

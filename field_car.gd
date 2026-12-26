@@ -365,6 +365,17 @@ func _source(at: Vector3, level: float, distance_limit: float) -> AudioStreamPla
 	return result
 
 
+## Wer im Wagen sitzt, hört das Radio überall gleich, auch mit der Kamera hinter dem Wagen.
+func _tune_radio() -> void:
+	var inside: bool = multiplayer.has_multiplayer_peer() and has_occupant(multiplayer.get_unique_id())
+	if inside==(_radio.attenuation_model==AudioStreamPlayer3D.ATTENUATION_DISABLED):
+		return
+	_radio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED if inside else AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_radio.max_distance = 0.0 if inside else 5.0
+	_radio.panning_strength = 0.0 if inside else 1.0
+	_radio.volume_db = -2.0 if inside else -17.0
+
+
 func driver_position() -> Vector3:
 	return to_global(Vector3(-0.43, 0.69, 0.13))
 
@@ -906,6 +917,8 @@ func _physics_process(delta: float) -> void:
 	elif not traffic_mode or driver_id != 0:
 		global_transform = global_transform.interpolate_with(_remote_transform, 1.0 - exp(-14.0 * delta))
 
+	if _radio.playing:
+		_tune_radio()
 	var opening := sin(PI * _door_time / DOOR_TIME) * 1.12
 	_driver_door.rotation.y = -opening
 	_passenger_door_time = maxf(0.0,_passenger_door_time-delta)
@@ -949,7 +962,9 @@ func _drive(delta: float) -> void:
 	var normal := _ground_normal if grounded else Vector3.UP
 	var angle := normal.angle_to(Vector3.UP)
 	var slope_grip := 0.48 if civilian_style=="offroad" else 0.25
-	var grip := lerpf(1.0, slope_grip, smoothstep(deg_to_rad(16.0), TRACTION_LIMIT, angle)) * lerpf(0.45, 1.0, tire_health / 100.0)
+	var grip := lerpf(1.0, slope_grip, smoothstep(deg_to_rad(16.0), TRACTION_LIMIT, angle))
+	# Schaden macht den Wagen nicht langsamer; platte Reifen lenken nur schlechter.
+	var steer_grip := grip * lerpf(0.6, 1.0, tire_health / 100.0)
 	var driver_controls := driver_id != 0 and _door_time <= 0.0 and _control_age < 0.35
 	var active := engine_on and driver_controls
 	var throttle := _controls.y if active else 0.0
@@ -964,7 +979,7 @@ func _drive(delta: float) -> void:
 	brake_lights = braking or (absf(speed) > 0.5 and throttle * speed < 0)
 	if grounded and driver_controls and absf(speed) > 0.15:
 		var steer := 1.24 + _drift_bonus if drift else 1.0
-		_heading -= _controls.x * signf(speed) * minf(absf(speed) * 0.8, 1.65) * grip * delta * steer
+		_heading -= _controls.x * signf(speed) * minf(absf(speed) * 0.8, 1.65) * steer_grip * delta * steer
 	var facing := Vector3.FORWARD.rotated(Vector3.UP, _heading)
 	var forward_on_ground := facing.slide(normal).normalized()
 	var right_on_ground := forward_on_ground.cross(normal).normalized()
@@ -982,14 +997,12 @@ func _drive(delta: float) -> void:
 			for wheel in wheel_entities:
 				wheel.set_health(wheel.health - delta * (0.42 - _durability * 0.30))
 		elif _rebound_time <= 0.0:
-			var power := lerpf(0.32, 1.0, minf(condition.y, condition.z) / 100.0)
-			var tire_speed := lerpf(0.47, 1.0, tire_health / 100.0)
-			var target := (top_speed() if throttle >= 0 else REVERSE_SPEED) * throttle * power * tire_speed
+			var target := (top_speed() if throttle >= 0 else REVERSE_SPEED) * throttle
 			var accel := 9.5 * grip if not is_zero_approx(throttle) else 4.2
 			speed = move_toward(speed, target, accel * delta)
 			var grade_pull := slope_pull.dot(forward_on_ground)
 			if grade_pull * throttle < 0.0:
-				grade_pull *= 1.0 - clampf(absf(throttle) * power * grip * 1.6, 0.0, 0.9)
+				grade_pull *= 1.0 - clampf(absf(throttle) * grip * 1.6, 0.0, 0.9)
 			speed = clampf(speed + grade_pull * delta, -REVERSE_SPEED * 1.35, top_speed() if is_in_group("county_emergency_car") else maxf(MAX_SPEED * 1.15, top_speed()))
 			_side_speed = lerpf(_side_speed, slope_pull.dot(right_on_ground) * (1.0 - grip) * 0.75, 1.0 - exp(-5.0 * delta))
 		travel = forward_on_ground * speed + right_on_ground * _side_speed

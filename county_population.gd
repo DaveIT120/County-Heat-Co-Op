@@ -94,6 +94,7 @@ var _station_people: Array[Dictionary] = []
 var _event_at := 48.0
 var _fights: Array[Dictionary] = []
 var _actor_states := {}
+var newcomers: Node
 var _corpse_at := {}
 var _mafia_sighting_at := 0.0
 var fleet: GarageFleet
@@ -141,6 +142,10 @@ func build(host: Node3D, landscape: Node3D, county: Node3D, county_clock: Node) 
 	road_traffic.name = "RegionalTraffic"
 	add_child(road_traffic)
 	road_traffic.setup(host,land)
+	newcomers = preload("res://county_newcomers.gd").new()
+	newcomers.name = "Newcomers"
+	add_child(newcomers)
+	newcomers.setup(self)
 	rough = preload("res://county_rough_drive.gd").new()
 	rough.name = "RoughDrive"
 	add_child(rough)
@@ -189,6 +194,7 @@ func reset_session() -> void:
 	_collision_reports.clear()
 	_fights.clear()
 	_actor_states.clear()
+	newcomers.reset_session()
 	_corpse_at.clear()
 	_mafia_sighting_at = 0.0
 	for corpse in get_tree().get_nodes_in_group("county_corpses"):
@@ -398,6 +404,11 @@ func _stream() -> void:
 				score = minf(score,position.distance_squared_to(visitor))
 			elif car_point.is_finite():
 				car_near = car_near or _xy(visitor).distance_squared_to(_xy(car_point))<140.0*140.0
+		var visit: Dictionary = _homes[index].get("newcomer",{})
+		if not visit.is_empty():
+			# Unterwegs zu einem leeren Haus (county_newcomers.gd): geht allen anderen vor.
+			candidates.append([0.0,index,timeline])
+			continue
 		if car_near and not timeline.trip and not timeline.parked:
 			projected[String(home.name)] = home.garage_bay.global_transform
 		elif car_near and timeline.trip:
@@ -453,17 +464,20 @@ func _stream() -> void:
 			break
 		var index: int = item[1]
 		if not _active.has(index):
-			var at := _resident_spawn_position(_homes[index],item[2])
+			var visit: Dictionary = _homes[index].get("newcomer",{})
+			var at: Vector3 = visit.from if not visit.is_empty() else _resident_spawn_position(_homes[index],item[2])
 			if not _resident_spawn_room(at,active_feet):
 				continue
-			_spawn(index,item[2])
+			_spawn(index,item[2] if visit.is_empty() else {"site":visit.site})
+			if not visit.is_empty():
+				newcomers.walk_in(_active[index])
 			var resident: Citizen = _active[index].avatar
 			if not is_instance_valid(resident.seated_car):
 				active_feet.append(resident.global_position)
 		wanted[index] = true
 		var data: Dictionary = _active[index]
 		var task := activity_at(data.record,clock.minutes)
-		if data.task != task:
+		if data.task != task and not data.has("arriving"):
 			_plan(data,task)
 	for index in _active.keys():
 		if wanted.has(index):
@@ -638,7 +652,7 @@ func _spawn(index: int, scheduled := {}) -> void:
 	var model := Citizen.new()
 	model.name = "Resident%d" % index
 	add_child(model)
-	model.build(record.home.profile)
+	model.build(newcomers.profile(record))
 	var site: Node3D = scheduled.get("site",record.home)
 	var at := _resident_spawn_position(record,scheduled)
 	model.global_position = at
@@ -1002,6 +1016,9 @@ func _update_resident(data: Dictionary, delta: float, pedestrians: PackedVector2
 	var activity: String = ACTIVITY.calling if data.until>clock.seconds() else data.get("park_activity",{}).get("label",ACTIVITY[data.task]) if data.task=="park" else ACTIVITY[data.task]
 	if data.task=="sleep" and not resting and data.has("stroll"):
 		activity = "Geht durchs Haus"
+	if data.has("arriving"):
+		var arriving: String = newcomers.label(data)
+		activity = activity if arriving.is_empty() else arriving
 	avatar.pose(delta,motion,activity,resting)
 
 
@@ -2433,6 +2450,7 @@ func _air_pose(unit: Vector2i, at: Vector3, heading: float, aim: Vector3) -> voi
 func sync_response(peer: int) -> void:
 	road_traffic.sync_peer(peer)
 	world.traffic_stops.sync_peer.call_deferred(peer)
+	newcomers.sync_peer(peer)
 	for serial in _cheat_npcs:
 		var actor: Citizen = _cheat_npcs[serial]
 		if actor.health>0:
@@ -2674,6 +2692,7 @@ func publish_actor(actor: Citizen) -> void:
 	if actor.health==0 or actor.injured_until>=0.0:
 		world.security.watcher_down(actor)
 	if actor.health == 0 and int(_actor_states.get(path,{}).get("health",100)) > 0:
+		newcomers.died(actor.global_position)
 		var loot: Array = actor.take_death_items()
 		var civilian_report := not actor.uniform and actor.reports_to_police()
 		for i in loot.size():

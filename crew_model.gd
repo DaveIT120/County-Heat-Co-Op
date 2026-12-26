@@ -888,6 +888,29 @@ func _pose_execution(share: float, style: int) -> void:
 		_reach_hand(1,Vector3(-0.10,0.45,-0.44),hold)
 		_reach_hand(0,Vector3(-0.02,0.52,-0.34),hold)
 		return
+	if style in [Execution.SLIT,Execution.CRACK,Execution.CLUB]:
+		var part := Execution.sneak(style,time)
+		var right := Vector3(0.22,0.16,-0.24)
+		var toward := Vector3(0.1,0.55,-0.8)
+		if style==Execution.SLIT:
+			# Linke Hand auf den Mund, die Klinge quer über den Hals.
+			right = right.lerp(Vector3(-0.10,0.45,-0.42),part.y).lerp(Vector3(0.25,0.42,-0.28),part.z)
+			toward = toward.lerp(Vector3(-1.0,0.05,0.05),part.y)
+			_reach_hand(0,Vector3(-0.05,0.55,-0.38),part.x)
+		else:
+			right = right.lerp(Vector3(0.30,0.74,-0.02) if style==Execution.CLUB else Vector3(0.36,0.46,-0.04),part.y).lerp(Vector3(0.02,0.58,-0.46),part.z)
+			toward = toward.lerp(Vector3(0.05,0.75,0.65),part.y).lerp(Vector3(-0.05,-0.15,-1.0),part.z)
+			if style==Execution.CRACK:
+				var jab := Execution.swing(style,time)
+				if time<0.80:
+					right = Vector3(0.24,0.05,-0.12+minf(0.0,jab.y)*-0.12).lerp(Vector3(0.08,0.02,-0.44),clampf(jab.y,0.0,1.0))
+			_reach_hand(0,Vector3(-0.12,0.42,-0.40),part.x*0.95)
+		_reach_hand(1,right,1.0)
+		_torso.rotation.y = part.y*(1.0-part.z)*-0.30+part.z*0.22
+		_hips.rotation.x = -0.06-part.z*0.12
+		if style!=Execution.CRACK:
+			_carry_anchor.global_basis = _torso.global_basis.orthonormalized()*Basis.looking_at(toward.normalized(),Vector3.BACK if absf(toward.normalized().z)<0.93 else Vector3.UP)
+		return
 	if style in [Execution.KNIFE,Execution.FISTS]:
 		var fists := Execution.swing(style,time)
 		if _carried_id in Catalog.Valuables.MELEE:
@@ -914,8 +937,29 @@ func _pose_execution(share: float, style: int) -> void:
 
 
 ## Wird von hinten gewürgt: greift nach dem Arm am Hals, strampelt und erschlafft.
-func pose_choked(delta: float, time: float) -> void:
+func pose_choked(delta: float, time: float, style := 5) -> void:
 	animate(delta,Vector2.ZERO,true,0.0,0.0,0.0)
+	const Execution := preload("res://county_execution.gd")
+	if style!=Execution.CHOKE:
+		var held := smoothstep(0.05,0.30,time)
+		if style==Execution.CLUB:
+			# Merkt nur noch die Hand auf der Schulter.
+			_head.rotation = Vector3(0,0.55*smoothstep(0.35,0.80,time),0)
+			_torso.rotation = Vector3(0.05*held,0.12*held,0)
+			return
+		var hurt := 0.0
+		for beat: float in Execution.STYLES[style][2]:
+			hurt += exp(-(time-beat)*3.0) if time>beat else 0.0
+		var shiver := sin(time*19.0)*0.05*held
+		_head.rotation = Vector3(0.20*held+0.25*hurt,shiver*1.5,shiver)
+		_torso.rotation = Vector3(0.16*held+0.38*hurt,shiver,0)
+		_reach_hand(0,Vector3(-0.07,0.44,-0.20),held)
+		_reach_hand(1,Vector3(0.10,0.42+shiver,-0.20),held)
+		_hips.position.y -= 0.05*held+0.10*hurt
+		for index in 2:
+			_thighs[index].rotation = Vector3(0.22*held+0.25*hurt,0,0)
+			_shins[index].rotation = Vector3(-0.42*held-0.45*hurt,0,0)
+		return
 	var caught := smoothstep(0.0,0.25,time)
 	var limp := smoothstep(1.75,2.55,time)
 	var fight := caught*(1.0-limp)

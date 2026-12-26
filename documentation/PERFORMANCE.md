@@ -42,3 +42,6 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 - Leuchtendes, das im dunklen Zimmer sichtbar bleiben soll (Laser), braucht ein durchsichtiges Material mit `render_priority` über 0, sonst dunkelt das Nachtlicht es mit ab.
 - Verkehr (`county_road_traffic.gd`): rund 0,5 ms je Schritt bei 14 Autos. Die Wagen kommen aus einem Vorrat, der schon im Startmenü entsteht, und sind zu rund 30 statt 170 Teilen verschmolzen (`_fuse`), ab 34 m ein Draw Call. Keine Fahrzeugphysik, bis jemand einsteigt (`_release`). Prüfung: `tests/civilian_traffic.gd`, zu zweit `tests/traffic_coop.gd`.
 - Wege abseits der Straße (`county_rough_drive.gd`): rund 0,6 ms je Weg, höchstens einer je Bild; gefundene Hindernisse bleiben gemerkt.
+
+- Verkehrskontrolle (`county_traffic_stop.gd`): ohne laufende Kontrolle nur ein Vergleich je Spieler, ob sein Wagen gerade eine Haltelinie überfährt. Prüfung: `tests/traffic_stop.gd`, zu zweit `tests/traffic_stop_coop.gd`.
+- Nachschub für leere Häuser (`county_newcomers.gd`): Der Host sieht einmal je Sekunde nach, es gibt dafür keine zusätzlichen Figuren über `MAX_ACTIVE` hinaus. Prüfung: `tests/newcomers.gd`.

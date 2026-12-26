@@ -45,7 +45,7 @@ func build_hall(land: Node3D) -> void:
 	var definitions := [
 		["RE 1","Regionalzug Nord","regional",Vector2(50,-2033),Vector2(-70,-535),Color("#2874c1")],
 		["RE 4","Regionalzug Nordost","regional",Vector2(1920,-1520),Vector2(746,-531),Color("#26798c")],
-		["ICE 1","Schnellzug West","express",Vector2(-2020,-670),Vector2(-740,-245),Color("#b34350")],
+		["ICE 1","Schnellzug West","express",Vector2(-2020,-670),Vector2(-915,-303),Color("#b34350")],
 		["ICE 2","Schnellzug Ost","express",Vector2(2020,710),Vector2(776,170),Color("#cf7046")],
 		["RE 3","Regionalzug Südwest","regional",Vector2(-1950,1500),Vector2(-690,540),Color("#7f54b9")],
 		["RE 2","Regionalzug Süd","regional",Vector2(230,2012),Vector2(100,575),Color("#378057")]
@@ -500,7 +500,11 @@ func _track(i: int, data: Array) -> void:
 		var near := a-Vector3.UP*0.09
 		var far := b-Vector3.UP*0.09
 		var midpoint := (a+b)*0.5
-		var paved_crossing: bool = j>=upper_ramp and _land.roads.paved_at(Vector2(midpoint.x,midpoint.z))
+		var paved_crossing := false
+		if j>=upper_ramp:
+			for across in [-width,0.0,width]:
+				for corner: Vector3 in [a+offset_a*float(across),midpoint+offset_a*float(across),b+offset_b*float(across)]:
+					paved_crossing = paved_crossing or _land.roads.paved_at(Vector2(corner.x,corner.z))
 		if not paved_crossing:
 			_quad(tunnel,near-offset_a*width,far-offset_b*width,near+offset_a*width,far+offset_b*width)
 		if j>=mouth-1:
@@ -643,7 +647,16 @@ func _surface_leg(points: PackedVector3Array, end: Vector2) -> void:
 	var count := maxi(1,ceili(start.distance_to(end)/16))
 	for i in range(1,count+1):
 		var at := start.lerp(end,float(i)/count)
-		points.append(Vector3(at.x,_land._ground_y(at.x,at.y)+0.13,at.y))
+		# An Straßen genau dem Boden folgen, sonst steht das Gleisbett als Stufe in der Fahrbahn.
+		var before := Vector2(points[-1].x,points[-1].z)
+		var length := before.distance_to(at)
+		var crossing := false
+		for step in range(-2,ceili(length/3.0)+3):
+			crossing = crossing or _land.roads.paved_at(before+before.direction_to(at)*step*3.0)
+		var pieces := ceili(length/3.0) if crossing else 1
+		for piece in range(1,pieces+1):
+			var point := before.lerp(at,float(piece)/pieces)
+			points.append(Vector3(point.x,_land._ground_y(point.x,point.y)+0.13,point.y))
 
 
 func _slab(at: Vector3, dims: Vector3, material: Material = null) -> void:

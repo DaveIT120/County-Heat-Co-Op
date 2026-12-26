@@ -534,7 +534,7 @@ func _context_label() -> String:
 		var over: bool = site.get_parent().bodies.railing(player)>0.0
 		var hint := "[%s] %s" % [Bindings.display_name(&"fire"),"Darüber werfen" if over else "Werfen"]
 		return label+"     "+hint if _passage_ahead() and not label.is_empty() else "[%s] Ablegen     %s" % [Bindings.display_name(&"interact"),hint]
-	var title: String = {&"grab_body":"Leiche tragen",&"execute":"Hinrichten",&"choke":"Lautlos würgen"}[_finisher]
+	var title: String = {&"grab_body":"Leiche tragen",&"execute":"Hinrichten",&"choke":["Lautlos würgen","","Kehle durchschneiden","Von hinten ausschalten","Von hinten niederschlagen"][site.get_parent().execution.stealth_style(player)-5]}[_finisher]
 	var extra := "[%s] %s" % [Bindings.display_name(&"interact"),title]
 	return extra if wipe.is_empty() or _finisher!=&"grab_body" else extra+"     "+wipe
 

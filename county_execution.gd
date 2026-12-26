@@ -8,7 +8,9 @@ const Catalog := preload("res://weapon_catalog.gd")
 const Gore := preload("res://county_gore.gd")
 const Sounds := preload("res://field_audio.gd")
 
-enum { PISTOL, LONG, KNIFE, FISTS, BUTT, CHOKE }
+## SLIT, CRACK und CLUB sind die lautlosen Morde von hinten mit Messer, Schlagring und Taschenlampe.
+## 6 ist in den Haltungen das Tragen einer Leiche.
+enum { PISTOL, LONG, KNIFE, FISTS, BUTT, CHOKE, CARRY, SLIT, CRACK, CLUB }
 ## Dauer, Todeszeitpunkt, Schläge davor, Abstand zum Opfer
 const STYLES := [
 	[2.10,1.30,[],0.98],
@@ -17,6 +19,10 @@ const STYLES := [
 	[2.60,1.75,[0.42,0.80,1.18],0.82],
 	[2.30,1.50,[0.50,1.00],0.90],
 	[2.95,2.60,[],0.46],
+	[1.0,1.0,[],0.5],
+	[1.75,1.40,[],0.50],
+	[2.00,1.35,[0.60],0.60],
+	[1.70,1.00,[],0.70],
 ]
 const REACH := 2.3
 const HEAL := 50
@@ -139,6 +145,16 @@ static func level(style: int, time: float) -> float:
 	return smoothstep(begin,begin+0.45,time)*(1.0-smoothstep(float(STYLES[style][0])-0.42,float(STYLES[style][0]),time))
 
 
+## Lautlos von hinten. x: linke Hand am Opfer, y: Waffe angesetzt oder ausgeholt, z: Schnitt oder Schlag.
+static func sneak(style: int, time: float) -> Vector3:
+	var end: float = STYLES[style][0]
+	var kill: float = STYLES[style][1]
+	var hold := smoothstep(0.0,0.24,time)*(1.0-smoothstep(end-0.34,end,time))
+	if style==SLIT:
+		return Vector3(hold,smoothstep(0.28,0.80,time),smoothstep(kill-0.30,kill,time))
+	return Vector3(hold,smoothstep(0.08,kill-0.22,time),smoothstep(kill-0.13,kill,time)*(1.0-smoothstep(kill+0.12,end,time)*0.6))
+
+
 # ---------------------------------------------------------------- Ziel und Start
 
 func target(player: CharacterBody3D) -> Citizen:
@@ -205,6 +221,14 @@ func _style(player: CharacterBody3D, loaded: bool) -> int:
 	return KNIFE if held==&"knife" else FISTS
 
 
+## Art des lautlosen Mords, je nachdem, was man in der Hand hat.
+func stealth_style(player: CharacterBody3D) -> int:
+	if player.has_drawn_firearm():
+		return CHOKE
+	var held: StringName = player.gear.held_item if player.is_multiplayer_authority() else player.model._carried_id
+	return {&"knife":SLIT,&"brass_knuckles":CRACK,&"flashlight":CLUB}.get(held,CHOKE)
+
+
 func request(player: CharacterBody3D) -> void:
 	var victim := target(player)
 	if not victim:
@@ -240,6 +264,8 @@ func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool) -> void:
 		style = _style(player,loaded)
 	elif world.crime.wanted(peer)>0 or not _can_choke(player,victim,1.0):
 		return
+	else:
+		style = stealth_style(player)
 	if style<KNIFE and not world.crime.can_fire(peer,player.global_position):
 		style = BUTT
 	var start: float = world.clock.seconds()
@@ -284,6 +310,7 @@ func _check_injured() -> void:
 			actor.fatal_point = Vector3.INF
 			actor.suffer(9999,actor.global_position,actor.last_attacker,0.0)
 			if actor.last_attacker>0:
+				world.crime.force_mask(actor.last_attacker)
 				world.crime.killed(actor.last_attacker,actor.uniform,actor.global_position)
 
 
@@ -302,12 +329,14 @@ func _advance(peer: int, delta: float) -> void:
 		victim.execution_pose = Vector2(time,job.style)
 		var toward := (player.global_position-victim.global_position).slide(Vector3.UP)
 		if toward.length_squared()>0.01:
-			if job.style==CHOKE:
+			if job.style>=CHOKE:
 				toward = -toward # Der Täter steht hinter ihm.
 			victim.rotation.y = lerp_angle(victim.rotation.y,atan2(-toward.x,-toward.z),1.0-exp(-14.0*delta))
 	while int(job.blows)<plan[2].size() and time>=float(plan[2][job.blows]):
 		job.blows += 1
-		if head.is_finite():
+		if head.is_finite() and job.style==CRACK:
+			Sounds.play_at(self,&"gore_hit",head+Vector3.DOWN*0.5,14.0,-7.0,0.8)
+		elif head.is_finite():
 			world.gore.hit(head,(player.global_basis.x*(1.0 if int(job.blows)%2 else -1.0)-player.global_basis.z*0.6+Vector3.DOWN*0.25),2)
 			Sounds.play_at(self,&"gore_hit",head,20.0,-3.0,randf_range(0.85,1.05))
 	if time>=float(plan[1]) and not job.done:
@@ -341,6 +370,13 @@ func _kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dictionary)
 		_finish(peer,victim,victim.global_position,Vector3.INF,Vector3.ZERO,Gore.DRY,STEALTH_HEAL)
 		# Er fällt nicht um: Der Täter hält ihn gleich unter den Armen fest.
 		world.bodies.grab(peer,"heist_"+String(victim.name) if heist_guard else world.bodies.latest())
+		return
+	if job.style>CHOKE:
+		var guard: bool = victim.get_parent()!=world.population
+		var slit: bool = job.style==SLIT
+		_finish(peer,victim,from,head,Vector3.ZERO if slit else way*0.9,(Gore.THROAT|2<<8) if slit else 1<<8,STEALTH_HEAL)
+		if slit:
+			world.bodies.grab(peer,"heist_"+String(victim.name) if guard else world.bodies.latest())
 		return
 	var parts := (Gore.THROAT|2<<8) if job.style==KNIFE else (Gore.HEAD|(4 if job.style==LONG else 3)<<8)
 	_finish(peer,victim,from,head,way*(2.6 if shot else 1.7),parts,HEAL)
@@ -397,7 +433,7 @@ func drive(player: CharacterBody3D, delta: float) -> void:
 		var goal := feet+away*float(STYLES[job.style][3])
 		var step := (goal-player.global_position).slide(Vector3.UP).limit_length(3.4*delta)
 		if step.length_squared()>0.000001:
-			var close: bool = job.style==CHOKE
+			var close: bool = job.style>=CHOKE
 			if close:
 				player.add_collision_exception_with(job.victim)
 			player.move_and_collide(step)

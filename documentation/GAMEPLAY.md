@@ -244,3 +244,11 @@ Use **/redesign** near a property with a generated floor plan to skip that prope
 Cameras fill a directional detection meter while they see a masked player. Looking away or breaking line of sight drains it. A full meter sounds the alarm. Laser beams still trigger immediately. Crawl through opened room grilles and climb the physical ladder in vertical ducts.
 
 Cafés have a stockroom behind the dining area. Searchable cupboards, drawers, safes and lockers show a rarity beam until first opened and release one collectible. Small valuables go into the inventory with the short pickup gesture. Ordinary noise from an unmasked player does not start a search. Glass damage from fists stops at 1 HP. Stair flights in the generated towers alternate across the building, so the route crosses each floor between flights.
+
+## Traffic stops and the blue star
+
+Patrol cars wait at junctions. Drive past a red light in front of one and it follows with blue lights: stop, stay in the car, and an officer walks to the window. **E** pays the $120 fine, **F** refuses. Refusing, driving off or not stopping gives one **blue star**: police only want to arrest you and use tasers. A hit means arrest: you wake up in the police station, lose up to $240, and your car is parked nearby.
+
+A break-in also starts with a blue star. It turns yellow (guns) as soon as there is proof that someone was killed: a body or blood is reported, a witness saw it, or an officer dies.
+
+Crashed cars stay with hazard lights until an officer has looked at them. After three deaths in a building, new people slowly arrive on foot through the front or back door. Sneaking up behind someone with a knife, brass knuckles or a flashlight gives each its own silent kill. Car damage no longer reduces speed; bad tyres only steer worse.

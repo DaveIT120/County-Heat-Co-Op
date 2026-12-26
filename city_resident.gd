@@ -567,12 +567,12 @@ func pose_injured(delta: float) -> void:
 		body.rotation.x = 0.0
 		body.rotation.z = 0.0
 		body.position = Vector3.UP*0.84
-		if int(execution_pose.y)==5:
-			body.pose_choked(delta,execution_pose.x)
+		if int(execution_pose.y)>=5:
+			body.pose_choked(delta,execution_pose.x,int(execution_pose.y))
 		else:
 			body.pose_kneeling(delta,idle_time,execution_pose)
 	nameplate.visible = execution_pose.x<0.0
-	if int(execution_pose.y)==5:
+	if int(execution_pose.y)>=5:
 		_proxy.scale.y = 1.0
 	var caption := "Schwer verletzt"
 	if nameplate.text!=caption:
