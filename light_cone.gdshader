@@ -8,7 +8,7 @@ uniform sampler2D screen_view : hint_screen_texture, repeat_disable, filter_near
 uniform float night = 1.0;
 
 varying flat mat4 to_lamp;
-varying flat vec4 lamp; // r Reichweite, g halber Abstand der zwei Lampen, b Kosinus außen, a Kosinus innen
+varying flat vec4 lamp; // r Reichweite, g halber Abstand der zwei Lampen (negativ: eine Lampe, Stärke), b Kosinus außen, a Kosinus innen; b = -2: rundum
 
 void vertex() {
 	// Der Quader steckt schon im Mesh, die Instanz selbst ist nicht skaliert.
@@ -30,11 +30,19 @@ void fragment() {
 	float depth = texture(depth_view, SCREEN_UV).r;
 	vec4 seen = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, depth) * 2.0 - 1.0, 1.0);
 	vec3 at = (to_lamp * INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz;
-	if (at.z > -0.05 || -at.z > lamp.r) {
+	bool round = lamp.b < -1.5;
+	if (round ? length(at) > lamp.r : at.z > -0.05 || -at.z > lamp.r) {
 		discard;
 	}
 	vec3 normal = normalize(cross(dFdx(at), dFdy(at)) + vec3(0.0, 1e-7, 0.0));
-	float light = lamp.g > 0.01 ? shine(at, normal, lamp.g) + shine(at, normal, -lamp.g) : shine(at, normal, 0.0) * 1.5;
+	float light = lamp.g > 0.01 ? shine(at, normal, lamp.g) + shine(at, normal, -lamp.g) : shine(at, normal, 0.0) * -lamp.g;
+	if (round) {
+		// Handylicht: ein weicher Kreis um den Spieler.
+		float near = 1.0 - smoothstep(0.25, 1.0, length(at) / lamp.r);
+		light = near * (0.45 + 0.55 * abs(dot(normal, normalize(at)))) * -lamp.g;
+	}
+	// Nah dran nicht überstrahlen.
+	light = light / (1.0 + light * 0.30);
 	vec3 scene = texture(screen_view, SCREEN_UV).rgb;
 	// Das Mondlicht ist blau; geteilt durch diese Farbe bleibt etwa die Eigenfarbe der Fläche.
 	vec3 surface = min(scene / vec3(0.74, 0.86, 1.06), vec3(0.34));

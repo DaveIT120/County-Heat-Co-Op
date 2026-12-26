@@ -77,6 +77,8 @@ const AIM_KIT := 1 << (4 + PART_INDEX_BITS * 4)
 const DEPLOY_KIT := AIM_KIT << 1
 ## Taschenlampe (an der Waffe oder in der Hand) ist eingeschaltet.
 const LIGHT_KIT := DEPLOY_KIT << 1
+## Handylicht ist an.
+const PHONE_KIT := LIGHT_KIT << 1
 const BASE_FOV := 75.0
 const OPTICAL_ZOOM := {
 	&"compact_scope": [1, 2],

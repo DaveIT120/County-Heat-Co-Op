@@ -1,9 +1,13 @@
 extends Node3D
-## Zwei Sammelbilder für die Nacht: Räume (von außen dunkel oder erleuchtet) und Lichtkegel im Freien.
-## Je ein Draw Call. Tagsüber versteckt, dann liest auch niemand Tiefen- und Bildpuffer.
+## Nachtlicht ohne echte Lampen, drei Draw Calls: das nächste Haus Raum für Raum (Licht nur durch offene
+## Türen), alle übrigen Häuser als Sammelbild und alle Lichtkegel. Echte Lampen hätten keinen Schatten,
+## schienen durch Wände und flackerten, weil der Renderer nur acht je Mesh erlaubt.
+## Tagsüber versteckt, dann liest auch niemand Tiefen- und Bildpuffer.
 
-const ROOM_REACH := 150.0
-const MAX_ROOMS := 640
+## Dahinter ist nichts mehr zu tun; davor blendet der Shader weich aus, damit nichts umspringt.
+const ROOM_REACH := 220.0
+const MAX_ROOMS := 4000
+const STRIDE := 16
 const MAX_CONES := 24
 ## Neue Etagen je Durchgang: Grundrisse zu berechnen kostet beim ersten Mal etwas.
 const NEW_FLOORS := 8
@@ -14,12 +18,24 @@ var _cones: MultiMeshInstance3D
 var _paint: ShaderMaterial
 var _glare: ShaderMaterial
 var _houses := []
-var _slots := {}
-var _levels := {}
+const HOUSE_ROOMS := 40
+const HOUSE_DOORS := 12
+const PHONES := 3
+var lit_rooms := 0
+var _house: MeshInstance3D
+var _plan: ShaderMaterial
+## Haus mit genauer Berechnung, seine Räume, Etagen und Türen.
+var detail: Node3D
+var _detail_rooms := []
+var _detail_levels := Vector2i(-1,-1)
+var _doors := []
+var _door_look := 0.0
+var _sites := {}
 var _built_at := Vector3.INF
 var _wait := 0.0
 var _unfinished := false
-var _camera_home: Node3D
+var _detail_stamp := ""
+var _fresh := 0
 
 
 func setup(owner_light: Node3D) -> void:
@@ -31,6 +47,15 @@ func setup(owner_light: Node3D) -> void:
 	_glare.shader = preload("res://light_cone.gdshader")
 	_glare.render_priority = -5
 	_rooms = _batch(BoxMesh.new(),MAX_ROOMS,_paint)
+	_plan = ShaderMaterial.new()
+	_plan.shader = preload("res://night_house.gdshader")
+	_plan.render_priority = -6
+	_house = MeshInstance3D.new()
+	_house.mesh = BoxMesh.new()
+	_house.material_override = _plan
+	_house.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_house.hide()
+	add_child(_house)
 	var cone := BoxMesh.new()
 	cone.size = Vector3(18.0,10.0,36.0)
 	var shifted := ArrayMesh.new()
@@ -77,33 +102,165 @@ func set_cones(poses: Array[Transform3D], shapes: Array[Color], night: float) ->
 		_cones.multimesh.set_instance_custom_data(i,shapes[i])
 
 
-## Taschenlampen, die ins Dunkel leuchten (höchstens fünf).
-func set_torches(at: Array[Vector4], aim: Array[Vector4]) -> void:
-	while at.size()<5:
-		at.append(Vector4(0,-9999,0,0.01))
-		aim.append(Vector4(0,-1,0,0.99))
-	_paint.set_shader_parameter("torch_at",at)
-	_paint.set_shader_parameter("torch_aim",aim)
-
-
 func tick(view: Camera3D, night: float, home: Node3D, delta: float) -> void:
 	_rooms.visible = night>0.02 and _rooms.multimesh.visible_instance_count>0
+	_house.visible = night>0.02 and is_instance_valid(detail)
 	if night<=0.02:
 		_built_at = Vector3.INF
+		detail = null
 		return
 	_paint.set_shader_parameter("strength",night)
+	_plan.set_shader_parameter("strength",night)
+	var at := view.global_position
 	_wait -= delta
-	if _wait<=0.0 and (_unfinished or _wait< -4.0 or home!=_camera_home or _built_at.distance_to(view.global_position)>7.0):
+	var focus := home
+	if not focus:
+		focus = light.world.city.nearest_building(at,14.0)
+		if focus and not light.has_rooms(focus):
+			focus = null
+	var level: int = focus.floor_for(at) if focus else 0
+	var stamp: String = light._floor_key(focus,level) if focus else ""
+	if focus!=detail or stamp!=_detail_stamp:
+		detail = focus
+		_detail_stamp = stamp
+		_wait = 0.0
+		if focus:
+			_study(focus,level)
+		_rebuild(at)
+	elif _wait<=0.0 and (_unfinished or _wait< -4.0 or _built_at.distance_to(at)>7.0):
 		_wait = 0.25
-		_camera_home = home
-		_rebuild(view.global_position,home)
-	for lamp in light._lamps:
-		if _slots.has(lamp.key) and not is_equal_approx(_levels.get(lamp.key,-1.0),lamp.level):
-			_levels[lamp.key] = lamp.level
-			_rooms.multimesh.set_instance_custom_data(_slots[lamp.key],Color(1.0,lamp.level,0,0))
+		_rebuild(at)
+	if is_instance_valid(detail):
+		_watch_doors(delta)
+		_house.show()
 
 
-func _rebuild(at: Vector3, home: Node3D) -> void:
+## Räume des nächsten Hauses: die Etage der Kamera und je eine darüber und darunter.
+func _study(site: Node3D, level: int) -> void:
+	_detail_levels = Vector2i(maxi(0,level-1),mini(site.storeys,level+1))
+	_detail_rooms.clear()
+	var half: Vector2 = site.footprint*0.5
+	var rects := PackedVector4Array()
+	var infos := PackedVector4Array()
+	for floor_index in [level,level-1,level+1]:
+		if floor_index<_detail_levels.x or floor_index>_detail_levels.y:
+			continue
+		var span := _floor_span(site,floor_index)
+		for room: Dictionary in light._floor_rooms(site,floor_index):
+			var rect: Rect2 = room.rect.intersection(Rect2(-half,half*2.0))
+			if rect.size.x<0.2 or rect.size.y<0.2 or _detail_rooms.size()>=HOUSE_ROOMS:
+				continue
+			var middle := rect.get_center()
+			_detail_rooms.append({"rect":rect,"bottom":span.x,"top":span.y,"lit":room.lit,"lamp":Vector3(middle.x,span.y-0.55,middle.y)})
+			rects.append(Vector4(middle.x,middle.y,rect.size.x*0.5,rect.size.y*0.5))
+			infos.append(Vector4(span.x,span.y,float(room.lit),0.0))
+	_plan.set_shader_parameter("room_count",_detail_rooms.size())
+	rects.resize(HOUSE_ROOMS)
+	infos.resize(HOUSE_ROOMS)
+	_plan.set_shader_parameter("room_rect",rects)
+	_plan.set_shader_parameter("room_info",infos)
+	var bottom := _floor_span(site,_detail_levels.x).x
+	var top := _floor_span(site,_detail_levels.y).y
+	_plan.set_shader_parameter("bounds",Vector4(half.x,half.y,bottom,top))
+	_plan.set_shader_parameter("to_house",site.global_transform.affine_inverse())
+	# Etwas größer als das Haus: Licht fällt auch durch die offene Haustür auf den Gehweg.
+	var reach := 8.0
+	_house.global_transform = site.global_transform*Transform3D(Basis.from_scale(Vector3(site.footprint.x+reach*2.0,top-bottom+4.0,site.footprint.y+reach*2.0)),Vector3(0,(top+bottom)*0.5,0))
+	_doors.clear()
+	_door_look = 0.0
+
+
+func detail_room(at: Vector3) -> int:
+	if not is_instance_valid(detail):
+		return -1
+	var local: Vector3 = detail.to_local(at)
+	for i in _detail_rooms.size():
+		var room: Dictionary = _detail_rooms[i]
+		if local.y>room.bottom and local.y<=room.top and room.rect.has_point(Vector2(local.x,local.z)):
+			return i
+	return -1
+
+
+## Türen zwischen hell und dunkel. Räume werden nachgeladen, darum alle 1,5 s neu nachsehen.
+func _find_doors() -> void:
+	var known := {}
+	for door in _doors:
+		known[door.node] = door.open
+	_doors.clear()
+	var sources: Array[Node] = [detail]
+	for room in [detail.ground_room,detail.get("_rear_shell")]+detail.loaded_rooms.values():
+		if is_instance_valid(room):
+			sources.append(room)
+	for source in sources:
+		for node in source.get_children():
+			if node.get("kind")!="door" or not node.get("doorway_width"):
+				continue
+			var local: Transform3D = detail.global_transform.affine_inverse()*node.global_transform
+			var through := local.basis.z.normalized()
+			var front := detail_room(node.global_position+detail.global_basis*through*0.45+Vector3.UP)
+			var back := detail_room(node.global_position-detail.global_basis*through*0.45+Vector3.UP)
+			var front_lit: bool = front>=0 and _detail_rooms[front].lit
+			var back_lit: bool = back>=0 and _detail_rooms[back].lit
+			if front_lit==back_lit:
+				continue
+			_doors.append({"node":node,"at":local.origin,"way":through,"dark":back if front_lit else front,"lamp":_detail_rooms[front if front_lit else back].lamp,"open":known.get(node,float(node.opened))})
+
+
+func _watch_doors(delta: float) -> void:
+	_door_look -= delta
+	if _door_look<=0.0:
+		_door_look = 1.5
+		_find_doors()
+	var at := PackedVector4Array()
+	var way := PackedVector4Array()
+	var lamp := PackedVector4Array()
+	for door in _doors:
+		if not is_instance_valid(door.node):
+			continue
+		door.open = move_toward(door.open,float(door.node.opened or door.node.has_meta("open_entry")),delta*3.0)
+		if door.open<=0.01 or at.size()>=HOUSE_DOORS:
+			continue
+		at.append(Vector4(door.at.x,door.at.y,door.at.z,door.node.doorway_width*0.5*lerpf(0.4,1.0,door.open)))
+		way.append(Vector4(door.way.x,door.way.z,2.2,float(door.dark)))
+		lamp.append(Vector4(door.lamp.x,door.lamp.y,door.lamp.z,door.open))
+	_plan.set_shader_parameter("door_count",at.size())
+	if not at.is_empty():
+		for list in [at,way,lamp]:
+			list.resize(HOUSE_DOORS)
+		_plan.set_shader_parameter("door_at",at)
+		_plan.set_shader_parameter("door_way",way)
+		_plan.set_shader_parameter("door_lamp",lamp)
+
+
+func open_light_doors() -> int:
+	return _doors.filter(func(door): return door.open>0.5).size()
+
+
+## Handylichter im nächsten Haus. true: hier berechnet, das Licht bleibt im Raum.
+func set_phones(places: Array[Vector3], reach: float) -> Array[bool]:
+	var taken: Array[bool] = []
+	var at := PackedVector4Array()
+	var rooms := PackedFloat32Array()
+	for place in places:
+		var room := detail_room(place)
+		taken.append(room>=0 and at.size()<PHONES)
+		if taken.back():
+			var local: Vector3 = detail.to_local(place)
+			at.append(Vector4(local.x,local.y,local.z,reach))
+			rooms.append(room)
+	at.resize(PHONES)
+	rooms.resize(PHONES)
+	_plan.set_shader_parameter("phone_at",at)
+	_plan.set_shader_parameter("phone_room",rooms)
+	return taken
+
+
+## Grenzen in der Mitte der Decken: Genau auf einer Fläche würde sie zwischen hell und dunkel flackern.
+static func _floor_span(site: Node3D, level: int) -> Vector2:
+	return Vector2(0.02 if level==0 else site.floor_height(level)-0.125,site.ground_height-0.04 if site.storeys<=0 else site.floor_height(level+1)-0.125)
+
+
+func _rebuild(at: Vector3) -> void:
 	_built_at = at
 	if _houses.is_empty():
 		for site in light.world.city.get_children():
@@ -113,38 +270,65 @@ func _rebuild(at: Vector3, home: Node3D) -> void:
 	var near := []
 	for site: Node3D in _houses:
 		var gap := at.distance_squared_to(site.global_position)
-		if site!=home and gap<ROOM_REACH*ROOM_REACH and light.has_rooms(site):
+		if gap<ROOM_REACH*ROOM_REACH and light.has_rooms(site):
 			near.append([gap,site])
 	near.sort_custom(func(a,b): return a[0]<b[0])
-	_slots.clear()
-	_levels.clear()
+	lit_rooms = 0
 	_unfinished = false
-	var fresh := NEW_FLOORS
-	var count := 0
-	var batch := _rooms.multimesh
+	_fresh = NEW_FLOORS
+	var data := PackedFloat32Array()
 	for entry in near:
-		var site: Node3D = entry[1]
-		var half: Vector2 = site.footprint*0.5-Vector2.ONE*0.10
-		var bounds := Rect2(-half,half*2.0)
-		for level in site.storeys+1:
+		var part := _site_rooms(entry[1])
+		for level in part.levels.size():
+			if entry[1]==detail and level>=_detail_levels.x and level<=_detail_levels.y:
+				continue
+			if (data.size()+part.levels[level].size())/STRIDE<=MAX_ROOMS:
+				data.append_array(part.levels[level])
+		lit_rooms += part.lit
+	var count := data.size()/STRIDE
+	# In einem Rutsch übergeben: viel billiger als tausende Einzelaufrufe.
+	data.resize(MAX_ROOMS*STRIDE)
+	_rooms.multimesh.buffer = data
+	_rooms.multimesh.visible_instance_count = count
+
+
+## Fertige Quader eines Hauses: je Etage erst einer für alles (dunkel), darüber die einzelnen Zimmer. So bleibt
+## in Fluren und Wänden nichts hell, und noch nicht berechnete Etagen sind einfach dunkel.
+func _site_rooms(site: Node3D) -> Dictionary:
+	var stamp: String = light._floor_key(site,0)
+	var known: Dictionary = _sites.get(site,{})
+	if known.get("stamp","")==stamp and known.complete:
+		return known
+	if _sites.size()>500:
+		_sites.clear()
+	var half: Vector2 = site.footprint*0.5
+	var bounds := Rect2(-half,half*2.0)
+	var levels := []
+	var lit := 0
+	var complete := true
+	for level in site.storeys+1:
+		var data := PackedFloat32Array()
+		var span := _floor_span(site,level)
+		_append(data,site,bounds,span.x,span.y,false)
+		if light.floor_known(site,level) or _fresh>0:
 			if not light.floor_known(site,level):
-				if fresh<=0:
-					_unfinished = true
-					continue
-				fresh -= 1
-			var bottom: float = site.floor_height(level)-0.06
-			var top: float = site.ground_height-0.05 if site.storeys<=0 else site.floor_height(level+1)-0.20
+				_fresh -= 1
 			for room: Dictionary in light._floor_rooms(site,level):
-				var rect: Rect2 = room.rect.grow(0.07).intersection(bounds)
-				if rect.size.x<0.2 or rect.size.y<0.2:
-					continue
-				if count>=MAX_ROOMS:
-					batch.visible_instance_count = count
-					return
-				var middle := rect.get_center()
-				batch.set_instance_transform(count,site.global_transform*Transform3D(Basis.from_scale(Vector3(rect.size.x,top-bottom,rect.size.y)),Vector3(middle.x,(top+bottom)*0.5,middle.y)))
-				batch.set_instance_custom_data(count,Color(float(room.lit),0,0,0))
-				if room.lit:
-					_slots[room.key] = count
-				count += 1
-	batch.visible_instance_count = count
+				var rect: Rect2 = room.rect.intersection(bounds)
+				if room.lit and rect.size.x>0.2 and rect.size.y>0.2:
+					lit += 1
+					_append(data,site,rect,span.x,span.y,true)
+		else:
+			complete = false
+			_unfinished = true
+		levels.append(data)
+	var result := {"stamp":stamp,"complete":complete,"levels":levels,"lit":lit}
+	_sites[site] = result
+	return result
+
+
+static func _append(data: PackedFloat32Array, site: Node3D, rect: Rect2, bottom: float, top: float, lit: bool) -> void:
+	var middle := rect.get_center()
+	var pose := site.global_transform*Transform3D(Basis.from_scale(Vector3(rect.size.x,top-bottom,rect.size.y)),Vector3(middle.x,(top+bottom)*0.5,middle.y))
+	var b := pose.basis
+	data.append_array([b.x.x,b.y.x,b.z.x,pose.origin.x,b.x.y,b.y.y,b.z.y,pose.origin.y,b.x.z,b.y.z,b.z.z,pose.origin.z,float(lit),0.0,0.0,0.0])

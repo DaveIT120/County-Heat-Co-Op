@@ -108,9 +108,10 @@ func _build_home() -> void:
 	var more := HBoxContainer.new()
 	_home.add_child(more)
 	_app_tile(more,"Web",Color("#4b6f9b"),&"web",_show_web)
+	_app_tile(more,"Licht",Color("#b98a2e"),&"light",_toggle_light)
 	var empty := Control.new()
 	empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	empty.size_flags_stretch_ratio = 2.0
+	empty.size_flags_stretch_ratio = 1.0
 	more.add_child(empty)
 
 
@@ -210,6 +211,12 @@ func _build_contacts() -> void:
 	taxi_fields.add_child(_taxi_status)
 
 
+func _toggle_light() -> void:
+	var player: Node = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if player and player.gear:
+		player.gear.toggle_phone_light()
+
+
 func _app_tile(parent: Container, title: String, tint: Color, icon: StringName, choose: Callable) -> void:
 	var tile := _button("",choose,106)
 	tile.tooltip_text = title
@@ -234,6 +241,12 @@ func _app_tile(parent: Container, title: String, tint: Color, icon: StringName, 
 
 func _draw_app_icon(canvas: Control, at: Vector2, tint: Color, icon: StringName) -> void:
 	canvas.draw_circle(at,24.0,tint,true,-1,true)
+	if icon==&"light":
+		canvas.draw_rect(Rect2(at+Vector2(-4,-1),Vector2(8,13)),INK)
+		canvas.draw_rect(Rect2(at+Vector2(-7,-6),Vector2(14,5)),INK)
+		for ray in [Vector2(-9,-13),Vector2(0,-16),Vector2(9,-13)]:
+			canvas.draw_line(at+ray*0.62,at+ray,INK,2.0,true)
+		return
 	if icon==&"maps":
 		var shape := PackedVector2Array([Vector2(-12,-7),Vector2(-4,-10),Vector2(4,-6),Vector2(12,-10),
 			Vector2(12,7),Vector2(4,10),Vector2(-4,6),Vector2(-12,10),Vector2(-12,-7)])

@@ -1,32 +1,28 @@
 extends Node3D
 ## Nachtbeleuchtung. Regel Nummer eins: Die Zahl echter Lichter ist fest, egal wie viel los ist.
 ##
-## - Zimmerlampen und Taschenlampen kommen aus kleinen Vorräten (LAMPS, TORCHES) und wandern zu den
-##   nächsten Stellen. Kein Auto und kein Raum besitzt ein eigenes Licht.
-## - Scheinwerfer und Taschenlampen im Freien sind projizierte Lichtkegel (county_light_volumes.gd), ein
-##   Draw Call für alle. Echte Lampen fallen auf der Straße aus: höchstens acht je Mesh.
-## - Von außen sind Räume ohne Licht dunkel und mit Licht hell: ebenfalls county_light_volumes.gd.
-## - Schatten wirft nur Sonne bzw. Mond (dasselbe Licht). Jede Lampe mit Schatten zeichnet alles in ihrem
-##   Kegel noch zweimal (gemessen: +400 Draw Calls für die eigene Taschenlampe). Fremde Lampen enden
-##   stattdessen an der ersten Wand (ein Strahl alle paar Bilder).
-## - Dunkle Räume entstehen über das Umgebungslicht: Es sinkt, sobald die Kamera nachts in einem Haus
-##   ist. Was hell sein soll, macht dann eine Lampe hell. Das kostet nichts.
+## - Häuser, Scheinwerfer, Taschenlampen und Handylichter rechnet county_light_volumes.gd mit projizierten
+##   Quadern aus, ganz ohne echte Lampen. Licht bleibt in seinem Raum und kommt nur durch offene Türen.
+## - Schatten wirft nur Sonne bzw. Mond (dasselbe Licht). Lichtkegel enden an der ersten Wand (ein Strahl
+##   alle paar Bilder).
+## - Eine einzige echte Taschenlampe bleibt: die eigene in Räumen ohne Nachtberechnung (Zentralamt, Bank).
 ##
 ## Welche Räume brennen, steht fest (Haus, Etage, Raum, Nacht), also auf allen Rechnern gleich.
 
-const LAMPS := 8
-const LAMP_REACH := 30.0
 const TORCHES := 4
 const MAX_BEAMS := 28
 const MAX_CARS := 18
 const PHONE_USERS := 45
+## Handylicht: ein Kreis um die Person, kein Strahl.
+const PHONE_REACH := 7.0
+const PHONES := 3
+const TORCH_REACH := 34.0
 ## So weit sieht jemand ohne Licht in einen dunklen Raum: nur, wer direkt vor ihm steht.
 const DARK_REACH := 2.6
 ## Ohne Taschenlampe bzw. Scheinwerfer sieht die Polizei auch draußen im Mondlicht schlechter.
 const MOONLIT_SHARE := 0.45
 const FORGETFUL_OFFICERS := 12
 const FORGETFUL_DRIVERS := 9
-const INDOOR_AMBIENT := 0.010
 ## Häuser mit eigenen, festen Lampen oder ohne Zimmer.
 const ALWAYS_LIT := ["casino","bank","stash","parking","park"]
 const LIT_CHANCE := {"reception":85,"showroom":70,"stairs":55,"open_office":45,"lounge":45,"kitchen":40,"cafe_room":40,
@@ -39,25 +35,26 @@ var world: Node3D
 var clock: Node
 ## 0 = Tag, 1 = volle Nacht.
 var night_weight := 0.0
-var _indoors := 0.0
+var _hand_room := 1.0
 var _roofed := false
 var _shelter := 0.0
 var _rooms := {}
 var _dark := {}
 var _tick := 0.0
-var _lamps: Array[Dictionary] = []
 var _volumes: Node3D
 var _car_reach := {}
 var _car_probe := 0
-var _torches: Array[SpotLight3D] = []
+var _torch_reach := PackedFloat32Array()
 var _own: SpotLight3D
 var _own_lit := false
 var _beams: MultiMeshInstance3D
 var _lit_cars := []
 var _bearers := []
+var _phone_users := []
 var _probe := 0
 var _home: Node3D
 var _own_outside := true
+var _phones_on := false
 var _was_night := false
 var _hand_tick := 0.0
 var _hand_sunlit := 1.0
@@ -71,27 +68,9 @@ var _hand_tint_goal := Color.WHITE
 func setup(host: Node3D) -> void:
 	world = host
 	clock = host.clock
-	var glow := Props.material("#fff0cf")
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var panel := BoxMesh.new()
-	panel.size = Vector3(0.95,0.05,0.42)
-	for index in LAMPS:
-		var light := OmniLight3D.new()
-		light.light_color = Color("#ffe3b8")
-		light.omni_attenuation = 1.15
-		light.shadow_enabled = false
-		light.hide()
-		add_child(light)
-		var fixture := MeshInstance3D.new()
-		fixture.mesh = panel
-		fixture.material_override = glow
-		fixture.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		fixture.position.y = 0.32
-		light.add_child(fixture)
-		_lamps.append({"light":light,"key":"","level":0.0,"energy":1.0,"next":{}})
-	for index in TORCHES:
-		_torches.append(_spot(Color("#eaf2ff"),4.2,24.0,21.0))
-	_own = _spot(Color("#f3f6ff"),5.6,30.0,24.0)
+	_torch_reach.resize(TORCHES)
+	_torch_reach.fill(TORCH_REACH)
+	_own = _spot(Color("#f3f6ff"),12.0,48.0,25.0)
 	_volumes = preload("res://county_light_volumes.gd").new()
 	add_child(_volumes)
 	_volumes.setup(self)
@@ -300,12 +279,11 @@ func _process(delta: float) -> void:
 		_tick = 0.22
 		_survey(view)
 	_blend_ambient(view,delta)
-	_fade_lamps(delta)
 	# Leere Listen: einmal ausschalten, danach (den ganzen Tag über) keine Arbeit.
 	if not _bearers.is_empty() or _beams.multimesh.visible_instance_count>0:
 		_place_torches(view)
 	_place_own()
-	if _own_lit or not _lit_cars.is_empty() or not _bearers.is_empty() or _volumes.cone_count()>0:
+	if _own_lit or not _lit_cars.is_empty() or not _bearers.is_empty() or not _phone_users.is_empty() or _phones_on or _volumes.cone_count()>0:
 		_place_cones()
 	_volumes.tick(view,night_weight,_home,delta)
 
@@ -327,9 +305,9 @@ func _survey(view: Camera3D) -> void:
 					car._publish_state()
 	_roofed = _under_roof(view.global_position)
 	_home = house_at(view.global_position)
-	_pick_lamps(view)
 	_lit_cars.clear()
 	_bearers.clear()
+	_phone_users.clear()
 	if night_weight<0.3:
 		return
 	var eye := view.global_position
@@ -347,7 +325,9 @@ func _survey(view: Camera3D) -> void:
 		_lit_cars.append(entry[1])
 	var bearers := []
 	for player in world.players.get_children():
-		if player!=local and player.lamp_lit():
+		if player.phone_lit():
+			_phone_users.append(player)
+		elif player!=local and player.lamp_lit():
 			bearers.append([eye.distance_squared_to(player.global_position)*0.25,player])
 	for actor: Node3D in get_tree().get_nodes_in_group("county_actor"):
 		if actor.get_parent()!=world.population:
@@ -357,7 +337,8 @@ func _survey(view: Camera3D) -> void:
 		actor.torch_lit = lit
 		if actor.get("phone_lamp")!=null:
 			actor.phone_lamp = not lit and gap<55.0*55.0 and actor.visible and phone_light(actor)
-			lit = lit or actor.phone_lamp
+			if actor.phone_lamp:
+				_phone_users.append(actor)
 		if lit:
 			bearers.append([gap,actor])
 	bearers.sort_custom(func(a,b): return a[0]<b[0])
@@ -378,62 +359,9 @@ func _under_roof(at: Vector3) -> bool:
 	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at,at+Vector3.UP*30.0,1)).is_empty()
 
 
-func _pick_lamps(view: Camera3D) -> void:
-	var wanted := {}
-	var site: Node3D = world.city.nearest_building(view.global_position,16.0) if night_weight>0.05 else null
-	if site and site.get("ground_height")!=null and site.ground_height>0.0 and site.get_meta("kind","") not in ALWAYS_LIT and not site.get_meta("underground_bar",false):
-		var local: Vector3 = site.to_local(view.global_position)
-		var point := Vector2(local.x,local.z)
-		var level: int = site.floor_for(view.global_position)
-		var options := []
-		for room: Dictionary in _floor_rooms(site,level):
-			if room.lit:
-				var rect: Rect2 = room.rect
-				options.append([point.distance_to(point.clamp(rect.position,rect.end)),room])
-		options.sort_custom(func(a,b): return a[0]<b[0])
-		for entry in options.slice(0,LAMPS):
-			if entry[0]>LAMP_REACH:
-				break
-			var room: Dictionary = entry[1]
-			var center: Vector2 = room.rect.get_center()
-			var ceiling: float = minf(site.floor_height(level)+2.42,site.ground_height-0.42 if level==0 else INF)
-			wanted[room.key] = {"at":site.to_global(Vector3(center.x,ceiling,center.y)),"yaw":site.global_rotation.y,
-				"reach":clampf(maxf(room.rect.size.x,room.rect.size.y)*0.78,3.6,9.5)}
-	for lamp in _lamps:
-		if wanted.has(lamp.key):
-			wanted.erase(lamp.key)
-			lamp.on = true
-		else:
-			lamp.on = false
-	for key in wanted:
-		for lamp in _lamps:
-			if not lamp.on and lamp.level<=0.0:
-				lamp.key = key
-				lamp.on = true
-				var light: OmniLight3D = lamp.light
-				light.global_position = wanted[key].at
-				light.rotation.y = wanted[key].yaw
-				light.omni_range = wanted[key].reach
-				break
-
-
-func _fade_lamps(delta: float) -> void:
-	for lamp in _lamps:
-		var level := move_toward(lamp.level,night_weight if lamp.get("on",false) else 0.0,delta*4.0)
-		if level==lamp.level:
-			continue
-		lamp.level = level
-		lamp.light.visible = level>0.0
-		lamp.light.light_energy = 1.5*level
-
-
 func _blend_ambient(view: Camera3D, delta: float) -> void:
-	var inside := float(night_weight>0.0 and house_at(view.global_position)!=null)
-	_indoors = move_toward(_indoors,inside,delta*(7.0 if inside>_indoors else 2.2))
-	var weight := _indoors*night_weight
-	var energy: float = lerpf(clock.outdoor_ambient,INDOOR_AMBIENT,weight)
-	if not is_equal_approx(clock.atmosphere.ambient_light_energy,energy):
-		clock.atmosphere.ambient_light_energy = energy
+	if not is_equal_approx(clock.atmosphere.ambient_light_energy,clock.outdoor_ambient):
+		clock.atmosphere.ambient_light_energy = clock.outdoor_ambient
 	if clock.moonlit:
 		_shelter = move_toward(_shelter,float(_roofed),delta*2.2)
 		var share := 1.0-0.998*_shelter
@@ -467,12 +395,22 @@ func _light_hands(view: Camera3D, delta: float) -> void:
 	var air: Environment = view.environment if view.environment else clock.atmosphere
 	# Die Bühne ist kleiner und heller als die Welt, darum die Faktoren (helle Haut soll in der Sonne nicht ausbrennen).
 	var ambient := air.ambient_light_energy*1.30
+	# Im Haus zählt der Raum: Licht an oder fast nichts.
+	var room_share := 1.0
+	var tint := air.ambient_light_color
+	if _home and not view.environment:
+		var lit: bool = room_at(_home,at).get("lit",true)
+		room_share = lerpf(1.0,1.7 if lit else 0.05,night_weight)
+		if lit:
+			tint = tint.lerp(Color("#ffe6c4"),0.75*night_weight)
+	_hand_room = lerpf(_hand_room,room_share,blend)
+	ambient *= _hand_room
 	if local.lamp_lit():
 		# Was die eigene Lampe anstrahlt, wirft etwas Licht zurück.
-		ambient += 0.10*night_weight
+		ambient += (0.26 if local.phone_lit() else 0.12)*night_weight
 	var into := view.global_basis.orthonormalized().inverse()
 	var strength := _hand_lamp.length()
-	local.gear.rig.set_light(air.ambient_light_color,ambient,into*sun.global_basis.z,sun.light_color,sun.light_energy*0.92*_hand_sun,
+	local.gear.rig.set_light(tint,ambient,into*sun.global_basis.z,sun.light_color,sun.light_energy*0.92*_hand_sun,
 		into*(_hand_lamp/strength) if strength>0.001 else Vector3.UP,_hand_tint,minf(strength,1.6)*0.92)
 
 
@@ -511,8 +449,6 @@ func _gather_lamps(at: Vector3, nearby: PackedInt64Array) -> void:
 func _place_cones() -> void:
 	var poses: Array[Transform3D] = []
 	var shapes: Array[Color] = []
-	var torch_at: Array[Vector4] = []
-	var torch_aim: Array[Vector4] = []
 	if not _lit_cars.is_empty():
 		_car_probe = (_car_probe+1)%_lit_cars.size()
 	for i in _lit_cars.size():
@@ -532,24 +468,32 @@ func _place_cones() -> void:
 		poses.append(pose)
 		shapes.append(Color(_car_reach[id],0.62,cos(deg_to_rad(31.0)),cos(deg_to_rad(7.0))))
 	for i in mini(TORCHES,_bearers.size()):
-		if _present(_bearers[i]) and i<_torches.size():
-			_add_torch(_torches[i],_torches[i].get_meta("outside",false),poses,shapes,torch_at,torch_aim)
-	if _own_lit:
-		_add_torch(_own,_own_outside,poses,shapes,torch_at,torch_aim)
+		if _present(_bearers[i]) and not _phone_only(_bearers[i]):
+			_add_torch(_bearer_pose(_bearers[i]),_torch_reach[i],21.0,2.0,poses,shapes)
+	var places: Array[Vector3] = []
+	for user in _phone_users:
+		if _present(user) and (user.phone_lit() if user.has_method("phone_lit") else user.phone_lamp) and places.size()<PHONES:
+			# Spieler haben ihren Ursprung in der Körpermitte, Bewohner an den Füßen.
+			places.append(user.global_position+Vector3.UP*(0.25 if user.has_method("phone_lit") else 1.15))
+	_phones_on = not places.is_empty()
+	var taken: Array[bool] = _volumes.set_phones(places,PHONE_REACH)
+	for i in places.size():
+		if not taken[i]:
+			poses.append(Transform3D(Basis.IDENTITY,places[i]))
+			shapes.append(Color(PHONE_REACH if house_at(places[i])==null else 3.5,-0.50,-2.0,0.0))
+	if _own_lit and _own_outside:
+		_add_torch(_own.global_transform,_own.spot_range,_own.spot_angle,2.3,poses,shapes)
 	_volumes.set_cones(poses,shapes,night_weight)
-	if night_weight>0.02:
-		_volumes.set_torches(torch_at,torch_aim)
 
 
-func _add_torch(torch: SpotLight3D, outside: bool, poses: Array[Transform3D], shapes: Array[Color], at: Array[Vector4], aim: Array[Vector4]) -> void:
-	var pose := torch.global_transform
-	var edge := cos(deg_to_rad(torch.spot_angle))
-	if outside:
-		poses.append(pose)
-		shapes.append(Color(torch.spot_range,0.0,edge,lerpf(edge,1.0,0.7)))
-	var way := -pose.basis.z
-	at.append(Vector4(pose.origin.x,pose.origin.y,pose.origin.z,torch.spot_range))
-	aim.append(Vector4(way.x,way.y,way.z,edge))
+static func _phone_only(bearer: Node3D) -> bool:
+	return bearer.has_method("phone_lit") and bearer.phone_lit()
+
+
+func _add_torch(pose: Transform3D, reach: float, angle: float, power: float, poses: Array[Transform3D], shapes: Array[Color]) -> void:
+	var edge := cos(deg_to_rad(angle))
+	poses.append(pose.orthonormalized())
+	shapes.append(Color(reach,-power,edge,lerpf(edge,1.0,0.7)))
 
 
 static func _present(node: Variant) -> bool:
@@ -557,8 +501,6 @@ static func _present(node: Variant) -> bool:
 
 
 func _bearer_pose(bearer: Node3D) -> Transform3D:
-	if bearer.get("phone_lamp"):
-		return Transform3D(bearer.global_basis.orthonormalized()*Basis(Vector3.RIGHT,-0.32),bearer.global_position+bearer.global_basis*Vector3(-0.10,1.12,-0.42))
 	if bearer.has_method("lamp_lit"):
 		var look: Vector3 = bearer.view_direction()
 		return Transform3D(Basis.looking_at(look if absf(look.y)<0.98 else Vector3.FORWARD),bearer.tracer_eye_origin()-Vector3.UP*0.16+look*0.45)
@@ -573,33 +515,23 @@ func _place_torches(view: Camera3D) -> void:
 		var bearer: Variant = _bearers[i]
 		var pose: Transform3D = _bearer_pose(bearer) if _present(bearer) else Transform3D(Basis.from_scale(Vector3.ONE*0.001),Vector3.DOWN*500.0)
 		if i<TORCHES:
-			var light := _torches[i]
-			light.global_transform = pose
-			var phone: bool = _present(bearer) and bearer.get("phone_lamp")==true
-			var reach := 9.0 if phone else 24.0
-			light.spot_angle = 40.0 if phone else 21.0
-			light.light_energy = 1.7 if phone else 4.2
-			light.spot_range = minf(light.spot_range,reach)
-			if i==_probe:
-				light.set_meta("outside",house_at(pose.origin)==null)
+			if i==_probe and _present(bearer):
 				# Statt eines Schattens: Der Strahl hört an der ersten Wand auf.
-				var ahead := pose.origin-pose.basis.z*reach
+				var ahead := pose.origin-pose.basis.z*TORCH_REACH
 				var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pose.origin,ahead,1))
-				light.spot_range = reach if hit.is_empty() else maxf(1.5,pose.origin.distance_to(hit.position)+0.9)
+				_torch_reach[i] = TORCH_REACH if hit.is_empty() else maxf(1.5,pose.origin.distance_to(hit.position)+0.9)
 			# Den sichtbaren Strahl nicht durch die Wand zeichnen.
-			pose.basis = pose.basis*Basis.from_scale(Vector3.ONE*clampf((light.spot_range-0.9)/7.0,0.12,0.30 if phone else 1.0))
+			pose.basis = pose.basis*Basis.from_scale(Vector3.ONE*clampf((_torch_reach[i]-0.9)/7.0,0.12,1.0))
 		batch.set_instance_transform(i,pose)
-	for i in TORCHES:
-		_torches[i].visible = i<_bearers.size() and _present(_bearers[i]) and not _torches[i].get_meta("outside",false) and view.global_position.distance_squared_to(_torches[i].global_position)<48.0*48.0
 
 
 func _place_own() -> void:
 	var local: CharacterBody3D = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
-	_own_lit = local!=null and local.lamp_lit()
+	_own_lit = local!=null and local.lamp_lit() and not local.phone_lit()
 	if not _own_lit:
 		_own.hide()
 		return
-	_own_outside = house_at(local.global_position)==null and night_weight>0.3 and not _roofed
+	_own_outside = night_weight>0.3 and (not _roofed or house_at(local.global_position)!=null)
 	_own.visible = not _own_outside
 	var look: Vector3 = local.view_direction()
 	var frame := Basis.looking_at(look if absf(look.y)<0.98 else (look+Vector3.FORWARD*0.05).normalized())

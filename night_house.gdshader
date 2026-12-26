@@ -1,0 +1,85 @@
+shader_type spatial;
+render_mode unshaded, cull_front, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+// Das Haus, in oder vor dem man steht. Licht bleibt in seinem Raum; hinaus kommt es nur durch offene Türen:
+// Eine Stelle ist hell, wenn die Linie von ihr zur Lampe durch die Türöffnung geht.
+#include "res://night_light.gdshaderinc"
+
+const int ROOMS = 40;
+const int DOORS = 12;
+const int PHONES = 3;
+uniform sampler2D depth_view : hint_depth_texture, repeat_disable, filter_nearest;
+uniform sampler2D screen_view : hint_screen_texture, repeat_disable, filter_nearest;
+uniform float strength = 0.0;
+uniform mat4 to_house;
+uniform vec4 bounds; // halbe Breite, halbe Tiefe, unten, oben
+uniform int room_count = 0;
+uniform vec4 room_rect[ROOMS]; // Mitte x/z, halbe Größe x/z
+uniform vec4 room_info[ROOMS]; // unten, oben, Licht an
+uniform int door_count = 0;
+uniform vec4 door_at[DOORS]; // Mitte der Schwelle, halbe Breite
+uniform vec4 door_way[DOORS]; // Richtung durch die Tür x/z, Höhe, Raum, der Licht abbekommt (-1 = draußen)
+uniform vec4 door_lamp[DOORS]; // Ort der Lampe dahinter, Öffnung 0..1
+uniform vec4 phone_at[PHONES]; // Ort, Reichweite (0 = aus)
+uniform float phone_room[PHONES];
+
+void fragment() {
+	float depth = texture(depth_view, SCREEN_UV).r;
+	vec4 seen = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, depth) * 2.0 - 1.0, 1.0);
+	vec3 at = (to_house * INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz;
+	bool indoors = abs(at.x) < bounds.x && abs(at.z) < bounds.y && at.y > bounds.z && at.y < bounds.w;
+	if (!indoors && (door_count == 0 || abs(at.x) > bounds.x + 8.0 || abs(at.z) > bounds.y + 8.0 || abs(at.y) > 5.0)) {
+		discard;
+	}
+	int room = -1;
+	if (indoors) {
+		room = -2;
+		for (int i = 0; i < room_count; i++) {
+			vec2 off = abs(at.xz - room_rect[i].xy) - room_rect[i].zw;
+			if (max(off.x, off.y) <= 0.0 && at.y > room_info[i].x && at.y <= room_info[i].y) {
+				room = i;
+				break;
+			}
+		}
+	}
+	vec3 scene = texture(screen_view, SCREEN_UV).rgb;
+	vec3 eye = (to_house * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+	vec3 normal = normalize(cross(dFdx(at), dFdy(at)) + vec3(0.0, 1e-7, 0.0));
+	normal *= sign(dot(normal, eye - at) + 1e-6);
+	vec3 result = indoors ? scene * DARK_ROOM : scene;
+	if (room >= 0 && room_info[room].z > 0.5) {
+		vec3 lamp = vec3(room_rect[room].x, room_info[room].y - 0.55, room_rect[room].y);
+		result = lit_room(scene, at, normal, lamp);
+	} else {
+		float spill = 0.0;
+		for (int i = 0; i < door_count; i++) {
+			if (int(round(door_way[i].w)) != room) {
+				continue;
+			}
+			vec3 way = vec3(door_way[i].x, 0.0, door_way[i].y);
+			vec3 ray = door_lamp[i].xyz - at;
+			float across = dot(way, ray);
+			float share = dot(way, door_at[i].xyz - at) / (abs(across) > 0.001 ? across : 0.001);
+			if (share <= 0.0 || share >= 1.0) {
+				continue;
+			}
+			vec3 gate = at + ray * share - door_at[i].xyz;
+			float side = abs(dot(gate, vec3(-way.z, 0.0, way.x)));
+			// Weicher Rand, je weiter hinter der Tür, desto weicher.
+			float soft = 0.03 + 0.10 * length(ray) * share;
+			float open = (1.0 - smoothstep(door_at[i].w - soft, door_at[i].w + soft, side)) * (1.0 - smoothstep(door_way[i].z - soft, door_way[i].z + soft * 0.5, gate.y));
+			spill += open * door_lamp[i].w * (0.22 + 2.6 * lamp_share(at, normal, door_lamp[i].xyz));
+		}
+		result += min(scene, vec3(0.42)) * LAMP_TINT * spill;
+	}
+	if (indoors) {
+		for (int i = 0; i < PHONES; i++) {
+			if (phone_at[i].w > 0.0 && int(round(phone_room[i])) == room) {
+				vec3 ray = at - phone_at[i].xyz;
+				float near = 1.0 - smoothstep(0.15, 1.0, length(ray) / phone_at[i].w);
+				result = max(result, min(scene, vec3(0.42)) * vec3(1.9, 1.75, 1.35) * near * (0.45 + 0.55 * max(dot(normal, -normalize(ray + vec3(1e-4))), 0.0)));
+			}
+		}
+	}
+	ALBEDO = mix(scene, result, strength);
+	ALPHA = 1.0;
+}

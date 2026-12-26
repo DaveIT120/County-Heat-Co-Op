@@ -37,6 +37,7 @@ var attachments: Dictionary:
 var equipped := false
 var customizing := false
 var lamp_switch := false
+var phone_switch := false
 var loaded: int:
 	get:
 		return _weapons.get(weapon_id, {}).get("loaded", 0)
@@ -171,10 +172,19 @@ func has_lamp() -> bool:
 	return equipped and held_item==&"" and attachments.get(&"light",&"")==&"weapon_light" or held_item==&"flashlight"
 
 
+func toggle_phone_light() -> void:
+	phone_switch = not phone_switch
+	if phone_switch:
+		lamp_switch = false
+	_play_sound(&"latch")
+
+
 func toggle_lamp() -> void:
+	# Ohne Lampe in der Hand oder an der Waffe leuchtet das Handy.
 	if not has_lamp():
-		notice("Keine Lampe zur Hand. Waffenlampe anbauen oder Taschenlampe (Slot 4) nehmen.")
+		toggle_phone_light()
 		return
+	phone_switch = false
 	lamp_switch = not lamp_switch
 	_play_sound(&"latch")
 

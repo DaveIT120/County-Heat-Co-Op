@@ -39,10 +39,10 @@ func run() -> void:
 	player.set_physics_process(false)
 	player.global_position = spot.call(bright); player._sync_cameras()
 	await frames(90)
-	check(not light.hidden(1) and light._lamps.any(func(l): return l.level>0.9),"beleuchteter Raum: Lampe an, nicht versteckt")
+	check(not light.hidden(1) and light._volumes._house.visible and light._volumes._detail_rooms[light._volumes.detail_room(player.global_position)].lit,"beleuchteter Raum: Lampe an, nicht versteckt")
 	player.global_position = spot.call(dark); player._sync_cameras()
 	await frames(90)
-	check(light.hidden(1) and w.clock.atmosphere.ambient_light_energy<0.02 and w.clock.sunlight.light_energy<0.01 and not w.clock.sunlight.shadow_enabled,"dunkler Raum: wirklich dunkel, versteckt, keine Schattenkosten")
+	check(light.hidden(1) and not light._volumes._detail_rooms[light._volumes.detail_room(player.global_position)].lit and w.clock.sunlight.light_energy<0.01 and not w.clock.sunlight.shadow_enabled,"dunkler Raum: wirklich dunkel, versteckt, keine Schattenkosten")
 	# Polizist mit und ohne Lampe
 	var with_lamp: Node3D
 	var without: Node3D
@@ -77,14 +77,20 @@ func run() -> void:
 	place.call(with_lamp,3.6)
 	check(w.population._suspect_sight(with_lamp,player).is_finite(),"mit Lampe: entdeckt")
 	await frames(20)
-	check(light._torches.any(func(t): return t.visible),"Lampe des Polizisten leuchtet")
+	check(light._volumes.cone_count()>0,"Lampe des Polizisten leuchtet")
 	# eigene Lampen
 	var gear: Node = player.gear
 	gear.toggle_lamp()
-	check(not player.lamp_lit(),"ohne Lampe passiert nichts")
+	await frames(20)
+	check(player.phone_lit() and not light.hidden(1) and light._phones_on and real_lights()==0,"ohne Lampe leuchtet das Handy: Kreis um den Spieler, man ist sichtbar")
+	gear.toggle_lamp()
+	await frames(20)
+	check(not player.phone_lit() and light.hidden(1) and player not in light._phone_users,"Handylicht aus: wieder versteckt")
+	gear.toggle_lamp()
 	gear.inventory.add(&"flashlight",1); gear.hold_item(&"flashlight"); gear.toggle_lamp()
 	await frames(20)
-	check(player.lamp_lit() and light._own.visible and not light.hidden(1),"Taschenlampe an: leuchtet, aber man ist sichtbar")
+	check(not player.phone_lit(),"Taschenlampe löst das Handylicht ab")
+	check(player.lamp_lit() and light._volumes.cone_count()>0 and not light.hidden(1),"Taschenlampe an: leuchtet, aber man ist sichtbar")
 	gear.toggle_lamp()
 	gear._set_carried_item(&"")
 	gear.inventory.add(&"light_carbine",1); gear.inventory.add(&"weapon_light",1)
@@ -102,7 +108,7 @@ func run() -> void:
 	for i in 12:
 		var car := preload("res://citizen_car.gd").new(); w.population.add_child(car); car.build(60+i); car.global_position = start+Vector3(-30+i*5,0.1,25); car.headlights_on = true; car._refresh_dashboard()
 	await frames(60)
-	check(real_lights()<=light.TORCHES+light.LAMPS+1,"12 Autos und 14 Polizisten: nur %d echte Lichter" % real_lights())
+	check(real_lights()<=1,"12 Autos und 14 Polizisten: nur %d echte Lichter" % real_lights())
 	check(light._volumes.cone_count()>=12 and light._beams.multimesh.visible_instance_count>=9,"alle anderen leuchten im Sammelbild (%d/%d)" % [light._volumes.cone_count(),light._beams.multimesh.visible_instance_count])
 	# Scheinwerfer beim Losfahren
 	var own: Node3D = w.field_site.car
@@ -116,7 +122,26 @@ func run() -> void:
 	player.set_physics_process(true)
 	await frames(60)
 	var rooms: MultiMesh = light._volumes._rooms.multimesh
-	check(light._volumes._rooms.visible and rooms.visible_instance_count>20 and light._volumes._slots.size()>0 and light._volumes._slots.size()<rooms.visible_instance_count,"%d Zimmer in der Nähe von außen abgedunkelt, %d davon mit Licht" % [rooms.visible_instance_count,light._volumes._slots.size()])
+	check(light._volumes._rooms.visible and rooms.visible_instance_count>20 and light._volumes.lit_rooms>0 and light._volumes.lit_rooms<rooms.visible_instance_count,"%d Zimmer in der Nähe von außen abgedunkelt, %d davon mit Licht" % [rooms.visible_instance_count,light._volumes.lit_rooms])
+	# Licht durch offene Türen
+	var tried := 0
+	var shown := false
+	for site in w.city.get_children():
+		if not light.has_rooms(site) or site.storeys>3 or tried>=12: continue
+		tried += 1
+		player.set_physics_process(false); player.global_position = site.to_global(Vector3(0,1.0,0)); player._sync_cameras()
+		await frames(130)
+		if light._volumes._doors.is_empty(): continue
+		for door in light._volumes._doors: door.node.apply(0)
+		await frames(40)
+		var closed: int = light._volumes.open_light_doors()
+		light._volumes._doors[0].node.apply(1)
+		await frames(40)
+		shown = closed==0 and light._volumes.open_light_doors()==1
+		light._volumes._doors[0].node.apply(0)
+		break
+	check(shown,"Licht fällt erst durch die Tür, wenn sie offen ist")
+	player.set_physics_process(true); player.teleport_on_foot(start); await frames(60)
 	# Waffe aus altem Spielstand: Lampe lässt sich anbauen, Menü läuft durch
 	gear.held_item = &""; gear.inventory.add(&"pistol",1); gear.inventory.add(&"weapon_light",1)
 	gear._weapons[&"pistol"] = {"loaded":12,"parts":{&"sight":&"",&"magazine":&"",&"barrel":&""}}
