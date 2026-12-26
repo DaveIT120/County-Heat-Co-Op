@@ -297,7 +297,7 @@ func _draw() -> void:
 	var area := size / scale_factor
 	var center := area * 0.5
 	if reticle_visible and _scope_zoom > 0:
-		var zoom_pos := Vector2(center.x - 24, center.y + 42 if _scope_only else area.y - 61)
+		var zoom_pos := Vector2(center.x + (12 if _scope_only else -24), area.y * 0.84 if _scope_only else area.y - 61)
 		if not _scope_only:
 			_pen.draw_rect(Rect2(zoom_pos, Vector2(48, 25)), PANEL)
 		_pen.draw_string(ThemeDB.fallback_font, zoom_pos + Vector2(0, 18), "%d×" % _scope_zoom, HORIZONTAL_ALIGNMENT_CENTER, 48, 15, ACCENT)

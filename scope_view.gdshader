@@ -15,10 +15,10 @@ void fragment() {
 	float rim = smoothstep(aperture * 0.92, aperture * 1.02, distance_from_center);
 	float edge = smoothstep(aperture * 0.61, aperture, distance_from_center);
 	vec2 axes = abs(p);
-	float weight = pixel * 0.72;
+	float weight = max(pixel * 0.72, aperture * 0.0018);
 	float heavy_ends = smoothstep(aperture * 0.28, aperture * 0.43, max(axes.x, axes.y));
 	float crosshair = 1.0 - smoothstep(weight, weight + pixel * 0.7,
-		min(axes.x, axes.y) - heavy_ends * pixel * 0.8);
+		min(axes.x, axes.y) - heavy_ends * max(pixel * 0.8, aperture * 0.0075));
 	crosshair *= (1.0 - smoothstep(aperture * 0.81, aperture * 0.88, distance_from_center));
 	if (sniper) {
 		vec2 graduations = abs(vec2(mod(p.x + aperture * 0.08, aperture * 0.16),
@@ -29,7 +29,8 @@ void fragment() {
 			ticks_y * (1.0 - step(aperture * 0.06, axes.x)));
 		crosshair = max(crosshair, ticks * (1.0 - step(aperture * 0.73, distance_from_center)));
 	}
-	float dot = 1.0 - smoothstep(pixel, pixel * 2.0, distance_from_center);
+	float dot_size = max(pixel, aperture * 0.004);
+	float dot = 1.0 - smoothstep(dot_size, dot_size + pixel, distance_from_center);
 	vec3 shade = vec3(0.026, 0.033, 0.039);
 	if (lens_pass) {
 		vec3 scene = texture(world_view, (SCREEN_UV - vec2(0.5)) / lens_zoom + vec2(0.5)).rgb;

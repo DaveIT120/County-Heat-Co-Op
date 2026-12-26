@@ -45,5 +45,10 @@ func run() -> void:
 	for mode in closest:
 		check(closest[mode]>-0.012,"%s: Arme berühren sich nicht (Reserve %.0f mm)" % [mode,closest[mode]*1000.0])
 		check(steepest[mode]<0.09,"%s: linke Hand springt nicht (%.0f mm je Bild)" % [mode,steepest[mode]*1000.0])
+	for sight in [&"scope",&"scope_16x",&"scope_4x"]:
+		rig.set_weapon(&"bolt_rifle"); rig.set_parts({&"sight":sight}); rig.set_equipped(true)
+		for i in 60: rig.update_view(1.0/60.0,true,0.0,true,false,true,-1.0,8)
+		var half: float = rig._lens_material.get_shader_parameter("aperture")
+		check((half>0.45 and rig._scope_view.visible)==(sight in Catalog.SNIPER_OPTICS),"%s: Bild %.0f %% der Bildschirmhöhe" % [sight,half*200.0])
 	print("failures: ",failures)
 	quit(failures)

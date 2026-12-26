@@ -89,8 +89,21 @@ static func _scope_tube(parent: Node3D, dimensions: Vector3, dark: Material, tri
 	shell.cap_top = false
 	var housing := Props.piece(parent, shell, Vector3(0, 0, -length * 0.5), dark)
 	housing.rotation.x = -PI * 0.5
-	_ring(parent, front_radius, 0.006, Vector3(0, 0, -length), trim)
-	_ring(parent, back_radius, 0.006, Vector3.ZERO, trim)
+	# Auch von innen zeichnen, sonst sieht man schräg von hinten durch die Rohrwand.
+	var wall: StandardMaterial3D = dark.duplicate()
+	wall.cull_mode = BaseMaterial3D.CULL_DISABLED
+	housing.material_override = wall
+	_ring(parent, front_radius + 0.003, 0.011, Vector3(0, 0, -length), trim)
+	_ring(parent, back_radius + 0.003, 0.011, Vector3.ZERO, trim)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.10, 0.17, 0.24, 0.72)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.12
+	glass.metallic_specular = 0.9
+	for lens in [Vector2(front_radius, -length + 0.008), Vector2(back_radius, -0.008)]:
+		var pane := Props.cylinder(parent, lens.x + 0.003, 0.002, Vector3(0, 0, lens.y), glass)
+		(pane.mesh as CylinderMesh).radial_segments = 24
+		pane.rotation.x = PI * 0.5
 	Props.cylinder(parent, 0.015, 0.022, Vector3(0, back_radius + 0.004, -length * 0.48), trim)
 	Props.box(parent, Vector3(0.055, 0.031, length * 0.60), Vector3(0, -back_radius - 0.007, -length * 0.48), dark)
 

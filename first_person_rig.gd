@@ -28,6 +28,8 @@ const GRIP_AT := Vector3(0.012, -0.064, 0.030)
 const CUP_AT := Vector3(-0.060, -0.074, -0.006)
 const PISTOL_GRIP_AT := Vector3(0.026, -0.064, 0.026)
 const SUPPORT_AT := Vector3(-0.012, -0.022, 0.0)
+## Halber Durchmesser des Scharfschützenbilds, gemessen an der Bildschirmhöhe.
+const SNIPER_VIEW := 0.475
 const UPPER_ARM := 0.31
 const EVADE := Vector3(-0.96, -0.27, 0.0)
 const FOREARM := 0.30
@@ -465,6 +467,9 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		var lens_distance := _aim_distance() - _recoil * 0.012
 		var aperture := radius / (2.0 * lens_distance * tan(deg_to_rad(VIEWMODEL_FOV * 0.5)))
 		var fade := smoothstep(0.66, 0.96, _ads_weight)
+		if sniper:
+			# Auge am Okular: Das Bild füllt fast die ganze Höhe, außen herum bleibt es schwarz.
+			aperture = lerpf(aperture, SNIPER_VIEW, fade)
 		_scope_material.set_shader_parameter("aperture", aperture)
 		_scope_material.set_shader_parameter("opacity", fade)
 		_lens_material.set_shader_parameter("aperture", aperture)
