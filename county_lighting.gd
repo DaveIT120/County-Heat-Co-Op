@@ -166,19 +166,28 @@ func _floor_rooms(site: Node3D, level: int) -> Array:
 	var half: Vector2 = site.footprint*0.5
 	var plan: Dictionary = site.generated_floor(level)
 	if not plan.is_empty():
+		# Ein Treppenhaus ist ein Raum: Der Grundriss kennt nur die Podeste, Treppe und Platz darunter fehlen.
+		var shafts := {}
 		for spec in plan.rooms:
-			result.append({"rect":spec.rect,"use":spec.use})
+			if spec.use!="stairs":
+				result.append({"rect":spec.rect,"use":spec.use})
+				continue
+			var side := "%d" % roundi(spec.rect.position.x*10.0)
+			shafts[side] = (shafts[side] as Rect2).merge(spec.rect) if shafts.has(side) else spec.rect
+		for side in shafts:
+			result.append({"rect":shafts[side],"use":"stairs","side":signf(shafts[side].get_center().x)})
 	elif level>0 and not site._plan.is_empty() and level<site._plan.floors.size():
 		var wall: float = site._hall_partition()
 		for spec in site._plan.floors[level]:
 			result.append({"rect":Rect2(-half.x,spec.span.x,wall+half.x,spec.span.y-spec.span.x),"use":spec.use})
-		result.append({"rect":Rect2(wall,-half.y,half.x-wall,half.y*2.0),"use":"stairs"})
+		result.append({"rect":Rect2(wall,-half.y,half.x-wall,half.y*2.0),"use":"stairs","side":1.0})
 	else:
 		result.append({"rect":Rect2(-half,half*2.0),"use":"shop"})
 	var owned: bool = site.player_owned_layout or site.get_meta("private_property",false)
 	for index in result.size():
 		var room: Dictionary = result[index]
-		room.key = "%s/%d" % [key,index]
+		# Treppenhaus: auf allen Etagen gleich hell, sonst gäbe es mitten auf der Treppe eine schwarze Kante.
+		room.key = "%s/stairs%d" % [_floor_key(site,0),int(room.side)] if room.has("side") else "%s/%d" % [key,index]
 		room.lit = owned or absi(hash("%s/%d" % [room.key,site.layout_seed()]))%100<int(LIT_CHANCE.get(room.use,30))
 	_rooms[key] = result
 	return result

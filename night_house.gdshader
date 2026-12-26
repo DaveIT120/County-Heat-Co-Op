@@ -5,7 +5,7 @@ render_mode unshaded, cull_front, depth_test_disabled, depth_draw_never, shadows
 #include "res://night_light.gdshaderinc"
 
 const int ROOMS = 40;
-const int DOORS = 12;
+const int DOORS = 20;
 const int PHONES = 3;
 uniform sampler2D depth_view : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D screen_view : hint_screen_texture, repeat_disable, filter_nearest;
@@ -52,12 +52,17 @@ void fragment() {
 	}
 	int room = -1;
 	if (indoors) {
-		room = -2;
+		// Liegt eine Stelle in keinem Raum (Wände, Nischen), gilt der nächste: nie grundlos schwarz.
+		float nearest = 1e6;
 		for (int i = 0; i < room_count; i++) {
 			vec2 off = abs(at.xz - room_rect[i].xy) - room_rect[i].zw;
-			if (max(off.x, off.y) <= 0.0 && at.y > room_info[i].x && at.y <= room_info[i].y) {
+			float gap = max(off.x, off.y);
+			if (gap < nearest && at.y > room_info[i].x && at.y <= room_info[i].y) {
+				nearest = gap;
 				room = i;
-				break;
+				if (gap <= 0.0) {
+					break;
+				}
 			}
 		}
 	}
@@ -76,6 +81,10 @@ void fragment() {
 				continue;
 			}
 			vec3 way = vec3(door_way[i].x, 0.0, door_way[i].y);
+			// Abglanz von Boden und Wänden rund um die Öffnung: kein harter schwarzer Rand.
+			if (indoors) {
+				spill += 0.20 * door_lamp[i].w * exp(-0.45 * distance(at, door_at[i].xyz + vec3(0.0, 1.0, 0.0)));
+			}
 			vec3 ray = door_lamp[i].xyz - at;
 			float across = dot(way, ray);
 			float share = dot(way, door_at[i].xyz - at) / (abs(across) > 0.001 ? across : 0.001);

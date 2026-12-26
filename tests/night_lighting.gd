@@ -131,14 +131,16 @@ func run() -> void:
 		tried += 1
 		player.set_physics_process(false); player.global_position = site.to_global(Vector3(0,1.0,0)); player._sync_cameras()
 		await frames(130)
-		if light._volumes._doors.is_empty(): continue
-		for door in light._volumes._doors: door.node.apply(0)
+		var leaves: Array = light._volumes._doors.filter(func(door): return door.node!=null)
+		if leaves.is_empty(): continue
+		var arches: int = light._volumes._doors.size()-leaves.size()
+		for door in leaves: door.node.apply(0)
 		await frames(40)
 		var closed: int = light._volumes.open_light_doors()
-		light._volumes._doors[0].node.apply(1)
+		leaves[0].node.apply(1)
 		await frames(40)
-		shown = closed==0 and light._volumes.open_light_doors()==1
-		light._volumes._doors[0].node.apply(0)
+		shown = closed==arches and light._volumes.open_light_doors()==arches+1
+		leaves[0].node.apply(0)
 		break
 	check(shown,"Licht fällt erst durch die Tür, wenn sie offen ist")
 	player.set_physics_process(true); player.teleport_on_foot(start); await frames(60)
@@ -163,6 +165,23 @@ func run() -> void:
 		var gun: Vector3 = gear.rig._geometry.global_transform*preload("res://weapon_models.gd").muzzle_offset(gear.rig._parts,false)
 		var error := (Vector2(on_screen.x,on_screen.y)/-on_screen.z/tan(deg_to_rad(eye.fov*0.5))-Vector2(gun.x,gun.y)/-gun.z/tan(deg_to_rad(gear.rig.VIEWMODEL_FOV*0.5))).length()
 		check(error<0.01 and barrel.distance_to(eye.global_position)>0.3,"%s: Leuchtspur beginnt an der Mündung" % id)
+	# Jede Stelle im Haus gehört zu einem Raum, Treppenhäuser sind überall gleich hell
+	var holes := 0
+	var uneven := 0
+	for site in w.city.get_children():
+		if not light.has_rooms(site): continue
+		var half: Vector2 = site.footprint*0.5
+		var shaft := {}
+		for level in range(0,maxi(0,site.storeys)+1):
+			var list: Array = light._floor_rooms(site,level)
+			for i in 100:
+				var at := Vector2(lerpf(-half.x+0.05,half.x-0.05,(i%10)/9.0),lerpf(-half.y+0.05,half.y-0.05,(i/10)/9.0))
+				holes += int(not list.any(func(r): return r.rect.grow(0.01).has_point(at)))
+			for room in list:
+				if room.has("side"):
+					uneven += int(shaft.get(room.side,room.lit)!=room.lit)
+					shaft[room.side] = room.lit
+	check(holes==0 and uneven==0,"keine Lücken im Grundriss, Treppenhäuser durchgehend gleich hell")
 	# Handylicht fällt durch offene Türen, nicht durch geschlossene
 	var gate = null
 	var houses := 0

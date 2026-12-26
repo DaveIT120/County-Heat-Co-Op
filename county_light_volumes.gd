@@ -19,7 +19,7 @@ var _paint: ShaderMaterial
 var _glare: ShaderMaterial
 var _houses := []
 const HOUSE_ROOMS := 40
-const HOUSE_DOORS := 12
+const HOUSE_DOORS := 20
 ## Durchgänge, durch die das Handylicht ins Nebenzimmer fällt: Türen, offene Bögen, abgeschraubte Gitter.
 const HOUSE_GATES := 14
 const PHONES := 3
@@ -185,7 +185,7 @@ func detail_room(at: Vector3) -> int:
 	return -1
 
 
-## Türen zwischen hell und dunkel. Räume werden nachgeladen, darum alle 1,5 s neu nachsehen.
+## Türen, Bögen und offene Gitter zwischen zwei Räumen; _doors sind die zwischen hell und dunkel. Räume werden nachgeladen, darum alle 1,5 s neu nachsehen.
 func _find_doors() -> void:
 	var known := {}
 	for door in _doors:
@@ -207,15 +207,6 @@ func _find_doors() -> void:
 			if kind!="door" or not node.get("doorway_width"):
 				continue
 			_add_gate(node,node.doorway_width,2.2,known.get(node,float(node.opened)))
-			var local: Transform3D = detail.global_transform.affine_inverse()*node.global_transform
-			var through := local.basis.z.normalized()
-			var front := detail_room(node.global_position+detail.global_basis*through*0.45+Vector3.UP)
-			var back := detail_room(node.global_position-detail.global_basis*through*0.45+Vector3.UP)
-			var front_lit: bool = front>=0 and _detail_rooms[front].lit
-			var back_lit: bool = back>=0 and _detail_rooms[back].lit
-			if front_lit==back_lit:
-				continue
-			_doors.append({"node":node,"at":local.origin,"way":through,"dark":back if front_lit else front,"lamp":_detail_rooms[front if front_lit else back].lamp,"open":known.get(node,float(node.opened))})
 
 
 func _add_gate(node: Node3D, width: float, height: float, open: float) -> void:
@@ -226,8 +217,24 @@ func _add_gate(node: Node3D, width: float, height: float, open: float) -> void:
 func _place_gate(node: Node3D, at: Vector3, through: Vector3, width: float, height: float, open: float) -> void:
 	var front := detail_room(detail.to_global(at+through*0.45+Vector3.UP))
 	var back := detail_room(detail.to_global(at-through*0.45+Vector3.UP))
-	if front!=back:
-		_gates.append({"node":node,"at":at,"way":through,"width":width,"height":height,"open":open,"front":front,"back":back})
+	if front==back:
+		return
+	_gates.append({"node":node,"at":at,"way":through,"width":width,"height":height,"open":open,"front":front,"back":back})
+	var front_lit: bool = front>=0 and _detail_rooms[front].lit
+	var back_lit: bool = back>=0 and _detail_rooms[back].lit
+	if front_lit!=back_lit:
+		_doors.append({"node":node,"at":at,"way":through,"width":width,"height":height,"dark":back if front_lit else front,"lamp":_lamp_near(_detail_rooms[front if front_lit else back],at),"open":open})
+
+
+## In langen Fluren hängt mehr als eine Lampe: Durch eine Öffnung scheint die nächste.
+func _lamp_near(room: Dictionary, at: Vector3) -> Vector3:
+	var rect: Rect2 = room.rect
+	var lamp: Vector3 = room.lamp
+	if rect.size.y>rect.size.x*2.5:
+		lamp.z = clampf(at.z,rect.position.y+0.6,rect.end.y-0.6)
+	elif rect.size.x>rect.size.y*2.5:
+		lamp.x = clampf(at.x,rect.position.x+0.6,rect.end.x-0.6)
+	return lamp
 
 
 ## Bögen ohne Tür stehen nur im Grundriss.
@@ -248,17 +255,21 @@ func _watch_doors(delta: float) -> void:
 		_door_look = 1.5
 		_find_doors()
 		_find_arches()
+		# Reicht der Platz nicht, zählen die nächsten.
+		var eye: Vector3 = detail.to_local(get_viewport().get_camera_3d().global_position) if get_viewport().get_camera_3d() else Vector3.ZERO
+		_doors.sort_custom(func(a,b): return a.at.distance_squared_to(eye)<b.at.distance_squared_to(eye))
 	var at := PackedVector4Array()
 	var way := PackedVector4Array()
 	var lamp := PackedVector4Array()
 	for door in _doors:
-		if not is_instance_valid(door.node):
-			continue
-		door.open = move_toward(door.open,float(door.node.opened or door.node.has_meta("open_entry")),delta*3.0)
+		if door.node:
+			if not is_instance_valid(door.node):
+				continue
+			door.open = move_toward(door.open,float(door.node.opened or door.node.has_meta("open_entry")),delta*3.0)
 		if door.open<=0.01 or at.size()>=HOUSE_DOORS:
 			continue
-		at.append(Vector4(door.at.x,door.at.y,door.at.z,door.node.doorway_width*0.5*lerpf(0.4,1.0,door.open)))
-		way.append(Vector4(door.way.x,door.way.z,2.2,float(door.dark)))
+		at.append(Vector4(door.at.x,door.at.y,door.at.z,door.width*0.5*lerpf(0.4,1.0,door.open)))
+		way.append(Vector4(door.way.x,door.way.z,door.height,float(door.dark)))
 		lamp.append(Vector4(door.lamp.x,door.lamp.y,door.lamp.z,door.open))
 	_plan.set_shader_parameter("door_count",at.size())
 	if not at.is_empty():
