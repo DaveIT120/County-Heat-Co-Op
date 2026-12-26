@@ -49,7 +49,7 @@ func run() -> void:
 	for vest in Outfits.VESTS:
 		for shirt in Outfits.SHIRTS:
 			for glove in Outfits.GLOVES:
-				var set := {&"vest":vest,&"shirt":shirt,&"eyewear":&"sunglasses",&"headwear":&"vespers_hat",&"gloves":glove}
+				var set := {&"vest":vest,&"shirt":shirt,&"eyewear":&"sunglasses",&"headwear":&"vespers_hat",&"gloves":glove,&"mask":Outfits.MASKS[(Outfits.VESTS.find(vest)+Outfits.GLOVES.find(glove))%Outfits.MASKS.size()]}
 				if Outfits.decode(Outfits.encode(set))!=set: check(false,"Übertragung %s" % set)
 	# Fundorte
 	var Property := preload("res://property_profile.gd")

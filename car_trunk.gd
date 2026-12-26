@@ -127,48 +127,43 @@ func _unload(peer: int,cell: Vector2i,expected_revision: int) -> void:
 	if index < 0:
 		return
 	var slot := inventory.slots[index]
-	if cabin:
-		if not _claim.is_empty():
-			return
-		var player = site._pickup_player(peer)
-		if peer == multiplayer.get_unique_id():
-			_store_in_bag(player,slot.item,slot.quantity,cell,slot.get("provenance",{}))
-		else:
-			_claim = {"peer": peer, "slot": slot}
-			_offer.rpc_id(peer,slot.item,slot.quantity,slot.get("provenance",{}))
+	if not _claim.is_empty():
 		return
-	inventory.slots.remove_at(index)
+	# Alles wandert ins Inventar. Was nicht hineinpasst, bleibt liegen.
 	var state: Dictionary = slot.get("weapon_state",{}).duplicate(true)
 	if slot.has("provenance"):
 		state["loot_token"] = slot.provenance
-	site.spawn_collectible(slot.item,slot.quantity,state,car.to_global(_cargo_position()+Vector3(0,-0.08,0.9)))
+	if peer == multiplayer.get_unique_id():
+		_taken(peer,cell,_store_in_bag(slot.item,slot.quantity,state),state)
+	else:
+		_claim = {"peer": peer, "slot": slot, "state": state}
+		_offer.rpc_id(peer,slot.item,slot.quantity,state)
+
+
+func _taken(peer: int, cell: Vector2i, amount: int, state: Dictionary) -> void:
+	inventory.remove_from_slot(inventory.index_at(cell),amount)
+	if amount>0 and state.has("loot_token"):
+		get_parent().world_site().get_parent().crime.loot_taken(peer,state)
 	_publish()
 
 
-func _store_in_bag(player: Node, item: StringName, quantity: int, cell: Vector2i, token: Dictionary) -> void:
-	var amount: int = player.gear.inventory.add(item,quantity,token)
-	inventory.remove_from_slot(inventory.index_at(cell), amount)
-	player.gear._refresh()
-	_publish()
+func _store_in_bag(item: StringName, quantity: int, state: Dictionary) -> int:
+	var player = get_parent().world_site()._pickup_player(multiplayer.get_unique_id())
+	return player.gear.receive_stack(item,quantity,state) if accessible(player) else 0
 
 
 @rpc("authority", "call_remote", "reliable")
-func _offer(item: StringName, quantity: int, token: Dictionary) -> void:
-	var player = get_parent().world_site()._pickup_player(multiplayer.get_unique_id())
-	var amount: int = player.gear.inventory.add(item,quantity,token) if accessible(player) else 0
-	if amount > 0:
-		player.gear._refresh()
-	_accept.rpc_id(1, amount)
+func _offer(item: StringName, quantity: int, state: Dictionary) -> void:
+	_accept.rpc_id(1, _store_in_bag(item,quantity,state))
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _accept(quantity: int) -> void:
 	if not multiplayer.is_server() or _claim.get("peer") != multiplayer.get_remote_sender_id():
 		return
-	var index := inventory.slots.find(_claim.slot)
-	inventory.remove_from_slot(index, quantity)
+	var claim := _claim.duplicate()
 	_claim.clear()
-	_publish()
+	_taken(claim.peer,claim.slot.cell,clampi(quantity,0,int(claim.slot.quantity)),claim.state)
 
 
 func release(peer: int) -> void:

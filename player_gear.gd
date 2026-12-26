@@ -7,6 +7,7 @@ var sip_time := 0.0
 
 const Inventory := preload("res://field_inventory.gd")
 const Catalog := preload("res://weapon_catalog.gd")
+const ActionBox := preload("res://action_box.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const Pistol := preload("res://pistol_spec.gd")
 const Rig := preload("res://first_person_rig.gd")
@@ -21,7 +22,7 @@ signal changed
 var player: CharacterBody3D
 var site: Node3D
 var inventory := Inventory.new()
-var outfit := {&"shirt": &"", &"eyewear": &"", &"vest": &"", &"headwear": &"", &"gloves": &""}
+var outfit := {&"shirt": &"", &"eyewear": &"", &"vest": &"", &"headwear": &"", &"gloves": &"", &"mask": &""}
 var held_item: StringName
 var test_caliber := &"rounds"
 var weapon_id: StringName
@@ -59,7 +60,12 @@ var _message_time := 0.0
 var _camera_was_third := false
 var _fov: Tween
 var _audio: AudioStreamPlayer
-var _prompt: Label
+var _prompt: ActionBox
+## Was hier alles geht, in der Reihenfolge der Dringlichkeit: {id,key,text,sign}. Die gewählte Zeile löst
+## die Benutzen-Taste aus, das Mausrad wechselt.
+var _options: Array = []
+var _choice := 0
+var _option_ids := ""
 var _aiming := false
 var _magnification := 1
 var _sniper_aim := false
@@ -97,17 +103,13 @@ func _ready() -> void:
 	var overlay := CanvasLayer.new()
 	overlay.layer = 3
 	add_child(overlay)
-	_prompt = Label.new()
+	_prompt = ActionBox.new()
 	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_prompt.anchor_left = 0.0
 	_prompt.anchor_right = 1.0
 	_prompt.offset_top = 30.0
 	_prompt.offset_bottom = 60.0
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.add_theme_color_override("font_shadow_color", Color("#151515"))
-	_prompt.add_theme_constant_override("shadow_offset_x", 1)
-	_prompt.add_theme_constant_override("shadow_offset_y", 2)
 	overlay.add_child(_prompt)
 
 
@@ -146,6 +148,9 @@ func empty_hands() -> void:
 
 
 func handle_input(event: InputEvent) -> bool:
+	if event.is_action_pressed("zoom_in") or event.is_action_pressed("zoom_out"):
+		if step_option(-1 if event.is_action_pressed("zoom_in") else 1):
+			return true
 	if dragging():
 		if event.is_action_pressed("fire"):
 			site.get_parent().bodies.request_release(true)
@@ -266,20 +271,8 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_focus = site.looked_at(player) if available and site else &""
 	if available and site and _focus==&"" and site.get_parent().get("heist"):
 		_focus = site.get_parent().heist.nearby_focus(player)
-	_finisher = &""
-	_cleanable = false
-	if available and site and not driving and dragging():
-		_finisher = &"stow_body" if site.get_parent().storage.near(player,true) else &"drop_body"
-	elif available and site and not driving:
-		if can_execute() and site.get_parent().execution.target(player):
-			_finisher = &"execute"
-		elif not carrying_cargo() and not busy() and not deploying and site.get_parent().execution.stealth_target(player):
-			_finisher = &"choke"
-		elif not carrying_cargo() and not busy() and not deploying and site.get_parent().storage.near(player,false):
-			_finisher = &"take_body"
-		elif not carrying_cargo() and not busy() and not deploying and site.get_parent().bodies.reachable(player)!="":
-			_finisher = &"grab_body"
-		_cleanable = not carrying_cargo() and site.get_parent().gore.reachable(player)!=0
+	_cleanable = available and site and not driving and not dragging() and not carrying_cargo() and site.get_parent().gore.reachable(player)!=0
+	_gather_options(available and site!=null,driving)
 	if _take_pressed and available and not _finish_off():
 		_interact()
 	available = available and not busy()
@@ -325,9 +318,13 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 		site.get_parent().set_scope_only(full_scope)
 	player.hud.set_throw_charge(throw_charge)
 	_prompt.visible = player.input_enabled and not customizing and not full_scope
-	_prompt.text = _context_label()
 	if deploying and _message_time <= 0.0:
-		_prompt.text = "MG wird aufgestellt …" if deployment_time < 0.43 else "[%s] MG abbauen" % Bindings.display_name(&"interact")
+		_prompt.show_text("MG wird aufgestellt …" if deployment_time < 0.43 else "[%s] MG abbauen" % Bindings.display_name(&"interact"))
+	elif _prompt.visible:
+		var lines := _options
+		if _message_time>0.0 and not _message.is_empty():
+			lines = [{"key":"","text":_message,"sign":"note"}]+_options
+		_prompt.show_rows(lines,_choice+lines.size()-_options.size())
 
 
 func _update_mount(delta: float, available: bool, grounded: bool) -> void:
@@ -422,7 +419,13 @@ func execution_shot(style: int) -> void:
 ## Benutzen-Taste am Gegner oder an der Leiche. false: Sie macht, was sie sonst macht.
 func _finish_off() -> bool:
 	if _finisher in [&"execute",&"choke"]:
-		site.get_parent().execution.request(player)
+		site.get_parent().execution.request(player,_finisher)
+		return true
+	if _finisher==&"intimidate":
+		site.get_parent().security.try_intimidate(player)
+		return true
+	if _finisher==&"clean":
+		site.get_parent().gore.request_clean(site.get_parent().gore.reachable(player))
 		return true
 	if _finisher in [&"stow_body",&"take_body"]:
 		var storage: Node3D = site.get_parent().storage
@@ -434,11 +437,10 @@ func _finish_off() -> bool:
 		elif box:
 			storage.request_stow(box)
 		return true
-	# Türen und Beute gehen vor, sonst käme man neben einer Leiche an nichts heran.
-	if _finisher==&"drop_body" and not _passage_ahead():
+	if _finisher==&"drop_body":
 		site.get_parent().bodies.request_release(false)
 		return true
-	if _finisher==&"grab_body" and _focus==&"":
+	if _finisher==&"grab_body":
 		site.get_parent().bodies.request_grab(site.get_parent().bodies.reachable(player))
 		return true
 	return false
@@ -538,26 +540,78 @@ func _interact() -> void:
 		site.focused_car.request_control(_focus)
 
 
-func _context_label() -> String:
-	var label := _focus_label()
-	var wipe := "[%s] Blut wegwischen" % Bindings.display_name(&"inspect_weapon") if _cleanable and _message_time<=0.0 else ""
-	if _finisher==&"" or _finisher==&"grab_body" and _focus!=&"":
-		return label if wipe.is_empty() else wipe if label.is_empty() else label+"     "+wipe
-	if _finisher in [&"stow_body",&"take_body"]:
-		var storage: Node3D = site.get_parent().storage
-		var box: Node3D = storage.near(player,_finisher==&"stow_body")
+## Alle Möglichkeiten an dieser Stelle sammeln. Ändert sich, was geht, ist wieder die erste gewählt.
+func _gather_options(available: bool, driving: bool) -> void:
+	var use := Bindings.display_name(&"interact")
+	var other := Bindings.display_name(&"inspect_weapon")
+	var list: Array = []
+	var world: Node3D = site.get_parent() if site else null
+	var focus := ActionBox.parse(_focus_label())
+	for row in focus:
+		row["id"] = &"focus" if row.key==use else &""
+	if available and not driving and dragging():
+		if _passage_ahead():
+			list.append_array(focus)
+		var box: Node3D = world.storage.near(player,true)
 		if box:
-			var name_text: String = storage.label(box)
-			if _finisher==&"take_body":
-				return "[%s] Leiche herausholen (%s)" % [Bindings.display_name(&"interact"),name_text]
-			return "%s ist voll" % name_text if storage.full(box) else "[%s] Leiche verstecken (%s)" % [Bindings.display_name(&"interact"),name_text]
-	if _finisher==&"drop_body":
-		var over: bool = site.get_parent().bodies.railing(player)>0.0
-		var hint := "[%s] %s" % [Bindings.display_name(&"fire"),"Darüber werfen" if over else "Werfen"]
-		return label+"     "+hint if _passage_ahead() and not label.is_empty() else "[%s] Ablegen     %s" % [Bindings.display_name(&"interact"),hint]
-	var title: String = {&"grab_body":"Leiche tragen",&"execute":"Hinrichten",&"stow_body":"",&"take_body":"",&"choke":["Lautlos würgen","","Kehle durchschneiden","Von hinten ausschalten","Von hinten niederschlagen"][site.get_parent().execution.stealth_style(player)-5]}[_finisher]
-	var extra := "[%s] %s" % [Bindings.display_name(&"interact"),title]
-	return extra if wipe.is_empty() or _finisher!=&"grab_body" else extra+"     "+wipe
+			var name_text: String = world.storage.label(box)
+			list.append({"id":&"stow_body","key":use,"text":"%s ist voll" % name_text if world.storage.full(box) else "Leiche verstecken (%s)" % name_text,"sign":"box"})
+		list.append({"id":&"drop_body","key":use,"text":"Ablegen","sign":"down"})
+		list.append({"id":&"","key":Bindings.display_name(&"fire"),"text":"Darüber werfen" if world.bodies.railing(player)>0.0 else "Werfen","sign":"throw"})
+	elif available and not driving:
+		var free: bool = not carrying_cargo() and not busy() and not deploying
+		var victim: Node3D = world.execution.target(player) if can_execute() else null
+		var urgent: bool = victim!=null and (victim.is_injured() or world.execution.cowed(victim))
+		var kill := {"id":&"execute","key":use,"text":"Hinrichten","sign":"skull"}
+		if urgent:
+			list.append(kill)
+		if free and world.execution.stealth_target(player):
+			list.append({"id":&"choke","key":use,"text":["Lautlos würgen","","Lautlos erstechen","Von hinten ausschalten","Von hinten niederschlagen"][world.execution.stealth_style(player)-5],"sign":"knife"})
+		list.append_array(focus)
+		if world.crime.masked(multiplayer.get_unique_id()) and is_instance_valid(world.security.local_intimidation_target):
+			list.append({"id":&"intimidate","key":other,"text":"Einschüchtern","sign":"alert"})
+		if victim and not urgent:
+			list.append(kill)
+		if free:
+			var hidden: Node3D = world.storage.near(player,false)
+			if hidden:
+				list.append({"id":&"take_body","key":use,"text":"Leiche herausholen (%s)" % world.storage.label(hidden),"sign":"body"})
+			if world.bodies.reachable(player)!="":
+				list.append({"id":&"grab_body","key":use,"text":"Leiche tragen","sign":"body"})
+		if _cleanable:
+			list.append({"id":&"clean","key":other,"text":"Blut wegwischen","sign":"drop"})
+	else:
+		list = focus
+	var ids := ""
+	for row in list:
+		ids += "%s," % row.id
+	if ids!=_option_ids:
+		_option_ids = ids
+		_choice = _next_option(list,-1,1)
+	_options = list
+	_choice = clampi(_choice,0,maxi(0,list.size()-1))
+	if not list.is_empty() and list[_choice].id not in [&"",&"focus"]:
+		# Auf der gewählten Zeile wirkt immer die Benutzen-Taste.
+		list[_choice].key = use
+	_finisher = list[_choice].id if not list.is_empty() and list[_choice].id!=&"focus" else &""
+
+
+func _next_option(list: Array, from: int, step: int) -> int:
+	var at := from+step
+	while at>=0 and at<list.size():
+		if list[at].id!=&"":
+			return at
+		at += step
+	return maxi(from,0)
+
+
+## Mausrad: nächste Möglichkeit. false, wenn es nur eine gibt oder gerade gezielt wird.
+func step_option(direction: int) -> bool:
+	if _options.filter(func(row): return row.id!=&"").size()<2 or wants_aim() or not player.input_enabled:
+		return false
+	_choice = _next_option(_options,_choice,direction)
+	_play_sound(&"aim")
+	return true
 
 
 func _focus_label() -> String:
@@ -568,9 +622,6 @@ func _focus_label() -> String:
 	if String(_focus).begins_with("military_fence_"):
 		return "[%s] Zaun schneiden · Bolzenschneider" % Bindings.display_name(&"interact")
 	if String(_focus).begins_with("shady_dealer"):
-		var target = site.get_parent().security.local_intimidation_target
-		if is_instance_valid(target) and target.get_meta("shady_dealer",&"")==_focus and player.has_drawn_firearm() and site.get_parent().crime.masked(multiplayer.get_unique_id()):
-			return "[%s] Einschüchtern" % Bindings.display_name(&"inspect_weapon")
 		return "[%s] Mit Händler sprechen" % Bindings.display_name(&"interact")
 	if String(_focus).begins_with("LootBag"):
 		return "[%s] Beutetasche öffnen" % Bindings.display_name(&"interact")
@@ -578,14 +629,10 @@ func _focus_label() -> String:
 		return Catalog.weapon(weapon_id).name
 	if drink_index>=0:
 		return "%s   ·   %d Schlucke   ·   [%s] Trinken" % [Drinks.MENU[drink_index].name,sips_left,Bindings.display_name(&"fire")] + site.get_parent().casino.lounge.drink_hint(player)
-	if _message_time > 0:
-		return _message
 	if site and site.get_parent().casino:
 		var bar_prompt: String = site.get_parent().casino.lounge.prompt(player)
 		if not bar_prompt.is_empty():
 			return bar_prompt
-	if site and site.get_parent().crime.masked(multiplayer.get_unique_id()) and is_instance_valid(site.get_parent().security.local_intimidation_target):
-		return "[%s] Einschüchtern" % Bindings.display_name(&"inspect_weapon")
 	if _focus==&"gun_shop" or (str(_focus).begins_with("black_market_") or str(_focus).begins_with("dealer_")):
 		var title := "Waffenladen" if _focus==&"gun_shop" else "Schwarzmarkt-Kofferraum"
 		if str(_focus).begins_with("dealer_"):
@@ -611,11 +658,11 @@ func _focus_label() -> String:
 	if String(_focus).begins_with("security_cut_"):
 		return "[%s] %s" % [Bindings.display_name(&"interact"),site.get_parent().security.device_prompt(_focus)]
 	if _focus == &"car_trunk":
-		return "[%s] Open trunk" % Bindings.display_name(&"interact")
+		return "[%s] Kofferraum öffnen" % Bindings.display_name(&"interact")
 	if _focus == &"car_glovebox" and site.focused_car.glovebox.accessible(player):
 		return "[%s] Handschuhfach öffnen" % Bindings.display_name(&"interact")
 	if carrying_cargo() and not _cargo_door():
-		return "%s   ·   [%s] Set down" % [Catalog.item(held_item).name,Bindings.display_name(&"customize_weapon")]
+		return "%s   ·   [%s] Abstellen" % [Catalog.item(held_item).name,Bindings.display_name(&"customize_weapon")]
 	if str(_focus).begins_with("interior_"):
 		var prop = get_tree().get_first_node_in_group(_focus)
 		if prop and prop.has_meta("casino_stockroom") and not prop.opened and not site.get_parent().crime.masked(multiplayer.get_unique_id()):
@@ -628,7 +675,7 @@ func _focus_label() -> String:
 		return ""
 	var description: String = site.travel_label(_focus)
 	if site.is_loot(_focus):
-		description = "Take %s" % site.loot_label(_focus)
+		description = "%s nehmen" % site.loot_label(_focus)
 	else:
 		match _focus:
 			&"enter_car":
@@ -638,7 +685,7 @@ func _focus_label() -> String:
 					return "[%s] Hubschrauber besteigen" % Bindings.display_name(&"interact") if site.focused_car.driver_id==0 else "Pilotensitz belegt"
 				if site.focused_car.needs_pick():
 					return "[%s] Autotür knacken" % Bindings.display_name(&"interact") if inventory.count(&"lockpick") else "Dietrich benötigt"
-				description = "Pull driver out" if is_instance_valid(site.focused_car.traffic_driver) else "Open driver's door" if site.focused_car.driver_id == 0 else "Driver's seat occupied"
+				description = "Fahrer herausziehen" if is_instance_valid(site.focused_car.traffic_driver) else "Einsteigen" if site.focused_car.driver_id == 0 else "Fahrersitz belegt"
 			&"enter_passenger":
 				if not site.focused_car.passenger_available():
 					return "Kein freier Mitfahrplatz"
@@ -649,7 +696,7 @@ func _focus_label() -> String:
 				if site.focused_car.is_in_group("player_helicopter"):
 					description = "Aussteigen" if site.focused_car.grounded_for_exit() else "Erst landen"
 				else:
-					description = "Step out" if absf(site.focused_car.speed)<1.0 else "Stop the car to step out"
+					description = "Aussteigen" if absf(site.focused_car.speed)<1.0 else "Zum Aussteigen anhalten"
 			&"car_ignition":
 				if site.focused_car.engine_on:
 					description = "Motor abstellen"
@@ -659,8 +706,8 @@ func _focus_label() -> String:
 					return "Motor startet nicht. Zustand unter der Motorhaube prüfen."
 				else:
 					description = "Zündung kurzschließen" if site.focused_car.needs_hotwire else "Motor starten"
-			&"car_lights": description = "Switch headlights off" if site.focused_car.headlights_on else "Switch headlights on"
-			&"car_radio": description = "Next radio station"
+			&"car_lights": description = "Scheinwerfer aus" if site.focused_car.headlights_on else "Scheinwerfer an"
+			&"car_radio": description = "Nächster Radiosender"
 			&"car_hood":
 				if not site.focused_car.hood_open:
 					description = "Motorhaube öffnen"
@@ -842,8 +889,34 @@ func take_loot(item: StringName, quantity: int, weapon_state := {}, pickup_at :=
 	return accepted
 
 
+## Aus Kofferraum, Tasche oder Handschuhfach ins Inventar, ohne Aufhebe-Bewegung. Liefert, wie viel passte.
+func receive_stack(item: StringName, quantity: int, state: Dictionary) -> int:
+	if item==&"loot_bag" or quantity<=0:
+		return 0
+	if Catalog.Valuables.bulky(item):
+		return take_loot(item,quantity,state) if not carrying_cargo() else 0
+	if Catalog.WEAPONS.has(item) and inventory.count(item)>0:
+		notice("Diese Waffe hast du schon dabei.")
+		return 0
+	var amount := inventory.add(item,quantity,state.get("loot_token",{}))
+	if amount==0:
+		notice("Kein Platz im Inventar.")
+		return 0
+	if Catalog.WEAPONS.has(item):
+		var kept := state.duplicate(true)
+		kept.erase("loot_token")
+		_weapons[item] = kept if kept.has("parts") else {"loaded":Catalog.weapon(item).capacity,"parts":Catalog.factory_parts(item)}
+		_seen[item] = true
+		var slot: int = Catalog.weapon(item).slot
+		if _assigned[slot]==&"":
+			_assigned[slot] = item
+	_play_sound(&"pickup")
+	_refresh()
+	return amount
+
+
 func locked() -> bool:
-	return rig.action == &"pickup" or site != null and site.get_parent().execution.active(player.get_multiplayer_authority())
+	return rig.action == &"pickup" or site != null and (site.get_parent().execution.active(player.get_multiplayer_authority()) or site.get_parent().storage.acting(player.get_multiplayer_authority()))
 
 
 func activity_pose() -> Vector2:
@@ -875,6 +948,9 @@ func _controlled_activity_pose() -> Vector2:
 	var finishing: Vector2 = world.execution.pose(player.get_multiplayer_authority())
 	if finishing.x>=0.0:
 		return finishing
+	var stowing: Vector2 = world.storage.pose(player.get_multiplayer_authority())
+	if stowing.x>=0.0:
+		return stowing
 	var wiping: float = world.gore.clean_progress(player.get_multiplayer_authority())
 	if wiping>=0.0:
 		return Vector2(wiping,6.0)

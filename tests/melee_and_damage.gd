@@ -55,7 +55,7 @@ func run() -> void:
 			await frames(1)
 			if quiet:
 				w.execution.request(p)
-				check(w.execution._active.has(1) and int(w.execution._active[1].style)==item[1],"%s: eigener lautloser Mord" % item[0])
+				check(w.execution._active.has(1) and (int(w.execution._active[1].style)==item[1] or item[0]==&"knife" and int(w.execution._active[1].style)==11),"%s: eigener lautloser Mord" % item[0])
 				await frames(200)
 				check(not is_instance_valid(victim) or victim.health<=0,"%s: Opfer tot" % item[0])
 			else:

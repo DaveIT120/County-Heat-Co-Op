@@ -13,6 +13,7 @@ const Bindings := preload("res://keybindings.gd")
 const VehicleOverview := preload("res://vehicle_overview.gd")
 const PlayerOverview := preload("res://player_overview.gd")
 const CharacterView := preload("res://character_view.gd")
+const Inspect := preload("res://item_inspect.gd")
 const WardrobePanel := preload("res://wardrobe_panel.gd")
 
 var trunk: Node
@@ -32,6 +33,8 @@ var _content: VBoxContainer
 var _error: Label
 var _selection := -1
 var _details: VBoxContainer
+var _grids: Array[Control] = []
+var _inspect: Inspect
 
 
 func _ready() -> void:
@@ -88,7 +91,60 @@ func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: N
 	_populate()
 
 
+## Gegenstand groß ansehen: der unter der Maus, sonst der ausgewählte, sonst der in der Hand.
+func inspect() -> bool:
+	if customizing or dealer or shady or _gun_shop or not is_instance_valid(gear):
+		return false
+	var source: Inventory = gear.inventory
+	var at := -1
+	for grid in _grids:
+		if is_instance_valid(grid) and grid.hovered()>=0:
+			source = grid.inventory
+			at = grid.hovered()
+	var own: bool = source.slots==gear.inventory.slots
+	if at<0:
+		at = _selection if _selection>=0 else gear.held_slot()
+	if at<0 and gear.equipped:
+		for i in source.slots.size():
+			if source.slots[i].item==gear.weapon_id:
+				at = i
+	if source.slots.is_empty():
+		return false
+	var list: Array[Dictionary] = []
+	for i in source.slots.size():
+		var slot: Dictionary = source.slots[i]
+		var entry := {"item":slot.item,"quantity":slot.quantity,"slot":i if own else -1}
+		var state: Dictionary = gear._weapons.get(slot.item,{}) if own else slot.get("weapon_state",{})
+		if state.has("parts"):
+			entry["parts"] = state.parts
+			entry["loaded"] = state.get("loaded",0)
+		if own and gear.equipped and slot.item==gear.weapon_id:
+			entry["parts"] = gear.attachments
+			entry["loaded"] = gear.loaded
+		list.append(entry)
+	_inspect = Inspect.new()
+	_inspect.gear = gear
+	_inspect.entries = list
+	_inspect.index = maxi(0,at)
+	_inspect.closed.connect(stop_inspecting)
+	get_parent().add_child(_inspect)
+	hide()
+	return true
+
+
+func inspecting() -> bool:
+	return is_instance_valid(_inspect) and not _inspect.is_queued_for_deletion()
+
+
+func stop_inspecting() -> void:
+	if inspecting():
+		_inspect.queue_free()
+		_inspect = null
+		show()
+
+
 func close() -> void:
+	stop_inspecting()
 	if shady:
 		shady.request(&"leave")
 		shady = null
@@ -165,6 +221,7 @@ func _sell_drug(item: StringName) -> void:
 
 
 func _populate() -> void:
+	_grids.clear()
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
@@ -260,7 +317,7 @@ func _populate() -> void:
 		elif gear.carrying_cargo() and gear.held_item!=&"loot_bag":
 			_button(storage, "Verstauen " + Catalog.item(gear.held_item).name, trunk.deposit.bind(gear,-1))
 		_storage_grid(storage, "Inventar · Stapel zum Verstauen anklicken", gear.inventory, false)
-		_storage_grid(storage, "Tasche · Anklicken zum Ausladen" if bag_storage else "Handschuhfach · Anklicken zum Entnehmen" if trunk.cabin else "Kofferraum · Anklicken zum Ausladen", trunk.inventory, true)
+		_storage_grid(storage, "Tasche · Anklicken zum Einstecken" if bag_storage else "Handschuhfach · Anklicken zum Einstecken" if trunk.cabin else "Kofferraum · Anklicken zum Einstecken", trunk.inventory, true)
 		if trade:
 			_label(storage,"Zum Verkaufen mit dem Händler am Fahrerfenster sprechen.",14)
 		elif not bag_storage:
@@ -296,6 +353,7 @@ func _populate() -> void:
 		grid.held.connect(gear.hold_slot)
 		grid.dropped.connect(_drop_slot)
 		supplies.add_child(grid)
+		_grids.append(grid)
 		var trash := _label(supplies,"Papierkorb · Stapel zum Löschen hierher ziehen",14)
 		trash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		trash.custom_minimum_size.y = 36
@@ -337,6 +395,7 @@ func _storage_grid(parent: Container, title: String,source: Inventory,from_trunk
 		else:
 			trunk.deposit(gear,index))
 	parent.add_child(grid)
+	_grids.append(grid)
 
 
 func _process(_delta: float) -> void:
@@ -350,7 +409,7 @@ func _select_item(index: int) -> void:
 		_details.remove_child(child)
 		child.queue_free()
 	if index < 0 or index >= gear.inventory.slots.size():
-		_label(_details, "Rechter Doppelklick: in die Hand · %s: ablegen" % Bindings.display_name(&"customize_weapon"), 13)
+		_label(_details, "Doppelklick: in die Hand · %s: ansehen · %s: ablegen" % [Bindings.display_name(&"inspect_weapon"),Bindings.display_name(&"customize_weapon")], 13)
 		return
 	var data: Dictionary = gear.inventory.slots[index]
 	var item: StringName = data.item
@@ -379,6 +438,7 @@ func _select_item(index: int) -> void:
 			_button(row, "Am Auto nutzen", _use_vehicle_part.bind(item))
 		if item==&"blunt":
 			_button(row,"Anzünden",_light_blunt.bind(index))
+	_button(row, "Ansehen (%s)" % Bindings.display_name(&"inspect_weapon"), inspect)
 	_button(row, "Ablegen (%s)" % Bindings.display_name(&"customize_weapon"), drop_selected)
 	if data.size.x != data.size.y:
 		_button(row, "Drehen", _rotate_selected)

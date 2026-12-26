@@ -514,11 +514,12 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	var servicing := service.x >= 0.0 and not executing
 	if executing:
 		fists = Execution.swing(int(-service.y)-20, Execution.seconds(int(-service.y)-20, service.x)) if service.y<=-22.0 and service.y>-24.0 else Vector3.ZERO
-	var sneaking := executing and service.y<=-27.0
-	var choking := executing and service.y<=-25.0 and not sneaking
-	_weapon.visible = _pistol_held and not servicing and not choking
+	var stowing := executing and service.y==-30.0
+	var sneaking := executing and service.y<=-27.0 and not stowing
+	var choking := executing and service.y<=-25.0 and not sneaking and not stowing
+	_weapon.visible = _pistol_held and not servicing and not choking and not stowing
 	if is_instance_valid(_carried):
-		_carried.visible = not servicing and not choking
+		_carried.visible = not servicing and not choking and not stowing
 	if is_instance_valid(_carried_twin):
 		_carried_twin.visible = _carried.visible
 	_update_service_prop(service_item if servicing and (service.x>=0.30 or service.y<0.0) else &"")
@@ -570,6 +571,19 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_left.position = Vector3(-0.25,-0.40,-0.46)
 		_left.rotation = Vector3.ZERO
 		_connect_arms(0.26)
+		return
+	if stowing:
+		# Hochheben, über den Rand schieben, loslassen.
+		var lift := smoothstep(0.10,0.36,service.x)
+		var push := smoothstep(0.36,0.53,service.x)
+		var drop := smoothstep(0.55,0.72,service.x)
+		var strain := sin(service.x*70.0)*0.004*lift*(1.0-push)
+		var at := Vector3(0.225,-0.335,-0.42).lerp(Vector3(0.21,-0.215+strain,-0.47),lift).lerp(Vector3(0.17,-0.145,-0.70),push).lerp(Vector3(0.27,-0.42,-0.42),drop)
+		_right.position = at
+		_left.position = Vector3(-at.x,at.y-strain*2.0,at.z)
+		_right.rotation = Vector3(0.55-push*0.75,0.35-push*0.25,-0.25)
+		_left.rotation = Vector3(_right.rotation.x,-_right.rotation.y,0.25)
+		_connect_arms(0.24)
 		return
 	if sneaking:
 		_pose_sneak(int(-service.y)-20, Execution.seconds(int(-service.y)-20, service.x))
@@ -871,14 +885,24 @@ func _pose_sneak(style: int, time: float) -> void:
 		right = right.lerp(throat+out*0.36, part.y).lerp(throat+out*0.155, part.z)
 		toward = toward.lerp(-out, part.y)
 		left = _neck*Vector3(0.12, 0.075, -0.06) if _neck_known else Vector3(-0.075, -0.045, -0.50)
+	elif style==Execution.SLASH:
+		# Die Klinge liegt quer am Hals und wird zum eigenen Körper hin durchgezogen.
+		var frame := _neck if _neck_known else Transform3D(Basis(Vector3.UP,-1.2),Vector3(0.0,-0.10,-0.52))
+		right = right.lerp(frame*Vector3(0.16, -0.10, -0.36), smoothstep(0.0, 0.6, part.y)).lerp(frame*Vector3(0.06, -0.060, -0.195), smoothstep(0.55, 1.0, part.y)).lerp(frame*Vector3(0.28, -0.085, -0.165), part.z)
+		toward = toward.lerp((frame.basis*Vector3(-0.42, 0.18, 0.95)).normalized(), part.y)
+		left = frame*Vector3(-0.02, 0.275, -0.03)
 	else:
 		right = right.lerp(Vector3(0.25, 0.06, -0.33) if style==Execution.CLUB else Vector3(0.33, -0.08, -0.34), part.y).lerp(Vector3(0.045, -0.035, -0.62), part.z)
 		toward = toward.lerp(Vector3(0.10, 0.80, 0.60), part.y).lerp(Vector3(-0.10, 0.10, -1.0), part.z)
 		if style==Execution.CRACK and time<0.80:
 			var jab := Execution.swing(style, time).y
 			right = Vector3(0.27, -0.27, -0.40 - minf(0.0, jab) * 0.10).lerp(Vector3(0.10, -0.25, -0.66), clampf(jab, 0.0, 1.0))
+	if style in [Execution.SLIT, Execution.SLASH] and not _neck_known and time>1.0:
+		# Er ist tot und wird schon unter den Armen gehalten.
+		right = Vector3(0.225, -0.335, -0.42)
+		left = Vector3(-0.225, -0.335, -0.42)
 	_right.position = right
-	_right.rotation = Vector3(lerpf(0.95, 0.30, part.z), -0.12, 0.10) if style!=Execution.SLIT else Vector3(0.45, 0.95*part.y, 0.15)
+	_right.rotation = Vector3(lerpf(0.95, 0.30, part.z), -0.12, 0.10) if style not in [Execution.SLIT, Execution.SLASH] else Vector3(0.45, 0.95*part.y, 0.15)
 	_left.position = Vector3(-0.27, -0.34, -0.44).lerp(left, part.x)
 	_left.rotation = Vector3(0.25, -0.40, 0.40)*part.x
 	if not is_instance_valid(_carried):

@@ -13,6 +13,7 @@ var _hips: Node3D
 var _torso: Node3D
 var _head: Node3D
 var _mask: MeshInstance3D
+var _mask_design: Node3D
 var _mask_equipped := false
 var _dealer_cash: Node3D
 var _arms: Array[Node3D] = []
@@ -131,6 +132,8 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		_torso.scale.x = [1.0,0.89,1.13][int(appearance.get("build",0))]
 	_mask = Props.box(_head,Vector3(0.246,0.091,0.086),Vector3(0,0.086,-0.099),Props.material("#25292d"))
 	_mask.hide()
+	_mask_design = Node3D.new()
+	_mask.add_child(_mask_design)
 	_glasses = Props.pivot(_head, Vector3(0, 0.190, -0.111))
 	Clothes.glasses(_glasses)
 	_glasses.hide()
@@ -556,6 +559,8 @@ func set_outfit(outfit: Dictionary) -> void:
 		Props.cylinder(_heist_hat,0.126,0.038,Vector3.UP*0.085,Props.material("#542b36"))
 	if is_instance_valid(_heist_hat):
 		_heist_hat.visible = top_hat
+	if outfit.get(&"mask",&"") != _outfit.get(&"mask",&""):
+		_mask.material_override = Clothes.mask(_mask_design,outfit.get(&"mask",&""))
 	_outfit = outfit.duplicate()
 	if textured and not npc_render:
 		texture_up()
@@ -877,6 +882,18 @@ func _pose_execution(share: float, style: int) -> void:
 		_reach_hand(1,Vector3(0.23,0.13,-0.33),1.0)
 		return
 	const Execution := preload("res://county_execution.gd")
+	if style==Execution.STOW:
+		# Leiche hochheben, über den Rand schieben und fallen lassen.
+		_held_pistol.hide()
+		_carry_anchor.hide()
+		var lift := smoothstep(0.10,0.36,share)
+		var push := smoothstep(0.36,0.53,share)
+		var drop := smoothstep(0.55,0.72,share)
+		_hips.rotation.x = 0.10+0.12*lift*(1.0-push)-0.34*push*(1.0-drop)
+		var at := Vector3(0.23,0.13,-0.33).lerp(Vector3(0.22,0.30,-0.40),lift).lerp(Vector3(0.18,0.36,-0.60),push)
+		_reach_hand(0,Vector3(-at.x,at.y,at.z),1.0-drop)
+		_reach_hand(1,at,1.0-drop)
+		return
 	var time := Execution.seconds(style,share)
 	if style==Execution.CHOKE:
 		# Von hinten: rechter Arm um den Hals, linke Hand dahinter; am Ende sinkt er mit dem Opfer.
@@ -888,7 +905,7 @@ func _pose_execution(share: float, style: int) -> void:
 		_reach_hand(1,Vector3(0.02,0.46,-0.62),hold)
 		_reach_hand(0,Vector3(-0.06,0.60,-0.44),hold)
 		return
-	if style in [Execution.SLIT,Execution.CRACK,Execution.CLUB]:
+	if style in [Execution.SLIT,Execution.SLASH,Execution.CRACK,Execution.CLUB]:
 		var part := Execution.sneak(style,time)
 		var right := Vector3(0.22,0.16,-0.24)
 		var toward := Vector3(0.1,0.55,-0.8)
@@ -897,6 +914,10 @@ func _pose_execution(share: float, style: int) -> void:
 			right = right.lerp(Vector3(0.40,0.45,-0.40),part.y).lerp(Vector3(0.21,0.43,-0.47),part.z)
 			toward = toward.lerp(Vector3(-1.0,-0.05,-0.12),part.y)
 			_reach_hand(0,Vector3(-0.05,0.55,-0.38),part.x)
+		elif style==Execution.SLASH:
+			right = right.lerp(Vector3(0.24,0.44,-0.38),part.y).lerp(Vector3(0.27,0.36,-0.14),part.z)
+			toward = toward.lerp(Vector3(-0.42,0.06,-1.0),part.y)
+			_reach_hand(0,Vector3(-0.02,0.76,-0.42),part.x)
 		else:
 			right = right.lerp(Vector3(0.30,0.74,-0.02) if style==Execution.CLUB else Vector3(0.36,0.46,-0.04),part.y).lerp(Vector3(0.02,0.58,-0.46),part.z)
 			toward = toward.lerp(Vector3(0.05,0.75,0.65),part.y).lerp(Vector3(-0.05,-0.15,-1.0),part.z)
@@ -954,7 +975,7 @@ func pose_choked(delta: float, time: float, style := 5) -> void:
 		_head.rotation = Vector3(0.20*held+0.25*hurt,shiver*1.5,shiver)
 		_torso.rotation = Vector3(0.16*held+0.38*hurt,shiver,0)
 		_reach_hand(0,Vector3(-0.07,0.44,-0.20),held)
-		if style==Execution.SLIT:
+		if style in [Execution.SLIT,Execution.SLASH]:
 			_reach_hand(1,Vector3(0.24,0.12+shiver,-0.26),held*0.8)
 		else:
 			_reach_hand(1,Vector3(0.10,0.42+shiver,-0.20),held)

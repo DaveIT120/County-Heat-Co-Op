@@ -36,9 +36,12 @@ func _ready() -> void:
 		var icon := Icon.new()
 		icon.item = data.item
 		icon.custom_minimum_size = Vector2.ZERO
-		icon.position = (tile.size - Vector2(47, 32)) * 0.5
-		if data.size.y > data.size.x:
-			icon.pivot_offset = Vector2(23.5, 16)
+		var wide: Vector2i = Catalog.item(data.item).get("size",Vector2i.ONE)
+		var turned: bool = wide.x != wide.y and data.size != wide
+		icon.size = Vector2(tile.size.y,tile.size.x) if turned else tile.size
+		icon.position = (tile.size-icon.size)*0.5
+		if turned:
+			icon.pivot_offset = icon.size*0.5
 			icon.rotation = PI * 0.5
 		tile.add_child(icon)
 		if data.quantity > 1:
@@ -85,15 +88,17 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				selected.emit(index)
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		if event.pressed and event.double_click:
-			var index := inventory.index_at(_cell_at(event.position))
-			if index >= 0:
-				active = index
-				selected.emit(index)
-				held.emit(index)
-				queue_redraw()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and event.double_click:
+		# Doppelklick: in die Hand.
+		var index := inventory.index_at(_cell_at(event.position))
 		accept_event()
+		_pressed = -1
+		_dragging = false
+		if index >= 0:
+			active = index
+			selected.emit(index)
+			queue_redraw()
+			held.emit(index)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var cell := _cell_at(event.position)
 		if event.pressed:
@@ -132,6 +137,13 @@ func _get_tooltip(at: Vector2) -> String:
 	if slot.has("provenance"):
 		tooltip += "\nBeute Lv. %.1f · %s" % [slot.provenance.difficulty,slot.provenance.get("title",slot.provenance.site)]
 	return tooltip
+
+
+## Gegenstand unter dem Mauszeiger, sonst -1.
+func hovered() -> int:
+	if not is_visible_in_tree() or not get_global_rect().has_point(get_global_mouse_position()):
+		return -1
+	return inventory.index_at(_cell_at(get_local_mouse_position()))
 
 
 func _cell_at(at: Vector2) -> Vector2i:

@@ -154,9 +154,9 @@ func prompt() -> String:
 		"vault": return "Tresor offen" if opened else "Tresorcode eingeben"
 		"vent": return "Lüftungsgitter abschrauben"
 		"door": return "Tür schließen" if opened else "Tür öffnen"
-		"painting": return "Unhook painting"
+		"painting": return "Bild abhängen"
 		"loose": return "%s nehmen" % Valuables.ITEMS[reward][0]
-		"vase": return "Break vase"
+		"vase": return "Vase zerschlagen"
 		"safe": return "Tresor schließen" if opened else "Tresor öffnen"
 		"drawer": return "Schublade schließen" if opened else "Schublade öffnen"
 		"cabinet": return "Fach schließen" if opened else "Fach öffnen"

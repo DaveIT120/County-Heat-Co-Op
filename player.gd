@@ -11,14 +11,18 @@ const MOUSE_SENSITIVITY := 0.0025
 const MAX_PITCH := deg_to_rad(85.0)
 const HEAD_YAW_LIMIT := deg_to_rad(80.0)
 const BODY_TURN_SPEED := deg_to_rad(390.0)
+## Dicht über der rechten Schulter, über der linken, weiter hinten; beim Zielen ganz nah.
 const CAMERA_OFFSETS := [
-	Vector3(0, 0.66, 3.75),
-	Vector3(0.85, 0.22, 3.3),
-	Vector3(-0.85, 0.22, 3.3),
+	Vector3(0.47, 0.20, 1.95),
+	Vector3(-0.47, 0.20, 1.95),
+	Vector3(0.36, 0.42, 3.05),
 ]
-const CAR_VIEW_DISTANCE := [1.0, 1.45, 0.78]
+const AIM_OFFSET := Vector3(0.50, 0.15, 1.12)
+const MODEL_NEAR := 0.62
+const CAR_VIEW_DISTANCE := [0.82, 0.66, 1.2]
 const SYNC_INTERVAL_MS := 50
 const MAX_PREDICTION := 0.10
+const ActionBox := preload("res://action_box.gd")
 const PlayerHUD := preload("res://hud.gd")
 const Bindings := preload("res://keybindings.gd")
 const Catalog := preload("res://weapon_catalog.gd")
@@ -60,7 +64,7 @@ var at_terminal := false
 var transit_seat := Vector2i(-1, -1)
 var taxi_vehicle: Node3D
 var _transit_heading := 0.0
-var _transit_prompt: Label
+var _transit_prompt: ActionBox
 var _passenger_seat := 0
 var _seat_engaged := false
 var _seat_elapsed := 0.0
@@ -167,16 +171,13 @@ func _ready() -> void:
 		hud = PlayerHUD.new()
 		hud.player = self
 		layer.add_child(hud)
-		_transit_prompt = Label.new()
-		_transit_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_transit_prompt.add_theme_color_override("font_shadow_color", Color.BLACK)
-		_transit_prompt.add_theme_constant_override("shadow_offset_x", 2)
-		_transit_prompt.add_theme_constant_override("shadow_offset_y", 2)
+		_transit_prompt = ActionBox.new()
+		_transit_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(_transit_prompt)
 		_transit_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 		_transit_prompt.offset_left = -240.0
 		_transit_prompt.offset_right = 240.0
-		_transit_prompt.offset_top = -126.0
+		_transit_prompt.offset_top = -142.0
 		gear = Gear.new()
 		gear.player = self
 		gear.site = field_site
@@ -275,7 +276,12 @@ func _set_third_person(enabled: bool) -> void:
 		third_person_camera.make_current()
 	else:
 		camera.make_current()
-	model.visible = third_person and camera_arm.get_hit_length() > 0.85
+	model.visible = third_person and camera_arm.get_hit_length() > MODEL_NEAR
+
+
+func _wanted_offset() -> Vector3:
+	var offset: Vector3 = CAMERA_OFFSETS[_camera_view]
+	return AIM_OFFSET*Vector3(signf(offset.x),1,1) if gear and gear.wants_aim() and car_pose<0.03 else offset
 
 
 func _cycle_camera_view() -> void:
@@ -355,7 +361,7 @@ func _follow_vehicle(ridden: Car, delta: float) -> void:
 	if _chased==ridden:
 		_chase_heading = lerp_angle(_chase_heading,ridden.horizontal_heading(),1.0-exp(-6.0*delta))
 	if third_person:
-		model.visible = camera_arm.get_hit_length()>0.85
+		model.visible = camera_arm.get_hit_length()>MODEL_NEAR
 
 
 func _leave_chase_camera() -> void:
@@ -535,12 +541,15 @@ func _physics_process(delta: float) -> void:
 	var transit_text: String = transit.prompt(self,multiplayer.get_unique_id()) if input_enabled and not field_site.get_parent().train_view else ""
 	if transit_text.is_empty() and input_enabled and not field_site.get_parent().train_view:
 		transit_text = field_site.get_parent().taxi.prompt(self,multiplayer.get_unique_id())
-	_transit_prompt.text = "[%s] %s" % [Bindings.display_name(&"interact"), transit_text] if not transit_text.is_empty() else ""
+	_transit_prompt.show_text("[%s] %s" % [Bindings.display_name(&"interact"), transit_text] if not transit_text.is_empty() else "")
 	if is_instance_valid(taxi_vehicle):
 		_ride_taxi(delta)
 		return
 	if field_site and field_site.get_parent().execution.active(multiplayer.get_unique_id()):
 		field_site.get_parent().execution.drive(self,delta)
+		return
+	if field_site and field_site.get_parent().storage.acting(multiplayer.get_unique_id()):
+		field_site.get_parent().storage.drive(self,delta)
 		return
 	if transit_seat.x >= 0:
 		_ride_transit(delta, transit.lines[transit_seat.x].car)
@@ -776,13 +785,13 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		previous_yaw = rotation.y
 
 	if third_person:
-		_camera_offset = _camera_offset.lerp(CAMERA_OFFSETS[_camera_view], 1.0 - exp(-12.0 * delta))
+		_camera_offset = _camera_offset.lerp(_wanted_offset(), 1.0 - exp(-12.0 * delta))
 	_sync_cameras()
 	var body_velocity := transform.basis.inverse() * traveled_velocity
 	var planar_motion := Vector2(body_velocity.x, body_velocity.z)
 	var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
 	if third_person:
-		model.visible = camera_arm.get_hit_length() > 0.85
+		model.visible = camera_arm.get_hit_length() > MODEL_NEAR
 	_render_and_sync(delta, planar_motion, is_on_floor(), turn_rate)
 
 
@@ -1178,7 +1187,7 @@ func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pi
 	_remote_kit = kit
 	_remote_throw_charge = clampf(charge, -1.0, 1.0)
 	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 1)) if fists.is_finite() else Vector3.ZERO
-	_remote_service = service.clamp(Vector2(-1, -26), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
+	_remote_service = service.clamp(Vector2(-1, -31), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
 	_remote_service_item = part
 	_remote_posture = posture.clamp(Vector2.ZERO, Vector2.ONE) if posture.is_finite() else Vector2.ZERO
 	_remote_car_look = clampf(car_look, -PI, PI) if is_finite(car_look) else 0.0

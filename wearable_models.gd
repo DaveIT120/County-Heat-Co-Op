@@ -34,6 +34,26 @@ static func gloves(root: Node3D, id: StringName) -> void:
 		Props.box(pair, Vector3(0.076, 0.032, 0.036), Vector3(0, 0, 0.058), hem)
 
 
+## Maske vor dem Gesicht, um die Mitte des Mundtuchs gebaut. Liefert den Stoff des Tuchs; &"" ist die normale.
+static func mask(root: Node3D, id: StringName) -> Material:
+	for child in root.get_children():
+		root.remove_child(child)
+		child.queue_free()
+	var look := Outfits.item(id)
+	var cloth := Props.material(look.get("color","#25292d"))
+	if look.get("full",false):
+		var hole := Props.material("#15181a")
+		var shade := Props.material(Color(look.color).darkened(0.16).to_html(false))
+		Props.box(root, Vector3(0.232, 0.222, 0.022), Vector3(0, 0.070, -0.036), cloth)
+		Props.box(root, Vector3(0.036, 0.068, 0.018), Vector3(0, 0.062, -0.052), shade)
+		for side in [-1, 1]:
+			Props.box(root, Vector3(0.056, 0.026, 0.006), Vector3(side * 0.053, 0.104, -0.047), hole)
+			Props.box(root, Vector3(0.060, 0.012, 0.010), Vector3(side * 0.053, 0.130, -0.049), shade)
+			Props.box(root, Vector3(0.014, 0.034, 0.170), Vector3(side * 0.119, 0.070, 0.045), hole)
+		Props.box(root, Vector3(0.082, 0.010, 0.006), Vector3(0, 0.000, -0.047), hole)
+	return cloth
+
+
 static func glasses(root: Node3D) -> void:
 	var frame := Props.material("#2c2524", 0.4)
 	var lens := Props.material("#302b36", 0.45, 0.25)

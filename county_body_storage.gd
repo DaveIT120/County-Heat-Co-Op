@@ -26,6 +26,13 @@ const DROP_RANGE := 110.0
 const OPEN := 0.32
 const LAY := 0.85
 const CLOSE := 1.30
+## Leiche hineinwerfen: fester Ablauf in Sekunden. Deckel auf, hochheben, über die Öffnung, fallen lassen,
+## Deckel zu. Solange steht der Spieler am Behälter und kann sich nicht bewegen.
+const RAISE := [0.35,1.05]
+const REACHED := 1.52
+const DROPPED := 1.95
+const SHUT := [2.20,2.70]
+const DONE := 2.85
 const HOMES := ["house","terrace","villa"]
 
 var world: Node3D
@@ -388,6 +395,7 @@ func _put(id: String, key: String, kind: String, pose: Transform3D) -> void:
 	if data.is_empty() or not is_instance_valid(data.corpse):
 		return
 	var place := inside(key).size()
+	var peer: int = data.carrier
 	data.carrier = 0
 	data.store = key
 	data.corpse.pick_up()
@@ -402,9 +410,95 @@ func _put(id: String, key: String, kind: String, pose: Transform3D) -> void:
 		frame = pose.translated_local(Vector3(0,0.09,0.02))
 	else:
 		frame = pose.translated_local(Vector3(0,0.05,0))
-	_jobs[id] = {"time":0.0,"frame":frame,"pose":"stand" if kind=="locker" else "sit" if kind in ["closet","bin","manhole"] else "lie","kind":kind,"key":key}
-	_swing(key)
+	var player := world.players.get_node_or_null(str(peer)) as Node3D
+	var side := _side(kind,pose,player.global_position if player else pose*Vector3(0,0,2))
+	_jobs[id] = {"time":0.0,"frame":frame,"pose":"stand" if kind in ["locker","manhole"] else "sit" if kind in ["closet","bin"] else "lie","kind":kind,"key":key,
+		"peer":peer,"box":pose,"side":side,"thud":false}
+	_swing(key,RAISE[0],SHUT[0],SHUT[1])
 	Sounds.play_at(self,&"cloth",pose.origin+Vector3.UP,10.0,-4.0,0.75)
+	if player and player.is_multiplayer_authority():
+		player.velocity = Vector3.ZERO
+
+
+## Von welcher Seite aus geworfen wird, in Richtung des Behälters: Schränke nur von vorn, nie von hinten über
+## den offenen Deckel, Gullys von überall.
+static func _side(kind: String, pose: Transform3D, from: Vector3) -> Vector3:
+	var local := pose.affine_inverse()*from
+	local.y = 0.0
+	if kind=="manhole":
+		return local.normalized() if local.length()>0.05 else Vector3.BACK
+	var size: Vector3 = KINDS[kind][2]
+	if KINDS[kind][3] or absf(local.x)<=size.x*0.5 or local.z>size.z*0.5:
+		return Vector3.BACK
+	return Vector3(signf(local.x),0,0)
+
+
+## Abstand der Behältermitte zur Kante auf dieser Seite.
+static func _edge(kind: String, side: Vector3) -> float:
+	var size: Vector3 = KINDS[kind][2]
+	return 0.32 if kind=="manhole" else size.x*0.5 if absf(side.x)>0.5 else size.z*0.5
+
+
+## Weg der Leiche: vor dem Behälter hoch, durch die Öffnung hinein. Nie durch eine Wand.
+static func _path(job: Dictionary, time: float) -> Transform3D:
+	var kind: String = job.kind
+	var pose: Transform3D = job.box
+	var side: Vector3 = job.side
+	var final: Transform3D = job.frame
+	var inside_at: Vector3 = pose.affine_inverse()*final.origin
+	var upright: bool = KINDS[kind][3]
+	var rim: float = 0.0 if upright else 0.12 if kind=="manhole" else float(KINDS[kind][2].y)+0.08
+	var before := side*(_edge(kind,side)+(0.42 if upright else 0.20))+Vector3.UP*(maxf(inside_at.y,0.10) if upright else rim)
+	var over := Vector3(inside_at.x,inside_at.y+0.03 if upright else rim+0.10,inside_at.z)
+	var across := smoothstep(RAISE[1],REACHED,time)
+	var at := before.lerp(over,across)
+	if not upright:
+		at.y += sin(PI*across)*0.10
+	var fall := clampf((time-REACHED)/(DROPPED-REACHED),0.0,1.0)
+	at = at.lerp(inside_at,fall*fall)
+	# Beim Werfen kippt sie leicht zum Behälter hin.
+	var tilt := sin(PI*clampf((time-RAISE[1])/(DROPPED-RAISE[1]),0.0,1.0))*(0.10 if upright or kind=="manhole" else 0.24)
+	var axis := Vector3.UP.cross(-side).normalized()
+	return Transform3D(pose.basis*Basis(axis,tilt),pose*at)
+
+
+## Der Spieler verstaut gerade etwas.
+func acting(peer: int) -> bool:
+	return not _job_of(peer).is_empty()
+
+
+func _job_of(peer: int) -> Dictionary:
+	for job in _jobs.values():
+		if job.peer==peer:
+			return job
+	return {}
+
+
+## Für gear.activity_pose(), wie county_execution.pose().
+func pose(peer: int) -> Vector2:
+	var job := _job_of(peer)
+	return Vector2(-1,0) if job.is_empty() else Vector2(clampf(float(job.time)/DONE,0.0,1.0),-30.0)
+
+
+## Der eigene Spieler: vor den Behälter treten und der Leiche nachsehen. Ersetzt die normale Bewegung.
+func drive(player: CharacterBody3D, delta: float) -> void:
+	var job := _job_of(player.get_multiplayer_authority())
+	var box: Transform3D = job.box
+	var away: Vector3 = (box.basis*(job.side as Vector3)).slide(Vector3.UP).normalized()
+	var goal := box.origin+away*(_edge(job.kind,job.side)+(0.98 if KINDS[job.kind][3] else 0.84))
+	var step := (goal-player.global_position).slide(Vector3.UP).limit_length(3.0*delta)
+	if step.length_squared()>0.000001:
+		player.move_and_collide(step)
+	player._view_yaw = lerp_angle(player._view_yaw,atan2(away.x,away.z),1.0-exp(-11.0*delta))
+	player.rotation.y = player._view_yaw
+	var body_at := _path(job,float(job.time)).origin+Vector3.UP*(1.0 if KINDS[job.kind][3] else 0.35)
+	var eye: Vector3 = player.camera.global_position
+	var pitch := clampf(atan2(body_at.y-eye.y,maxf(0.35,Vector2(body_at.x-eye.x,body_at.z-eye.z).length())),-1.15,0.3)
+	player.camera.rotation.x = lerp_angle(player.camera.rotation.x,pitch,1.0-exp(-9.0*delta))
+	player._posture = player._posture.move_toward(Vector2.ZERO,delta*5.0)
+	player.velocity = Vector3.ZERO
+	player._sync_cameras()
+	player._render_and_sync(delta,Vector2.ZERO,true,0.0)
 
 
 func request_take(box: Node3D) -> void:
@@ -423,10 +517,10 @@ func taken(data: Dictionary) -> void:
 	_swing(key)
 
 
-func _swing(key: String) -> void:
+func _swing(key: String, open := OPEN, lay := LAY, close := CLOSE) -> void:
 	for box in get_tree().get_nodes_in_group("body_container"):
 		if key_of(box)==key:
-			_swings.append({"box":box,"time":0.0})
+			_swings.append({"box":box,"time":0.0,"open":open,"lay":lay,"close":close})
 			var steel: bool = kind_of(box) in ["dumpster","freezer","locker","manhole"]
 			Sounds.play_at(self,&"object_impact" if steel else &"cloth",box.global_position+Vector3.UP,16.0,-15.0,1.5)
 			return
@@ -456,9 +550,9 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(swing.box):
 			_swings.remove_at(i)
 			continue
-		var open := smoothstep(0.0,OPEN,float(swing.time))*(1.0-smoothstep(LAY,CLOSE,float(swing.time)))
+		var open := smoothstep(0.0,swing.open,float(swing.time))*(1.0-smoothstep(swing.lay,swing.close,float(swing.time)))
 		_open(swing.box,open)
-		if swing.time>=CLOSE:
+		if swing.time>=swing.close:
 			_swings.remove_at(i)
 
 
@@ -484,8 +578,11 @@ func _advance(id: String, delta: float) -> void:
 		_jobs.erase(id)
 		return
 	job.time += delta
-	data.corpse.hold(job.frame,_poses[job.pose],smoothstep(OPEN*0.6,LAY,float(job.time)))
-	if job.time<CLOSE:
+	data.corpse.hold(_path(job,job.time),_poses[job.pose],smoothstep(0.10,RAISE[1],float(job.time)))
+	if job.time>=DROPPED and not job.thud:
+		job.thud = true
+		Sounds.play_at(self,&"object_impact",(job.box as Transform3D).origin+Vector3.UP*0.4,16.0,-7.0,0.55 if job.kind in ["dumpster","freezer","bin"] else 0.7)
+	if job.time<DONE:
 		return
 	_jobs.erase(id)
 	data.corpse.hide()

@@ -972,6 +972,14 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _active_panel == field_menu:
+		if field_menu.inspecting():
+			if not event is InputEventMouse:
+				field_menu._inspect.key(event)
+				get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("inspect_weapon") and field_menu.inspect():
+			get_viewport().set_input_as_handled()
+			return
 		if local_gear and not field_menu.customizing:
 			for slot in Bindings.SLOT_ACTIONS.size():
 				if event.is_action_pressed(Bindings.SLOT_ACTIONS[slot]):

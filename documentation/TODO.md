@@ -121,7 +121,7 @@
 - [x] Polizeirouten über Bordsteine und Hintereingänge sowie durch Räume, Flure und Treppen
 - [x] Durchgehende Wände um Tiefgaragen und unter den Einfahrtsrampen
 - [x] Tragbare Taschen mit eigenem Stauraum für große Beute. Die Bedienung soll dem Kofferraum folgen.
-- [ ] ERROR: Node not found: "World/CountyPopulation/Response23" (relative to "/root").
+- [x] ERROR: Node not found: "World/CountyPopulation/Response23" (relative to "/root").
 - [x] Friendly Fire hinzufügen für Waffen
 - [x] Durch Türen durchlaufen können ohne extra aufzustehen oder extra zu springen
 - [x] Bei Heists sollen NPCS erst auf der Minimap angezeigt werden wenn sie in line of sight vom Spieler sind.

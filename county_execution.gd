@@ -9,8 +9,9 @@ const Gore := preload("res://county_gore.gd")
 const Sounds := preload("res://field_audio.gd")
 
 ## SLIT, CRACK und CLUB sind die lautlosen Morde von hinten mit Messer, Schlagring und Taschenlampe.
-## 6 ist in den Haltungen das Tragen einer Leiche.
-enum { PISTOL, LONG, KNIFE, FISTS, BUTT, CHOKE, CARRY, SLIT, CRACK, CLUB }
+## SLIT sticht von vorn in den Hals, SLASH zieht die Klinge quer darüber; der Host wechselt ab.
+## 6 ist in den Haltungen das Tragen einer Leiche, STOW das Hineinwerfen in einen Behälter (county_body_storage.gd).
+enum { PISTOL, LONG, KNIFE, FISTS, BUTT, CHOKE, CARRY, SLIT, CRACK, CLUB, STOW, SLASH }
 ## Dauer, Todeszeitpunkt, Schläge davor, Abstand zum Opfer
 const STYLES := [
 	[2.10,1.30,[],0.98],
@@ -23,6 +24,8 @@ const STYLES := [
 	[1.85,1.35,[],0.54],
 	[2.00,1.35,[0.60],0.60],
 	[1.70,1.00,[],0.70],
+	[1.0,1.0,[],0.5],
+	[2.05,1.30,[],0.54],
 ]
 const REACH := 2.3
 const HEAL := 50
@@ -41,6 +44,7 @@ var _shot := {}
 var _bars: CanvasLayer
 var _behind: Citizen
 var _behind_tick := 0
+var _slashed := false
 
 
 func setup(owner: Node3D) -> void:
@@ -159,6 +163,9 @@ static func sneak(style: int, time: float) -> Vector3:
 	if style==SLIT:
 		# Ausholen, dann kurz und hart zustechen.
 		return Vector3(smoothstep(0.0,0.24,time),smoothstep(0.25,0.75,time),smoothstep(1.20,1.33,time))
+	if style==SLASH:
+		# Klinge anlegen, dann in einem langen Zug über den Hals.
+		return Vector3(smoothstep(0.0,0.24,time),smoothstep(0.25,0.85,time),smoothstep(0.96,1.30,time))
 	var kill: float = STYLES[style][1]
 	var hold := smoothstep(0.0,0.24,time)*(1.0-smoothstep(end-0.34,end,time))
 	return Vector3(hold,smoothstep(0.08,kill-0.22,time),smoothstep(kill-0.13,kill,time)*(1.0-smoothstep(kill+0.12,end,time)*0.6))
@@ -186,6 +193,11 @@ func target(player: CharacterBody3D) -> Citizen:
 	return best if best else _cowed_target(player,facing)
 
 
+## Jemand an der Kasse: den kann man jederzeit hinrichten, auch bevor er eingeschüchtert ist.
+static func _at_register(actor: Node3D) -> bool:
+	return actor!=null and actor.has_meta("cashier") and actor.health>0 and actor.visible
+
+
 ## Eingeschüchtert: Hände hoch, an der Kasse oder in der Ecke. Den kann man immer hinrichten, von jeder Seite.
 func cowed(actor: Citizen) -> bool:
 	if not actor or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null or is_instance_valid(actor.seated_car):
@@ -205,13 +217,13 @@ func _cowed_target(player: CharacterBody3D, facing: Vector3) -> Citizen:
 		var nearest := REACH
 		for body in get_tree().get_nodes_in_group("county_actor"):
 			var offset: Vector3 = body.global_position-(player.global_position-Vector3.UP*0.8)
-			if offset.length_squared()>REACH*REACH or absf(offset.y)>0.7 or not cowed(body as Citizen):
+			if offset.length_squared()>REACH*REACH or absf(offset.y)>0.7 or not cowed(body as Citizen) and not _at_register(body):
 				continue
 			offset.y = 0.0
 			if offset.length()<nearest and (offset.length()<0.7 or offset.normalized().dot(facing)>0.45):
 				nearest = offset.length()
 				_cowed_actor = body
-	return _cowed_actor if is_instance_valid(_cowed_actor) and cowed(_cowed_actor) else null
+	return _cowed_actor if is_instance_valid(_cowed_actor) and (cowed(_cowed_actor) or _at_register(_cowed_actor)) else null
 
 
 ## Geduckt und unbemerkt dicht hinter jemandem: Figur, die man würgen kann.
@@ -234,10 +246,10 @@ func stealth_target(player: CharacterBody3D) -> Citizen:
 
 func _can_choke(player: CharacterBody3D, actor: Citizen, slack: float) -> bool:
 	if not actor or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null \
-		or is_instance_valid(actor.seated_car) or actor.resting or actor.has_meta("cashier") or actor.has_meta("casino_owner") or actor.seated_at.is_finite():
+		or is_instance_valid(actor.seated_car) or actor.resting or actor.has_meta("casino_owner") or actor.seated_at.is_finite():
 		return false
 	# Bemerkt: ruft an, flieht, wehrt sich, zielt oder sucht schon.
-	if actor.call_progress>=0.0 or actor.panic_until>=0.0 or actor.armed or actor.response_look.is_finite() or actor.defense_peer!=0 or actor.impact_left>0.0:
+	if not cowed(actor) and (actor.call_progress>=0.0 or actor.panic_until>=0.0 or actor.armed or actor.response_look.is_finite() or actor.defense_peer!=0 or actor.impact_left>0.0):
 		return false
 	var offset := player.global_position-Vector3.UP*0.8-actor.global_position
 	if absf(offset.y)>0.7:
@@ -266,10 +278,13 @@ func stealth_style(player: CharacterBody3D) -> int:
 	return {&"knife":SLIT,&"brass_knuckles":CRACK,&"flashlight":CLUB}.get(held,CHOKE)
 
 
-func request(player: CharacterBody3D) -> void:
-	var victim := target(player)
-	if not victim:
+## how: &"execute", &"choke" oder leer für das, was gerade geht.
+func request(player: CharacterBody3D, how := &"") -> void:
+	var victim := target(player) if how!=&"choke" else null
+	var silent := false
+	if not victim and how!=&"execute":
 		victim = stealth_target(player)
+		silent = victim!=null
 	if not victim:
 		return
 	var gear: Node = player.gear
@@ -278,18 +293,18 @@ func request(player: CharacterBody3D) -> void:
 	var path: NodePath = world.population.get_path_to(victim)
 	_protected[player.get_multiplayer_authority()] = Time.get_ticks_msec()+700
 	if multiplayer.is_server():
-		_begin(multiplayer.get_unique_id(),path,loaded,quiet)
+		_begin(multiplayer.get_unique_id(),path,loaded,quiet,silent)
 	else:
-		_ask.rpc_id(1,path,loaded,quiet)
+		_ask.rpc_id(1,path,loaded,quiet,silent)
 
 
 @rpc("any_peer","call_remote","reliable")
-func _ask(path: NodePath, loaded: bool, quiet: bool) -> void:
+func _ask(path: NodePath, loaded: bool, quiet: bool, silent: bool) -> void:
 	if multiplayer.is_server():
-		_begin(multiplayer.get_remote_sender_id(),path,loaded,quiet)
+		_begin(multiplayer.get_remote_sender_id(),path,loaded,quiet,silent)
 
 
-func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool) -> void:
+func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool, silent: bool) -> void:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	var victim := world.population.get_node_or_null(path) as Citizen
 	if not player or not victim or _active.has(peer) or victim.health<=0 or victim.execution_pose.x>=0.0 or player.car_pose>0.03 \
@@ -297,12 +312,15 @@ func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool) -> void:
 		return
 	var weapon: StringName = player.gear.weapon_id if player.is_multiplayer_authority() else player._remote_weapon
 	var style := CHOKE
-	if victim.is_injured() or cowed(victim):
+	if not silent and (victim.is_injured() or cowed(victim) or _at_register(victim)):
 		style = _style(player,loaded)
 	elif world.crime.wanted(peer)>0 or not _can_choke(player,victim,1.0):
 		return
 	else:
 		style = stealth_style(player)
+		if style==SLIT:
+			_slashed = not _slashed
+			style = SLASH if _slashed else SLIT
 	if style<KNIFE and not world.crime.can_fire(peer,player.global_position):
 		style = BUTT
 	var start: float = world.clock.seconds()
@@ -369,7 +387,7 @@ func _advance(peer: int, delta: float) -> void:
 			if job.style>=CHOKE:
 				toward = -toward # Der Täter steht hinter ihm.
 			# Fürs Messer dreht er ihn halb zur Seite, sonst wäre der Hals nicht zu erreichen.
-			var twist := -1.20 if job.style==SLIT else -0.62 if job.style==CHOKE else 0.0
+			var twist := -1.20 if job.style in [SLIT,SLASH] else -0.62 if job.style==CHOKE else 0.0
 			victim.rotation.y = lerp_angle(victim.rotation.y,atan2(-toward.x,-toward.z)+twist,1.0-exp(-14.0*delta))
 	while int(job.blows)<plan[2].size() and time>=float(plan[2][job.blows]):
 		job.blows += 1
@@ -412,7 +430,7 @@ func _kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dictionary)
 		return
 	if job.style>CHOKE:
 		var guard: bool = victim.get_parent()!=world.population
-		var slit: bool = job.style==SLIT
+		var slit: bool = job.style in [SLIT,SLASH]
 		_finish(peer,victim,from,head,Vector3.ZERO if slit else way*0.9,(Gore.THROAT|2<<8) if slit else 1<<8,STEALTH_HEAL)
 		if slit:
 			world.bodies.grab(peer,"heist_"+String(victim.name) if guard else world.bodies.latest())

@@ -70,6 +70,13 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		Props.cylinder(root,0.15,0.024,Vector3.UP*-0.06,silk)
 		Props.taper(root,0.105,0.098,0.19,1.0,Vector3.UP*0.04,silk)
 		Props.cylinder(root,0.107,0.03,Vector3.UP*-0.03,Props.material("#542b36"))
+	elif Outfits.item(id).get("slot")==&"mask":
+		var face := Props.pivot(root,Vector3.ZERO)
+		if not held:
+			face.rotation.x = -PI*0.5
+		var cloth := Clothes.mask(face,id)
+		if not Outfits.item(id).get("full",false):
+			Props.box(face,Vector3(0.246,0.091,0.086),Vector3.ZERO,cloth)
 	elif Outfits.item(id).get("slot")==&"gloves":
 		Clothes.gloves(root,id)
 	elif id == &"sunglasses":

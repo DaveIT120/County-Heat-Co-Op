@@ -66,7 +66,12 @@ func run() -> void:
 		p.gear._take_pressed = true
 		await frames(2)
 		check(not w.bodies.carrying(1) and w.bodies._bodies.has(id) and w.bodies._bodies[id].store=="test_"+kind,"%s: verstaut" % storage.label(box))
+		Input.action_press("move_right")
 		await frames(100)
+		Input.action_release("move_right")
+		check(absf(p.global_position.x-S.x)<0.2 and p.gear.activity_blocks_movement(),"%s: fester Ablauf, kein Weglaufen" % storage.label(box))
+		await frames(85)
+		check(not p.gear.activity_blocks_movement(),"%s: danach wieder frei" % storage.label(box))
 		if kind=="manhole":
 			check(not w.bodies._bodies.has(id),"Gully: weg")
 		else:
@@ -106,7 +111,7 @@ func run() -> void:
 	await frames(40)
 	check(storage.near(p,true)==closet,"vor dem Schrank")
 	p.gear._take_pressed = true
-	await frames(110)
+	await frames(190)
 	check(storage.hidden(id),"im Schrank versteckt")
 	closet.apply(1)
 	await frames(40)

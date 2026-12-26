@@ -480,9 +480,9 @@ func is_loot(action: StringName) -> bool:
 
 func travel_label(action: StringName) -> String:
 	if action == ENTER_RANGE:
-		return "Enter shooting range"
+		return "Schießstand betreten"
 	if action == LEAVE_RANGE:
-		return "Return to spawn"
+		return "Zurück in die Stadt"
 	return ""
 
 

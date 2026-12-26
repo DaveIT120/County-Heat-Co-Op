@@ -719,6 +719,11 @@ func _ground(p: Vector2) -> Vector3:
 	return Vector3(p.x,land._ground_y(p.x,p.y)+0.085,p.y)
 
 
+## Liegt der Punkt auf der Fahrbahn?
+func _street_at(p: Vector2) -> bool:
+	return roads.paved_at(p)
+
+
 func _pavement(p: Vector2) -> Vector3:
 	var location := _ground(p)
 	var surface: Color = roads.atlas.get_pixelv(Vector2i(p.round()) + Vector2i.ONE*roads.HALF)
@@ -3028,6 +3033,27 @@ func _free_unit(data: Dictionary, keep_car := false) -> void:
 			data.car.queue_free()
 
 
+## Nur der Host zieht Einheiten ab. Früher tat das jeder für sich: Fehlte der Wagen bei einem Mitspieler schon,
+## liefen die Meldungen des Hosts ins Leere ("Node not found: World/CountyPopulation/Response23").
+func _dismiss(data: Dictionary) -> bool:
+	if not multiplayer.is_server():
+		return false
+	var keep: bool = data.car.player_owned
+	if not multiplayer.get_peers().is_empty():
+		_dismiss_unit.rpc(data.serial,keep)
+	_dismiss_unit(data.serial,keep)
+	return true
+
+
+@rpc("authority","call_remote","reliable")
+func _dismiss_unit(serial: int, keep_car: bool) -> void:
+	for data in _dispatches:
+		if data.serial==serial:
+			_free_unit(data,keep_car)
+			_dispatches.erase(data)
+			return
+
+
 func _disembark(data: Dictionary) -> void:
 	var car: Vehicle = data.car
 	data.arrival = clock.seconds()
@@ -3122,9 +3148,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 	if data.peer>0 and not wanted:
 		if not data.has("dismissed_at"):
 			data.dismissed_at = now
-		if now-float(data.dismissed_at)>10.0 and not _unit_near_player(data):
-			_free_unit(data,car.player_owned)
-			_dispatches.erase(data)
+		if now-float(data.dismissed_at)>10.0 and not _unit_near_player(data) and _dismiss(data):
 			return
 		wanted = false
 	else:
@@ -3225,10 +3249,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 				car.remove_meta("post")
 				var leg: int = int(data.get("patrol_leg",0))+1
 				data.patrol_leg = leg
-				if leg > 5:
-					_free_unit(data)
-					_dispatches.erase(data)
-				else:
+				if leg <= 5 or not _dismiss(data):
 					_route_patrol(data,int(data.serial)*17+leg*13,now)
 			elif search:
 				_route_search_car(data,lead,now)
@@ -3245,9 +3266,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 					_passenger_engagement(data,responder,suspect_car,now)
 					responder.pose_driver(delta)
 		return
-	if not wanted and now-data.arrival > 65.0:
-		_free_unit(data,car.player_owned)
-		_dispatches.erase(data)
+	if not wanted and now-data.arrival > 65.0 and _dismiss(data):
 		return
 	car.blink(0,now)
 	var can_reboard := wanted and not car.wrecked and not car.player_owned

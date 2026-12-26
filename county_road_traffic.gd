@@ -607,9 +607,11 @@ func _begin(id: int, nodes: PackedInt32Array, at: Vector2, model: int, gone := -
 	var empty: Array[float] = []
 	var ride := {"car":car,"seed":id,"nodes":nodes,"points":PackedVector3Array(),"length":empty.duplicate(),"pace":empty.duplicate(),"turn":[],"stops":{},
 		"index":0,"gone":0.0,"speed":0.0,"limit":0.0,"side":0.0,"side_goal":0.0,"look":randf()*LOOK_TIME,"blocked":0.0,"stuck":0.0,"stuck_at":0.0,"turned":false,"red":false,"waiting":false,"joints":[],"inside":-1,"queued_at":0.0,"hold_limit":0.0,"wall":INF,"crash":0.0,"attended":0.0,"honk_at":0.0,"passed":-1,"ignore":0,"ignore_until":0.0}
-	for i in nodes.size()-1:
+	# Die letzte Straße kommt erst mit _extend dazu, wenn feststeht, wie es weitergeht. Sonst stünde sie
+	# doppelt in der Strecke und der Wagen führe am Ende gegen den Verkehr zurück.
+	for i in nodes.size()-2:
 		if nodes[i+1]>=0:
-			_append_leg(ride,nodes[i],nodes[i+1],nodes[i+2] if i+2<nodes.size() else -1)
+			_append_leg(ride,nodes[i],nodes[i+1],nodes[i+2])
 	rides[id] = ride
 	if gone<0.0:
 		# An die Stelle auf der ersten Straße, an der es entstehen soll.
@@ -1018,7 +1020,7 @@ func _decide(ride: Dictionary, delta: float) -> void:
 		free = minf(free,maxf(0.0,gap-own-0.25)+pace*LOOK_TIME*1.5)
 		if room<2.5 and pace<0.6:
 			stopped_by = maxi(stopped_by,3 if other.driver_id!=0 else 2) if stopped_by!=1 else 1
-			if other.driver_id!=0:
+			if other.driver_id!=0 and not crashed and not other.wrecked:
 				stopped_by = 1
 			var lead := _ride_of(other)
 			if not lead.is_empty():
@@ -1027,6 +1029,20 @@ func _decide(ride: Dictionary, delta: float) -> void:
 				# Bewohner oder Streife, und beide warten aufeinander.
 				ride.ignore = other.get_instance_id()
 				ride.ignore_until = now+4.0
+	# Kommt mir jemand auf meiner Spur entgegen: hart bremsen und nach rechts ausweichen.
+	for other in _vehicles:
+		if other==car or not is_instance_valid(other) or absf(other.speed)<1.5 or other.has_meta("ride") or absf(other.global_position.y-height)>2.2:
+			continue
+		var offset := _xz(other.global_position)-at
+		var along := offset.dot(way)
+		var motion := _xz(-other.global_basis.z).normalized()*float(other.speed)
+		var closing := float(ride.speed)-motion.dot(way)
+		if along<2.0 or along>46.0 or motion.dot(way)>-1.0 or closing<1.0:
+			continue
+		var meet := along/closing
+		if meet<3.2 and absf(way.cross(offset+motion*meet))<2.4:
+			limit = minf(limit,sqrt(2.0*7.0*maxf(0.0,along*0.45-5.0)))
+			swerve = -1.7
 	if not _may_enter(ride,own,now):
 		limit = minf(limit,ride.hold_limit)
 		ride.waiting = true
@@ -1040,7 +1056,10 @@ func _decide(ride: Dictionary, delta: float) -> void:
 			limit = minf(limit,sqrt(2.0*6.0*maxf(0.0,along-4.4)))
 			if along<8.0:
 				stopped_by = 1
+				# Einmal angesetzt, wird auch vorbeigefahren; sonst rückte er nur zentimeterweise vor.
 				if ride.blocked>7.0 and _oncoming_clear(car,at,way):
+					ride.passing_until = now+6.0
+				if now<float(ride.get("passing_until",0.0)):
 					swerve = 3.5
 					limit = maxf(limit,2.5)
 	for person in _people:
@@ -1059,7 +1078,7 @@ func _decide(ride: Dictionary, delta: float) -> void:
 		ride.side_goal = side
 	ride.limit = maxf(0.0,limit)
 	ride.blocked = ride.blocked+delta if ride.speed<0.5 and limit<0.5 and stopped_by>0 else 0.0
-	if stopped_by==1 and ride.blocked>1.2 and now>ride.honk_at:
+	if stopped_by==1 and ride.crash<=0.0 and ride.blocked>1.2 and now>ride.honk_at:
 		ride.honk_at = now+randf_range(2.2,5.0)
 		_honk(car.name)
 		if not multiplayer.get_peers().is_empty():

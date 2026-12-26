@@ -3,6 +3,7 @@ extends Control
 const Catalog := preload("res://weapon_catalog.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
+const Pictures := preload("res://item_pictures.gd")
 const INK := Color("#252e32")
 const STEEL := Color("#9eb2b4")
 const DARK := Color("#697f82")
@@ -15,9 +16,24 @@ func _ready() -> void:
 	if size == Vector2.ZERO and get_parent() is Container:
 		custom_minimum_size = Vector2(49, 32)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pictures: Node = Pictures.instance(get_tree())
+	pictures.ready_for.connect(func(id: StringName):
+		if id==item:
+			queue_redraw())
 
 
 func _draw() -> void:
+	var room := size.max(Vector2(47, 32))
+	var picture: Texture2D = Pictures.instance(get_tree()).picture(item)
+	if picture:
+		var full := picture.get_size()
+		var fit := full*minf(room.x/full.x, room.y/full.y)
+		draw_texture_rect(picture, Rect2((room-fit)*0.5, fit), false)
+		return
+	if item==&"":
+		return
+	# Bis das Bild fertig ist: gezeichnetes Zeichen.
+	draw_set_transform((room-Vector2(47, 32))*0.5)
 	draw_rect(Rect2(1, 2, 45, 28), Color("#1a272a"))
 	if Catalog.WEAPONS.has(item):
 		_gun(Catalog.weapon(item).style)
