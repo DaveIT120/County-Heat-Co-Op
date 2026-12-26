@@ -1,5 +1,5 @@
 extends Node3D
-## Blut und Körperteile. Alles sind Einträge in zwei MultiMeshes (Flecken; Tropfen und Stücke), also zwei
+## Blut und Körperteile. Alles sind Einträge in zwei MultiMeshes (Scherben; Tropfen und Stücke), also zwei
 ## Draw Calls für die ganze Stadt. Flug, Wachsen der Lachen und Verschwinden rechnen die Shader aus der
 ## Zeit: pro Bild wird nur eine Uhr gesetzt, und auch das nur, solange etwas zu sehen ist. Strahlen gibt es
 ## nur im Moment des Treffers. Körper, die abgerissen werden, sind die Teile der Leiche (county_ragdoll.gd).
@@ -10,10 +10,12 @@ extends Node3D
 const Citizen := preload("res://city_resident.gd")
 const Props := preload("res://prop_mesh.gd")
 const Sounds := preload("res://field_audio.gd")
-const SPLATS := 1600
+## Flache Blutscherben. Jeder Tote färbt das halbe Zimmer, drei Tote das ganze.
+const SPLATS := 14000
 const BITS := 900
-## So viele Flecken entstehen höchstens je Physikschritt; der Rest fliegt noch.
+## So viele Spritzer zu je rund zehn Scherben entstehen höchstens je Physikschritt; der Rest fliegt noch.
 const SPLATS_PER_STEP := 10
+const SCATTER := 6.0
 const SPLAT_LIFE := 240.0
 const PIECE_LIFE := 7.0
 const GRAVITY := 9.8
@@ -37,7 +39,7 @@ const CLEAN_REACH := 2.3
 ## Ist der Täter beim Anruf noch so nah, bekommt er einen Stern. Sonst kommt nur eine Streife nachsehen.
 const SUSPECT_RANGE := 55.0
 
-const RED := Color(0.30,0.006,0.010)
+const RED := Color(0.85,0.012,0.014)
 const FLESH := Color(0.42,0.045,0.045)
 const BRAIN := Color(0.60,0.24,0.23)
 const BONE := Color(0.74,0.68,0.55)
@@ -59,7 +61,7 @@ var _next_scene := 1
 var _scan := 0
 var _scan_tick := 0.0
 var _jobs := {}
-var _wipes: Array[Dictionary] = []
+var _wipes := PackedInt32Array()
 var _cleaning := {}
 
 
@@ -123,8 +125,6 @@ func _process(delta: float) -> void:
 			_next_bit = 0
 		else:
 			_bits.material_override.set_shader_parameter("now",now)
-	if not _wipes.is_empty():
-		_wipe_step()
 
 
 func _physics_process(delta: float) -> void:
@@ -148,10 +148,11 @@ func hit(at: Vector3, way: Vector3, power := 1) -> void:
 	if not _in_view(at):
 		return
 	_spray(at,way,12+power*7,2.2+power*0.9)
+	_stain_near(at,0.04+power*0.03,0.0,1.1)
 	if now-_last_hit>0.05:
 		_last_hit = now
-		_splash_behind(at,way,0.26+power*0.11,1,4.0)
-		_splash_behind(at,way+Vector3(randf_range(-0.5,0.5),randf_range(-0.6,0.3),randf_range(-0.5,0.5)),0.14+power*0.06,1,3.6)
+		_splash_behind(at,way,0.24+power*0.09,5+power*2,1,4.0)
+		_splash_behind(at,way+Vector3(randf_range(-0.5,0.5),randf_range(-0.6,0.3),randf_range(-0.5,0.5)),0.20+power*0.06,3+power,1,3.6)
 
 
 ## Tödlicher Treffer. wound: Körperteile (HEAD, ARM, …) und ab Bit 8 die Wucht 1 bis 4.
@@ -164,13 +165,15 @@ func death(at: Vector3, way: Vector3, wound: int, skin := Color("#c98e69"), hair
 	var head := (wound&HEAD)!=0
 	var forward := way.normalized() if way.length_squared()>0.001 else Vector3.UP
 	_spray(at,way,(90 if head else 30)+power*10,3.0+power)
-	_splash_behind(at,way,0.50+power*0.14+(0.30 if head else 0.0),2 if head else 1,7.0)
-	# In alle Richtungen, nach hinten am dichtesten: Platzt ein Kopf, ist das ganze Zimmer rot.
-	for i in (66+power*8 if head else 6+power*5):
-		var spread := Vector3(randf_range(-1,1),randf_range(-0.55,0.62),randf_range(-1,1)).normalized()
-		var bias := randf()*(1.1 if head else 1.6)
-		var size := randf_range(0.20,0.78) if head else randf_range(0.14,0.38)
-		_flying.append({"at":at,"way":(spread+forward*bias).normalized(),"size":size,"kind":2 if head and i%5==0 else 1,"reach":7.0 if head else 4.5})
+	_splash_behind(at,way,0.55+power*0.10,16 if head else 10,2 if head else 1,7.0)
+	# Rundum, dicht am Körper am meisten: Es fliegt waagerecht weg und fällt auf Boden, Tische oder klatscht an die Wand.
+	for i in (105+power*8 if head else 74+power*8):
+		var turn := randf()*TAU
+		var away := Vector3(cos(turn),0,sin(turn))+forward.slide(Vector3.UP)*randf()*0.8
+		var up: bool = head and i%6==0
+		_flying.append({"at":at,"way":(away+Vector3.UP*randf_range(0.7,2.4)).normalized() if up else away.normalized(),
+			"far":4.5 if up else 0.3+SCATTER*pow(randf(),1.12),"up":up,"kind":2 if head and i%7==0 else 1})
+	_stain_near(at,0.16 if head else 0.09)
 	if head:
 		# Der Kopf zerspringt: Schädel mit Haut und Haar, Knochen, Hirn.
 		var pieces: Array[Color] = [skin,skin,skin,hair,hair,BONE,BONE,BRAIN,BRAIN,BRAIN,FLESH,FLESH]
@@ -190,7 +193,15 @@ func pool(at: Vector3, radius: float, grow := 9.0) -> void:
 		return
 	var ground := _ray(at+Vector3.UP*0.25,at+Vector3.DOWN*1.9)
 	if not ground.is_empty() and ground.normal.y>0.6:
-		_place(ground,radius,Vector3.INF,0,grow)
+		_patch(ground,radius*1.55,clampi(int(radius*radius*92.0),9,112),Vector2(0.13,0.27) if radius>0.5 else Vector2(0.07,0.14),0,grow)
+
+
+## Wer daneben steht, bekommt etwas ab.
+func _stain_near(at: Vector3, amount: float, from := 0.6, to := 2.6) -> void:
+	for actor in get_tree().get_nodes_in_group("county_actor"):
+		var gap: float = (actor.global_position+Vector3.UP).distance_to(at)
+		if gap>=from and gap<to and actor.has_method("stain"):
+			actor.stain(amount*(1.0-gap/3.2))
 
 
 ## Lache dort, wo der Rumpf zur Ruhe kommt.
@@ -216,7 +227,7 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 	return found
 
 
-func _splash_behind(at: Vector3, way: Vector3, radius: float, kind: int, reach: float) -> void:
+func _splash_behind(at: Vector3, way: Vector3, radius: float, count: int, kind: int, reach: float) -> void:
 	var direction := way.normalized() if way.length_squared()>0.0001 else Vector3.DOWN
 	var found := _ray(at,at+direction*reach)
 	if found.is_empty():
@@ -224,10 +235,10 @@ func _splash_behind(at: Vector3, way: Vector3, radius: float, kind: int, reach: 
 		var fall := at+direction.slide(Vector3.UP)*randf_range(0.6,1.5)
 		found = _ray(fall+Vector3.UP*0.1,fall+Vector3.DOWN*2.6)
 	if not found.is_empty():
-		_place(found,radius,direction,kind,0.10)
+		_patch(found,radius,count,Vector2(0.05,0.13),kind,0.0)
 
 
-## Fleck auf eine feste Fläche legen. An Kanten wird er kleiner, damit nichts in der Luft hängt.
+## Türen, Klappen und alles, was man benutzen kann.
 func _moves(node: Node) -> bool:
 	for i in 3:
 		if not node or node==world:
@@ -241,68 +252,68 @@ func _moves(node: Node) -> bool:
 ## Verteilt viele Spritzer auf mehrere Schritte: kein Ruckler, und es sieht aus, als kämen sie nacheinander an.
 func _land_splashes() -> void:
 	for i in mini(SPLATS_PER_STEP,_flying.size()):
-		var drop: Dictionary = _flying.pop_front()
-		_splash_behind(drop.at,drop.way,drop.size,drop.kind,drop.reach)
+		var drop: Dictionary = _flying.pop_back()
+		var goal: Vector3 = drop.at+drop.way*drop.far
+		var found := _ray(drop.at,goal)
+		if found.is_empty() and not drop.up:
+			found = _ray(goal,goal+Vector3.DOWN*2.8)
+		elif not found.is_empty() and not drop.up and absf(found.normal.y)<0.4:
+			# An der Wand kommt es tiefer oder höher an als der Treffer lag.
+			var shift: Vector3 = found.position+found.normal*0.05
+			var other := _ray(shift+Vector3.UP*randf_range(-1.0,0.5),shift+Vector3.UP*randf_range(-1.0,0.5)-found.normal*0.2)
+			if not other.is_empty():
+				found = other
+		if not found.is_empty():
+			_patch(found,randf_range(0.28,0.62),randi_range(8,13),Vector2(0.05,0.17),drop.kind,0.0)
 
 
-## An Wänden läuft es herunter.
-func _run_down(at: Vector3, normal: Vector3, radius: float) -> void:
-	var side := Vector3.DOWN.cross(normal).normalized()
-	for i in randi_range(1,3):
-		var top := at+side*randf_range(-0.55,0.55)*radius+Vector3.DOWN*radius*0.3
-		var length := randf_range(0.7,2.2)*radius
-		var below := _ray(top+normal*0.05,top+normal*0.05+Vector3.DOWN*length*2.1)
-		if not below.is_empty():
-			length = maxf(0.05,(top.y-below.position.y)*0.48)
-		var foot := top+Vector3.DOWN*length*2.0
-		if _ray(foot+normal*0.06,foot-normal*0.06).is_empty():
-			continue
-		_write_splat(Basis(side*randf_range(0.016,0.034),Vector3(now+randf()*0.5,randf_range(4.0,9.0),SPLAT_LIFE),Vector3.DOWN*length),top,normal,3)
-
-
-func _place(found: Dictionary, radius: float, way: Vector3, kind: int, grow: float) -> void:
+## Legt viele Scherben auf eine feste Fläche. Vier Strahlen messen, wie weit sie nach jeder Seite reicht,
+## damit an Kanten nichts in der Luft hängt und nichts durch die Wand ins Nebenzimmer kommt.
+func _patch(found: Dictionary, radius: float, count: int, sizes: Vector2, kind: int, grow: float) -> void:
 	# Türen, Autos und Züge bewegen sich, dort bliebe der Fleck in der Luft stehen.
 	if not found.collider is StaticBody3D or found.collider is AnimatableBody3D or found.collider.is_in_group("county_window") or _moves(found.collider):
 		return
 	var normal: Vector3 = found.normal
-	var along := way.slide(normal) if way.is_finite() else Vector3.ZERO
-	if along.length_squared()<0.01:
-		along = Vector3(randf_range(-1,1),randf_range(-1,1),randf_range(-1,1)).slide(normal)
-	if along.length_squared()<0.0001:
-		return
-	along = along.normalized()
-	var side := along.cross(normal).normalized()
-	var stretch := 1.0+randf()*0.5 if kind>0 else 1.0+randf()*0.2
+	var along := normal.cross(Vector3.RIGHT if absf(normal.x)<0.8 else Vector3.UP).normalized().rotated(normal,randf()*TAU)
+	var side := along.cross(normal)
 	var at: Vector3 = found.position
-	for attempt in 3:
-		var fits := true
-		for corner: Vector3 in [along*stretch,-along*stretch,side,-side]:
-			var edge: Vector3 = at+corner*radius*0.75
-			if _ray(edge+normal*0.06,edge-normal*0.13).is_empty():
-				fits = false
-				break
-		if fits:
-			break
-		radius *= 0.55
-		if attempt==2 or radius<0.05:
-			return
-	_write_splat(Basis(side*radius,Vector3(now,grow,SPLAT_LIFE),along*radius*stretch),at,normal,kind)
-	if kind>0 and absf(normal.y)<0.4 and radius>0.22:
-		_run_down(at,normal,radius)
+	var room := PackedFloat32Array()
+	for way: Vector3 in [along,-along,side,-side]:
+		var edge := _ray(at+normal*0.25,at+way*radius-normal*0.06)
+		if edge.is_empty():
+			room.append(radius*0.2)
+		else:
+			var offset: Vector3 = edge.position-at
+			var flat: bool = absf(offset.dot(normal))<0.12 and edge.normal.dot(normal)>0.85
+			room.append(radius if flat else clampf(offset.dot(way)-0.04,0.0,radius))
+	for i in count:
+		var turn := randf()*TAU
+		# Lachen sind innen geschlossen, Spritzer gleichmäßig verstreut.
+		var gap := pow(randf(),0.75 if kind==0 else 0.5)
+		var u := cos(turn)*gap
+		var v := sin(turn)*gap
+		var spot := at+along*u*room[0 if u>0.0 else 1]+side*v*room[2 if v>0.0 else 3]
+		var size := lerpf(sizes.x,sizes.y,randf()*randf() if kind>0 else randf())
+		# Nah an einer Kante bleiben die Scherben klein.
+		size = minf(size,0.05+minf(minf(room[0],room[1]),minf(room[2],room[3])))
+		var spin := randf()*TAU
+		var first := along*cos(spin)+side*sin(spin)
+		_write_splat(Basis(first*size,Vector3(now+gap*grow+randf()*0.12,0.10 if grow<=0.0 else 0.9,SPLAT_LIFE),first.cross(normal)*size*randf_range(0.6,1.0)),
+			spot,normal,2 if kind==2 and i%3==0 else mini(kind,1))
 
 
 func _write_splat(shape: Basis, at: Vector3, normal: Vector3, kind: int) -> void:
 	var multi := _splats.multimesh
 	var index := _next_splat
 	_next_splat = (_next_splat+1)%SPLATS
-	var lift: Vector3 = at+normal*(0.006+float(index%24)*0.0003)
+	var lift: Vector3 = at+normal*(0.006+float(index%48)*0.00025)
 	multi.set_instance_transform(index,Transform3D(shape,lift))
 	var look := Color(randf(),float(kind),0.0,0.0)
 	multi.set_instance_custom_data(index,look)
 	_splat_at[index] = lift
 	_splat_look[index] = look
 	_used(_splats,index,lift)
-	_splats_end = maxf(_splats_end,now+SPLAT_LIFE)
+	_splats_end = maxf(_splats_end,now+SPLAT_LIFE+10.0)
 
 
 func _used(batch: MultiMeshInstance3D, index: int, at: Vector3) -> void:
@@ -323,8 +334,8 @@ func _spray(at: Vector3, way: Vector3, count: int, speed: float) -> void:
 	for i in count:
 		var velocity := (forward*randf_range(0.2,1.0)+Vector3(randf_range(-0.55,0.55),randf_range(-0.1,0.75),randf_range(-0.55,0.55)))*speed
 		var fly := _fall_time(velocity.y,drop)
-		var size := randf_range(0.007,0.021)
-		_bit(at,velocity,fly,fly+0.06,Vector3(size,size,size*randf_range(1.0,2.4)),RED*randf_range(0.7,1.25),0.0)
+		var size := randf_range(0.012,0.045)
+		_bit(at,velocity,fly,fly+0.06,Vector3(size,size*0.15,size*randf_range(0.7,1.4)),RED*randf_range(0.8,1.2),0.0)
 
 
 func _burst(at: Vector3, way: Vector3, pieces: Array[Color], size: float, speed: float) -> void:
@@ -520,6 +531,10 @@ func _show_clean(peer: int, id: int, start: float) -> void:
 	if start<0.0:
 		# Abgebrochen: Was noch da ist, bleibt.
 		_cleaning.erase(peer)
+		for index in _wipes:
+			if _splat_look[index].b>now:
+				_splat_look[index].b = 0.0
+				_splats.multimesh.set_instance_custom_data(index,_splat_look[index])
 		_wipes.clear()
 		return
 	_cleaning[peer] = {"id":id,"start":start}
@@ -552,21 +567,12 @@ func _tick_jobs() -> void:
 			_drop_scene(job.id,true)
 
 
+## Jede Scherbe bekommt einmal ihren Zeitpunkt zum Verschwinden, den Rest macht der Shader.
 func _wipe(at: Vector3, seconds: float) -> void:
 	for index in _splats.multimesh.visible_instance_count:
 		if _splat_at[index].distance_squared_to(at)<WIPE_SIZE*WIPE_SIZE:
-			_wipes.append({"index":index,"start":now,"time":seconds,"from":_splat_look[index].b,"at":_splat_at[index]})
-
-
-func _wipe_step() -> void:
-	for i in range(_wipes.size()-1,-1,-1):
-		var wipe: Dictionary = _wipes[i]
-		var index: int = wipe.index
-		if _splat_at[index]!=wipe.at:
-			_wipes.remove_at(i)
-			continue
-		var share := clampf((now-float(wipe.start))/float(wipe.time),0.0,1.0)
-		_splat_look[index].b = maxf(_splat_look[index].b,lerpf(wipe.from,1.0,share))
-		_splats.multimesh.set_instance_custom_data(index,_splat_look[index])
-		if share>=1.0:
-			_wipes.remove_at(i)
+			var gone := now+0.05+randf()*seconds
+			if _splat_look[index].b<=0.0 or _splat_look[index].b>gone:
+				_splat_look[index].b = gone
+				_splats.multimesh.set_instance_custom_data(index,_splat_look[index])
+			_wipes.append(index)

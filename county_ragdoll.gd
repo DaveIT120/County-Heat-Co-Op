@@ -13,12 +13,14 @@ var _baked: Node3D
 var _bake_run := 0
 var _merged: Array[GeometryInstance3D] = []
 const Gore := preload("res://county_gore.gd")
+const BODY := preload("res://crew_body.gdshader")
 const SEVERED_LIFE := 6.5
 const STUMP := "#5a0a0c"
 var _parts: Array[RigidBody3D] = []
 var _severed: Array[RigidBody3D] = []
 ## Abgerissene Teile (county_gore.gd): Der Kopf fehlt ganz, Arme und Beine fliegen einzeln davon.
 var wound := 0
+var _bloody := {}
 var skin_color := Color("#c98e69")
 var hair_color := Color("#2c211b")
 
@@ -135,7 +137,7 @@ func _copy_part(label: String, pivot: Node3D, roots: Array, stop: Array, weight:
 				var single := MeshInstance3D.new()
 				single.mesh = mesh.mesh
 				copy = single
-			copy.material_override = mesh.material_override
+			copy.material_override = _stained(mesh.material_override)
 			if mesh.has_meta("char_source"):
 				copy.set_meta("char_source", mesh.get_meta("char_source"))
 			copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -155,6 +157,36 @@ func _copy_part(label: String, pivot: Node3D, roots: Array, stop: Array, weight:
 	body.add_child(collider)
 	_parts.append(body)
 	return body
+
+
+## Die Leiche bekommt eigenes Material mit Blutflecken; der Shader ist derselbe wie bei Lebenden.
+func _stained(surface: Material) -> Material:
+	if (wound&Gore.DRY)!=0 or wound==0 or not surface is ShaderMaterial or surface.shader!=BODY:
+		return surface
+	if not _bloody.has(surface):
+		var own := surface.duplicate() as ShaderMaterial
+		own.set_shader_parameter("blood",0.62 if (wound&(Gore.HEAD|Gore.TORSO))!=0 else 0.54)
+		_bloody[surface] = own
+	return _bloody[surface]
+
+
+## Ort jedes Punktes im alten Teil merken, damit die Blutflecken beim Verschmelzen bleiben, wo sie sind.
+func _keep_place(mesh: Mesh, scale_by: Vector3) -> ArrayMesh:
+	var data := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var flat := PackedVector2Array()
+	var depth := PackedVector2Array()
+	flat.resize(points.size())
+	depth.resize(points.size())
+	for i in points.size():
+		var at := points[i]*scale_by
+		flat[i] = Vector2(at.x,at.y)
+		depth[i] = Vector2(at.z,1.0)
+	data[Mesh.ARRAY_TEX_UV] = flat
+	data[Mesh.ARRAY_TEX_UV2] = depth
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+	return result
 
 
 func _stump(body: RigidBody3D, pivot: Node3D, size: Vector3) -> void:
@@ -345,7 +377,7 @@ func _bake() -> void:
 			if not is_instance_valid(part):
 				whole_body.free()
 				return
-			tool.append_from(part.mesh,0,frame*part.global_transform)
+			tool.append_from(_keep_place(part.mesh,part.global_basis.get_scale()) if not _bloody.is_empty() else part.mesh,0,frame*part.global_transform)
 			done.append(part)
 			await get_tree().process_frame
 			if run!=_bake_run or _held:

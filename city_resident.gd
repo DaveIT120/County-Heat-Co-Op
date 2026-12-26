@@ -314,6 +314,16 @@ func _on_screen() -> bool:
 		or camera.is_position_in_frustum(at+Vector3.UP) or camera.is_position_in_frustum(at-Vector3.UP)
 
 
+## Blutflecken am Körper, nur Bild (county_gore.gd).
+func stain(amount: float) -> void:
+	if not is_instance_valid(body):
+		return
+	for key in ["crew_body","crew_body_female"]:
+		if body.has_meta(key):
+			var surface: ShaderMaterial = body.get_meta(key)
+			surface.set_shader_parameter("blood",minf(0.62,maxf(0.16,float(surface.get_shader_parameter("blood") if surface.get_shader_parameter("blood")!=null else 0.0))+amount))
+
+
 func set_distance_detail(delta: float) -> void:
 	_select_detail(delta)
 

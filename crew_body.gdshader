@@ -10,6 +10,8 @@ uniform sampler2DArray char_normal : hint_normal, filter_linear_mipmap, repeat_e
 uniform vec3 slot_color[13] : source_color;
 uniform float slot_layer[13];
 uniform float slot_metal[13];
+// Blut am Körper, 0 bis etwa 0.7: kantige Flecken, dazwischen rohes Fleisch (county_gore.gd).
+uniform float blood = 0.0;
 
 const float TILE[10] = float[10](0.45, 0.3, 0.09, 0.07, 0.11, 0.12, 0.12, 0.14, 0.1, 0.09);
 const float BUMP[10] = float[10](0.15, 0.05, 0.5, 0.3, 0.45, 0.3, 0.3, 0.35, 0.2, 0.5);
@@ -19,14 +21,21 @@ const float ROUGH[10] = float[10](-1.0, 0.62, 0.55, 0.85, 0.82, 0.8, 0.42, 0.7, 
 
 varying vec3 local_at;
 varying vec3 local_n;
+varying vec3 stain_at;
 varying vec3 base_color;
 varying float base_layer;
 varying float base_metal;
+
+float cell(vec3 at) {
+	return fract(sin(dot(floor(at), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
 
 void vertex() {
 	vec3 scale = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	local_at = VERTEX * scale;
 	local_n = NORMAL;
+	// Zusammengefasste Leichen (county_ragdoll.gd) tragen den alten Ort in UV und UV2, sonst sprängen die Flecken.
+	stain_at = UV2.y > 0.5 ? vec3(UV, UV2.x) : local_at;
 	int slot = clamp(int(COLOR.r * 255.0 + 0.5), 0, 12);
 	base_color = slot_color[slot];
 	base_layer = slot_layer[slot];
@@ -60,6 +69,16 @@ void fragment() {
 	float rough = ROUGH[index] >= 0.0 ? ROUGH[index] : mix(0.7, 0.35, base_metal);
 	ROUGHNESS = clamp(rough + (d.a - 0.5) * 0.8, 0.05, 1.0);
 	METALLIC = base_metal;
+	if (blood > 0.0) {
+		vec3 at = stain_at + vec3(3.013, 5.021, 7.017);
+		float patch_noise = cell(at / 0.13) * 0.62 + cell(at / 0.043) * 0.38;
+		if (patch_noise < blood) {
+			float tone = cell(at / 0.043 + 19.0);
+			ALBEDO = tone > 0.80 ? vec3(0.78, 0.17, 0.27) : mix(vec3(0.58, 0.006, 0.008), vec3(0.92, 0.016, 0.018), tone);
+			ROUGHNESS = 0.8;
+			METALLIC = 0.0;
+		}
+	}
 	vec3 object_normal = normalize(n * max(nm.z, 0.2) + (t * nm.x + b * nm.y) * BUMP[index]);
 	NORMAL = normalize((VIEW_MATRIX * (MODEL_MATRIX * vec4(object_normal, 0.0))).xyz);
 }
