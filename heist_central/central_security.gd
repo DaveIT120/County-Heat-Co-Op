@@ -413,6 +413,9 @@ func _tick_staff(delta: float,now: float) -> void:
 		var actor: Citizen = data.actor
 		if actor.health<=0 or not actor.visible:
 			continue
+		if actor.is_injured():
+			actor.pose_injured(delta)
+			continue
 		var patrol: Array = data.route
 		var movement := Vector3.ZERO
 		var nearby := local!=null and actor.global_position.distance_squared_to(local.global_position)<48.0*48.0
@@ -947,7 +950,7 @@ func _scan(now: float) -> void:
 		for id in units:
 			var data: Dictionary = units[id]
 			var actor: Citizen = data.actor
-			if not actor.visible or actor.health<=0 or data.role=="clerk":
+			if not actor.visible or actor.health<=0 or actor.is_injured() or data.role=="clerk":
 				continue
 			var origin := actor.global_position+Vector3.UP*1.46
 			var exclude: Array[RID] = [player.get_rid(),actor.get_rid()]
@@ -1023,23 +1026,28 @@ func publish_actor(actor: Citizen) -> void:
 	if not multiplayer.is_server():
 		return
 	if actor.health<=0 and actor.visible:
-		_make_corpse(actor,actor.knock,actor.fatal_point)
+		_make_corpse(actor,actor.knock,actor.fatal_point,actor.wound)
 		if not multiplayer.get_peers().is_empty():
-			_remote_corpse.rpc(String(actor.name),actor.position,actor.rotation.y,actor.knock,actor.fatal_point)
+			_remote_corpse.rpc(String(actor.name),actor.position,actor.rotation.y,actor.knock,actor.fatal_point,actor.wound)
 		_drop_ammo(actor)
-	if manager.phase_is_active():
+	# Lautlos von hinten erwürgt: Niemand hat etwas gemerkt.
+	if manager.phase_is_active() and (actor.wound&128)==0:
 		manager.set_alarm(2)
 
 
 ## Leiche mit dem Aussehen der Figur (Uniform, Gesicht, Mütze, SWAT-Ausrüstung) – auf jedem Rechner.
-func _make_corpse(actor: Citizen,push: Vector3,point: Vector3) -> void:
+func _make_corpse(actor: Citizen,push: Vector3,point: Vector3,wound := 0) -> void:
 	actor.set_meta("corpse_made",true)
 	var temporary := not is_instance_valid(actor.get("body"))
 	var source: Node3D = actor.corpse_model()
 	var corpse := Ragdoll.new()
 	equipment.add_child(corpse)
 	corpse.add_to_group("heist_corpses")
-	corpse.build(actor.global_position,actor.rotation.y,actor._jacket,push,point,source)
+	corpse.build(actor.global_position,actor.rotation.y,actor._jacket,push,point,source,wound)
+	var gore: Node3D = manager.world.gore
+	gore.death(point if point.is_finite() else actor.global_position+Vector3.UP*1.1,push,wound,corpse.skin_color,corpse.hair_color)
+	if (wound&gore.DRY)==0:
+		gore.pool_under(corpse.torso(),randf_range(0.42,0.60))
 	if temporary and is_instance_valid(source):
 		source.queue_free()
 	actor.hide()
@@ -1049,7 +1057,7 @@ func _make_corpse(actor: Citizen,push: Vector3,point: Vector3) -> void:
 
 
 @rpc("authority","call_remote","reliable")
-func _remote_corpse(id: String,at: Vector3,yaw: float,push: Vector3,point: Vector3) -> void:
+func _remote_corpse(id: String,at: Vector3,yaw: float,push: Vector3,point: Vector3,wound := 0) -> void:
 	if not units.has(id):
 		return
 	var actor: Citizen = units[id].actor

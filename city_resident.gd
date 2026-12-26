@@ -27,6 +27,15 @@ var seat_side := 0
 var next_response_action := 0.0
 var fatal_point := Vector3.INF
 var fatal_impulse := Vector3.ZERO
+## Letzter Treffer (Host): Wucht 1 leicht, 2 Gewehr, 3 Schrot/schwer, 4 Explosion; 0 = kein Blut.
+var wound_power := 0
+var wound_point := Vector3.INF
+## Körperteile nach county_gore.gd plus Wucht ab Bit 8; steht erst beim Tod fest.
+var wound := 0
+## Schwer verletzt am Boden: Uhrzeit, zu der die Figur verblutet. -1 = nicht verletzt.
+var injured_until := -1.0
+const INJURED_TIME := 10.0
+static var injure_chance := 0.28
 var reaction_target := 0
 var reaction_last_seen := -INF
 var reaction_ready_at := 0.0
@@ -316,6 +325,8 @@ func investigation_marker() -> Vector3:
 
 
 func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, heavy := false) -> bool:
+	wound_power = 1
+	wound_point = Vector3.INF
 	return suffer(amount if uniform else 100 if heavy else maxi(amount,34),from,attacker,shove)
 
 
@@ -337,16 +348,63 @@ func receive_blast(center: Vector3, reach: float, attacker: int) -> void:
 		return
 	var strength := 1.0-distance/reach
 	var damage := roundi(148.0*strength)
+	wound_power = 4
+	wound_point = body_center
 	if damage>=health:
 		fatal_point = body_center
 		fatal_impulse = center.direction_to(body_center)*lerpf(4.0,12.0,strength)+Vector3.UP*lerpf(2.0,6.0,strength)
 	suffer(damage,center,attacker,4.0*strength)
 
 
+## Schwer verletzt: kniet am Boden, kann nichts mehr tun und wartet auf Hilfe oder Hinrichtung.
+func is_injured() -> bool:
+	return health>0 and (injured_until>=0.0 or execution_pose.x>=0.0)
+
+
+## Ein sonst tödlicher Körpertreffer mit leichter Waffe lässt manche Figuren verletzt zurück.
+func _may_be_injured() -> bool:
+	if injured_until>=0.0 or wound_power not in [1,2] or is_instance_valid(seated_car) or has_method("patrol"):
+		return false
+	var population := get_parent()
+	return population.has_method("_publish_corpse") and impact_left<=0.0 and randf()<injure_chance
+
+
+## Welche Teile reißt der tödliche Treffer ab? Nur hier, nie bei einem Treffer davor.
+func _fatal_wound() -> int:
+	const Gore := preload("res://county_gore.gd")
+	if wound_power<=0:
+		return 0
+	var parts := 0
+	if wound_power>=4:
+		for part in [Gore.HEAD,Gore.ARM[0],Gore.ARM[1],Gore.LEG[0],Gore.LEG[1]]:
+			parts |= part if randf()<0.55 else 0
+		return parts|Gore.TORSO|wound_power<<8
+	var at := to_local(wound_point) if wound_point.is_finite() else Vector3(0,1.1,0)
+	var side := 0 if at.x<0.0 else 1
+	if at.y>1.31:
+		parts = Gore.HEAD if randf()<[0.0,0.45,0.8,1.0][wound_power] else 0
+	elif at.y>0.72:
+		if absf(at.x)>0.17:
+			parts = Gore.ARM[side] if randf()<[0.0,0.0,0.4,1.0][wound_power] else 0
+		if wound_power>=3:
+			parts |= Gore.TORSO
+	else:
+		parts = Gore.LEG[side] if randf()<[0.0,0.0,0.35,1.0][wound_power] else 0
+	return parts|wound_power<<8
+
+
 func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
-	if health <= 0 or not visible:
+	if health <= 0 or not visible or execution_pose.x>=0.0:
 		return false
 	var damage := maxi(1,roundi(amount*0.65)) if has_meta("armor") else amount
+	if damage>=health and multiplayer.is_server():
+		if _may_be_injured():
+			damage = health-1
+			injured_until = get_parent().clock.seconds()+INJURED_TIME
+			armed = false
+			fatal_point = Vector3.INF
+		elif wound==0:
+			wound = _fatal_wound()
 	health = maxi(0,health-damage)
 	last_attacker = attacker
 	reaction = 0.63
@@ -354,6 +412,7 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 	direction.y = 0.0
 	knock = direction.normalized() * shove
 	if health == 0:
+		injured_until = -1.0
 		collision_layer = 0
 		nameplate.hide()
 	var population := get_parent()
@@ -409,6 +468,8 @@ func hit_by_vehicle(car: PhysicsBody3D, direction: Vector3, speed: float) -> boo
 	add_collision_exception_with(car)
 	collision_layer = 0
 	set_physics_process(true)
+	wound_power = 3 if speed>17.0 else 0
+	wound_point = global_position+Vector3.UP*0.5+global_basis.x*(0.1 if get_instance_id()%2 else -0.1)
 	suffer(health if fatal else roundi(force*2.7),car.global_position,int(car.get("driver_id")),0)
 	if reports_to_police():
 		var population = get_parent()
@@ -437,7 +498,7 @@ func _physics_process(delta: float) -> void:
 func walk_to(destination: Vector3, speed: float, delta: float) -> Vector3:
 	var before := global_position
 	if health > 0 and visible:
-		if reaction > 0.34 or impact_left > 0:
+		if reaction > 0.34 or impact_left > 0 or is_injured():
 			return Vector3.ZERO
 		var target := before.move_toward(destination, speed*delta)
 		var motion := target-before
@@ -461,6 +522,46 @@ func walk_to(destination: Vector3, speed: float, delta: float) -> Vector3:
 			else:
 				move_and_collide(slide)
 	return global_position-before
+
+
+## Auf den Knien, eine Hand an der Wunde. execution_pose ist während einer Hinrichtung (Sekunden, Art).
+var execution_pose := Vector2(-1,0)
+
+
+func pose_injured(delta: float) -> void:
+	_select_detail(delta)
+	idle_time += delta
+	reaction = maxf(0.0,reaction-delta)
+	armed = false
+	resting = false
+	response_look = Vector3.INF
+	call_progress = -1.0
+	_proxy.position = Vector3.ZERO
+	_proxy.rotation.x = 0.0
+	_proxy.scale.y = 0.72
+	if is_instance_valid(_holster):
+		_holster.visible = true
+	if is_instance_valid(body) and body.visible and (_on_screen() or execution_pose.x>=0.0):
+		body.expression = &"fear" if execution_pose.x>=0.0 else &"pain"
+		body.rotation.x = 0.0
+		body.rotation.z = 0.0
+		body.position = Vector3.UP*0.84
+		if int(execution_pose.y)==5:
+			body.pose_choked(delta,execution_pose.x)
+		else:
+			body.pose_kneeling(delta,idle_time,execution_pose)
+	nameplate.visible = execution_pose.x<0.0
+	if int(execution_pose.y)==5:
+		_proxy.scale.y = 1.0
+	var caption := "Schwer verletzt"
+	if nameplate.text!=caption:
+		nameplate.text = caption
+
+
+func head_position() -> Vector3:
+	if is_instance_valid(body) and body.visible:
+		return body._head.to_global(Vector3.UP*0.12)
+	return global_position+Vector3.UP*1.08
 
 
 func _keep_distance(delta: float) -> Vector3:
@@ -505,6 +606,9 @@ func _casual_activity(moving: bool) -> Vector2:
 
 func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, seated := false, surrender := false) -> void:
 	if health<=0 and not visible:
+		return
+	if is_injured():
+		pose_injured(delta)
 		return
 	_select_detail(delta)
 	resting = lying_down

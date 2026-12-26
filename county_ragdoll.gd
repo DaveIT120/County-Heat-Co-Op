@@ -1,12 +1,21 @@
 extends Node3D
 
 const Props := preload("res://prop_mesh.gd")
+const Gore := preload("res://county_gore.gd")
+const SEVERED_LIFE := 6.5
+const STUMP := "#5a0a0c"
 var _parts: Array[RigidBody3D] = []
+var _severed: Array[RigidBody3D] = []
+## Abgerissene Teile (county_gore.gd): Der Kopf fehlt ganz, Arme und Beine fliegen einzeln davon.
+var wound := 0
+var skin_color := Color("#c98e69")
+var hair_color := Color("#2c211b")
 
 
 ## Leiche bauen. Ist source eine Crew-Figur (crew_model.gd), übernimmt die Leiche deren Körperteile
 ## mit allen Farben, Frisur, Gesicht, Uniform und Kostüm in der letzten Pose. Sonst Einheitspuppe.
-func build(at: Vector3, yaw: float, jacket: Color, push: Vector3, point := Vector3.INF, source: Node3D = null) -> void:
+func build(at: Vector3, yaw: float, jacket: Color, push: Vector3, point := Vector3.INF, source: Node3D = null, parts := 0) -> void:
+	wound = parts
 	if is_instance_valid(source) and source.get("_torso") is Node3D and not source.get("_arms").is_empty():
 		_build_from(source, push, point)
 		return
@@ -51,17 +60,33 @@ func _build_from(source: Node3D, push: Vector3, point: Vector3) -> void:
 	var shins: Array = source.get("_shins")
 	var stop := [head_pivot]+arms+forearms+thighs+shins
 	var torso := _copy_part("Torso", torso_pivot, [torso_pivot, hips], stop, 2.1)
-	var head := _copy_part("Head", head_pivot, [head_pivot], [], 0.72)
-	_join(torso, head, head_pivot.global_position)
+	for kind in ["skin","hair"]:
+		var surface := source.get("_%s_material" % kind) as StandardMaterial3D
+		if surface:
+			set(kind+"_color",surface.albedo_color)
+	var head: RigidBody3D = null
+	if (wound&Gore.HEAD)==0:
+		head = _copy_part("Head", head_pivot, [head_pivot], [], 0.72)
+		_join(torso, head, head_pivot.global_position)
+	else:
+		_stump(torso,head_pivot,Vector3(0.10,0.05,0.10))
 	for side in 2:
 		var upper := _copy_part("Arm", arms[side], [arms[side]], [forearms[side]], 0.34)
 		var lower := _copy_part("Forearm", forearms[side], [forearms[side]], [], 0.29)
-		_join(torso, upper, arms[side].global_position)
+		if (wound&Gore.ARM[side])==0:
+			_join(torso, upper, arms[side].global_position)
+		else:
+			_stump(torso,arms[side],Vector3(0.05,0.12,0.12))
+			_tear(upper,lower,arms[side])
 		_join(upper, lower, forearms[side].global_position)
 		var thigh := _copy_part("Thigh", thighs[side], [thighs[side]], [shins[side]], 0.5)
 		var shin := _copy_part("Shin", shins[side], [shins[side]], [], 0.38)
 		_join(torso, thigh, thighs[side].global_position)
-		_join(thigh, shin, shins[side].global_position)
+		if (wound&Gore.LEG[side])==0:
+			_join(thigh, shin, shins[side].global_position)
+		else:
+			_stump(thigh,shins[side],Vector3(0.11,0.05,0.13))
+			_tear(shin,null,shins[side])
 	_launch(torso, head, push, point)
 	_settle()
 
@@ -115,6 +140,31 @@ func _copy_part(label: String, pivot: Node3D, roots: Array, stop: Array, weight:
 	return body
 
 
+func _stump(body: RigidBody3D, pivot: Node3D, size: Vector3) -> void:
+	var piece := Props.box(body,size,Vector3.ZERO,Props.material(STUMP,0.0,0.25))
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	piece.global_transform = pivot.global_transform.orthonormalized()
+	var bone := Props.box(piece,size*Vector3(0.34,1.25,0.34) if size.y<size.x else size*Vector3(1.25,0.34,0.34),Vector3.ZERO,Props.material("#d8ccb0"))
+	bone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Teil ab: verschwindet nach ein paar Sekunden.
+func _tear(first: RigidBody3D, second: RigidBody3D, pivot: Node3D) -> void:
+	_stump(first,pivot,Vector3(0.10,0.04,0.10))
+	for body in [first,second]:
+		if body:
+			_severed.append(body)
+
+
+## Wo der Rumpf liegt.
+func resting_place() -> Vector3:
+	return _parts[0].global_position if not _parts.is_empty() and is_instance_valid(_parts[0]) else global_position
+
+
+func torso() -> Node3D:
+	return _parts[0] if not _parts.is_empty() else null
+
+
 func _meshes(root: Node, stop: Array) -> Array:
 	var found := []
 	for child in root.get_children():
@@ -142,7 +192,11 @@ func _launch(torso: RigidBody3D, head: RigidBody3D, push: Vector3, point: Vector
 	nearest.apply_impulse(push*nearest.mass*0.62,lever)
 	var spin := Vector3.UP.cross(push)*clampf((impact.y-torso.global_position.y)*1.8,-1.5,1.5)
 	torso.angular_velocity = spin
-	head.angular_velocity = spin*1.23
+	if head:
+		head.angular_velocity = spin*1.23
+	for body in _severed:
+		body.linear_velocity += Vector3(randf_range(-1.6,1.6),randf_range(1.6,3.2),randf_range(-1.6,1.6))+push*0.25
+		body.angular_velocity = Vector3(randf_range(-9,9),randf_range(-9,9),randf_range(-9,9))
 
 
 func _part(label: String, at: Vector3, dims: Vector3, material: Material, weight: float) -> RigidBody3D:
@@ -172,6 +226,12 @@ func _join(first: RigidBody3D, second: RigidBody3D, at: Vector3) -> void:
 func _settle() -> void:
 	await get_tree().create_timer(4.0).timeout
 	for body in _parts:
-		body.freeze = true
-	await get_tree().create_timer(86.0).timeout
+		if body not in _severed:
+			body.freeze = true
+	await get_tree().create_timer(SEVERED_LIFE-4.0).timeout
+	for body in _severed:
+		body.queue_free()
+		_parts.erase(body)
+	_severed.clear()
+	await get_tree().create_timer(86.0-SEVERED_LIFE+4.0).timeout
 	queue_free()

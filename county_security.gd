@@ -1877,6 +1877,8 @@ func _subdue(id: String, deadline: float) -> void:
 
 
 func is_subdued(actor: Node3D) -> bool:
+	if actor is Citizen and actor.is_injured():
+		return true
 	return float(subdued_until.get(String(actor.name),-1.0))>world.clock.seconds()
 
 

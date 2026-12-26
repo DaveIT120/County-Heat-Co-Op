@@ -240,6 +240,13 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_focus = site.looked_at(player) if available and site else &""
 	if available and site and _focus==&"" and site.get_parent().get("heist"):
 		_focus = site.get_parent().heist.nearby_focus(player)
+	if available and site and not driving:
+		if can_execute() and site.get_parent().execution.target(player):
+			_focus = &"execute"
+		elif not carrying_cargo() and not busy() and not deploying and site.get_parent().execution.stealth_target(player):
+			_focus = &"choke"
+		elif _focus==&"" and not carrying_cargo() and site.get_parent().gore.reachable(player)!=0:
+			_focus = &"clean_blood"
 	if _take_pressed and available:
 		_interact()
 	available = available and not busy()
@@ -363,7 +370,28 @@ func _cargo_door() -> bool:
 	return door and (door.has_meta("casino_entrance") or door.has_meta("casino_stockroom"))
 
 
+## Hinrichten geht mit gezogener Waffe, Nahkampfwaffe oder leeren Händen.
+func can_execute() -> bool:
+	return (equipped or held_item==&"" or held_item in Catalog.Valuables.MELEE) and not busy() and not deploying
+
+
+## Der tödliche Moment auf dem eigenen Bildschirm.
+func execution_shot(style: int) -> void:
+	if style>1 or not equipped:
+		return
+	if not player.godmode:
+		loaded = maxi(0,loaded-1)
+	rig.kick()
+	_refresh()
+
+
 func _interact() -> void:
+	if _focus in [&"execute",&"choke"]:
+		site.get_parent().execution.request(player)
+		return
+	if _focus==&"clean_blood":
+		site.get_parent().gore.request_clean(site.get_parent().gore.reachable(player))
+		return
 	if String(_focus).begins_with("heist_"):
 		var heist: Node3D = site.get_parent().heist
 		if heist:
@@ -452,6 +480,12 @@ func _interact() -> void:
 
 
 func _context_label() -> String:
+	if _focus==&"execute":
+		return "[%s] Hinrichten" % Bindings.display_name(&"interact")
+	if _focus==&"choke":
+		return "[%s] Lautlos würgen" % Bindings.display_name(&"interact")
+	if _focus==&"clean_blood" and _message_time<=0.0:
+		return "[%s] Blut wegwischen" % Bindings.display_name(&"interact")
 	if String(_focus).begins_with("heist_"):
 		var heist: Node3D = site.get_parent().heist
 		if heist:
@@ -734,7 +768,7 @@ func take_loot(item: StringName, quantity: int, weapon_state := {}, pickup_at :=
 
 
 func locked() -> bool:
-	return rig.action == &"pickup"
+	return rig.action == &"pickup" or site != null and site.get_parent().execution.active(player.get_multiplayer_authority())
 
 
 func activity_pose() -> Vector2:
@@ -761,6 +795,12 @@ func _controlled_activity_pose() -> Vector2:
 	if not site:
 		return service_pose
 	var world := site.get_parent()
+	var finishing: Vector2 = world.execution.pose(player.get_multiplayer_authority())
+	if finishing.x>=0.0:
+		return finishing
+	var wiping: float = world.gore.clean_progress(player.get_multiplayer_authority())
+	if wiping>=0.0:
+		return Vector2(wiping,6.0)
 	var mask: Vector2 = world.crime.mask_pose(player.get_multiplayer_authority())
 	if mask.x>=0.0:
 		return mask
@@ -771,7 +811,7 @@ func _controlled_activity_pose() -> Vector2:
 
 func activity_tool() -> StringName:
 	var pose := activity_pose()
-	if pose.x<0.0:
+	if pose.x<0.0 or pose.y<=-20.0 or site and site.get_parent().gore.clean_progress(player.get_multiplayer_authority())>=0.0:
 		return &""
 	match pose.y:
 		-19.0: return StringName("lounge_%d_%d" % [drink_index,sips_left])

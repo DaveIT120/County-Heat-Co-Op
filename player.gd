@@ -514,6 +514,8 @@ func _physics_process(delta: float) -> void:
 		var heist_spot: Vector3 = heist_node().respawn_point(self) if heist_node() else Vector3.INF
 		teleport_on_foot(heist_spot if heist_spot.is_finite() else spawn_transform.origin)
 
+	if health>100:
+		_fade_overhealth(delta)
 	var heist: Node3D = field_site.get_parent().heist
 	if heist and heist.controls(self):
 		heist.tick_player(self,delta)
@@ -535,6 +537,9 @@ func _physics_process(delta: float) -> void:
 	_transit_prompt.text = "[%s] %s" % [Bindings.display_name(&"interact"), transit_text] if not transit_text.is_empty() else ""
 	if is_instance_valid(taxi_vehicle):
 		_ride_taxi(delta)
+		return
+	if field_site and field_site.get_parent().execution.active(multiplayer.get_unique_id()):
+		field_site.get_parent().execution.drive(self,delta)
 		return
 	if transit_seat.x >= 0:
 		_ride_transit(delta, transit.lines[transit_seat.x].car)
@@ -581,6 +586,8 @@ func set_godmode(enabled: bool) -> String:
 func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &"", region: StringName = &"torso") -> void:
 	if not is_multiplayer_authority() or godmode or amount <= 0 or health == 0:
 		return
+	if field_site.get_parent().execution.active(get_multiplayer_authority()):
+		return
 	# Am Boden liegend nimmt man keinen weiteren Schaden (man verblutet nur, siehe heist_central).
 	if is_downed():
 		return
@@ -611,6 +618,32 @@ func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &
 			vehicle.request_control(&"incapacitated")
 	hud.health = health
 	hud.show_hit(loss, source_position, protected)
+
+
+## Überheilung durch Hinrichtungen: bis limit, hält OVERHEALTH_HOLD Sekunden und schwindet dann.
+const OVERHEALTH_HOLD := 12.0
+var _overhealth_time := 0.0
+
+
+func gain_overhealth(amount: int, limit: int) -> void:
+	if health<=0 or is_downed():
+		return
+	health = mini(limit,health+amount)
+	for region in BODY_REGIONS:
+		body_health[region] = mini(100,int(body_health.get(region,100))+amount)
+	_overhealth_time = OVERHEALTH_HOLD
+	hud.health = health
+	hud.queue_redraw()
+	gear.notice("+%d Gesundheit" % amount)
+
+
+func _fade_overhealth(delta: float) -> void:
+	_overhealth_time -= delta
+	if _overhealth_time<=0.0:
+		_overhealth_time = 0.8
+		health -= 1
+		hud.health = health
+		hud.queue_redraw()
 
 
 func _reset_body_health() -> void:
@@ -871,7 +904,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		&"reload": kit |= 4
 		&"reload_shell": kit |= 4
 		&"inspect": kit |= 8
-	if gear.wants_aim() or shot_pose_active():
+	if gear.wants_aim() or shot_pose_active() or field_site.get_parent().execution.aims(get_multiplayer_authority()):
 		kit |= Catalog.AIM_KIT
 	if gear.deploying:
 		kit |= Catalog.DEPLOY_KIT
@@ -1135,7 +1168,7 @@ func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pi
 	_remote_kit = kit
 	_remote_throw_charge = clampf(charge, -1.0, 1.0)
 	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 1)) if fists.is_finite() else Vector3.ZERO
-	_remote_service = service.clamp(Vector2(-1, -19), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
+	_remote_service = service.clamp(Vector2(-1, -25), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
 	_remote_service_item = part
 	_remote_posture = posture.clamp(Vector2.ZERO, Vector2.ONE) if posture.is_finite() else Vector2.ZERO
 	_remote_car_look = clampf(car_look, -PI, PI) if is_finite(car_look) else 0.0

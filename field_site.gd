@@ -939,6 +939,17 @@ func _set_loot_visible(entry: Dictionary, shown: bool) -> void:
 
 
 const HEADSHOT_DAMAGE := 160
+const FLESH := -3
+
+
+## Wie viel eine Waffe abreißt: 1 Pistole und MP, 2 Gewehr, 3 Schrot aus der Nähe und schwere Kaliber.
+static func wound_power(weapon: StringName, distance: float) -> int:
+	var style: StringName = Catalog.weapon(weapon).style
+	if style in [&"pump",&"tube",&"break"]:
+		return 3 if distance<11.0 else 2 if distance<20.0 else 1
+	if style in [&"bolt",&"mounted"] or weapon==&"marksman_rifle":
+		return 3
+	return 1 if style in [&"pistol",&"revolver",&"smg"] else 2
 
 
 func looked_at(player: CharacterBody3D) -> StringName:
@@ -1118,6 +1129,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		var hit := _vehicle_occupant_shot(from,far,_shot_ray(from,far)) if cover.is_empty() else cover
 		var impact: Vector3 = hit.get("position", far)
 		var collider: Node = hit.get("collider")
+		var flesh := false
 		for other in get_parent().players.get_children():
 			if other==shooter or not cover.is_empty():
 				continue
@@ -1136,6 +1148,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			collider = null
 			hit = {}
 			confirmed = true
+			flesh = true
 			break
 		if collider is StaticBody3D and collider.is_in_group("county_window"):
 			break_window(collider,hit.shape,peer)
@@ -1151,6 +1164,10 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			var head_damage := 52 if collider.get("combat_phase")!=null else HEADSHOT_DAMAGE
 			var damage := head_damage if region>head else 31 if region>0.72 else 19
 			var health_before: int = collider.health
+			if collider.get("combat_phase")==null:
+				collider.wound_power = wound_power(weapon,from.distance_to(impact))
+				collider.wound_point = impact
+				flesh = true
 			if collider.receive_shot(damage,from,peer,1.35,impact):
 				confirmed = true
 				if region>head and health_before>0:
@@ -1174,7 +1191,8 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 				var shove := Vector3(direction.x,0,direction.z).normalized()
 				knock_officer(shove if not shove.is_zero_approx() else Vector3.FORWARD)
 		endpoints.append(impact)
-		normals.append(hit.get("normal", Vector3.ZERO))
+		# Bei Fleisch gibt es kein Einschussloch, sondern Blut (Ziel -3).
+		normals.append(Vector3.ZERO if flesh else hit.get("normal", Vector3.ZERO))
 		var wheel_hit := collider is Wheel
 		var vehicle: Car = collider.get_parent() as Car if wheel_hit else collider as Car
 		if vehicle:
@@ -1186,7 +1204,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			else:
 				vehicle_hits[vehicle].body += 1
 		var target := -2 if vehicle == car else int(collider.get_meta("target_index", -1)) if collider else -1
-		targets.append(target)
+		targets.append(FLESH if flesh else target)
 		confirmed = confirmed or target >= 0 or vehicle != null or collider == _officer
 		_find_threatened_peers(peer, from, impact, threatened)
 	get_parent().security.register_warning_shot(shooter,from,endpoints)
@@ -1298,11 +1316,13 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 	var hit := _vehicle_occupant_shot(from,end,_shot_ray(from,end,excluded),excluded)
 	var collider: Node = hit.get("collider")
 	end = hit.get("position",end)
+	var flesh := false
 	var player_impact := _player_bullet_impact(player,from,end)
 	if rail and not player_impact.is_finite():
 		player_impact = _rail_driver_impact(player,from,direction,collider,end,excluded)
 	if player_impact.is_finite():
 		end = player_impact
+		flesh = true
 		hit.clear()
 		var caliber: StringName = Catalog.weapon(officer.duty_weapon).ammo if officer.has_meta("large_stash_guard") else &""
 		melee._feedback(player.get_multiplayer_authority(),damage,from,&"police",caliber)
@@ -1316,10 +1336,14 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 			wheels.append(collider.index)
 		vehicle.receive_bullet_damage(int(wheels.is_empty()),wheels,officer.duty_weapon)
 	elif collider and collider.is_in_group("county_actor"):
+		if collider.get("combat_phase")==null:
+			collider.wound_power = wound_power(officer.duty_weapon,from.distance_to(end))
+			collider.wound_point = end
+			flesh = true
 		collider.receive_shot(damage,from,0,1.25,end)
 	var endpoints := PackedVector3Array([end])
-	var normals := PackedVector3Array([hit.get("normal",Vector3.ZERO)])
-	var targets := PackedInt32Array([-1])
+	var normals := PackedVector3Array([Vector3.ZERO if flesh else hit.get("normal",Vector3.ZERO)])
+	var targets := PackedInt32Array([FLESH if flesh else -1])
 	var threatened := {}
 	_find_threatened_peers(0,from,end,threatened)
 	if player_impact.is_finite():
@@ -1502,6 +1526,8 @@ func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedV
 		var target_id := targets[index]
 		if not normals[index].is_zero_approx():
 			_add_bullet_hole(impact, normals[index], target_id)
+		if target_id==FLESH and (index==0 or index%4==0):
+			get_parent().gore.hit(impact,from.direction_to(impact),wound_power(weapon,from.distance_to(impact)))
 		if target_id >= 0 and target_id < _targets.size():
 			_react_to_hit(target_id)
 

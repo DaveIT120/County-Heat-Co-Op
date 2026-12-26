@@ -270,6 +270,18 @@ func _start_call(peer: int, at: Vector3, witness: Node3D, trespass: bool) -> voi
 	witness.call_progress = 0.0
 
 
+## Ein Zivilist hat Blut gefunden (county_gore.gd) und ruft an.
+func blood_call(peer: int, at: Vector3, witness: Node3D, place: int) -> void:
+	if wanted(peer)>0 or hidden_in_bar(peer):
+		return
+	_start_call(peer,at,witness,true)
+	_calls[peer][witness.get_instance_id()]["blood"] = place
+
+
+func confirm_blood(peer: int, at: Vector3) -> void:
+	_confirm(peer,at)
+
+
 func calling_cues(peer: int) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for id in _calls.get(peer,{}):
@@ -524,7 +536,10 @@ func _tick_host() -> void:
 				if is_instance_valid(actor):
 					actor.call_progress = -1.0
 					if finished and reportable and actor.health>0 and wanted(peer)==0:
-						_confirm(peer,call.at)
+						if call.has("blood"):
+							world.gore.report(int(call.blood))
+						else:
+							_confirm(peer,call.at)
 			else:
 				actor.call_progress = (now-call.start)/CALL_TIME
 		if calls.is_empty():

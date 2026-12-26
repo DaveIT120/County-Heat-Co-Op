@@ -139,6 +139,6 @@
 - [ ] Leichen behalten ihr Aussehen von deren Design der vom Algorithmus vergeben wurde
 - [ ] Polizei und Militär bekommen ein Aussehen aus dem Algorithmus
 
-- [ ] Paint the Town red blood mechanics (cleanup blood so npcs dont call the cops), gore body parts that disappear after a few seconds
+- [x] Paint the Town red blood mechanics (cleanup blood so npcs dont call the cops), gore body parts that disappear after a few seconds
 
-- [ ] Executions (% chance to injure a NPC) and execute them with any weapon for health or overhealth
+- [x] Executions (% chance to injure a NPC) and execute them with any weapon for health or overhealth

@@ -9,6 +9,7 @@ The project ships mono WAV edits of these recordings. The edits select individua
 | Concrete steps and landing | Yoyodaman234, [concrete footstep 2](https://freesound.org/people/Yoyodaman234/sounds/166508/) | CC0 |
 | Stone walking and running | Fission9, [Hiking Boot Footsteps on Stone](https://freesound.org/people/Fission9/sounds/521590/) | CC0 |
 | Gravel walking and running | Nox_Sound, [Footsteps Boots Gritty Ground](https://freesound.org/people/Nox_Sound/sounds/530589/) | CC0 |
+| Blood and gore (`gore_*.wav`) | Synthesized for this project | Own work |
 | Glass | unfa, [Glass Break](https://freesound.org/people/unfa/sounds/221528/) | CC0 |
 | Repair | Anthousai, [wrench 02.wav](https://freesound.org/people/Anthousai/sounds/399011/) | CC0 |
 | Engine | GiocoSound, [Car Engine Outside Idle](https://freesound.org/people/GiocoSound/sounds/401552/) | CC0 |

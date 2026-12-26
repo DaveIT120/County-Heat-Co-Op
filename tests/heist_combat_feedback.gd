@@ -51,6 +51,25 @@ func run() -> void:
 		if is_instance_valid(body) and String(body.get("item")).begins_with("ammo") or (is_instance_valid(body) and body.get("item")==&"rounds"):
 			ammo += 1
 	check(world.field_site._pickups.size()>before_pickups,"Munition fällt (%d neue Gegenstände)" % (world.field_site._pickups.size()-before_pickups))
+	# Lautlos von hinten: kein Alarm. Laut erschossen: Alarm (siehe publish_actor).
+	heist.quest.alarm = 0
+	var quiet: Node3D = null
+	for data in security.units.values():
+		if data.role=="guard" and data.actor.health>0 and data.actor.visible:
+			quiet = data.actor
+			break
+	quiet.armed = false
+	quiet.response_look = Vector3.INF
+	player.global_position = quiet.global_position+quiet.global_basis.z*0.9+Vector3.UP*0.8
+	player._crouched = true
+	world.crime.states.clear()
+	world.crime.heist_locks.clear()
+	check(world.execution.stealth_target(player)==quiet,"Heist-Wache von hinten würgbar")
+	world.execution.request(player)
+	check(world.execution.active(1),"Würgen läuft")
+	var job: Dictionary = world.execution._active[1]
+	world.execution._kill(1,player,quiet,job)
+	check(quiet.health==0 and heist.alarm_level==0,"Wache tot, kein Alarm")
 	# Treffermarker
 	world.field_site._receive_hit_feedback(&"headshot")
 	check(player.hud._marker_kind==&"headshot","Kopftreffer-Marker gesetzt")

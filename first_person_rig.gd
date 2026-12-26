@@ -12,6 +12,7 @@ const Models := preload("res://weapon_models.gd")
 const Items := preload("res://item_models.gd")
 const Clothes := preload("res://wearable_models.gd")
 const BLUR := preload("res://customize_blur.gdshader")
+const Execution := preload("res://county_execution.gd")
 const SCOPE_VIEW := preload("res://scope_view.gdshader")
 ## Waffe nah am Körper. Lange Waffen reichen mit dem Schaft neben die Kamera; das aufgebaute MG bleibt weiter vorn.
 const READY_PISTOL := Vector3(0.150, -0.172, -0.455)
@@ -443,10 +444,14 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	if _reload_shell:
 		_reload_shell.hide()
 	_surface.visible = visible_view
-	var servicing := service.x >= 0.0
-	_weapon.visible = _pistol_held and not servicing
+	var executing := service.x >= 0.0 and service.y <= -20.0
+	var servicing := service.x >= 0.0 and not executing
+	if executing:
+		fists = Execution.swing(int(-service.y)-20, Execution.seconds(int(-service.y)-20, service.x)) if service.y<=-22.0 and service.y>-24.0 else Vector3.ZERO
+	var choking := executing and service.y==-25.0
+	_weapon.visible = _pistol_held and not servicing and not choking
 	if is_instance_valid(_carried):
-		_carried.visible = not servicing
+		_carried.visible = not servicing and not choking
 	_update_service_prop(service_item if servicing and (service.x>=0.30 or service.y<0.0) else &"")
 	var can_aim := visible_view and _pistol_held and action == &"" and not _customizing
 	_ads_weight = move_toward(_ads_weight, float(aiming and can_aim), delta * 8.5)
@@ -496,6 +501,17 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_left.position = Vector3(-0.25,-0.40,-0.46)
 		_left.rotation = Vector3.ZERO
 		_connect_arms(0.26)
+		return
+	if choking:
+		# Von hinten: rechter Unterarm um den Hals, die linke Hand zieht am Handgelenk.
+		var time := Execution.seconds(Execution.CHOKE, service.x)
+		var hold := smoothstep(0.0, 0.28, time)*(1.0-smoothstep(2.62, 2.95, time))
+		var tug := sin(time*17.0)*0.006*hold
+		_right.position = Vector3(0.27, -0.36, -0.42).lerp(Vector3(-0.055, -0.150+tug, -0.50), hold)
+		_right.rotation = Vector3(0.10, 1.05, -0.20)*hold
+		_left.position = Vector3(-0.27, -0.36, -0.42).lerp(Vector3(-0.135, -0.135+tug, -0.46), hold)
+		_left.rotation = Vector3(0.05, -0.30, 0.35)*hold
+		_connect_arms(0.20)
 		return
 	if servicing and service.y==-17.0:
 		_pose_blunt(service.x)
@@ -647,6 +663,8 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			var planting := sin(deployment * PI)
 			_weapon.position += Vector3(-0.09, -0.04, -0.12) * deployment + Vector3.DOWN * planting * 0.15
 			_weapon.rotation.x -= planting * 0.29
+	if executing:
+		_pose_execution(int(-service.y)-20, service.x, snap * profile.w, snap * profile.x)
 	Models.pose_mount(_parts, deployment)
 	_right.rotation = _weapon.rotation
 	_left.rotation = _weapon.rotation
@@ -659,6 +677,11 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		# Handgelenke nach außen, damit die Unterarme auseinanderlaufen.
 		_right.basis = _right.basis*Basis(Vector3.UP,0.34)
 		_left.basis = _left.basis*Basis(Vector3.UP,-0.34)
+	if executing and service.y==-20.0:
+		# Die linke Hand packt das Opfer.
+		var grab := Execution.level(Execution.PISTOL, Execution.seconds(Execution.PISTOL, service.x))
+		_left.position = _left.position.lerp(Vector3(-0.17, -0.25, -0.66), grab)
+		_left.basis = _left.basis.slerp(Basis(Vector3.RIGHT, -0.25)*Basis(Vector3.BACK, -0.5), grab)
 	# Dreht sich die Mündung nach rechts (Ansehen, Anpassen), müssten sich die Arme kreuzen: links loslassen.
 	var turning := action in [&"inspect",&"pickup"] or _customizing
 	_release = move_toward(_release,smoothstep(0.02,0.25,-_weapon.rotation.y) if turning else 0.0,delta*4.2)
@@ -676,6 +699,23 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			_reload_shell.rotation.x = PI/2.0
 		_reload_shell.visible = phase<0.73
 	_connect_arms(lerpf(0.105, 0.146, _running))
+
+
+## Hinrichtung (county_execution.gd): Waffe vor das Gesicht des Opfers oder Stoß mit dem Kolben.
+func _pose_execution(style: int, share: float, back: float, rise: float) -> void:
+	var time := Execution.seconds(style, share)
+	var aim := Execution.level(style, time)
+	var strike := Execution.butt(style, time)
+	var long := _style not in [&"pistol", &"revolver"]
+	var reach := Vector3(0.035, -0.125, -0.52 if long else -0.60)
+	_weapon.position = _hold().lerp(reach, aim) + Vector3(0, sin(time * 31.0) * 0.0016 * aim, back)
+	_weapon.rotation = _lean().lerp(Vector3.ZERO, aim) + Vector3(rise, 0, 0)
+	if absf(strike) > 0.001:
+		var turn := minf(1.0, absf(strike) * 1.7)
+		var push := maxf(0.0, strike)
+		var pull := maxf(0.0, -strike)
+		_weapon.position = _weapon.position.lerp(Vector3(0.10 - push * 0.09, -0.16 + pull * 0.05 + push * 0.05, -0.42 + pull * 0.12 - push * 0.24), turn)
+		_weapon.rotation = _weapon.rotation.lerp(Vector3(0.35, 1.25, 0.25), turn)
 
 
 func _aim_distance() -> float:

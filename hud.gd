@@ -362,7 +362,9 @@ func _draw() -> void:
 	_label(hp + Vector2(12, 21), "GESUNDHEIT", 12, MUTED)
 	_label(hp + Vector2(125, 22), str(health), 18, TEXT)
 	_pen.draw_rect(Rect2(hp + Vector2(12, 35), Vector2(150, 9)), Color("#404b50"))
-	_pen.draw_rect(Rect2(hp + Vector2(12, 35), Vector2(1.5 * health, 9)), HIT if health <= 30 else Color("#81dcaf"))
+	_pen.draw_rect(Rect2(hp + Vector2(12, 35), Vector2(1.5 * mini(health, 100), 9)), HIT if health <= 30 else Color("#81dcaf"))
+	if health > 100:
+		_pen.draw_rect(Rect2(hp + Vector2(12, 35), Vector2(3.0 * (health - 100), 9)), Color("#f2c14e"))
 	if not vest_label.is_empty():
 		_pen.draw_rect(Rect2(hp + Vector2(0, -28), Vector2(174, 24)), PANEL)
 		_label(hp + Vector2(12, -11), vest_label, 13, ACCENT, 150)

@@ -613,6 +613,9 @@ func _spawn(index: int, scheduled := {}) -> void:
 	var saved: Dictionary = _actor_states.get(NodePath(String(model.name)),{})
 	if not saved.is_empty():
 		model.health = saved.health
+		model.injured_until = saved.get("injured",-1.0)
+		if model.is_injured():
+			world.execution.watch(model)
 	_active[index] = {"record":record,"avatar":model,"task":"","walking":[],"car":null,"parked":null,"location":site,
 		"driving":[],"step":0,"crossing":false,"until":0.0,"car_destination":null}
 	if scheduled.get("trip",false) and _can_use_car(record.home.parked_car) and record.home.parked_car.global_position.distance_squared_to(at)<8.0*8.0:
@@ -2316,7 +2319,7 @@ func _report_incident(at: Vector3, peer: int, medical: bool, subject := NodePath
 
 
 func actor_hurt(actor: Citizen, _peer: int) -> void:
-	if not actor.reports_to_police() or not multiplayer.is_server() or actor.health <= 0 or actor.health > 65 or clock.seconds() < float(_reports.get(actor.name,-1.0)):
+	if actor.is_injured() or not actor.reports_to_police() or not multiplayer.is_server() or actor.health <= 0 or actor.health > 65 or clock.seconds() < float(_reports.get(actor.name,-1.0)):
 		return
 	_reports[actor.name] = clock.seconds()+90.0
 	var station := _nearest(_destinations.police,actor.global_position)
@@ -2482,12 +2485,18 @@ func publish_actor(actor: Citizen) -> void:
 			var drop: StringName = world.field_site.spawn_collectible(item.id,item.quantity,{},actor.global_position+offset+Vector3.UP*0.55)
 			if civilian_report:
 				world.field_site.tag_civilian_evidence(drop)
-		if civilian_report and not loot.is_empty() and world.crime.wanted(actor.last_attacker)==0:
-			_report_incident(actor.global_position,0,false,path)
+		# Niemand ruft von allein an: Erst wer das Blut findet, holt die Polizei (county_gore.gd).
+		if actor.reports_to_police() and (actor.wound&128)==0:
+			world.gore.add_scene(actor.global_position,actor.last_attacker)
 		_publish_corpse(actor.global_position,actor.rotation.y,actor._jacket,
-			actor.fatal_impulse if actor.fatal_point.is_finite() else actor.knock,0,actor.fatal_point,path)
+			actor.fatal_impulse if actor.fatal_point.is_finite() else actor.knock,0,actor.fatal_point,path,actor.wound)
 		actor.hide()
-	var state := {"health":actor.health,"reaction":actor.reaction,"knock":actor.knock}
+	if actor.injured_until>=0.0 and actor.health>0:
+		if actor.health>1:
+			actor.injured_until = -1.0 # Der Rettungsdienst war da.
+		else:
+			world.execution.watch(actor)
+	var state := {"health":actor.health,"reaction":actor.reaction,"knock":actor.knock,"injured":actor.injured_until}
 	if actor.impact_left > 0:
 		state.merge({"impact":actor.impact_left,"velocity":actor.impact_velocity,"at":actor.global_position,
 			"yaw":actor.rotation.y,"vehicle":get_tree().root.get_path_to(actor.impact_car) if is_instance_valid(actor.impact_car) else NodePath()})
@@ -2504,6 +2513,9 @@ func _receive_actor(path: NodePath, state: Dictionary) -> void:
 		actor.health = state.health
 		actor.reaction = state.reaction
 		actor.knock = state.knock
+		actor.injured_until = state.get("injured",-1.0)
+		if actor.injured_until>=0.0 and actor.health>0:
+			world.execution.watch(actor)
 		if state.has("impact"):
 			actor.impact_length = state.impact
 			actor.impact_left = state.impact
@@ -2521,14 +2533,14 @@ func _receive_actor(path: NodePath, state: Dictionary) -> void:
 			actor.hide()
 
 
-func _publish_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF, actor_path := NodePath()) -> void:
-	_spawn_corpse(at,yaw,jacket,push,peer,point,actor_path)
+func _publish_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF, actor_path := NodePath(), wound := 0) -> void:
+	_spawn_corpse(at,yaw,jacket,push,peer,point,actor_path,wound)
 	if not multiplayer.get_peers().is_empty():
-		_spawn_corpse.rpc(at,yaw,jacket,push,peer,point,actor_path)
+		_spawn_corpse.rpc(at,yaw,jacket,push,peer,point,actor_path,wound)
 
 
 @rpc("authority","call_remote","reliable")
-func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF, actor_path := NodePath()) -> void:
+func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF, actor_path := NodePath(), wound := 0) -> void:
 	var existing := get_tree().get_nodes_in_group("county_corpses")
 	if existing.size()>=24:
 		existing.front().queue_free()
@@ -2547,7 +2559,10 @@ func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer :
 		if actor and actor.has_method("corpse_model"):
 			temporary = not is_instance_valid(actor.get("body"))
 			source = actor.corpse_model()
-	corpse.build(at,yaw,jacket,push,point,source)
+	corpse.build(at,yaw,jacket,push,point,source,wound)
+	world.gore.death(point if point.is_finite() else at+Vector3.UP*1.1,push,wound,corpse.skin_color,corpse.hair_color)
+	if (wound&128)==0:
+		world.gore.pool_under(corpse.torso(),randf_range(0.46,0.68))
 	if temporary and is_instance_valid(source):
 		source.queue_free()
 	preload("res://field_audio.gd").play_at(self,&"object_impact",at,18.0,-13.0,0.73)

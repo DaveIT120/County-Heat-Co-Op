@@ -662,7 +662,8 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_hold_weight = move_toward(_hold_weight, float((kit & 1) != 0 or _carried_id != &""), delta * 8.0)
 	_aim_weight = move_toward(_aim_weight, float((kit & Catalog.AIM_KIT) != 0), delta * 9.0)
 	_mask.visible = _mask_equipped
-	var servicing := service.x>=0.0 and (seat<0.04 or service.y in [-8.0,-11.0,-12.0,-13.0,-14.0,-15.0,-16.0])
+	var executing := service.x>=0.0 and service.y<=-20.0
+	var servicing := not executing and service.x>=0.0 and (seat<0.04 or service.y in [-8.0,-11.0,-12.0,-13.0,-14.0,-15.0,-16.0])
 	_held_pistol.visible = not servicing and (kit & 1) != 0 and _carried_id == &"" and (seat < 0.4 or passenger_aim) and Catalog.WEAPONS.has(weapon)
 	if _held_pistol.visible and (_weapon_id != weapon or _kit != kit):
 		_show_weapon(weapon, kit)
@@ -835,10 +836,108 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 			_shins[1].rotation.x = -1.39
 	elif not _held_pistol.visible and (not _carry_anchor.visible or _carried_id in Catalog.Valuables.MELEE) and seat < 0.04 and (absf(fists.y) > 0.003 or fists.z > 0.003):
 		_pose_fists(fists)
+	if executing:
+		_pose_execution(service.x,int(-service.y)-20)
 	if _carry_anchor.visible and charge >= 0.0:
 		var draw_back := lerpf(0.25, 1.0, charge)
 		_arms[1].rotation = _arms[1].rotation.lerp(Vector3(0.39, 0.22, 0.59), draw_back)
 		_forearms[1].rotation.x = lerpf(_forearms[1].rotation.x, 1.65, draw_back)
+
+
+## Hinrichtung (county_execution.gd): Waffe im Gesicht des Opfers, Kolbenstoß, Messer oder Fäuste.
+func _pose_execution(share: float, style: int) -> void:
+	const Execution := preload("res://county_execution.gd")
+	var time := Execution.seconds(style,share)
+	if style==Execution.CHOKE:
+		# Von hinten: rechter Arm um den Hals, linke Hand dahinter; am Ende sinkt er mit dem Opfer.
+		var hold := smoothstep(0.0,0.28,time)*(1.0-smoothstep(2.62,2.95,time))
+		_held_pistol.hide()
+		_carry_anchor.hide()
+		_hips.rotation.x = 0.10*hold
+		_torso.rotation.y = sin(time*8.0)*0.05*hold
+		_reach_hand(1,Vector3(-0.10,0.45,-0.44),hold)
+		_reach_hand(0,Vector3(-0.02,0.52,-0.34),hold)
+		return
+	if style in [Execution.KNIFE,Execution.FISTS]:
+		var fists := Execution.swing(style,time)
+		_pose_fists(fists)
+		_hips.rotation.x = -0.16-maxf(0.0,fists.y)*0.22
+		_hips.position.y -= 0.05+maxf(0.0,fists.y)*0.06
+		if fists.x>0.0:
+			# Die linke Hand hält das Opfer am Kragen.
+			_reach_hand(0,Vector3(-0.10,0.02,-0.44),0.9)
+		return
+	var strike := Execution.butt(style,time)
+	var aim := Execution.level(style,time)
+	_hips.rotation.x = -0.10*aim-maxf(0.0,strike)*0.26
+	_torso.rotation.y += strike*0.45
+	if absf(strike)>0.001:
+		# Kolben voran: Die Waffe liegt quer vor der Brust und stößt nach vorn.
+		_reach_hand(1,Vector3(0.20,0.20+minf(0.0,strike)*-0.12,-0.26-maxf(0.0,strike)*0.24-minf(0.0,strike)*0.22),0.95)
+		_held_pistol.rotation = Vector3(-1.40,lerpf(0.0,1.5,minf(1.0,absf(strike)*1.6)),0.0)
+		_reach_hand(0,Vector3(-0.12,0.30,-0.28-maxf(0.0,strike)*0.18),0.95)
+	elif style==Execution.PISTOL:
+		_reach_hand(0,Vector3(-0.12,-0.02,-0.45),aim*0.9)
+
+
+## Wird von hinten gewürgt: greift nach dem Arm am Hals, strampelt und erschlafft.
+func pose_choked(delta: float, time: float) -> void:
+	animate(delta,Vector2.ZERO,true,0.0,0.0,0.0)
+	var caught := smoothstep(0.0,0.25,time)
+	var limp := smoothstep(1.75,2.55,time)
+	var fight := caught*(1.0-limp)
+	_torso.rotation = Vector3(0.22*fight,sin(time*9.0)*0.10*fight,sin(time*7.0)*0.07*fight)
+	_head.rotation = Vector3(lerpf(0.30*fight,-0.55,limp),sin(time*11.0)*0.16*fight,0.18*limp)
+	_reach_hand(0,Vector3(-0.07,0.40,-0.17),fight)
+	_reach_hand(1,Vector3(0.09,0.40+sin(time*14.0)*0.03,-0.18),fight)
+	_hips.position.y -= limp*0.30
+	for index in 2:
+		var kick := maxf(0.0,sin(time*10.0+index*PI))*fight
+		_thighs[index].rotation = Vector3(kick*0.75+limp*0.95,0,0)
+		_shins[index].rotation = Vector3(-kick*0.9-limp*1.75,0,0)
+
+
+## Schwer verletzt auf den Knien. execution: Sekunden seit Beginn der Hinrichtung und Art, sonst x<0.
+func pose_kneeling(delta: float, idle: float, execution: Vector2) -> void:
+	const Execution := preload("res://county_execution.gd")
+	animate(delta,Vector2.ZERO,true,0.0,0.0,0.0)
+	var sway := sin(idle*1.7)
+	_hips.position.y = -0.35+sin(idle*3.1)*0.006
+	_hips.rotation = Vector3(-0.10,0,sway*0.03)
+	_torso.rotation = Vector3(-0.30+sway*0.03,0,0.05)
+	_head.rotation = Vector3(-0.22+sway*0.05,sin(idle*0.8)*0.2,0)
+	var lying := 0.0
+	if execution.x>=0.0:
+		var style := int(execution.y)
+		var time := execution.x
+		var fear := smoothstep(0.0,0.35,time)
+		_torso.rotation = _torso.rotation.lerp(Vector3(-0.02,0,0),fear)
+		_head.rotation = _head.rotation.lerp(Vector3(0.30,sin(time*13.0)*0.05,0),fear)
+		var beats: Array = Execution.STYLES[style][2]
+		for i in beats.size():
+			var since: float = time-float(beats[i])
+			if since>0.0:
+				var jolt := exp(-since*6.0)
+				var side := 1.0 if i%2==0 else -1.0
+				_head.rotation += Vector3(0.45,side*0.85,side*0.30)*jolt
+				_torso.rotation += Vector3(0.30,side*0.30,side*0.12)*jolt
+		if style==Execution.LONG:
+			lying = smoothstep(0.60,0.98,time)
+		var plea := (1.0-lying)*fear
+		_reach_hand(0,Vector3(-0.17,0.34,-0.34),plea*0.9)
+		_reach_hand(1,Vector3(0.17,0.34,-0.34),plea*0.9)
+	else:
+		_reach_hand(1,Vector3(0.02,0.16,-0.17),0.95)
+		_reach_hand(0,Vector3(-0.17,-0.10,-0.22),0.8)
+	for index in 2:
+		_thighs[index].rotation = Vector3(lerpf(0.10,0.45+index*0.25,lying),0,(-0.09 if index==0 else 0.09))
+		_shins[index].rotation = Vector3(lerpf(-1.62,-0.75,lying),0,0)
+	if lying>0.0:
+		_hips.position.y = lerpf(_hips.position.y,-0.02,lying)
+		rotation.x = lying*1.45
+		position.y = lerpf(0.84,0.20,lying)
+		_reach_hand(0,Vector3(-0.20,0.52,-0.26),lying*0.8)
+		_reach_hand(1,Vector3(0.20,0.52,-0.26),lying*0.8)
 
 
 func _pose_blunt(phase: float, idle: bool) -> void:

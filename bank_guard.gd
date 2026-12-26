@@ -29,6 +29,9 @@ func patrol_position(seconds: float) -> Vector3:
 
 
 func patrol(seconds: float, delta: float) -> void:
+	if is_injured():
+		pose_injured(delta)
+		return
 	var next := patrol_position(seconds)
 	var movement := next-global_position
 	global_position = next

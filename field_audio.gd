@@ -40,6 +40,8 @@ const CLIPS := {
 	&"swish":["swing"],
 	&"throw":["swing"],
 	&"object_impact":["land"],
+	&"gore_hit":["gore_hit_1","gore_hit_2"],
+	&"gore_burst":["gore_burst"],
 	&"coin_impact":["lock"],
 	# Uhrwerk-Mission (assets/audio/heist, CC0 – siehe SOURCES.md dort)
 	&"heist_grate_bolt":["heist/grate_bolt"],

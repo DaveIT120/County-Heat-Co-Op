@@ -64,6 +64,8 @@ var groups := preload("res://county_groups.gd").new()
 var casino: Node
 var taxi: Node3D
 var lighting: Node3D
+var gore: Node3D
+var execution: Node3D
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
 var _property_text: Label
@@ -133,6 +135,14 @@ func _ready() -> void:
 	lighting.name = "Lighting"
 	add_child(lighting)
 	lighting.setup(self)
+	gore = preload("res://county_gore.gd").new()
+	gore.name = "Gore"
+	add_child(gore)
+	gore.setup(self)
+	execution = preload("res://county_execution.gd").new()
+	execution.name = "Execution"
+	add_child(execution)
+	execution.setup(self)
 	market = CountyMarket.new()
 	market.name = "CountyMarket"
 	add_child(market)
@@ -1327,6 +1337,8 @@ func _start_solo(message: String) -> void:
 	market.reset_session()
 	_receive_property_owners({})
 	security.reset_session()
+	gore.reset_session()
+	execution.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
 	if heist:
@@ -1350,6 +1362,8 @@ func _host() -> void:
 	market.reset_session()
 	_receive_property_owners({})
 	security.reset_session()
+	gore.reset_session()
+	execution.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
 	if heist:
@@ -1378,6 +1392,8 @@ func _join() -> void:
 	market.reset_session()
 	_receive_property_owners({})
 	security.reset_session()
+	gore.reset_session()
+	execution.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
 	if heist:

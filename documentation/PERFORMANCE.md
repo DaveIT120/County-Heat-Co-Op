@@ -34,3 +34,5 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 
 - Render-Thread `separate`: stürzt mit diesem Projekt ab.
 - Forward+ (Vulkan): läuft, die Beleuchtung sieht aber dunkler aus und müsste neu abgestimmt werden.
+- Blut und Körperteile (`county_gore.gd`): zwei MultiMeshes für die ganze Stadt, also höchstens zwei Draw Calls. Flug, Aufschlag, wachsende Lachen und Verschwinden rechnen `blood_splat.gdshader` und `blood_bits.gdshader` aus der Uhr; Strahlen gibt es nur im Moment des Treffers. **Keine Partikelsysteme, Decals oder RigidBodies für einzelne Stücke anlegen.** Abgerissene Arme und Beine sind die ohnehin vorhandenen Teile der Leiche.
+- Verletzte, Hinrichtungen und Zeugen (`county_execution.gd`): ohne Verletzte und ohne Tatort läuft nichts. Die Zeugensuche prüft einen Tatort je 0,12 s, das Ziel zum Würgen wird nur geduckt gesucht.
