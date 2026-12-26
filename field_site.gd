@@ -347,11 +347,14 @@ func _build_clothing_table() -> void:
 	var stock := Outfits.ITEMS.keys()
 	for index in stock.size():
 		var id: StringName = stock[index]
-		var x := (index - 2) * 0.77
-		var model := Props.pivot(table, Vector3(x, 0.967, -0.04))
+		# Zwei Reihen, damit alles auf dem Tisch liegt.
+		var columns := ceili(stock.size()/2.0)
+		var x := (index%columns-(columns-1)*0.5)*4.16/columns
+		var z := -0.24 if index<columns else 0.20
+		var model := Props.pivot(table, Vector3(x, 0.967, z))
 		Items.build(model, id)
-		_sign(table, Vector3(x, 0.96, 0.39), Outfits.item(id).name)
-		_add_loot(table, model, id, id, 1, Vector3(x, 1.05, 0), Vector3(0.66, 0.30, 0.62))
+		_sign(table, Vector3(x, 0.96, z+0.21), Outfits.item(id).name)
+		_add_loot(table, model, id, id, 1, Vector3(x, 1.05, z), Vector3(4.0/columns, 0.30, 0.42))
 
 
 func _bench(at: Vector3, width: float, depth: float) -> StaticBody3D:

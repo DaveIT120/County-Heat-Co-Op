@@ -416,7 +416,7 @@ func _use_vehicle_part(item: StringName) -> void:
 func _outfit_rows() -> void:
 	for slot in Outfits.SLOTS:
 		_label(_content, Outfits.SLOTS[slot], 17)
-		var item: StringName = gear.outfit[slot]
+		var item: StringName = gear.outfit.get(slot,&"")
 		if item != &"":
 			var equipped := HBoxContainer.new()
 			_content.add_child(equipped)
@@ -424,7 +424,7 @@ func _outfit_rows() -> void:
 			_expand_label(_label(equipped, Outfits.item(item).name, 15))
 			_button(equipped, "Ausziehen", gear.remove_outfit_item.bind(slot))
 		else:
-			_label(_content, "T-Shirt" if slot == &"shirt" else "Leer", 14)
+			_label(_content, "Grundoutfit" if slot == &"shirt" else "Leer", 14)
 		for entry in gear.inventory.slots:
 			if Outfits.item(entry.item).get("slot") != slot:
 				continue

@@ -98,7 +98,7 @@ func activate(prop, peer := 0) -> void:
 		if prop.has_meta("loot_shelf"):
 			var shelf: float = prop.get_meta("loot_shelf")
 			var item: Dictionary = preload("res://weapon_catalog.gd").item(prop.reward)
-			if not preload("res://city_valuables.gd").bulky(prop.reward) and item.size==Vector2i.ONE:
+			if not preload("res://city_valuables.gd").bulky(prop.reward) and item.get("size",Vector2i.ONE)==Vector2i.ONE:
 				at = prop.to_global(Vector3(0,shelf,.10))
 		var token: Dictionary = world.crime.stamp_loot(world.security.owner_of(prop),prop)
 		if is_instance_valid(world.bar.cast):

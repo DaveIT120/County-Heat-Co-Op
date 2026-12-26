@@ -64,8 +64,8 @@ static func restore_character(player,data: Dictionary) -> void:
 	player.health = data.health
 	player.hud.health = data.health
 	gear.inventory.slots.assign(data.slots)
-	gear.outfit = data.outfit
-	gear.rig.set_shirt(gear.outfit,player.jacket_color)
+	gear.outfit.merge(data.outfit,true)
+	gear.rig.set_shirt(gear.outfit,player.jacket_color,int(player.appearance.get("style",0)))
 	gear._weapons = data.weapons
 	gear._assigned.assign(data.assigned)
 	gear.weapon_id = data.weapon

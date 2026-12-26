@@ -369,6 +369,12 @@ func take_death_items() -> Array:
 		items.append({"id":Catalog.weapon(weapon).ammo,"quantity":12})
 	if response_uniform in ["swat","military","swat_shield","swat_medic"]:
 		items.append({"id":&"light_vest" if response_uniform=="military" else &"heavy_vest","quantity":1})
+		if absi(hash(String(name)+"/handschuhe"))%3==0:
+			items.append({"id":&"tactical_gloves","quantity":1})
+	elif response_uniform=="mafia":
+		items.append({"id":&"cash_bundle","quantity":1})
+		if absi(hash(String(name)+"/handschuhe"))%3==0:
+			items.append({"id":&"leather_gloves","quantity":1})
 	elif not uniform:
 		items.append({"id":&"cash_bundle","quantity":1})
 		if posmod(int(profile.get("seed",0)),5)==1:

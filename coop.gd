@@ -269,7 +269,7 @@ func open_clothing() -> void:
 	close.pressed.connect(clothing_menu.hide)
 	_clothing_list.add_child(close)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	clothing_menu.popup_centered(Vector2i(320,310))
+	clothing_menu.popup_centered(Vector2i(320,470))
 
 
 func _buy_clothing_from_catalog(id: StringName) -> void:

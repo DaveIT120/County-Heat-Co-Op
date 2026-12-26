@@ -7,9 +7,9 @@ shader_type spatial;
 
 uniform sampler2DArray char_detail : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2DArray char_normal : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform vec3 slot_color[12] : source_color;
-uniform float slot_layer[12];
-uniform float slot_metal[12];
+uniform vec3 slot_color[13] : source_color;
+uniform float slot_layer[13];
+uniform float slot_metal[13];
 
 const float TILE[10] = float[10](0.45, 0.3, 0.09, 0.07, 0.11, 0.12, 0.12, 0.14, 0.1, 0.09);
 const float BUMP[10] = float[10](0.15, 0.05, 0.5, 0.3, 0.45, 0.3, 0.3, 0.35, 0.2, 0.5);
@@ -27,7 +27,7 @@ void vertex() {
 	vec3 scale = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	local_at = VERTEX * scale;
 	local_n = NORMAL;
-	int slot = clamp(int(COLOR.r * 255.0 + 0.5), 0, 11);
+	int slot = clamp(int(COLOR.r * 255.0 + 0.5), 0, 12);
 	base_color = slot_color[slot];
 	base_layer = slot_layer[slot];
 	base_metal = slot_metal[slot];

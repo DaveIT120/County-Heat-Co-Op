@@ -9,7 +9,7 @@ signal changed
 const Outfits := preload("res://outfit_catalog.gd")
 const Icon := preload("res://inventory_icon.gd")
 const CharacterView := preload("res://character_view.gd")
-const EMPTY := {&"shirt": "Grundoutfit", &"eyewear": "Keine", &"vest": "Keine", &"headwear": "Keine"}
+const EMPTY := {&"shirt": "Grundoutfit", &"eyewear": "Keine", &"vest": "Keine", &"headwear": "Keine", &"gloves": "Keine"}
 
 var gear: Node
 

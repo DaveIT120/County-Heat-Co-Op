@@ -23,6 +23,7 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 - `tests/perf_compare.gd`: 15 feste Kameras, Zeit und Draw Calls; mit `BILDER=ordner` je ein Bild zum Vergleichen.
 - `tests/profile_report.gd`: Bericht auf echter Hardware.
 - `tests/boss_always_visible.gd`, `tests/bar_view_distance.gd`, `tests/transit_jump.gd`, `tests/physics_engine.gd`: Regressionstests.
+- `tests/clothing_first_person.gd`: Ärmel, Handschuhe und Licht auf Händen und Waffe.
 - `tests/night_lighting.gd`: Nachtlicht, Verstecken im Dunkeln und die Zahl echter Lichter.
 - `tests/benchmark_simulation.gd` zeigt headless in Godot 4.5 immer rund 6,9 ms (Bremse des Headless-Betriebs). Mit `--fixed-fps 60` starten.
 

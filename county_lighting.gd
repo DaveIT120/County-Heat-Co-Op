@@ -53,6 +53,13 @@ var _lit_cars := []
 var _bearers := []
 var _probe := 0
 var _was_night := false
+var _hand_tick := 0.0
+var _hand_sunlit := 1.0
+var _hand_sun := 1.0
+var _hand_lamp := Vector3.ZERO
+var _hand_lamp_goal := Vector3.ZERO
+var _hand_tint := Color.WHITE
+var _hand_tint_goal := Color.WHITE
 
 
 func setup(host: Node3D) -> void:
@@ -417,18 +424,70 @@ func _blend_ambient(view: Camera3D, delta: float) -> void:
 			clock.sunlight.light_energy *= share/clock.sheltered_moon
 			clock.sheltered_moon = share
 			clock.sunlight.shadow_enabled = clock.sunlight.light_energy>0.08 and not clock.crowded_combat
+	_light_hands(view,delta)
+
+
+## Licht für Hände und Waffe: dieselbe Sonne, derselbe Mond und dieselben Lampen wie in der Welt. Ein
+## Strahl und eine winzige Abfrage alle 0,12 s; dazwischen wird nur weich übergeblendet.
+func _light_hands(view: Camera3D, delta: float) -> void:
 	var local: CharacterBody3D = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
-	if local and local.gear:
-		var glow := 1.0
-		if night_weight>0.0:
-			var here := 0.62
-			if weight>0.0:
-				var site := house_at(view.global_position)
-				here = lerpf(here,0.09 if site and not room_at(site,view.global_position).get("lit",true) else 0.72,weight)
-			if local.lamp_lit():
-				here = maxf(here,0.42)
-			glow = lerpf(1.0,here,night_weight)
-		local.gear.rig.set_brightness(glow)
+	if not local or not local.gear or local.third_person:
+		return
+	var at := view.global_position
+	var sun: DirectionalLight3D = clock.sunlight
+	_hand_tick -= delta
+	if _hand_tick<=0.0:
+		_hand_tick = 0.12
+		_hand_sunlit = 0.0
+		if sun.light_energy>0.01:
+			var ray := PhysicsRayQueryParameters3D.create(at,at+sun.global_basis.z*160.0,1,[local.get_rid()])
+			_hand_sunlit = float(get_world_3d().direct_space_state.intersect_ray(ray).is_empty())
+		_gather_lamps(at,RenderingServer.instances_cull_aabb(AABB(at-Vector3.ONE*0.05,Vector3.ONE*0.1),get_world_3d().scenario))
+	var blend := 1.0-exp(-9.0*delta)
+	_hand_sun = lerpf(_hand_sun,_hand_sunlit,blend)
+	_hand_lamp = _hand_lamp.lerp(_hand_lamp_goal,blend)
+	_hand_tint = _hand_tint.lerp(_hand_tint_goal,blend)
+	var air: Environment = view.environment if view.environment else clock.atmosphere
+	# Die Bühne ist kleiner und heller als die Welt, darum die Faktoren (helle Haut soll in der Sonne nicht ausbrennen).
+	var ambient := air.ambient_light_energy*1.30
+	if local.lamp_lit():
+		# Was die eigene Lampe anstrahlt, wirft etwas Licht zurück.
+		ambient += 0.10*night_weight
+	var into := view.global_basis.orthonormalized().inverse()
+	var strength := _hand_lamp.length()
+	local.gear.rig.set_light(air.ambient_light_color,ambient,into*sun.global_basis.z,sun.light_color,sun.light_energy*0.92*_hand_sun,
+		into*(_hand_lamp/strength) if strength>0.001 else Vector3.UP,_hand_tint,minf(strength,1.6)*0.92)
+
+
+## Alle Lampen, deren Reichweite die Kamera erfasst. Die Engine sucht sie über ihren eigenen Raumindex;
+## es muss also keine Liste aller Lampen der Stadt geführt werden.
+func _gather_lamps(at: Vector3, nearby: PackedInt64Array) -> void:
+	var sum := Vector3.ZERO
+	var tint := Vector3.ZERO
+	var total := 0.0
+	for id in nearby:
+		var lamp := instance_from_id(id) as Light3D
+		if not lamp or lamp is DirectionalLight3D or lamp==_own or not lamp.is_visible_in_tree() or lamp.light_negative:
+			continue
+		var toward := lamp.global_position-at
+		var gap := maxf(toward.length(),0.35)
+		var spot := lamp as SpotLight3D
+		var reach: float = spot.spot_range if spot else (lamp as OmniLight3D).omni_range
+		var share := pow(maxf(1.0-pow(gap/reach,4.0),0.0),2.0)*pow(gap,-(spot.spot_attenuation if spot else (lamp as OmniLight3D).omni_attenuation))
+		if spot:
+			var edge := cos(deg_to_rad(spot.spot_angle))
+			var facing := maxf((-toward/gap).dot(-spot.global_basis.z.normalized()),edge)
+			share *= 1.0-pow(maxf((1.0-facing)/(1.0-edge),0.0001),spot.spot_angle_attenuation)
+		if lamp.distance_fade_enabled:
+			share *= 1.0-smoothstep(lamp.distance_fade_begin,lamp.distance_fade_begin+maxf(lamp.distance_fade_length,0.01),gap)
+		share *= lamp.light_energy
+		sum += toward/gap*share
+		tint += Vector3(lamp.light_color.r,lamp.light_color.g,lamp.light_color.b)*share
+		total += share
+	# Lampen von allen Seiten heben sich in der Richtung auf, nicht in der Helligkeit.
+	_hand_lamp_goal = (sum.normalized() if sum.length()>0.001 else Vector3.UP)*total
+	if total>0.0:
+		_hand_tint_goal = Color(tint.x/total,tint.y/total,tint.z/total)
 
 
 func _place_headlights() -> void:

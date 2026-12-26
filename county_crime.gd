@@ -1,5 +1,6 @@
 extends Node
 
+const Outfits := preload("res://outfit_catalog.gd")
 const Citizen := preload("res://city_resident.gd")
 const MASK_TIME := 1.15
 const CALL_TIME := 3.2
@@ -404,14 +405,14 @@ func loot_manifest(site: Node3D) -> Dictionary:
 		entry.items[vault.action] = [0,vault.global_position]
 	if room:
 		for fixture in room.get_children():
-			if fixture.get("reward")!=null and fixture.reward not in [&"",&"safe_key",&"lockpick"]:
+			if fixture.get("reward")!=null and fixture.reward not in [&"",&"safe_key",&"lockpick"] and not Outfits.ITEMS.has(fixture.reward):
 				entry.items[fixture.action] = [floor_index,fixture.global_position]
 	entry.next += 1
 	return entry
 
 
 func stamp_loot(site: Node3D, fixture: Node3D) -> Dictionary:
-	if not viable(site) or fixture.reward in [&"safe_key",&"lockpick"]:
+	if not viable(site) or fixture.reward in [&"safe_key",&"lockpick"] or Outfits.ITEMS.has(fixture.reward):
 		return {}
 	_next_loot_token += 1
 	var token := {"id":_next_loot_token,"item":fixture.reward,"site":String(site.name),"title":site.profile.title,"at":site.global_position,

@@ -21,7 +21,7 @@ signal changed
 var player: CharacterBody3D
 var site: Node3D
 var inventory := Inventory.new()
-var outfit := {&"shirt": &"", &"eyewear": &"", &"vest": &"", &"headwear": &""}
+var outfit := {&"shirt": &"", &"eyewear": &"", &"vest": &"", &"headwear": &"", &"gloves": &""}
 var held_item: StringName
 var test_caliber := &"rounds"
 var weapon_id: StringName
@@ -78,7 +78,7 @@ const SMALL_PICKUP_TIME := 0.42
 func _ready() -> void:
 	rig = Rig.new()
 	add_child(rig)
-	rig.set_shirt(outfit, player.jacket_color)
+	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)))
 	if not player.appearance.is_empty():
 		rig.set_skin(preload("res://county_profiles.gd").color(player.appearance,"skin"))
 	rig.action_finished.connect(_finish_action)
@@ -908,7 +908,9 @@ func remove_outfit_item(slot: StringName) -> void:
 
 func _outfit_changed() -> void:
 	player.model.set_outfit(outfit)
-	rig.set_shirt(outfit, player.jacket_color)
+	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)))
+	if is_instance_valid(player.vehicle) and player.vehicle.has_method("dress_hands"):
+		player.vehicle.dress_hands()
 	player.hud.vest_label = Outfits.item(outfit[&"vest"]).get("name", "")
 	_refresh()
 

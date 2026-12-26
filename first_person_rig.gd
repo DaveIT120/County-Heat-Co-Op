@@ -35,6 +35,12 @@ var _service_id: StringName
 var _reload_shell: MeshInstance3D
 var _sleeve: StandardMaterial3D
 var _skin: Array[StandardMaterial3D] = []
+var _glove: StandardMaterial3D
+var _band: StandardMaterial3D
+var _print: Texture2D
+var _bands: Array[MeshInstance3D] = []
+var _cut: StringName = &"tee"
+var _gloved := false
 var _upper_arms: Array[MeshInstance3D] = []
 var _forearms: Array[MeshInstance3D] = []
 var _cuffs: Array[MeshInstance3D] = []
@@ -80,7 +86,7 @@ var _geometry_scale := Vector3.ONE
 
 var _view_light: Environment
 var _view_key: DirectionalLight3D
-var _brightness := 1.0
+var _view_fill: DirectionalLight3D
 
 
 func _ready() -> void:
@@ -132,11 +138,18 @@ func _ready() -> void:
 	key.rotation_degrees = Vector3(-35, -30, 0)
 	key.light_energy = 1.1
 	viewport.add_child(key)
+	_view_fill = DirectionalLight3D.new()
+	_view_fill.hide()
+	viewport.add_child(_view_fill)
 	_rig = Props.pivot(viewport, Vector3.ZERO)
 	var floor := StaticBody3D.new()
 	viewport.add_child(floor)
 	Props.solid_box(floor, Vector3(16, 0.16, 16), Vector3(0, -1.60, 0))
-	_sleeve = Props.material("#ce833c")
+	_sleeve = StandardMaterial3D.new()
+	_sleeve.albedo_color = Color("#ce833c")
+	_sleeve.roughness = 0.85
+	_glove = _sleeve.duplicate()
+	_band = _sleeve.duplicate()
 	_left = _hand(-1.0)
 	_right = _hand(1.0)
 	_weapon = Props.pivot(_rig, READY)
@@ -175,6 +188,8 @@ func _hand(side: float) -> Node3D:
 	_upper_arms.append(Props.box(_rig, Vector3(0.088, 0.083, 1.0), Vector3.ZERO, skin))
 	_forearms.append(Props.box(_rig, Vector3(0.077, 0.070, 1.0), Vector3.ZERO, skin))
 	_cuffs.append(Props.box(_rig, Vector3(0.108, 0.098, 1.0), Vector3.ZERO, _sleeve))
+	_bands.append(Props.box(_rig, Vector3(0.100, 0.092, 1.0), Vector3.ZERO, _band))
+	hand.set_meta("palm",hand.get_child(0))
 	return hand
 
 
@@ -188,25 +203,51 @@ func _connect_arms(bend: float) -> void:
 		var axis := (wrist - shoulder).normalized()
 		var bend_direction := Vector3(side * 0.84, -0.75, 0.10).slide(axis).normalized()
 		var elbow := shoulder.lerp(wrist, 0.46) + bend_direction * bend
-		_segment(_upper_arms[index], shoulder, elbow)
-		_segment(_forearms[index], elbow, wrist)
-		_segment(_cuffs[index], shoulder, shoulder.lerp(elbow, 0.62))
+		if _cut==&"tee":
+			_segment(_upper_arms[index], shoulder, elbow)
+			_segment(_forearms[index], elbow, wrist)
+			_segment(_cuffs[index], shoulder, shoulder.lerp(elbow, 0.62))
+			if _gloved:
+				_segment(_bands[index], elbow.lerp(wrist,0.80), wrist, 0.92)
+		else:
+			# Langer Ärmel bis zum Handgelenk, am Ende die Manschette (beim Anzug schaut das Hemd heraus).
+			var suit := _cut==&"suit"
+			_segment(_cuffs[index], shoulder, elbow)
+			_segment(_forearms[index], elbow, elbow.lerp(wrist,0.93 if suit else 0.98), 1.34 if suit else 1.22)
+			_segment(_bands[index], elbow.lerp(wrist,0.90 if suit else 0.82), wrist, 0.93 if suit else 1.0)
 
 
-func _segment(segment: MeshInstance3D, start: Vector3, end: Vector3) -> void:
+func _segment(segment: MeshInstance3D, start: Vector3, end: Vector3, thickness := 1.0) -> void:
 	var axis := end - start
 	var up := Vector3.RIGHT if absf(axis.normalized().y) > 0.97 else Vector3.UP
 	segment.position = (start + end) * 0.5
-	segment.basis = Basis.looking_at(axis, up) * Basis.from_scale(Vector3(1, 1, axis.length() + 0.024))
+	segment.basis = Basis.looking_at(axis, up) * Basis.from_scale(Vector3(thickness, thickness, axis.length() + 0.024))
 
 
-## Hände und Waffe so hell wie die Umgebung.
-func set_brightness(level: float) -> void:
-	if absf(level-_brightness)<0.004:
-		return
-	_brightness = move_toward(_brightness,level,0.03)
-	_view_light.ambient_light_energy = 0.7*_brightness
-	_view_key.light_energy = 1.1*_brightness
+## Hände und Waffe haben ihre eigene kleine Bühne und bekämen sonst nichts vom Licht der Welt mit.
+## county_lighting.gd reicht darum Sonne/Mond (0, wenn der Spieler im Schatten steht), Umgebungslicht und
+## die Summe der Lampen in der Nähe weiter. sun und lamp: Richtung zum Licht aus Sicht der Kamera.
+func set_light(ambient: Color, ambient_energy: float, sun: Vector3, sun_color: Color, sun_energy: float,
+		lamp: Vector3, lamp_color: Color, lamp_energy: float) -> void:
+	if _customizing:
+		# An der Werkbank muss man etwas sehen.
+		ambient_energy = maxf(ambient_energy,0.7)
+		ambient = ambient.lerp(Color.WHITE,0.5)
+	if _flash.visible and _weapon.visible:
+		ambient_energy += 0.55
+		ambient = ambient.lerp(Color("#ffc983"),0.6)
+	_view_light.ambient_light_color = ambient
+	_view_light.ambient_light_energy = ambient_energy
+	_shine(_view_key,sun,sun_color,sun_energy)
+	_shine(_view_fill,lamp,lamp_color,lamp_energy)
+
+
+static func _shine(light: DirectionalLight3D, toward: Vector3, color: Color, energy: float) -> void:
+	light.visible = energy>0.004
+	if light.visible:
+		light.light_color = color
+		light.light_energy = energy
+		light.basis = Basis.looking_at(-toward,Vector3.RIGHT if absf(toward.y)>0.98 else Vector3.UP)
 
 
 func set_equipped(equipped: bool) -> void:
@@ -219,8 +260,49 @@ func set_skin(tint: Color) -> void:
 		material.albedo_color = tint
 
 
-func set_shirt(outfit: Dictionary, plain_color: Color) -> void:
-	_sleeve.albedo_color = Color(Clothes.HAWAII) if outfit.get(&"shirt") == &"hawaiian_shirt" else Color(preload("res://outfit_catalog.gd").item(outfit.get(&"shirt",&"")).get("color",plain_color))
+## Kleidung in der Ich-Ansicht: Ärmellänge, Manschetten, Muster und Handschuhe.
+func set_shirt(outfit: Dictionary, plain_color: Color, style := 0) -> void:
+	const Outfits := preload("res://outfit_catalog.gd")
+	var hawaiian: bool = outfit.get(&"shirt")==&"hawaiian_shirt"
+	var tint := Color(Clothes.HAWAII) if hawaiian else Color(Outfits.item(outfit.get(&"shirt",&"")).get("color",plain_color))
+	_sleeve.albedo_color = Color.WHITE if hawaiian else tint
+	_sleeve.albedo_texture = _floral() if hawaiian else null
+	_sleeve.uv1_triplanar = hawaiian
+	_sleeve.uv1_scale = Vector3(8.0,8.0,1.6)
+	_cut = Outfits.cut(outfit,style)
+	var gloves := Outfits.item(outfit.get(&"gloves",&""))
+	_gloved = not gloves.is_empty()
+	if _gloved:
+		_glove.albedo_color = Color(gloves.color)
+		_glove.roughness = 0.5 if outfit[&"gloves"]==&"leather_gloves" else 0.9
+	var long := _cut!=&"tee"
+	_band.albedo_color = Color("#efe9de") if _cut==&"suit" else tint.darkened(0.16) if long else _glove.albedo_color.darkened(0.15)
+	for i in 2:
+		_forearms[i].material_override = _sleeve if long else _skin[i]
+		_upper_arms[i].visible = not long
+		_bands[i].visible = long or _gloved
+		([_left,_right][i].get_meta("palm") as MeshInstance3D).material_override = _glove if _gloved else _skin[i]
+
+
+## Blüten auf Grün als kleine Textur: kein einziger Draw Call mehr.
+func _floral() -> Texture2D:
+	if not _print:
+		var image := Image.create(64,64,false,Image.FORMAT_RGB8)
+		image.fill(Color(Clothes.HAWAII))
+		for flower in [Vector2(15,17),Vector2(47,44),Vector2(46,11),Vector2(14,50)]:
+			for y in 64:
+				for x in 64:
+					var off: Vector2 = Vector2(x,y)-flower
+					var petal := 5.5+2.6*cos(off.angle()*5.0)
+					if off.length()<2.2:
+						image.set_pixel(x,y,Color("#f7d593"))
+					elif off.length()<petal:
+						image.set_pixel(x,y,Color("#e98051"))
+					elif (off-Vector2(9,6)).length()<3.0:
+						image.set_pixel(x,y,Color("#94b586"))
+		image.generate_mipmaps()
+		_print = ImageTexture.create_from_image(image)
+	return _print
 
 
 func set_carried_item(item: StringName) -> void:

@@ -1,15 +1,22 @@
 extends RefCounted
 
-const SLOTS := {&"shirt": "Oberteil", &"eyewear": "Brille", &"vest": "Schutzweste", &"headwear": "Kopfbedeckung"}
+const SLOTS := {&"shirt": "Oberteil", &"eyewear": "Brille", &"vest": "Schutzweste", &"headwear": "Kopfbedeckung", &"gloves": "Handschuhe"}
 const SHIRTS := [&"", &"hawaiian_shirt", &"crew_tee", &"burgundy_tee", &"county_blazer"]
-const STORE := {&"crew_tee":35,&"burgundy_tee":45,&"sunglasses":60,&"hawaiian_shirt":85,&"county_blazer":180,&"vespers_hat":0}
-const STARTER := [&"crew_tee",&"burgundy_tee",&"sunglasses"]
+const STORE := {&"crew_tee":35,&"burgundy_tee":45,&"sunglasses":60,&"hawaiian_shirt":85,&"county_blazer":180,&"work_gloves":25,&"knit_gloves":30,&"leather_gloves":90,&"tactical_gloves":140,&"vespers_hat":0}
+const STARTER := [&"crew_tee",&"burgundy_tee",&"sunglasses",&"work_gloves",&"knit_gloves",&"leather_gloves",&"tactical_gloves"]
+const GLOVES := [&"", &"work_gloves", &"knit_gloves", &"leather_gloves", &"tactical_gloves"]
+## Schnitt des Grundoutfits je Eintrag "style" im Charaktereditor.
+const CUTS := [&"tee",&"long",&"suit",&"shirt"]
 const PATTERNS := {&"island_sample":&"hawaiian_shirt",&"tailor_sample":&"county_blazer"}
 const ITEMS := {
 	&"vespers_hat":{"name":"Vespers alter Zylinder","slot":&"headwear"},
 	&"crew_tee":{"name":"Marineblaues T-Shirt","slot":&"shirt","color":"#3f5470"},
 	&"burgundy_tee":{"name":"Bordeauxrotes T-Shirt","slot":&"shirt","color":"#842f48"},
-	&"county_blazer":{"name":"Dunkles Sakko","slot":&"shirt","color":"#242731"},
+	&"county_blazer":{"name":"Dunkles Sakko","slot":&"shirt","color":"#242731","cut":&"suit"},
+	&"work_gloves":{"name":"Arbeitshandschuhe","slot":&"gloves","color":"#a98149"},
+	&"knit_gloves":{"name":"Strickhandschuhe","slot":&"gloves","color":"#4a5d78"},
+	&"leather_gloves":{"name":"Schwarze Lederhandschuhe","slot":&"gloves","color":"#242225"},
+	&"tactical_gloves":{"name":"Taktische Handschuhe","slot":&"gloves","color":"#4d5342"},
 	&"hawaiian_shirt": {"name": "Hawaii-Hemd", "slot": &"shirt"},
 	&"sunglasses": {"name": "Sonnenbrille", "slot": &"eyewear"},
 	&"light_vest": {"name": "Leichte Schutzweste", "slot": &"vest", "color": "#647460", "speed": 0.98,
@@ -30,6 +37,12 @@ static func item(id: StringName) -> Dictionary:
 	return ITEMS.get(id, {})
 
 
+## tee = kurze Ärmel; long, shirt und suit bedecken alles bis zu den Händen.
+static func cut(outfit: Dictionary, style: int) -> StringName:
+	var shirt: StringName = outfit.get(&"shirt",&"")
+	return item(shirt).get("cut",&"tee") if shirt!=&"" else CUTS[clampi(style,0,CUTS.size()-1)]
+
+
 static func protection(vest: StringName, caliber: StringName) -> float:
 	var group := _ammo_group(caliber)
 	var profile := item(vest)
@@ -48,7 +61,7 @@ static func encode(outfit: Dictionary) -> int:
 	var eyewear := int(outfit.get(&"eyewear") == &"sunglasses")
 	var style := maxi(0,SHIRTS.find(outfit.get(&"shirt",&"")))
 	var headwear := int(outfit.get(&"headwear")==&"vespers_hat")
-	return vest | (shirt << 2) | (eyewear << 3) | (style << 4) | (headwear << 7)
+	return vest | (shirt << 2) | (eyewear << 3) | (style << 4) | (headwear << 7) | (maxi(0,GLOVES.find(outfit.get(&"gloves",&""))) << 8)
 
 
 static func decode(value: int) -> Dictionary:
@@ -57,6 +70,7 @@ static func decode(value: int) -> Dictionary:
 		&"shirt": SHIRTS[clampi((value >> 4) & 7,0,SHIRTS.size()-1)] if value & 112 else (&"hawaiian_shirt" if value & 4 else &""),
 		&"eyewear": &"sunglasses" if value & 8 else &"",
 		&"headwear": &"vespers_hat" if value & 128 else &"",
+		&"gloves": GLOVES[clampi((value >> 8) & 7,0,GLOVES.size()-1)],
 	}
 
 

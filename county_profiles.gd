@@ -19,7 +19,7 @@ const CHOICES := {
 	"face": ["Markant","Schmal","Breit"],
 	"cut": ["Seitenscheitel","Kurz","Kahl"],
 	"build": ["Normal","Schmal","Kräftig"],
-	"style": ["T-Shirt","Langarm","Anzug"],
+	"style": ["T-Shirt","Langarmshirt","Anzug","Hemd"],
 }
 var active_id := ""
 var entries := {}
