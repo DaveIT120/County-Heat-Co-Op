@@ -65,6 +65,17 @@ func run() -> void:
 	check(is_instance_valid(target) and target._landed and target.global_position.y<before-25.0,"stürzt ab und liegt am Boden (y %.1f)" % target.global_position.y)
 	population.ensure_pursuit(1,5,start)
 	check(population._air_units.size()==2,"kein sofortiger Ersatz")
+	# Wagen: zwei Beamte, Ersatz erst nach der Wartezeit
+	var cars: Array = population._dispatches.filter(func(u): return u.peer==1)
+	check(not cars.is_empty() and cars.all(func(u): return u.crew.size()==population.PURSUIT_CREW),"zwei Beamte je Wagen (%d Wagen)" % cars.size())
+	population._pending_units = population._pending_units.filter(func(u): return u.peer!=1)
+	for unit in population._dispatches.duplicate():
+		if unit.peer==1: population._remove_unit(unit.serial)
+	population.ensure_pursuit(1,5,start)
+	check(population._pending_units.filter(func(u): return u.peer==1).is_empty(),"kein sofortiger neuer Wagen")
+	for key in population._pursuit_wait: population._pursuit_wait[key] = 0.0
+	population.ensure_pursuit(1,5,start)
+	check(not population._pending_units.filter(func(u): return u.peer==1).is_empty(),"nach der Wartezeit kommt Ersatz")
 	population._air_ready.clear()
 	population.ensure_pursuit(1,5,start)
 	check(population._air_units.size()==3,"Ersatz kommt nach der Wartezeit")

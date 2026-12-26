@@ -276,13 +276,28 @@ func _cheat_spawn_pose(player: CharacterBody3D, large := false, aircraft := fals
 	var offsets := [Vector2(0,5),Vector2(-3.2,5),Vector2(3.2,5),Vector2(0,8)]
 	if aircraft:
 		offsets = [Vector2(0,7),Vector2(-5,7),Vector2(5,7),Vector2(0,11),Vector2(-5,2),Vector2(5,2)]
+	var space := get_world_3d().direct_space_state
+	# Von so weit oben messen, wie die Decke es zulässt: Am Hang läge der Startpunkt sonst im Boden.
+	var head := player.global_position+Vector3.UP*0.5
+	var ceiling := space.intersect_ray(PhysicsRayQueryParameters3D.create(head,head+Vector3.UP*3.0,1,[player.get_rid()]))
+	var rise: float = 3.2 if ceiling.is_empty() else maxf(0.6,ceiling.position.y-player.global_position.y-0.25)
+	var half := Vector2(3.6,5.6) if fighter else Vector2(1.2,3.6) if aircraft else Vector2(1.1,2.6) if large else Vector2(0.95,2.05)
 	for offset: Vector2 in offsets:
 		var at := player.global_position+forward*offset.y+right*offset.x
-		var probe := PhysicsRayQueryParameters3D.create(at+Vector3.UP,at-Vector3.UP*3.0,1,[player.get_rid()])
-		var ground := get_world_3d().direct_space_state.intersect_ray(probe)
-		if ground.is_empty() or ground.normal.y<0.7:
+		# Mitte und Ecken: Auf dem höchsten Punkt absetzen, sonst steckt ein Rad im Bordstein oder im Hang.
+		var top := -INF
+		var bottom := INF
+		for corner: Vector2 in [Vector2.ZERO,Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]:
+			var spot := at+right*corner.x*half.x+forward*corner.y*half.y
+			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(spot+Vector3.UP*rise,spot-Vector3.UP*4.0,1,[player.get_rid()]))
+			if ground.is_empty() or ground.normal.y<0.7:
+				top = INF
+				break
+			top = maxf(top,ground.position.y)
+			bottom = minf(bottom,ground.position.y)
+		if not is_finite(top) or top-bottom>1.6:
 			continue
-		var pose := Transform3D(facing,ground.position+Vector3.UP*0.12)
+		var pose := Transform3D(facing,Vector3(at.x,top+0.32,at.z))
 		if Space.clear_at(self,pose,world.players,null,large,aircraft,fighter):
 			return pose
 	return Transform3D(Basis.IDENTITY,Vector3.INF)

@@ -29,7 +29,7 @@ var _suspect_at := Vector3.INF
 # Sturm nach dem Bossschlüssel: Wellen von vier Seiten, gemischt aus SWAT, Schildträgern und Sanitätern.
 const ASSAULT_ROLES := ["swat","swat_shield","swat_medic"]
 const ASSAULT_SIDES := ["yard_gate","yard_service","yard_nw","yard_ne"]
-const ASSAULT_CAP := 12
+const ASSAULT_CAP := 6
 ## Anfahrt der SWAT-Transporter (Weltkoordinaten XZ): von außerhalb durch ein Tor bis zum Absetzpunkt.
 ## Danach laufen die Einheiten über das Wegenetz (yard_south vorne am Brunnen, service_out am Rolltor).
 const VAN_ROUTES := [
@@ -45,8 +45,8 @@ const OVERHEAL := 124
 const MAX_CORPSES := 28
 const REINFORCE_FIRST := 20.0
 const REINFORCE_EVERY := 45.0
-const REINFORCE_WAVE := 4
-const REINFORCE_MAX := 10
+const REINFORCE_WAVE := 2
+const REINFORCE_MAX := 5
 const Catalog := preload("res://weapon_catalog.gd")
 var _assault_next := INF
 ## Gefechtsplätze der SEK-Einheiten (id -> lokale Position), alle 0,8 s neu verteilt (_plan_slots).
@@ -311,9 +311,9 @@ func _unload(id: String,van: Dictionary,now: float) -> void:
 	for data in units.values():
 		if data.role in ASSAULT_ROLES and data.actor.health>0 and data.actor.visible:
 			alive += 1
-	var roles := ["swat","swat_shield","swat"]
+	var roles := ["swat","swat_shield"]
 	if int(van.route)%2==1 or _assault_wave%2==0:
-		roles.append("swat_medic")
+		roles[1] = "swat_medic"
 	var node: Node3D = van.node
 	for i in roles.size():
 		if alive>=ASSAULT_CAP:

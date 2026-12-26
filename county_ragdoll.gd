@@ -295,7 +295,7 @@ func _physics_process(delta: float) -> void:
 	_moving += delta
 	var body := _parts[0]
 	var speed := -body.linear_velocity.y
-	if _fall>6.5 and speed<_fall*0.45:
+	if _fall>5.2 and speed<_fall*0.45:
 		landed.emit(body.global_position,_fall)
 		_fall = 0.0
 	else:

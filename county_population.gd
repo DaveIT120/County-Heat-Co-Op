@@ -16,6 +16,9 @@ const MAX_ACTIVE := 38
 const MAX_CIVILIAN_TRIPS := 13
 const MAX_EMERGENCY_UNITS := 10
 const MAX_PENDING_UNITS := 24
+## Beamte je Wagen bei einer Fahndung, und so lange dauert es, bis ein ausgeschalteter Wagen ersetzt wird.
+const PURSUIT_CREW := 2
+const REPLACE_AFTER := 20.0
 const SPAWN_NPCS := ["npc","civilian","armed_civilian","police","stash_guard","armored_guard","shady_dealer"]
 const MAX_CHEAT_NPCS := 16
 ## Schüsse ohne Schalldämpfer: Hörweite im Freien, durch Wände, Dauer und Tempo der Flucht.
@@ -61,6 +64,8 @@ var _pending_units: Array[Dictionary] = []
 var _dispatch_sequence := 0
 var _next_spawn_check := -1.0
 var _incident_cooldown := {}
+var _pursuit_seen := {}
+var _pursuit_wait := {}
 var _siren_source: Vehicle
 var _occupancy := {}
 var _resident_tick := 0
@@ -155,6 +160,8 @@ func reset_session() -> void:
 	_pending_units.clear()
 	_next_spawn_check = -1.0
 	_incident_cooldown.clear()
+	_pursuit_seen.clear()
+	_pursuit_wait.clear()
 	_siren_source = null
 	_reports.clear()
 	_collision_reports.clear()
@@ -2158,11 +2165,25 @@ func ensure_pursuit(peer: int, stars: int, at: Vector3) -> void:
 			assigned[request.role] += 1
 			request.at = at
 	var now: float = clock.seconds()
+	# Neue Fahndung (sonst kommt dieser Aufruf alle 2 s): nichts vom letzten Mal mitnehmen.
+	if now-float(_pursuit_seen.get(peer,-100.0))>5.0:
+		for role in demand:
+			_pursuit_seen.erase("%d/%s" % [peer,role])
+			_pursuit_wait.erase("%d/%s" % [peer,role])
+	_pursuit_seen[peer] = now
 	var stagger := 0.0
 	for role in ["police","swat","military"]:
+		# Ist ein Wagen ausgeschaltet, bleibt erst einmal Luft, statt dass sofort der nächste kommt.
+		var key := "%d/%s" % [peer,role]
+		if assigned[role]<int(_pursuit_seen.get(key,0)):
+			_pursuit_wait[key] = now+REPLACE_AFTER
+		_pursuit_seen[key] = assigned[role]
+		if now<float(_pursuit_wait.get(key,-1.0)):
+			continue
 		for i in range(assigned[role],demand[role]):
-			_dispatch_unit(station,at,now+0.65+stagger,role,peer,NodePath(),4)
+			_dispatch_unit(station,at,now+0.65+stagger,role,peer,NodePath(),PURSUIT_CREW)
 			stagger += 0.55
+		_pursuit_seen[key] = demand[role]
 
 
 func _response_available(unit: Dictionary) -> bool:

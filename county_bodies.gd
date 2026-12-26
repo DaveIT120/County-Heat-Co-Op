@@ -290,8 +290,8 @@ func _carry(id: String, data: Dictionary, delta: float) -> void:
 
 ## Aufschlag nach einem Sturz: auf jedem Rechner Blut, der Host macht Lärm daraus.
 func _landed(at: Vector3, speed: float, id: String) -> void:
-	world.gore.death(at,Vector3.DOWN,(3 if speed>11.0 else 2)<<8)
-	world.gore.pool(at,clampf(speed*0.07,0.5,1.2),5.0)
+	world.gore.death(at,Vector3.DOWN,(3 if speed>7.0 else 2)<<8)
+	world.gore.pool(at,clampf(speed*0.12,0.5,1.2),5.0)
 	Sounds.play_at(self,&"object_impact",at,40.0,-2.0,0.6)
 	if multiplayer.is_server():
 		var killer: int = _bodies[id].killer if _bodies.has(id) else 0
