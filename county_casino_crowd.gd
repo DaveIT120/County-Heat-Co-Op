@@ -16,24 +16,71 @@ var _guests := {}
 var _vip: Array[Dictionary] = []
 var _floor := -1
 var _check := 0.0
+var _floor_visuals: Array
+var _visible_floors := -1
 var _patrons: Array[Dictionary] = []
 var _walkers: Array[Dictionary] = []
 var _players: Array[Dictionary] = []
 
 
+func _ready() -> void:
+	_floor_visuals = site.get_meta("casino_floor_visuals", [])
+
+
+# The active camera can be at a table or in the entrance sequence, independent
+# of the local player's floor. Visibility is local and never stops game logic.
+func _update_floor_visibility(camera: Camera3D) -> void:
+	var mask := -1
+	if camera and site.inside_footprint(camera.global_position, -0.25):
+		var eye: Vector3 = site.to_local(camera.global_position)
+		if eye.y > 0.1 and eye.y < site.floor_height(site.storeys+1)-0.2:
+			var level: int = site.floor_for(camera.global_position)
+			mask = 1 << level
+			# Allow views through the stairwell well before reaching the landing.
+			if eye.x > site.footprint.x*0.5-site.STAIR_WIDTH-4.0 and absf(eye.z)<site.stair_run()*0.5+5.0:
+				mask |= (mask << 1) | (mask >> 1)
+	if mask == _visible_floors:
+		return
+	for level in _floor_visuals.size():
+		if (mask ^ _visible_floors) & (1 << level):
+			for visual in _floor_visuals[level]:
+				visual.visible = (mask & (1 << level)) != 0
+	_visible_floors = mask
+
+
+# Only the cosmetic poses of distant seated guests run at a lower rate.
+# Always pose newly streamed guests immediately and keep the shared clock.
+func _pose_delta(record: Dictionary, eye: Vector3, delta: float) -> float:
+	var actor: Node3D = record.actor
+	var elapsed: float = record.get("pose_elapsed", 0.0) + delta
+	if record.has("pose_elapsed") and eye.distance_squared_to(actor.global_position)>14.0*14.0 and elapsed<1.0/15.0:
+		record.pose_elapsed = elapsed
+		return 0.0
+	record.pose_elapsed = 0.0
+	return elapsed
+
+
 func _process(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	_update_floor_visibility(camera)
 	_check -= delta
 	if _check <= 0.0:
 		_check = 0.2
 		_stream()
-	if not _patrons.is_empty():
-		var now: float = casino.world.clock.seconds()
-		for patron in _patrons:
-			_update_patron(patron,now,delta)
+	if _floor<0:
+		return
+	var eye := camera.global_position if camera else Vector3.INF
+	var now: float = casino.world.clock.seconds()
+	for patron in _patrons:
+		var step := _pose_delta(patron,eye,delta)
+		if step>0:
+			_update_patron(patron,now,step)
 	for record in _vip:
-		_update_vip(record,casino.world.clock.seconds(),delta)
+		var step := _pose_delta(record,eye,delta)
+		if step>0:
+			_update_vip(record,now,step)
 	for record in _walkers:
-		_walk(record.guest,casino.world.clock.seconds())
+		_walk(record.guest,now)
 		record.actor.transform = record.guest.node.transform
 		record.actor.animate(delta,Vector2(0,-float(record.guest.speed)),true,0.0,0.0,0.0)
 	for record in _players:
@@ -43,7 +90,8 @@ func _process(delta: float) -> void:
 		record.actor.visible = not in_use
 		if station.game == 1 and not in_use:
 			record.elapsed += delta
-			record.actor.slot_pose(record.elapsed,record.angry)
+			if _pose_delta(record,eye,delta)>0:
+				record.actor.slot_pose(record.elapsed,record.angry)
 		if record.wait > 0.0 or casino.entry.transitioning() or in_use:
 			continue
 		record.wait = 4.0 + record.offset
@@ -64,10 +112,11 @@ func guests(level: int) -> Array:
 		var records := []
 		_guests[level] = records
 		var y: float = site.floor_height(level)
-		for index in 4:
-			var seat := Vector3(-site.footprint.x/2+2.10,y+0.80,4 if index<2 else -5)
-			seat.z += -0.56 if index%2==0 else 0.56
-			_guest(records,"vip",level*4+index,seat,-PI/2)
+		if level < site.storeys:
+			for index in 4:
+				var seat := Vector3(-site.footprint.x/2+2.10,y+0.80,4 if index<2 else -5)
+				seat.z += -0.56 if index%2==0 else 0.56
+				_guest(records,"vip",level*4+index,seat,-PI/2)
 		if level==0:
 			var bar: Node3D = casino.lounge
 			for i in bar.STOOLS.size():
@@ -131,6 +180,11 @@ func _dress_vip(actor: Node3D,index: int) -> void:
 	Props.box(actor._torso,Vector3(0.12,0.042,0.024),Vector3(0,0.38,-0.15),tie)
 	Props.box(actor._torso,Vector3(0.078,0.035,0.02),Vector3(0.143,0.32,-0.135),silk)
 	Props.box(actor._forearms[0],Vector3(0.128,0.04,0.13),Vector3(0,-0.16,0),gold)
+	_vip.append(cash_props(actor,index))
+
+
+static func cash_props(actor: Node3D, index: int) -> Dictionary:
+	var silk := Props.material("#f7eadd")
 	var cash := Props.material("#7dba89")
 	var ink := Props.material("#285844")
 	var stack := Props.pivot(actor._torso,Vector3(-0.09,0.21,-0.32))
@@ -139,7 +193,7 @@ func _dress_vip(actor: Node3D,index: int) -> void:
 	var bill := Props.pivot(actor._torso,Vector3.ZERO)
 	Props.box(bill,Vector3(0.174,0.005,0.086),Vector3.ZERO,cash)
 	Props.box(bill,Vector3(0.052,0.007,0.05),Vector3.ZERO,ink)
-	_vip.append({"actor":actor,"bill":bill,"stack":stack,"index":index})
+	return {"actor":actor,"bill":bill,"stack":stack,"index":index}
 
 
 # Partners share a conversation every 16 seconds and alternate solo activities.
@@ -187,7 +241,7 @@ func _update_vip(record: Dictionary, now: float, delta: float) -> void:
 		actor._reach_hand(0,Vector3(-0.18,0.04,-0.24),1.0)
 
 
-func _count_cash(record: Dictionary, now: float, delta: float) -> void:
+static func _count_cash(record: Dictionary, now: float, delta: float) -> void:
 	var actor: Node3D = record.actor
 	var phase := fposmod(now*1.35+record.index*0.37,1.0)
 	var pull := smoothstep(0.05,0.53,phase)
@@ -238,7 +292,7 @@ func _stream() -> void:
 		return
 	for guest in guests(_floor):
 		var index: int = guest.index
-		var actor := _person(index+2 if guest.kind=="game" else index,guest.node.position,guest.kind=="vip")
+		var actor := _person(guest)
 		actor.rotation.y = -PI/2 if guest.kind=="vip" else guest.node.rotation.y
 		match guest.kind:
 			"vip": _dress_vip(actor,index)
@@ -249,13 +303,22 @@ func _stream() -> void:
 				_players.append({"elapsed":5.0,"angry":index%2==0,"actor":actor,"station":guest.station,"wait":1.25+index*0.85,"offset":index*0.75})
 
 
-func _person(index: int, at: Vector3, vip := false) -> Node3D:
+func _person(guest: Dictionary) -> Node3D:
+	var vip: bool = guest.kind=="vip"
+	var index: int = guest.index+2 if guest.kind=="game" else guest.index
 	var actor := Crew.new()
-	actor.position = at
+	actor.position = guest.node.position
 	add_child(actor)
 	actor.npc_render = true
 	var suit: String = ["#202034","#56203b","#e6cc98","#153d39"][index%4] if vip else Colors[index%Colors.size()]
-	actor.build(Color(suit),false,"",{"style":2 if vip else 1+index%2,"skin":index%5})
+	# Stable by floor and seat, including after streaming back in on a client.
+	var appearance := {"style":2 if vip else 1+index%2,"skin":index%5}
+	if (index + _floor + int(guest.kind=="bar")) % 2 == 0:
+		var variant := index/2 + _floor*3 + (2 if vip else 1 if guest.kind=="walk" else 0)
+		suit = ["#8e2949","#1b665f","#5d3977","#253959","#bb7756"][variant%5]
+		appearance.merge({"women_style":variant,"hair":(variant+index)%5,"cut":2,"pants":1,"face":1})
+		appearance.style = 1
+	actor.build(Color(suit),false,"",appearance)
 	return actor
 
 

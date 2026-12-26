@@ -253,11 +253,20 @@ func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked
 		return
 	if not is_instance_valid(witness) or witness.health <= 0 or witness.call_progress>=0.0:
 		return
+	_start_call(peer,at,witness,false)
+
+
+func office_call(peer: int, at: Vector3, owner: Node3D) -> void:
+	if multiplayer.is_server() and owner.has_meta("casino_owner"):
+		_start_call(peer,at,owner,true)
+
+
+func _start_call(peer: int, at: Vector3, witness: Node3D, trespass: bool) -> void:
 	var start: float = world.clock.seconds()
 	if not _calls.has(peer):
 		_calls[peer] = {}
 		_publish_call(peer,start)
-	_calls[peer][witness.get_instance_id()] = {"start":start,"at":at}
+	_calls[peer][witness.get_instance_id()] = {"start":start,"at":at,"trespass":trespass}
 	witness.call_progress = 0.0
 
 
@@ -400,9 +409,9 @@ func loot_manifest(site: Node3D) -> Dictionary:
 	if floor_index==0 and site.has_meta("drink_cases"):
 		for crate in site.get_meta("drink_cases"):
 			entry.items[crate.action] = [0,crate.global_position]
-	if floor_index==0 and site.has_meta("bank_vault"):
+	if site.has_meta("bank_vault") and floor_index==(site.storeys if site.has_meta("owner_office") else 0):
 		var vault: Node3D = site.get_meta("bank_vault")
-		entry.items[vault.action] = [0,vault.global_position]
+		entry.items[vault.action] = [floor_index,vault.global_position]
 	if room:
 		for fixture in room.get_children():
 			if fixture.get("reward")!=null and fixture.reward not in [&"",&"safe_key",&"lockpick"] and not Outfits.ITEMS.has(fixture.reward):
@@ -505,11 +514,12 @@ func _tick_host() -> void:
 			var actor := instance_from_id(id) as Node3D
 			var silenced: bool = is_instance_valid(actor) and world.security.is_subdued(actor)
 			var finished := not silenced and now-float(call.start)>=CALL_TIME
-			if not is_instance_valid(actor) or actor.health<=0 or not masked(peer) or wanted(peer)>0 or silenced or finished:
+			var reportable: bool = call.get("trespass",false) or masked(peer)
+			if not is_instance_valid(actor) or actor.health<=0 or not reportable or wanted(peer)>0 or silenced or finished:
 				calls.erase(id)
 				if is_instance_valid(actor):
 					actor.call_progress = -1.0
-					if finished and masked(peer) and actor.health>0 and wanted(peer)==0:
+					if finished and reportable and actor.health>0 and wanted(peer)==0:
 						_confirm(peer,call.at)
 			else:
 				actor.call_progress = (now-call.start)/CALL_TIME

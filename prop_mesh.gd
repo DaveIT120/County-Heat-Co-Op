@@ -3,6 +3,21 @@ extends RefCounted
 static var _batched_cube: BoxMesh
 
 
+# For identical parts that always move as one, with no individual interaction.
+static func repeated_boxes(parent: Node3D, size: Vector3, surface: Material, count: int) -> MultiMesh:
+	var cube := BoxMesh.new()
+	cube.size = size
+	cube.material = surface
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = cube
+	batch.instance_count = count
+	var visual := MultiMeshInstance3D.new()
+	visual.multimesh = batch
+	parent.add_child(visual)
+	return batch
+
+
 static func compact_boxes(root: Node3D, flatten := false) -> void:
 	var instances := []
 	_collect_boxes(root,Transform3D.IDENTITY,instances,flatten)

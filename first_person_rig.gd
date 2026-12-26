@@ -485,8 +485,13 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		var rim := Vector3(0.155,-0.175+height*0.65,-0.54).lerp(Vector3(0.015,-0.048,-0.165),motion.x)
 		rim.x += 0.035*motion.z
 		var bottom := rim-tilt.y*height
+		if _service_prop.has_meta("straw_tip"):
+			var rest := Vector3(0.155,-0.175-height*0.35,-0.54)
+			var pose := Drinks.straw_pose(_service_prop,motion,rest,Vector3(0,-0.058,-0.135))
+			tilt = pose.basis
+			bottom = pose.origin
 		_right.position = bottom+tilt.y*height*0.40+Vector3(0.064,0,0)
-		_right.rotation = Vector3(motion.y,-0.31,0.12+motion.z*0.13)
+		_right.rotation = Vector3(tilt.get_euler().x,-0.31,0.12+motion.z*0.13)
 		_service_prop.transform = Transform3D(_right.basis.inverse()*tilt,_right.basis.inverse()*(bottom-_right.position))
 		_left.position = Vector3(-0.25,-0.40,-0.46)
 		_left.rotation = Vector3.ZERO

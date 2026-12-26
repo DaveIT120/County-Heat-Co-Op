@@ -25,18 +25,18 @@ var _animation: Tween
 var _dealer_animation: Tween
 
 
-func build(kind: int) -> void:
+func build(kind: int, dealer_style := -1) -> void:
 	game = kind
 	set_meta("casino_game", game)
 	add_to_group("casino_station")
 	if game in [0, 2, 3]:
-		_build_dealer()
+		_build_dealer(dealer_style)
 	match game:
 		0: _build_blackjack()
 		1: _build_slots()
 		2: _build_roulette()
 		3: _build_dice()
-	for mesh in find_children("*", "MeshInstance3D", true, false):
+	for mesh in find_children("*", "MeshInstance3D", true, false) + find_children("*", "MultiMeshInstance3D", true, false):
 		mesh.visibility_range_end = 30.0
 		mesh.visibility_range_end_margin = 4.0
 
@@ -84,16 +84,25 @@ func clear_cards() -> void:
 func _build_blackjack() -> void:
 	_card_root = Node3D.new()
 	add_child(_card_root)
-	for index in 12:
-		Props.box(self, Vector3(0.12, 0.004, 0.17), Vector3(-1.16, 1.029 + index * 0.004, TABLE_Z - 0.12), Props.material("#633349"))
+	var deck := Props.repeated_boxes(self, Vector3(0.12, 0.004, 0.17), Props.material("#633349"), 12)
+	for index in deck.instance_count:
+		var at := Vector3(-1.16, 1.029 + index * 0.004, TABLE_Z - 0.12)
+		deck.set_instance_transform(index, Transform3D(Basis.IDENTITY, at))
 
 
-func _build_dealer() -> void:
+func _build_dealer(dealer_style: int) -> void:
 	_dealer = Crew.new()
 	_dealer.position = Vector3(-0.72 if game == 2 else 0.0, 0.85, TABLE_Z - 0.98)
 	_dealer.rotation.y = PI
 	add_child(_dealer)
-	_dealer.build(Color("#222433"), false, "", {"style":2, "pants":0, "shoes":0, "skin":2})
+	_dealer.npc_render = true
+	var appearance := {"style":2, "pants":0, "shoes":0, "skin":2}
+	if dealer_style>=0:
+		appearance.merge({"women_style":dealer_style, "cut":2, "hair":1+dealer_style*2, "face":1})
+		appearance.style = 1
+		appearance.pants = 1
+		appearance.skin = (game + dealer_style)%5
+	_dealer.build(Color("#222433"), false, "", appearance)
 	var tuxedo := Props.material("#e8e1d7")
 	var satin := Props.material("#171823", 0.38)
 	var burgundy := Props.material("#88384a")
@@ -228,11 +237,16 @@ func _reel_frame(frame: float, reel: int, start: int) -> void:
 
 func _build_roulette() -> void:
 	_rotor = Props.pivot(self, Vector3(-0.88, 1.133, TABLE_Z))
-	for index in WHEEL_ORDER.size():
+	# The pockets rotate with the wheel. The ball still moves independently.
+	var size := Vector3(0.051, 0.015, 0.095)
+	var red := Props.repeated_boxes(_rotor, size, Props.material("#ac3341"), WHEEL_ORDER.size() / 2)
+	var black := Props.repeated_boxes(_rotor, size, Props.material("#252633"), (WHEEL_ORDER.size()-1) / 2)
+	Props.box(_rotor, size, Vector3(0, 0, 0.38), Props.material("#237b56"))
+	for index in range(1, WHEEL_ORDER.size()):
 		var angle := TAU * index / WHEEL_ORDER.size()
-		var tint := "#237b56" if index == 0 else "#ac3341" if index % 2 else "#252633"
-		var tile := Props.box(_rotor, Vector3(0.051, 0.015, 0.095), Vector3(sin(angle) * 0.38, 0, cos(angle) * 0.38), Props.material(tint))
-		tile.rotation.y = angle
+		var basis := Basis(Vector3.UP, angle)
+		var pockets := red if index % 2 else black
+		pockets.set_instance_transform((index-1) / 2, Transform3D(basis, basis.z * 0.38))
 	_ball = Props.ellipsoid(_rotor, Vector3.ONE * 0.057, Vector3(0, 0.036, 0.38), Props.material("#eee2c3"))
 
 

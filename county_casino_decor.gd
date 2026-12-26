@@ -90,7 +90,7 @@ func interior(site: Node3D, floor_index: int, y: float, ceiling: float) -> void:
 	for side in [-1.0, 1.0]:
 		_box(Vector3(side * 1.25, y + 0.044, 0), Vector3(0.065, 0.006, depth - 1.15), palette[2])
 		for z in [-9.0, 0.0, 9.0]:
-			if floor_index==0 and side==1.0 and z==-9.0:
+			if z==-9.0 and (floor_index==site.storeys or (floor_index==0 and side==1)):
 				continue
 			var x: float = side * (half.x - 5)
 			_box(Vector3(x, y + 0.18, z), Vector3(0.73, 0.36, 0.73), GOLD)
@@ -103,8 +103,9 @@ func interior(site: Node3D, floor_index: int, y: float, ceiling: float) -> void:
 			_diamond(Vector3(x, y + 0.036, z), 0.46, true, palette[2])
 	for x in [-9.0, 9.0]:
 		_chandelier(Vector3(x, ceiling - 0.36, 0), 1.22 if floor_index == 2 else 0.93)
-	_side_lounge(site, Vector3(-half.x + 1.8, y, 4.0), palette[1])
-	_side_lounge(site, Vector3(-half.x + 1.8, y, -5.0), palette[1])
+	if floor_index < site.storeys:
+		_side_lounge(site, Vector3(-half.x + 1.8, y, 4.0), palette[1])
+		_side_lounge(site, Vector3(-half.x + 1.8, y, -5.0), palette[1])
 	match floor_index:
 		0: _reception(site, Vector3(-9.0, y, 13.2), palette[1])
 		1: _display_wall(Vector3(-half.x + 0.21, y, -11.8), palette)
