@@ -193,6 +193,11 @@ func run() -> void:
 			check(p.gear.loaded==(0 if round==4 else 4),"%s: Schuss verbraucht" % label)
 	check(p.third_person_camera.current and not execution._bars.visible,"Kamera danach wieder normal")
 	# 6) Überheilung schwindet
+	w.crime.reset_session()
+	w.crime.put_on_mask(1)
+	w.population._pending_units.clear()
+	for unit in w.population._dispatches.duplicate():
+		w.population._remove_unit(unit.serial)
 	await wait(14.0)
 	check(p.health<150 and p.health>=100,"Überheilung schwindet (%d)" % p.health)
 	# 7) Verbluten

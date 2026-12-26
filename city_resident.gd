@@ -676,7 +676,7 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 			"Liest auf der Bank","Liest am Regal":
 				mode = Vector2(fposmod(idle_time*0.13,1.0),-8)
 				prop = &"park_book"
-			"Bedient die Waschmaschine","Kontrolliert das Regal","Richtet das Bett":
+			"Bedient die Waschmaschine","Kontrolliert das Regal","Durchsucht die Lüftung","Richtet das Bett":
 				mode = Vector2(fposmod(idle_time*0.36,1.0),-4)
 			"Repariert Sicherheitstechnik":
 				mode = Vector2(fposmod(idle_time*0.32,1.0),-5)

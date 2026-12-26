@@ -179,11 +179,9 @@ func run() -> void:
 	crime.unit_on_scene(1)
 	await frames(600)
 	check(crime.escape_left(1)<0.0,"10 s Suche vor Ort: noch kein Countdown")
-	crime.unit_near(1)
-	await frames(720)
-	check(crime.escape_left(1)<0.0,"Streife war dicht dran: Countdown wartet weiter")
-	await frames(520)
-	await frames(5)
+	await frames(900)
+	check(crime.escape_left(1)<0.0,"25 s Suche vor Ort: noch keiner")
+	await frames(325)
 	var left: float = crime.escape_left(1)
 	check(left>crime.escape_time(2)-1.0,"ohne Sicht läuft der Countdown (%.0f s)" % left)
 	await frames(300)
@@ -239,7 +237,7 @@ func run() -> void:
 		population.dispatch(9100+i,Transform3D(Basis.IDENTITY,population._ground(edge.at)+Vector3.UP*0.05),start,"police",1,NodePath(),4)
 	crime._state(1).engaged = true
 	crime._state(1).last_seen = -50.0
-	crime._state(1).near_at = -50.0
+	crime._state(1).arrived = 0.01
 	await frames(5)
 	var area: Vector3 = crime.search_area(1)
 	check(area.is_finite() and flat(area,hideout)>5.0 and flat(area,hideout)<20.0,"Gebiet liegt %.0f m neben dem Spieler" % flat(area,hideout))

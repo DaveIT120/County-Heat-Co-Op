@@ -74,6 +74,7 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 		cover.position = Vector3(shaft.get_center().x,y,shaft.end.y)
 		room.add_child(cover)
 		cover.build_vent(shaft.size.x-.12,Generated.VENT_HEIGHT,room.get_meta("layout_epoch",0))
+		cover.add_to_group("duct_grill")
 	for edge in layout.walls:
 		var mid: Vector2 = edge.from.lerp(edge.to,0.5)
 		var openings: Array[Dictionary] = []

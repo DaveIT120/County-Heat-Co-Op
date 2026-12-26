@@ -8,10 +8,10 @@ const ABANDONED_FOR := 2880.0
 ## Ablauf einer Fahndung:
 ## 1. Alle Einheiten fahren zum gemeldeten Ort und suchen dort (kein Countdown).
 ## 2. Finden sie den Spieler, beginnt die Jagd; danach suchen sie dort, wo er zuletzt gesehen wurde.
-## 3. ESCAPE_GRACE Sekunden erfolglose Suche vor Ort, ohne dem Spieler nahe zu kommen: Der
-##    Flucht-Countdown läuft, gesucht wird im ungefähren Gebiet. Bei 0 sind alle Sterne weg.
+## 3. SEARCH_TIME Sekunden erfolglose Suche vor Ort, auch wenn sie dicht dran sind: Der Flucht-Countdown
+##    läuft, gesucht wird im ungefähren Gebiet. Bei 0 sind alle Sterne weg.
 ## Kommt gar keine Einheit an, geht es nach RESPONSE_TIME trotzdem mit Schritt 3 weiter.
-const ESCAPE_GRACE := 20.0
+const SEARCH_TIME := 30.0
 const RESPONSE_TIME := 120.0
 ## So lange nach dem letzten Kontakt laufen die Einheiten noch auf den Punkt selbst zu, dann suchen sie drumherum.
 const SWEEP_AFTER := 4.0
@@ -49,7 +49,7 @@ func _state(peer: int) -> Dictionary:
 	if not states.has(peer):
 		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"star_at":-100.0,"last_seen":-100.0,
 			"position":Vector3.INF,"next_dispatch":0.0,"lead_time":-100.0,
-			"engaged":false,"since":0.0,"arrived":0.0,"near_at":-100.0,"escape_until":0.0,"escape_start":0.0,"area":Vector3.INF,"next_area":0.0}
+			"engaged":false,"since":0.0,"arrived":0.0,"escape_until":0.0,"escape_start":0.0,"area":Vector3.INF,"next_area":0.0}
 	return states[peer]
 
 
@@ -96,11 +96,6 @@ func unit_on_scene(peer: int) -> void:
 	var state := _state(peer)
 	if float(state.arrived)<=0.0:
 		state.arrived = world.clock.seconds()
-
-
-## Eine Einheit ist dicht am Spieler, auch ohne ihn zu sehen: Der Countdown wartet.
-func unit_near(peer: int) -> void:
-	_state(peer).near_at = world.clock.seconds()
 
 
 func escape_time(stars: int) -> float:
@@ -357,7 +352,6 @@ func _confirm(peer: int, at: Vector3, escalation := 0) -> void:
 		state.victims = 0
 		state.engaged = false
 		state.arrived = 0.0
-		state.near_at = -100.0
 		state.since = world.clock.seconds()
 	var level := clampi(state.stars+escalation,1,5)
 	var changed := level != int(state.stars)
@@ -604,9 +598,13 @@ func _trail_cold(state: Dictionary, now: float) -> bool:
 	if float(state.escape_until)>0.0:
 		# Läuft der Countdown schon, beendet ihn nur ein neuer Kontakt.
 		return now-float(state.last_seen)>1.0
-	if now-maxf(float(state.last_seen),float(state.near_at))<=ESCAPE_GRACE:
-		return false
-	return state.engaged or float(state.arrived)>0.0 and now-float(state.arrived)>ESCAPE_GRACE or now-float(state.since)>RESPONSE_TIME
+	# Ab Ankunft der ersten Einheit, oder ab dem letzten Kontakt, wenn sie den Spieler schon hatten.
+	var from := float(state.last_seen)
+	if float(state.arrived)>0.0:
+		from = maxf(from,float(state.arrived))
+	elif not state.engaged:
+		return now-float(state.since)>RESPONSE_TIME
+	return now-from>SEARCH_TIME
 
 
 func _set_escape(peer: int, until: float) -> void:

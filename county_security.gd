@@ -776,29 +776,88 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 		cameras.append(camera)
 	var laser: Node3D
 	if site.get_meta("kind","")!="casino" and difficulty>=5.0 and (floor_index==0 or difficulty>=8.0):
-		var glow := Props.material("#f74c58")
-		glow.emission_enabled = true
-		glow.emission = Color("#ff3154")
 		var wall_inset := 0.13 if floor_index==0 else 0.10
 		var half_span: float = site.footprint.x*0.5-wall_inset-0.055
 		var at := Vector2(0,z-.8)
+		var across := false
 		if not monitored.is_empty():
-			var selected: Dictionary = monitored.back()
-			for candidate in monitored:
-				if candidate.use in ["server","parts","stock"]:
-					selected = candidate
-					break
-			var monitored_room: Rect2 = selected.rect
-			at = monitored_room.get_center()
-			half_span = monitored_room.size.x/2-.16
+			var line := _laser_line(site,floor_index,layout,monitored)
+			at = line.at
+			half_span = line.half
+			across = line.across
 		laser = Props.pivot(root,Vector3(at.x,y+0.74,at.y))
-		var beam := Props.box(laser,Vector3(half_span*2.0,0.014,0.014),Vector3.ZERO,glow)
+		laser.rotation.y = PI*0.5 if across else 0.0
+		var beam := Props.box(laser,Vector3(half_span*2.0,0.020,0.020),Vector3.ZERO,_beam_skin(1.0))
+		var halo := Props.box(beam,Vector3(half_span*2.0,0.085,0.085),Vector3.ZERO,_beam_skin(0.22))
+		for part in [beam,halo]:
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		laser.set_meta("beam",beam)
 		laser.set_meta("half_span",half_span)
 		for side in [-1,1]:
 			Props.box(laser,Vector3(0.11,0.11,0.09),Vector3.RIGHT*side*half_span,gray)
 		_device(laser,site,floor_index,2,Vector3.RIGHT*half_span,"laser")
+		# Der Kasten am anderen Ende gehört zum selben Kabel: Man kommt von beiden Seiten heran.
+		var action: StringName = laser.get_meta("action")
+		_devices[action].other = Props.area(laser,Vector3(0.34,0.32,0.32),Vector3.LEFT*half_span,action)
 	_installed[site][floor_index] = {"root":root,"cameras":cameras,"laser":laser}
+
+
+## Leuchtet auch im dunklen Zimmer: Der Strahl wird nach der Raumdunkelheit gezeichnet (Rang über
+## county_light_volumes.gd), sonst würde sie ihn mit abdunkeln.
+func _beam_skin(strength: float) -> StandardMaterial3D:
+	var skin := StandardMaterial3D.new()
+	skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	skin.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	skin.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	skin.albedo_color = Color(1.0,0.16,0.20,strength)
+	skin.disable_fog = true
+	skin.render_priority = 20
+	return skin
+
+
+## Türen und Durchgänge einer Etage als Punkte im Grundriss.
+func _openings(site: Node3D, floor_index: int, layout: Dictionary) -> PackedVector2Array:
+	var found := PackedVector2Array()
+	for edge in layout.walls:
+		if edge.kind in ["door","open","vent"]:
+			found.append((edge.from as Vector2).lerp(edge.to,0.5))
+		if edge.has("vent_at"):
+			found.append(edge.vent_at)
+	# Haustür und Balkontür
+	found.append(Vector2(0,site.footprint.y*0.5))
+	if site.has_room_duct():
+		var shaft: Rect2 = site.room_duct()
+		found.append(Vector2(shaft.get_center().x,shaft.end.y))
+	return found
+
+
+## Wo der Laser durchs Zimmer läuft: längs oder quer, möglichst weit weg von allen Türen.
+func _laser_line(site: Node3D, floor_index: int, layout: Dictionary, rooms: Array) -> Dictionary:
+	var doors := _openings(site,floor_index,layout)
+	var best := {}
+	var most := -INF
+	for spec in rooms:
+		var rect: Rect2 = spec.rect
+		var bonus := 0.8 if spec.use in ["server","parts","stock"] else 0.0
+		for across in [false,true]:
+			var length: float = rect.size.y if across else rect.size.x
+			if length<1.6 or (rect.size.x if across else rect.size.y)<2.4:
+				continue
+			for share in [0.5,0.4,0.6,0.3,0.7,0.22,0.78]:
+				var middle := Vector2(rect.position.x+rect.size.x*share,rect.get_center().y) if across else Vector2(rect.get_center().x,rect.position.y+rect.size.y*share)
+				var reach := Vector2(0,length*0.5) if across else Vector2(length*0.5,0)
+				var gap := INF
+				for door in doors:
+					gap = minf(gap,door.distance_to(Geometry2D.get_closest_point_to_segment(door,middle-reach,middle+reach)))
+				# Ab 2,2 m ist es weit genug; darüber zählt nur noch das Zimmer.
+				var score := minf(gap,2.2)*4.0+bonus-absf(share-0.5)
+				if score>most:
+					most = score
+					best = {"at":middle,"half":length*0.5-0.16,"across":across,"gap":gap}
+	if best.is_empty():
+		var rect: Rect2 = rooms.back().rect
+		best = {"at":rect.get_center(),"half":rect.size.x*0.5-0.16,"across":false,"gap":0.0}
+	return best
 
 
 func _update_cameras() -> void:
@@ -1189,7 +1248,12 @@ func _operation_target(peer: int, action: StringName) -> Node3D:
 		if not world.crime.masked(peer):
 			return null
 		var cable: Node3D = _devices[action].cable if is_instance_valid(_devices[action].cable) else null
-		return cable if cable and not _disabled.has(action) and player.global_position.distance_squared_to(cable.global_position)<3.7*3.7 else null
+		if not cable or _disabled.has(action):
+			return null
+		for end in [cable,_devices[action].get("other")]:
+			if is_instance_valid(end) and player.global_position.distance_squared_to(end.global_position)<3.7*3.7:
+				return end
+		return null
 	return _valid_fixture(peer,action)
 
 
