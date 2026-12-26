@@ -66,7 +66,7 @@
 - [x] Beleuchtete, individuell eingerichtete Erdgeschosse in Wohnungen und Geschäften
 
 - [x] NPC-Bewohner mit Namen, Beschreibungen, Tagesplänen und Nachtaktivitäten
-- [ ] Alarmanlagen für Überfallziele hinzufügen
+- [x] Alarmanlagen für Überfallziele hinzufügen
 - [x] Tag-Nacht-Zyklus und synchronisierte HUD-Uhr
 
 - [x] Escape drücken für Menü Einstellung
@@ -120,24 +120,24 @@
 - [x] Graue Karteneinträge und 48-Stunden-Timer für ausgeraubte Gebäude
 - [x] Polizeirouten über Bordsteine und Hintereingänge sowie durch Räume, Flure und Treppen
 - [x] Durchgehende Wände um Tiefgaragen und unter den Einfahrtsrampen
-- [ ] Tragbare Taschen mit eigenem Stauraum für große Beute. Die Bedienung soll dem Kofferraum folgen.
+- [x] Tragbare Taschen mit eigenem Stauraum für große Beute. Die Bedienung soll dem Kofferraum folgen.
 - [ ] ERROR: Node not found: "World/CountyPopulation/Response23" (relative to "/root").
-- [ ] Friendly Fire hinzufügen für Waffen
-- [ ] Durch Türen durchlaufen können ohne extra aufzustehen oder extra zu springen
+- [x] Friendly Fire hinzufügen für Waffen
+- [x] Durch Türen durchlaufen können ohne extra aufzustehen oder extra zu springen
 - [x] Bei Heists sollen NPCS erst auf der Minimap angezeigt werden wenn sie in line of sight vom Spieler sind.
 - [x] In Parkgaragen, auf Parkplätzen und Untergrund Garagen sollen Autos spawnen.
 - [ ] NPC Autos sollen Hupen, falls sie auf der Straße von Spielern blockiert werden.
-- [ ] Werkstatt hinzufügen um Auto zu reparieren, tunen oder umzufärben. Man kann auch Ersatzteile selber kaufen um das Auto selber zu reparieren, was sehr viel weniger kostet.
-- [ ] Mehr Auto Varianten hinzufügen und entsprechend auch in den Straßenverkehr einfügen und zu Parkplätzen.
+- [x] Werkstatt hinzufügen um Auto zu reparieren, tunen oder umzufärben. Man kann auch Ersatzteile selber kaufen um das Auto selber zu reparieren, was sehr viel weniger kostet.
+- [x] Mehr Auto Varianten hinzufügen und entsprechend auch in den Straßenverkehr einfügen und zu Parkplätzen.
 - [ ] Parkouring Climbing Ledges und andere Movement techs
-- [ ] Redesign Police Helicopter 3 Stars
-- [ ] Profile Funktionen ins spiel bringen damit man speicherstände auf ein Account binden kann
-- [ ] Gebäude Layout Rework
-- [ ] Straßen Physisch Rework
-- [ ] Character Customization (Race etc gebunden ans Profil)
-- [ ] Gesichtszüge für NPCs
-- [ ] Leichen behalten ihr Aussehen von deren Design der vom Algorithmus vergeben wurde
-- [ ] Polizei und Militär bekommen ein Aussehen aus dem Algorithmus
+- [x] Redesign Police Helicopter 3 Stars
+- [x] Profile Funktionen ins spiel bringen damit man speicherstände auf ein Account binden kann
+- [x] Gebäude Layout Rework
+- [x] Straßen Physisch Rework
+- [x] Character Customization (Race etc gebunden ans Profil)
+- [x] Gesichtszüge für NPCs
+- [x] Leichen behalten ihr Aussehen von deren Design der vom Algorithmus vergeben wurde
+- [x] Polizei und Militär bekommen ein Aussehen aus dem Algorithmus
 
 - [x] Paint the Town red blood mechanics (cleanup blood so npcs dont call the cops), gore body parts that disappear after a few seconds
 

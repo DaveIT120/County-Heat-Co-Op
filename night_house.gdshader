@@ -21,13 +21,33 @@ uniform vec4 door_way[DOORS]; // Richtung durch die Tür x/z, Höhe, Raum, der L
 uniform vec4 door_lamp[DOORS]; // Ort der Lampe dahinter, Öffnung 0..1
 uniform vec4 phone_at[PHONES]; // Ort, Reichweite (0 = aus)
 uniform float phone_room[PHONES];
+const int GATES = 14;
+uniform int gate_count = 0;
+uniform vec4 gate_at[GATES]; // Mitte der Schwelle, halbe Breite
+uniform vec4 gate_way[GATES]; // Richtung hindurch x/z, Höhe, Öffnung 0..1
+uniform vec2 gate_sides[GATES]; // Räume auf beiden Seiten (-1 = draußen)
+
+// Wie viel von der Lampe durch eine Öffnung an der Stelle ankommt.
+float through(vec3 at, vec3 lamp, vec4 gate, vec4 way_info) {
+	vec3 way = vec3(way_info.x, 0.0, way_info.y);
+	vec3 ray = lamp - at;
+	float across = dot(way, ray);
+	float share = dot(way, gate.xyz - at) / (abs(across) > 0.001 ? across : 0.001);
+	if (share <= 0.0 || share >= 1.0) {
+		return 0.0;
+	}
+	vec3 hit = at + ray * share - gate.xyz;
+	float side = abs(dot(hit, vec3(-way.z, 0.0, way.x)));
+	float soft = 0.03 + 0.10 * length(ray) * share;
+	return (1.0 - smoothstep(gate.w - soft, gate.w + soft, side)) * (1.0 - smoothstep(way_info.z - soft, way_info.z + soft * 0.5, hit.y)) * way_info.w;
+}
 
 void fragment() {
 	float depth = texture(depth_view, SCREEN_UV).r;
 	vec4 seen = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, depth) * 2.0 - 1.0, 1.0);
 	vec3 at = (to_house * INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz;
 	bool indoors = abs(at.x) < bounds.x && abs(at.z) < bounds.y && at.y > bounds.z && at.y < bounds.w;
-	if (!indoors && (door_count == 0 || abs(at.x) > bounds.x + 8.0 || abs(at.z) > bounds.y + 8.0 || abs(at.y) > 5.0)) {
+	if (!indoors && (door_count + gate_count == 0 || abs(at.x) > bounds.x + 8.0 || abs(at.z) > bounds.y + 8.0 || abs(at.y) > 5.0)) {
 		discard;
 	}
 	int room = -1;
@@ -71,12 +91,20 @@ void fragment() {
 		}
 		result += min(scene, vec3(0.42)) * LAMP_TINT * spill;
 	}
-	if (indoors) {
-		for (int i = 0; i < PHONES; i++) {
-			if (phone_at[i].w > 0.0 && int(round(phone_room[i])) == room) {
+	for (int i = 0; i < PHONES; i++) {
+		if (phone_at[i].w > 0.0 && distance(at, phone_at[i].xyz) < phone_at[i].w) {
+			int home = int(round(phone_room[i]));
+			float reach = home == room ? 1.0 : 0.0;
+			for (int g = 0; g < gate_count && home != room; g++) {
+				ivec2 sides = ivec2(round(gate_sides[g]));
+				if ((sides.x == home && sides.y == room) || (sides.y == home && sides.x == room)) {
+					reach = max(reach, through(at, phone_at[i].xyz, gate_at[g], gate_way[g]));
+				}
+			}
+			if (reach > 0.0) {
 				vec3 ray = at - phone_at[i].xyz;
 				float near = 1.0 - smoothstep(0.15, 1.0, length(ray) / phone_at[i].w);
-				result = max(result, min(scene, vec3(0.42)) * vec3(1.9, 1.75, 1.35) * near * (0.45 + 0.55 * max(dot(normal, -normalize(ray + vec3(1e-4))), 0.0)));
+				result = max(result, min(scene, vec3(0.42)) * vec3(1.9, 1.75, 1.35) * near * reach * (0.45 + 0.55 * max(dot(normal, -normalize(ray + vec3(1e-4))), 0.0)));
 			}
 		}
 	}

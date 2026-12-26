@@ -20,6 +20,8 @@ var _glare: ShaderMaterial
 var _houses := []
 const HOUSE_ROOMS := 40
 const HOUSE_DOORS := 12
+## Durchgänge, durch die das Handylicht ins Nebenzimmer fällt: Türen, offene Bögen, abgeschraubte Gitter.
+const HOUSE_GATES := 14
 const PHONES := 3
 var lit_rooms := 0
 var _house: MeshInstance3D
@@ -29,6 +31,7 @@ var detail: Node3D
 var _detail_rooms := []
 var _detail_levels := Vector2i(-1,-1)
 var _doors := []
+var _gates := []
 var _door_look := 0.0
 var _sites := {}
 var _built_at := Vector3.INF
@@ -167,6 +170,7 @@ func _study(site: Node3D, level: int) -> void:
 	var reach := 8.0
 	_house.global_transform = site.global_transform*Transform3D(Basis.from_scale(Vector3(site.footprint.x+reach*2.0,top-bottom+4.0,site.footprint.y+reach*2.0)),Vector3(0,(top+bottom)*0.5,0))
 	_doors.clear()
+	_gates.clear()
 	_door_look = 0.0
 
 
@@ -186,15 +190,23 @@ func _find_doors() -> void:
 	var known := {}
 	for door in _doors:
 		known[door.node] = door.open
+	for gate in _gates:
+		if gate.node:
+			known[gate.node] = gate.open
 	_doors.clear()
+	_gates.clear()
 	var sources: Array[Node] = [detail]
 	for room in [detail.ground_room,detail.get("_rear_shell")]+detail.loaded_rooms.values():
 		if is_instance_valid(room):
 			sources.append(room)
 	for source in sources:
 		for node in source.get_children():
-			if node.get("kind")!="door" or not node.get("doorway_width"):
+			var kind: String = str(node.get("kind"))
+			if kind=="vent" and not node.is_in_group("duct_grill"):
+				_add_gate(node,1.40,1.54,known.get(node,float(node.opened)))
+			if kind!="door" or not node.get("doorway_width"):
 				continue
+			_add_gate(node,node.doorway_width,2.2,known.get(node,float(node.opened)))
 			var local: Transform3D = detail.global_transform.affine_inverse()*node.global_transform
 			var through := local.basis.z.normalized()
 			var front := detail_room(node.global_position+detail.global_basis*through*0.45+Vector3.UP)
@@ -206,11 +218,36 @@ func _find_doors() -> void:
 			_doors.append({"node":node,"at":local.origin,"way":through,"dark":back if front_lit else front,"lamp":_detail_rooms[front if front_lit else back].lamp,"open":known.get(node,float(node.opened))})
 
 
+func _add_gate(node: Node3D, width: float, height: float, open: float) -> void:
+	var local: Transform3D = detail.global_transform.affine_inverse()*node.global_transform
+	_place_gate(node,local.origin,local.basis.z.normalized(),width,height,open)
+
+
+func _place_gate(node: Node3D, at: Vector3, through: Vector3, width: float, height: float, open: float) -> void:
+	var front := detail_room(detail.to_global(at+through*0.45+Vector3.UP))
+	var back := detail_room(detail.to_global(at-through*0.45+Vector3.UP))
+	if front!=back:
+		_gates.append({"node":node,"at":at,"way":through,"width":width,"height":height,"open":open,"front":front,"back":back})
+
+
+## Bögen ohne Tür stehen nur im Grundriss.
+func _find_arches() -> void:
+	if not detail.has_method("generated_floor"):
+		return
+	for level in range(_detail_levels.x,_detail_levels.y+1):
+		for edge in detail.generated_floor(level).get("walls",[]):
+			if edge.kind=="open":
+				var middle: Vector2 = (edge.from as Vector2).lerp(edge.to,0.5)
+				var along: Vector2 = (edge.from as Vector2).direction_to(edge.to)
+				_place_gate(null,Vector3(middle.x,detail.floor_height(level),middle.y),Vector3(-along.y,0,along.x),float(edge.get("width",edge.from.distance_to(edge.to))),2.3,1.0)
+
+
 func _watch_doors(delta: float) -> void:
 	_door_look -= delta
 	if _door_look<=0.0:
 		_door_look = 1.5
 		_find_doors()
+		_find_arches()
 	var at := PackedVector4Array()
 	var way := PackedVector4Array()
 	var lamp := PackedVector4Array()
@@ -236,7 +273,36 @@ func open_light_doors() -> int:
 	return _doors.filter(func(door): return door.open>0.5).size()
 
 
-## Handylichter im nächsten Haus. true: hier berechnet, das Licht bleibt im Raum.
+## Nur die offenen Durchgänge der Zimmer, in denen gerade ein Handy leuchtet.
+func _send_gates(phones: PackedVector4Array, rooms: PackedFloat32Array) -> void:
+	var at := PackedVector4Array()
+	var way := PackedVector4Array()
+	var sides := PackedVector2Array()
+	for gate in _gates:
+		if gate.node:
+			if not is_instance_valid(gate.node):
+				continue
+			gate.open = move_toward(gate.open,float(gate.node.opened or gate.node.has_meta("open_entry")),get_process_delta_time()*3.0)
+		if gate.open<=0.01 or at.size()>=HOUSE_GATES:
+			continue
+		var used := false
+		for i in phones.size():
+			used = used or phones[i].w>0.0 and (int(rooms[i])==gate.front or int(rooms[i])==gate.back)
+		if used:
+			at.append(Vector4(gate.at.x,gate.at.y,gate.at.z,gate.width*0.5*lerpf(0.4,1.0,gate.open)))
+			way.append(Vector4(gate.way.x,gate.way.z,gate.height,gate.open))
+			sides.append(Vector2(gate.front,gate.back))
+	_plan.set_shader_parameter("gate_count",at.size())
+	if not at.is_empty():
+		at.resize(HOUSE_GATES)
+		way.resize(HOUSE_GATES)
+		sides.resize(HOUSE_GATES)
+		_plan.set_shader_parameter("gate_at",at)
+		_plan.set_shader_parameter("gate_way",way)
+		_plan.set_shader_parameter("gate_sides",sides)
+
+
+## Handylichter im nächsten Haus. true: hier berechnet, ins Nebenzimmer kommt es nur durch offene Türen.
 func set_phones(places: Array[Vector3], reach: float) -> Array[bool]:
 	var taken: Array[bool] = []
 	var at := PackedVector4Array()
@@ -250,6 +316,7 @@ func set_phones(places: Array[Vector3], reach: float) -> Array[bool]:
 			rooms.append(room)
 	at.resize(PHONES)
 	rooms.resize(PHONES)
+	_send_gates(at,rooms)
 	_plan.set_shader_parameter("phone_at",at)
 	_plan.set_shader_parameter("phone_room",rooms)
 	return taken

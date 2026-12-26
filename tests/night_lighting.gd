@@ -163,6 +163,31 @@ func run() -> void:
 		var gun: Vector3 = gear.rig._geometry.global_transform*preload("res://weapon_models.gd").muzzle_offset(gear.rig._parts,false)
 		var error := (Vector2(on_screen.x,on_screen.y)/-on_screen.z/tan(deg_to_rad(eye.fov*0.5))-Vector2(gun.x,gun.y)/-gun.z/tan(deg_to_rad(gear.rig.VIEWMODEL_FOV*0.5))).length()
 		check(error<0.01 and barrel.distance_to(eye.global_position)>0.3,"%s: Leuchtspur beginnt an der Mündung" % id)
+	# Handylicht fällt durch offene Türen, nicht durch geschlossene
+	var gate = null
+	var houses := 0
+	for house in w.city.get_children():
+		if gate or houses>=8: break
+		if not light.has_rooms(house) or not house.has_method("has_room_duct"): continue
+		houses += 1
+		player.teleport_on_foot(house.to_global(Vector3.UP)); await frames(130)
+		for entry in light._volumes._gates:
+			if is_instance_valid(entry.node) and entry.node.kind=="door" and entry.front>=0 and entry.back>=0 and not entry.node.opened and light._volumes._detail_rooms[entry.front].bottom<1.0: gate = entry
+	check(gate!=null,"Türen zwischen zwei Zimmern sind bekannt (%d Durchgänge)" % light._volumes._gates.size())
+	if gate:
+		var plan: ShaderMaterial = light._volumes._plan
+		var at_door := func() -> bool:
+			var list = plan.get_shader_parameter("gate_at")
+			for i in int(plan.get_shader_parameter("gate_count")):
+				if Vector3(list[i].x,list[i].y,list[i].z).distance_to(gate.at)<0.05: return true
+			return false
+		player.teleport_on_foot(light._volumes.detail.to_global(gate.at-gate.way*1.2+Vector3.UP)); gear.phone_switch = true; await frames(30)
+		check(player.phone_lit() and not at_door.call(),"Tür zu: das Handylicht bleibt im Zimmer")
+		gate.node.apply(1); await frames(60)
+		check(at_door.call(),"Tür auf: das Handylicht fällt ins Nebenzimmer")
+		gate.node.apply(0); await frames(60)
+		check(not at_door.call(),"Tür wieder zu: Nebenzimmer dunkel")
+		gear.phone_switch = false; await frames(10)
 	# Handylicht
 	var users := 0
 	var asked := 0

@@ -14,7 +14,7 @@ const MAX_BEAMS := 28
 const MAX_CARS := 18
 const PHONE_USERS := 45
 ## Handylicht: ein Kreis um die Person, kein Strahl.
-const PHONE_REACH := 7.0
+const PHONE_REACH := 9.0
 const PHONES := 3
 const TORCH_REACH := 34.0
 ## So weit sieht jemand ohne Licht in einen dunklen Raum: nur, wer direkt vor ihm steht.
