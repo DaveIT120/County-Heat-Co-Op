@@ -55,7 +55,7 @@ func run() -> void:
 	p.teleport_on_foot(car.door_position()+Vector3.UP*0.3); await frames(4)
 	car.take_driver_seat(1); car.engine_on = true
 	await frames(110)
-	p.set_physics_process(false)
+	p.set_physics_process(false); p.car_pose = 1.0
 	w.crime.set_process(false); w.crime.set_physics_process(false)
 	w.crime._state(1).stars = 3
 	check(w.crime.wanted(1)==3,"3 Sterne")
@@ -67,15 +67,32 @@ func run() -> void:
 	var post: Dictionary = w.police_moves.posts[id]
 	await frames(20)
 	var unit: Dictionary = w.population._dispatches.filter(func(u): return u.has("post"))[0]
-	check(unit.crew.size()==2 and unit.crew.all(func(o): return o.global_position.distance_to(post.at)<12.0 and not is_instance_valid(o.seated_car)),"Zwei Beamte warten daneben")
+	check(unit.crew.size()==2 and unit.crew.all(func(o): return o.global_position.distance_to(post.at)<13.0 and not is_instance_valid(o.seated_car)),"Zwei Beamte warten daneben")
 	check(post.at.distance_to(car.global_position)>90.0,"Weit genug voraus (%d m)" % roundi(post.at.distance_to(car.global_position)))
 	await snap("1nagelband",post.at+Vector3.UP*0.5,post.at-post.way*8.0+Vector3.UP*3.2+post.way.cross(Vector3.UP)*2.0)
 	# Bei Fahrt ohne Berührung: gleich dahinter setzen
 	w.police_moves.set_physics_process(true); w.police_moves._tick = 9999.0
 	var facing := Basis.looking_at(post.way,Vector3.UP)
-	put(Transform3D(facing,post.at-post.way*12.0+Vector3.UP*0.2)); car.speed = 14.0
-	for i in 80:
+	put(Transform3D(facing,post.at-post.way*34.0+Vector3.UP*0.2)); car.speed = 14.0
+	check(not post.node.visible and unit.car.response_model=="undercover" and unit.car.emergency=="police","Band versteckt hinter einer Zivilstreife")
+	var rolled_at := 0.0
+	for i in 190:
 		drive(Vector3(0,1,0)); await physics_frame
+		if rolled_at==0.0 and post.rolled:
+			rolled_at = (post.at-car.global_position).dot(post.way)
+			if shots:
+				for k in 14: await physics_frame
+				await snap("1bausgerollt",post.at+Vector3.UP*0.4,post.at-post.way*9.0+Vector3.UP*3.0-post.way.cross(Vector3.UP)*2.0)
+	check(rolled_at>6.0 and rolled_at<28.0,"Es rollt erst %.0f m vor dem Wagen aus" % rolled_at)
+	for i in 20: await process_frame
+	check(p.hud._car_status._warning.text.contains("Reifen"),"Warnung: %s" % p.hud._car_status._warning.text)
+	if shots:
+		p.hud._car_status._warn_left = 1.0
+		car.condition = Vector4(55,20,80,70)
+		RenderingServer.render_loop_enabled = true
+		for i in 30: await process_frame
+		root.get_texture().get_image().save_png("/tmp/perf/x_1czustand.png"); RenderingServer.render_loop_enabled = false
+		car.condition = Vector4.ONE*100.0
 	check(car.wheel_entities.all(func(wheel): return wheel.health<=0.0),"Alle vier Reifen platt")
 	check(not w.police_moves.posts.has(id) or w.police_moves.posts[id].state=="collect","Danach packen sie ein")
 	var waited := 0
@@ -108,6 +125,13 @@ func run() -> void:
 	put(Transform3D(Basis.looking_at(post.way,Vector3.UP),post.at+post.way*30.0+Vector3.UP*0.2)); car.speed = 12.0
 	await frames(6)
 	check(not w.police_moves.posts.has(id),"Vorbei: Sperre löst sich auf")
+	clear_posts()
+	pose = road(); put(pose); car.speed = 12.0
+	w.police_moves.set_physics_process(false)
+	w.police_moves.plan(1,car,&"police"); await frames(20)
+	post = w.police_moves.posts.values()[0]
+	check(w.population._dispatches.filter(func(u): return u.has("post") and u.role=="police").size()==2 and not post.has("node"),"Polizeisperre: zwei Streifen quer, keine Kegel")
+	await snap("3bpolizei",post.at+Vector3.UP*0.8,post.at-post.way*13.0+Vector3.UP*3.4+post.way.cross(Vector3.UP)*4.0)
 	clear_posts()
 	# PIT
 	var floor := StaticBody3D.new(); var shape := CollisionShape3D.new(); shape.shape = BoxShape3D.new(); shape.shape.size = Vector3(600,1,600); floor.add_child(shape); w.add_child(floor)

@@ -3221,6 +3221,11 @@ static func fire_pause(officer: Citizen) -> float:
 	return 1.0
 
 
+## Jede vierte Streife fährt in Zivil: aus der laufenden Nummer, also überall gleich.
+static func _undercover(serial: int, role: String, phase: Dictionary) -> bool:
+	return phase.get("undercover",false) or role in ["police","patrol_police"] and not phase.has("post") and absi(hash([serial,"zivil"]))%4==0
+
+
 @rpc("authority","call_remote","reliable")
 func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: int, subject: NodePath, count: int, phase := {}) -> void:
 	if has_node("Response%d" % serial):
@@ -3235,9 +3240,10 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 	if trade:
 		car.civilian_style = "van"
 	car.name = "Response%d" % serial
+	car.set_meta("plain_seed",serial*7+5)
 	car.transform = global_transform.affine_inverse() * pose
 	add_child(car)
-	car.build(0,not medical and role!="mafia" and not trade,medical,"fbi" if phase.get("fbi",false) else role)
+	car.build(0,not medical and role!="mafia" and not trade,medical,"fbi" if phase.get("fbi",false) else "undercover" if _undercover(serial,role,phase) else role)
 	if trade:
 		car.set_body_paint(Color("#eef0ee"))
 		for side in [-1,1]:

@@ -1,9 +1,9 @@
 extends Node3D
 ## Was die Polizei in Verfolgungen zusätzlich kann (county_population.gd fragt je Einheit nach, siehe controls):
 ##   PIT-Manöver: neben das Heck setzen und es zur Seite drücken, der Wagen dreht sich weg.
-##   Nagelsperre: zwei Beamte warten am Straßenrand neben dem Band. Ist der Flüchtige vorbei, rollen sie es ein,
-##   steigen ein und fahren hinterher.
-##   FBI-Sperre (ab 4 Sternen): zwei schwarze Wagen quer, vier Agenten dahinter.
+##   Nagelsperre: eine Zivilstreife parkt unauffällig am Rand, das Band liegt versteckt dahinter. Erst kurz bevor der
+##   Flüchtige da ist, schießt es über die Straße. Danach rollen die beiden es ein und fahren hinterher.
+##   Sperre (ab 3 Sternen): zwei Wagen quer, die Besatzung dahinter. Polizei, SWAT oder FBI, ohne Schilder.
 ## Der Host plant und entscheidet, die Figuren bewegt jeder Rechner selbst.
 
 const PIT_RANGE := 15.0
@@ -64,8 +64,8 @@ func _physics_process(delta: float) -> void:
 			_fast_since[peer] = now
 		if now-float(_fast_since[peer])<7.0 or posts.values().any(func(post): return post.peer==peer):
 			continue
-		if stars>=4 and now>float(_next_block.get(peer,0.0)):
-			if plan(peer,car,&"fbi"):
+		if stars>=3 and now>float(_next_block.get(peer,0.0)):
+			if plan(peer,car,&"police" if stars==3 else &"swat" if randf()<0.5 else &"fbi"):
 				_next_block[peer] = now+BLOCK_EVERY
 				_next_spikes[peer] = now+SPIKES_EVERY*0.5
 				continue
@@ -137,7 +137,7 @@ func plan(peer: int, car: Node3D, kind: StringName) -> bool:
 			continue
 		traffic.clear_way(ride,-1,gone-16.0,gone+16.0)
 		_serial += 1
-		var post := {"kind":kind,"at":at,"way":way,"peer":peer,"until":world.clock.seconds()+PATIENCE,"state":"wait","since":0.0,"hit":false}
+		var post := {"kind":kind,"at":at,"way":way,"peer":peer,"until":world.clock.seconds()+PATIENCE,"state":"wait","since":0.0,"hit":false,"rolled":false}
 		_place(_serial,post)
 		if not multiplayer.get_peers().is_empty():
 			_place.rpc(_serial,post)
@@ -149,19 +149,20 @@ func plan(peer: int, car: Node3D, kind: StringName) -> bool:
 func _man_post(id: int, post: Dictionary) -> void:
 	var population: Node3D = world.population
 	var right: Vector3 = post.way.cross(Vector3.UP).normalized()
-	var count := 2 if post.kind==&"fbi" else 1
+	var block: bool = post.kind!=&"spikes"
+	var count := 2 if block else 1
 	for slot in count:
 		var pose: Transform3D
-		if post.kind==&"fbi":
+		if block:
 			# Quer, leicht versetzt: Lücken nur ganz außen.
 			var side := -1.0 if slot==0 else 1.0
 			pose = Transform3D(Basis.looking_at((right*side+post.way*-0.28).normalized(),Vector3.UP),post.at+right*side*2.45+post.way*side*0.9)
 		else:
-			pose = Transform3D(Basis.looking_at(post.way,Vector3.UP),post.at+right*5.9+post.way*9.0)
+			pose = Transform3D(Basis.looking_at(post.way,Vector3.UP),post.at+right*5.6+post.way*3.5)
 		pose.origin.y = population._ground(Vector2(pose.origin.x,pose.origin.z)).y+0.12
 		population._dispatch_sequence += 1
-		var phase := {"mafia_van":false,"post":id,"slot":slot,"fbi":post.kind==&"fbi"}
-		var role := "swat" if post.kind==&"fbi" else "police"
+		var phase := {"mafia_van":false,"post":id,"slot":slot,"fbi":post.kind==&"fbi","undercover":not block}
+		var role := "swat" if post.kind in [&"fbi",&"swat"] else "police"
 		population.dispatch(population._dispatch_sequence,pose,post.at,role,post.peer,NodePath(),2,phase)
 		if not multiplayer.get_peers().is_empty():
 			population.dispatch.rpc(population._dispatch_sequence,pose,post.at,role,post.peer,NodePath(),2,phase)
@@ -186,13 +187,33 @@ func _judge(id: int, post: Dictionary) -> void:
 	var last: float = post.get("last",along)
 	post.last = along
 	if post.kind==&"spikes" and car and not post.hit:
-		_run_over(id,post,car)
+		if post.rolled:
+			_run_over(id,post,car)
+		elif along<0.0 and across<14.0 and -along<maxf(13.0,absf(car.speed)*0.95) and absf(car.speed)>3.0:
+			_roll_out(id)
+			if not multiplayer.get_peers().is_empty():
+				_roll_out.rpc(id)
 	if along>9.0 and last<=9.0 or along>14.0 or across>60.0 or along< -190.0:
 		# Vorbei, über das Band oder daneben: zusammenpacken und hinterher.
 		_tell_state(id,"collect" if post.kind==&"spikes" else "gone")
 	elif not car and here.distance_to(post.at)<26.0 or car and absf(car.speed)<1.5 and here.distance_to(post.at)<24.0:
 		# Er hält davor an: Dann gehen sie auf ihn los.
 		_tell_state(id,"gone")
+
+
+## Das Band schießt hinter dem Wagen hervor über beide Spuren.
+@rpc("authority","call_remote","reliable")
+func _roll_out(id: int) -> void:
+	if not posts.has(id):
+		return
+	posts[id].rolled = true
+	var strip: Variant = posts[id].get("node")
+	if is_instance_valid(strip):
+		strip.show()
+		strip.scale.x = 0.04
+		create_tween().tween_property(strip,"scale:x",1.0,0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		Sounds.play_at(self,&"swish",strip.global_position,40.0,4.0,0.7)
+		Sounds.play_at(self,&"heist_ratchet",strip.global_position,40.0,-2.0,1.5)
 
 
 ## Räder über den Nägeln: platt, auch bei allen anderen Wagen.
@@ -248,15 +269,16 @@ func _clear(id: int) -> void:
 @rpc("authority","call_remote","reliable")
 func _place(id: int, post: Dictionary) -> void:
 	posts[id] = post
+	if post.kind!=&"spikes":
+		return
+	# Ursprung am rechten Rand, dort liegt das Band zusammengeschoben hinter dem Wagen.
 	var root := Node3D.new()
 	add_child(root)
-	root.global_transform = Transform3D(Basis.looking_at(post.way,Vector3.UP),post.at)
+	root.global_transform = Transform3D(Basis.looking_at(post.way,Vector3.UP),post.at+post.way.cross(Vector3.UP).normalized()*(HALF_STRIP+0.9))
 	root.global_position.y = world.population._ground(Vector2(post.at.x,post.at.z)).y+0.09
 	post.node = root
-	if post.kind==&"spikes":
-		_build_strip(root)
-	else:
-		_build_block(root)
+	_build_strip(root)
+	root.visible = post.get("rolled",false)
 
 
 ## Scherengitter mit Nägeln, ein Mesh.
@@ -268,34 +290,14 @@ func _build_strip(root: Node3D) -> void:
 	var cells := 14
 	var wide := HALF_STRIP*2.0/cells
 	for i in cells:
-		var x := -HALF_STRIP+wide*(i+0.5)
+		var x := -HALF_STRIP*2.0-0.9+wide*(i+0.5)
 		for turn: float in [0.62,-0.62]:
 			_append(tool,Transform3D(Basis(Vector3.UP,turn),Vector3(x,0.02,0)),Vector3(0.05,0.025,0.72),steel)
 		for z: float in [-0.24,0.0,0.24]:
 			_append(tool,Transform3D(Basis(Vector3(1,0,1).normalized(),0.78),Vector3(x,0.075,z)),Vector3(0.022,0.10,0.022),spike)
-	_append(tool,Transform3D(Basis.IDENTITY,Vector3(HALF_STRIP+0.25,0.05,0)),Vector3(0.42,0.09,0.30),Color("#c9a227"))
+	_append(tool,Transform3D(Basis.IDENTITY,Vector3(-0.62,0.05,0)),Vector3(0.42,0.09,0.30),Color("#c9a227"))
 	var strip := _finish(root,tool)
 	strip.name = "Band"
-
-
-func _build_block(root: Node3D) -> void:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side: float in [-1.0,1.0]:
-		var x := side*6.0
-		for i in 6:
-			_append(tool,Transform3D(Basis.IDENTITY,Vector3(x+(i-2.5)*0.34,0.82,2.6)),Vector3(0.34,0.24,0.05),Color("#e8e6de") if i%2==0 else Color("#d2521f"))
-		for leg: float in [-0.8,0.8]:
-			_append(tool,Transform3D(Basis(Vector3.RIGHT,0.25),Vector3(x+leg,0.42,2.45)),Vector3(0.06,0.86,0.06),Color("#6f7678"))
-			_append(tool,Transform3D(Basis(Vector3.RIGHT,-0.25),Vector3(x+leg,0.42,2.75)),Vector3(0.06,0.86,0.06),Color("#6f7678"))
-	for i in 7:
-		# Leitkegel vor der Sperre
-		var at := Vector3((i-3)*1.55,0,7.5)
-		_append(tool,Transform3D(Basis.IDENTITY,at+Vector3(0,0.03,0)),Vector3(0.36,0.05,0.36),Color("#25282a"))
-		_append(tool,Transform3D(Basis.IDENTITY,at+Vector3(0,0.20,0)),Vector3(0.24,0.30,0.24),Color("#e0581f"))
-		_append(tool,Transform3D(Basis.IDENTITY,at+Vector3(0,0.40,0)),Vector3(0.17,0.12,0.17),Color("#f1efe8"))
-		_append(tool,Transform3D(Basis.IDENTITY,at+Vector3(0,0.55,0)),Vector3(0.10,0.18,0.10),Color("#e0581f"))
-	_finish(root,tool)
 
 
 static func _append(tool: SurfaceTool, pose: Transform3D, size: Vector3, color: Color) -> void:
@@ -339,11 +341,12 @@ func man(unit: Dictionary, post_id: int, slot: int) -> void:
 func _stand(unit: Dictionary, post: Dictionary, index: int) -> Vector3:
 	var right: Vector3 = post.way.cross(Vector3.UP).normalized()
 	var at: Vector3
-	if post.kind==&"fbi":
+	if post.kind!=&"spikes":
 		var side := -1.0 if int(unit.slot)==0 else 1.0
 		at = post.at+post.way*(3.1+side*0.9)+right*side*(1.5+index*1.9)
 	else:
-		at = post.at+right*(HALF_STRIP+1.5+index*0.9)+post.way*(0.4+index*3.2)
+		# Geduckt hinter dem Wagen; zum Einrollen kommt der erste ans Band.
+		at = post.at+right*(HALF_STRIP+3.9)+post.way*(2.6+index*1.7)
 	return world.population._ground(Vector2(at.x,at.z))
 
 
@@ -379,12 +382,12 @@ func _hold(unit: Dictionary, post: Dictionary, now: float, delta: float) -> void
 		if world.security.pose_subdued(officer,delta):
 			continue
 		var goal := _stand(unit,post,index)
-		var text := "Bewacht die Sperre" if post.kind==&"fbi" else "Wartet am Nagelband"
+		var text := "Bewacht die Sperre" if post.kind!=&"spikes" else ""
 		var visible_point := Vector3.INF
 		if post.state=="collect" and index==0:
 			# Zur Mitte laufen, Band einrollen.
 			var spent := now-float(post.since)
-			goal = world.population._ground(Vector2(post.at.x,post.at.z))+post.way*0.7
+			goal = world.population._ground(Vector2(post.at.x,post.at.z)+Vector2(post.way.cross(Vector3.UP).x,post.way.cross(Vector3.UP).z)*(HALF_STRIP+0.4))+post.way*0.5
 			text = "Rollt das Nagelband ein"
 			if officer.global_position.distance_to(goal)<1.3 or spent>6.0:
 				var strip: Variant = post.get("node")
@@ -393,11 +396,11 @@ func _hold(unit: Dictionary, post: Dictionary, now: float, delta: float) -> void
 					if strip.scale.x<=0.03 and multiplayer.is_server():
 						_tell_state(unit.post,"gone")
 						return
-		elif suspect and suspect.health>0:
+		elif suspect and suspect.health>0 and (post.kind!=&"spikes" or post.rolled):
 			visible_point = population._tracked_suspect(officer,suspect,world.field_site.occupied_car(unit.peer))
 		officer.response_look = visible_point if visible_point.is_finite() else post.at-post.way*40.0+Vector3.UP
 		var gentle: bool = world.crime.nonlethal(unit.peer)
-		officer.armed = visible_point.is_finite() and visible_point.distance_to(officer.global_position)<(46.0 if post.kind==&"fbi" else 26.0) and not gentle
+		officer.armed = visible_point.is_finite() and visible_point.distance_to(officer.global_position)<(46.0 if post.kind!=&"spikes" else 26.0) and not gentle
 		if officer.armed and multiplayer.is_server() and officer.can_fire_on_sight(suspect.get_instance_id(),now) and now>=officer.next_response_action:
 			officer.next_response_action = now+(randf_range(0.8,1.3)+index*0.12)*population.fire_pause(officer)
 			world.field_site.queue_police_shot(officer,visible_point,suspect,null,24)

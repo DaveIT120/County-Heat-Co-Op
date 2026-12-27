@@ -6,7 +6,7 @@ const ARMY_JEEP_SEED := -3
 const ARMY_TRUCK_SEED := -4
 const TAXI_SEED := -5
 var lamps: Array[MeshInstance3D] = []
-var roof_lights: Array[MeshInstance3D] = []
+var roof_lights: Array[Node3D] = []
 var siren: AudioStreamPlayer3D
 var siren_on := false
 var emergency := ""
@@ -153,7 +153,9 @@ func needs_pick() -> bool:
 func build(serial: int, police := false, medical := false, variant := "") -> void:
 	var color: String = "#"+Kit.street_base(serial).to_html(false) if civilian_style!="supercar" else ["#e8a51c","#d02027","#2563d9","#8ce04a","#f4f4f0"][posmod(serial/6,5)]
 	var army := serial in [ARMY_JEEP_SEED,ARMY_TRUCK_SEED]
-	set_body_paint(Color("#505840" if army else "#151618" if variant in ["mafia","fbi"] else "#d9dedb" if police or medical else color))
+	if variant=="undercover":
+		color = "#"+Kit.street_base(int(get_meta("plain_seed",serial))).to_html(false)
+	set_body_paint(Color("#505840" if army else "#151618" if variant in ["mafia","fbi"] else "#d9dedb" if (police or medical) and variant!="undercover" else color))
 	if serial==TAXI_SEED:
 		set_body_paint(Color("#e5b842"))
 		_build_taxi_trim()
@@ -193,6 +195,10 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 			plate.rotation.y = side*PI*0.5
 			add_child(plate)
 	add_to_group("county_emergency_car")
+	if variant=="undercover":
+		_build_undercover()
+		_build_distance_model(serial)
+		return
 	var badge := Props.material("#b53e39" if medical else "#1d2024" if variant=="fbi" else "#334a7b")
 	for side in [-1,1]:
 		Props.box(self,Vector3(0.024,0.17,2.25),Vector3(side*0.908,0.65,0),badge)
@@ -209,6 +215,29 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 	siren.bus = &"Sirens"
 	add_child(siren)
 	_build_distance_model(serial)
+
+
+## Zivilstreife: sieht aus wie jeder andere Wagen. Das Blaulicht sitzt hinter Scheibe und Kühlergrill und ist erst
+## zu sehen, wenn die Sirene läuft.
+func _build_undercover() -> void:
+	for side in [-1,1]:
+		var beacon := Props.material("#ff3a30" if side<0 else "#3a7bff")
+		beacon.emission_enabled = true
+		beacon.emission = beacon.albedo_color
+		beacon.emission_energy_multiplier = 2.4
+		var lamp := Props.pivot(self,Vector3.ZERO)
+		Props.box(lamp,Vector3(0.24,0.06,0.06),Vector3(side*0.26,1.00,-0.62),beacon)
+		Props.box(lamp,Vector3(0.15,0.06,0.03),Vector3(side*0.30,0.62,-2.06),beacon)
+		Props.box(lamp,Vector3(0.20,0.05,0.05),Vector3(side*0.28,1.06,1.10),beacon)
+		lamp.hide()
+		roof_lights.append(lamp)
+	siren = AudioStreamPlayer3D.new()
+	siren.stream = Sounds.track(&"siren")
+	siren.max_distance = 215
+	siren.unit_size = 24
+	siren.volume_db = -12
+	siren.bus = &"Sirens"
+	add_child(siren)
 
 
 func has_mafia_rails() -> bool:

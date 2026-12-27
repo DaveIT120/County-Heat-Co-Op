@@ -587,7 +587,7 @@ func _update_vehicle_icons(chart: Rect2) -> void:
 		var priority := helicopter
 		if vehicle is MapVehicle:
 			color = vehicle.body_color.lightened(0.24)
-			if vehicle is MapSedan and vehicle.emergency!="":
+			if vehicle is MapSedan and vehicle.emergency!="" and (vehicle.response_model!="undercover" or vehicle.siren_on):
 				priority = true
 				if vehicle.emergency=="medical":
 					color = Color("#d04e55")

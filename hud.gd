@@ -63,6 +63,7 @@ var _pickup_icon: Control
 var _pickup_label: Label
 var _pickup_left := 0.0
 var _live: Control
+var _car_status: Control
 var _escape := -1.0
 var _escape_blink := false
 var _in_dark := false
@@ -125,6 +126,8 @@ func _ready() -> void:
 	_live.draw.connect(_draw_live)
 	# Jede Änderung an den Anzeigen (queue_redraw von außen) zieht die Ebene mit nach.
 	draw.connect(_live.queue_redraw)
+	_car_status = preload("res://car_status.gd").new()
+	add_child(_car_status)
 	_pickup_toast = PanelContainer.new()
 	add_child(_pickup_toast)
 	_pickup_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -195,6 +198,9 @@ func confirm_hit(kind: StringName) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(player) and player.is_multiplayer_authority():
+		var car: Node3D = player.vehicle if is_instance_valid(player.vehicle) and player.car_pose>0.5 else null
+		_car_status.watch(car if car and car.get("wheel_entities")!=null and not car.is_in_group("player_helicopter") and not car.is_in_group("player_fighter") else null)
 	if _pickup_left>0.0:
 		_pickup_left = maxf(0.0,_pickup_left-delta)
 		_pickup_toast.modulate.a = minf(1.0,_pickup_left/0.35)
