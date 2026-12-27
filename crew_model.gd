@@ -626,6 +626,50 @@ func set_outfit(outfit: Dictionary) -> void:
 		CrewBody.refresh(self)
 
 
+var _dressed := {}
+
+## Bis auf die Boxershorts ausziehen oder wieder anziehen (resting.gd). Darunter ist Haut in der eigenen Farbe.
+func undress(bare: bool) -> void:
+	if bare==(not _dressed.is_empty()):
+		return
+	if not bare:
+		for material: StandardMaterial3D in _dressed.colors:
+			material.albedo_color = _dressed.colors[material][0]
+			Fabric.tag(material,_dressed.colors[material][1])
+		for part in _dressed.shorts:
+			part.queue_free()
+		var clothes: Dictionary = _dressed.outfit
+		_dressed = {}
+		_outfit = {}
+		set_outfit(clothes)
+		_refresh_cloth()
+		return
+	var worn := _outfit.duplicate()
+	set_outfit({})
+	_dressed = {"outfit":worn,"colors":{},"shorts":[]}
+	CrewBody.sleeves(self,false,false,false)
+	for material: StandardMaterial3D in [_shirt_material,_pants_material,_leather_material,_sole_material,_seam_material]:
+		_dressed.colors[material] = [material.albedo_color,Fabric.layer_of(material)]
+		material.albedo_color = _skin_material.albedo_color
+		Fabric.tag(material,Fabric.SKIN)
+	_refresh_cloth()
+	var cotton := Props.material("#2f6fb0")
+	var band := Props.material("#f1efe8")
+	var parts: Array = _dressed.shorts
+	parts.append(Props.box(_hips,Vector3(0.372,0.215,0.275),Vector3(0,-0.022,0),cotton))
+	parts.append(Props.box(_hips,Vector3(0.380,0.034,0.283),Vector3(0,0.082,0),band))
+	for leg in 2:
+		parts.append(Props.box(_thighs[leg],Vector3(0.180,0.165,0.222),Vector3(0,-0.075,0),cotton))
+		parts.append(Props.box(_thighs[leg],Vector3(0.184,0.020,0.226),Vector3(0,-0.150,0),band))
+
+
+func _refresh_cloth() -> void:
+	for material: StandardMaterial3D in [_shirt_material,_pants_material,_leather_material,_sole_material,_seam_material]:
+		Fabric.sync(material)
+	if has_meta("crew_body") or has_meta("crew_body_female"):
+		CrewBody.refresh(self)
+
+
 func set_carried_item(item: StringName) -> void:
 	if item == _carried_id:
 		return

@@ -502,6 +502,8 @@ func _physics_process(delta: float) -> void:
 		_pose_heist_extras(delta)
 		if at_terminal or (field_site and field_site.get_parent().casino.lounge.seats.has(get_multiplayer_authority())):
 			model.stool_pose()
+		elif field_site:
+			field_site.get_parent().resting.pose_model(self)
 		return
 	var bar: Node3D = field_site.get_parent().bar
 	if heist_time_ends>0.0 and field_site.get_parent().clock.seconds()>=heist_time_ends:
@@ -543,12 +545,17 @@ func _physics_process(delta: float) -> void:
 	var transit_text: String = transit.prompt(self,multiplayer.get_unique_id()) if input_enabled and not field_site.get_parent().train_view else ""
 	if transit_text.is_empty() and input_enabled and not field_site.get_parent().train_view:
 		transit_text = field_site.get_parent().taxi.prompt(self,multiplayer.get_unique_id())
+	if transit_text.is_empty() and input_enabled and field_site and car_pose<=0.0 and not field_site.get_parent().train_view:
+		transit_text = field_site.get_parent().resting.prompt(self)
 	_transit_prompt.show_text("[%s] %s" % [Bindings.display_name(&"interact"), transit_text] if not transit_text.is_empty() else "")
 	if is_instance_valid(taxi_vehicle):
 		_ride_taxi(delta)
 		return
 	if field_site and field_site.get_parent().execution.active(multiplayer.get_unique_id()):
 		field_site.get_parent().execution.drive(self,delta)
+		return
+	if field_site and field_site.get_parent().resting.busy(multiplayer.get_unique_id()):
+		field_site.get_parent().resting.drive(self,delta)
 		return
 	if field_site and field_site.get_parent().storage.acting(multiplayer.get_unique_id()):
 		field_site.get_parent().storage.drive(self,delta)

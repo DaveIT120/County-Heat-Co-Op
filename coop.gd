@@ -74,6 +74,8 @@ var gore: Node3D
 var traffic_stops: Node3D
 var races: Node3D
 var police_moves: Node3D
+var resting: Node3D
+var sleep_picker: Control
 var wounds: Node3D
 var storage: Node3D
 var execution: Node3D
@@ -167,6 +169,10 @@ func _ready() -> void:
 	traffic_stops.name = "TrafficStops"
 	add_child(traffic_stops)
 	traffic_stops.setup(self)
+	resting = preload("res://resting.gd").new()
+	add_child(resting)
+	resting.setup(self)
+	sleep_picker = resting.build_picker($Interface)
 	police_moves = preload("res://police_moves.gd").new()
 	add_child(police_moves)
 	police_moves.setup(self)
@@ -1058,6 +1064,9 @@ func _input(event: InputEvent) -> void:
 				lounge.change_seat(stool)
 				get_viewport().set_input_as_handled()
 				return
+	if _active_panel == null and local_gear and resting.handle(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _active_panel == null and local_gear and races.handle(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -1076,6 +1085,9 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		if event.is_action_pressed("interact") and business.try_collect(local_player):
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("interact") and resting.use(local_player):
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("interact") and taxi.board(local_player):
@@ -1182,6 +1194,7 @@ func _show_panel(panel: Control) -> void:
 		_paint_done = false
 	_active_panel = panel
 	paint_view.visible = panel == paint_view
+	sleep_picker.visible = panel == sleep_picker
 	home.visible = panel==home
 	keypad.visible = panel==keypad
 	cables.visible = panel==cables
@@ -1223,6 +1236,7 @@ func _local_in_bar() -> bool:
 
 
 func set_scope_only(active: bool) -> void:
+	active = active or resting!=null and resting.filming()
 	hint.visible = _active_panel == null and not active and not train_view
 	minimap.visible = _active_panel == null and not active and not train_view and not _local_in_bar()
 
@@ -1461,6 +1475,7 @@ func _start_solo(message: String) -> void:
 	traffic_stops.reset_session()
 	races.reset_session()
 	police_moves.reset_session()
+	resting.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()
@@ -1495,6 +1510,7 @@ func _host() -> void:
 	traffic_stops.reset_session()
 	races.reset_session()
 	police_moves.reset_session()
+	resting.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()
@@ -1534,6 +1550,7 @@ func _join() -> void:
 	traffic_stops.reset_session()
 	races.reset_session()
 	police_moves.reset_session()
+	resting.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()
@@ -1739,6 +1756,7 @@ func _roster_ready(roster: Array) -> void:
 		if heist:
 			heist.sync_peer(peer_id)
 		mod_garage.sync_peer(peer_id)
+		resting.sync_peer(peer_id)
 		groups.sync()
 		_refresh_crew()
 

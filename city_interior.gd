@@ -678,6 +678,11 @@ func _washroom(p: Vector3, height: float) -> void:
 
 
 func bedroom(p: Vector3, width: float, partial_partition := true) -> void:
+	var spot := Marker3D.new()
+	room.add_child(spot)
+	spot.position = p
+	spot.set_meta("rest_top",0.80)
+	spot.add_to_group("house_bed")
 	box(p+Vector3.UP*0.33,Vector3(1.72,0.47,2.45),wood,true)
 	box(p+Vector3.UP*0.65,Vector3(1.69,0.23,2.38),LINEN)
 	box(p+Vector3(0,0.79,0.34),Vector3(1.71,0.09,1.55),cloth)
