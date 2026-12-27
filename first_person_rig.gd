@@ -275,7 +275,13 @@ func arm_room() -> float:
 	return 0.082 if _cut==&"tee" else 0.106 if _cut==&"suit" else 0.098
 
 
+## Aus dem Autofenster: nur die rechte Hand, die linke bleibt drinnen.
+var one_handed := false
+
+
 func _connect_arms(spread: float) -> void:
+	if one_handed and action==&"":
+		_left.position = Vector3(-0.34,-1.5,-0.1)
 	_keep_apart(spread)
 	var hands := [_left, _right]
 	for index in hands.size():
@@ -570,7 +576,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_weapon.visible = _pistol_held and not servicing and not choking and not stowing
 	# Die zweite Waffe verschwindet immer zusammen mit der ersten.
 	if is_instance_valid(_twin):
-		_twin.visible = _weapon.visible and not executing and not _customizing
+		_twin.visible = _weapon.visible and not executing and not _customizing and not one_handed
 	for loader in _loaders:
 		loader.hide()
 	if is_instance_valid(_carried):

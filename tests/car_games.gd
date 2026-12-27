@@ -86,6 +86,23 @@ func run() -> void:
 				for i in 4:
 					hold(game,func(): return game.tight[game.at]>=game.low+0.05)
 					if i==1: key(game,KEY_SPACE); step(game,0.4); await shot("panel_b"); game.tight[game.at] = 0.0; key(game,KEY_SPACE,false)
+			&"windshield",&"windows":
+				for shard: Vector2 in game.shards.duplicate(): click(game,shard)
+				check(game.stage==1,"Splitter sind raus")
+				click(game,game._edge(0.0))
+				var t := 0.0
+				while game.stage==1 and t<20.0:
+					var move := InputEventMouseMotion.new()
+					move.position = game._edge(game.glue)+game.canvas.get_global_rect().position
+					game.handle(move); step(game,0.05); t += 0.05
+					if absf(t-2.0)<0.026: await shot("glass_a_%s" % base)
+				check(game.stage==2,"Kleber liegt ringsum")
+				click(game,game.pane)
+				var move := InputEventMouseMotion.new()
+				move.position = game.FRAME.get_center()+Vector2(3,2)+game.canvas.get_global_rect().position
+				game.handle(move); await shot("glass_b_%s" % base); click(game,Vector2.ZERO,false)
+				check(game.stage==3,"Scheibe sitzt")
+				for i in 4: click(game,game._edge(i/4.0))
 			&"spark_plug":
 				for i in 8:
 					key(game,KEY_A if i%2==0 else KEY_D); step(game,0.2)

@@ -9,7 +9,7 @@ const Parts := preload("res://vehicle_parts.gd")
 const LABOR := 15
 const WORKSHOP_PRICES := {&"repair": 300, &"tune": 450,
 	&"fasteners": 12, &"spark_plug": 24, &"drive_belt": 20, &"fuel_line": 32,
-	&"engine_block": 70, &"fuel_can": 20, &"tires": 35}
+	&"engine_block": 70, &"fuel_can": 20, &"tires": 35, &"windshield": 60, &"windows": 60}
 
 var _workshop_controls := {}
 

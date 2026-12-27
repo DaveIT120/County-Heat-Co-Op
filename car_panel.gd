@@ -8,8 +8,8 @@ const Parts := preload("res://vehicle_parts.gd")
 const Mods := preload("res://car_mods.gd")
 const Icon := preload("res://inventory_icon.gd")
 const Pictures := preload("res://item_pictures.gd")
-const SYSTEMS := [[&"engine","Motor"],[&"ignition","Zündung"],[&"line","Leitung"],[&"body","Karosserie"]]
-const SHELF := [&"fasteners",&"spark_plug",&"drive_belt",&"fuel_line",&"engine_block",&"fuel_can",&"tires"]
+const SYSTEMS := [[&"engine","Motor"],[&"ignition","Zündung"],[&"line","Leitung"],[&"body","Karosserie"],[&"windshield","Frontscheibe"],[&"windows","Scheiben"]]
+const SHELF := [&"fasteners",&"spark_plug",&"drive_belt",&"fuel_line",&"engine_block",&"fuel_can",&"tires",&"windshield",&"windows"]
 
 var gear: Node
 var car: Node3D
@@ -151,7 +151,7 @@ func _copy(node: Node3D, pose: Transform3D) -> void:
 
 
 func _snapshot() -> String:
-	return str([car.condition.round(),roundi(car.fuel),car.tire_health,car.installed_parts,car._wheel_parts(),car.mods,car.body_color,car.paint_job,car.wrecked,car.in_service,gear.inventory.slots.size()])
+	return str([car.condition.round(),roundi(car.fuel),car.tire_health,car.installed_parts,car._wheel_parts(),car.mods,car.body_color,car.paint_job,car.wrecked,car.glass.hurt,car.in_service,gear.inventory.slots.size()])
 
 
 func _process(delta: float) -> void:

@@ -218,7 +218,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if not is_instance_valid(taxi_vehicle) and transit_seat.x < 0 and (car_pose<=0.03 or event.is_action("interact")) and gear.handle_input(event):
 		return
-	if car_pose > 0.03 and _ridden_vehicle() and not phone_raised:
+	if lean>0.0 and gear.lean_input(event,_passenger_seat==0):
+		return
+	if car_pose > 0.03 and _ridden_vehicle() and not phone_raised and lean<=0.0:
 		if event.is_action_pressed("toggle_camera"):
 			_set_third_person(not third_person)
 			_car_view = int(third_person)
@@ -299,6 +301,8 @@ func _sync_cameras() -> void:
 		var eyes: Vector3 = vehicle.driver_view_position(_eye_offset,over_shoulder)
 		if _passenger_seat>0:
 			eyes += vehicle.crew_seat_position(_passenger_seat) - vehicle.driver_position()
+		if lean>0.0:
+			eyes = eyes.lerp(_lean_eye(),smoothstep(0.0,1.0,lean))
 		camera.global_transform = Transform3D(vehicle.global_basis.orthonormalized()*Basis(Vector3.UP,_car_look_yaw)*Basis(Vector3.RIGHT,_seat_pitch),eyes)
 	var ridden := _ridden_vehicle()
 	if ridden:
@@ -419,7 +423,68 @@ func view_direction() -> Vector3:
 	return Vector3.FORWARD.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,facing_heading())
 
 
+## Aus dem Autofenster lehnen: 0 sitzt, 1 ganz draußen. Rechte Maustaste halten.
+var lean := 0.0
+var _lean_was_third := false
+
+
+func _lean_side() -> float:
+	return -1.0 if _passenger_seat_of()%2==0 else 1.0
+
+
+func _passenger_seat_of() -> int:
+	return _passenger_seat if is_multiplayer_authority() else maxi(0,vehicle.passenger_seat(get_multiplayer_authority()))
+
+
+## Augen draußen neben dem Fenster.
+func _lean_eye() -> Vector3:
+	var seat: Vector3 = vehicle.to_local(vehicle.crew_seat_position(_passenger_seat_of()))
+	var cabin: AABB = vehicle.cabin_box()
+	return vehicle.to_global(Vector3(_lean_side()*(cabin.end.x+0.27),maxf(seat.y+0.80,cabin.end.y-0.02),seat.z-0.05))
+
+
+## Wo Kugeln einen Hinausgelehnten treffen.
+func lean_point() -> Vector3:
+	return _lean_eye()-Vector3.UP*0.22
+
+
+func _can_lean() -> bool:
+	if not _seat_engaged or car_pose<0.999 or not is_instance_valid(vehicle) or vehicle.get("glass")==null or vehicle.is_in_group("player_helicopter") or vehicle.is_in_group("player_fighter") \
+		or not input_enabled or phone_raised or at_terminal or health<=0 or is_downed() or gear.locked() or not Input.is_action_pressed("aim_weapon"):
+		return false
+	return true
+
+
+func _update_lean(delta: float) -> void:
+	var out := _can_lean()
+	if out and lean<=0.0:
+		var id: StringName = gear.car_weapon(_passenger_seat==0)
+		if id==&"":
+			if Input.is_action_just_pressed("aim_weapon"):
+				gear.notice("Am Steuer geht nur eine einhändige Waffe." if _passenger_seat==0 else "Du hast keine Waffe dabei.")
+			out = false
+		else:
+			gear.draw_in_car(id)
+	if out:
+		# Direkt an einer Wand geht das Fenster nicht weit genug auf.
+		var ignored: Array[RID] = [vehicle.get_rid()]
+		var way := PhysicsRayQueryParameters3D.create(vehicle.crew_seat_position(_passenger_seat)+Vector3.UP*0.7,_lean_eye(),1,ignored)
+		out = get_world_3d().direct_space_state.intersect_ray(way).is_empty()
+	var before := lean
+	lean = move_toward(lean,float(out),delta*5.0)
+	if before<=0.0 and lean>0.0:
+		_lean_was_third = third_person
+		if third_person:
+			_set_third_person(false)
+		# Der Blick geht gleich zum eigenen Fenster hinaus, wenn man nach vorn schaut.
+	elif before>0.0 and lean<=0.0 and _lean_was_third and _seat_engaged:
+		_set_third_person(true)
+	gear.rig.one_handed = lean>0.0 and _passenger_seat==0
+
+
 func tracer_eye_origin() -> Vector3:
+	if lean>0.5 and is_instance_valid(vehicle):
+		return _lean_eye()
 	var posture := _posture if is_multiplayer_authority() else _remote_posture
 	return global_position + Vector3.UP * (0.64 - posture.x * POSTURE_DROP - posture.y * 0.11)
 
@@ -496,9 +561,10 @@ func _physics_process(delta: float) -> void:
 		car_pose = lerpf(car_pose, _remote_seat, blend)
 		_posture = _posture.lerp(_remote_posture, blend)
 		_car_look_yaw = lerpf(_car_look_yaw, _remote_car_look, blend)
+		lean = move_toward(lean,float((_remote_kit & Catalog.AIM_KIT)!=0 and _remote_seat>0.95 and is_instance_valid(vehicle) and vehicle.get("glass")!=null),delta*5.0)
 		_action_progress = lerpf(_action_progress, _remote_action_progress, blend)
 		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge,
-			_remote_fists, _remote_service, _remote_service_item, _posture, _car_look_yaw)
+			_remote_fists, _remote_service, _remote_service_item, _posture, _pose_lean(_car_look_yaw), lean>0.3)
 		_pose_heist_extras(delta)
 		if at_terminal or (field_site and field_site.get_parent().casino.lounge.seats.has(get_multiplayer_authority())):
 			model.stool_pose()
@@ -967,9 +1033,26 @@ func _reset_posture() -> void:
 	_set_collider_crouched(false)
 
 
+## Figur auf den Fensterrahmen setzen. Den halben Blick dreht die Hüfte, den Rest der Oberkörper.
+func _pose_lean(look: float) -> float:
+	var out := smoothstep(0.0,1.0,lean)
+	if out<=0.0 and model.position==Vector3.ZERO:
+		return look
+	var side := 0.0
+	if out>0.0 and is_instance_valid(vehicle):
+		side = _lean_side()
+		var cabin: AABB = vehicle.cabin_box()
+		var seat: Vector3 = vehicle.to_local(vehicle.crew_seat_position(_passenger_seat_of()))
+		model.position = Vector3(side*(cabin.end.x-0.43+0.06),maxf(0.0,cabin.position.y+0.10-seat.y+0.18),0)*out
+	else:
+		model.position = Vector3.ZERO
+	model.rotation = Vector3(0,look*0.45*out,-side*0.14*out)
+	return look*lerpf(1.0,0.64,out)
+
+
 func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn_rate: float) -> void:
 	gear.update_gear(delta, planar_motion.length(), grounded)
-	var kit := int(gear.equipped and gear.held_item == &"" and car_pose < 0.03)
+	var kit := int(gear.equipped and gear.held_item == &"" and (car_pose < 0.03 or lean>0.3))
 	match gear.rig.action:
 		&"pickup": kit |= 2
 		&"reload": kit |= 4
@@ -995,7 +1078,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	model.set_finish(paint)
 	_share_finish(paint)
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge,
-		gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
+		gear.fists.pose,interaction,tool,_posture,_pose_lean(_car_look_yaw) if car_pose>0.0 else 0.0,lean>0.3)
 	_pose_heist_extras(delta)
 	gear.fire_after_pose()
 	var targets: PackedInt32Array = field_site.get_parent().motion_targets()
@@ -1239,6 +1322,7 @@ func _ride(delta: float, car: Car) -> void:
 	running = false
 	_shot_facing_time = 0.0
 	velocity = Vector3.ZERO
+	_update_lean(delta)
 	_sync_cameras()
 	_render_and_sync(delta, Vector2.ZERO, true, angle_difference(previous_yaw, rotation.y) / delta)
 

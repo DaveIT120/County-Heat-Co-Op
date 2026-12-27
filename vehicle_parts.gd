@@ -9,12 +9,14 @@ const PARTS := {
 	&"fuel_line": ["Kraftstoffleitung", 1, Vector2i(2, 1), &"line", 75.0, 0.04, 0.10, "Repariert die Kraftstoffversorgung und verringert Leistungsverluste."],
 	&"engine_block": ["Austauschmotor", 1, Vector2i(2, 1), &"engine", 100.0, 0.14, 0.12, "Ersetzt den Motor und verbessert die Leistungsreserven im Drift."],
 	&"fuel_can": ["Benzinkanister", 1, Vector2i(2, 2), &"fuel", 45.0, 0.0, 0.0, "Macht den Tank voll, wenn du sauber gießt. Höhere Stufen haben mehr Reserve, falls etwas daneben geht."],
+	&"windshield": ["Windschutzscheibe", 1, Vector2i(2, 1), &"windshield", 100.0, 0.0, 0.0, "Neue Frontscheibe. Je höher die Stufe, desto mehr Kugeln hält sie auf. Stufe 5 ist kugelsicher, gegen Raketen hilft sie nur ein bisschen."],
+	&"windows": ["Autoscheiben", 1, Vector2i(2, 1), &"windows", 100.0, 0.0, 0.0, "Seiten- und Heckscheiben im Satz. Je höher die Stufe, desto mehr Kugeln halten sie auf. Stufe 5 ist kugelsicher, gegen Raketen hilft sie nur ein bisschen."],
 	&"tires": ["Ersatzreifen", 1, Vector2i(2, 1), &"tires", 100.0, 0.26, 0.15, "Ersetzt genau den ausgewählten Reifen. Höhere Stufen verbessern Drift und Haltbarkeit."],
 }
 
 const DEFAULTS := {
 	&"body": &"fasteners", &"ignition": &"spark_plug", &"engine": &"engine_block",
-	&"line": &"fuel_line",
+	&"line": &"fuel_line", &"windshield": &"windshield", &"windows": &"windows",
 }
 
 static func id_for(base: StringName, level: int) -> StringName:
@@ -63,7 +65,9 @@ static func item(id: StringName) -> Dictionary:
 	var drift: float = data[DRIFT] * quality
 	var durability: float = data[DURABILITY] * quality
 	var description: String = data[DESCRIPTION]
-	if data[SYSTEM] != &"fuel":
+	if data[SYSTEM] in [&"windshield",&"windows"]:
+		description += "\nHält etwa %s Pistolentreffer" % ["einen","5","11","24","alle"][level-1]
+	elif data[SYSTEM] != &"fuel":
 		description += "\nWartung +%d %%   |   Drift +%d %%   |   Haltbarkeit +%d %%" % [roundi(service), roundi(drift * 100), roundi(durability * 100)]
 	else:
 		description += "\nReserve zum Verschütten +%d %%" % (15+14*level)

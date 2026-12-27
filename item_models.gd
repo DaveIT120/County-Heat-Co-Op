@@ -168,6 +168,14 @@ static func _vehicle_part(root: Node3D, id: StringName, held: bool) -> void:
 			pipe.rotation.z = PI * 0.5
 			for x in [-0.14, 0.14]:
 				Props.cylinder(root, 0.026, 0.07, Vector3(x, 0.025, 0), dark)
+		&"windshield",&"windows":
+			var clear := Props.material("#a9d3dc",0.0,0.1)
+			clear.albedo_color.a = 0.42
+			clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			for i in 1 if id==&"windshield" else 3:
+				var sheet := Props.box(root,Vector3(0.40 if id==&"windshield" else 0.26,0.20,0.010),Vector3(0,0.09,(i-1)*0.045 if id==&"windows" else 0.0),clear)
+				sheet.rotation.x = -0.25
+				Props.box(root,Vector3(0.42 if id==&"windshield" else 0.28,0.012,0.016),Vector3(0,-0.012,0.024+((i-1)*0.045 if id==&"windows" else 0.0)),dark)
 		&"spark_plug":
 			var axle := Props.cylinder(root, 0.023, 0.15, Vector3.ZERO, metal)
 			var ceramic := Props.cylinder(root, 0.025, 0.083, Vector3(0, 0.02, 0), Props.material("#eee3cd"))

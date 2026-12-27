@@ -13,7 +13,7 @@ const GAMES := {
 	&"fasteners":"res://car_games/panel_game.gd",&"spark_plug":"res://car_games/plug_game.gd",
 	&"drive_belt":"res://car_games/belt_game.gd",&"fuel_line":"res://car_games/pipe_game.gd",
 	&"engine_block":"res://car_games/engine_game.gd",&"fuel_can":"res://car_games/fuel_game.gd",
-	&"tires":"res://car_games/wheel_game.gd",
+	&"tires":"res://car_games/wheel_game.gd",&"windshield":"res://car_games/glass_game.gd",&"windows":"res://car_games/glass_game.gd",
 }
 
 var item: StringName
@@ -76,7 +76,7 @@ func fuel_level() -> float:
 
 func close() -> void:
 	set_process(false)
-	if is_instance_valid(game) and not game.done and fuel_level()>game.start*100.0+1.0:
+	if is_instance_valid(game) and not game.done and Parts.base_id(item)==&"fuel_can" and fuel_level()>game.start*100.0+1.0:
 		stopped_early.emit(item,fuel_level())
 	_drop_game()
 	if is_instance_valid(gear):

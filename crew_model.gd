@@ -947,7 +947,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 			Models.pose_mount(_held_parts,deployment)
 			_held_pistol.rotation.x -= sin(deployment*PI)*0.27
 		if is_instance_valid(_twin):
-			_twin.visible = not executing
+			_twin.visible = not executing and not (passenger_aim and seat>0.5)
 			if (kit & 12)==0:
 				_twin.rotation = _held_pistol.rotation*Vector3(1,-1,-1)
 		if _weapon_style==&"revolver" and (kit & 14)==0 and seat<0.04 and not executing and slide<0.2:

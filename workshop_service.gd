@@ -61,7 +61,7 @@ static func steps_for(service: StringName, wheel: int) -> Array:
 	match Parts.base_id(service):
 		&"tires": return [["wheel",service,wheel]]
 		&"fuel_can": return [["fuel",service,-1]]
-		&"fasteners": return [["body",service,-1]]
+		&"fasteners",&"windshield",&"windows": return [["body",service,-1]]
 	return [["engine",service,-1]]
 
 

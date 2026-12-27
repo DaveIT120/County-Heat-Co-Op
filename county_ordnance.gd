@@ -278,6 +278,8 @@ func explode(at: Vector3, reach: float, peer: int, normal := Vector3.UP, power :
 		if gap>reach+2.0 or not car.has_method("receive_bullet_damage") or car.wrecked:
 			continue
 		var share := 1.0 if car==direct or gap<reach*0.42 else clampf(1.0-(gap-1.5)/(reach+1.0),0.0,1.0)*0.9
+		if car.glass:
+			car.glass.blast(share)
 		if share*130.0*power>=car.condition.x:
 			traffic.kill_driver(car,peer,car.global_position+Vector3.UP*1.2,at,4,false)
 		car.condition.x = maxf(0.0,car.condition.x-share*130.0*power)

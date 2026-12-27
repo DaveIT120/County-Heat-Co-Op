@@ -135,6 +135,9 @@ func _vehicle_part() -> void:
 			draw_rect(Rect2(8, 11, 29, 13), DARK)
 			for index in range(3):
 				draw_rect(Rect2(11 + index * 8, 8, 5, 10), STEEL)
+		&"windshield",&"windows":
+			draw_colored_polygon(PackedVector2Array([Vector2(13,8),Vector2(34,8),Vector2(40,24),Vector2(7,24)]),Color(0.62,0.83,0.9,0.75))
+			draw_line(Vector2(17,20),Vector2(24,11),Color.WHITE,2.0)
 		&"fuel_line":
 			draw_polyline(PackedVector2Array([Vector2(7, 23), Vector2(16, 23), Vector2(16, 11), Vector2(38, 11)]), STEEL, 4)
 		&"drive_belt":

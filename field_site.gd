@@ -258,7 +258,7 @@ func _build_upgrade_benches() -> void:
 		var index := 0
 		for base in VehicleParts.PARTS:
 			var id := VehicleParts.id_for(base, level)
-			var at := Vector3((index - 3.0) * 0.62, 0.98, 0)
+			var at := Vector3((index - 4.0) * 0.50, 0.98, 0)
 			var model := Props.pivot(table, at)
 			Items.build(model, id)
 			_add_loot(table, model, id, id, 1, at + Vector3.UP * 0.09, Vector3(0.54, 0.44, 0.62))
@@ -1031,7 +1031,7 @@ func fire(player: CharacterBody3D, accuracy: float, weapon: StringName, suppress
 	var effective_range: float = Catalog.weapon(weapon).range
 	var forward := -view.global_basis.z
 	var aim := view.global_position + forward * effective_range
-	var view_hit := _shot_ray(view.global_position, aim)
+	var view_hit := _shot_ray(view.global_position, aim, _own_car(player))
 	if not view_hit.is_empty():
 		aim = view_hit.position
 	var direction := aim - from
@@ -1044,6 +1044,17 @@ func fire(player: CharacterBody3D, accuracy: float, weapon: StringName, suppress
 		_resolve_shot(multiplayer.get_unique_id(), from, direction, weapon, accuracy, suppressed, muzzle_shot, ejection)
 	else:
 		_request_shot.rpc_id(1, from, direction, weapon, accuracy, suppressed, muzzle_shot, ejection)
+
+
+## Wer sich aus dem Fenster lehnt, schießt nicht in den eigenen Wagen.
+func _own_car(player: CharacterBody3D) -> Array[RID]:
+	var own: Array[RID] = []
+	var ride := player.vehicle as Car
+	if player.lean>0.05 and is_instance_valid(ride):
+		own.append(ride.get_rid())
+		for wheel in ride.wheel_entities:
+			own.append(wheel.get_rid())
+	return own
 
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
@@ -1139,15 +1150,21 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	var right := direction.cross(Vector3.UP).normalized() if absf(direction.y) < 0.98 else Vector3.RIGHT
 	var up := right.cross(direction).normalized()
 	var spread := clampf(accuracy, 0.0, float(spec.spread) * 2.0)
+	var own := _own_car(shooter)
 	for pellet in range(spec.pellets):
 		var ray_dir := (direction + right * randf_range(-spread, spread) + up * randf_range(-spread, spread)).normalized()
 		var far := from + ray_dir * float(spec.range)
-		var hit := _vehicle_occupant_shot(from,far,_shot_ray(from,far)) if cover.is_empty() else cover
+		var hit := _vehicle_occupant_shot(from,far,_shot_ray(from,far,own),own) if cover.is_empty() else cover
 		var impact: Vector3 = hit.get("position", far)
 		var collider: Node = hit.get("collider")
+		var pierced := _through_glass(from,impact,weapon,shooter.vehicle if not own.is_empty() else null)
+		if pierced.stop.is_finite():
+			impact = pierced.stop
+			collider = null
+			hit = {"normal":-ray_dir}
 		var flesh := false
 		for other in get_parent().players.get_children():
-			if other==shooter or not cover.is_empty():
+			if other==shooter or not cover.is_empty() or not own.is_empty() and other.vehicle==shooter.vehicle:
 				continue
 			var contact := _player_bullet_impact(other,from,impact)
 			if not contact.is_finite():
@@ -1219,7 +1236,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 				vehicle_hits[vehicle] = {"body":0,"wheels":wheels}
 			if wheel_hit:
 				vehicle_hits[vehicle].wheels.append(collider.index)
-			else:
+			elif vehicle!=pierced.car:
 				vehicle_hits[vehicle].body += 1
 		var target := -2 if vehicle == car else int(collider.get_meta("target_index", -1)) if collider else -1
 		targets.append(FLESH if flesh else target)
@@ -1339,6 +1356,11 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 	var hit := _vehicle_occupant_shot(from,end,_shot_ray(from,end,excluded),excluded)
 	var collider: Node = hit.get("collider")
 	end = hit.get("position",end)
+	var pierced := _through_glass(from,end,officer.duty_weapon,escort)
+	if pierced.stop.is_finite():
+		end = pierced.stop
+		collider = null
+		hit = {"normal":-direction}
 	var flesh := false
 	var player_impact := _player_bullet_impact(player,from,end)
 	if rail and not player_impact.is_finite():
@@ -1357,7 +1379,7 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 		if collider is Wheel:
 			vehicle = collider.get_parent() as Car
 			wheels.append(collider.index)
-		vehicle.receive_bullet_damage(int(wheels.is_empty()),wheels,officer.duty_weapon)
+		vehicle.receive_bullet_damage(int(wheels.is_empty() and vehicle!=pierced.car),wheels,officer.duty_weapon)
 	elif collider and collider.is_in_group("county_actor"):
 		if collider.get("combat_phase")==null:
 			collider.wound_power = wound_power(officer.duty_weapon,from.distance_to(end))
@@ -1469,8 +1491,10 @@ func _rail_driver_impact(player: CharacterBody3D, from: Vector3, direction: Vect
 
 
 func _player_bullet_impact(player: CharacterBody3D, from: Vector3, to: Vector3) -> Vector3:
-	if not is_instance_valid(player) or player.health<=0 or player.car_pose>0.03:
+	if not is_instance_valid(player) or player.health<=0:
 		return Vector3.INF
+	if player.car_pose>0.03:
+		return _riding_player_impact(player,from,to)
 	# Players use collision layer zero for co-op movement. Use their live capsule for the bullet.
 	var shape: CapsuleShape3D = player.collider.shape
 	var center: Vector3 = player.collider.global_position
@@ -1483,6 +1507,60 @@ func _player_bullet_impact(player: CharacterBody3D, from: Vector3, to: Vector3) 
 	if closest[0].distance_squared_to(closest[1]) <= shape.radius*shape.radius:
 		return closest[0]
 	return Vector3.INF
+
+
+## Autoscheiben auf dem Weg der Kugel. Einfaches Glas zerspringt und lässt sie durch, besseres hält sie auf:
+## Dann steht in "stop", wo. "car" ist der Wagen, dessen Glas getroffen wurde.
+func _through_glass(from: Vector3, to: Vector3, weapon: StringName, skip: Node3D) -> Dictionary:
+	var result := {"stop":Vector3.INF,"car":null}
+	var near: Array = []
+	for car in get_tree().get_nodes_in_group("county_vehicle"):
+		if car==skip or not car is Car or not car.glass or not car.is_visible_in_tree():
+			continue
+		var middle: Vector3 = car.global_position+Vector3.UP
+		if Geometry3D.get_closest_point_to_segment(middle,from,to).distance_squared_to(middle)<9.0:
+			near.append(car)
+	near.sort_custom(func(a,b): return a.global_position.distance_squared_to(from)<b.global_position.distance_squared_to(from))
+	for car: Car in near:
+		var pane: int = car.glass.pane_for(from,to)
+		if pane<0:
+			continue
+		var at: Vector3 = car.glass.entry_point
+		result.car = car
+		var held: bool = not car.glass.broken(pane) and car.glass.tier(pane)>1
+		car.glass.damage(pane,weapon)
+		if held:
+			result.stop = at
+			return result
+		# Hinten wieder hinaus.
+		var middle := at+from.direction_to(to)*0.05
+		if car.cabin_box().has_point(car.to_local(middle)):
+			var behind: int = car.glass.pane_for(middle,to)
+			if behind>=0:
+				var out: Vector3 = car.glass.entry_point
+				var sturdy: bool = not car.glass.broken(behind) and car.glass.tier(behind)>1
+				car.glass.damage(behind,weapon)
+				if sturdy:
+					result.stop = out
+					return result
+	return result
+
+
+## Spieler im Auto: getroffen wird, wer sich hinauslehnt oder hinter einer kaputten Scheibe sitzt.
+func _riding_player_impact(player: CharacterBody3D, from: Vector3, to: Vector3) -> Vector3:
+	var car := player.vehicle as Car
+	if not is_instance_valid(car) or player.car_pose<0.95 or car.is_in_group("player_helicopter") or car.is_in_group("player_fighter"):
+		return Vector3.INF
+	var center: Vector3 = player.lean_point() if player.lean>0.5 else car.to_global(car.to_local(player.global_position)+Vector3(0,0.42,0))
+	# Beim großen Transporter endet der Strahl schon am Blech, die Kugel fliegt durch die offene Scheibe weiter.
+	var far := to+from.direction_to(to)*(1.6 if car.civilian_style=="bigvan" else 0.0)
+	var near := Geometry3D.get_closest_point_to_segment(center,from,far)
+	if near.distance_squared_to(center)>0.31*0.31:
+		return Vector3.INF
+	if player.lean>0.5:
+		return near if from.distance_to(near)<from.distance_to(to)+0.3 else Vector3.INF
+	var pane: int = car.glass.pane_for(from,near) if car.glass else -1
+	return near if pane>=0 and car.glass.broken(pane) else Vector3.INF
 
 
 func count_target_hits(targets: PackedInt32Array) -> void:

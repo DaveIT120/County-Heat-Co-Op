@@ -204,8 +204,8 @@ func _build() -> void:
 	_condition_display.outline_size = 5
 	_condition_display.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_condition_display.visible = false
-	var glass := Props.material("#6eafbd36", 0.12, 0.16)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var clear := Props.material("#6eafbd36", 0.12, 0.16)
+	clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if civilian_style.is_empty():
 		var bumper := _zone_skin(Kit.Zone.TRIM,steel)
 		Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, -1.99), bumper)
@@ -215,15 +215,18 @@ func _build() -> void:
 			Props.box(self, Vector3(0.69, 0.013, 0.018), Vector3(0, 0.65 + bar * 0.04, -1.966), steel)
 		Props.box(self, Vector3(1.56, 0.13, 0.31), Vector3(0, 1.13, -0.65), trim)
 		Props.box(self, Vector3(1.58, 0.13, 0.22), Vector3(0, 1.10, 1.26), trim)
-		var windshield := Props.box(self, Vector3(1.44, 0.50, 0.017), Vector3(0, 1.37, -0.631), glass)
+		var windshield := Props.box(self, Vector3(1.44, 0.50, 0.017), Vector3(0, 1.37, -0.631), clear)
 		windshield.rotation.x = -0.33
-		var rear_window := Props.box(self, Vector3(1.43, 0.49, 0.02), Vector3(0, 1.36, 1.24), glass)
+		var rear_window := Props.box(self, Vector3(1.43, 0.49, 0.02), Vector3(0, 1.36, 1.24), clear)
 		rear_window.rotation.x = 0.25
 	var tire_skin := _zone_skin(Kit.Zone.TIRES,rubber)
 	var rim_skin := _zone_skin(Kit.Zone.RIMS,trim if supercar else steel)
 	_zone_material(Kit.Zone.CABIN,trim)
 	_zone_material(Kit.Zone.SEATS,vinyl)
-	_zone_material(Kit.Zone.GLASS,glass)
+	_zone_material(Kit.Zone.GLASS,clear)
+	glass = preload("res://car_glass.gd").new()
+	add_child(glass)
+	glass.setup(self)
 	var rear_seat := Props.pivot(self, Vector3.ZERO)
 	rear_seat.visible = civilian_style not in ["pickup","van","supercar","bigvan"]
 	if civilian_style=="sport":
@@ -238,7 +241,7 @@ func _build() -> void:
 		if civilian_style.is_empty():
 			var pillar := Props.box(self, Vector3(0.073, 0.55, 0.073), Vector3(side * 0.758, 1.37, -0.625), roof_paint)
 			pillar.rotation.x = -0.33
-			Props.box(self, Vector3(0.022, 0.40, 0.63), Vector3(side * 0.759, 1.38, 0.86), glass)
+			Props.box(self, Vector3(0.022, 0.40, 0.63), Vector3(side * 0.759, 1.38, 0.86), clear)
 		Props.box(rear_seat, Vector3(0.21, 0.11, 0.12), Vector3(side * 0.46, 1.16, 1.07), vinyl)
 		Props.box(rear_seat, Vector3(0.075, 0.043, 0.09), Vector3(side * 0.23, 0.837, 0.96), trim)
 		Props.box(self, Vector3(0.55, 0.15, 0.53), Vector3(side * 0.44, 0.77, 0.17), vinyl)
@@ -418,9 +421,11 @@ func driver_view_position(eye_offset: Vector3, over_shoulder := 0.0) -> Vector3:
 	return driver_position()+global_basis*eye_offset
 
 
-func cabin_allows_shot(from: Vector3,to: Vector3) -> bool:
-	var start := to_local(from)
-	var end := to_local(to)
+## Scheiben: car_glass.gd
+var glass: Node3D
+
+
+func cabin_box() -> AABB:
 	var large := civilian_style=="bigvan"
 	var low := civilian_style in ["sport","supercar"]
 	var roof := 2.08 if large else 1.49 if low else 1.69
@@ -428,14 +433,20 @@ func cabin_allows_shot(from: Vector3,to: Vector3) -> bool:
 	var half_width := 1.02 if large else 0.86
 	var front := -1.32 if large else -0.85
 	var back := 0.57 if large else 1.35
-	var cabin := AABB(Vector3(-half_width,bottom,front),Vector3(half_width*2.0,roof-bottom,back-front))
+	return AABB(Vector3(-half_width,bottom,front),Vector3(half_width*2.0,roof-bottom,back-front))
+
+
+func cabin_allows_shot(from: Vector3,to: Vector3) -> bool:
+	var start := to_local(from)
+	var end := to_local(to)
+	var cabin := cabin_box()
 	if cabin.has_point(start):
 		return true
 	var entry: Variant = cabin.intersects_segment(start,end)
 	if entry==null:
 		return false
 	var pane: Vector3 = entry
-	return pane.y>bottom+0.035 and pane.y<roof-0.045
+	return pane.y>cabin.position.y+0.035 and pane.y<cabin.end.y-0.045 and not (glass and glass.blocks(from,to))
 
 
 func crew_seat_position(index: int) -> Vector3:
@@ -658,6 +669,9 @@ func _service_error(player: Node3D, item: StringName, wheel := -1) -> String:
 		if wheel_entities[wheel].health >= 99.95 and int(part.rarity) <= VehicleParts.level_of(wheel_entities[wheel].part):
 			return "Dieser Reifen braucht gerade keine Wartung."
 		return ""
+	elif part.system in [&"windshield",&"windows"]:
+		if driver_id!=0 or absf(speed)>=0.6 or player.global_position.distance_to(global_position)>3.6:
+			return "Stell dich neben den abgestellten Wagen."
 	elif not hood_open or not _can_service(player):
 		return "Am abgestellten Auto zuerst die Motorhaube öffnen."
 	var current: Dictionary = VehicleParts.item(installed_parts.get(part.system, &""))
@@ -673,6 +687,8 @@ func _service_value(system: StringName) -> float:
 		&"ignition": return condition.z
 		&"line": return condition.w
 		&"tires": return tire_health
+		&"windshield": return 100.0-glass.hurt.x*100.0 if glass else 100.0
+		&"windows": return 100.0-maxf(glass.hurt.y,maxf(glass.hurt.z,glass.hurt.w))*100.0 if glass else 100.0
 	return fuel
 
 
@@ -692,7 +708,7 @@ func _request_service(item: StringName, wheel: int, level: float) -> void:
 func workshop_error(service: StringName, wheel := -1) -> String:
 	match service:
 		&"repair":
-			return "Der Wagen ist in Ordnung." if condition==Vector4(100,100,100,100) and _wheel_health()==Vector4(100,100,100,100) else ""
+			return "Der Wagen ist in Ordnung." if condition==Vector4(100,100,100,100) and (not glass or glass.hurt==Vector4.ZERO) and _wheel_health()==Vector4(100,100,100,100) else ""
 		&"tune":
 			for system: StringName in [&"engine",&"ignition",&"line"]:
 				if VehicleParts.level_of(installed_parts.get(system,VehicleParts.DEFAULTS[system]))<3:
@@ -718,6 +734,8 @@ func apply_workshop_service(service: StringName, wheel := -1) -> bool:
 			for entry in wheel_entities:
 				entry.set_health(100.0)
 			burning = false
+			if glass:
+				glass.repair([0,1,2,3])
 			_refresh_damage_effect()
 		&"tune":
 			for system: StringName in [&"engine",&"ignition",&"line"]:
@@ -810,6 +828,9 @@ func _color_zones() -> void:
 			windows.material_override = pane
 		else:
 			windows.material_override = CivilianBody.glass_material()
+	if glass:
+		glass._shown = ""
+		glass.refresh()
 
 
 ## Bereich, zu dem ein Teil des Modells gehört, sonst -1. face: Dreieck der Karosserie.
@@ -847,6 +868,8 @@ func _apply_service(item: StringName, wheel := -1, level := -1.0) -> void:
 		&"engine": condition.y = restored
 		&"ignition": condition.z = restored
 		&"line": condition.w = restored
+		&"windshield": glass.repair([0])
+		&"windows": glass.repair([1,2,3])
 		&"fuel":
 			# Selbst getankt zählt, was getroffen hat; der Mechaniker macht voll.
 			fuel = maxf(fuel,clampf(level,0.0,100.0)) if level>=0.0 and is_finite(level) else 100.0
@@ -975,6 +998,8 @@ func reset_session() -> void:
 		wheel.part = &"tires"
 		wheel.set_health(100.0)
 	installed_parts = VehicleParts.DEFAULTS.duplicate()
+	if glass:
+		glass.set_hurt(Vector4.ZERO)
 	_update_part_bonuses()
 	burning = false
 	wrecked = false
@@ -992,6 +1017,8 @@ func sync_peer(peer: int) -> void:
 		trunk.snapshot.rpc_id(peer,trunk.inventory.slots,trunk.revision)
 		glovebox.snapshot.rpc_id(peer,glovebox.inventory.slots,glovebox.revision)
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned,passenger_id,_passenger_door_time,rear_id)
+		if glass and glass.hurt!=Vector4.ZERO:
+			glass._receive.rpc_id(peer,glass.hurt)
 		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job, mods)
 		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel, slip)
 
@@ -1289,6 +1316,8 @@ func _damage(impact: float, front: float) -> void:
 func _update_part_bonuses() -> void:
 	_drift_bonus = 0.0
 	_durability = 0.0
+	if glass:
+		glass.refresh()
 	for id in installed_parts.values():
 		var part := VehicleParts.item(id)
 		_drift_bonus += part.get("drift", 0.0)

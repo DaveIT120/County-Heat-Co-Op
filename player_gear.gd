@@ -224,7 +224,7 @@ func toggle_lamp() -> void:
 
 
 func wants_aim() -> bool:
-	return equipped and player.input_enabled and player.car_pose < 0.03 and not busy() and not customizing \
+	return equipped and player.input_enabled and (player.car_pose < 0.03 or player.lean>0.6) and not busy() and not customizing \
 		and (not Catalog.weapon(weapon_id).mounted or deploying and deployment_time >= 0.43) and Input.is_action_pressed("aim_weapon")
 
 
@@ -294,7 +294,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 			_zoom(target, 0.18)
 		player.third_person_camera.fov = clampf(Catalog.aim_fov(magnification), 53.0, 68.0) if aim else Catalog.BASE_FOV
 	_third_shot_ready = false
-	if (_fire_pressed or _third_shot_queued or _automatic_fire()) and available and not driving and equipped \
+	if (_fire_pressed or _third_shot_queued or _automatic_fire()) and available and (not driving or player.lean>0.6) and equipped \
 		and (not Catalog.weapon(weapon_id).mounted or deploying and deployment_time >= 0.43):
 		_third_shot_queued = false
 		if player.third_person and _has_round_to_fire() and _fire_delay <= 0.0:
@@ -311,7 +311,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_mount_aim_pressed = false
 	var first_person_aim: bool = aim and not player.third_person
 	rig.hold_out(site.get_parent().execution.held_body(player) if site and not player.third_person else null,player.camera)
-	rig.update_view(delta, not player.at_terminal and (not player.third_person or customizing) and (not driving or player.phone_raised), planar_speed, grounded, player.running,
+	rig.update_view(delta, not player.at_terminal and (not player.third_person or customizing) and (not driving or player.phone_raised or player.lean>0.12), planar_speed, grounded, player.running,
 		first_person_aim,throw_charge,magnification,fists.pose,activity_pose(),activity_tool(),player._posture,
 		smoothstep(0.02,0.43,deployment_time))
 	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0
@@ -1064,12 +1064,58 @@ func paint_weapon(id: StringName, paint: Dictionary) -> void:
 	_refresh()
 
 
+## Womit man aus dem Auto schießen kann: am Steuer nur einhändig, auf den anderen Plätzen alles außer Stativwaffen.
+func fits_car(id: StringName, driver: bool) -> bool:
+	if not _weapons.has(id) or inventory.count(id)==0:
+		return false
+	var spec := Catalog.weapon(id)
+	return (int(spec.slot)==1 or id==&"machine_pistol") if driver else not spec.mounted
+
+
+func car_weapon(driver: bool) -> StringName:
+	if equipped and fits_car(weapon_id,driver):
+		return weapon_id
+	for id in ([_assigned[1],_assigned[0]] if driver else [_assigned[0],_assigned[1]])+_weapons.keys():
+		if fits_car(id,driver):
+			return id
+	return &""
+
+
+func draw_in_car(id: StringName) -> void:
+	if equipped and weapon_id==id and held_item==&"":
+		return
+	_draw_weapon(id)
+
+
+## Tasten, während man sich aus dem Fenster lehnt.
+func lean_input(event: InputEvent, driver: bool) -> bool:
+	if event.is_action_pressed("fire"):
+		if rig.action==&"reload_shell" and loaded>0:
+			rig.cancel_shell_reload()
+		_fire_pressed = true
+	elif event.is_action_pressed("reload"):
+		reload()
+	elif not driver and not busy() and event.is_action_pressed(Bindings.SLOT_ACTIONS[0]) and fits_car(_assigned[0],false):
+		_draw_weapon(_assigned[0])
+	elif not driver and not busy() and event.is_action_pressed(Bindings.SLOT_ACTIONS[1]) and fits_car(_assigned[1],false):
+		_draw_weapon(_assigned[1])
+	elif wants_aim() and (event.is_action_pressed("zoom_in") or event.is_action_pressed("zoom_out")):
+		_step_zoom(1 if event.is_action_pressed("zoom_in") else -1)
+	else:
+		return false
+	return true
+
+
 func equip_weapon(id: StringName) -> void:
 	if carrying_cargo() or busy() or player.car_pose > 0.03 or not _weapons.has(id) or inventory.count(id) == 0:
 		return
 	if in_weapon_free_zone():
 		notice("In der Bar bleiben Waffen stecken.")
 		return
+	_draw_weapon(id)
+
+
+func _draw_weapon(id: StringName) -> void:
 	weapon_id = id
 	_set_carried_item(&"")
 	equipped = true
@@ -1251,6 +1297,8 @@ func _fire() -> void:
 	rig.kick()
 	var kick := 0.012 if attachments.barrel == &"brake" else (0.047 if spec.pellets > 1 else 0.030)
 	player.camera.rotation.x = minf(player.camera.rotation.x + kick, player.MAX_PITCH)
+	if player.lean>0.0:
+		player._seat_pitch = minf(player._seat_pitch+kick,player.MAX_PITCH)
 	player._sync_cameras()
 	_refresh()
 
@@ -1267,7 +1315,7 @@ func ammo_for_slot(slot: int) -> StringName:
 
 
 func reload() -> void:
-	if not equipped or busy() or player.car_pose > 0.03:
+	if not equipped or busy() or player.car_pose > 0.03 and player.lean<0.3:
 		return
 	if loaded >= magazine_capacity():
 		notice("Magazine is full")
@@ -1303,7 +1351,7 @@ func _finish_action(action: StringName) -> void:
 			loaded += inventory.remove(ammo,1)
 			_play_sound(&"lockpick")
 			_refresh()
-		if loaded<magazine_capacity() and inventory.count(ammo)>0 and player.health>0 and player.car_pose<0.03 and player.input_enabled:
+		if loaded<magazine_capacity() and inventory.count(ammo)>0 and player.health>0 and (player.car_pose<0.03 or player.lean>0.3) and player.input_enabled:
 			rig.play_action(&"reload_shell")
 		return
 	if action == &"reload":
