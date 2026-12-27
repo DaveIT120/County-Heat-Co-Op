@@ -40,6 +40,8 @@ var incoming_origin := Vector3.ZERO
 var player: Node3D
 var reticle_visible := false
 var _optical_crosshair := false
+## Bits: linkes, rechtes Bein, linker, rechter Arm gebrochen, linker Arm ab (player.gd).
+var injuries := 0
 var _scope_zoom := 0
 var _throw_charge := -1.0
 var _scope_only := false
@@ -408,6 +410,15 @@ func _draw() -> void:
 	_label(hp + Vector2(125, 22), str(health), 18, TEXT)
 	_pen.draw_rect(Rect2(hp + Vector2(12, 35), Vector2(150, 9)), Color("#404b50"))
 	_pen.draw_rect(Rect2(hp + Vector2(12, 35), Vector2(1.5 * mini(health, 100), 9)), HIT if health <= 30 else Color("#81dcaf"))
+	if injuries != 0:
+		var names: Array[String] = []
+		if injuries & 3:
+			names.append("Beine gebrochen" if injuries & 3 == 3 else "Bein gebrochen")
+		if injuries & 12:
+			names.append("Arme gebr." if injuries & 12 == 12 else "Arm gebrochen" if names.is_empty() else "Arm")
+		if injuries & 16:
+			names.append("Arm ab")
+		_label(hp + Vector2(12, 56), " · ".join(names), 10, HIT, 156)
 	if health > 100:
 		_pen.draw_rect(Rect2(hp + Vector2(12, 35), Vector2(3.0 * (health - 100), 9)), Color("#f2c14e"))
 	if not vest_label.is_empty():

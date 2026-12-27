@@ -66,4 +66,4 @@ func _health_diagram(overlay: Control) -> void:
 		overlay.draw_colored_polygon(PackedVector2Array([anchor,anchor-arrow*7+arrow.orthogonal()*3,anchor-arrow*7-arrow.orthogonal()*3]),Color("#bec9bf"))
 		overlay.draw_rect(Rect2(x,y,91,9),Color("#354645"))
 		overlay.draw_rect(Rect2(x,y,91.0*health/100.0,9),tint)
-		overlay.draw_string(ThemeDB.fallback_font,Vector2(x,y-4),"%s %d" % [gear.player.BODY_REGIONS[region],health],HORIZONTAL_ALIGNMENT_LEFT,96,11,Color.WHITE)
+		overlay.draw_string(ThemeDB.fallback_font,Vector2(x,y-4),"%s %s" % [gear.player.BODY_REGIONS[region],"ab" if region==&"left_arm" and gear.player.lost_arm else "gebr." if gear.player.broken.has(region) else str(health)],HORIZONTAL_ALIGNMENT_LEFT,96,11,Color.WHITE)

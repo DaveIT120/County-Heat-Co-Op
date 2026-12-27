@@ -328,6 +328,11 @@ func _boom(at: Vector3, reach: float, normal: Vector3, power: float) -> void:
 				share *= 0.35
 			player.take_bullet(4 if share>0.55 else 1,player.global_position,at)
 			player.apply_damage(roundi(lerpf(12.0,145.0,share)*power),at,&"blast")
+			if player.health>0 and not is_instance_valid(player.vehicle):
+				if share>0.40 and randf()<0.25:
+					player.lose_arm(at.direction_to(player.global_position)*3.0)
+				var away := at.direction_to(player.global_position+Vector3.UP*0.4)
+				world.tumble.knock((away+Vector3.UP*0.45).normalized()*lerpf(5.0,19.0,share)*power)
 	if not _near_view(at,170.0):
 		return
 	_flash.global_position = at+normal*0.6

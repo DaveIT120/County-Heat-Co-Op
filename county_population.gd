@@ -3486,8 +3486,8 @@ func _run_over(pace: float, push: Vector3) -> void:
 	if not player or player.health<=0 or player.car_pose>0.03:
 		return
 	preload("res://field_audio.gd").play_at(self,&"object_impact",player.global_position,30.0,1.0,0.7)
-	player.velocity = push
-	player.apply_damage(roundi(pace*3.4),player.global_position-push)
+	world.tumble._safe = 1.0
+	world.tumble.knock(push*1.25,roundi(pace*2.0))
 
 
 func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2Array) -> void:

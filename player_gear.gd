@@ -192,6 +192,8 @@ func handle_input(event: InputEvent) -> bool:
 			site.get_parent().gore.request_clean(site.get_parent().gore.reachable(player))
 		else:
 			inspect()
+	elif event.is_action_pressed("use_medicine"):
+		use_medicine()
 	elif event.is_action_pressed("holster"):
 		set_equipped(not equipped)
 	elif wants_aim() and (event.is_action_pressed("zoom_in") or event.is_action_pressed("zoom_out")):
@@ -270,7 +272,9 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_fire_delay = maxf(0.0, _fire_delay - delta)
 	_message_time = maxf(0.0, _message_time - delta)
 	var driving: bool = player.car_pose > 0.03
-	var available: bool = player.input_enabled and rig.action==&"" and not customizing and (activity_pose().x<0.0 or dragging()) and not player.is_downed()
+	var available: bool = player.input_enabled and rig.action==&"" and not customizing and (activity_pose().x<0.0 or dragging()) and not player.is_downed() and not player.tumbling()
+	rig.one_handed = player.lost_arm or player.lean>0.0 and player._passenger_seat==0
+	rig.armless = player.lost_arm
 	_focus = site.looked_at(player) if available and site else &""
 	if available and site and _focus==&"" and site.get_parent().get("heist"):
 		_focus = site.get_parent().heist.nearby_focus(player)
@@ -765,6 +769,43 @@ func request_vehicle_service(item: StringName, wheel := -1) -> String:
 	return ""
 
 
+## Verband: ein Knochen und etwas Gesundheit. Erste-Hilfe-Kasten: alles, sogar ein neuer Arm.
+func use_medicine(index := -1) -> bool:
+	if index<0:
+		var wanted := [&"first_aid",&"bandage"] if player.lost_arm or player.broken.size()>1 else [&"bandage",&"first_aid"]
+		for item: StringName in wanted:
+			for i in inventory.slots.size():
+				if index<0 and inventory.slots[i].item==item:
+					index = i
+		if index<0:
+			notice("Du hast keinen Verband und keinen Erste-Hilfe-Kasten.")
+			return false
+	if index>=inventory.slots.size() or not inventory.slots[index].item in [&"bandage",&"first_aid"]:
+		return false
+	if busy() or activity_pose().x>=0.0 or player.health<=0 or carrying_cargo() or player.tumbling() or player.is_downed() or player.lean>0.0:
+		return false
+	var item: StringName = inventory.slots[index].item
+	if item==&"bandage" and player.lost_arm and player.broken.is_empty() and player.health>=100:
+		notice("Ein Verband reicht nicht für einen Arm. Du brauchst einen Erste-Hilfe-Kasten.")
+		return false
+	if player.health>=100 and player.broken.is_empty() and not player.lost_arm:
+		notice("Dir fehlt nichts.")
+		return false
+	if inventory.remove_from_slot(index,1)!=1:
+		return false
+	service_pose = Vector2(0,-14)
+	service_item = item
+	_refresh()
+	_play_sound(&"cloth")
+	var animation := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	animation.tween_property(self,"service_pose:x",1.0,2.4 if item==&"bandage" else 4.2)
+	animation.tween_callback(func():
+		end_service_pose()
+		if player.health>0:
+			player.treat(item))
+	return true
+
+
 func light_blunt(index: int) -> bool:
 	if busy() or activity_pose().x>=0.0 or player.health<=0 or player.car_pose>0.03 or carrying_cargo():
 		return false
@@ -937,7 +978,7 @@ func receive_stack(item: StringName, quantity: int, state: Dictionary) -> int:
 
 
 func locked() -> bool:
-	return rig.action == &"pickup" or site != null and (site.get_parent().execution.active(player.get_multiplayer_authority()) or site.get_parent().storage.acting(player.get_multiplayer_authority()))
+	return rig.action == &"pickup" or site != null and (site.get_parent().execution.active(player.get_multiplayer_authority()) or site.get_parent().storage.acting(player.get_multiplayer_authority()) or player.tumbling())
 
 
 func activity_pose() -> Vector2:
@@ -1291,6 +1332,10 @@ func _fire() -> void:
 		accuracy *= 0.67
 	if player.running:
 		accuracy *= 1.8
+	if player.broken.has(&"left_arm") or player.broken.has(&"right_arm"):
+		accuracy *= 1.7
+	if player.lost_arm:
+		accuracy *= 1.4 if int(spec.slot)==1 else 2.2
 	if player.third_person:
 		player.hold_shooting_heading()
 	site.fire(player, accuracy, weapon_id, attachments.barrel == &"suppressor")

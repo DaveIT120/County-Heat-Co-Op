@@ -139,6 +139,8 @@ func catalog() -> Dictionary:
 			guns[WARE+str(id)] = ["%s ×%d" % [Catalog.item(id).name,world.market.stock_quantity(id)],world.market.price(id),PARCEL,"Munition"]
 		for id in Catalog.PARTS:
 			guns[WARE+str(id)] = [Catalog.item(id).name,world.market.price(id),PARCEL,"Aufsätze"]
+		for id in world.market.MEDICINE:
+			guns[WARE+str(id)] = [Catalog.item(id).name,world.market.price(id),PARCEL,"Erste Hilfe"]
 		var clothes := {}
 		var racks := Outfits.STORE.keys()
 		racks.sort_custom(func(a,b): return Outfits.STORE[a]<Outfits.STORE[b])

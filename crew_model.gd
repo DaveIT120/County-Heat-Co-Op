@@ -859,6 +859,10 @@ func _step_leg(index: int, reach: float, planted: float, crouch: float, upright:
 	return Vector3(atan2(-foot.z,-foot.y)+lead,asin(clampf(foot.x/far,-0.8,0.8)),bend-PI)
 
 
+var limp := 0.0
+var _limp := 0.0
+
+
 func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0,
 		fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, car_look := 0.0,
 		passenger_aim := false, weapon_hand := 1) -> void:
@@ -899,6 +903,11 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_hips.rotation.z = -_step_direction.x * _walk_weight * lerpf(0.13, 0.045, _aim_weight)
 	_hips.rotation.x = lerpf(lerpf(_run_weight * -0.20 * (1.0 - seat) * (1.0 - _aim_weight), lerpf(-0.46,-0.29,_hold_weight), crouch), 0.23, slide)
 	_hips.rotation.y = 0.0
+	# Gebrochenes Bein: Er knickt zur Seite ein.
+	_limp = move_toward(_limp,limp*minf(1.0,speed),delta*5.0)
+	if _limp!=0.0:
+		_hips.rotation.z -= _limp*0.20
+		_hips.position.y -= absf(_limp)*(0.07+0.05*sin(_phase))
 	var seated_passenger := service.y == -12.0
 	var seat_arms := 0.0 if passenger_aim or seated_passenger else seat
 	var over_shoulder := smoothstep(0.30, 2.45, absf(car_look)) * seat_arms

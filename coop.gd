@@ -77,6 +77,8 @@ var police_moves: Node3D
 var resting: Node3D
 var home_use: Node3D
 var ordnance: Node3D
+## Spieler als Ragdoll: county_tumble.gd
+var tumble: Node3D
 var tanks: Node3D
 var plan_editor: PanelContainer
 var power: Node3D
@@ -175,6 +177,9 @@ func _ready() -> void:
 	power = preload("res://county_power.gd").new()
 	add_child(power)
 	power.setup(self)
+	tumble = preload("res://county_tumble.gd").new()
+	add_child(tumble)
+	tumble.setup(self)
 	ordnance = preload("res://county_ordnance.gd").new()
 	add_child(ordnance)
 	ordnance.setup(self)
@@ -1507,6 +1512,7 @@ func _start_solo(message: String) -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	ordnance.reset_session()
+	tumble.reset_session()
 	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()
@@ -1546,6 +1552,7 @@ func _host() -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	ordnance.reset_session()
+	tumble.reset_session()
 	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()
@@ -1590,6 +1597,7 @@ func _join() -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	ordnance.reset_session()
+	tumble.reset_session()
 	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()

@@ -277,10 +277,11 @@ func arm_room() -> float:
 
 ## Aus dem Autofenster: nur die rechte Hand, die linke bleibt drinnen.
 var one_handed := false
+var armless := false
 
 
 func _connect_arms(spread: float) -> void:
-	if one_handed and action==&"":
+	if one_handed and (armless or action==&""):
 		_left.position = Vector3(-0.34,-1.5,-0.1)
 	_keep_apart(spread)
 	var hands := [_left, _right]

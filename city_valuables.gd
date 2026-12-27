@@ -9,6 +9,8 @@ const DRINK_CASES := {
 const MELEE := [&"knife", &"brass_knuckles", &"flashlight"]
 # Display name, stack, trunk footprint, rarity, description, average value.
 const ITEMS := {
+	&"bandage":["Verband",5,Vector2i.ONE,1,"Heilt einen gebrochenen Knochen und 30 Gesundheit.",15],
+	&"first_aid":["Erste-Hilfe-Kasten",2,Vector2i.ONE,3,"Heilt alle Brüche, die ganze Gesundheit und näht sogar einen Arm wieder an.",60],
 	&"boltcutter":["Bolzenschneider",1,Vector2i(2,1),1,"Öffnet markierte Stellen am Militärzaun.",130],
 	&"island_sample":["Hawaii-Stoffmuster",1,Vector2i.ONE,2,"Beim Schwarzmarkt-Händler für den Kleidungskatalog abgeben.",0],
 	&"tailor_sample":["Muster des Schneiders",1,Vector2i.ONE,3,"Beim Schwarzmarkt-Händler für den Kleidungskatalog abgeben.",0],
@@ -119,6 +121,17 @@ static func model(root: Node3D,id: StringName) -> void:
 	var brass := Props.material("#cfa65b",0.55)
 	var dark := Props.material("#392e2b")
 	match id:
+		&"bandage":
+			var roll := Props.cylinder(root,0.050,0.075,Vector3.ZERO,Props.material("#ece7da"))
+			roll.rotation.x = PI*0.5
+			Props.box(root,Vector3(0.055,0.006,0.075),Vector3(0.045,-0.047,0),Props.material("#ece7da"))
+			for bar in [Vector3(0.036,0.012,0.004),Vector3(0.012,0.036,0.004)]:
+				Props.box(root,bar,Vector3(0,0,0.039),Props.material("#c9302c"))
+		&"first_aid":
+			Props.box(root,Vector3(0.26,0.17,0.10),Vector3.ZERO,Props.material("#c9302c"))
+			Props.box(root,Vector3(0.09,0.020,0.025),Vector3(0,0.098,0),dark)
+			for bar in [Vector3(0.095,0.030,0.004),Vector3(0.030,0.095,0.004)]:
+				Props.box(root,bar,Vector3(0,0,0.052),Props.material("#f2efe8"))
 		&"island_sample",&"tailor_sample":
 			Props.box(root,Vector3(0.20,0.05,0.15),Vector3.ZERO,Props.material("#9b3568" if id==&"island_sample" else "#333c5a"))
 		&"blunt":

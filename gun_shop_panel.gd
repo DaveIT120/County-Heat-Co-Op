@@ -5,7 +5,7 @@ const Catalog := preload("res://weapon_catalog.gd")
 const Card := preload("res://item_card.gd")
 const Inspect := preload("res://item_inspect.gd")
 const Book := preload("res://encyclopedia.gd")
-const TABS := ["Waffen","Aufsätze","Munition","Sammlerstücke","Lackieren"]
+const TABS := ["Waffen","Aufsätze","Munition","Erste Hilfe","Sammlerstücke","Lackieren"]
 const Merchants := preload("res://merchants.gd")
 static var tab := "Waffen"
 static var quote := ""
@@ -62,6 +62,7 @@ func goods() -> Array[StringName]:
 			list.append_array(Catalog.THROWN.keys())
 		"Aufsätze": list.assign(Catalog.PARTS.keys())
 		"Munition": list.assign(Catalog.AMMO.keys())
+		"Erste Hilfe": list.assign(market.MEDICINE.keys())
 		"Sammlerstücke": list.assign(Catalog.COLLECTORS.keys())
 		"Lackieren": list.assign(gear._weapons.keys().filter(func(id): return gear.inventory.count(id)>0))
 	return list

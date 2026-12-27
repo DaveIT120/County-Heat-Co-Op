@@ -201,6 +201,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif car_pose<=0.03:
 			gear.toggle_lamp()
 		return
+	if tumbling() and event is InputEventMouseMotion:
+		_look(event.relative)
 	if gear.locked():
 		return
 	var heist: Node3D = field_site.get_parent().heist
@@ -479,7 +481,6 @@ func _update_lean(delta: float) -> void:
 		# Der Blick geht gleich zum eigenen Fenster hinaus, wenn man nach vorn schaut.
 	elif before>0.0 and lean<=0.0 and _lean_was_third and _seat_engaged:
 		_set_third_person(true)
-	gear.rig.one_handed = lean>0.0 and _passenger_seat==0
 
 
 func tracer_eye_origin() -> Vector3:
@@ -563,6 +564,7 @@ func _physics_process(delta: float) -> void:
 		_car_look_yaw = lerpf(_car_look_yaw, _remote_car_look, blend)
 		lean = move_toward(lean,float((_remote_kit & Catalog.AIM_KIT)!=0 and _remote_seat>0.95 and is_instance_valid(vehicle) and vehicle.get("glass")!=null),delta*5.0)
 		_action_progress = lerpf(_action_progress, _remote_action_progress, blend)
+		model.limp = _limp_side()
 		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge,
 			_remote_fists, _remote_service, _remote_service_item, _posture, _pose_lean(_car_look_yaw), lean>0.3)
 		_pose_heist_extras(delta)
@@ -593,6 +595,9 @@ func _physics_process(delta: float) -> void:
 	if health>100:
 		_fade_overhealth(delta)
 	hud.protected_now = invulnerable()
+	if tumbling():
+		field_site.get_parent().tumble.drive(self,delta)
+		return
 	var heist: Node3D = field_site.get_parent().heist
 	if heist and heist.controls(self):
 		heist.tick_player(self,delta)
@@ -779,7 +784,130 @@ func _fade_overhealth(delta: float) -> void:
 var armor := 0
 
 
+## Knochenbrüche und ein abgerissener Arm. Heilen nur mit Verband oder Erste-Hilfe-Kasten (player_gear.use_medicine).
+var broken := {}
+var lost_arm := false
+var _stump: Array[Node] = []
+var _body_sent := 0
+
+
+func tumbling() -> bool:
+	return field_site!=null and field_site.get_parent().tumble.active(get_multiplayer_authority())
+
+
+func lost_parts() -> int:
+	return preload("res://county_gore.gd").ARM[0] if lost_arm else 0
+
+
+func _limp_side() -> float:
+	return 0.0 if broken.is_empty() or not _limps() else -1.0 if broken.has(&"left_leg") else 1.0 if broken.has(&"right_leg") else 0.0
+
+
+## Eine Sekunde humpeln, eine Sekunde geht es.
+func _limps() -> bool:
+	return Time.get_ticks_msec()%2000<1000
+
+
+func break_bone(part: StringName) -> void:
+	if godmode or health<=0 or broken.has(part) or part==&"left_arm" and lost_arm:
+		return
+	broken[part] = true
+	body_health[part] = mini(int(body_health.get(part,100)),20)
+	Sounds.play_effect(self,&"heist_wire_cut",-2.0,0.6)
+	gear.notice("%s gebrochen! Verband mit [%s]" % [BODY_REGIONS[part],Bindings.display_name(&"use_medicine")])
+	_share_body()
+
+
+func lose_arm(push: Vector3) -> void:
+	if godmode or health<=0 or lost_arm:
+		return
+	broken.erase(&"left_arm")
+	body_health[&"left_arm"] = 0
+	gear.notice("Dein linker Arm ist ab! Erste-Hilfe-Kasten mit [%s]" % Bindings.display_name(&"use_medicine"))
+	_set_body(1<<4 | _body_mask(),push)
+	_share_body(push)
+
+
+func treat(item: StringName) -> void:
+	if item==&"first_aid":
+		broken.clear()
+		_reset_body_health()
+		health = maxi(health,100)
+		gear.notice("Alles wieder dran.")
+	else:
+		health = maxi(health,mini(100,health+30))
+		for part: StringName in broken.keys():
+			broken.erase(part)
+			gear.notice("%s wieder heil." % BODY_REGIONS[part])
+			break
+		for region in BODY_REGIONS:
+			if not (region==&"left_arm" and lost_arm):
+				body_health[region] = mini(100,int(body_health.get(region,100))+30)
+	hud.health = health
+	hud.queue_redraw()
+	_share_body()
+
+
+func _body_mask() -> int:
+	return int(broken.has(&"left_leg")) | int(broken.has(&"right_leg"))<<1 | int(broken.has(&"left_arm"))<<2 | int(broken.has(&"right_arm"))<<3 | int(lost_arm)<<4
+
+
+func _share_body(push := Vector3.ZERO) -> void:
+	hud.injuries = _body_mask()
+	hud.queue_redraw()
+	_body_sent = Time.get_ticks_msec()
+	if not multiplayer.get_peers().is_empty():
+		_receive_body.rpc(_body_mask(),push)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_body(mask: int, push: Vector3) -> void:
+	broken.clear()
+	for i in 4:
+		if mask&(1<<i):
+			broken[[&"left_leg",&"right_leg",&"left_arm",&"right_arm"][i]] = true
+	_set_body(mask,push if push.is_finite() else Vector3.ZERO)
+
+
+## Arm an der Figur entfernen oder wieder ansetzen.
+func _set_body(mask: int, push: Vector3) -> void:
+	const Gore := preload("res://county_gore.gd")
+	var gone := (mask&(1<<4))!=0
+	if gone==lost_arm:
+		return
+	lost_arm = gone
+	var arm: Node3D = model._arms[0]
+	if gone:
+		var gore: Node3D = field_site.get_parent().gore
+		gore.fling(arm,push+Vector3.UP*2.0)
+		gore.death(to_global(Vector3(-0.27,0.42,0)),push,Gore.ARM[0]|2<<8)
+		arm.hide()
+		var before: Array = model._torso.get_children()
+		Gore.shoulder(model._torso,model._torso,arm.position)
+		for node in model._torso.get_children():
+			if node not in before:
+				_stump.append(node)
+	else:
+		arm.show()
+		for node in _stump:
+			if is_instance_valid(node):
+				node.queue_free()
+		_stump.clear()
+
+
+## Nach dem Sturz: erst hocken, dann von selbst aufstehen.
+func stand_up() -> void:
+	_crouched = true
+	_wants_crouch = false
+	_posture.x = 1.0
+
+
 func _reset_body_health() -> void:
+	if not broken.is_empty() or lost_arm:
+		broken.clear()
+		_set_body(0,Vector3.ZERO)
+		if hud:
+			_share_body()
 	for region in BODY_REGIONS:
 		body_health[region] = 100
 
@@ -818,7 +946,10 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	var flight := flying or noclip
 	var sprinting := not flight and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
 	_update_posture(delta, direction, crouch_pressed, slide_pressed, sprinting)
+	var limping := broken.has(&"left_leg") or broken.has(&"right_leg")
 	var burdened: bool = gear.dragging()
+	if limping and not flight:
+		sprinting = false
 	if burdened:
 		sprinting = false
 		jump = false
@@ -826,7 +957,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		velocity.y = JUMP_SPEED
 	running = sprinting and not _crouched
 	var pace := CROUCH_SPEED if _crouched else RUN_SPEED if running else SPEED
-	var movement_speed := pace*(Outfits.run_multiplier(gear.outfit[&"vest"]) if running else Outfits.movement_multiplier(gear.outfit[&"vest"]))*heist_time_scale*(0.58 if burdened else 1.0)
+	var movement_speed := pace*(Outfits.run_multiplier(gear.outfit[&"vest"]) if running else Outfits.movement_multiplier(gear.outfit[&"vest"]))*heist_time_scale*(0.58 if burdened else 1.0)*(0.5 if limping and _limps() else 1.0)
 	if is_downed():
 		movement_speed = CRAWL_SPEED
 		running = false
@@ -862,8 +993,17 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		var damage := roundi(pow(impact_speed - 9.5, 1.37) * 2.2)
 		apply_damage(damage / 2,global_position, &"", &"left_leg")
 		apply_damage(damage - damage / 2,global_position, &"", &"right_leg")
+		if randf()<0.12:
+			break_bone([&"left_leg",&"right_leg"].pick_random())
+		if randf()<0.55:
+			field_site.get_parent().tumble.knock(motion*0.9+Vector3.UP*1.2)
+	elif not is_on_floor() and not flight and not swimming and impact_speed>11.5 and velocity.y<-11.0:
+		# So tief fällt niemand auf die Füße.
+		field_site.get_parent().tumble.knock(velocity)
 	if is_on_wall():
 		_slide_remaining = 0.0
+	if tumbling():
+		return
 	var traveled_velocity := get_real_velocity()
 	if is_on_floor() and not flight and not swimming:
 		if airborne and impact_speed>2.8:
@@ -1067,6 +1207,9 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		kit |= Catalog.PHONE_KIT
 	elif lamp_lit():
 		kit |= Catalog.LIGHT_KIT
+	if _body_mask()!=0 and Time.get_ticks_msec()-_body_sent>6000:
+		_share_body()
+	model.limp = _limp_side()
 	var progress := gear.rig.action_progress()
 	var interaction: Vector2 = gear.activity_pose()
 	var tool: StringName = gear.activity_tool()

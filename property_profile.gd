@@ -24,12 +24,12 @@ static func make(seed_value: int, kind: String) -> Dictionary:
 
 # Hospitals, galleries and casinos share loot with existing professional and collector sites.
 const POOLS := {
-	"house":[&"gold_watch",&"jewelry_box",&"laptop",&"game_console",&"silver_cutlery",&"television",&"vintage_guitar",&"collector_card",&"cash_bundle",&"antique_clock"],
-	"villa":[&"pearl_necklace",&"jewelry_box",&"wall_safe",&"ming_vase",&"bronze_statue",&"scarab_amulet",&"antique_coin",&"electric_bike",&"small_painting"],
-	"police":[&"police_badge",&"evidence_usb",&"radio_handset",&"locked_dossier",&"bodycam_dock",&"police_armor",&"medical_case"],
+	"house":[&"bandage",&"gold_watch",&"jewelry_box",&"laptop",&"game_console",&"silver_cutlery",&"television",&"vintage_guitar",&"collector_card",&"cash_bundle",&"antique_clock"],
+	"villa":[&"first_aid",&"pearl_necklace",&"jewelry_box",&"wall_safe",&"ming_vase",&"bronze_statue",&"scarab_amulet",&"antique_coin",&"electric_bike",&"small_painting"],
+	"police":[&"first_aid",&"police_badge",&"evidence_usb",&"radio_handset",&"locked_dossier",&"bodycam_dock",&"police_armor",&"medical_case"],
 	"dealer":[&"luxury_car_key",&"gold_watch",&"drill_set",&"electric_bike"],
-	"garage":[&"torque_wrench",&"luxury_car_key",&"drill_set",&"catalytic_converter",&"chainsaw",&"sport_engine",&"electric_bike"],
-	"office":[&"laptop",&"server_drives",&"locked_dossier",&"medical_case",&"surgery_set",&"ultrasound",&"defibrillator",&"blood_cooler",&"microscope"],
+	"garage":[&"bandage",&"torque_wrench",&"luxury_car_key",&"drill_set",&"catalytic_converter",&"chainsaw",&"sport_engine",&"electric_bike"],
+	"office":[&"first_aid",&"laptop",&"server_drives",&"locked_dossier",&"medical_case",&"surgery_set",&"ultrasound",&"defibrillator",&"blood_cooler",&"microscope"],
 	"bank":[&"gold_ingot",&"deposit_box",&"coin_album",&"cash_bundle",&"briefcase",&"antique_coin"],
 	"jeweler":[&"diamond_ring",&"ruby_necklace",&"gold_watch",&"gold_ingot",&"pearl_necklace",&"scarab_amulet"],
 	"hotel":[&"casino_chips",&"aged_whisky",&"hotel_safe",&"roulette_wheel",&"vintage_guitar",&"cash_bundle"],

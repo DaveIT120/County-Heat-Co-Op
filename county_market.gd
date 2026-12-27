@@ -498,7 +498,13 @@ func weapon_level(item: StringName) -> int:
 	return mini(6,floori(Catalog.WEAPONS.keys().find(item)/3.0))
 
 
+## Verbandszeug gibt es bei County Guns und per Handy.
+const MEDICINE := {&"bandage":60,&"first_aid":260}
+
+
 func price(item: StringName) -> int:
+	if MEDICINE.has(item):
+		return MEDICINE[item]
 	if item==&"rocket_launcher":
 		return 14000
 	if item==&"flamethrower":
@@ -609,7 +615,7 @@ func _request_buy(item: StringName) -> void:
 
 func _buy(peer: int, item: StringName) -> void:
 	var player: CharacterBody3D = world.field_site._pickup_player(peer)
-	var stocked := Catalog.WEAPONS.has(item) or Catalog.PARTS.has(item) or Catalog.AMMO.has(item) or Catalog.THROWN.has(item)
+	var stocked := Catalog.WEAPONS.has(item) or Catalog.PARTS.has(item) or Catalog.AMMO.has(item) or Catalog.THROWN.has(item) or MEDICINE.has(item)
 	if not player or player.health <= 0 or not stocked or not _in_gun_store(player) or not keeper_alive():
 		return
 	var wallet := account(peer)

@@ -45,6 +45,7 @@ const ACTIONS := {
 	&"toggle_flashlight": ["Taschenlampe / Autolicht", KEY_Q],
 	&"toss_coin": ["1-Dollar-Münze werfen", KEY_K],
 	&"holster": ["Waffe ziehen / wegstecken", KEY_H],
+	&"use_medicine": ["Verband oder Erste Hilfe benutzen", KEY_Y],
 	&"vehicle_forward": ["Beschleunigen", KEY_W],
 	&"vehicle_reverse": ["Bremsen / Rückwärtsfahren", KEY_S],
 	&"vehicle_left": ["Links lenken", KEY_A],

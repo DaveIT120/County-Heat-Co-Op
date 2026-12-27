@@ -562,6 +562,9 @@ func _select_item(index: int) -> void:
 			_button(row, "Hand", gear.hold_slot.bind(index))
 		if VehicleParts.is_part(item):
 			_button(row, "Am Auto nutzen", _use_vehicle_part.bind(item))
+		if item in [&"bandage",&"first_aid"]:
+			_button(row,"Benutzen",func():
+				if gear.use_medicine(index): close_requested.emit())
 		if item==&"blunt":
 			_button(row,"Anzünden",_light_blunt.bind(index))
 	_button(row, "Ansehen (%s)" % Bindings.display_name(&"inspect_weapon"), inspect)
