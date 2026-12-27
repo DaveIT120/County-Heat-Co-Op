@@ -1148,12 +1148,32 @@ func remove_outfit_item(slot: StringName) -> void:
 	_outfit_changed()
 
 
+## Abgenutzte Westen merken sich ihren Rest; eine zerschossene ist weg, die nächste ist wieder frisch.
+var _vest_left := {}
+var _armor_of: StringName = &""
+
+
+func vest_destroyed() -> void:
+	var vest: StringName = outfit[&"vest"]
+	outfit[&"vest"] = &""
+	_outfit_changed()
+	_vest_left.erase(vest)
+	notice("Deine Weste ist zerfetzt.")
+
+
 func _outfit_changed() -> void:
 	player.model.set_outfit(outfit)
 	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)))
 	if is_instance_valid(player.vehicle) and player.vehicle.has_method("dress_hands"):
 		player.vehicle.dress_hands()
-	player.hud.vest_label = Outfits.item(outfit[&"vest"]).get("name", "")
+	var vest: StringName = outfit[&"vest"]
+	if vest!=_armor_of:
+		_vest_left[_armor_of] = player.armor
+		_armor_of = vest
+		player.armor = int(_vest_left.get(vest,Outfits.armor(vest))) if vest!=&"" else 0
+	player.hud.vest_label = Outfits.item(vest).get("name", "")
+	player.hud.armor = player.armor
+	player.hud.armor_full = Outfits.armor(vest)
 	_refresh()
 
 

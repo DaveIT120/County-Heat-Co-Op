@@ -24,11 +24,11 @@ const ITEMS := {
 	&"hawaiian_shirt": {"name": "Hawaii-Hemd", "slot": &"shirt"},
 	&"sunglasses": {"name": "Sonnenbrille", "slot": &"eyewear"},
 	&"light_vest": {"name": "Leichte Schutzweste", "slot": &"vest", "color": "#647460", "speed": 0.98,
-		"protection": [0.55, 0.36, 0.12, 0.06, 0.0]},
+		"protection": [0.45, 0.20, 0.05, 0.0, 0.0], "armor": 25, "run": 0.96},
 	&"patrol_vest": {"name": "Streifenweste", "slot": &"vest", "color": "#344253", "speed": 0.94,
-		"protection": [0.48, 0.57, 0.30, 0.17, 0.04]},
+		"protection": [0.58, 0.50, 0.32, 0.18, 0.05], "armor": 50, "run": 0.86},
 	&"heavy_vest": {"name": "Schwere Schutzweste", "slot": &"vest", "color": "#41484a", "speed": 0.88,
-		"protection": [0.38, 0.51, 0.59, 0.64, 0.24]},
+		"protection": [0.70, 0.66, 0.60, 0.55, 0.28], "armor": 100, "run": 0.70},
 }
 
 const AMMO_GROUPS := [
@@ -53,6 +53,16 @@ static func protection(vest: StringName, caliber: StringName) -> float:
 	if group < 0 or profile.is_empty() or not profile.has("protection"):
 		return 0.0
 	return profile.protection[group]
+
+
+## Zusätzliche Lebenspunkte einer frischen Weste.
+static func armor(vest: StringName) -> int:
+	return item(vest).get("armor",0)
+
+
+## Schwere Westen bremsen vor allem beim Rennen.
+static func run_multiplier(vest: StringName) -> float:
+	return item(vest).get("run",1.0)
 
 
 static func movement_multiplier(vest: StringName) -> float:

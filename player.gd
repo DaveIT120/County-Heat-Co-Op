@@ -635,6 +635,15 @@ func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &
 	if is_downed():
 		return
 	var protected := roundi(float(amount) * Outfits.protection(gear.outfit[&"vest"], caliber)) if region == &"torso" else 0
+	var worn: StringName = gear.outfit[&"vest"]
+	if worn!=&"":
+		# Die Weste fängt den Rest ab, solange sie hält. Kopf und Beine deckt sie nicht.
+		var caught := mini(armor,amount-protected) if region==&"torso" and caliber!=&"" else 0
+		armor -= caught
+		protected += caught
+		hud.armor = armor
+		if armor<=0:
+			gear.vest_destroyed()
 	var loss := mini(health, amount - protected)
 	# Uhrwerk-Koop: tödlicher Treffer, aber ein Teammitglied steht noch – man geht zu Boden statt zu sterben.
 	var mission := heist_node()
@@ -698,6 +707,10 @@ func _fade_overhealth(delta: float) -> void:
 		hud.queue_redraw()
 
 
+## Was die getragene Weste noch aushält (outfit_catalog.gd, armor).
+var armor := 0
+
+
 func _reset_body_health() -> void:
 	for region in BODY_REGIONS:
 		body_health[region] = 100
@@ -745,7 +758,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		velocity.y = JUMP_SPEED
 	running = sprinting and not _crouched
 	var pace := CROUCH_SPEED if _crouched else RUN_SPEED if running else SPEED
-	var movement_speed := pace*Outfits.movement_multiplier(gear.outfit[&"vest"])*heist_time_scale*(0.58 if burdened else 1.0)
+	var movement_speed := pace*(Outfits.run_multiplier(gear.outfit[&"vest"]) if running else Outfits.movement_multiplier(gear.outfit[&"vest"]))*heist_time_scale*(0.58 if burdened else 1.0)
 	if is_downed():
 		movement_speed = CRAWL_SPEED
 		running = false

@@ -28,6 +28,12 @@ var hit_time := 0.0
 var damage_amount := 0
 var armor_blocked := 0
 var vest_label := ""
+var armor := 0:
+	set(value):
+		if value!=armor:
+			armor = value
+			queue_redraw()
+var armor_full := 0
 var hit_origin := Vector3.ZERO
 var incoming_time := 0.0
 var incoming_origin := Vector3.ZERO
@@ -401,7 +407,11 @@ func _draw() -> void:
 		_pen.draw_rect(Rect2(hp + Vector2(12, 35), Vector2(3.0 * (health - 100), 9)), Color("#f2c14e"))
 	if not vest_label.is_empty():
 		_pen.draw_rect(Rect2(hp + Vector2(0, -28), Vector2(174, 24)), PANEL)
-		_label(hp + Vector2(12, -11), vest_label, 13, ACCENT, 150)
+		_label(hp + Vector2(12, -13), vest_label, 13, Color("#8fc4ff"), 118)
+		_label(hp + Vector2(134, -13), str(armor), 14, TEXT)
+		_pen.draw_rect(Rect2(hp + Vector2(12, -9), Vector2(150, 3)), Color("#404b50"))
+		if armor_full>0:
+			_pen.draw_rect(Rect2(hp + Vector2(12, -9), Vector2(150.0*armor/armor_full, 3)), Color("#5aa8ff"))
 
 	var slots := Vector2(area.x - 544, area.y - 78)
 	for i in SLOT_NAMES.size():
