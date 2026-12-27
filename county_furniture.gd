@@ -112,20 +112,75 @@ func tracking(peer: int) -> String:
 	return ""
 
 
-static func cart_price(cart: Dictionary) -> int:
+const Catalog := preload("res://weapon_catalog.gd")
+const Outfits := preload("res://outfit_catalog.gd")
+## Ware aus den Läden steht im Einkaufswagen als „ware:“ und der Gegenstand; sie kommt beim Aufheben ins Inventar.
+const WARE := "ware:"
+var _wares := {}
+
+
+static func ware_id(item: String) -> StringName:
+	return StringName(item.trim_prefix(WARE)) if item.begins_with(WARE) else &""
+
+
+## Alles, was man bestellen kann: {Abteilung: {Stück: [Name, Preis, Maße, Regal]}}
+func catalog() -> Dictionary:
+	if _wares.is_empty():
+		var guns := {}
+		var arms := Catalog.WEAPONS.keys()
+		arms.sort_custom(func(a,b): return world.market.price(a)<world.market.price(b))
+		for id in arms+[&"grenade"]:
+			var style: StringName = Catalog.weapon(id).style if Catalog.WEAPONS.has(id) else &""
+			guns[WARE+str(id)] = [Catalog.item(id).name,world.market.price(id),PARCEL,"Sammlerstücke" if Catalog.COLLECTORS.has(id) else "Pistolen" if style in [&"pistol",&"revolver"] else "Wurfwaffen" if style==&"" else "Große Waffen"]
+		for id in Catalog.AMMO:
+			guns[WARE+str(id)] = ["%s ×%d" % [Catalog.item(id).name,world.market.stock_quantity(id)],world.market.price(id),PARCEL,"Munition"]
+		for id in Catalog.PARTS:
+			guns[WARE+str(id)] = [Catalog.item(id).name,world.market.price(id),PARCEL,"Aufsätze"]
+		var clothes := {}
+		var racks := Outfits.STORE.keys()
+		racks.sort_custom(func(a,b): return Outfits.STORE[a]<Outfits.STORE[b])
+		for id in racks:
+			clothes[WARE+str(id)] = [Outfits.item(id).name,Outfits.STORE[id],PARCEL,{&"shirt":"Oberteile",&"pants":"Hosen",&"shoes":"Schuhe",&"headwear":"Kopf",&"eyewear":"Brillen",&"mask":"Masken",&"gloves":"Handschuhe",&"watch":"Uhren",&"vest":"Westen"}[Outfits.item(id).slot]]
+		_wares = {"Möbel":STOCK,"Waffen":guns,"Kleidung":clothes}
+	return _wares
+
+
+## [Name, Preis, Maße, Regal]; leer = gibt es nicht.
+func offer(item: String) -> Array:
+	for part in catalog().values():
+		if part.has(item):
+			return part[item]
+	return []
+
+
+## Warum man es (noch) nicht bekommt, sonst leer. Gleiche Regeln wie im Laden.
+func blocked(peer: int, item: String) -> String:
+	var id := ware_id(item)
+	if id==&"":
+		return ""
+	if Outfits.STORE.has(id):
+		return "" if world.market.clothing_unlocked(world.market.account(peer),id) else "erst verdienen"
+	if Catalog.COLLECTORS.has(id) and peer==multiplayer.get_unique_id() and not preload("res://encyclopedia.gd").found(id):
+		return "erst finden"
+	var required: int = world.market.weapon_level(id)
+	return "ab Level %d" % required if world.market.level(peer)<required else ""
+
+
+func cart_price(cart: Dictionary) -> int:
 	var sum := 0
 	for item: Variant in cart:
-		if STOCK.has(item):
-			sum += int(STOCK[item][1])*clampi(int(cart[item]),0,99)
+		var row := offer(str(item))
+		if not row.is_empty():
+			sum += int(row[1])*clampi(int(cart[item]),0,99)
 	return sum
 
 
-static func clean_cart(cart: Variant) -> Dictionary:
+func clean_cart(cart: Variant, peer: int) -> Dictionary:
 	var result := {}
 	var total := 0
 	if cart is Dictionary:
 		for item: Variant in cart:
-			if item is String and STOCK.has(item) and cart[item] is int and cart[item]>0 and total<40:
+			if item is String and not offer(item).is_empty() and blocked(peer,item).is_empty() and cart[item] is int and cart[item]>0 and total<40:
 				result[item] = mini(cart[item],40-total)
 				total += result[item]
 	return result
@@ -173,7 +228,7 @@ func _order_request(key: String, cart: Dictionary) -> void:
 
 
 func _order(peer: int, key: String, wanted: Dictionary) -> void:
-	var cart := clean_cart(wanted)
+	var cart := clean_cart(wanted,peer)
 	if not multiplayer.is_server() or not can_order(peer,key) or cart.is_empty():
 		return
 	var owner: Dictionary = world.property_owners[key]
@@ -248,6 +303,11 @@ func _pick(peer: int, key: String) -> void:
 	var parcel: Dictionary = ready[-1]
 	parcels.erase(parcel)
 	owner.parcels = parcels
+	var ware := ware_id(str(parcel.item))
+	if ware!=&"":
+		world.market._hand_over(peer,ware,world.market.stock_quantity(ware))
+		_sync()
+		return
 	var stock: Dictionary = owner.get("stock",{})
 	stock[parcel.item] = int(stock.get(parcel.item,0))+1
 	owner.stock = stock
@@ -700,7 +760,8 @@ func _parcel(key: String, item: String) -> Node3D:
 	Props.box(holder,Vector3(0.075,0.008,PARCEL.z+0.004),Vector3.UP*(PARCEL.y*0.5),Props.material("#e6bc85"))
 	Props.box(holder,Vector3(0.16,0.10,0.004),Vector3(0.12,0.04,PARCEL.z*0.5),Props.material("#f2efe6"))
 	var label := Label3D.new()
-	label.text = str(STOCK[item][0])
+	var row := offer(item)
+	label.text = str(row[0]) if not row.is_empty() else "Paket"
 	label.font_size = 20
 	label.pixel_size = 0.0012
 	label.modulate = Color("#2b2622")

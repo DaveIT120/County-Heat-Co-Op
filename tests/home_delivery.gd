@@ -90,6 +90,15 @@ func run() -> void:
 	check(f.parcels_of(key).is_empty(),"Vor der Tür ist aufgeräumt")
 	await frames(30)
 	check(f.orders_of(key).size()<=2 and f._objects.keys().filter(func(n): return "/parcel" in n).is_empty(),"Pakete sind weg")
+	# Ware aus den Läden
+	market.accounts[1] = {"money":3000,"xp":0}
+	f.order(key,{"ware:white_sneakers":1,"ware:heavy_mg":1,"ware:county_blazer":1,"ware:"+str(preload("res://weapon_catalog.gd").AMMO.keys()[0]):1})
+	check(f.parcels_of(key).size()==2,"Laden-Ware bestellt, Gesperrtes nicht (%d Pakete)" % f.parcels_of(key).size())
+	await jump(f.orders_of(key)[-1].done+1.0)
+	for i in 2: f.begin(key); await frames(3)
+	check(p.gear.inventory.count(&"white_sneakers")==1 and not f.stock_of(key).has("ware:white_sneakers") and f.parcels_of(key).is_empty(),"Ware landet im Inventar")
+	w._show_panel(w.phone); w.phone._department = "Kleidung"; w.phone._show_store(); await frames(20); await shot("kleidung")
+	w.phone._department = "Möbel"; w._show_panel(null)
 	# Handy
 	w._show_panel(w.phone); w.phone._show_store()
 	w.phone._change_cart("chair",1); w.phone._change_cart("chair",1); w.phone._change_cart("lamp" if f.STOCK.has("lamp") else "stool",1)

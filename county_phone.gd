@@ -31,6 +31,8 @@ var _delivery_map: CountyMap
 var _purchase := Button.new()
 ## Einkaufswagen: {Möbel: Anzahl}
 var _cart := {}
+var _department := "Möbel"
+var _departments := HBoxContainer.new()
 var _section := ""
 var _shelf := VBoxContainer.new()
 var _sections := HFlowContainer.new()
@@ -110,7 +112,7 @@ func _build_home() -> void:
 	_home.add_child(apps)
 	_app_tile(apps,"Karten",Color("#327d71"),&"maps",_show_app)
 	_app_tile(apps,"Kontakte",Color("#675085"),&"contacts",_show_contacts)
-	_app_tile(apps,"Möbel",Color("#8a6a3c"),&"store",_show_store)
+	_app_tile(apps,"Shop",Color("#8a6a3c"),&"store",_show_store)
 	var more := HBoxContainer.new()
 	_home.add_child(more)
 	_app_tile(more,"Garage",Color("#b4562c"),&"car",func(): world.car_manager.open())
@@ -143,12 +145,14 @@ func _build_maps() -> void:
 func _build_store() -> void:
 	_store.add_theme_constant_override("separation",9)
 	var title := Label.new()
-	title.text = "Möbel & Lieferung"
+	title.text = "Shop & Lieferung"
 	_label_style(title,INK,24)
 	_store.add_child(title)
 	_tracking.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label_style(_tracking,MUTED,14)
 	_store.add_child(_tracking)
+	_store.add_child(_departments)
+	_departments.add_theme_constant_override("separation",6)
 	_store.add_child(_sections)
 	_sections.add_theme_constant_override("h_separation",6)
 	_sections.add_theme_constant_override("v_separation",6)
@@ -180,21 +184,32 @@ func _build_store() -> void:
 
 
 func _fill_shelf() -> void:
-	var stock: Dictionary = world.furniture.STOCK
+	var stock: Dictionary = world.furniture.catalog()[_department]
 	var sections: Array[String] = []
 	for item in stock:
 		if stock[item][3] not in sections:
 			sections.append(stock[item][3])
-	if _section.is_empty():
+	if _section not in sections:
 		_section = sections[0]
-	for box in [_sections,_shelf]:
+	for box in [_departments,_sections,_shelf]:
 		for child in box.get_children():
 			box.remove_child(child)
 			child.queue_free()
+	for part: String in world.furniture.catalog():
+		var filled := 0
+		for item in _cart:
+			if world.furniture.catalog()[part].has(item):
+				filled += _cart[item]
+		var choose := _button(part+(" (%d)" % filled if filled>0 else ""),func():
+			_department = part
+			_fill_shelf(),36)
+		choose.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choose.disabled = part==_department
+		_departments.add_child(choose)
 	for section in sections:
 		var inside := 0
 		for item in _cart:
-			if stock[item][3]==section:
+			if stock.has(item) and stock[item][3]==section:
 				inside += _cart[item]
 		var button := _button(section+(" (%d)" % inside if inside>0 else ""),func():
 			_section = section
@@ -208,9 +223,13 @@ func _fill_shelf() -> void:
 		var row := HBoxContainer.new()
 		_shelf.add_child(row)
 		var title := Label.new()
-		title.text = "%s · $%d" % [stock[item][0],stock[item][1]]
+		var reason: String = world.furniture.blocked(multiplayer.get_unique_id(),item)
+		title.text = "%s · %s" % [stock[item][0],"$%d" % stock[item][1] if reason.is_empty() else reason]
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		title.tooltip_text = title.text
+		title.mouse_filter = Control.MOUSE_FILTER_PASS
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_label_style(title,INK,15)
+		_label_style(title,INK if reason.is_empty() else MUTED,15)
 		row.add_child(title)
 		var less := _button("−",_change_cart.bind(item,-1),30)
 		less.custom_minimum_size.x = 36
@@ -224,6 +243,7 @@ func _fill_shelf() -> void:
 		row.add_child(count)
 		var more := _button("+",_change_cart.bind(item,1),30)
 		more.custom_minimum_size.x = 36
+		more.disabled = not reason.is_empty()
 		row.add_child(more)
 
 
@@ -448,6 +468,7 @@ func _show_estates() -> void:
 func _show_store(address := "") -> void:
 	_store_key = address
 	_switch_page(&"store")
+	_fill_shelf()
 	_delivery_map.center_on_player()
 	_update_tracking()
 
