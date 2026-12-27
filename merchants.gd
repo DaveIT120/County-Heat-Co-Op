@@ -18,6 +18,10 @@ const PLACES := {
 	"paint":[&"neonfuchs"],
 	## Verkauft nichts: baut in allen Werkstätten ein (workshop_service.gd).
 	"mechanic":[&"bolle"],
+	## Fahrer im Verkehr, die man zum Rennen herausfordern kann (street_race.gd).
+	"racer":[&"nele",&"kalle",&"vera",&"toni"],
+	## Kommt mit dem weißen Van, wenn der Strom weg ist (county_power.gd).
+	"electrician":[&"egon"],
 }
 const HIPS := "Becken"
 const PEOPLE := {
@@ -101,6 +105,23 @@ const PEOPLE := {
 	&"achsbruch":{"name":"Iwan Achsbruch","title":"Braucht keinen Wagenheber","skin":"#d9a080","hair":"#3a2a20","eyes":"#6a5a4a",
 		"greet":["Auto kaputt? Ich hebe. Du schraubst. Nein. Ich mache beides.","Reifen ist wie Brot. Rund. Schwarz. Gesund.","Kleine Reparatur. Große Rechnung. So ist Leben."],
 		"sale":["Gut. Fahr. Nicht gegen Wand.","Stark. Wie Iwan."],"broke":["Kein Geld. Dann trägst du Motor. Bis Abend."],"fear":["Jetzt Iwan ist traurig. Das ist schlecht für dich."]},
+	&"nele":{"name":"Nitro-Nele","title":"Straßenrennen · Startnummer 7","skin":"#e2b196","hair":"#ff2f8f","eyes":"#35b8e0",
+		"greet":["Schöne Karre. Fährt die auch, oder steht die nur?","Grün heißt los. Gelb heißt auch los.","Anschnallen, Süßer. Nicht für dich. Für dein Ego."],
+		"sale":["Okay. OKAY. Das war sauber. Nimm das Geld, bevor ich heule.","Du hast geschummelt. Ich weiß nur noch nicht, wie."],"broke":["Bleib dran! Ach nein, konntest du ja nicht.","Ich hab hinten extra ein Rücklicht für dich."],"fear":["Finger weg von meiner Lachgasflasche!"]},
+	&"kalle":{"name":"Kolben-Kalle","title":"Straßenrennen · Acht Zylinder, null Zweifel","skin":"#d9946e","hair":"#c99a4a","eyes":"#5a7a9a",
+		"greet":["Hör mal hin. Das ist kein Klappern, das ist Vorfreude.","Von hier bis da hinten. Verlierer geht zu Fuß. Symbolisch.","Meine Mudda hat mich im dritten Gang geboren."],
+		"sale":["Respekt. Den Umschlag hast du dir verdient.","Muss an den Zündkerzen liegen. Muss."],"broke":["So macht man das mit Hubraum!","Weine ruhig. Aber nicht auf den Lack."],"fear":["Ey! Nicht den Kolben!"]},
+	&"vera":{"name":"Vera Vollgas","title":"Straßenrennen · Königin der Ausfallstraße","skin":"#c98f70","hair":"#1a1a20","eyes":"#3a7a5a",
+		"swing":{"Schal":["Rumpf",Vector3(0.085,0.425,0.125)]},
+		"greet":["Du darfst neben mir halten. Das ist schon eine Ehre.","Eine Königin bremst nicht. Sie lässt bremsen.","Knie nieder oder gib Gas."],
+		"sale":["Behalte das Geld. Die Krone bleibt hier.","Einmal. Das passiert genau einmal."],"broke":["Untertan.","Deine Rückleuchten hätte ich gern mal gesehen. Von vorn."],"fear":["Man fasst eine Königin nicht an!"]},
+	&"toni":{"name":"Turbo-Toni","title":"Straßenrennen · Amore und Ladedruck","skin":"#b97a52","hair":"#15110f","eyes":"#4a3020",
+		"greet":["Ciao Bello! Siehst du die Brille? Darin siehst du dich verlieren.","Ich fahre nicht schnell. Die Stadt ist nur sehr langsam.","Kleines Rennen? Ich hab noch Pasta auf dem Herd."],
+		"sale":["Madonna! Nimm, nimm! Und sag es nicht meiner Mutter.","Die Pasta ist jetzt auch verkocht."],"broke":["Ciao ciao, Schnecke!","Der Turbo grüßt. Von ganz weit vorn."],"fear":["Nicht das Hemd! Das ist Leopard! Fast!"]},
+	&"egon":{"name":"Egon Kurzschluss","title":"Elektriker · Steht unter Strom","skin":"#dba383","hair":"#6b6560","eyes":"#5a8ab0",
+		"swing":{"Zange":[HIPS,Vector3(0.190,0.000,-0.060)]},
+		"greet":["Rot auf Rot, Schwarz auf … ups.","Wer hat denn hier wieder am Kasten gespielt?","Keine Sorge. Mich hat's erst elfmal erwischt."],
+		"sale":["So. Licht an. Rechnung kommt."],"broke":["Ohne Strom keine Musik. Ohne Geld kein Strom."],"fear":["Ich bin nur der Elektriker! ICH BIN NUR DER ELEKTRIKER!"]},
 	&"bolle":{"name":"Bolle Bremsbacke","title":"Mechaniker · Hände wie Schraubstöcke","skin":"#cf9272","hair":"#3b2a1e","eyes":"#4a5a4a",
 		"swing":{"Lappen":[HIPS,Vector3(-0.150,0.040,0.140)]},
 		"greet":["Nicht reden, ich höre dem Motor zu.","Finger weg, das ist heiß. Das auch."],

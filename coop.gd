@@ -72,6 +72,7 @@ var taxi: Node3D
 var lighting: Node3D
 var gore: Node3D
 var traffic_stops: Node3D
+var races: Node3D
 var wounds: Node3D
 var storage: Node3D
 var execution: Node3D
@@ -165,6 +166,9 @@ func _ready() -> void:
 	traffic_stops.name = "TrafficStops"
 	add_child(traffic_stops)
 	traffic_stops.setup(self)
+	races = preload("res://street_race.gd").new()
+	add_child(races)
+	races.setup(self)
 	storage = preload("res://county_body_storage.gd").new()
 	storage.name = "BodyStorage"
 	add_child(storage)
@@ -1050,6 +1054,9 @@ func _input(event: InputEvent) -> void:
 				lounge.change_seat(stool)
 				get_viewport().set_input_as_handled()
 				return
+	if _active_panel == null and local_gear and races.handle(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _active_panel == null and local_gear and traffic_stops.answer(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -1448,6 +1455,7 @@ func _start_solo(message: String) -> void:
 	security.reset_session()
 	gore.reset_session()
 	traffic_stops.reset_session()
+	races.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()
@@ -1480,6 +1488,7 @@ func _host() -> void:
 	security.reset_session()
 	gore.reset_session()
 	traffic_stops.reset_session()
+	races.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()
@@ -1517,6 +1526,7 @@ func _join() -> void:
 	security.reset_session()
 	gore.reset_session()
 	traffic_stops.reset_session()
+	races.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()

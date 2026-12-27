@@ -42,7 +42,7 @@ void vertex() {
 }
 void fragment() {
 	vec2 way = UV-0.5;
-	float soft = 1.0-smoothstep(0.12,0.5,length(way)+0.05*sin(atan(way.y,way.x)*5.0+tint.r*40.0));
+	float soft = 1.0-smoothstep(0.12,0.5,length(way)+0.02*sin(atan(way.y,way.x)*3.0+tint.r*40.0));
 	ALBEDO = vec3(0.84+0.1*tint.g);
 	ALPHA = soft*tint.a;
 }"""))

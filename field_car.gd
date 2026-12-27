@@ -86,6 +86,8 @@ var _side_speed := 0.0
 ## Driftwinkel im Bogenmaß, auf allen Rechnern gleich. Rauch, Spuren und Quietschen kommen daraus.
 var slip := 0.0
 var _drifting := false
+## Am Start eines Rennens: Der Wagen bleibt stehen, bis es losgeht.
+var race_hold := false
 var _rebound_time := 0.0
 var _hood: Node3D
 var _condition_display: Label3D
@@ -1010,7 +1012,7 @@ func _receive_controls(control: Vector3) -> void:
 
 func _set_controls(control: Vector3) -> void:
 	if control.is_finite():
-		_controls = control.clamp(Vector3(-1, -1, 0), Vector3.ONE)
+		_controls = Vector3(0, 0, 1) if race_hold else control.clamp(Vector3(-1, -1, 0), Vector3.ONE)
 		_control_age = 0.0
 
 

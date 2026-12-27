@@ -137,7 +137,7 @@ func _suggest(value: String) -> void:
 			"/collector": candidates = PackedStringArray(Book.entries("Sammlerstücke").map(func(id): return command_name(str(Catalog.item(id).name))))
 			"/bar": candidates = PackedStringArray(["house","stairs","enter","exit","cast","rotate","park"])
 			"/spawn":
-				candidates = PackedStringArray(Fleet.SPAWN_MODELS.keys().map(func(key): return CAR_NAMES.get(key,key))+Population.SPAWN_NPCS)
+				candidates = PackedStringArray(Fleet.SPAWN_MODELS.keys().map(func(key): return CAR_NAMES.get(key,key))+Population.SPAWN_NPCS+["rennfahrer"])
 				if player and player.field_site.get_parent().heist:
 					candidates.append("vesper_van")
 			"/heist": candidates = PackedStringArray(["go","inside","unlock","start","stage","alarm","boss","drill","cine","reset"])
@@ -237,7 +237,13 @@ func _submit(value: String) -> void:
 		elif model=="dealer":
 			model = "shady_dealer"
 		var heist: Node3D = player.field_site.get_parent().heist
-		if model=="vesper_van" and heist:
+		if words.size()==2 and words[1]=="rennfahrer":
+			if multiplayer.is_server():
+				player.field_site.get_parent().population.road_traffic.call_racer = true
+				result = "Ein Rennfahrer ist unterwegs. Halte neben ihm an und drück %s." % preload("res://keybindings.gd").display_name(&"race_challenge")
+			else:
+				result = "Das kann nur der Host."
+		elif model=="vesper_van" and heist:
 			result = heist.spawn_van_preview(player)
 		elif not Fleet.SPAWN_MODELS.has(model) and model not in Population.SPAWN_NPCS:
 			result = "Fahrzeug oder NPC: " + ", ".join(Fleet.SPAWN_MODELS.keys()+Population.SPAWN_NPCS)

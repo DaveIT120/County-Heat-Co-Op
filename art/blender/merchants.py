@@ -101,7 +101,9 @@ class Figure:
             self.box(b, (0.06, 0.05, 0.012), (0, 0.055, -0.138 - belly * 0.5), BRASS, 0.004)
         self.box(t, (w, 0.40, 0.265), (0, 0.225, 0), top, 0.018)
         if belly:
-            self.ball(t, (w * 0.50, 0.19, 0.075 + belly * 0.9), (0, 0.115, -0.075), under or top, 14, 8)
+            # Bauch: eckig wie der Rest der Figur, unten am dicksten
+            self.box(t, (w * 0.90, 0.215, 0.10 + belly * 1.1), (0, 0.120, -0.090 - belly * 0.45), under or top, 0.016)
+            self.box(t, (w * 0.80, 0.300, 0.06 + belly * 0.7), (0, 0.150, -0.110 - belly * 0.22), under or top, 0.014)
         if under:
             self.plate(t, [(-0.055, 0.03), (0.055, 0.03), (0.095, 0.425), (-0.095, 0.425)], 0.014, -0.136 - belly * 0.35, under)
         self.box(t, (0.115, 0.08, 0.12), (0, 0.43, 0), skin)
@@ -1210,8 +1212,207 @@ def bolle():
     f.box(n, (0.050, 0.190, 0.010), (0.018, -0.090, 0.012), rag, 0.004, (0, 0, 0.12))
 
 
+# =================================================================== Straßenrennen (street_race.gd)
+def nele():
+    """Nitro-Nele: pinker Irokese, weiß-pinker Rennoverall mit Startnummer, Schutzbrille auf der Stirn."""
+    f = Figure("nele")
+    white, pink, black = M("nylon", "#eef0f2"), M("nylon", "#ff3f9a"), M("nylon", "#1c1d24")
+    f.body(skin("#e2b196"), white, white, M("leather", "#ff3f9a"), glove=black, belt=black, cuff=pink)
+    f.head("small", 0.92)
+    k, t = "Kopf", "Rumpf"
+    hot = M("hair", "#ff2f8f")
+    f.box(k, (0.242, 0.040, 0.236), (0, 0.255, 0.004), M("hair", "#2a1c26"), 0.012)
+    for i in range(7):
+        z = -0.105 + i * 0.040
+        h = (0.080, 0.112, 0.132, 0.138, 0.124, 0.100, 0.074)[i]
+        f.plate(k, [(-0.024, 0.262), (0.024, 0.262), (0.006, 0.262 + h), (-0.010, 0.262 + h * 0.94)], 0.034, z, hot, 0.002)
+    f.goggles(black, M("gloss", "#35d8ff"), y=0.238, z=-0.120, r=0.034, strap=pink)
+    for x in (-1, 1):
+        f.ring(k, 0.016, 0.004, (x * 0.140, 0.112, 0.010), GOLD, 'X', 12, 5)
+        f.box(t, (0.050, 0.402, 0.270), (x * 0.186, 0.225, 0), pink, 0.004)
+        f.box(t, (0.012, 0.404, 0.272), (x * 0.152, 0.225, 0), black, 0.0)
+        s = "L" if x < 0 else "R"
+        f.box("Oberschenkel" + s, (0.040, 0.362, 0.206), (x * 0.064, -0.172, 0), pink, 0.004)
+        f.box("Schienbein" + s, (0.034, 0.282, 0.178), (x * 0.054, -0.135, 0), pink, 0.004)
+        f.box("Oberarm" + s, (0.050, 0.208, 0.158), (x * 0.052, -0.090, 0), pink, 0.004)
+    f.box(t, (0.010, 0.350, 0.006), (0, 0.220, -0.136), STEEL, 0.0)
+    f.box(t, (0.150, 0.050, 0.150), (0, 0.436, 0.002), pink, 0.012)
+    # Startnummer 7 auf Brust und Rücken
+    for z, side in ((-0.138, -1), (0.138, 1)):
+        x = -0.078 if z < 0 else 0.0
+        r = 0.045 if z < 0 else 0.100
+        f.cyl(t, r, 0.008, (x, 0.300 if z < 0 else 0.250, z), black, 'Z', 24)
+        y = 0.300 if z < 0 else 0.250
+        f.box(t, (r * 0.95, r * 0.24, 0.006), (x, y + r * 0.48, z + side * 0.005), white, 0.0)
+        f.bar(t, (x + side * r * 0.36, y + r * 0.42, z + side * 0.005), (x - side * r * 0.12, y - r * 0.62, z + side * 0.005), r * 0.26, 0.006, white)
+
+
+def kalle():
+    """Kolben-Kalle: Vokuhila, Walrossbart, Jeansweste ohne Ärmel, Kolben als Halskette, Trucker-Kappe."""
+    f = Figure("kalle")
+    vest, shirt, jeans = M("denim", "#35557a"), M("cotton", "#24262a"), M("denim", "#2b3a4c")
+    f.body(skin("#d9946e"), vest, jeans, M("leather", "#5a3a22"), under=shirt, sleeve="bare", belt=M("leather", "#2a1a10"), belly=0.05, wide=0.05)
+    f.head("big", 1.08)
+    hair = M("hair", "#c99a4a")
+    f.hair("short", hair)
+    f.beard("walrus", hair)
+    k, t = "Kopf", "Rumpf"
+    f.plate(k, [(-0.128, 0.220), (0.128, 0.220), (0.140, -0.090), (0.070, -0.135), (0.0, -0.110), (-0.070, -0.140), (-0.140, -0.090)], 0.046, 0.128, hair, 0.008)
+    # Kappe: weiße Front, rotes Netz, Schirm
+    f.ball(k, (0.136, 0.078, 0.136), (0, 0.262, 0.004), M("cotton", "#c22f26"), 16, 8)
+    f.box(k, (0.170, 0.088, 0.030), (0, 0.300, -0.108), WHITE, 0.012, (0.25, 0, 0))
+    f.box(k, (0.190, 0.016, 0.120), (0, 0.256, -0.170), M("cotton", "#c22f26"), 0.008, (-0.12, 0, 0))
+    f.cyl(k, 0.022, 0.008, (0, 0.304, -0.126), M("neutral", "#e0a020"), 'Z', 14, rot=(0.25, 0, 0))
+    # Kolben an der Kette
+    for x in (-1, 1):
+        f.rod(t, (x * 0.070, 0.440, -0.080), (x * 0.016, 0.270, -0.172), 0.006, STEEL, 6)
+    f.cyl(t, 0.036, 0.052, (0, 0.226, -0.182), STEEL, 'Y', 16)
+    for y in (0.236, 0.246):
+        f.ring(t, 0.0365, 0.0025, (0, y, -0.182), IRON, 'Y', 16, 4)
+    f.rod(t, (0, 0.205, -0.182), (0, 0.150, -0.186), 0.009, IRON, 8)
+    f.ring(t, 0.016, 0.007, (0, 0.136, -0.187), IRON, 'Z', 12, 5)
+    # Weste: Flicken, Rückenaufnäher mit Flammen
+    f.box(t, (0.060, 0.050, 0.006), (-0.170, 0.320, -0.142), M("cotton", "#e0a020"), 0.004)
+    f.box(t, (0.044, 0.044, 0.006), (0.172, 0.300, -0.142), M("cotton", "#c22f26"), 0.004)
+    f.cyl(t, 0.110, 0.008, (0, 0.250, 0.136), M("cotton", "#17181b"), 'Z', 24)
+    for i, h in enumerate((0.060, 0.105, 0.150, 0.112, 0.066)):
+        x = (i - 2) * 0.034
+        f.plate(t, [(x - 0.022, 0.180), (x + 0.022, 0.180), (x + 0.004, 0.180 + h)], 0.010, 0.140, M("neutral", "#ff8a1f" if i % 2 else "#ffd23a"), 0.0)
+    for s, n in ((-1, "L"), (1, "R")):
+        f.box("Oberarm" + n, (0.168, 0.060, 0.176), (0, 0.000, 0), vest, 0.010)
+        # Tätowierung: Flammenband
+        for i in range(4):
+            f.box("Unterarm" + n, (0.112, 0.010, 0.116), (0, -0.040 - i * 0.026, 0), M("neutral", "#2a3f63"), 0.0, (0.12 if i % 2 else -0.12, 0, 0))
+        f.box("Unterarm" + n, (0.120, 0.030, 0.124), (0, -0.160, 0), M("leather", "#2a1a10"), 0.004)
+
+
+def vera():
+    """Vera Vollgas: schwarze Lederkombi mit Goldstreifen, Helm mit offenem Visier und Zackenkrone, roter Schal."""
+    f = Figure("vera")
+    black, red = M("leather", "#16161b"), M("cotton", "#c8152a")
+    f.body(skin("#c98f70"), black, black, black, glove=M("leather", "#b01226"), belt=GOLD, cuff=GOLD)
+    f.head("small", 0.90)
+    k, t = "Kopf", "Rumpf"
+    shell = M("gloss", "#1a1a20")
+    f.box(k, (0.292, 0.130, 0.300), (0, 0.262, 0.010), shell, 0.044)
+    f.box(k, (0.292, 0.230, 0.150), (0, 0.140, 0.082), shell, 0.030)
+    for x in (-1, 1):
+        f.box(k, (0.030, 0.200, 0.200), (x * 0.133, 0.150, -0.005), shell, 0.012)
+        f.cyl(k, 0.026, 0.016, (x * 0.152, 0.226, -0.030), GOLD, 'X', 16)
+        f.box(k, (0.044, 0.058, 0.060), (x * 0.108, 0.052, -0.110), shell, 0.012)
+    f.box(k, (0.176, 0.050, 0.044), (0, 0.040, -0.134), shell, 0.014)
+    f.box(k, (0.270, 0.070, 0.020), (0, 0.316, -0.146), M("gloss", "#c8152a"), 0.008, (0.60, 0, 0))
+    for i in range(5):
+        x = (i - 2) * 0.052
+        h = (0.050, 0.072, 0.096, 0.072, 0.050)[i]
+        f.plate(k, [(x - 0.022, 0.318), (x + 0.022, 0.318), (x, 0.330 + h)], 0.014, -0.040 + abs(i - 2) * 0.012, GOLD, 0.002)
+    for x in (-1, 1):
+        f.box(t, (0.014, 0.404, 0.272), (x * 0.120, 0.225, 0), GOLD, 0.0)
+        s = "L" if x < 0 else "R"
+        f.box("Oberschenkel" + s, (0.012, 0.362, 0.120), (x * 0.078, -0.172, 0), GOLD, 0.0)
+        f.box("Schienbein" + s, (0.146, 0.090, 0.050), (0, -0.030, -0.080), M("gloss", "#26262e"), 0.012)
+        f.box("Oberarm" + s, (0.164, 0.056, 0.172), (0, 0.000, 0), M("gloss", "#26262e"), 0.018)
+    f.box(t, (0.180, 0.062, 0.170), (0, 0.436, 0.000), red, 0.020)
+    f.box(t, (0.060, 0.050, 0.040), (0.080, 0.430, 0.080), red, 0.014)
+    # Rücken: goldenes V
+    for x in (-1, 1):
+        f.bar(t, (x * 0.090, 0.340, 0.137), (0, 0.160, 0.137), 0.034, 0.008, GOLD)
+    n = "Schal"
+    f.box(n, (0.080, 0.180, 0.014), (0, -0.090, 0), red, 0.004)
+    f.box(n, (0.070, 0.170, 0.012), (0.030, -0.120, 0.014), red, 0.004, (0, 0, 0.16))
+    for i in range(4):
+        f.box(n, (0.010, 0.040, 0.008), (-0.030 + i * 0.020, -0.196, 0), red, 0.0)
+
+
+def toni():
+    """Turbo-Toni: Leopardenhemd bis zum Bauch offen, Goldketten, verspiegelte Brille, weiße Hose, Schmalzlocke."""
+    f = Figure("toni")
+    leo, white = M("cotton", "#d9a14e"), M("cotton", "#ece6d8")
+    f.body(skin("#b97a52"), leo, white, M("leather", "#ece6d8"), under=skin("#b97a52"), sleeve="rolled", cuff=leo, glove=M("leather", "#6a3f22"), belt=M("leather", "#8a2f22"))
+    f.head("hook", 1.0)
+    hair = M("hair", "#15110f")
+    f.hair("pomp", hair)
+    k, t = "Kopf", "Rumpf"
+    for x in (-1, 1):
+        f.box(k, (0.020, 0.110, 0.034), (x * 0.121, 0.112, -0.030), hair, 0.004)
+        f.box(k, (0.092, 0.056, 0.016), (x * 0.054, 0.180, -0.124), M("gloss", "#ff8a2a"), 0.014)
+        f.box(k, (0.098, 0.010, 0.022), (x * 0.054, 0.211, -0.122), GOLD, 0.002)
+        f.box(k, (0.010, 0.012, 0.130), (x * 0.126, 0.190, -0.060), GOLD, 0.0)
+        # offener Kragen
+        f.plate(t, [(x * 0.060, 0.400), (x * 0.115, 0.452), (x * 0.200, 0.420), (x * 0.130, 0.330)], 0.016, -0.146, leo, 0.003)
+    f.box(k, (0.020, 0.012, 0.016), (0, 0.186, -0.126), GOLD, 0.0)
+    spot = M("neutral", "#3a2415")
+    import random
+    rng = random.Random(4)
+    for i in range(34):
+        x, y = rng.uniform(-0.200, 0.200), rng.uniform(0.050, 0.400)
+        back = i % 2 == 0
+        if not back and abs(x) < 0.110:
+            x = 0.150 * (1 if x > 0 else -1) + rng.uniform(-0.03, 0.03)
+        f.ring(t, rng.uniform(0.011, 0.017), 0.005, (x, y, 0.133 if back else -0.133), spot, 'Z', 7, 4)
+    for n in ("OberarmL", "OberarmR"):
+        for i in range(6):
+            f.ring(n, 0.013, 0.005, (rng.uniform(-0.05, 0.05), rng.uniform(-0.17, 0.0), 0.077 * (1 if i % 2 else -1)), spot, 'Z', 7, 4)
+    for r, y, d in ((0.070, 0.385, 0.007), (0.085, 0.350, 0.006)):
+        for i in range(11):
+            a = math.pi * (i / 10.0)
+            f.ball(t, (d * 1.5, d * 1.5, d * 1.2), (math.cos(a) * r, y - math.sin(a) * r * 0.9, -0.152), GOLD, 8, 5)
+    f.cyl(t, 0.026, 0.010, (0, 0.262, -0.156), GOLD, 'Z', 18)
+    for x in (-0.03, 0.0, 0.03):
+        f.box(t, (0.010, 0.020, 0.004), (x, 0.330 - abs(x), -0.146), hair, 0.002)
+    f.box("UnterarmL", (0.122, 0.024, 0.126), (0, -0.166, 0), GOLD, 0.006)
+
+
+# =================================================================== Handwerker mit dem weißen Van (county_power.gd)
+def egon():
+    """Egon Kurzschluss: Warnweste, gelber Helm mit Stirnlampe, abstehende angesengte Haare, Kabelrolle über der Schulter."""
+    f = Figure("egon")
+    blue, vest, tape = M("denim", "#2d4a6c"), M("nylon", "#ff7a1a"), M("neutral", "#e8f0ea")
+    f.body(skin("#dba383"), blue, blue, M("leather", "#4a3a24"), glove=M("rubber", "#d84a1e"), belt=M("leather", "#6a4426"), wide=-0.02)
+    f.head("big", 0.92)
+    k, t = "Kopf", "Rumpf"
+    grey = M("hair", "#6b6560")
+    f.beard("moustache", grey)
+    for i in range(12):
+        a = i * TAU / 12
+        if math.cos(a) > 0.55:
+            continue
+        f.cone(k, [(0.020, 0.0), (0.012, 0.045), (0.0, 0.085)], (math.sin(a) * 0.118, 0.205, -math.cos(a) * 0.112), grey, 5)
+        f.bar(k, (math.sin(a) * 0.112, 0.200, -math.cos(a) * 0.106), (math.sin(a) * 0.185, 0.170 + 0.03 * (i % 2), -math.cos(a) * 0.175), 0.026, 0.022, grey)
+    yellow = M("gloss", "#f5c21c")
+    f.ball(k, (0.146, 0.098, 0.150), (0, 0.262, 0.004), yellow, 18, 9)
+    f.cyl(k, 0.166, 0.014, (0, 0.254, -0.004), yellow, 'Y', 22)
+    f.box(k, (0.030, 0.020, 0.260), (0, 0.352, 0.004), yellow, 0.008)
+    f.cyl(k, 0.030, 0.034, (0, 0.296, -0.142), IRON, 'Z', 16)
+    f.cyl(k, 0.023, 0.006, (0, 0.296, -0.161), M("glow", "#fff2b0"), 'Z', 16)
+    # Ruß auf Nase und Wangen
+    for x, y in ((-0.070, 0.118), (0.066, 0.110), (0.020, 0.215)):
+        f.box(k, (0.040, 0.016, 0.003), (x, y, -0.1108), M("neutral", "#2c2622"), 0.002, (0, 0, 0.3 if x < 0 else -0.2))
+    # Warnweste
+    for x in (-1, 1):
+        f.box(t, (0.150, 0.360, 0.276), (x * 0.142, 0.235, 0), vest, 0.012)
+        f.box(t, (0.034, 0.366, 0.280), (x * 0.110, 0.235, 0), tape, 0.0)
+    f.box(t, (0.436, 0.034, 0.282), (0, 0.140, 0), tape, 0.0)
+    f.box(t, (0.200, 0.340, 0.012), (0, 0.235, 0.134), vest, 0.004)
+    bolt = [(0.018, 0.330), (-0.052, 0.236), (-0.006, 0.236), (-0.022, 0.160), (0.052, 0.262), (0.008, 0.262)]
+    f.plate(t, bolt, 0.010, 0.145, M("neutral", "#f5c21c"), 0.0)
+    # Kabelrolle quer über der Schulter
+    for i in range(4):
+        f.ring(t, 0.150 + i * 0.010, 0.010, (0.050 + i * 0.012, 0.225, -0.010 + i * 0.004), M("rubber", "#1e1f22" if i % 2 else "#c42a20"), 'X', 22, 6, (0, 0, -0.42))
+    # Gürtel: Zange, Schraubendreher, Phasenprüfer
+    f.box("Becken", (0.060, 0.110, 0.034), (-0.196, -0.010, -0.020), M("leather", "#6a4426"), 0.006)
+    for z, c in ((-0.034, "#d84a1e"), (-0.008, "#f5c21c")):
+        f.rod("Becken", (-0.198, 0.030, z), (-0.198, 0.110, z), 0.011, M("rubber", c))
+    n = "Zange"
+    for x in (-1, 1):
+        f.bar(n, (x * 0.004, 0.0, 0), (x * 0.020, -0.100, 0), 0.014, 0.012, M("rubber", "#d84a1e"))
+    f.cyl(n, 0.014, 0.014, (0, 0.004, 0), STEEL, 'Z', 12)
+    f.bar(n, (0, 0.004, 0), (0, 0.040, 0), 0.020, 0.012, STEEL)
+
+
 for make in (kraehe, motte, qualm, silas, eisenzoll, vito, donnerhall, ruth, seidenstich, zwirn, kohlhammer, konserven, kassandra,
-             enzo, valentina, zimt, karat, opalia, oktan, doerte, schorsch, fritzi, achsbruch, chrom, rabatt, neonfuchs, bolle):
+             enzo, valentina, zimt, karat, opalia, oktan, doerte, schorsch, fritzi, achsbruch, chrom, rabatt, neonfuchs, bolle,
+             nele, kalle, vera, toni, egon):
     make()
 
 bpy.context.view_layer.update()

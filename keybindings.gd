@@ -51,6 +51,7 @@ const ACTIONS := {
 	&"vehicle_right": ["Rechts lenken", KEY_D],
 	&"vehicle_brake": ["Handbremse", KEY_X],
 	&"vehicle_autopilot": ["Auto zum Kartenmarker fahren", KEY_J],
+	&"race_challenge": ["Rennfahrer herausfordern (im Auto)", KEY_U],
 	&"preview_damage": ["Trefferfeedback testen", KEY_F4],
 }
 

@@ -14,6 +14,7 @@ const Vehicle := preload("res://citizen_car.gd")
 const Props := preload("res://prop_mesh.gd")
 const SimLod := preload("res://sim_lod.gd")
 const Merge := preload("res://static_merge.gd")
+const Race := preload("res://street_race.gd")
 const COUNT := 14
 const COUNT_NIGHT := 8
 const COUNT_CHASE := 6
@@ -47,6 +48,8 @@ var _spare: Array[Vehicle] = []
 static var _skins := {}
 var _built := 0
 var _tick := 0.0
+## Der nächste Wagen, der auftaucht, ist ein Rennfahrer (/spawn rennfahrer).
+var call_racer := false
 var _net_tick := 0.0
 var _sequence := 0
 var _dead_ends := {}
@@ -364,15 +367,21 @@ func _stock_up() -> void:
 
 
 func _build_car(index: int) -> Vehicle:
-	_built = maxi(_built,index)+1
+	var racer := index>=Race.FIRST
+	if not racer:
+		_built = maxi(_built,index)+1
 	var car := Vehicle.new()
 	car.name = "Traffic%d" % index
 	car.set_meta("commuter",true)
 	car.set_meta("model",index)
 	car.position = PARKED
 	car.civilian_style = Vehicle.civilian_variant(index*7+3)
+	if racer:
+		Race.prepare(car,index)
 	add_child(car)
 	car.build(index*7+3)
+	if racer:
+		Race.tune(car,index)
 	car.set_physics_process(false)
 	car.set_process(false)
 	var driver := _seat_figure(car,index)
@@ -390,6 +399,8 @@ func _build_car(index: int) -> Vehicle:
 
 ## Aussehen des Fahrers. Wer aussteigt oder als Leiche herausgezogen wird, sieht genauso aus.
 static func driver_looks(index: int) -> Dictionary:
+	if index>=Race.FIRST:
+		return {"merchant":Race.racer(index).who,"cut":2}
 	var looks: Dictionary = preload("res://county_profiles.gd").appearance(hash(["driver",index]))
 	looks["detail_seed"] = absi(hash(["driver_face",index]))
 	return looks
@@ -549,11 +560,76 @@ func _try_spawn() -> void:
 			continue
 		_sequence += 1
 		var next := _next_node(from,to)
-		var model: int = _spare[0].get_meta("model") if not _spare.is_empty() else _built
+		var model := _pick_model()
 		_begin(_sequence,PackedInt32Array([from,to,next]),at,model)
 		if not multiplayer.get_peers().is_empty():
 			_begin.rpc(_sequence,PackedInt32Array([from,to,next]),at,model)
 		return
+
+
+## Meistens ein gewöhnlicher Wagen. Ab und zu einer der vier Rennfahrer, aber nie zwei auf einmal.
+func _pick_model() -> int:
+	if (call_racer or randf()<0.09) and not rides.values().any(func(ride): return is_instance_valid(ride.car) and int(ride.car.get_meta("model"))>=Race.FIRST):
+		call_racer = false
+		return Race.FIRST+randi()%Race.CARS.size()
+	for car in _spare:
+		if int(car.get_meta("model"))<Race.FIRST:
+			return car.get_meta("model")
+	return _built
+
+
+## Neue Strecke für ein Rennen: die Fahrt beginnt bei `at` von vorn (street_race.gd).
+@rpc("authority","call_remote","reliable")
+func reroute(id: int, nodes: PackedInt32Array, at: Vector2) -> void:
+	var ride: Dictionary = rides.get(id,{})
+	if ride.is_empty():
+		return
+	var empty: Array[float] = []
+	ride.nodes = nodes
+	ride.points = PackedVector3Array()
+	ride.length = empty.duplicate()
+	ride.pace = empty.duplicate()
+	ride.turn = []
+	ride.stops = {}
+	ride.joints = []
+	ride.index = 0
+	ride.inside = -1
+	ride.erase("fast")
+	ride.erase("target")
+	for i in nodes.size()-2:
+		_append_leg(ride,nodes[i],nodes[i+1],nodes[i+2])
+	var best := INF
+	for i in ride.points.size():
+		var distance := _xz(ride.points[i]).distance_squared_to(at)
+		if distance<best:
+			best = distance
+			ride.gone = ride.length[i]
+	ride.speed = 0.0
+	ride.side = 0.0
+	ride.side_goal = 0.0
+	ride.blocked = 0.0
+	ride.stuck = 0.0
+	ride.wall = INF
+	_place(ride,0.0)
+	ride.car.reset_physics_interpolation()
+
+
+## Räumt die Fahrbahn zwischen zwei Stellen einer Strecke (nur Host).
+func clear_way(ride: Dictionary, keep: int, from: float, to: float) -> void:
+	var spots := PackedVector2Array()
+	var gone := from
+	while gone<to:
+		spots.append(_xz(_point_at(ride,gone)))
+		gone += 8.0
+	for id: int in rides.keys():
+		if id==keep:
+			continue
+		var at := _xz(rides[id].car.global_position)
+		if Array(spots).any(func(spot: Vector2): return spot.distance_squared_to(at)<14.0*14.0):
+			_end(id)
+			if not multiplayer.get_peers().is_empty():
+				_end.rpc(id)
+	_tick = 6.0
 
 
 func _on_junction(at: Vector2) -> bool:
@@ -591,6 +667,8 @@ func _tidy() -> void:
 		var car: Vehicle = rides[id].car
 		if car.wrecked or car.burning or not car._can_run():
 			release(car,0)
+			continue
+		if rides[id].has("race"):
 			continue
 		var gap := INF
 		var seen := false
@@ -1038,6 +1116,12 @@ func _advance(id: int, ride: Dictionary, delta: float) -> void:
 				if not multiplayer.get_peers().is_empty():
 					_end.rpc(id)
 				return
+		var racing: bool = ride.has("race")
+		if racing:
+			world.races.drive(id,ride,delta)
+			ride.gone += ride.speed*delta
+			_finish_step(car,ride,delta)
+			return
 		ride.look -= delta
 		if ride.look<=0.0:
 			ride.look = LOOK_TIME
@@ -1079,7 +1163,11 @@ func _advance(id: int, ride: Dictionary, delta: float) -> void:
 		if ride.look<=0.0:
 			ride.look = LOOK_TIME
 			_dress(car,ride,world.clock.seconds())
-	ride.gone = minf(ride.gone,float(length[-1]))
+	_finish_step(car,ride,delta)
+
+
+func _finish_step(_car: Vehicle, ride: Dictionary, delta: float) -> void:
+	ride.gone = minf(ride.gone,float(ride.length[-1]))
 	_place(ride,delta)
 
 
@@ -1101,10 +1189,21 @@ func _place(ride: Dictionary, delta: float) -> void:
 	if way.length_squared()<0.01:
 		way = b-a
 	way = way.normalized()
-	ride.side = move_toward(ride.side,ride.side_goal,delta*minf(2.4,absf(ride.speed)*0.85))
+	var racing: bool = ride.has("race")
+	ride.side = move_toward(ride.side,ride.side_goal,delta*minf(6.5 if racing else 2.4,absf(ride.speed)*0.85))
 	var left := Vector3.UP.cross(way).normalized()
 	at += left*ride.side
 	var steer: float = clampf((ride.side_goal-ride.side)*0.35,-0.42,0.42)*minf(1.0,ride.speed*0.6)
+	if racing or ride.get("lean",0.0)!=0.0:
+		# Rennfahrer driften: Die Nase zeigt schon in die Kurve, das Heck kommt nach.
+		var goal := 0.0
+		if racing and ride.speed>7.5:
+			var next := _point_at(ride,ride.gone+4.0+ride.speed*0.75)-_point_at(ride,ride.gone+3.0+ride.speed*0.5)
+			var bend := Vector2(way.x,way.z).angle_to(Vector2(next.x,next.z))
+			goal = -signf(bend)*0.75*smoothstep(0.16,0.75,absf(bend))
+		ride.lean = move_toward(lerpf(ride.get("lean",0.0),goal,1.0-exp(-5.0*delta)),goal,delta*0.15)
+		car.slip = ride.lean
+		steer += ride.lean
 	var pose := Basis.looking_at(way.rotated(Vector3.UP,steer),Vector3.UP)
 	car.global_transform = Transform3D(pose,at)
 	car.speed = ride.speed
@@ -1258,6 +1357,8 @@ func _decide(ride: Dictionary, delta: float) -> void:
 	if make_way and swerve==0.0:
 		swerve = -1.5
 		limit = minf(limit,3.5)
+	if int(car.get_meta("model"))>=Race.FIRST:
+		limit = minf(limit,_chat_speed(car,ride,delta))
 	ride.side_goal = swerve
 	if ride.crash>0.0 or ride.has("dead"):
 		limit = 0.0
@@ -1273,6 +1374,20 @@ func _decide(ride: Dictionary, delta: float) -> void:
 		if not multiplayer.get_peers().is_empty():
 			_honk.rpc(car.name)
 	_dress(car,ride,now)
+
+
+## Rennfahrer bleiben neben einem Spieler stehen, der auf gleicher Höhe anhält, aber nicht ewig.
+func _chat_speed(car: Vehicle, ride: Dictionary, delta: float) -> float:
+	for player in world.players.get_children():
+		var own: Node3D = player.vehicle if is_instance_valid(player.vehicle) else null
+		if not own or own.get("driver_id")!=player.get_multiplayer_authority() or absf(own.speed)>7.0:
+			continue
+		var gap := car.to_local(own.global_position)
+		if absf(gap.x)<6.2 and gap.z<9.0 and gap.z> -7.0:
+			ride.chat = float(ride.get("chat",0.0))+delta
+			return INF if ride.chat>25.0 else maxf(0.0,absf(own.speed)-(1.5 if gap.z>1.0 else 0.0))
+	ride.chat = maxf(0.0,float(ride.get("chat",0.0))-delta*0.2)
+	return INF
 
 
 func _half_length(car: Node3D) -> float:
