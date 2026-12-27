@@ -73,6 +73,7 @@ var lighting: Node3D
 var gore: Node3D
 var traffic_stops: Node3D
 var races: Node3D
+var police_moves: Node3D
 var wounds: Node3D
 var storage: Node3D
 var execution: Node3D
@@ -166,6 +167,9 @@ func _ready() -> void:
 	traffic_stops.name = "TrafficStops"
 	add_child(traffic_stops)
 	traffic_stops.setup(self)
+	police_moves = preload("res://police_moves.gd").new()
+	add_child(police_moves)
+	police_moves.setup(self)
 	races = preload("res://street_race.gd").new()
 	add_child(races)
 	races.setup(self)
@@ -1456,6 +1460,7 @@ func _start_solo(message: String) -> void:
 	gore.reset_session()
 	traffic_stops.reset_session()
 	races.reset_session()
+	police_moves.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()
@@ -1489,6 +1494,7 @@ func _host() -> void:
 	gore.reset_session()
 	traffic_stops.reset_session()
 	races.reset_session()
+	police_moves.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()
@@ -1527,6 +1533,7 @@ func _join() -> void:
 	gore.reset_session()
 	traffic_stops.reset_session()
 	races.reset_session()
+	police_moves.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()

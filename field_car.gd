@@ -88,6 +88,8 @@ var slip := 0.0
 var _drifting := false
 ## Am Start eines Rennens: Der Wagen bleibt stehen, bis es losgeht.
 var race_hold := false
+## Drehung nach einem PIT-Manöver (police_moves.gd), Bogenmaß je Sekunde. Gegenlenken baut sie schneller ab.
+var pit_spin := 0.0
 var _rebound_time := 0.0
 var _hood: Node3D
 var _condition_display: Label3D
@@ -1143,6 +1145,16 @@ func _drive(delta: float) -> void:
 			var pushed := Vector2(speed, _side_speed).rotated(turned)
 			speed = pushed.x
 			_side_speed = pushed.y
+	if pit_spin != 0.0:
+		if grounded and absf(speed) + absf(_side_speed) > 2.0:
+			var push := pit_spin * delta
+			_heading += push
+			var thrown := Vector2(speed, _side_speed).rotated(push)
+			speed = thrown.x * (1.0 - 0.35 * delta)
+			_side_speed = thrown.y
+		# Nase dreht nach links (positiv): rechts gegenlenken hilft.
+		var saved := maxf(0.0, _controls.x * signf(pit_spin)) if driver_controls else 0.0
+		pit_spin = move_toward(pit_spin, 0.0, (1.7 + saved * 4.5) * delta)
 	var facing := Vector3.FORWARD.rotated(Vector3.UP, _heading)
 	var forward_on_ground := facing.slide(normal).normalized()
 	var right_on_ground := forward_on_ground.cross(normal).normalized()
@@ -1153,6 +1165,8 @@ func _drive(delta: float) -> void:
 		if service_brake or parked:
 			speed = move_toward(speed, 0.0, (20.0 if service_brake else 10.0) * delta)
 			_side_speed = move_toward(_side_speed, 0.0, 12.0 * delta)
+		elif pit_spin != 0.0:
+			_side_speed *= exp(-0.8 * delta)
 		elif drift:
 			var before := Vector2(speed, _side_speed).length()
 			_side_speed *= exp(-(0.55 if braking else 1.45) * delta)
@@ -1174,7 +1188,7 @@ func _drive(delta: float) -> void:
 			_side_speed = lerpf(_side_speed, slope_pull.dot(right_on_ground) * (1.0 - grip) * 0.75, 1.0 - exp(-5.0 * delta))
 		travel = forward_on_ground * speed + right_on_ground * _side_speed
 		var sideways := atan2(_side_speed, absf(speed)) if absf(speed) > 3.0 or absf(_side_speed) > 2.0 else 0.0
-		slip = sideways if drift or absf(sideways) > 0.25 else 0.0
+		slip = sideways if drift or pit_spin != 0.0 or absf(sideways) > 0.25 else 0.0
 		if service_brake and absf(speed) > 7.0:
 			slip = 0.16
 		velocity = travel

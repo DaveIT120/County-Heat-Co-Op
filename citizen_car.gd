@@ -49,7 +49,7 @@ func _ready() -> void:
 
 static func response_limit(role: String) -> float:
 	match role:
-		"swat": return 80.0/3.6
+		"swat","fbi": return 80.0/3.6
 		"military": return 96.0/3.6
 	return 66.0/3.6
 
@@ -153,7 +153,7 @@ func needs_pick() -> bool:
 func build(serial: int, police := false, medical := false, variant := "") -> void:
 	var color: String = "#"+Kit.street_base(serial).to_html(false) if civilian_style!="supercar" else ["#e8a51c","#d02027","#2563d9","#8ce04a","#f4f4f0"][posmod(serial/6,5)]
 	var army := serial in [ARMY_JEEP_SEED,ARMY_TRUCK_SEED]
-	set_body_paint(Color("#505840" if army else "#151618" if variant=="mafia" else "#d9dedb" if police or medical else color))
+	set_body_paint(Color("#505840" if army else "#151618" if variant in ["mafia","fbi"] else "#d9dedb" if police or medical else color))
 	if serial==TAXI_SEED:
 		set_body_paint(Color("#e5b842"))
 		_build_taxi_trim()
@@ -182,8 +182,18 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 		_build_distance_model(serial)
 		return
 	emergency = "medical" if medical else "police"
+	if variant=="fbi":
+		for side in [-1,1]:
+			var plate := Label3D.new()
+			plate.text = "FBI"
+			plate.font_size = 64
+			plate.pixel_size = 0.0042
+			plate.modulate = Color("#f2c21c")
+			plate.position = Vector3(side*0.925,0.90,0.45)
+			plate.rotation.y = side*PI*0.5
+			add_child(plate)
 	add_to_group("county_emergency_car")
-	var badge := Props.material("#b53e39" if medical else "#334a7b")
+	var badge := Props.material("#b53e39" if medical else "#1d2024" if variant=="fbi" else "#334a7b")
 	for side in [-1,1]:
 		Props.box(self,Vector3(0.024,0.17,2.25),Vector3(side*0.908,0.65,0),badge)
 		var beacon := Props.material("#dc423a" if side < 0 and not medical else "#4276ef")

@@ -126,7 +126,7 @@ func build(identity: Dictionary, police := false) -> void:
 	collider.shape = capsule
 	collider.position.y = 0.84
 	add_child(collider)
-	_jacket = Color("#364954" if response_uniform=="security" else "#566349" if response_uniform=="military" else "#0e0f11" if response_uniform=="swat_shield" else "#9c1c1c" if response_uniform=="swat_medic" else "#303740" if response_uniform=="swat" else "#28282d" if response_uniform=="mafia" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
+	_jacket = Color("#364954" if response_uniform=="security" else "#566349" if response_uniform=="military" else "#0e0f11" if response_uniform=="swat_shield" else "#9c1c1c" if response_uniform=="swat_medic" else "#303740" if response_uniform=="swat" else "#28282d" if response_uniform=="mafia" else "#141d2b" if response_uniform=="fbi" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
 	_jacket = identity.get("uniform_color",_jacket)
 	_proxy = Proxy.new()
 	add_child(_proxy)
@@ -539,8 +539,8 @@ func take_death_items() -> Array:
 	if weapon!=&"" and not _dropped_main:
 		items.append({"id":weapon,"quantity":1})
 		items.append({"id":Catalog.weapon(weapon).ammo,"quantity":12})
-	if response_uniform in ["swat","military","swat_shield","swat_medic"]:
-		items.append({"id":&"light_vest" if response_uniform=="military" else &"heavy_vest","quantity":1})
+	if response_uniform in ["swat","military","swat_shield","swat_medic","fbi"]:
+		items.append({"id":&"light_vest" if response_uniform in ["military","fbi"] else &"heavy_vest","quantity":1})
 		if absi(hash(String(name)+"/handschuhe"))%3==0:
 			items.append({"id":&"tactical_gloves","quantity":1})
 	elif response_uniform=="mafia":

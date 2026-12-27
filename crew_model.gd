@@ -87,7 +87,7 @@ var expression: StringName = &""
 func build(jacket_color: Color, police := false, response_uniform := "", appearance := {}) -> void:
 	_plain_color = jacket_color
 	_shirt_material = _material(jacket_color)
-	var pants := Props.material("#46533b" if response_uniform=="military" else "#101113" if response_uniform=="swat_shield" else "#4a1416" if response_uniform=="swat_medic" else "#252a30" if response_uniform=="swat" else "#25272a" if response_uniform=="mafia" else "#223347" if police else "#355880")
+	var pants := Props.material("#46533b" if response_uniform=="military" else "#101113" if response_uniform=="swat_shield" else "#4a1416" if response_uniform=="swat_medic" else "#252a30" if response_uniform=="swat" else "#25272a" if response_uniform=="mafia" else "#1a1d22" if response_uniform=="fbi" else "#223347" if police else "#355880")
 	var seam := Props.material("#36465a" if police else "#6984a0")
 	var leather := Props.material("#272727")
 	var sole := Props.material("#252622" if police else "#d2c8a9")
@@ -152,6 +152,8 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		_build_medic_gear()
 	elif response_uniform=="mafia":
 		_build_mafia_mask()
+	elif response_uniform=="fbi":
+		_build_fbi()
 	elif response_uniform in ["office_guard","office_supervisor","office_porter","kranich"]:
 		_dress_uhrwerk(response_uniform)
 	elif police:
@@ -469,6 +471,39 @@ func _uniform_variety(seed_value: int, kind: String) -> void:
 		"swat":
 			if random.randf()<0.5:
 				Props.box(_head, Vector3(0.22, 0.03, 0.018), Vector3(0, 0.300, -0.140), Props.material("#121416"))
+
+
+## Windjacke mit gelber Schrift, Kappe, Weste und Funkkabel.
+func _build_fbi() -> void:
+	var navy := Props.material("#141d2b")
+	var gold := Props.material("#f2c21c")
+	var black := Props.material("#0f1114")
+	Props.box(_torso,Vector3(0.40,0.27,0.022),Vector3(0,0.22,-0.137),black)
+	for side: float in [-1.0,1.0]:
+		Props.box(_torso,Vector3(0.11,0.075,0.03),Vector3(side*0.12,0.12,-0.155),black)
+	_letters("FBI",_torso,Vector3(0,0.30,-0.150),0.013,gold,1.0)
+	_letters("FBI",_torso,Vector3(0,0.28,0.132),0.030,gold,-1.0)
+	var cap := Props.pivot(_head,Vector3.ZERO)
+	Props.box(cap,Vector3(0.252,0.075,0.246),Vector3(0,0.292,0.004),navy)
+	Props.box(cap,Vector3(0.200,0.014,0.105),Vector3(0,0.264,-0.160),navy)
+	_letters("FBI",cap,Vector3(0,0.300,-0.122),0.009,gold,1.0)
+	for side: float in [-1.0,1.0]:
+		Props.box(_head,Vector3(0.056,0.032,0.009),Vector3(side*0.052,0.180,-0.1235),black)
+	Props.box(_head,Vector3(0.016,0.085,0.016),Vector3(0.124,0.090,0.020),Props.material("#d8d2c4"))
+	Props.box(_hips,Vector3(0.355,0.040,0.250),Vector3(0,0.030,0),black)
+	Props.box(_hips,Vector3(0.050,0.056,0.012),Vector3(-0.100,0.010,-0.130),gold)
+
+
+## Blockbuchstaben, 3 x 5 Kästchen. facing 1: nach vorn lesbar, -1: auf dem Rücken.
+func _letters(word: String, parent: Node3D, at: Vector3, size: float, paint: Material, facing: float) -> void:
+	const GLYPHS := {"F":["111","100","110","100","100"],"B":["110","101","110","101","110"],"I":["111","010","010","010","111"]}
+	for index in word.length():
+		var rows: Array = GLYPHS[word[index]]
+		for y in 5:
+			for x in 3:
+				if rows[y][x]=="1":
+					var across := (index*4+x-(word.length()*4-2)*0.5)*size
+					Props.box(parent,Vector3(size*1.02,size*1.02,0.006),at+Vector3(-across*facing,(2-y)*size,0),paint)
 
 
 func _build_uniform() -> void:

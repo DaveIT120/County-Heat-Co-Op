@@ -3231,15 +3231,15 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 	car.name = "Response%d" % serial
 	car.transform = global_transform.affine_inverse() * pose
 	add_child(car)
-	car.build(0,not medical and role!="mafia",medical,role)
+	car.build(0,not medical and role!="mafia",medical,"fbi" if phase.get("fbi",false) else role)
 	var crew: Array[Citizen] = []
 	for index in count:
 		var responder := Citizen.new()
 		responder.name = "%s_Crew%d" % [car.name,index]
 		add_child(responder)
-		responder.build({"owner":"County EMS" if medical else "Mafia" if role=="mafia" else "County SWAT" if role=="swat" else "County Military" if role=="military" else "County Police",
+		responder.build({"owner":"County EMS" if medical else "Mafia" if role=="mafia" else "FBI" if phase.get("fbi",false) else "County SWAT" if role=="swat" else "County Military" if role=="military" else "County Police",
 			"description":"Rettungsdienst" if medical else "Spezialeinheit" if role=="swat" else "Militär" if role=="military" else "Maskierter" if role=="mafia" else "Streife",
-			"seed":32+index,"uniform":role},not medical)
+			"seed":32+index,"uniform":"fbi" if phase.get("fbi",false) else role},not medical)
 		responder.duty_weapon = _issue_weapon(role,serial*3+index)
 		responder.occupy_vehicle(true,car,index)
 		responder.pose_driver(0.0)
@@ -3269,6 +3269,8 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 	if data.arrival>=0.0:
 		data.response_stop = car.global_position
 	_dispatches.append(data)
+	if phase.has("post"):
+		world.police_moves.man(data,int(phase.post),int(phase.slot))
 
 
 func _free_unit(data: Dictionary, keep_car := false) -> void:
@@ -3478,6 +3480,8 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 		return
 	if data.has("fleeing") and data.arrival>=0.0:
 		_medics_leave(data,now,delta)
+		return
+	if world.police_moves.controls(data,now,delta):
 		return
 	if world.traffic_stops.controls(data):
 		world.traffic_stops.tick_unit(data,delta,pedestrians)
