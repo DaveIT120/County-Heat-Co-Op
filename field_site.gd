@@ -1184,6 +1184,8 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			flesh = true
 			break
 		get_parent().power.shot(from,impact)
+		if collider and collider.has_meta("gadget"):
+			get_parent().characters.break_gadget(collider)
 		if collider is StaticBody3D and collider.is_in_group("county_window"):
 			break_window(collider,hit.shape,peer)
 		if collider and collider.has_meta("heist_camera") and get_parent().heist:

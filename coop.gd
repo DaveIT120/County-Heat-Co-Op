@@ -80,6 +80,8 @@ var ordnance: Node3D
 ## Besondere Figuren (county_extras.gd) und Aufträge mit Kontakten (county_quests.gd)
 var extras: Node3D
 var quests: Node3D
+## Zivilisten mit Eigenheiten: county_characters.gd
+var characters: Node3D
 ## Spieler als Ragdoll: county_tumble.gd
 var tumble: Node3D
 var tanks: Node3D
@@ -183,6 +185,9 @@ func _ready() -> void:
 	extras = preload("res://county_extras.gd").new()
 	add_child(extras)
 	extras.setup(self)
+	characters = preload("res://county_characters.gd").new()
+	add_child(characters)
+	characters.setup(self)
 	quests = preload("res://county_quests.gd").new()
 	add_child(quests)
 	quests.setup(self)
@@ -1526,6 +1531,7 @@ func _start_solo(message: String) -> void:
 	home_use.reset_session()
 	ordnance.reset_session()
 	tumble.reset_session()
+	characters.reset_session()
 	extras.reset_session()
 	quests.reset_session()
 	tanks.reset_session()
@@ -1568,6 +1574,7 @@ func _host() -> void:
 	home_use.reset_session()
 	ordnance.reset_session()
 	tumble.reset_session()
+	characters.reset_session()
 	extras.reset_session()
 	quests.reset_session()
 	tanks.reset_session()
@@ -1615,6 +1622,7 @@ func _join() -> void:
 	home_use.reset_session()
 	ordnance.reset_session()
 	tumble.reset_session()
+	characters.reset_session()
 	extras.reset_session()
 	quests.reset_session()
 	tanks.reset_session()

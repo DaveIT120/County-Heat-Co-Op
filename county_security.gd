@@ -935,6 +935,9 @@ func _scan_vision() -> void:
 					if not nearby.any(func(at): return absf(at.y-base.y)<3.0):
 						continue
 					_record_vision(camera,base,13.0,"camera",local,allow,space,vertices)
+	for watcher in world.characters.watchers():
+		if nearby.any(func(at): return absf(at.y-watcher[1].y)<3.0 and at.distance_squared_to(watcher[1])<900.0):
+			_record_vision(watcher[0],watcher[1],watcher[2],"camera",local,allow,space,vertices)
 	if multiplayer.is_server():
 		for player in world.players.get_children():
 			_player_awareness(player,space)

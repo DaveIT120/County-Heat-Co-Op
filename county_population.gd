@@ -24,7 +24,7 @@ const REPLACE_AFTER := 20.0
 ## Wagen ohne lebende Besatzung bleiben mindestens so lange stehen, und solange ein Spieler in der Nähe ist.
 const DESERTED_TIME := 180.0
 const DESERTED_LIMIT := 8
-const SPAWN_NPCS := ["npc","civilian","armed_civilian","police","stash_guard","armored_guard","shady_dealer"]
+const SPAWN_NPCS := ["npc","civilian","armed_civilian","police","stash_guard","armored_guard","shady_dealer","hero","hero_taser","influencer","rich","drunk","granny","thief","prophet"]
 const MAX_CHEAT_NPCS := 16
 ## Schüsse ohne Schalldämpfer: Hörweite im Freien, durch Wände, Dauer und Tempo der Flucht.
 const PANIC_RANGE := 45.0
@@ -2219,6 +2219,9 @@ func cheat_spawn_npc(peer: int, model: String) -> String:
 	var pose := _cheat_npc_pose(player)
 	if not pose.origin.is_finite():
 		return "Kein freier Platz für den NPC."
+	if model=="hero_taser" or world.characters.KINDS.has(StringName(model)):
+		world.characters.place(&"hero" if model=="hero_taser" else StringName(model),pose.origin,{"taser":model=="hero_taser"} if model.begins_with("hero") else {})
+		return "%s gespawnt." % model
 	_cheat_npc_serial += 1
 	_spawn_cheat_npc(_cheat_npc_serial,model,pose,100)
 	if not multiplayer.get_peers().is_empty():

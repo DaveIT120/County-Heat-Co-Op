@@ -199,6 +199,44 @@ func attack(actor: Citizen, peer: int, seconds := 14.0) -> void:
 		world.population._receive_civilian_defense.rpc(path,peer,until)
 
 
+## Kurzer Schlag, den auch die anderen sehen sollen.
+func flash(record: Dictionary, _bits: int) -> void:
+	if not multiplayer.get_peers().is_empty():
+		_flash.rpc(record.id)
+
+
+@rpc("authority","call_remote","reliable")
+func _flash(id: int) -> void:
+	if all.has(id) and is_instance_valid(all[id].actor):
+		all[id].actor.strike = 0.30
+
+
+## Blitz vom Taser zum Spieler.
+func zap(record: Dictionary, player: Node3D) -> void:
+	_zap(record.actor.global_position+Vector3.UP*1.25,player.global_position)
+	if not multiplayer.get_peers().is_empty():
+		_zap.rpc(record.actor.global_position+Vector3.UP*1.25,player.global_position)
+
+
+@rpc("authority","call_remote","reliable")
+func _zap(from: Vector3, to: Vector3) -> void:
+	var line := ImmediateMesh.new()
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_color = Color("#8fe9ff")
+	line.surface_begin(Mesh.PRIMITIVE_LINE_STRIP,paint)
+	for i in 13:
+		var jag := Vector3(randf_range(-1,1),randf_range(-1,1),randf_range(-1,1))*0.07*float(i>0 and i<12)
+		line.surface_add_vertex(from.lerp(to,i/12.0)+jag)
+	line.surface_end()
+	var bolt := MeshInstance3D.new()
+	bolt.mesh = line
+	bolt.top_level = true
+	add_child(bolt)
+	bolt.global_transform = Transform3D.IDENTITY
+	get_tree().create_timer(0.16).timeout.connect(bolt.queue_free)
+
+
 # ---------------------------------------------------------------- Rand und Sprechblase
 
 func mark(id: int, tint: Color) -> void:
