@@ -306,3 +306,8 @@ With a star of any colour nobody investigates or treats people nearby. Police wi
 - **Encyclopedia**: third tab of the inventory. The frame shows the rarity (legendary is gold, collector items are red). The field under the picture shows the state: grey is locked, green is for sale, white still has to be found. Found items open in the large view. Each vehicle part has one entry that lists its stats per rarity. Collector items, including Vespers alter Zylinder (`KEEPSAKES`), are listed under Sammlerstücke and in their own category. Progress is saved per profile in `user://county_encyclopedia.cfg`.
 - **Cheat**: `/collector <number>` gives you that entry of the Sammlerstücke tab and unlocks it at once (`/collector 1` is Kranichs Goldrevolver). Without a number it lists all entries.
 - **Weapon pairs** (`PAIRS`): reload and inspect poses for both hands live in `pair_motion.gd`. The second gun is hidden whenever the first one is, and the crosshair stays visible while aiming.
+
+## Shop lights and the death marker
+
+- **Shops are always lit** on the ground floor (`SHOPS` in `county_lighting.gd`). At night the room shader does it, by day `shop_lights.gd` moves twelve lamps to the two nearest shops, so the number of real lights stays fixed.
+- **Skull on the map** (`county_remains.gd`): your last death with items dropped. White means the items are still there. With a 75 % chance the police collect everything 75 to 140 seconds later, never while a player is within 40 m, and the skull turns red. It disappears once you have taken everything back.

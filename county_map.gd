@@ -11,10 +11,11 @@ const Pins := preload("res://county_map_pin.gd")
 const WORLD_SPAN := 4096.0
 const NEAR_SPAN := 240.0
 const DEALER_MARKER_RANGE := 80.0
+const Remains := preload("res://county_remains.gd")
 const LEGEND_ROW_HEIGHT := 22.0
 const LANDMARK_FOCUS_SPAN := 600.0
-const LEGEND_ROWS := ["Du","Mitspieler","Fahrzeuge","Schießstand"]
-const LEGEND_COLORS := [Color("#f6c371"),Color("#85cfec"),Color("#8ee0ad"),Color("#f3a978")]
+const LEGEND_ROWS := ["Du","Mitspieler","Fahrzeuge","Schießstand","Letzter Tod"]
+const LEGEND_COLORS := [Color("#f6c371"),Color("#85cfec"),Color("#8ee0ad"),Color("#f3a978"),Color("#f7f9f6")]
 const FIELD := preload("res://field_site.gd")
 const Roads := preload("res://county_roads.gd")
 const PANEL_COLOR := Color("#121b20fa")
@@ -253,6 +254,7 @@ func _draw_overlay() -> void:
 	if is_instance_valid(_interior):
 		_draw_interior(chart)
 		_draw_shady_dealers(chart,_local_player())
+		_draw_remains(chart)
 		return
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
 	_text(chart.position + Vector2(9, 20), "N", 14, MAP_INK)
@@ -289,6 +291,7 @@ func _draw_overlay() -> void:
 		_draw_security(chart)
 		_draw_shady_dealers(chart,player)
 		_draw_taxi_pickup(chart)
+		_draw_remains(chart)
 	if transit_mode:
 		_text(Vector2(17,size.y-5),"Karte ziehen und zoomen  ·  Haltestelle anklicken oder Ziel mit Rechtsklick setzen",12,Ink)
 	elif expanded:
@@ -940,6 +943,26 @@ func _draw_shady_dealers(chart: Rect2, player: Node3D) -> void:
 			_marker(chart,_xz(at),purple,"")
 
 
+## Letzter Tod: weiß, solange noch etwas daliegt, rot, wenn die Polizei alles hat. Auf der kleinen Karte bleibt
+## der Totenkopf am Rand stehen und zeigt so die Richtung.
+func _draw_remains(chart: Rect2) -> void:
+	var remains: Node3D = world.remains
+	if not remains or remains.state==0:
+		return
+	if _interior:
+		if _interior.inside_footprint(remains.at) and _interior.floor_for(remains.at)==_floor:
+			Remains.draw_skull(_overlay,_plan_point(chart,_interior.to_local(remains.at)),remains.tint(),0.9)
+		return
+	var point := chart.get_center()+(_xz(remains.at)-_center)*chart.size.x/_span
+	var inset := chart.grow(-13.0)
+	if expanded and not inset.has_point(point):
+		return
+	point = point.clamp(inset.position,inset.end)
+	Remains.draw_skull(_overlay,point,remains.tint(),1.25 if expanded else 1.0)
+	if expanded and point.distance_to(get_local_mouse_position())<14.0:
+		_text(point+Vector2(13,4),remains.caption(),13,remains.tint())
+
+
 func _draw_taxi_pickup(chart: Rect2) -> void:
 	var peer := multiplayer.get_unique_id()
 	var pickup: Dictionary = world.taxi.pickup_on_map(peer)
@@ -1002,7 +1025,10 @@ func _draw_legend(chart: Rect2) -> void:
 			_overlay.draw_rect(Rect2(origin,Vector2(rect.size.x,LEGEND_ROW_HEIGHT)),Color("#30424a"))
 		var at := origin+Vector2(9,15)
 		if row<LEGEND_ROWS.size():
-			_overlay.draw_circle(at-Vector2(0,4),3.5,LEGEND_COLORS[row])
+			if row==4:
+				Remains.draw_skull(_overlay,at-Vector2(0,4),world.remains.tint() if world.remains.state!=0 else Color("#7d8a8a"),0.8)
+			else:
+				_overlay.draw_circle(at-Vector2(0,4),3.5,LEGEND_COLORS[row])
 			_text(at+Vector2(11,0),LEGEND_ROWS[row],13,Ink)
 		else:
 			var kind: String = kinds[row-LEGEND_ROWS.size()]
@@ -1038,6 +1064,7 @@ func _legend_target(row: int) -> Vector2:
 				if is_instance_valid(vehicle) and not (vehicle is MapVehicle and vehicle.despawned):
 					positions.append(_xz(vehicle.global_position))
 		3: return FIELD.RANGE_CENTER
+		4: return _xz(world.remains.at) if world.remains.state!=0 else Vector2.INF
 		_: positions = _poi_locations(POIS.keys()[row-LEGEND_ROWS.size()])
 	var best := Vector2.INF
 	var shortest := INF

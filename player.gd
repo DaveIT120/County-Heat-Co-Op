@@ -641,7 +641,10 @@ func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &
 	if health == 0:
 		model.set_masked(false)
 		_respawn_after = DEATH_TIME
+		var remains: Node3D = field_site.get_parent().remains
+		remains.begin()
 		gear.drop_death_items()
+		remains.finish(global_position)
 		var population = field_site.get_parent().population
 		var push := (global_position-source_position).slide(Vector3.UP).normalized()*2.2
 		if multiplayer.is_server():

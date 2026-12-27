@@ -27,6 +27,8 @@ const TORCH_POWER := [1.35,0.60,0.32,0.18]
 const FORGETFUL_DRIVERS := 9
 ## Häuser mit eigenen, festen Lampen oder ohne Zimmer.
 const ALWAYS_LIT := ["casino","bank","stash","parking","park"]
+## In Läden brennt im Erdgeschoss immer Licht. Am Tag kommt es aus shop_lights.gd.
+const SHOPS := ["guns","market","cafe","jeweler","fuel","garage","dealer"]
 const LIT_CHANCE := {"reception":85,"showroom":70,"stairs":55,"open_office":45,"lounge":45,"kitchen":40,"cafe_room":40,
 	"study":35,"dining":30,"bedroom":25,"guest":30,"stock":20,"archive":15,"server":25,"washroom":30,"shop":55}
 const Props := preload("res://prop_mesh.gd")
@@ -44,6 +46,7 @@ var _rooms := {}
 var _dark := {}
 var _tick := 0.0
 var _volumes: Node3D
+var _shop_lights: Node3D
 var _car_reach := {}
 var _car_probe := 0
 var _torch_reach := PackedFloat32Array()
@@ -75,6 +78,9 @@ func setup(host: Node3D) -> void:
 	_own = _spot(Color("#f3f6ff"),12.0,48.0,25.0)
 	_volumes = preload("res://county_light_volumes.gd").new()
 	add_child(_volumes)
+	_shop_lights = preload("res://shop_lights.gd").new()
+	add_child(_shop_lights)
+	_shop_lights.setup(self)
 	_volumes.setup(self)
 	_beams = _batch(_beam_mesh(),MAX_BEAMS,Color(0.86,0.93,1.0,0.30))
 
@@ -156,6 +162,10 @@ func has_rooms(site: Node3D) -> bool:
 		and site.get_meta("kind","") not in ALWAYS_LIT and not site.get_meta("underground_bar",false)
 
 
+func is_shop(site: Node3D) -> bool:
+	return has_rooms(site) and site.get_meta("kind","") in SHOPS
+
+
 func _floor_rooms(site: Node3D, level: int) -> Array:
 	var key := _floor_key(site,level)
 	if _rooms.has(key):
@@ -188,7 +198,7 @@ func _floor_rooms(site: Node3D, level: int) -> Array:
 		var room: Dictionary = result[index]
 		# Treppenhaus: auf allen Etagen gleich hell, sonst gäbe es mitten auf der Treppe eine schwarze Kante.
 		room.key = "%s/stairs%d" % [_floor_key(site,0),int(room.side)] if room.has("side") else "%s/%d" % [key,index]
-		room.lit = owned or absi(hash("%s/%d" % [room.key,site.layout_seed()]))%100<int(LIT_CHANCE.get(room.use,30))
+		room.lit = owned or (level==0 and is_shop(site)) or absi(hash("%s/%d" % [room.key,site.layout_seed()]))%100<int(LIT_CHANCE.get(room.use,30))
 	_rooms[key] = result
 	return result
 
@@ -298,6 +308,7 @@ func _process(delta: float) -> void:
 	if _own_lit or not _lit_cars.is_empty() or not _bearers.is_empty() or not _phone_users.is_empty() or _phones_on or _volumes.cone_count()>0:
 		_place_cones()
 	_volumes.tick(view,night_weight,_home,delta)
+	_shop_lights.tick(view,night_weight,delta)
 
 
 func _survey(view: Camera3D) -> void:

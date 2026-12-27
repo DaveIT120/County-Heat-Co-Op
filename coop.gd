@@ -52,6 +52,8 @@ var paint_view: Control
 var _paint_done := false
 var mod_garage: Node3D
 var collectors: Node3D
+## Fallen gelassene Sachen nach dem Tod und der Totenkopf auf der Karte.
+var remains: Node3D
 var minimap: CountyMap
 var world_map: CountyMap
 var clock: CountyClock
@@ -181,6 +183,10 @@ func _ready() -> void:
 	collectors.name = "Collectors"
 	add_child(collectors)
 	collectors.setup(self)
+	remains = preload("res://county_remains.gd").new()
+	remains.name = "Remains"
+	add_child(remains)
+	remains.setup(self)
 	military_base = preload("res://county_military_base.gd").new()
 	military_base.name = "MilitaryBase"
 	add_child(military_base)
@@ -1436,6 +1442,7 @@ func _start_solo(message: String) -> void:
 	gore.reset_session()
 	traffic_stops.reset_session()
 	wounds.reset_session()
+	remains.reset_session()
 	mod_garage.reset_session()
 	storage.reset_session()
 	execution.reset_session()
@@ -1466,6 +1473,7 @@ func _host() -> void:
 	gore.reset_session()
 	traffic_stops.reset_session()
 	wounds.reset_session()
+	remains.reset_session()
 	mod_garage.reset_session()
 	storage.reset_session()
 	execution.reset_session()
@@ -1501,6 +1509,7 @@ func _join() -> void:
 	gore.reset_session()
 	traffic_stops.reset_session()
 	wounds.reset_session()
+	remains.reset_session()
 	mod_garage.reset_session()
 	storage.reset_session()
 	execution.reset_session()

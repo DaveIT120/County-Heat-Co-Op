@@ -100,6 +100,20 @@ func run() -> void:
 	else:
 		await create_timer(4.0).timeout
 		check(w.collectors._stands.has(GOLD) and w.collectors._stands[GOLD].visible and not Book.found(GOLD),"Der Gast hat seins noch vor sich")
+	# Tod des Gasts: Totenkopf nur beim Gast, der Host führt Buch.
+	if not host:
+		player.godmode = false
+		player.apply_damage(500,player.global_position+Vector3(0,0,-2.5))
+		check(await until(func(): return w.remains.state==1,6.0),"Gast sieht seinen Totenkopf")
+		check(await until(func(): return w.remains.state==2,20.0),"und den roten, wenn die Polizei da war")
+	else:
+		player.teleport_on_foot(Vector3(-300,1,40))
+		check(await until(func(): return w.remains._records.has(guest),15.0) and w.remains.state==0,"Host merkt sich die Sachen des Gasts")
+		await create_timer(1.5).timeout
+		w.remains._records[guest].at += Vector3(0,500,0)
+		w.remains._records[guest].due = 0.0
+		check(await until(func(): return not w.remains._records.has(guest),10.0),"Polizei hat sie eingesammelt")
+		await create_timer(4.0).timeout
 	await create_timer(2.0).timeout
 	print("failures ",failures)
 	quit(1 if failures else 0)

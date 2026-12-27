@@ -271,11 +271,15 @@ func _neon(sign_label: Label3D) -> void:
 	glowing.hide()
 	glowing.add_to_group("county_night_light")
 	add_child(glowing)
-	var light := OmniLight3D.new()
+	# Kegel schräg vom Haus weg: Eine Kugel schien durch die Wand auf den Ladenboden.
+	var light := SpotLight3D.new()
 	light.position = sign_label.position + Vector3(0,-0.45,0.52)
+	light.rotation = Vector3(deg_to_rad(-52.0),PI,0)
+	light.spot_angle = 48.0
+	light.spot_angle_attenuation = 0.6
 	light.light_color = Color("#f0a3ff")
-	light.light_energy = 1.1
-	light.omni_range = 7.0
+	light.light_energy = 1.6
+	light.spot_range = 8.0
 	light.distance_fade_enabled = true
 	light.distance_fade_begin = 45.0
 	light.visible = false

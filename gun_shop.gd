@@ -10,6 +10,7 @@ const Items := preload("res://item_models.gd")
 const Merge := preload("res://static_merge.gd")
 const Kit := preload("res://paint_kit.gd")
 const RANGE := 60.0
+const LAMP_HEIGHT := 3.75
 ## Mitte des Tresens relativ zur Gebäudemitte.
 const COUNTER := Vector3(0,0.09,-2.7)
 const KEEPER := Vector3(0,0.10,-3.75)
@@ -52,9 +53,20 @@ func build(building: Node3D) -> void:
 	Props.cylinder(look,0.05,0.05,Vector3(-1.3,1.13,0.18),Props.material("#dca737",0.45,0.3))
 	# Waffenwand.
 	var back := -2.95
-	Props.box(look,Vector3(9.6,2.5,0.08),Vector3(0,1.75,back),board)
-	for row in 4:
-		Props.box(look,Vector3(9.4,0.04,0.16),Vector3(0,0.72+row*0.62,back+0.08),top)
+	# In der Mitte bleibt die Hintertür frei (county_building.gd, _build_rear_wall).
+	for side in [-1,1]:
+		Props.box(look,Vector3(3.9,2.5,0.08),Vector3(side*3.05,1.75,back),board)
+		for row in 4:
+			Props.box(look,Vector3(3.8,0.04,0.16),Vector3(side*3.05,0.72+row*0.62,back+0.08),top)
+	# Deckenleuchten.
+	var glow := Props.material("#f4ead6")
+	glow.emission_enabled = true
+	glow.emission = Color("#ffe9c8")
+	glow.emission_energy_multiplier = 1.4
+	for side in [-1,1]:
+		for z: float in [-1.0,4.2]:
+			Props.box(look,Vector3(2.6,0.05,0.34),Vector3(side*3.9,LAMP_HEIGHT,z),glow)
+			Props.box(look,Vector3(2.7,0.05,0.44),Vector3(side*3.9,LAMP_HEIGHT+0.05,z),steel)
 	var sign := Label3D.new()
 	sign.text = "COUNTY GUNS"
 	sign.font_size = 84
@@ -132,7 +144,7 @@ func stock() -> void:
 	var long: Array = Catalog.WEAPONS.keys().filter(func(id): return not Catalog.COLLECTORS.has(id) and Catalog.weapon(id).style not in [&"pistol",&"revolver"])
 	for i in long.size():
 		var row: int = i/4
-		var at := Vector3(-3.55+(i%4)*2.35,0.88+row*0.62,-2.80)
+		var at := Vector3([-4.0,-2.05,2.05,4.0][i%4]-0.50,0.88+row*0.62,-2.80)
 		_append(tool,long[i],Transform3D(Basis(Vector3.UP,-PI*0.5),at+Vector3(0.35,0,0)))
 	var short: Array = [&"pistol",&"compact_pistol",&"heavy_pistol",&"double_revolver",&"single_revolver",&"machine_pistol"]
 	for i in short.size():

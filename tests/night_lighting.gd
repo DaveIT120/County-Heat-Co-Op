@@ -10,7 +10,7 @@ func check(ok: bool, label: String) -> void:
 func frames(count: int) -> void:
 	for f in count: await process_frame
 func real_lights() -> int:
-	return (w.lighting.find_children("*","OmniLight3D",true,false)+w.lighting.find_children("*","SpotLight3D",true,false)).filter(func(l): return l.is_visible_in_tree()).size()
+	return (w.lighting.find_children("*","OmniLight3D",true,false)+w.lighting.find_children("*","SpotLight3D",true,false)).filter(func(l): return l.is_visible_in_tree() and l.get_parent()!=w.lighting._shop_lights).size()
 func run() -> void:
 	w = load("res://world.tscn").instantiate()
 	root.add_child(w); current_scene = w

@@ -574,6 +574,7 @@ func _launch_pickup(player: CharacterBody3D, item: StringName, quantity: int, st
 	_receive_pickup(action, item, quantity, sanitized, pose)
 	if item!=&"basketball" and not Catalog.item(item).is_empty():
 		_market_drops[action] = [peer,Time.get_ticks_msec()+8000]
+	get_parent().remains.dropped(peer,action)
 	var body: Pickup = _pickups[action]
 	if throwing:
 		body.throw_impact.connect(_thrown_impact.bind(item,peer),CONNECT_ONE_SHOT)
