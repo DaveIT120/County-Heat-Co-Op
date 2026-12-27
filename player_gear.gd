@@ -438,6 +438,9 @@ func _finish_off() -> bool:
 		elif box:
 			storage.request_stow(box)
 		return true
+	if _finisher==&"throw_out":
+		site.focused_car.request_control(&"throw_out")
+		return true
 	if _finisher==&"drop_body":
 		site.get_parent().bodies.request_release(false)
 		return true
@@ -571,6 +574,11 @@ func _gather_options(available: bool, driving: bool) -> void:
 			if Play.both_stealth and world.execution.stealth_style(player)!=world.execution.CHOKE:
 				list.append({"id":&"strangle","key":use,"text":"Lautlos würgen","sign":"hand"})
 		list.append_array(focus)
+		if free and _focus==&"enter_car" and not site.focused_car.wrecked and not site.focused_car.needs_pick() and site.focused_car.has_someone_at_wheel():
+			var dead: bool = site.focused_car.has_meta("dead_driver")
+			for row in focus:
+				row["sign"] = "wheel"
+			list.append({"id":&"throw_out","key":use,"text":"Leiche herausziehen" if dead else "Nur Fahrer rauswerfen","sign":"body" if dead else "throw"})
 		if world.crime.masked(multiplayer.get_unique_id()) and is_instance_valid(world.security.local_intimidation_target):
 			list.append({"id":&"intimidate","key":other,"text":"Einschüchtern","sign":"alert"})
 		if victim and not urgent:
@@ -688,7 +696,7 @@ func _focus_label() -> String:
 					return "[%s] Hubschrauber besteigen" % Bindings.display_name(&"interact") if site.focused_car.driver_id==0 else "Pilotensitz belegt"
 				if site.focused_car.needs_pick():
 					return "[%s] Autotür knacken" % Bindings.display_name(&"interact") if inventory.count(&"lockpick") else "Dietrich benötigt"
-				description = "Fahrer herausziehen" if is_instance_valid(site.focused_car.traffic_driver) else "Einsteigen" if site.focused_car.driver_id == 0 else "Fahrersitz belegt"
+				description = "Fahrer raus und einsteigen" if is_instance_valid(site.focused_car.traffic_driver) else "Leiche raus und einsteigen" if site.focused_car.has_meta("dead_driver") else "Einsteigen" if site.focused_car.driver_id == 0 else "Fahrersitz belegt"
 			&"enter_passenger":
 				if not site.focused_car.passenger_available():
 					return "Kein freier Mitfahrplatz"

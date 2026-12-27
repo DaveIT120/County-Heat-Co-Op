@@ -28,6 +28,8 @@ const TORSO := 32
 const THROAT := 64
 ## Ohne Blut gestorben (gewürgt): keine Lache, kein Tatort.
 const DRY := 128
+## Lag schon tot im Auto: Blutig, aber es spritzt nichts mehr.
+const COLD := 4096
 
 const MAX_SCENES := 48
 const SCENE_SIZE := 3.2
@@ -157,8 +159,8 @@ func hit(at: Vector3, way: Vector3, power := 1) -> void:
 
 ## Tödlicher Treffer. wound: Körperteile (HEAD, ARM, …) und ab Bit 8 die Wucht 1 bis 4.
 func death(at: Vector3, way: Vector3, wound: int, skin := Color("#c98e69"), hair := Color("#2c211b")) -> void:
-	var power := maxi(1,wound>>8)
-	if not _in_view(at):
+	var power := maxi(1,(wound>>8)&7)
+	if (wound&COLD)!=0 or not _in_view(at):
 		return
 	if wound==0 or (wound&DRY)!=0:
 		return

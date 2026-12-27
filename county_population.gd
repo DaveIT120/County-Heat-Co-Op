@@ -349,6 +349,7 @@ func _physics_process(delta: float) -> void:
 		_pump_dispatches()
 		_scan_mafia_sightings()
 		_tick_incidents()
+		_drop_side_jobs(delta)
 
 
 ## Tagesplan je Haushalt, über die Bilder zwischen zwei _stream-Läufen verteilt vorausberechnet
@@ -1311,6 +1312,10 @@ func _exit_driver(data: Dictionary) -> void:
 
 
 func eject_driver(vehicle: Node3D, peer: int) -> void:
+	if vehicle.has_meta("dead_driver"):
+		if not road_traffic.release(vehicle,peer):
+			road_traffic.pull_out(vehicle)
+		return
 	for data: Dictionary in _active.values():
 		if data.car == vehicle:
 			_exit_driver(data)
@@ -1328,28 +1333,81 @@ func eject_driver(vehicle: Node3D, peer: int) -> void:
 		vehicle.traffic_driver = null
 
 
-## Vertriebener Fahrer aus dem fließenden Verkehr: steigt aus und läuft weg (nur Host).
-func leave_car(at: Vector3, yaw: float, thief: int) -> void:
-	for serial in _cheat_npcs.keys():
-		if _cheat_npcs[serial].health<=0 or _cheat_npcs[serial].has_meta("driver") and _out_of_sight(_cheat_npcs[serial]):
-			_remove_cheat_npc(serial)
-			if not multiplayer.get_peers().is_empty():
-				_remove_cheat_npc.rpc(serial)
-	if _cheat_npcs.size()>=MAX_CHEAT_NPCS:
-		return
-	_cheat_npc_serial += 1
-	var pose := Transform3D(Basis(Vector3.UP,yaw),_ground(_xy(at)))
-	_spawn_cheat_npc(_cheat_npc_serial,"civilian",pose,95)
+## Nur hinauswerfen, ohne selbst einzusteigen (nur Host). Der Wagen bleibt stehen, wo er ist.
+func throw_out(vehicle: Node3D, peer: int) -> void:
+	var path := get_path_to(vehicle)
 	if not multiplayer.get_peers().is_empty():
-		_spawn_cheat_npc.rpc(_cheat_npc_serial,"civilian",pose,95)
-	var driver: Citizen = _cheat_npcs[_cheat_npc_serial]
-	driver.set_meta("driver",true)
+		_vacate.rpc(path)
+	eject_driver(vehicle,peer)
+	_door_slam(path)
+	if not multiplayer.get_peers().is_empty():
+		_door_slam.rpc(path)
+
+
+## Beim Mitspieler steigt der Bewohner oder die Streife ebenfalls aus; der Verkehr meldet sich selbst.
+@rpc("authority","call_remote","reliable")
+func _vacate(path: NodePath) -> void:
+	var vehicle := get_node_or_null(path)
+	if not vehicle:
+		return
+	for data: Dictionary in _active.values():
+		if data.car==vehicle:
+			_exit_driver(data)
+			return
+	for data in _dispatches:
+		if data.car==vehicle and data.arrival<0.0:
+			_disembark(data)
+			return
+
+
+@rpc("authority","call_remote","reliable")
+func _door_slam(path: NodePath) -> void:
+	var vehicle := get_node_or_null(path) as Vehicle
+	if vehicle:
+		vehicle.set_meta("abandoned",true)
+		vehicle._door_time = vehicle.DOOR_TIME
+		vehicle._latch.play()
+
+
+## Vertriebener Fahrer aus dem fließenden Verkehr: steigt aus und läuft weg (nur Host).
+func leave_car(at: Vector3, yaw: float, thief: int, look := -1) -> void:
+	var driver := _put_beside(at,yaw,look)
+	if not driver:
+		return
+	driver.ejected = 1.0
 	if thief>0:
 		var paths: Array[NodePath] = [get_path_to(driver)]
 		var seen: Array[bool] = [true]
 		_panic(paths,seen,at,clock.seconds()+PANIC_TIME,thief)
 		if not multiplayer.get_peers().is_empty():
 			_panic.rpc(paths,seen,at,clock.seconds()+PANIC_TIME,thief)
+
+
+## Der Tote aus dem Wagen: eine Leiche wie jede andere, zum Tragen und Verstecken (nur Host).
+func leave_corpse(at: Vector3, yaw: float, look: int, wound: int, killer: int) -> void:
+	var driver := _put_beside(at,yaw,look)
+	if not driver:
+		return
+	driver.wound = wound | preload("res://county_gore.gd").COLD
+	driver.suffer(9999,at+Vector3.UP,killer,0.4)
+
+
+func _put_beside(at: Vector3, yaw: float, look: int) -> Citizen:
+	for serial in _cheat_npcs.keys():
+		if _cheat_npcs[serial].health<=0 or _cheat_npcs[serial].has_meta("driver") and _out_of_sight(_cheat_npcs[serial]):
+			_remove_cheat_npc(serial)
+			if not multiplayer.get_peers().is_empty():
+				_remove_cheat_npc.rpc(serial)
+	if _cheat_npcs.size()>=MAX_CHEAT_NPCS:
+		return null
+	_cheat_npc_serial += 1
+	var pose := Transform3D(Basis(Vector3.UP,yaw),_ground(_xy(at)))
+	_spawn_cheat_npc(_cheat_npc_serial,"civilian",pose,95,look)
+	if not multiplayer.get_peers().is_empty():
+		_spawn_cheat_npc.rpc(_cheat_npc_serial,"civilian",pose,95,look)
+	var driver: Citizen = _cheat_npcs[_cheat_npc_serial]
+	driver.set_meta("driver",true)
+	return driver
 
 
 func _release_car(data: Dictionary) -> void:
@@ -1377,7 +1435,7 @@ func _clear_unattended_lanes(delta: float) -> void:
 		_shoulder_scan = 1.4
 		for node in get_tree().get_nodes_in_group("county_vehicle"):
 			var car := node as Vehicle
-			if not _traffic_car_live(car) or car.get_meta("commuter",false) or car.has_meta("county_taxi") or car.emergency!="" or car.player_owned or car.wrecked or car.driver_id!=0 or is_instance_valid(car.traffic_driver) or clock.seconds()<float(car.get_meta("crash_until",0.0)):
+			if not _traffic_car_live(car) or car.get_meta("commuter",false) or car.has_meta("abandoned") or car.has_meta("county_taxi") or car.emergency!="" or car.player_owned or car.wrecked or car.driver_id!=0 or is_instance_valid(car.traffic_driver) or clock.seconds()<float(car.get_meta("crash_until",0.0)):
 				continue
 			var id := car.get_instance_id()
 			var at := _xy(car.global_position)
@@ -1428,7 +1486,7 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 	if data.step >= path.size():
 		return true
 	var location := _xy(car.global_position)
-	var urgent := car.emergency == "police" and car.siren_on
+	var urgent: bool = (car.emergency=="police" or data.has("fleeing")) and car.siren_on
 	if (urgent or car.emergency=="") and not path[data.step].get("rough",false) and not path[data.step].get("passing",false) and not path[data.step].get("bypass",false):
 		var now: float = clock.seconds()
 		if now >= float(data.get("check_traffic_at",0.0)):
@@ -2160,7 +2218,7 @@ func _cheat_npc_pose(player: CharacterBody3D) -> Transform3D:
 
 
 @rpc("authority","call_remote","reliable")
-func _spawn_cheat_npc(serial: int, model: String, pose: Transform3D, health: int) -> void:
+func _spawn_cheat_npc(serial: int, model: String, pose: Transform3D, health: int, look := -1) -> void:
 	if _cheat_npcs.has(serial):
 		return
 	var actor := Citizen.new()
@@ -2169,6 +2227,9 @@ func _spawn_cheat_npc(serial: int, model: String, pose: Transform3D, health: int
 	var identity := Property.make(serial+7341,"house")
 	identity.description = "Zivilist"
 	identity.sidearm = &""
+	if look>=0:
+		identity.appearance = road_traffic.driver_looks(look)
+		identity.uniform_color = road_traffic.driver_color(look)
 	if model in ["stash_guard","armored_guard"]:
 		identity.description = "Wachposten"
 		identity.sidearm = &"light_carbine" if model=="armored_guard" else &"pistol"
@@ -2187,6 +2248,7 @@ func _spawn_cheat_npc(serial: int, model: String, pose: Transform3D, health: int
 	actor.global_transform = pose
 	actor.health = health
 	actor.set_meta("cheat_npc",model)
+	actor.set_meta("look",look)
 	actor.set_meta("stationary",true)
 	_cheat_npcs[serial] = actor
 
@@ -2459,7 +2521,7 @@ func sync_response(peer: int) -> void:
 	for serial in _cheat_npcs:
 		var actor: Citizen = _cheat_npcs[serial]
 		if actor.health>0:
-			_spawn_cheat_npc.rpc_id(peer,serial,actor.get_meta("cheat_npc"),actor.global_transform,actor.health)
+			_spawn_cheat_npc.rpc_id(peer,serial,actor.get_meta("cheat_npc"),actor.global_transform,actor.health,int(actor.get_meta("look",-1)))
 			var dealer: StringName = actor.get_meta("dealer_target",&"")
 			if dealer!=&"":
 				_set_officer_dealer.rpc_id(peer,actor.name,dealer)
@@ -2488,6 +2550,111 @@ func sync_response(peer: int) -> void:
 			_set_mafia_conflict.rpc_id(peer,0,officer.name,officer.get_meta("mafia_enemy"))
 
 
+## Gesuchter Spieler (Stern egal welcher Farbe) in der Nähe, sonst 0. known: nur echte Sterne, keine Verkehrskontrolle.
+func hunted_near(at: Vector3, reach: float, known := false) -> int:
+	for player in world.players.get_children():
+		if player.health<=0 or player.global_position.distance_squared_to(at)>reach*reach:
+			continue
+		var peer: int = player.get_multiplayer_authority()
+		if world.crime.wanted(peer)>0 or not known and world.traffic_stops.blue(peer)>0:
+			return peer
+	return 0
+
+
+## Solange ein Gesuchter in der Nähe ist, wird nicht ermittelt und niemand versorgt (nur Host): Streifen
+## schließen sich der Jagd an, der Rettungsdienst dreht um.
+func _drop_side_jobs(delta: float) -> void:
+	_side_look -= delta
+	if _side_look>0.0:
+		return
+	_side_look = 0.5
+	for data in _dispatches.duplicate():
+		if data.peer!=0 or not is_instance_valid(data.car) or world.traffic_stops.controls(data):
+			continue
+		var at: Vector3 = data.car.global_position
+		for member in data.crew:
+			if is_instance_valid(member) and member.health>0 and not is_instance_valid(member.seated_car):
+				at = member.global_position
+				break
+		if data.role.ends_with("medical"):
+			var threat: bool = hunted_near(at,HUNT_MEDIC)>0 or not data.has("fleeing") and hunted_near(data.approach,HUNT_MEDIC)>0
+			if threat and clock.seconds()-float(data.get("fled_at",-100.0))>15.0:
+				data.fled_at = clock.seconds()
+				var away := _medic_retreat(at)
+				_send_medics_off(data.serial,away)
+				if not multiplayer.get_peers().is_empty():
+					_send_medics_off.rpc(data.serial,away)
+			elif data.has("fleeing") and not _anyone_within(at,HUNT_MEDIC):
+				_dismiss(data)
+		elif data.role=="police" or data.role=="patrol_police" and data.arrival>=0.0:
+			var peer := hunted_near(at,HUNT_POLICE,true)
+			if peer>0:
+				_join_hunt(data.serial,peer)
+				if not multiplayer.get_peers().is_empty():
+					_join_hunt.rpc(data.serial,peer)
+
+
+@rpc("authority","call_remote","reliable")
+func _join_hunt(serial: int, peer: int) -> void:
+	for data in _dispatches:
+		if data.serial==serial:
+			data.peer = peer
+			data.role = "police"
+			data.subject = NodePath()
+			data.next_route = 0.0
+			data.erase("evidence")
+			data.erase("dismissed_at")
+
+
+@rpc("authority","call_remote","reliable")
+func _send_medics_off(serial: int, away: Vector3) -> void:
+	for data in _dispatches:
+		if data.serial==serial:
+			data.fleeing = away
+			data.subject = NodePath()
+			data.erase("post_until")
+			data.car.remove_meta("post")
+			if data.arrival<0.0:
+				_route_response_car(data,away,clock.seconds())
+
+
+## Kreuzung, die vom Gesuchten wegführt.
+func _medic_retreat(at: Vector3) -> Vector3:
+	var peer := hunted_near(at,HUNT_MEDIC*2.0)
+	var suspect := world.players.get_node_or_null(str(peer)) as Node3D
+	var from := _xy(suspect.global_position) if suspect else _xy(at)
+	var best := _xy(at)
+	var rating := -INF
+	for junction: Dictionary in roads.signal_junctions:
+		var gap: float = junction.centre.distance_to(_xy(at))
+		if gap>320.0:
+			continue
+		var value: float = junction.centre.distance_to(from)-gap*0.5
+		if value>rating:
+			rating = value
+			best = junction.centre
+	return _ground(best)
+
+
+## Zurück zum Wagen und weg. Ohne brauchbaren Wagen laufen sie zu Fuß davon.
+func _medics_leave(data: Dictionary, now: float, delta: float) -> void:
+	var car: Vehicle = data.car
+	if car.wrecked or car.player_owned:
+		for index in data.crew.size():
+			var member: Citizen = data.crew[index]
+			if member.health<=0:
+				member.pose(delta,Vector3.ZERO,"",false)
+			elif not world.security.pose_subdued(member,delta):
+				member.pose(delta,_follow_building_route(member,data.fleeing,4.7,delta,now),"Bringt sich in Sicherheit",false)
+		return
+	_board_pursuit(data,now,delta,data.fleeing)
+
+
+const HUNT_MEDIC := 70.0
+const HUNT_POLICE := 150.0
+var _side_look := 0.0
+
+
 func _report_incident(at: Vector3, peer: int, medical: bool, subject := NodePath(), _robbery := false) -> void:
 	if not multiplayer.is_server():
 		return
@@ -2495,6 +2662,8 @@ func _report_incident(at: Vector3, peer: int, medical: bool, subject := NodePath
 		var actor := get_node_or_null(subject) as Citizen
 		if actor and not actor.reports_to_police():
 			return
+	if hunted_near(at,HUNT_POLICE)>0:
+		return
 	var station := _nearest(_destinations.police,at)
 	if station == null:
 		return
@@ -2510,6 +2679,8 @@ func _report_incident(at: Vector3, peer: int, medical: bool, subject := NodePath
 
 func actor_hurt(actor: Citizen, _peer: int) -> void:
 	if actor.is_injured() or not actor.reports_to_police() or not multiplayer.is_server() or actor.health <= 0 or actor.health > 65 or clock.seconds() < float(_reports.get(actor.name,-1.0)):
+		return
+	if hunted_near(actor.global_position,HUNT_POLICE)>0:
 		return
 	_reports[actor.name] = clock.seconds()+90.0
 	var station := _nearest(_destinations.police,actor.global_position)
@@ -2572,7 +2743,7 @@ func _pump_dispatches() -> void:
 			continue
 		if request.departure > now:
 			continue
-		if request.peer==0 and now-request.departure > 26.0:
+		if request.peer==0 and (now-request.departure > 26.0 or not request.has("stop") and (request.role=="police" or request.role.ends_with("medical")) and hunted_near(request.at,HUNT_POLICE)>0):
 			_pending_units.erase(request)
 			continue
 		if request.role!="mafia" and (count>=MAX_EMERGENCY_UNITS or (request.peer==0 and ambient>=(6 if request.role.begins_with("patrol") else 9))):
@@ -2709,7 +2880,11 @@ func publish_actor(actor: Citizen) -> void:
 		# Niemand ruft von allein an: Erst wer das Blut findet, holt die Polizei (county_gore.gd).
 		if (actor.wound&128)==0:
 			world.gore.add_scene(actor.global_position,actor.last_attacker)
-		_publish_corpse(actor.global_position,actor.rotation.y,actor._jacket,
+		# Wer im Wagen stirbt, fällt aus der Tür. Mitten in der Karosserie hinge die Leiche fest.
+		var fallen := actor.global_position
+		if is_instance_valid(actor.seated_car) and actor.seated_car is Vehicle:
+			fallen = _response_door(actor.seated_car,actor.seat_side)
+		_publish_corpse(fallen,actor.rotation.y,actor._jacket,
 			actor.fatal_impulse if actor.fatal_point.is_finite() else actor.knock,0,actor.fatal_point,path,actor.wound,world.bodies.new_id(actor),actor.last_attacker)
 		actor.hide()
 	if actor.injured_until>=0.0 and actor.health>0:
@@ -2782,6 +2957,9 @@ func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer :
 	elif not actor_path.is_empty():
 		var actor: Node = get_node_or_null(actor_path)
 		if actor and actor.has_method("corpse_model"):
+			if actor.global_position.distance_to(at)>0.6:
+				# Aus dem Auto gefallen: Die Leiche übernimmt die Haltung von dort, wo sie jetzt liegt.
+				actor.global_position = at
 			temporary = not is_instance_valid(actor.get("body"))
 			source = actor.corpse_model()
 	corpse.build(at,yaw,jacket,push,point,source,wound)
@@ -2894,7 +3072,7 @@ func _tick_incidents() -> void:
 				if around.is_empty():
 					continue
 				var street: Vector2 = around[randi()%around.size()].centre
-				var role := "patrol_medical" if patrol_count==1 and index%6==0 else "patrol_police"
+				var role := "patrol_medical" if patrol_count==1 and index%6==0 and hunted_near(_ground(street),260.0)==0 else "patrol_police"
 				_dispatch_unit(station,_ground(street),now+1.0+i*0.95,role)
 	if now >= _event_at:
 		_event_at = now+78.0
@@ -3263,6 +3441,9 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 	if not data.crew.any(func(actor): return is_instance_valid(actor) and actor.health>0):
 		_desert(data)
 		return
+	if data.has("fleeing") and data.arrival>=0.0:
+		_medics_leave(data,now,delta)
+		return
 	if world.traffic_stops.controls(data):
 		world.traffic_stops.tick_unit(data,delta,pedestrians)
 		return
@@ -3307,7 +3488,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 		_relocate_unit(data,lead,now)
 		return
 	# Am Unfall versperren oft die Wracks die Straße: das letzte Stück zu Fuß.
-	if data.peer==0 and data.arrival<0.0 and data.role in ["police","medical"]:
+	if data.peer==0 and data.arrival<0.0 and data.role in ["police","medical"] and not data.has("fleeing"):
 		var left := _xy(car.global_position).distance_to(_xy(data.approach))
 		if left<13.0 or left<45.0 and now-float(data.get("moved_at",now))>4.0:
 			_disembark(data)
@@ -3315,7 +3496,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 	# Auch Unfallhilfe und Streifen dürfen nirgends hängen bleiben.
 	if data.peer==0 and data.arrival<0.0 and not data.has("dealer_target") and not car.has_meta("post") \
 		and (_should_relocate(data,data.approach,now,now) or data.role=="patrol_police" and not _anyone_within(car.global_position,PATROL_REACH)) and multiplayer.is_server():
-		if data.role=="patrol_police":
+		if data.role=="patrol_police" or data.has("fleeing"):
 			_remove_unit(data.serial)
 			if not multiplayer.get_peers().is_empty():
 				_remove_unit.rpc(data.serial)
@@ -3362,7 +3543,9 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 		var on_scene := car.global_position.distance_squared_to(data.approach)<48.0*48.0
 		var park_and_walk: bool = not data.chasing and on_scene and not suspect_car and int(data.get("recovery_failures",0))>=4
 		if arrived or park_and_walk:
-			if data.role.begins_with("patrol"):
+			if data.has("fleeing"):
+				car.speed = 0.0
+			elif data.role.begins_with("patrol"):
 				# An der Kreuzung eine Weile stehen und den Verkehr beobachten.
 				if data.role=="patrol_police" and not data.has("post_until"):
 					data.post_until = now+PATROL_POST+float(int(data.serial)%4)*4.0
@@ -4071,7 +4254,7 @@ func _board_pursuit(data: Dictionary, now: float, delta: float, lead: Vector3) -
 			else:
 				everyone = false
 				var movement := _follow_building_route(officer,door,4.7,delta,now)
-				officer.pose(delta,movement,"Zum Streifenwagen",false)
+				officer.pose(delta,movement,"Zum Rettungswagen" if data.has("fleeing") else "Zum Streifenwagen",false)
 		if is_instance_valid(officer.seated_car):
 			officer.seat_side = seat
 			officer.pose_driver(delta)
@@ -4249,7 +4432,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 	var sweep := Vector3.INF
 	officer.armed = false
 	officer.response_look = Vector3.INF
-	if index==0 and not suspect and data.role in ["police","swat","military"] and (not subject or subject.health<=0 or not _fight_rival(subject)):
+	if index==0 and not suspect and hunted_near(officer.global_position,HUNT_POLICE)==0 and data.role in ["police","swat","military"] and (not subject or subject.health<=0 or not _fight_rival(subject)):
 		if _collect_scene_evidence(officer,data,now,delta):
 			return
 	if officer.health > 0 and data.role == "medical" and subject != null and subject.health > 0:
@@ -4336,7 +4519,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 	var at_grill: bool = sweep.is_finite() and bool(officer.get_meta("sweep",{}).get("grill",false))
 	if at_grill and officer.global_position.distance_to(sweep)<1.0:
 		_check_grill(officer,sweep)
-	var activity := "Durchsucht die Lüftung" if at_grill and motion.is_zero_approx() else "Durchsucht das Gebäude" if sweep.is_finite() and officer.get_meta("sweep",{}).get("inside",false) else "Sucht die Umgebung ab" if sweep.is_finite() else "Versorgt Verletzte" if data.role=="medical" else "Im Einsatz" if officer.armed else "Ermittelt"
+	var activity := "Durchsucht die Lüftung" if at_grill and motion.is_zero_approx() else "Durchsucht das Gebäude" if sweep.is_finite() and officer.get_meta("sweep",{}).get("inside",false) else "Sucht die Umgebung ab" if sweep.is_finite() else "Versorgt Verletzte" if data.role=="medical" else "Im Einsatz" if officer.armed else "Verfolgt Verdächtigen" if suspect else "Zieht ab" if hunted_near(officer.global_position,HUNT_POLICE)>0 else "Ermittelt"
 	officer.pose(delta,motion,duty if not duty.is_empty() else activity,false)
 
 

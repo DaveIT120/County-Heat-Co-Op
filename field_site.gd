@@ -1152,6 +1152,12 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 					population.actor_hurt(collider,peer)
 				if health_before > 0 and collider.health==0 and get_parent().crime:
 					get_parent().crime.killed(peer,collider.uniform,impact)
+		if hit.has("at_wheel"):
+			if population.road_traffic.kill_driver(collider,peer,impact,from,wound_power(weapon,from.distance_to(impact)),hit.at_wheel):
+				headshot = headshot or hit.at_wheel
+			flesh = true
+			confirmed = true
+			collider = null
 		if collider and collider.has_meta("air_unit"):
 			if population != null:
 				population.air_hit(collider.get_meta("air_unit"),3 if weapon in [&"heavy_mg",&"bolt_rifle",&"marksman_rifle"] else 1)
@@ -1385,6 +1391,18 @@ func _vehicle_occupant_shot(from: Vector3,to: Vector3,original: Dictionary,exclu
 				continue
 			closest = distance
 			selected = actor
+	# Fahrer im normalen Verkehr sind nur Figuren, keine eigenen NPCs.
+	var population = get_parent().population
+	if population and is_instance_valid(population.road_traffic):
+		var driver: Dictionary = population.road_traffic.driver_on_line(from,direction,closest)
+		if not driver.is_empty() and not exclude.has(driver.car.get_rid()):
+			var limit := initial_limit
+			if driver.car==first:
+				var next_excluded: Array[RID] = exclude.duplicate()
+				next_excluded.append(driver.car.get_rid())
+				limit = from.distance_to(_shot_ray(from,to,next_excluded).get("position",to))
+			if driver.distance<limit:
+				return {"collider":driver.car,"position":driver.position,"normal":-direction,"at_wheel":driver.head}
 	if selected:
 		return {"collider":selected,"position":from+direction*closest,"normal":-direction}
 	return original

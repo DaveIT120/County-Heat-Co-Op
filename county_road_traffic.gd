@@ -37,6 +37,7 @@ const DESERTED_TIME := 90.0
 ## nach GIVE_UP Sekunden verschwindet er, auch wenn jemand hinsieht.
 const TURN_AFTER := 13.0
 const GIVE_UP := 30.0
+const Gore := preload("res://county_gore.gd")
 
 var world: Node3D
 var land: Node3D
@@ -374,12 +375,36 @@ func _build_car(index: int) -> Vehicle:
 	car.build(index*7+3)
 	car.set_physics_process(false)
 	car.set_process(false)
+	var driver := _seat_figure(car,index)
+	Merge.merge(driver)
+	_hide_far(driver)
+	car.set_meta("figure",driver)
+	_fuse(car,driver)
+	car._limit_detail(car,DETAIL)
+	if is_instance_valid(car._distance_mesh):
+		car._distance_mesh.visibility_range_begin = DETAIL
+	car.set_meta("layer",car.collision_layer)
+	_store(car)
+	return car
+
+
+## Aussehen des Fahrers. Wer aussteigt oder als Leiche herausgezogen wird, sieht genauso aus.
+static func driver_looks(index: int) -> Dictionary:
+	var looks: Dictionary = preload("res://county_profiles.gd").appearance(hash(["driver",index]))
+	looks["detail_seed"] = absi(hash(["driver_face",index]))
+	return looks
+
+
+static func driver_color(index: int) -> Color:
+	return Color(["#53747a","#7a5a53","#5d6b4c","#6a5f7c","#8a7a58"][index%5])
+
+
+## Sitzende Figur am Steuer, noch aus Einzelteilen.
+func _seat_figure(car: Vehicle, index: int) -> Node3D:
 	var driver := preload("res://crew_model.gd").new()
 	driver.npc_render = true
 	car.add_child(driver)
-	var looks := preload("res://county_profiles.gd").appearance(hash(["driver",index]))
-	looks["detail_seed"] = absi(hash(["driver_face",index]))
-	driver.build(Color(["#53747a","#7a5a53","#5d6b4c","#6a5f7c","#8a7a58"][index%5]),false,"",looks)
+	driver.build(driver_color(index),false,"",driver_looks(index))
 	driver.position = car.to_local(car.crew_seat_position(0))
 	if car.civilian_style=="supercar":
 		# Flaches Dach: tiefer und etwas kleiner sitzen, sonst schaut der Kopf heraus.
@@ -390,18 +415,13 @@ func _build_car(index: int) -> Vehicle:
 	for part: GeometryInstance3D in driver.find_children("*","GeometryInstance3D",true,false):
 		if part.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 			part.free()
-	Merge.merge(driver)
+	return driver
+
+
+func _hide_far(driver: Node3D) -> void:
 	for part: GeometryInstance3D in driver.find_children("*","GeometryInstance3D",true,false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	car.set_meta("figure",driver)
-	_fuse(car,driver)
-	car._limit_detail(car,DETAIL)
-	car._limit_detail(driver,DRIVER_DETAIL)
-	if is_instance_valid(car._distance_mesh):
-		car._distance_mesh.visibility_range_begin = DETAIL
-	car.set_meta("layer",car.collision_layer)
-	_store(car)
-	return car
+	(driver.get_parent() as Vehicle)._limit_detail(driver,DRIVER_DETAIL)
 
 
 ## Alles Undurchsichtige, das nicht leuchtet, kommt mit seiner Farbe in den Ecken in ein Mesh für die
@@ -771,7 +791,7 @@ func _end(id: int) -> void:
 		ride.car.traffic_driver = null
 		ride.car.remove_meta("crash")
 		# Beschädigte kommen nicht zurück in den Vorrat.
-		if ride.car.condition.x<99.0 or _spare.size()>=COUNT:
+		if ride.has("dead") or ride.car.condition.x<99.0 or _spare.size()>=COUNT:
 			ride.car.queue_free()
 		else:
 			_store(ride.car)
@@ -791,6 +811,8 @@ func _receive_progress(state: PackedFloat32Array) -> void:
 func sync_peer(peer: int) -> void:
 	for id in rides:
 		_begin.rpc_id(peer,id,rides[id].nodes,Vector2.ZERO,int(rides[id].car.get_meta("model")),rides[id].gone)
+		if rides[id].has("dead"):
+			_driver_dead.rpc_id(peer,id,int(rides[id].dead),Vector3.INF,Vector3.ZERO)
 
 
 ## Der Wagen gehört nicht mehr zum Verkehr: gestohlen, Fahrer vertrieben, zerstört.
@@ -802,10 +824,153 @@ func release(car: Node3D, thief: int) -> bool:
 				_left_cars.append({"car":car,"since":world.clock.seconds()})
 				if not multiplayer.get_peers().is_empty():
 					_release.rpc(id)
-				if not car.wrecked:
-					world.population.leave_car(car.exit_position(),car.global_rotation.y,thief)
+				if car.has_meta("dead_driver"):
+					if not car.wrecked:
+						pull_out(car)
+				elif not car.wrecked:
+					world.population.leave_car(car.exit_position(),car.global_rotation.y,thief,int(car.get_meta("model")))
 			return true
 	return false
+
+
+# ---------------------------------------------------------------- Fahrer erschossen oder erschlagen
+
+## Trifft die Linie einen Fahrer im Verkehr? {car,position,distance} oder leer. wide: Schläge treffen großzügiger.
+func driver_on_line(from: Vector3, direction: Vector3, reach: float, wide := 0.0) -> Dictionary:
+	var best := {}
+	for ride: Dictionary in rides.values():
+		var car: Vehicle = ride.car
+		if not is_instance_valid(car) or ride.has("dead") or not is_instance_valid(car.traffic_driver) or car.wrecked:
+			continue
+		var seat := car.crew_seat_position(0)
+		var middle := seat+car.global_basis.y*0.4-from
+		var along := middle.dot(direction)
+		if along<-1.0 or along>reach+1.0 or middle.length_squared()-along*along>1.0:
+			continue
+		for region: Vector2 in [Vector2(0.57,0.19),Vector2(0.26,0.26)]:
+			var center := seat+car.global_basis.y*region.x
+			var offset := center-from
+			var projection := offset.dot(direction)
+			var size := region.y+wide
+			var radial := offset.length_squared()-projection*projection
+			if radial>size*size:
+				continue
+			var distance := maxf(0.0,projection-sqrt(size*size-radial))
+			if projection<0.0 or distance>reach or not best.is_empty() and distance>=best.distance:
+				continue
+			var point := from+direction*distance
+			if car.cabin_allows_shot(from,center if wide>0.0 else point):
+				best = {"car":car,"position":point,"distance":distance,"head":region.y<0.2}
+	return best
+
+
+## Nur Host. Der Fahrer sackt zusammen, der Wagen rollt aus und bleibt mit der Leiche stehen.
+func kill_driver(car: Node3D, peer: int, at: Vector3, from: Vector3, power: int, head: bool) -> bool:
+	var ride := _ride_of(car)
+	if not multiplayer.is_server() or ride.is_empty() or ride.has("dead") or car.wrecked:
+		return false
+	ride.killer = peer
+	var wound := (Gore.fatal_parts(power,Vector3(0,1.5,0)) if head else power<<8) & (Gore.HEAD|(7<<8))
+	var push := from.direction_to(at)*2.2
+	var id := int(car.get_meta("ride"))
+	_driver_dead(id,wound,at,push)
+	if not multiplayer.get_peers().is_empty():
+		_driver_dead.rpc(id,wound,at,push)
+	world.crime.killed(peer,false,at)
+	return true
+
+
+## Ein Schlag durch das Fenster. Schwere Schläge töten, leichte erst der dritte.
+func strike_driver(car: Node3D, peer: int, at: Vector3, from: Vector3, heavy: bool) -> bool:
+	var ride := _ride_of(car)
+	if ride.is_empty() or ride.has("dead"):
+		return false
+	ride.bruises = int(ride.get("bruises",0))+(3 if heavy else 1)
+	if ride.bruises<3:
+		world.gore.hit(at,from.direction_to(at),1)
+		scare(from)
+		return true
+	return kill_driver(car,peer,at,from,1,false)
+
+
+@rpc("authority","call_remote","reliable")
+func _driver_dead(id: int, wound: int, at: Vector3, push: Vector3) -> void:
+	var ride: Dictionary = rides.get(id,{})
+	if ride.is_empty() or ride.has("dead") or not is_instance_valid(ride.car):
+		return
+	ride.dead = wound
+	var car: Vehicle = ride.car
+	if car.has_meta("figure"):
+		car.get_meta("figure").queue_free()
+		car.remove_meta("figure")
+	var model := int(car.get_meta("model"))
+	var figure := _seat_figure(car,model)
+	_slump(figure,wound)
+	Merge.merge(figure)
+	_hide_far(figure)
+	car.traffic_driver = null
+	car.set_meta("dead_driver",{"figure":figure,"model":model,"wound":wound,"killer":int(ride.get("killer",0))})
+	if at.is_finite():
+		world.gore.death(at,push,wound,figure._skin_material.albedo_color,figure._hair_material.albedo_color)
+		world.gore.hit(at,push,maxi(1,wound>>8))
+
+
+## Vornüber auf dem Lenkrad, Kopf auf der Brust, Arme hängen.
+func _slump(figure: Node3D, wound: int) -> void:
+	figure._torso.rotation.x -= 0.26
+	figure._torso.rotation.z += 0.16
+	figure._head.rotation.x -= 0.50
+	figure._head.rotation.z += 0.28
+	for side in 2:
+		figure._arms[side].rotation = Vector3(1.02,0,0.10 if side==1 else -0.10)
+		figure._forearms[side].rotation = Vector3(0.42,0,0)
+	for key in ["crew_body","crew_body_female"]:
+		if figure.has_meta(key):
+			(figure.get_meta(key) as ShaderMaterial).set_shader_parameter("blood",0.58)
+	if (wound&Gore.HEAD)!=0:
+		figure._head.hide()
+		for layer in [[Vector3(0.10,0.05,0.10),"#a30408"],[Vector3(0.035,0.075,0.035),"#ddd0b4"]]:
+			Props.box(figure._head.get_parent(),layer[0],figure._head.position,Props.material(layer[1],0.0,0.30))
+
+
+## Der Wagen steht (nur Host): Er gehört nicht mehr zum Verkehr, unter der Tür sammelt sich Blut.
+func _rolled_out(id: int) -> void:
+	var ride: Dictionary = rides[id]
+	var car: Vehicle = ride.car
+	_release(id)
+	if not multiplayer.get_peers().is_empty():
+		_release.rpc(id)
+	_left_cars.append({"car":car,"since":world.clock.seconds()})
+	var at: Vector3 = world.population._ground(_xz(car.exit_position()))
+	_drip(at)
+	if not multiplayer.get_peers().is_empty():
+		_drip.rpc(at)
+	world.gore.add_scene(at,int(ride.get("killer",0)))
+
+
+@rpc("authority","call_remote","reliable")
+func _drip(at: Vector3) -> void:
+	world.gore.pool(at,0.42)
+
+
+## Leiche aus dem Wagen ziehen (nur Host): Daneben liegt danach eine ganz normale Leiche.
+func pull_out(car: Node3D) -> void:
+	var body: Dictionary = car.get_meta("dead_driver")
+	var path := get_path_to(car)
+	_clear_seat(path)
+	if not multiplayer.get_peers().is_empty():
+		_clear_seat.rpc(path)
+	world.population.leave_corpse(car.exit_position(),car.global_rotation.y,int(body.model),int(body.wound),int(body.killer))
+
+
+@rpc("authority","call_remote","reliable")
+func _clear_seat(path: NodePath) -> void:
+	var car := get_node_or_null(path) as Node3D
+	if car and car.has_meta("dead_driver"):
+		var figure: Variant = car.get_meta("dead_driver").figure
+		if is_instance_valid(figure):
+			figure.queue_free()
+		car.remove_meta("dead_driver")
 
 
 @rpc("authority","call_remote","reliable")
@@ -830,6 +995,9 @@ func _release(id: int) -> void:
 	car.set_physics_process(true)
 	car.set_process(true)
 	car._limit_detail(car,car.DETAIL_DISTANCE)
+	if car.has_meta("dead_driver"):
+		car.set_meta("abandoned",true)
+		car._limit_detail(car.get_meta("dead_driver").figure,DRIVER_DETAIL)
 	if is_instance_valid(car._distance_mesh):
 		car._distance_mesh.visibility_range_begin = car.DETAIL_DISTANCE
 
@@ -884,7 +1052,17 @@ func _advance(id: int, ride: Dictionary, delta: float) -> void:
 				if ride.stuck>TURN_AFTER and not ride.turned:
 					_try_turn(id,ride)
 		var limit: float = ride.limit
-		ride.speed = move_toward(ride.speed,limit,delta*(3.0 if limit>ride.speed else 9.0))
+		if ride.has("dead"):
+			# Niemand bremst: Er rollt aus.
+			limit = 0.0
+			ride.speed = move_toward(ride.speed,0.0,delta*3.2)
+			if ride.speed<0.05:
+				ride.speed = 0.0
+				_place(ride,delta)
+				_rolled_out(id)
+				return
+		else:
+			ride.speed = move_toward(ride.speed,limit,delta*(3.0 if limit>ride.speed else 9.0))
 		# Nie in den Wagen davor hinein, egal wie schnell sich die Lage geändert hat.
 		var next_gone: float = ride.gone+ride.speed*delta
 		if next_gone>ride.wall:
@@ -1081,12 +1259,12 @@ func _decide(ride: Dictionary, delta: float) -> void:
 		swerve = -1.5
 		limit = minf(limit,3.5)
 	ride.side_goal = swerve
-	if ride.crash>0.0:
+	if ride.crash>0.0 or ride.has("dead"):
 		limit = 0.0
 		ride.side_goal = side
 	ride.limit = maxf(0.0,limit)
 	ride.blocked = ride.blocked+delta if ride.speed<0.5 and limit<0.5 and stopped_by>0 else 0.0
-	if stopped_by==1 and ride.crash<=0.0 and ride.blocked>1.2 and now>ride.honk_at:
+	if stopped_by==1 and ride.crash<=0.0 and not ride.has("dead") and ride.blocked>1.2 and now>ride.honk_at:
 		ride.honk_at = now+randf_range(2.2,5.0)
 		_honk(car.name)
 		if not multiplayer.get_peers().is_empty():

@@ -472,6 +472,11 @@ func passenger_available() -> bool:
 	return is_instance_valid(_passenger_door) and not has_meta("county_taxi") and not wrecked and (passenger_id==0 or rear_id==0) and not needs_pick() and (driver_id!=0 or not traffic_mode) and not is_instance_valid(traffic_driver)
 
 
+## Fahrer oder dessen Leiche.
+func has_someone_at_wheel() -> bool:
+	return is_instance_valid(traffic_driver) or has_meta("dead_driver")
+
+
 func request_control(action: StringName) -> void:
 	var player := _peer_player(multiplayer.get_unique_id())
 	var pick: bool = action==&"enter_car" and player and player.gear and player.gear.inventory.count(&"lockpick")>0
@@ -503,8 +508,10 @@ func _use_control(peer: int, action: StringName,pick := false) -> void:
 		if action==&"incapacitated" or (action==&"exit_passenger" and _passenger_door_time<=0 and absf(speed)<1.0):
 			_set_passenger(0,peer)
 		return
-	if action == &"enter_car" and not wrecked and driver_id == 0 and _door_time <= 0.0:
-		var occupied := is_instance_valid(traffic_driver)
+	if action in [&"enter_car",&"throw_out"] and not wrecked and driver_id == 0 and _door_time <= 0.0:
+		var occupied := has_someone_at_wheel()
+		if action==&"throw_out" and not occupied:
+			return
 		if absf(speed) <= (3.2 if occupied else 0.8) and player.global_position.distance_to(door_position()) <= 3.2:
 			if needs_pick():
 				if pick:
@@ -512,6 +519,9 @@ func _use_control(peer: int, action: StringName,pick := false) -> void:
 				return
 			if occupied:
 				var population = world_site().get_parent().population
+				if action==&"throw_out":
+					population.throw_out(self,peer)
+					return
 				population.eject_driver(self,peer)
 			take_driver_seat(peer)
 		return

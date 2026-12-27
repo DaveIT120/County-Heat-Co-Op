@@ -1,5 +1,6 @@
 extends Node
 const Fixture := preload("res://city_fixture.gd")
+const Car := preload("res://field_car.gd")
 
 
 const REACH := 2.15
@@ -74,6 +75,16 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 	if target != null:
 		_hit_player(peer, player, target, heavy, now,not using_tool)
 		return
+	# Durch das Fenster auf den, der im Auto sitzt. Auf Höhe der Scheiben trifft der Strahl kein Blech.
+	if population!=null and (hit.is_empty() or hit.collider is Car):
+		var driver: Dictionary = population.road_traffic.driver_on_line(from,direction,REACH,0.22)
+		if not driver.is_empty() and absf(driver.car.speed)<4.0:
+			if population.road_traffic.strike_driver(driver.car,peer,driver.position,from,heavy):
+				site.hit_feedback(peer,&"melee")
+				if driver.car.has_meta("dead_driver"):
+					site.get_parent().crime.force_mask(peer)
+			return
+		hit = site._vehicle_occupant_shot(from,to,hit)
 	if hit.is_empty():
 		return
 	var collider: Node = hit.collider

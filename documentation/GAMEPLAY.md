@@ -285,3 +285,13 @@ The car autopilot (`county_waypoints.gd`) drives as fast as bends, traffic and p
 ## Police cars on scene
 
 When the suspect is on foot and known, crews get out as soon as the car is within 17 m, or within 44 m if the car is held up for a second (`_close_in` in `county_population.gd`). With yellow stars about 15 percent of cars drive at the player once instead (`RAM_CHANCE`); the car steers slowly, so it can be dodged. Test: `tests/police_cars.gd`.
+
+## Drivers in traffic
+
+- A shot or punch through the window kills the driver (`kill_driver`, `strike_driver` in `county_road_traffic.gd`). The car rolls to a stop with the body at the wheel and leaves the traffic. Blood under the door is a crime scene.
+- At the driver's door the action box offers getting in or only throwing the driver out (`throw_out`). With a dead driver it pulls the body out, which is then a normal body. The car stays where it is, unlocked.
+- Whoever gets out looks like the figure at the wheel (`driver_looks`).
+
+## No side jobs while someone is wanted
+
+With a star of any colour nobody investigates or treats people nearby. Police within 150 m join the hunt (`_join_hunt`); medics within 70 m leave (`_send_medics_off`) and no new ones are sent within 150 m. During a traffic stop alone (blue star, not wanted) police just do not investigate. Test for both sections: `tests/driver_seat.gd`.

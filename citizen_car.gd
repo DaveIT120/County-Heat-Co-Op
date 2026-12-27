@@ -133,7 +133,7 @@ func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, d
 
 
 func needs_pick() -> bool:
-	return emergency=="" and traffic_mode and not player_owned and driver_id==0 and not is_instance_valid(traffic_driver) and absf(speed)<=0.8
+	return emergency=="" and traffic_mode and not player_owned and driver_id==0 and not has_meta("dead_driver") and not has_meta("abandoned") and not is_instance_valid(traffic_driver) and absf(speed)<=0.8
 
 
 func build(serial: int, police := false, medical := false, variant := "") -> void:
