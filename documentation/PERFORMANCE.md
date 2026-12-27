@@ -48,3 +48,6 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 
 - Leichenverstecke (`county_body_storage.gd`): je Art ein Mesh für den Korpus und eins für den Deckel, draußen nur im Umkreis von 85 m gebaut, höchstens drei je halbe Sekunde. Gesucht wird nur, wenn jemand eine Leiche trägt oder eine versteckt ist. Prüfung: `tests/body_storage.gd`, zu zweit `tests/body_storage_coop.gd`.
 - Ich-Ansicht bei Hinrichtungen: zwei unsichtbare Klötze (`view_holdout.gdshader`) radieren Hände hinter dem Opfer aus, nur solange die Hinrichtung läuft.
+- Gegenstandsbilder (`item_pictures.gd`): je Gegenstand ein kleines eigenes Bild, einmal gezeichnet, höchstens eins je Bild; danach kostet es nichts mehr. Die große Ansicht (`item_inspect.gd`) rechnet nur, solange sie offen ist.
+- Leichenteile stoßen auf Ebene 4096 aneinander (`FLESH_LAYER`), aber nur, bis die Leiche nach rund zwei Sekunden einfriert. Meshes ohne Punktliste (Ärmel) bekommen beim Verschmelzen eine, sonst wären sie unsichtbar. Prüfung: `tests/player_death.gd`.
+- Einsatzwagen zieht nur der Host ab (`_dismiss` in `county_population.gd`). Täte es jeder für sich, liefen Meldungen des Hosts ins Leere ("Node not found").

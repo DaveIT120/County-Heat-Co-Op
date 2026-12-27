@@ -1117,9 +1117,9 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			var damage := 52 if region==&"head" else 19 if region==&"right_leg" else 31
 			var victim: int = other.get_multiplayer_authority()
 			if victim==multiplayer.get_unique_id():
-				_friendly_hit(damage,from,spec.ammo,region)
+				_friendly_hit(damage,from,spec.ammo,region,wound_power(weapon,from.distance_to(contact)),contact)
 			else:
-				_friendly_hit.rpc_id(victim,damage,from,spec.ammo,region)
+				_friendly_hit.rpc_id(victim,damage,from,spec.ammo,region,wound_power(weapon,from.distance_to(contact)),contact)
 			impact = contact
 			collider = null
 			hit = {}
@@ -1270,6 +1270,11 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 		from = escort.mafia_rail_shot_origin(officer.seat_side) if rail else police_passenger_origin(escort)
 		excluded.append_array(_police_vehicle_exclusions(escort))
 	var range_to_target := from.distance_to(target)
+	var arm: StringName = Catalog.weapon(officer.duty_weapon).style
+	if damage==24 and arm==&"smg":
+		damage = 11
+	elif damage==24 and arm==&"pump":
+		damage = roundi(lerpf(46.0,9.0,smoothstep(4.0,28.0,range_to_target)))
 	var aim := from.direction_to(target)
 	var side := aim.cross(Vector3.UP).normalized()
 	var up := side.cross(aim).normalized()
@@ -1296,7 +1301,7 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 		flesh = true
 		hit.clear()
 		var caliber: StringName = Catalog.weapon(officer.duty_weapon).ammo if officer.has_meta("large_stash_guard") else &""
-		melee._feedback(player.get_multiplayer_authority(),damage,from,&"police",caliber)
+		melee._feedback(player.get_multiplayer_authority(),damage,from,&"police",caliber,wound_power(officer.duty_weapon,from.distance_to(end)),end)
 	elif collider is StaticBody3D and collider.is_in_group("county_window"):
 		break_window(collider,hit.shape)
 	elif collider is Wheel or collider is Car:
@@ -1315,6 +1320,14 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 	var endpoints := PackedVector3Array([end])
 	var normals := PackedVector3Array([Vector3.ZERO if flesh else hit.get("normal",Vector3.ZERO)])
 	var targets := PackedInt32Array([FLESH if flesh else -1])
+	if arm==&"pump":
+		# Die übrigen Schrotkörner: nur zu sehen, der Schaden steckt im ersten.
+		for pellet in 5:
+			var way := (direction+side*randf_range(-0.055,0.055)+up*randf_range(-0.055,0.055)).normalized()
+			var found := _shot_ray(from,from+way*46.0,excluded)
+			endpoints.append(found.get("position",from+way*46.0))
+			normals.append(found.get("normal",Vector3.ZERO) if found.get("collider") is StaticBody3D else Vector3.ZERO)
+			targets.append(-1)
 	var threatened := {}
 	_find_threatened_peers(0,from,end,threatened)
 	if player_impact.is_finite():
@@ -1326,9 +1339,10 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 
 
 @rpc("authority","call_remote","reliable")
-func _friendly_hit(damage: int, origin: Vector3, caliber: StringName, region: StringName) -> void:
+func _friendly_hit(damage: int, origin: Vector3, caliber: StringName, region: StringName, power := 0, at := Vector3.INF) -> void:
 	var local := _pickup_player(multiplayer.get_unique_id())
 	if local:
+		local.take_bullet(power,at,origin)
 		local.apply_damage(damage,origin,caliber,region)
 
 
@@ -1489,7 +1503,10 @@ func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedV
 	if not barrel.is_equal_approx(from):
 		from = barrel
 		visible_muzzle = true
-	Sounds.play_at(self,Sounds.shot(weapon,quiet),from,28.0 if quiet else 90.0,-13.0 if quiet else -2.0,randf_range(0.96,1.04))
+	var cue := Sounds.shot(weapon,quiet)
+	Sounds.play_at(self,cue,from,28.0 if quiet else 120.0 if cue==&"shotgun" else 90.0,-13.0 if quiet else 3.0 if cue==&"shotgun" else -2.0,randf_range(0.96,1.04))
+	if Catalog.weapon(weapon).style==&"pump":
+		_rack(from)
 	for index in range(endpoints.size()):
 		var impact := endpoints[index]
 		if index<3 and not get_viewport().disable_3d:
@@ -1499,8 +1516,15 @@ func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedV
 			_add_bullet_hole(impact, normals[index], target_id)
 		if target_id==FLESH and (index==0 or index%4==0):
 			get_parent().gore.hit(impact,from.direction_to(impact),wound_power(weapon,from.distance_to(impact)))
+			get_parent().wounds.touched(impact,wound_power(weapon,from.distance_to(impact)))
 		if target_id >= 0 and target_id < _targets.size():
 			_react_to_hit(target_id)
+
+
+## Der Vorderschaft: zurück und vor, kurz nach dem Schuss.
+func _rack(at: Vector3) -> void:
+	await get_tree().create_timer(0.27).timeout
+	Sounds.play_at(self,&"pump_rack",at,26.0,-5.0,randf_range(0.95,1.05))
 
 
 ## Gerechnet wird der Schuss vom Auge aus; zu sehen sein soll er an der Mündung der gezeichneten Waffe.

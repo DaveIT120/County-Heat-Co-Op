@@ -180,11 +180,75 @@ func death(at: Vector3, way: Vector3, wound: int, skin := Color("#c98e69"), hair
 		_burst(at,way,pieces,0.052,3.2+power*0.5)
 	if (wound&TORSO)!=0:
 		_burst(at,way,[FLESH,FLESH,FLESH,BONE,BONE,RED,RED] as Array[Color],0.045,2.6+power*0.5)
+		if power>=3:
+			# Der Oberkörper zerplatzt: Rippen, Fleisch, Fetzen in alle Richtungen.
+			_burst(at,way,[FLESH,FLESH,FLESH,FLESH,FLESH,BONE,BONE,BONE,BONE,RED,RED,FLESH] as Array[Color],0.075,2.4+power*0.6)
+			_burst(at,Vector3.UP,[FLESH,FLESH,BONE,BONE,RED,FLESH] as Array[Color],0.060,3.4)
 	if (wound&(ARM[0]|ARM[1]|LEG[0]|LEG[1]))!=0:
 		_burst(at,way,[FLESH,FLESH,BONE,RED] as Array[Color],0.036,2.4+power*0.4)
 	if (wound&THROAT)!=0:
 		_spray(at,Vector3.UP+way*0.6,26,2.6)
 	Sounds.play_at(self,&"gore_burst" if head or power>=3 else &"gore_hit",at,24.0,-4.0 if head else -9.0,randf_range(0.92,1.08))
+
+
+## Abgeschossenes Teil einer lebenden Figur: Kopie der sichtbaren Meshes, die wegfliegt und liegen bleibt.
+func fling(limb: Node3D, push: Vector3) -> void:
+	if not _in_view(limb.global_position):
+		return
+	var piece := RigidBody3D.new()
+	piece.collision_layer = 0
+	piece.collision_mask = 1
+	piece.mass = 0.6
+	piece.angular_damp = 1.2
+	add_child(piece)
+	var frame := limb.global_transform.orthonormalized()
+	piece.global_transform = frame
+	var bounds := AABB()
+	var first := true
+	for mesh in limb.find_children("*","MeshInstance3D",true,false):
+		if not mesh.mesh or not mesh.is_visible_in_tree():
+			continue
+		var copy := MeshInstance3D.new()
+		copy.mesh = mesh.mesh
+		copy.material_override = mesh.material_override
+		copy.layers = mesh.layers
+		piece.add_child(copy)
+		copy.transform = frame.affine_inverse()*mesh.global_transform
+		var box: AABB = copy.transform*mesh.get_aabb()
+		bounds = box if first else bounds.merge(box)
+		first = false
+	if first:
+		piece.queue_free()
+		return
+	var shape := BoxShape3D.new()
+	shape.size = (bounds.size*0.9).max(Vector3.ONE*0.05)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	collider.position = bounds.get_center()
+	piece.add_child(collider)
+	piece.linear_velocity = push+Vector3(randf_range(-1,1),randf_range(1.6,2.8),randf_range(-1,1))
+	piece.angular_velocity = Vector3(randf_range(-9,9),randf_range(-9,9),randf_range(-9,9))
+	get_tree().create_timer(14.0).timeout.connect(piece.queue_free)
+
+
+## Welche Teile ein tödlicher Treffer abreißt, nach Wucht 1 bis 4 und Ort am Körper (ab den Füßen).
+static func fatal_parts(power: int, at: Vector3) -> int:
+	var parts := 0
+	if power>=4:
+		for part in [HEAD,ARM[0],ARM[1],LEG[0],LEG[1]]:
+			parts |= part if randf()<0.55 else 0
+		return parts|TORSO|power<<8
+	var side := 0 if at.x<0.0 else 1
+	if at.y>1.31:
+		parts = HEAD if randf()<[0.0,0.45,0.8,1.0][power] else 0
+	elif at.y>0.72:
+		if absf(at.x)>0.17:
+			parts = ARM[side] if randf()<[0.0,0.0,0.4,1.0][power] else 0
+		if power>=3:
+			parts |= TORSO
+	else:
+		parts = LEG[side] if randf()<[0.0,0.0,0.35,1.0][power] else 0
+	return parts|power<<8
 
 
 ## Lache unter einer Leiche oder einem Verletzten.
@@ -403,7 +467,7 @@ func forget_killer(peer: int) -> void:
 	for place in _scenes:
 		if int(place.peer)==peer:
 			place.seen = true
-	await get_tree().create_timer(3.2).timeout
+	await get_tree().create_timer(4.4).timeout
 	if not multiplayer.is_server():
 		return
 	world.bodies.forget_killer(peer)

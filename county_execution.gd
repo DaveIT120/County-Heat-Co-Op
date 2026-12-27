@@ -202,7 +202,7 @@ static func _at_register(actor: Node3D) -> bool:
 func cowed(actor: Citizen) -> bool:
 	if not actor or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null or is_instance_valid(actor.seated_car):
 		return false
-	return world.security.is_subdued(actor) or actor.panic_cower>world.clock.seconds() or int(world.security._register_display.get(String(actor.name),-1))>=0
+	return actor.maimed() or world.security.is_subdued(actor) or actor.panic_cower>world.clock.seconds() or int(world.security._register_display.get(String(actor.name),-1))>=0
 
 
 var _cowed_tick := 0
@@ -278,9 +278,9 @@ func stealth_style(player: CharacterBody3D) -> int:
 	return {&"knife":SLIT,&"brass_knuckles":CRACK,&"flashlight":CLUB}.get(held,CHOKE)
 
 
-## how: &"execute", &"choke" oder leer für das, was gerade geht.
+## how: &"execute", &"choke", &"strangle" (mit bloßen Händen trotz Waffe) oder leer für das, was gerade geht.
 func request(player: CharacterBody3D, how := &"") -> void:
-	var victim := target(player) if how!=&"choke" else null
+	var victim := target(player) if how not in [&"choke",&"strangle"] else null
 	var silent := false
 	if not victim and how!=&"execute":
 		victim = stealth_target(player)
@@ -293,18 +293,18 @@ func request(player: CharacterBody3D, how := &"") -> void:
 	var path: NodePath = world.population.get_path_to(victim)
 	_protected[player.get_multiplayer_authority()] = Time.get_ticks_msec()+700
 	if multiplayer.is_server():
-		_begin(multiplayer.get_unique_id(),path,loaded,quiet,silent)
+		_begin(multiplayer.get_unique_id(),path,loaded,quiet,silent,how==&"strangle")
 	else:
-		_ask.rpc_id(1,path,loaded,quiet,silent)
+		_ask.rpc_id(1,path,loaded,quiet,silent,how==&"strangle")
 
 
 @rpc("any_peer","call_remote","reliable")
-func _ask(path: NodePath, loaded: bool, quiet: bool, silent: bool) -> void:
+func _ask(path: NodePath, loaded: bool, quiet: bool, silent: bool, hands: bool) -> void:
 	if multiplayer.is_server():
-		_begin(multiplayer.get_remote_sender_id(),path,loaded,quiet,silent)
+		_begin(multiplayer.get_remote_sender_id(),path,loaded,quiet,silent,hands)
 
 
-func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool, silent: bool) -> void:
+func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool, silent: bool, hands := false) -> void:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	var victim := world.population.get_node_or_null(path) as Citizen
 	if not player or not victim or _active.has(peer) or victim.health<=0 or victim.execution_pose.x>=0.0 or player.car_pose>0.03 \
@@ -317,7 +317,7 @@ func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool, silent: bool) 
 	elif world.crime.wanted(peer)>0 or not _can_choke(player,victim,1.0):
 		return
 	else:
-		style = stealth_style(player)
+		style = CHOKE if hands else stealth_style(player)
 		if style==SLIT:
 			_slashed = not _slashed
 			style = SLASH if _slashed else SLIT

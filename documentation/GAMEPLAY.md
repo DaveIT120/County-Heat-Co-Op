@@ -258,3 +258,26 @@ Crashed cars stay with hazard lights until an officer has looked at them. After 
 Carry a body to a container and press **E**. Dumpsters (two bodies) and bins stand beside buildings; freezers, laundry baskets, trunks, lockers and wardrobes stand inside. Manholes near junctions take any number, but what goes in is gone for good. Nobody finds a body in a closed container. Press **E** again to take it out; a wardrobe has to be opened first, and while it is open the body can be seen.
 
 Intimidated people (hands up, at the till, cowering) can be executed at any time, from any side and with any weapon, even while the police are after you.
+
+Putting a body away is a fixed scene (about three seconds, `county_body_storage.gd`): the lid opens, the player lifts the body in front of the container, pushes it over the rim and drops it in from above. Lockers and closets take it from the front, manholes feet first. The player cannot move meanwhile.
+
+## Action box and choices
+
+Every prompt is drawn by `action_box.gd`: a see-through grey box with a border, and per line an icon, the key and a word. `ActionBox.sign_for()` picks the icon from the German text, so a new prompt only needs a sensible word; add new words to `SIGNS`. When several things are possible (loot, carry a body, wipe blood, execute, kill silently), the mouse wheel picks one and the use key does it. The list is built in `player_gear.gd` (`_gather_options`). Cashiers can be executed at any time, and killed silently from behind while crouching.
+
+Settings has "Lautlos töten mit Nahkampfwaffe" (`county_play_settings.gd`): either the melee weapon's kill replaces the choke, or both are offered.
+
+## Inventory
+
+Double left click takes an item into the hand. F shows the item under the mouse, or the selected one, as a large model that can be turned and zoomed (`item_inspect.gd`); A and D switch items. Icons are pictures of the real models (`item_pictures.gd`), each drawn once. Clicking in a trunk, bag or glove box moves the stack to the inventory; without room it stays where it is. New masks go into `MASKS` and `ITEMS` in `outfit_catalog.gd` and get their own equipment slot.
+
+## Wounds, death and arrest
+
+- A shot into the arm can take it off: always with a shotgun, often with rifles, sometimes with pistols. The victim drops out of the fight, runs away and bleeds out after seven seconds. A shotgun blast into the chest blows the upper body apart. Military base soldiers and heist guards are not affected by arm loss.
+- The player bleeds when hit and leaves a trail. On death the camera shows the fall, including lost head or torso, then the screen turns black with "K. I. A" (`county_wounds.gd`).
+- A taser hit can be shaken off by hammering the jump key. It gets harder each time, and after three to five hits (random) the player is arrested. The screen then shows "Arrested".
+- Patrols carry pistols, submachine guns or shotguns, SWAT also carbines (`_issue_weapon` in `county_population.gd`).
+
+## Autopilot
+
+The car autopilot (`county_waypoints.gd`) drives as fast as bends, traffic and people allow, overtakes slow cars, stops at red lights and brakes for anyone coming the wrong way.

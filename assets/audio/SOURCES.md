@@ -5,6 +5,7 @@ The project ships mono WAV edits of these recordings. The edits select individua
 | In-game audio | Recording and author | License |
 | --- | --- | --- |
 | Pistol, rifle, shotgun | Vincent Sevedge (Tabasco), `cz.wav`, `sks.wav`, `mosin.wav` and `shotty.wav` from [Gunshot Sounds](https://opengameart.org/content/gunshot-sounds) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), per the license bundled with the archive |
+| Shotgun (`shotgun_*.wav`) | Layered for this project from `shotty.wav` above, the car blast below and synthesized crack, boom and echo; `pump_rack.wav` is synthesized | CC BY 3.0 (Vincent Sevedge) |
 | Suppressed shot | Clutvh, [silenced pistol shot](https://freesound.org/people/Clutvh/sounds/627087/) | CC0 |
 | Concrete steps and landing | Yoyodaman234, [concrete footstep 2](https://freesound.org/people/Yoyodaman234/sounds/166508/) | CC0 |
 | Stone walking and running | Fission9, [Hiking Boot Footsteps on Stone](https://freesound.org/people/Fission9/sounds/521590/) | CC0 |

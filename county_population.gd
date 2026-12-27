@@ -2718,6 +2718,11 @@ func publish_actor(actor: Citizen) -> void:
 		else:
 			world.execution.watch(actor)
 	var state := {"health":actor.health,"reaction":actor.reaction,"knock":actor.knock,"injured":actor.injured_until}
+	if actor.lost_arms!=0:
+		state["arms"] = actor.lost_arms
+		state["bleed"] = actor.bleed_until
+		state["from"] = actor.panic_at
+		state["by"] = actor.panic_peer
 	if actor.impact_left > 0:
 		state.merge({"impact":actor.impact_left,"velocity":actor.impact_velocity,"at":actor.global_position,
 			"yaw":actor.rotation.y,"vehicle":get_tree().root.get_path_to(actor.impact_car) if is_instance_valid(actor.impact_car) else NodePath()})
@@ -2735,6 +2740,8 @@ func _receive_actor(path: NodePath, state: Dictionary) -> void:
 		actor.reaction = state.reaction
 		actor.knock = state.knock
 		actor.injured_until = state.get("injured",-1.0)
+		if int(state.get("arms",0))!=actor.lost_arms and actor.health>0:
+			actor.maim(state.arms,state.bleed,state.from,state.by)
 		if actor.injured_until>=0.0 and actor.health>0:
 			world.execution.watch(actor)
 		if state.has("impact"):
@@ -2790,12 +2797,14 @@ func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer :
 		var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 		if player:
 			_hide_downed_model(player.model)
+		if peer==multiplayer.get_unique_id():
+			world.wounds.fallen(corpse,push)
 
 
 func _hide_downed_model(model: Node3D) -> void:
 	var was_visible := model.visible
 	model.hide()
-	await get_tree().create_timer(3.47).timeout
+	await get_tree().create_timer(preload("res://county_wounds.gd").DEATH_TIME-0.05).timeout
 	if is_instance_valid(model):
 		model.visible = was_visible
 
@@ -2838,7 +2847,7 @@ func _remove_mafia_unit(serial: int) -> void:
 			return
 
 
-func player_down(peer: int, hit_direction: Vector3) -> void:
+func player_down(peer: int, hit_direction: Vector3, wound := 0, at_wound := Vector3.INF) -> void:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if not multiplayer.is_server() or not player or not hit_direction.is_finite():
 		return
@@ -2852,13 +2861,13 @@ func player_down(peer: int, hit_direction: Vector3) -> void:
 	world.gore.forget_killer(peer)
 	world.field_site.melee.confirm_melee_death(peer)
 	var at := player.global_position-Vector3.UP*0.80
-	_publish_corpse(at,player.rotation.y,Color("#537686"),hit_direction.limit_length(3.0),peer)
+	_publish_corpse(at,player.rotation.y,Color("#537686"),hit_direction.limit_length(3.0),peer,at_wound,NodePath(),wound&0xfff)
 
 
 @rpc("any_peer","call_remote","reliable")
-func request_player_down(hit_direction: Vector3) -> void:
+func request_player_down(hit_direction: Vector3, wound := 0, at_wound := Vector3.INF) -> void:
 	if multiplayer.is_server():
-		player_down(multiplayer.get_remote_sender_id(),hit_direction)
+		player_down(multiplayer.get_remote_sender_id(),hit_direction,wound,at_wound)
 
 
 func _tick_incidents() -> void:
@@ -2968,6 +2977,26 @@ func _in_escape_cone(officer: Citizen, suspect: Node3D) -> bool:
 	return flat.length_squared()<1.0 or flat.normalized().dot(-watcher.global_basis.z.slide(Vector3.UP).normalized())>=cos(Vision.HALF_ANGLE)
 
 
+## Womit ausgerückt wird. Aus der laufenden Nummer, damit alle Rechner dasselbe zeigen.
+static func _issue_weapon(role: String, number: int) -> StringName:
+	match role:
+		"mafia","military": return &"light_carbine"
+		"swat": return [&"light_carbine",&"police_smg",&"light_carbine",&"pump_shotgun"][number%4]
+	return [&"pistol",&"police_smg",&"pistol",&"pump_shotgun",&"pistol",&"pistol",&"police_smg"][number%7]
+
+
+## Pause bis zum nächsten Schuss, im Verhältnis zur Pistole: Die Maschinenpistole gibt kurze Stöße ab, die
+## Flinte muss erst durchladen.
+static func fire_pause(officer: Citizen) -> float:
+	match Catalog.weapon(officer.duty_weapon).style:
+		&"smg":
+			var burst: int = int(officer.get_meta("burst",0))+1
+			officer.set_meta("burst",burst%4)
+			return 1.25 if burst%4==0 else 0.13
+		&"pump": return 1.45
+	return 1.0
+
+
 @rpc("authority","call_remote","reliable")
 func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: int, subject: NodePath, count: int, phase := {}) -> void:
 	if has_node("Response%d" % serial):
@@ -2990,7 +3019,7 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 		responder.build({"owner":"County EMS" if medical else "Mafia" if role=="mafia" else "County SWAT" if role=="swat" else "County Military" if role=="military" else "County Police",
 			"description":"Rettungsdienst" if medical else "Spezialeinheit" if role=="swat" else "Militär" if role=="military" else "Maskierter" if role=="mafia" else "Streife",
 			"seed":32+index,"uniform":role},not medical)
-		responder.duty_weapon = &"light_carbine" if role in ["swat","military","mafia"] else &"pistol"
+		responder.duty_weapon = _issue_weapon(role,serial*3+index)
 		responder.occupy_vehicle(true,car,index)
 		responder.pose_driver(0.0)
 		crew.append(responder)
@@ -3482,7 +3511,7 @@ func _fight_mafia_rival(officer: Citizen, rivals: Array, delta: float) -> bool:
 	officer.armed = best<38.0*38.0 and _can_see(officer,at)
 	officer.response_look = at if officer.armed else Vector3.INF
 	if officer.armed and multiplayer.is_server() and officer.impact_left<=0.0 and now>=officer.next_response_action:
-		officer.next_response_action = now+randf_range(0.9,1.4)
+		officer.next_response_action = now+randf_range(0.9,1.4)*fire_pause(officer)
 		world.field_site.queue_police_shot(officer,at,null)
 	var motion := _follow_building_route(officer,target.global_position,4.0,delta,now) if not officer.armed or best>19.0*19.0 else Vector3.ZERO
 	officer.pose(delta,motion,"Schusswechsel",false)
@@ -3691,7 +3720,7 @@ func _passenger_engagement(data: Dictionary, officer: Citizen, suspect_car: Node
 	officer.armed = target.is_finite()
 	officer.response_look = target
 	if officer.armed and multiplayer.is_server() and officer.can_fire_on_sight(suspect_car.get_instance_id(), now) and now>=officer.next_response_action:
-		officer.next_response_action = now+randf_range(0.7,1.25)
+		officer.next_response_action = now+randf_range(0.7,1.25)*fire_pause(officer)
 		# Refresh the wheel ray at the instant of the shot, since both vehicles are moving.
 		target = world.field_site.police_wheel_target(car,suspect_car)
 		if target.is_finite():
@@ -4113,7 +4142,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 	var subject := get_node_or_null(data.subject) as Citizen if not data.subject.is_empty() else null
 	var suspect := world.players.get_node_or_null(str(data.peer)) as CharacterBody3D if not data.has("dismissed_at") and (data.role=="mafia" or world.crime.wanted(data.peer)>0) else null
 	# Einbruch ohne bekannten Toten: Taser statt Pistole.
-	var gentle: bool = suspect!=null and data.role=="police" and (world.crime.nonlethal(data.peer) or world.traffic_stops.phase(data.peer)==world.traffic_stops.ARREST)
+	var gentle: bool = suspect!=null and data.role=="police" and (world.crime.nonlethal(data.peer) or world.traffic_stops.phase(data.peer) in [world.traffic_stops.ARREST,world.traffic_stops.STUN])
 	world.traffic_stops._taser(officer,gentle)
 	var target: Vector3 = data.target
 	var duty := ""
@@ -4200,7 +4229,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 				if multiplayer.is_server():
 					world.traffic_stops.tase(data.peer,data,officer,suspect,world.field_site.occupied_car(data.peer),13.0 if through.is_finite() else 7.5,now,delta)
 			elif multiplayer.is_server() and officer.can_fire_on_sight(suspect.get_instance_id() if suspect else subject.get_instance_id(), now) and now >= officer.next_response_action:
-				officer.next_response_action = now+randf_range(0.82,1.24)+index*0.12
+				officer.next_response_action = now+(randf_range(0.82,1.24)+index*0.12)*fire_pause(officer)
 				world.field_site.queue_police_shot(officer,visible_point,suspect,null,24,through)
 	var motion := _follow_building_route(officer,target,3.4 if sweep.is_finite() else 4.7 if suspect else 3.0,delta,now) if officer.global_position.distance_to(target)>0.88 else Vector3.ZERO
 	if sweep.is_finite() and motion.length()<delta*0.4:

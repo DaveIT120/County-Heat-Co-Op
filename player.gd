@@ -7,6 +7,7 @@ const CROUCH_HEIGHT := 1.22
 const POSTURE_DROP := 0.49
 const SLIDE_DURATION := 0.72
 const JUMP_SPEED := 5.0
+const DEATH_TIME: float = preload("res://county_wounds.gd").DEATH_TIME
 const MOUSE_SENSITIVITY := 0.0025
 const MAX_PITCH := deg_to_rad(85.0)
 const HEAD_YAW_LIMIT := deg_to_rad(80.0)
@@ -517,6 +518,7 @@ func _physics_process(delta: float) -> void:
 		_reset_body_health()
 		hud.health = 100
 		hud.queue_redraw()
+		field_site.get_parent().wounds.clean(self)
 		var heist_spot: Vector3 = heist_node().respawn_point(self) if heist_node() else Vector3.INF
 		teleport_on_foot(heist_spot if heist_spot.is_finite() else spawn_transform.origin)
 
@@ -593,6 +595,24 @@ func set_godmode(enabled: bool) -> String:
 	return "Godmode an · Unverwundbar und unbegrenzt Munition" if enabled else "Godmode aus"
 
 
+## Wucht und Ort der letzten Kugel, kurz vor apply_damage gesetzt (melee_world.gd, field_site.gd).
+var _hit_power := 0
+var _hit_at := Vector3.INF
+var _hit_from := Vector3.INF
+
+
+func take_bullet(power: int, at: Vector3, from: Vector3) -> void:
+	_hit_power = power
+	_hit_at = at
+	_hit_from = from
+
+
+func _hit_wound() -> int:
+	if _hit_power<=0 or not _hit_at.is_finite():
+		return 0
+	return preload("res://county_wounds.gd").fatal(_hit_power,to_local(_hit_at)+Vector3.UP*0.8,_hit_at.distance_to(_hit_from))
+
+
 func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &"", region: StringName = &"torso") -> void:
 	if not is_multiplayer_authority() or godmode or amount <= 0 or health == 0:
 		return
@@ -616,18 +636,19 @@ func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &
 	body_health[region] = maxi(0, int(body_health.get(region,100))-loss)
 	if health == 0:
 		model.set_masked(false)
-		_respawn_after = 3.5
+		_respawn_after = DEATH_TIME
 		gear.drop_death_items()
 		var population = field_site.get_parent().population
 		var push := (global_position-source_position).slide(Vector3.UP).normalized()*2.2
 		if multiplayer.is_server():
-			population.player_down(multiplayer.get_unique_id(),push)
+			population.player_down(multiplayer.get_unique_id(),push,_hit_wound(),_hit_at)
 		else:
-			population.request_player_down.rpc_id(1,push)
+			population.request_player_down.rpc_id(1,push,_hit_wound(),_hit_at)
 		if is_instance_valid(vehicle):
 			vehicle.request_control(&"incapacitated")
 	hud.health = health
 	hud.show_hit(loss, source_position, protected)
+	take_bullet(0,Vector3.INF,Vector3.INF)
 
 
 ## Überheilung durch Hinrichtungen: bis limit, hält OVERHEALTH_HOLD Sekunden und schwindet dann.

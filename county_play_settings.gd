@@ -1,0 +1,28 @@
+extends RefCounted
+## Spielweise im Einstellungsmenü, gespeichert in user://county_play.cfg.
+
+const FILE := "user://county_play.cfg"
+const STEALTH := ["Waffe ersetzt das Würgen","Beides zur Wahl (Mausrad)"]
+## Lautlos töten mit Nahkampfwaffe in der Hand: nur die Art der Waffe, oder zusätzlich mit bloßen Händen.
+static var both_stealth := false
+
+
+static func setup(fields: VBoxContainer) -> void:
+	var saved := ConfigFile.new()
+	saved.load(FILE)
+	both_stealth = bool(saved.get_value("play","both_stealth",false))
+	var title := Label.new()
+	title.text = "Lautlos töten mit Nahkampfwaffe"
+	fields.add_child(title)
+	fields.move_child(title,3)
+	var choice := OptionButton.new()
+	for text in STEALTH:
+		choice.add_item(text)
+	choice.select(int(both_stealth))
+	choice.custom_minimum_size = Vector2(220,0)
+	fields.add_child(choice)
+	fields.move_child(choice,4)
+	choice.item_selected.connect(func(index: int) -> void:
+		both_stealth = index==1
+		saved.set_value("play","both_stealth",both_stealth)
+		saved.save(FILE))

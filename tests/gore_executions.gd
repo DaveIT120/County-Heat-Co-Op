@@ -104,7 +104,8 @@ func run() -> void:
 	check(limb._severed.is_empty() and is_instance_valid(limb),"abgerissenes Teil ist nach ein paar Sekunden weg, die Leiche bleibt")
 	check(not gore._bits.visible,"Stücke sind weg, nichts wird mehr gezeichnet")
 	# 3) Wegwischen
-	var place: Dictionary = gore._scenes.back()
+	# Unter einer Leiche wischt man erst, wenn sie weg ist; hier zählt die Lache daneben.
+	var place: Dictionary = gore._scenes.filter(func(entry): return entry.body=="").back()
 	p.teleport_on_foot(place.at+Vector3(0,1.0,1.2))
 	await wait(0.5)
 	var id: int = gore.reachable(p)
@@ -347,7 +348,7 @@ func run() -> void:
 	p.godmode = false; p.health = 5
 	p.apply_damage(400,p.global_position+Vector3(3,0,0))
 	check(p.health==0 and not w.crime._calls.has(1) and caller.call_progress<0.0,"Tod bricht den laufenden Anruf ab")
-	await wait(4.5)
+	await wait(7.4)
 	check(p.health==100 and not bodies._bodies.values().any(func(b): return b.killer==1) and not gore._scenes.any(func(s): return s.peer==1),"nach dem Tod: eigene Leichen und Tatorte sind weg")
 	check(gore._scenes.any(func(s): return s.peer==77) and w.crime.wanted(1)==0,"fremder Tatort bleibt, keine Sterne")
 	# 12) Anzeige über Zeugen verschwindet im selben Moment, in dem sie sterben

@@ -11,7 +11,13 @@ var profile: Dictionary
 static var LAMP_PARTS: int = preload("res://weapon_catalog.gd").encode_parts({&"light":&"weapon_light"}) << 4
 var health := 100
 var uniform := false
-var armed := false
+var armed := false:
+	set(value):
+		armed = value and lost_arms==0
+## Abgeschossene Arme (Bits wie Gore.ARM). Wer einen verliert, schießt nicht mehr, rennt weg und verblutet.
+var lost_arms := 0
+var bleed_until := -1.0
+const BLEED_TIME := 7.0
 var idle_time := 0.0
 var reaction := 0.0
 var impact_left := 0.0
@@ -380,7 +386,7 @@ func is_injured() -> bool:
 func _may_be_injured() -> bool:
 	# Schrot und schwere Gewehre lassen nur Treffer am Körper überleben, Explosionen nie jemanden.
 	var headless := wound_power==3 and wound_point.is_finite() and to_local(wound_point).y>1.31
-	if injured_until>=0.0 or wound_power not in [1,2,3] or headless or is_instance_valid(seated_car) or has_method("patrol"):
+	if lost_arms!=0 or injured_until>=0.0 or wound_power not in [1,2,3] or headless or is_instance_valid(seated_car) or has_method("patrol"):
 		return false
 	var population := get_parent()
 	return population.has_method("_publish_corpse") and impact_left<=0.0 and randf()<(injure_chance*1.6 if by_hand else injure_chance)
@@ -391,33 +397,23 @@ func _fatal_wound() -> int:
 	const Gore := preload("res://county_gore.gd")
 	if wound_power<=0:
 		return 0
-	var parts := 0
-	if wound_power>=4:
-		for part in [Gore.HEAD,Gore.ARM[0],Gore.ARM[1],Gore.LEG[0],Gore.LEG[1]]:
-			parts |= part if randf()<0.55 else 0
-		return parts|Gore.TORSO|wound_power<<8
-	var at := to_local(wound_point) if wound_point.is_finite() else Vector3(0,1.1,0)
-	var side := 0 if at.x<0.0 else 1
-	if at.y>1.31:
-		parts = Gore.HEAD if randf()<[0.0,0.45,0.8,1.0][wound_power] else 0
-	elif at.y>0.72:
-		if absf(at.x)>0.17:
-			parts = Gore.ARM[side] if randf()<[0.0,0.0,0.4,1.0][wound_power] else 0
-		if wound_power>=3:
-			parts |= Gore.TORSO
-	else:
-		parts = Gore.LEG[side] if randf()<[0.0,0.0,0.35,1.0][wound_power] else 0
-	return parts|wound_power<<8
+	return Gore.fatal_parts(wound_power,to_local(wound_point) if wound_point.is_finite() else Vector3(0,1.1,0))
 
 
 func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 	if health <= 0 or not visible or execution_pose.x>=0.0:
 		return false
 	# Die übrigen Schrotkugeln desselben Schusses töten den eben Verletzten nicht.
-	if injured_until>=0.0 and get_parent().get("clock") and get_parent().clock.seconds()<_spared_until:
+	if (injured_until>=0.0 or lost_arms!=0) and get_parent().get("clock") and get_parent().clock.seconds()<_spared_until:
 		return false
 	var damage := maxi(1,roundi(amount*0.65)) if has_meta("armor") else amount
-	if damage>=health and multiplayer.is_server():
+	var arm := _arm_hit() if multiplayer.is_server() else 0
+	if arm!=0:
+		damage = mini(damage,health-1)
+		fatal_point = Vector3.INF
+		_spared_until = get_parent().clock.seconds()+0.30
+		maim(lost_arms|arm,bleed_until if bleed_until>0.0 else get_parent().clock.seconds()+BLEED_TIME,from,attacker)
+	elif damage>=health and multiplayer.is_server():
 		if _may_be_injured():
 			damage = health-1
 			injured_until = get_parent().clock.seconds()+INJURED_TIME
@@ -426,6 +422,8 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 			fatal_point = Vector3.INF
 		elif wound==0:
 			wound = _fatal_wound()
+		if health-damage<=0 and lost_arms!=0:
+			wound |= lost_arms
 	health = maxi(0,health-damage)
 	last_attacker = attacker
 	reaction = 0.63
@@ -440,6 +438,65 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 	if population.has_method("publish_actor"):
 		population.publish_actor(self)
 	return true
+
+
+## Reißt dieser Treffer einen Arm ab, ohne gleich zu töten? 0 oder das Bit des Arms.
+func _arm_hit() -> int:
+	const Gore := preload("res://county_gore.gd")
+	if by_hand or wound_power not in [1,2,3] or not wound_point.is_finite() or is_instance_valid(seated_car) or impact_left>0.0 or has_method("patrol") or not get_parent().has_method("_publish_corpse"):
+		return 0
+	var at := to_local(wound_point)
+	if absf(at.x)<0.17 or absf(at.x)>0.9 or absf(at.z)>0.9 or at.y<0.72 or at.y>1.42:
+		return 0
+	var bit: int = Gore.ARM[0 if at.x<0.0 else 1]
+	return bit if (lost_arms&bit)==0 and randf()<[0.0,0.35,0.8,1.0][wound_power] else 0
+
+
+func maimed() -> bool:
+	return health>0 and lost_arms!=0
+
+
+## Auf jedem Rechner: Arm fliegt weg, Waffe weg, Flucht vor dem Schützen.
+func maim(arms: int, until: float, from: Vector3, attacker: int) -> void:
+	const Gore := preload("res://county_gore.gd")
+	var world: Node3D = get_parent().world
+	for side in 2:
+		if (arms&Gore.ARM[side])!=0 and (lost_arms&Gore.ARM[side])==0:
+			var push := from.direction_to(global_position+Vector3.UP*1.2)*2.6
+			if is_instance_valid(body):
+				world.gore.fling(body._arms[side],push)
+			world.gore.death(to_global(Vector3(-0.27 if side==0 else 0.27,1.22,0)),push,Gore.ARM[side]|2<<8)
+	lost_arms = arms
+	bleed_until = until
+	armed = false
+	injured_until = -1.0
+	defense_peer = 0
+	response_look = Vector3.INF
+	call_progress = -1.0
+	panic_until = until+2.0
+	panic_since = get_parent().clock.seconds()
+	panic_peer = attacker
+	panic_at = from
+	panic_saw = false
+	panic_goal = Vector3.INF
+	panic_cower = 0.0
+	panic_leaving = false
+	panic_trapped = false
+	panic_check = INF
+	navigation.clear()
+	_hide_lost()
+	world.wounds.bleed_out(self)
+
+
+func _hide_lost() -> void:
+	const Gore := preload("res://county_gore.gd")
+	if not is_instance_valid(body) or body._arms.is_empty():
+		return
+	for side in 2:
+		if (lost_arms&Gore.ARM[side])!=0 and body._arms[side].visible:
+			body._arms[side].hide()
+			var stump := preload("res://prop_mesh.gd").box(body._torso,Vector3(0.05,0.12,0.12),body._arms[side].position,preload("res://prop_mesh.gd").material("#5a0a0c",0.0,0.25))
+			stump.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func take_death_items() -> Array:
@@ -632,6 +689,8 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 		pose_injured(delta)
 		return
 	_select_detail(delta)
+	if lost_arms!=0:
+		_hide_lost()
 	resting = lying_down
 	if not seated and not has_meta("cashier") and not has_meta("stationary"):
 		var spacing := _keep_distance(delta)

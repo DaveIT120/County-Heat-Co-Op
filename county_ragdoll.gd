@@ -15,6 +15,8 @@ var _merged: Array[GeometryInstance3D] = []
 const Gore := preload("res://county_gore.gd")
 const BODY := preload("res://crew_body.gdshader")
 const SEVERED_LIFE := 6.5
+## Leichenteile stoßen aneinander, auch an die anderer Leichen. Gelenke bewegen sich nur so weit wie echte.
+const FLESH_LAYER := 1<<12
 const STUMP := "#5a0a0c"
 var _parts: Array[RigidBody3D] = []
 var _severed: Array[RigidBody3D] = []
@@ -72,7 +74,11 @@ func _build_from(source: Node3D, push: Vector3, point: Vector3) -> void:
 	var thighs: Array = source.get("_thighs")
 	var shins: Array = source.get("_shins")
 	var stop := [head_pivot]+arms+forearms+thighs+shins
-	var torso := _copy_part("Torso", torso_pivot, [torso_pivot, hips], stop, 2.1)
+	# Schrot in die Brust: Der Oberkörper ist weg. Übrig bleiben Hüfte und Beine, Kopf und Arme fliegen einzeln.
+	var blown := (wound&Gore.TORSO)!=0 and wound>>8>=3
+	var torso := _copy_part("Torso", torso_pivot, [hips], stop+[torso_pivot] if blown else stop, 1.3 if blown else 2.1)
+	if blown:
+		_stump(torso,torso_pivot,Vector3(0.24,0.10,0.17))
 	torso.set_meta("slot","torso")
 	for kind in ["skin","hair"]:
 		var surface := source.get("_%s_material" % kind) as StandardMaterial3D
@@ -82,27 +88,38 @@ func _build_from(source: Node3D, push: Vector3, point: Vector3) -> void:
 	if (wound&Gore.HEAD)==0:
 		head = _copy_part("Head", head_pivot, [head_pivot], [], 0.72)
 		head.set_meta("slot","head")
-		_join(torso, head, head_pivot.global_position)
-	else:
+		if blown:
+			_tear(head,null,head_pivot)
+		else:
+			_link(torso, head, head_pivot, "neck")
+	elif not blown:
 		_stump(torso,head_pivot,Vector3(0.10,0.05,0.10))
 	for side in 2:
 		var upper := _copy_part("Arm", arms[side], [arms[side]], [forearms[side]], 0.34)
 		var lower := _copy_part("Forearm", forearms[side], [forearms[side]], [], 0.29)
-		if (wound&Gore.ARM[side])==0:
-			_join(torso, upper, arms[side].global_position)
+		if blown and arms[side].visible:
+			_tear(upper,lower,arms[side])
+		elif blown:
+			_severed.append_array([upper,lower])
+		elif (wound&Gore.ARM[side])==0:
+			_link(torso, upper, arms[side], "shoulder", -1.0 if side==0 else 1.0)
 		else:
 			_stump(torso,arms[side],Vector3(0.05,0.12,0.12))
-			_tear(upper,lower,arms[side])
-		_join(upper, lower, forearms[side].global_position)
+			if arms[side].visible:
+				_tear(upper,lower,arms[side])
+			else:
+				# Der liegt schon irgendwo anders.
+				_severed.append_array([upper,lower])
+		_link(upper, lower, forearms[side], "elbow")
 		upper.set_meta("slot","arm%d" % side)
 		lower.set_meta("slot","forearm%d" % side)
 		var thigh := _copy_part("Thigh", thighs[side], [thighs[side]], [shins[side]], 0.5)
 		var shin := _copy_part("Shin", shins[side], [shins[side]], [], 0.38)
 		thigh.set_meta("slot","thigh%d" % side)
 		shin.set_meta("slot","shin%d" % side)
-		_join(torso, thigh, thighs[side].global_position)
+		_link(torso, thigh, thighs[side], "hip", -1.0 if side==0 else 1.0)
 		if (wound&Gore.LEG[side])==0:
-			_join(thigh, shin, shins[side].global_position)
+			_link(thigh, shin, shins[side], "knee")
 		else:
 			_stump(thigh,shins[side],Vector3(0.11,0.05,0.13))
 			_tear(shin,null,shins[side])
@@ -150,13 +167,51 @@ func _copy_part(label: String, pivot: Node3D, roots: Array, stop: Array, weight:
 	if first:
 		bounds = AABB(Vector3(-0.05, -0.05, -0.05), Vector3(0.1, 0.1, 0.1))
 	var shape := BoxShape3D.new()
-	shape.size = (bounds.size*0.92).max(Vector3(0.06, 0.06, 0.06))
+	shape.size = (bounds.size*(Vector3(0.90,0.92,0.92) if label in ["Torso","Head"] else Vector3(0.80,0.92,0.84))).max(Vector3(0.06, 0.06, 0.06))
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
 	collider.position = bounds.get_center()
 	body.add_child(collider)
+	body.collision_layer = FLESH_LAYER
+	body.collision_mask = 1|FLESH_LAYER
 	_parts.append(body)
 	return body
+
+
+## Gelenk mit Anschlag. Die Grenzen gelten ab der geraden Haltung, nicht ab der, in der er starb: Dafür steht
+## das Teil beim Anlegen kurz gerade.
+func _link(first: RigidBody3D, second: RigidBody3D, pivot: Node3D, kind: String, side := 0.0) -> void:
+	var at := pivot.global_position
+	var now := second.global_transform
+	var straight := first.global_basis.orthonormalized()
+	var joint: Joint3D
+	var axis: Basis
+	if kind in ["elbow","knee"]:
+		var hinge := HingeJoint3D.new()
+		# Um die Querachse, und nur in eine Richtung.
+		axis = straight*Basis(Vector3.UP,PI*0.5)
+		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT,true)
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER,ELBOW.x if kind=="elbow" else KNEE.x)
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER,ELBOW.y if kind=="elbow" else KNEE.y)
+		joint = hinge
+	else:
+		var cone := ConeTwistJoint3D.new()
+		var way: Vector3 = {"neck":Vector3(0,1,0),"shoulder":Vector3(side*0.85,-0.60,-0.30),"hip":Vector3(side*0.16,-1.0,-0.55)}[kind]
+		var limit: Vector2 = {"neck":Vector2(0.50,0.70),"shoulder":Vector2(1.05,0.9),"hip":Vector2(0.72,0.35)}[kind]
+		way = way.normalized()
+		var other := way.cross(Vector3.BACK if absf(way.z)<0.9 else Vector3.UP).normalized()
+		axis = straight*Basis(way,other,way.cross(other))
+		# Das Teil zeigt beim Anlegen in die Mitte seines Spielraums.
+		straight = straight*Basis(Quaternion(Vector3.UP if kind=="neck" else Vector3.DOWN,way))
+		cone.set_param(ConeTwistJoint3D.PARAM_SWING_SPAN,limit.x)
+		cone.set_param(ConeTwistJoint3D.PARAM_TWIST_SPAN,limit.y)
+		joint = cone
+	add_child(joint)
+	joint.global_transform = Transform3D(axis,at)
+	second.global_transform = Transform3D(straight,at)
+	joint.node_a = joint.get_path_to(first)
+	joint.node_b = joint.get_path_to(second)
+	second.global_transform = now
 
 
 ## Die Leiche bekommt eigenes Material mit Blutflecken; der Shader ist derselbe wie bei Lebenden.
@@ -184,6 +239,24 @@ func _keep_place(mesh: Mesh, scale_by: Vector3) -> ArrayMesh:
 		depth[i] = Vector2(at.z,1.0)
 	data[Mesh.ARRAY_TEX_UV] = flat
 	data[Mesh.ARRAY_TEX_UV2] = depth
+	_number(data)
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+	return result
+
+
+## Manche Teile (Ärmel) haben keine Punktliste. Mit anderen verschmolzen, wären sie sonst unsichtbar.
+static func _number(data: Array) -> void:
+	if data[Mesh.ARRAY_INDEX]!=null and not (data[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
+		return
+	data[Mesh.ARRAY_INDEX] = PackedInt32Array(range((data[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()))
+
+
+static func _with_index(mesh: Mesh) -> Mesh:
+	if mesh.surface_get_format(0)&Mesh.ARRAY_FORMAT_INDEX:
+		return mesh
+	var data := mesh.surface_get_arrays(0)
+	_number(data)
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
 	return result
@@ -264,6 +337,11 @@ func _part(label: String, at: Vector3, dims: Vector3, material: Material, weight
 	return body
 
 
+## Beugung in Bogenmaß.
+const ELBOW := Vector2(-2.3,0.05)
+const KNEE := Vector2(-0.05,2.1)
+
+
 func _join(first: RigidBody3D, second: RigidBody3D, at: Vector3) -> void:
 	var joint := PinJoint3D.new()
 	add_child(joint)
@@ -331,7 +409,7 @@ func _physics_process(delta: float) -> void:
 		landed.emit(body.global_position,_fall)
 		_fall = 0.0
 	else:
-		_fall = maxf(speed,_fall*0.9)
+		_fall = maxf(speed,_fall*0.965)
 	if _moving<2.2 or _moving<16.0 and body.linear_velocity.length()>0.22:
 		return
 	set_physics_process(false)
@@ -377,7 +455,7 @@ func _bake() -> void:
 			if not is_instance_valid(part):
 				whole_body.free()
 				return
-			tool.append_from(_keep_place(part.mesh,part.global_basis.get_scale()) if not _bloody.is_empty() else part.mesh,0,frame*part.global_transform)
+			tool.append_from(_keep_place(part.mesh,part.global_basis.get_scale()) if not _bloody.is_empty() else _with_index(part.mesh),0,frame*part.global_transform)
 			done.append(part)
 			await get_tree().process_frame
 			if run!=_bake_run or _held:

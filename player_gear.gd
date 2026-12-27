@@ -7,6 +7,7 @@ var sip_time := 0.0
 
 const Inventory := preload("res://field_inventory.gd")
 const Catalog := preload("res://weapon_catalog.gd")
+const Play := preload("res://county_play_settings.gd")
 const ActionBox := preload("res://action_box.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const Pistol := preload("res://pistol_spec.gd")
@@ -418,7 +419,7 @@ func execution_shot(style: int) -> void:
 
 ## Benutzen-Taste am Gegner oder an der Leiche. false: Sie macht, was sie sonst macht.
 func _finish_off() -> bool:
-	if _finisher in [&"execute",&"choke"]:
+	if _finisher in [&"execute",&"choke",&"strangle"]:
 		site.get_parent().execution.request(player,_finisher)
 		return true
 	if _finisher==&"intimidate":
@@ -567,6 +568,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 			list.append(kill)
 		if free and world.execution.stealth_target(player):
 			list.append({"id":&"choke","key":use,"text":["Lautlos würgen","","Lautlos erstechen","Von hinten ausschalten","Von hinten niederschlagen"][world.execution.stealth_style(player)-5],"sign":"knife"})
+			if Play.both_stealth and world.execution.stealth_style(player)!=world.execution.CHOKE:
+				list.append({"id":&"strangle","key":use,"text":"Lautlos würgen","sign":"hand"})
 		list.append_array(focus)
 		if world.crime.masked(multiplayer.get_unique_id()) and is_instance_valid(world.security.local_intimidation_target):
 			list.append({"id":&"intimidate","key":other,"text":"Einschüchtern","sign":"alert"})

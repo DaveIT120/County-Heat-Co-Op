@@ -66,6 +66,7 @@ var taxi: Node3D
 var lighting: Node3D
 var gore: Node3D
 var traffic_stops: Node3D
+var wounds: Node3D
 var storage: Node3D
 var execution: Node3D
 var bodies: Node3D
@@ -107,6 +108,7 @@ func _ready() -> void:
 	profiles.load_profiles()
 	preload("res://county_audio_settings.gd").setup($Interface/Settings/Fields)
 	preload("res://county_display_settings.gd").setup($Interface/Settings/Fields)
+	preload("res://county_play_settings.gd").setup($Interface/Settings/Fields)
 	city = $Landscape.get_node("City")
 	bar.name = "UndergroundBar"
 	add_child(bar)
@@ -150,6 +152,10 @@ func _ready() -> void:
 	bodies.name = "Bodies"
 	add_child(bodies)
 	bodies.setup(self)
+	wounds = preload("res://county_wounds.gd").new()
+	wounds.name = "Wounds"
+	add_child(wounds)
+	wounds.setup(self)
 	traffic_stops = preload("res://county_traffic_stop.gd").new()
 	traffic_stops.name = "TrafficStops"
 	add_child(traffic_stops)
@@ -1365,6 +1371,7 @@ func _start_solo(message: String) -> void:
 	security.reset_session()
 	gore.reset_session()
 	traffic_stops.reset_session()
+	wounds.reset_session()
 	storage.reset_session()
 	execution.reset_session()
 	bodies.reset_session()
@@ -1393,6 +1400,7 @@ func _host() -> void:
 	security.reset_session()
 	gore.reset_session()
 	traffic_stops.reset_session()
+	wounds.reset_session()
 	storage.reset_session()
 	execution.reset_session()
 	bodies.reset_session()
@@ -1426,6 +1434,7 @@ func _join() -> void:
 	security.reset_session()
 	gore.reset_session()
 	traffic_stops.reset_session()
+	wounds.reset_session()
 	storage.reset_session()
 	execution.reset_session()
 	bodies.reset_session()

@@ -531,6 +531,15 @@ func _dress_cut(outfit: Dictionary) -> void:
 	CrewBody.sleeves(self,cut!=&"tee",suit,not gloves.is_empty())
 
 
+## Blut am Körper mehren; negativ: abwaschen.
+func stain(amount: float) -> void:
+	for key in ["crew_body","crew_body_female"]:
+		if has_meta(key):
+			var surface: ShaderMaterial = get_meta(key)
+			var now: Variant = surface.get_shader_parameter("blood")
+			surface.set_shader_parameter("blood",0.0 if amount<0.0 else minf(0.62,maxf(0.16,float(now) if now!=null else 0.0)+amount))
+
+
 func set_outfit(outfit: Dictionary) -> void:
 	if outfit == _outfit:
 		return

@@ -89,6 +89,21 @@ func run() -> void:
 	check(await until(func(): return w.bodies.carried_by(guest)=="",6.0),"abgelegt")
 	await create_timer(4.5).timeout
 	check(body.resting_place().distance_to(shooter.global_position)<2.2 and body.resting_place().y<0.6,"liegt auf beiden Seiten beim Gast")
+	# Arm ab: auf beiden Seiten, und er verblutet
+	if host:
+		var pose := Transform3D(Basis.IDENTITY,shooter.global_position+Vector3(2.5,-0.85,-2.5))
+		population._spawn_cheat_npc(2,"police",pose,100)
+		population._spawn_cheat_npc.rpc(2,"police",pose,100)
+	check(await until(func(): return population._cheat_npcs.has(2),6.0),"Polizist auf beiden Seiten")
+	var officer: Node3D = population._cheat_npcs[2]
+	await create_timer(0.8).timeout
+	if host:
+		officer.wound_power = 3
+		officer.wound_point = officer.to_global(Vector3(0.27,1.2,0))
+		officer.receive_shot(40,shooter.global_position,guest,1.0,officer.wound_point)
+	check(await until(func(): return is_instance_valid(officer) and officer.lost_arms!=0,5.0),"Arm ab auf beiden Seiten")
+	check(not officer.armed and not officer.body._arms[1].visible,"ohne Waffe, Arm unsichtbar")
+	check(await until(func(): return not is_instance_valid(officer) or officer.health==0,12.0),"verblutet auf beiden Seiten")
 	print("failures: ",failures)
 	await create_timer(1.5).timeout
 	quit(failures)

@@ -8,7 +8,7 @@ extends Node3D
 ## wie bei den übrigen Einsätzen (county_population.gd). Ohne laufende Kontrolle kostet das nur den
 ## Vergleich, ob der eigene Wagen gerade über eine Haltelinie fährt.
 
-enum { PURSUE, WALK, TALK, LEAVE, BLUE, ARREST }
+enum { PURSUE, WALK, TALK, LEAVE, BLUE, ARREST, STUN }
 const FINE := 120
 const ARREST_FINE := 240
 const STOP_LINE := 16.4
@@ -20,6 +20,10 @@ const GIVE_UP := 140.0
 const LOST_AFTER := 35.0
 const TASER_RANGE := 7.5
 const STUN_TIME := 2.8
+## Aus dem Taser befreien: so lange hat man, die Sprungtaste zu hämmern. Es wird mit jedem Treffer schwerer,
+## und nach drei bis fünf Treffern ist Schluss.
+const STRUGGLE := 5.0
+const FREE_TIME := 3.5
 const Sounds := preload("res://field_audio.gd")
 
 var world: Node3D
@@ -38,6 +42,13 @@ var _verdict: Label
 var _arcs: Array[Dictionary] = []
 var _effect: Tween
 var _releasing := false
+## peer -> {count, limit, at}
+var _tased := {}
+var _immune := {}
+var _fight := 0.0
+var _need := 0
+var _fight_until := 0.0
+var _fight_box: Control
 static var _crackle: AudioStreamWAV
 
 
@@ -98,6 +109,9 @@ func reset_session() -> void:
 	_shade.hide()
 	_verdict.text = ""
 	_panel.hide()
+	_tased.clear()
+	_immune.clear()
+	_stop_fight()
 
 
 func phase(peer: int) -> int:
@@ -106,7 +120,7 @@ func phase(peer: int) -> int:
 
 ## Blaue Sterne: 1, solange die Polizei jemanden nur festnehmen will.
 func blue(peer: int) -> int:
-	return int(phase(peer) in [BLUE,ARREST])
+	return int(phase(peer) in [BLUE,ARREST,STUN])
 
 
 # ---------------------------------------------------------------- Host: rote Ampeln
@@ -204,8 +218,12 @@ func _receive(peer: int, state: Dictionary) -> void:
 		if not before.is_empty() and unit.serial in before.units and not controls(unit):
 			_resume(unit,peer)
 	if peer==multiplayer.get_unique_id() and state.get("phase",-1)==ARREST and before.get("phase",-1)!=ARREST:
+		_stop_fight()
 		_stunned()
-	if peer==multiplayer.get_unique_id() and before.get("phase",-1)==ARREST and state.get("phase",-1)!=ARREST and not _releasing:
+	if peer==multiplayer.get_unique_id() and state.get("phase",-1)==STUN and before.get("phase",-1)!=STUN:
+		_start_fight(state)
+	if peer==multiplayer.get_unique_id() and before.get("phase",-1) in [ARREST,STUN] and state.get("phase",-1) not in [ARREST,STUN] and not _releasing:
+		_stop_fight()
 		_recover()
 
 
@@ -250,10 +268,10 @@ func _change(peer: int, next: int, seconds := 0.0) -> void:
 func _judge(peer: int, stop: Dictionary, now: float, delta: float) -> void:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	var units := _units(stop)
-	if not player or player.health<=0 or units.is_empty() and stop.phase!=ARREST:
+	if not player or player.health<=0 or units.is_empty() and stop.phase not in [ARREST,STUN]:
 		_set_stop(peer,{})
 		return
-	if stop.phase!=ARREST and (world.crime.wanted(peer)>0 or world.crime.masked(peer)):
+	if stop.phase not in [ARREST,STUN] and (world.crime.wanted(peer)>0 or world.crime.masked(peer)):
 		# Maske auf oder eine andere Straftat: Ab jetzt gilt die normale Fahndung (blau, solange niemand tot ist).
 		if world.crime.wanted(peer)<=0:
 			world.crime._confirm(peer,player.global_position,0,false)
@@ -308,6 +326,9 @@ func _judge(peer: int, stop: Dictionary, now: float, delta: float) -> void:
 		ARREST:
 			if now>float(stop.until):
 				_book(peer,player,car)
+		STUN:
+			if now>float(stop.until)+0.5:
+				_arrest(peer,player,now)
 
 
 func _refuse(peer: int, why: String) -> void:
@@ -454,18 +475,19 @@ func tick_unit(unit: Dictionary, delta: float, pedestrians: PackedVector2Array) 
 			continue
 		if officer.health<=0 or world.security.pose_subdued(officer,delta):
 			continue
-		_taser(officer,stop.phase in [BLUE,ARREST])
+		_taser(officer,stop.phase in [BLUE,ARREST,STUN])
 		match int(stop.phase):
 			LEAVE:
 				_return_to_car(unit,officer,index,now,delta)
 			BLUE:
 				_hunt(unit,officer,index,player,target_car,now,delta)
 			_:
-				officer.armed = stop.phase==ARREST
+				var down: bool = stop.phase in [ARREST,STUN]
+				officer.armed = down
 				var goal: Vector3 = _window(player,target_car) if index==0 else population._response_door(car,index)
 				var gap := _flat(officer.global_position).distance_to(_flat(goal))
-				officer.response_look = player.global_position+Vector3.UP*0.3 if gap<1.2 or stop.phase==ARREST else Vector3.INF
-				var motion: Vector3 = population._follow_building_route(officer,goal,2.5,delta,now) if gap>0.35 and stop.phase!=ARREST else Vector3.ZERO
+				officer.response_look = player.global_position+Vector3.UP*0.3 if gap<1.2 or down else Vector3.INF
+				var motion: Vector3 = population._follow_building_route(officer,goal,2.5,delta,now) if gap>0.35 and not down else Vector3.ZERO
 				officer.pose(delta,motion,"Verkehrskontrolle",false)
 
 
@@ -583,7 +605,7 @@ func _aim(peer: int, unit: Dictionary, player: CharacterBody3D, car: Node3D, now
 
 ## Zielen und schießen (nur Host); auch für Einbrecher (county_population.gd). true: in Reichweite.
 func tase(peer: int, unit: Dictionary, officer: Node3D, player: CharacterBody3D, car: Node3D, reach: float, now: float, delta: float) -> bool:
-	if phase(peer)==ARREST or world.execution.active(peer) or car and absf(car.speed)>2.0:
+	if phase(peer) in [ARREST,STUN] or now<float(_immune.get(peer,0.0)) or world.execution.active(peer) or car and absf(car.speed)>2.0:
 		return false
 	if officer.global_position.distance_to(player.global_position)>reach:
 		return false
@@ -598,8 +620,123 @@ func tase(peer: int, unit: Dictionary, officer: Node3D, player: CharacterBody3D,
 	if not multiplayer.get_peers().is_empty():
 		_zap.rpc(path,peer,hit)
 	if hit:
-		_set_stop(peer,{"phase":ARREST,"units":stops[peer].units if stops.has(peer) else PackedInt32Array(),"since":now,"until":now+STUN_TIME,"at":player.global_position,"reason":"","contact":now})
+		var record: Dictionary = _tased.get(peer,{})
+		if record.is_empty() or now-float(record.at)>240.0:
+			record = {"count":0,"limit":randi_range(3,5)}
+		record.count += 1
+		record.at = now
+		_tased[peer] = record
+		if record.count>=record.limit:
+			_arrest(peer,player,now)
+		else:
+			_set_stop(peer,{"phase":STUN,"units":stops[peer].units if stops.has(peer) else PackedInt32Array(),"since":now,"until":now+STRUGGLE,
+				"at":player.global_position,"reason":"","contact":now,"count":record.count,"before":stops.get(peer,{}).duplicate()})
 	return true
+
+
+func _arrest(peer: int, player: Node3D, now: float) -> void:
+	_set_stop(peer,{"phase":ARREST,"units":stops[peer].units if stops.has(peer) else PackedInt32Array(),"since":now,"until":now+STUN_TIME,"at":player.global_position,"reason":"","contact":now})
+
+
+# ---------------------------------------------------------------- Losreißen
+
+func _start_fight(state: Dictionary) -> void:
+	var count: int = state.get("count",1)
+	_need = 8+3*(count-1)
+	_fight = 0.0
+	_fight_until = float(state.until)
+	var player: CharacterBody3D = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if player:
+		player.input_enabled = false
+		player._wants_crouch = true
+	if _effect:
+		_effect.kill()
+	_shade.color = Color(0.70,0.90,1.0,0.0)
+	_shade.show()
+	_effect = create_tween().set_loops(60)
+	_effect.tween_property(_shade,"color:a",0.30,0.05)
+	_effect.tween_property(_shade,"color:a",0.04,0.09)
+	if not _fight_box:
+		_fight_box = Control.new()
+		_fight_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_fight_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_fight_box.draw.connect(_draw_fight)
+		_layer.add_child(_fight_box)
+	_fight_box.set_meta("count",count)
+	_fight_box.show()
+
+
+func _stop_fight() -> void:
+	_need = 0
+	if _fight_box:
+		_fight_box.hide()
+
+
+func _draw_fight() -> void:
+	const Bindings := preload("res://keybindings.gd")
+	var font := ThemeDB.fallback_font
+	var middle := Vector2(_fight_box.size.x*0.5,_fight_box.size.y*0.60)
+	var press := Time.get_ticks_msec()%240<120
+	var box := Rect2(middle-Vector2(190,62),Vector2(380,124))
+	_fight_box.draw_rect(box,Color(0.08,0.12,0.15,0.72))
+	_fight_box.draw_rect(box,Color("#8fd8ff"),false,1.5)
+	var title := "Reiß dich los!"
+	_fight_box.draw_string(font,box.position+Vector2(0,28),title,HORIZONTAL_ALIGNMENT_CENTER,380,19,Color("#dff4ff"))
+	var key := Bindings.display_name(&"jump")
+	var wide := font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+34.0
+	var cap := Rect2(middle+Vector2(-wide*0.5,-22+(3.0 if press else 0.0)),Vector2(wide,30))
+	_fight_box.draw_rect(cap,Color("#eef7fb") if not press else Color("#8fd8ff"))
+	_fight_box.draw_string(font,cap.position+Vector2(0,21),key,HORIZONTAL_ALIGNMENT_CENTER,wide,17,Color("#14202a"))
+	var bar := Rect2(box.position+Vector2(20,82),Vector2(340,12))
+	_fight_box.draw_rect(bar,Color(0,0,0,0.6))
+	_fight_box.draw_rect(Rect2(bar.position,Vector2(340.0*clampf(_fight/maxf(1.0,_need),0.0,1.0),12)),Color("#8fd8ff"))
+	var left := clampf((_fight_until-world.clock.seconds())/STRUGGLE,0.0,1.0)
+	_fight_box.draw_rect(Rect2(box.position+Vector2(20,102),Vector2(340.0*left,4)),Color("#ff7a5c") if left<0.35 else Color("#c9d6dc"))
+
+
+func _process(delta: float) -> void:
+	if _need<=0:
+		return
+	_fight = maxf(0.0,_fight-delta*(0.8+0.45*float(_fight_box.get_meta("count"))))
+	_fight_box.queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if _need<=0 or not event.is_action_pressed("jump") or event.is_echo():
+		return
+	press_free()
+	get_viewport().set_input_as_handled()
+
+
+func press_free() -> void:
+	_fight += 1.0
+	if _fight<float(_need):
+		return
+	_stop_fight()
+	if multiplayer.is_server():
+		_free(multiplayer.get_unique_id())
+	else:
+		_ask_free.rpc_id(1)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_free() -> void:
+	if multiplayer.is_server():
+		_free(multiplayer.get_remote_sender_id())
+
+
+func _free(peer: int) -> void:
+	if phase(peer)!=STUN:
+		return
+	var now: float = world.clock.seconds()
+	# Host-Prüfung: schneller als zehnmal in der Sekunde drückt niemand.
+	if now-float(stops[peer].since)<0.8:
+		return
+	_immune[peer] = now+FREE_TIME
+	var before: Dictionary = stops[peer].before.duplicate()
+	if not before.is_empty():
+		before.contact = now
+	_set_stop(peer,before)
 
 
 @rpc("authority","call_remote","reliable")
@@ -640,6 +777,9 @@ func _draw_arcs() -> void:
 			continue
 		var from: Vector3 = arc.officer.to_global(Vector3(0.18,1.28,-0.55))
 		var to: Vector3 = arc.player.global_position+Vector3.UP*0.25
+		if arc.player.is_multiplayer_authority() and not arc.player.third_person:
+			# Aus den eigenen Augen: auf die Brust, sonst läge der Blitz vor der Kamera.
+			to += (from-to).slide(Vector3.UP).normalized()*0.55-Vector3.UP*0.35
 		if not arc.hit:
 			to += Vector3(0.7,-0.6,0.5)
 		var mesh: ImmediateMesh = arc.line.mesh
@@ -696,6 +836,7 @@ func _book(peer: int, player: CharacterBody3D, car: Node3D) -> void:
 		return
 	var paid := _charge(peer,ARREST_FINE)
 	world.crime.arrested(peer)
+	_tased.erase(peer)
 	if world.bodies.carrying(peer):
 		world.bodies._let_go(peer,false)
 	station.ensure_ground_room()
@@ -754,16 +895,10 @@ func _release(at: Vector3, paid: int) -> void:
 	player.teleport_on_foot(at+Vector3.UP*1.0)
 	player._wants_crouch = false
 	player.input_enabled = world._active_panel==null
-	_shade.color = Color.BLACK
-	_shade.show()
 	if _effect:
 		_effect.kill()
-	_verdict.text = "FESTGENOMMEN\n\nStrafe: $%d\nDein Wagen steht in der Nähe der Wache." % paid
-	var tween := create_tween()
-	tween.tween_interval(2.2)
-	tween.tween_callback(func(): _verdict.text = "")
-	tween.tween_property(_shade,"color:a",0.0,0.8)
-	tween.tween_callback(_shade.hide)
+	_shade.hide()
+	world.wounds.curtain("Arrested",Color("#8fd8ff"),"Strafe: $%d\nDein Wagen steht in der Nähe der Wache." % paid,0.0,0.0,2.6)
 
 
 # ---------------------------------------------------------------- Anzeige
