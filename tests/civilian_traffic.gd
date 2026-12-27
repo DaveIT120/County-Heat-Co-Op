@@ -88,6 +88,8 @@ func run() -> void:
 	check(not ride.is_empty(),"ein fahrendes Auto gefunden")
 	if not ride.is_empty():
 		var car: Node3D = ride.car
+		var figure: Node3D = car.get_meta("figure")
+		check(figure.find_children("*","GeometryInstance3D",true,false).filter(func(part): return part.visible and not part is Label3D).all(func(part): return (part.global_transform*part.get_aabb()).size.y<0.9),"Fahrer ohne dunklen Kasten")
 		var closest := INF
 		var honked := false
 		p.set_physics_process(false)

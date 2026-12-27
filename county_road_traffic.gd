@@ -381,7 +381,15 @@ func _build_car(index: int) -> Vehicle:
 	looks["detail_seed"] = absi(hash(["driver_face",index]))
 	driver.build(Color(["#53747a","#7a5a53","#5d6b4c","#6a5f7c","#8a7a58"][index%5]),false,"",looks)
 	driver.position = car.to_local(car.crew_seat_position(0))
+	if car.civilian_style=="supercar":
+		# Flaches Dach: tiefer und etwas kleiner sitzen, sonst schaut der Kopf heraus.
+		driver.scale = Vector3.ONE*0.86
+		driver.position.y -= 0.17
 	driver.animate(0.15,Vector2.ZERO,true,0.0,0.0,0.0,0,1.0,&"",0.0)
+	# Der Klotz, der sonst nur den Schatten wirft, wäre ohne Schatten als dunkler Kasten zu sehen.
+	for part: GeometryInstance3D in driver.find_children("*","GeometryInstance3D",true,false):
+		if part.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			part.free()
 	Merge.merge(driver)
 	for part: GeometryInstance3D in driver.find_children("*","GeometryInstance3D",true,false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
