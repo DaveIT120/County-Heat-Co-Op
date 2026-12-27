@@ -89,6 +89,8 @@ static func loot_list(profile: Dictionary, kind: String, layout_seed: int) -> St
 	var names := PackedStringArray()
 	for fixture in fixtures:
 		var id := reward(fixture, layout_seed,kind)
+		if preload("res://outfit_catalog.gd").item(id).get("slot",&"")==&"watch":
+			names.append(preload("res://outfit_catalog.gd").item(id).name)
 		if Valuables.ITEMS.has(id) and not Valuables.ITEMS[id][0] in names:
 			names.append(Valuables.ITEMS[id][0])
 	return ", ".join(names)

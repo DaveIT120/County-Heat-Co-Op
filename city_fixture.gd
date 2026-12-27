@@ -62,7 +62,7 @@ func build(type: String, seed_value: int, property_kind := "house", fixed_reward
 	match kind:
 		"loose":
 			Valuables.model(self,reward)
-			var reach := Vector3(0.38,0.23,0.28) if Valuables.ITEMS[reward][2].x>1 else Vector3(0.23,0.16,0.20)
+			var reach := Vector3(0.38,0.23,0.28) if Valuables.ITEMS.has(reward) and Valuables.ITEMS[reward][2].x>1 else Vector3(0.23,0.16,0.20)
 			if Valuables.DRINK_CASES.has(reward):
 				reach = Vector3(0.68,0.50,0.46)
 			_loose_target = Props.area(self,reach,Vector3.ZERO,action)
@@ -155,7 +155,7 @@ func prompt() -> String:
 		"vent": return "Lüftungsgitter abschrauben"
 		"door": return "Tür schließen" if opened else "Tür öffnen"
 		"painting": return "Bild abhängen"
-		"loose": return "%s nehmen" % Valuables.ITEMS[reward][0]
+		"loose": return "%s nehmen" % preload("res://weapon_catalog.gd").item(reward).name
 		"vase": return "Vase zerschlagen"
 		"safe": return "Tresor schließen" if opened else "Tresor öffnen"
 		"drawer": return "Schublade schließen" if opened else "Schublade öffnen"

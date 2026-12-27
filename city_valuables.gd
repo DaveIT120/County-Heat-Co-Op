@@ -113,6 +113,9 @@ static func model(root: Node3D,id: StringName) -> void:
 	if DRINK_CASES.has(id):
 		_drink_case(root,id)
 		return
+	if load("res://outfit_catalog.gd").item(id).has("slot"):
+		load("res://item_models.gd").build(root,id)
+		return
 	var brass := Props.material("#cfa65b",0.55)
 	var dark := Props.material("#392e2b")
 	match id:
