@@ -12,8 +12,6 @@ const SCALE := Vector3(0.94,0.95,0.94)
 const IDLE := "fidget"
 const LINES := {
 	"greet":["Yo. Schnell rein, schnell raus, schnell bezahlt. So mag ich das.","Ich hab Adressen gleich um die Ecke. Kein langer Weg, kein langes Gelaber.","Du schuldest mir nichts. Noch nicht."],
-	"greet_darling":["Hey, Darling! Vesper hat mich gezwungen, dir die besten Adressen zu geben. Ehrlich, gezwungen.","Darling ist da! Schnell, tu so, als wäre ich beschäftigt."],
-	"greet_with_darling":["Du bist mit Darling unterwegs? Cool. Fass bloß Vespers Gläser nicht an."],
 	"small_talk":["Die Flügel? Echt. Fliegen? Nicht wirklich.","Die Schleife am Schwanz hat Pip mir umgebunden. Sie geht nicht mehr ab."],
 	"accept":["Läuft. Ich zähl die Minuten."],
 	"done":["Zack, erledigt. Hier, dein Geld, bevor ich es ausgebe."],

@@ -1,13 +1,10 @@
 extends RefCounted
-## Rosalie – kleine, quirlige Imp-Schlüsselmeisterin mit Riesenmütze (früheres Pip-Design). Spieler mit dem Namen Dowompi
-## (Groß-/Kleinschreibung egal) sind ihr „Darling“.
 const S := preload("res://bar_cast/cast_style.gd")
 const ID := "rosalie"
 const NAME := "Rosalie"
 const TITLE := "Schlüsselmeisterin"
 const ROLE := "dealer"
 const SPECIALTY := "cheap"
-const DARLING := true
 const JACKET := Color("#18141c")
 const APPEARANCE := {"skin":1,"hair":3,"eyes":2,"pants":1,"shoes":0,"face":1,"cut":2,"build":0,"style":1}
 const SCALE := Vector3(0.90,0.92,0.90)
@@ -17,14 +14,8 @@ const WANDER := 0.65
 const IDLE := "sway"
 const LINES := {
 	"greet":["Hallo! Ich hab Jobs, kleine Jobs, und für jeden gibt's einen Dietrich dazu!","Psst. Willst du einen Schlüssel? Ich hab ganz viele. Keiner davon gehört mir.","Oh, Besuch! Setz dich, aber nicht auf meinen Platz."],
-	"greet_darling":["DARLING! Endlich! Ich hab den ganzen Tag zur Tür gesehen!","Da bist du ja, Darling. Komm her, ich hab dir deinen Lieblingsplatz freigehalten.","Darling, Darling! Ich hab dir einen extra schönen Dietrich rausgesucht. Mit Schleife!"],
-	"greet_with_darling":["Du bist mit meinem Darling unterwegs? Gut. Pass auf ihn auf. Sonst bin ich traurig. Und dann wird Ronja wütend.","Hallo, du. Du darfst bleiben, weil du Darlings Freund bist. Aber nicht zu nah, ja?"],
 	"small_talk":["Die Schleife im Haar ist neu. Gefällt sie dir? Sag ja.","Ich sammle Schlüssel. Und Geschichten zu den Schlüsseln.","Mila sagt, ich rede zu viel. Mila redet zu schnell."],
-	"darling_talk":["Mir geht's gut, jetzt wo du da bist! Vorhin war es irgendwie grau hier.","Ehrlich? Ich habe dreimal meine Haare neu gebunden, falls du kommst.","Gut! Und wenn dich da oben jemand ärgert, sag es mir. Ich kenne Leute. Große Leute."],
-	"darling_gift":["Für dich, Darling. Nicht ausgeben für Unsinn! …Oder doch, für schönen Unsinn.","Hier, ein kleines Geschenk. Sag Vesper nichts davon."],
-	"darling_gift_done":["Heute hast du schon was bekommen, Darling. Morgen wieder, versprochen!"],
 	"accept":["Juhu! Hier, ein Dietrich! Nicht verlieren!"],
-	"accept_darling":["Für dich, Darling, der schönste Dietrich! Komm heil zurück, ja?"],
 	"done":["Du hast's geschafft! Hier, Geld! Glänzendes Geld!"],
 	"busy":["Du hast schon einen Job! Ganz viele Jobs auf einmal geht nicht, hab ich probiert."],
 }

@@ -67,6 +67,7 @@ var _prompt: ActionBox
 ## Was hier alles geht, in der Reihenfolge der Dringlichkeit: {id,key,text,sign}. Die gewählte Zeile löst
 ## die Benutzen-Taste aus, das Mausrad wechselt.
 var _options: Array = []
+var _partner := ""
 var _choice := 0
 var _option_ids := ""
 var _aiming := false
@@ -429,6 +430,9 @@ func _finish_off() -> bool:
 	if _finisher in [&"execute",&"choke",&"strangle"]:
 		site.get_parent().execution.request(player,_finisher)
 		return true
+	if _finisher==&"quest":
+		site.get_parent().open_contact(_partner)
+		return true
 	if _finisher==&"intimidate":
 		site.get_parent().security.try_intimidate(player)
 		return true
@@ -599,6 +603,10 @@ func _gather_options(available: bool, driving: bool) -> void:
 				list.append({"id":&"take_body","key":use,"text":"Leiche herausholen (%s)" % world.storage.label(hidden),"sign":"body"})
 			if world.bodies.reachable(player)!="":
 				list.append({"id":&"grab_body","key":use,"text":"Leiche tragen","sign":"body"})
+		if free and player.input_enabled:
+			_partner = world.quests.partner(player)
+			if _partner!="":
+				list.append({"id":&"quest","key":use,"text":"Mit %s über Aufträge reden" % world.quests.person(_partner).name,"sign":"note"})
 		if _cleanable:
 			list.append({"id":&"clean","key":other,"text":"Blut wegwischen","sign":"drop"})
 	else:

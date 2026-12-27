@@ -82,6 +82,45 @@ const ITEMS := {
 		"protection": [0.58, 0.50, 0.32, 0.18, 0.05], "armor": 50, "run": 0.86},
 	&"heavy_vest": {"name": "Schwere Schutzweste", "slot": &"vest", "color": "#41484a", "speed": 0.88,
 		"protection": [0.70, 0.66, 0.60, 0.55, 0.28], "armor": 100, "run": 0.70},
+	# Geschenke der besonderen Figuren, je eines für die erste volle Zuneigung (friend_rewards.gd). Nirgends zu kaufen.
+	&"friend_crow_hat":{"name":"Nachtweyhs Krähenhut","slot":&"headwear","color":"#141318","rarity":4,"friend":true,"form":&"fedora"},
+	&"friend_moth_cardigan":{"name":"Mutter Mottes Strickjacke","slot":&"shirt","color":"#8d7f9c","rarity":4,"friend":true,"cut":&"long"},
+	&"friend_lab_coat":{"name":"Doktor Qualms Laborkittel","slot":&"shirt","color":"#d9ead2","rarity":4,"friend":true,"cut":&"long"},
+	&"friend_seven_watch":{"name":"Silas' siebte Uhr","slot":&"watch","color":"#a8642f","rarity":4,"friend":true,"dial":"#e9d7a0","form":&"octagon","strap":&"leather","value":0},
+	&"friend_customs_cap":{"name":"Zollmütze „Kontrolle“","slot":&"headwear","color":"#2f4a5c","rarity":4,"friend":true,"form":&"cap"},
+	&"friend_family_suit":{"name":"Vitos Familienanzug","slot":&"shirt","color":"#2b2320","rarity":4,"friend":true,"cut":&"suit"},
+	&"friend_thunder_gloves":{"name":"Donnerhalls Schmiedehandschuhe","slot":&"gloves","color":"#7a3b1c","rarity":4,"friend":true},
+	&"friend_shooter_glasses":{"name":"Ruths Schießbrille","slot":&"eyewear","color":"#e0a53a","rarity":4,"friend":true,"form":&"aviator"},
+	&"friend_silk_suit":{"name":"Seidenanzug „Mitternacht“","slot":&"shirt","color":"#3a1f55","rarity":4,"friend":true,"cut":&"suit"},
+	&"friend_orange_shirt":{"name":"Fabrizios Traum in Orange","slot":&"shirt","color":"#ff7a1f","rarity":4,"friend":true,"cut":&"shirt"},
+	&"friend_market_boots":{"name":"Kohlhammers Marktstiefel","slot":&"shoes","color":"#4d7a3a","rarity":4,"friend":true,"sole":"#26301f"},
+	&"friend_bunker_vest":{"name":"Bunkerjacke „Haltbar bis 2099“","slot":&"shirt","color":"#6a6a4a","rarity":4,"friend":true,"cut":&"long","extra":&"hood"},
+	&"friend_oracle_glasses":{"name":"Kassandras Orakelbrille","slot":&"eyewear","color":"#8a5ac0","rarity":4,"friend":true,"form":&"round"},
+	&"friend_barista_shirt":{"name":"Enzos Schwarzbrand-Hemd","slot":&"shirt","color":"#2a1a12","rarity":4,"friend":true,"cut":&"shirt"},
+	&"friend_steam_boots":{"name":"Volldampf-Stiefel","slot":&"shoes","color":"#ff3f8e","rarity":4,"friend":true,"sole":"#2a2a2c"},
+	&"friend_cinnamon_beanie":{"name":"Schwester Zimts Strickmütze","slot":&"headwear","color":"#a5622e","rarity":4,"friend":true,"form":&"beanie"},
+	&"friend_karat_watch":{"name":"Cassius' Vierundzwanziger","slot":&"watch","color":"#f0c040","rarity":4,"friend":true,"dial":"#101010","form":&"octagon","strap":&"metal","value":0},
+	&"friend_countess_crown":{"name":"Opalias Reisekrone","slot":&"headwear","color":"#2f8a6a","rarity":4,"friend":true,"form":&"crown"},
+	&"friend_fuel_cap":{"name":"Ottos Tankwartkappe","slot":&"headwear","color":"#d8872a","rarity":4,"friend":true,"form":&"cap"},
+	&"friend_biker_jacket":{"name":"Kutte „Rußpartikel“","slot":&"shirt","color":"#23201f","rarity":4,"friend":true,"cut":&"long","extra":&"leather"},
+	&"friend_master_overall":{"name":"Schorschs Meisterhose","slot":&"pants","color":"#2f4d78","rarity":4,"friend":true,"cloth":&"denim"},
+	&"friend_spark_gloves":{"name":"Fritzis Funkenhandschuhe","slot":&"gloves","color":"#ff7a1f","rarity":4,"friend":true},
+	&"friend_iron_boots":{"name":"Iwans Eisenstiefel","slot":&"shoes","color":"#5a5f66","rarity":4,"friend":true,"sole":"#1c1d20"},
+	&"friend_chrome_glasses":{"name":"Rockys Chrombrille","slot":&"eyewear","color":"#dfe6ea","rarity":4,"friend":true,"form":&"aviator"},
+	&"friend_discount_shoes":{"name":"Schuhe „Minus 20 Prozent“","slot":&"shoes","color":"#4a7ab0","rarity":4,"friend":true,"sole":"#f2e34a"},
+	&"friend_fox_mask":{"name":"Neonfuchs' Maske","slot":&"mask","color":"#ff7a2a","rarity":4,"friend":true,"full":true},
+	&"friend_bolle_shirt":{"name":"Bolles Glücksshirt mit Ölfleck","slot":&"shirt","color":"#7f8c6a","rarity":4,"friend":true,"cut":&"tee"},
+	&"friend_nitro_jacket":{"name":"Nitro-Neles Rennjacke","slot":&"shirt","color":"#ff2f8f","rarity":4,"friend":true,"cut":&"long","extra":&"track"},
+	&"friend_piston_jacket":{"name":"Kalles Kolbenjacke","slot":&"shirt","color":"#c99a4a","rarity":4,"friend":true,"cut":&"long","extra":&"denim"},
+	&"friend_queen_pants":{"name":"Veras Königinnenhose","slot":&"pants","color":"#b01f3a","rarity":4,"friend":true,"cloth":&"leather"},
+	&"friend_leopard_shirt":{"name":"Tonis Leopardenhemd (fast echt)","slot":&"shirt","color":"#d09a45","rarity":4,"friend":true,"cut":&"shirt","extra":&"flannel"},
+	&"friend_rubber_boots":{"name":"Egons Gummistiefel (isoliert)","slot":&"shoes","color":"#e8c92a","rarity":4,"friend":true,"sole":"#1a1a1a"},
+	&"friend_vesper_gloves":{"name":"Vespers weiße Handschuhe","slot":&"gloves","color":"#f1eee6","rarity":4,"friend":true},
+	&"friend_valerie_bandana":{"name":"Valeries Seidentuch","slot":&"mask","color":"#b3192f","rarity":4,"friend":true},
+	&"friend_courier_sneakers":{"name":"Milas Kurierschuhe","slot":&"shoes","color":"#36d0c0","rarity":4,"friend":true,"sole":"#ffffff"},
+	&"friend_guard_vest":{"name":"Ronjas Leibwächterweste","slot":&"vest","color":"#7a1626","rarity":4,"friend":true,"speed":0.97,"protection":[0.62,0.55,0.38,0.22,0.08],"armor":60,"run":0.92},
+	&"friend_key_watch":{"name":"Rosalies Schlüsseluhr","slot":&"watch","color":"#e59ac0","rarity":4,"friend":true,"dial":"#fff0f6","form":&"round","strap":&"leather","value":0},
+	&"friend_safe_glasses":{"name":"Margots Tresorbrille","slot":&"eyewear","color":"#8f1426","rarity":4,"friend":true,"form":&"round"},
 }
 
 const AMMO_GROUPS := [
@@ -168,7 +207,7 @@ static func find_watch(rng: RandomNumberGenerator, luck: float, bonus := 0) -> S
 		pick -= WATCH_ODDS[level]
 		if pick<=0:
 			var rank := mini(5,level+bonus)
-			var fits := list(&"watch").filter(func(id): return id!=&"" and ITEMS[id].rarity==rank)
+			var fits := list(&"watch").filter(func(id): return id!=&"" and ITEMS[id].rarity==rank and not ITEMS[id].has("friend"))
 			return fits[rng.randi_range(0,fits.size()-1)]
 	return &""
 

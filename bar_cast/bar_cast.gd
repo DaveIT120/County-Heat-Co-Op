@@ -1,15 +1,12 @@
 extends Node3D
 ## Figuren der Underground Bar: Vesper (immer da) und täglich drei von fünf Händlerinnen.
-## Rosalie behandelt Spieler mit dem Namen Dowompi als „Darling“.
-## Der Host entscheidet über Aufträge, Drinks und Geschenke; Gäste erhalten den Stand per RPC.
+## Aufträge und Zuneigung laufen über county_quests.gd, wie bei allen anderen besonderen Figuren.
 ## Entfernen: den Ordner bar_cast/ löschen. Die Bar lädt das Paket nur, wenn es existiert.
 
 const C := preload("res://underground_bar_config.gd")
 const P := preload("res://prop_mesh.gd")
 const Pack := preload("res://bar_cast/cast_pack.gd")
 const Member := preload("res://bar_cast/cast_member.gd")
-const Property := preload("res://property_profile.gd")
-const Valuables := preload("res://city_valuables.gd")
 const Sounds := preload("res://field_audio.gd")
 const Bindings := preload("res://keybindings.gd")
 const Drinks := preload("res://bar_cast/bar_drinks.gd")
@@ -18,31 +15,21 @@ const Disguise := preload("res://bar_cast/cast_disguise.gd")
 const SPOOK_REACH := 2.6
 const DISGUISE_RANGE := 70.0
 
-const OFFERS_PER_DEALER := 2
 const TALK_REACH := 4.2
 const DRINK_PRICE := 20
-const GIFT := 150
-const TARGET_KINDS := ["house","villa","terrace"]
 
 var world: Node3D
 var rooms: Node3D
 var characters := {}
 var owner_id := ""
-## Figur mit DARLING = true (Rosalie): nur sie behandelt Dowompi als Darling.
-var darling_id := ""
 var dealer_ids: Array[String] = []
 var members := {}
 var dialog: PanelContainer
 ## Synchronisierter Zustand (Host ist maßgeblich).
-var offers := {}
-var active: Dictionary = {}
-var darlings: Array = []
-var gifts := {}
 var shift := 0
 ## Figuren laufen nach Tagesablauf herum (für Tests abschaltbar).
 var wander := true
 var _roster_key := -1
-var _applied: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _tick := 0.0
 var _speaker := ""
@@ -73,8 +60,6 @@ func setup(host: Node3D, bar_rooms: Node3D) -> void:
 	_rng.randomize()
 	for character in Pack.load_all():
 		characters[str(character.ID)] = character
-		if character.get("DARLING")==true:
-			darling_id = character.ID
 		if character.ROLE=="owner":
 			owner_id = character.ID
 		else:
@@ -119,9 +104,6 @@ func _spawn_roster() -> void:
 	var today := roster(_roster_key)
 	for i in today.size():
 		_spawn(today[i], Pack.DEALER_SPOTS[i])
-	if multiplayer.is_server() and not offers.is_empty():
-		offers.clear()
-		_publish()
 	if is_instance_valid(dialog) and dialog.visible and not members.has(_speaker):
 		world._show_panel(null)
 	_spawn_disguises()
@@ -195,8 +177,7 @@ func _poof(id: String) -> void:
 	var viewer: Node3D = world.players.get_node_or_null(str(multiplayer.get_unique_id())) if world.players else null
 	if viewer and viewer.global_position.distance_to(node.global_position)<14.0:
 		var name_text: String = characters[id].NAME
-		_notice("Puff! Die Frau auf der Bank war %s – weg in einer Rauchwolke." % name_text if id!=darling_id or not is_darling(multiplayer.get_unique_id())
-			else "%s zwinkert dir zu, Darling – und verschwindet in einer pinken Rauchwolke." % name_text)
+		_notice("Puff! Die Frau auf der Bank war %s – weg in einer Rauchwolke." % name_text)
 
 
 @rpc("authority","call_remote","reliable")
@@ -282,6 +263,10 @@ func _process(delta: float) -> void:
 		figure.wander = wander
 		figure.frozen = talking and id==_speaker
 		figure.tick(delta, players, now)
+		if Engine.get_process_frames()%20==0:
+			world.quests.badge(figure, id, 2.35)
+			if viewer.global_position.distance_to(figure.global_position)<4.5:
+				world.quests.meet(id, figure.global_position)
 
 
 func _dress_lounge(room: Node3D) -> void:
@@ -311,29 +296,6 @@ func _dress_lounge(room: Node3D) -> void:
 	P.cylinder(room,0.05,0.025,surface+Vector3(0.12,0.012,-0.30),rooms.mat(C.STEEL,0.4))
 	rooms._lantern(room,table+Vector3(0,2.30,0),C.WARM,true)
 	rooms._set_render_layer(room)
-
-
-# --- Darling ---------------------------------------------------------------------
-
-static func is_darling_name(value: String) -> bool:
-	return value.strip_edges().to_lower()==Pack.DARLING_NAME
-
-
-func is_darling(peer: int) -> bool:
-	return darlings.has(peer)
-
-
-func darling_present() -> bool:
-	return not darlings.is_empty()
-
-
-func _scan_darlings() -> Array:
-	var found := []
-	for player in world.players.get_children():
-		var look: Variant = player.get("appearance")
-		if look is Dictionary and is_darling_name(str(look.get("name",""))):
-			found.append(int(str(player.name)))
-	return found
 
 
 # --- Dialog und Aktionen -------------------------------------------------------
@@ -367,11 +329,10 @@ func open(action: StringName, player: Node3D) -> void:
 	if affection.profile!=_progress_key():
 		affection.load_for(_progress_key())
 	_speaker = id
-	if multiplayer.is_server():
-		darlings = _scan_darlings()
-	_line = _greeting(id)
+	_line = _pick(id, "greet")
 	_spoken = ""
-	request(&"open", id)
+	world.quests.meet(id, figure.global_position)
+	world.quests.request(&"open", id)
 	world._show_panel(dialog)
 	_refresh()
 
@@ -379,15 +340,6 @@ func open(action: StringName, player: Node3D) -> void:
 func _pick(id: String, key: String) -> String:
 	var lines: Array = characters[id].LINES.get(key, [])
 	return str(lines[_rng.randi()%lines.size()]) if not lines.is_empty() else ""
-
-
-func _greeting(id: String) -> String:
-	var me := multiplayer.get_unique_id()
-	if id==darling_id and is_darling(me):
-		return _pick(id, "greet_darling")
-	if darling_present() and not is_darling(me) and _rng.randf()<0.6:
-		return _pick(id, "greet_with_darling")
-	return _pick(id, "greet")
 
 
 func request(action: StringName, id: String, index := -1) -> void:
@@ -408,40 +360,9 @@ func _handle(peer: int, action: StringName, id: String, index: int) -> void:
 	var figure: Node3D = members.get(id)
 	if not player or not figure or player.global_position.distance_to(figure.global_position)>TALK_REACH+1.0:
 		return
-	darlings = _scan_darlings()
-	var dealer := id!=owner_id
 	match action:
-		&"open":
-			if dealer and not offers.has(id):
-				offers[id] = _roll(id)
-		&"accept":
-			var list: Array = offers.get(id, [])
-			if not dealer or not active.is_empty() or index<0 or index>=list.size():
-				return
-			active = list[index].duplicate()
-			active.looted = false
-			offers.erase(id)
-			_announce("Auftrag von %s angenommen: %s. Wegpunkt gesetzt." % [characters[id].NAME, active.title])
-			_reply(peer, _pick(id, "accept_darling" if id==darling_id and is_darling(peer) else "accept"))
-			if characters[id].SPECIALTY=="cheap":
-				_grant(peer, &"lockpick")
-			_bond(peer, id, "accept")
-		&"cancel":
-			if active.is_empty() or (dealer and str(active.dealer)!=id):
-				return
-			_announce("Auftrag abgebrochen.")
-			active = {}
-		&"turn_in":
-			if active.is_empty() or not active.looted or (dealer and str(active.dealer)!=id):
-				return
-			_pay(int(active.reward), int(active.xp))
-			for member_peer in _crew():
-				_bond(member_peer, str(active.dealer), "done")
-			_announce("Auftrag erledigt: +$%d für jeden in der Crew." % int(active.reward))
-			_reply(peer, _pick(id, "done"))
-			active = {}
 		&"drink":
-			if dealer or index<0 or index>=Drinks.MENU.size():
+			if id!=owner_id or index<0 or index>=Drinks.MENU.size():
 				return
 			var order: Dictionary = Drinks.MENU[index]
 			var wallet: Dictionary = world.market.account(peer).duplicate()
@@ -451,126 +372,11 @@ func _handle(peer: int, action: StringName, id: String, index: int) -> void:
 			if int(order.price)>0:
 				wallet.money = int(wallet.money)-int(order.price)
 				world.market._publish(peer, wallet)
-				_bond(peer, owner_id, "drink")
+				world.quests.bond(peer, owner_id, "drink")
 			if peer==multiplayer.get_unique_id():
 				_serve(index)
 			else:
 				_serve.rpc_id(peer, index)
-		&"gift":
-			if id!=darling_id or not is_darling(peer):
-				return
-			if int(gifts.get(str(peer), -999))==day():
-				_reply(peer, _pick(id, "darling_gift_done"))
-				return
-			gifts[str(peer)] = day()
-			_pay_one(peer, GIFT)
-			_reply(peer, _pick(id, "darling_gift"))
-			_bond(peer, id, "gift")
-		_:
-			return
-	_publish()
-
-
-## Händlerinnen haben je eine Spezialität, die Auswahl und Lohn der Häuser bestimmt.
-func _roll(id: String) -> Array:
-	var specialty: String = characters[id].SPECIALTY
-	var pool: Array = []
-	for home in world.city.residences:
-		if not is_instance_valid(home) or home.get_meta("underground_bar",false) or home.player_owned_layout:
-			continue
-		if str(home.get_meta("kind","")) in TARGET_KINDS and home.uses_generated_rooms():
-			pool.append(home)
-	var origin: Vector3 = world.bar.building.global_position if is_instance_valid(world.bar.building) else Vector3.ZERO
-	var picked: Array = pool.filter(func(home): return _fits(home, specialty))
-	if picked.size()<OFFERS_PER_DEALER:
-		picked = pool
-	if specialty=="near":
-		picked.sort_custom(func(a, b): return a.global_position.distance_squared_to(origin)<b.global_position.distance_squared_to(origin))
-		picked = picked.slice(0, 10)
-	picked.shuffle()
-	var result := []
-	var taken := {}
-	if not active.is_empty():
-		taken[str(active.id)] = true
-	for list in offers.values():
-		for entry in list:
-			taken[str(entry.id)] = true
-	for home in picked:
-		if result.size()>=OFFERS_PER_DEALER:
-			break
-		if not taken.has(str(home.name)):
-			result.append(_offer(home, origin, id))
-	return result
-
-
-func _fits(home: Node3D, specialty: String) -> bool:
-	match specialty:
-		"villa": return str(home.get_meta("kind",""))=="villa"
-		"hard": return float(home.profile.get("difficulty",0.0))>=6.8
-		"safe": return str(home.get_meta("kind","")) in ["house","villa"]
-	return true
-
-
-func _offer(home: Node3D, origin: Vector3, id: String) -> Dictionary:
-	var kind := str(home.get_meta("kind","house"))
-	var stars := clampi(1+int(float(home.profile.get("difficulty",3.0))/3.4),1,3)
-	var reward := 300+stars*300+(250 if kind=="villa" else 0)+_rng.randi_range(0,12)*10
-	var note := ""
-	match str(characters[id].SPECIALTY):
-		"villa": reward = roundi(reward*1.4)
-		"near": reward = roundi(reward*0.8)
-		"hard": reward = roundi(reward*1.3)
-		"cheap":
-			reward = roundi(reward*0.65)
-			note = "Mit Gratis-Dietrich"
-		"safe":
-			reward += 250
-			note = "Inklusive $250 Tresor-Bonus"
-	reward = int(round(reward/10.0))*10
-	var names: Array[String] = []
-	var items: Array = Property.POOLS.get("villa" if kind=="villa" else "house",[]).duplicate()
-	items.shuffle()
-	for item in items:
-		if Valuables.ITEMS.has(item) and names.size()<2:
-			names.append(str(Valuables.ITEMS[item][0]))
-	var flat := Vector2(home.global_position.x-origin.x, home.global_position.z-origin.z)
-	return {"id":str(home.name),"title":str(home.profile.get("title","Haus")),"stars":stars,"reward":reward,
-		"xp":20+stars*15,"loot":" · ".join(names),"distance":roundi(flat.length()),"note":note,
-		"dealer":id,"dealer_name":str(characters[id].NAME),"x":home.global_position.x,"z":home.global_position.z}
-
-
-## Vom Beutesystem des Hosts aufgerufen, sobald in einem Gebäude Beute freigelegt wird.
-func loot_taken(property: Node3D) -> void:
-	if not multiplayer.is_server() or active.is_empty() or active.looted or not is_instance_valid(property):
-		return
-	if str(property.name)!=str(active.id):
-		return
-	active.looted = true
-	_announce("Beute aus %s gesichert. Zurück zu %s oder Vesper." % [active.title, active.dealer_name])
-	_publish()
-
-
-func target(entry: Dictionary) -> Node3D:
-	return world.city.get_node_or_null(NodePath(str(entry.id))) if not entry.is_empty() else null
-
-
-func _crew() -> Array[int]:
-	var crew: Array[int] = [multiplayer.get_unique_id()]
-	for peer in multiplayer.get_peers():
-		crew.append(peer)
-	return crew
-
-
-func _pay(amount: int, xp: int) -> void:
-	for peer in _crew():
-		_pay_one(peer, amount, xp)
-
-
-func _pay_one(peer: int, amount: int, xp := 0) -> void:
-	var wallet: Dictionary = world.market.account(peer).duplicate()
-	wallet.money = int(wallet.get("money",0))+amount
-	wallet.xp = int(wallet.get("xp",0))+xp
-	world.market._publish(peer, wallet)
 
 
 func _profile_id() -> String:
@@ -580,32 +386,6 @@ func _profile_id() -> String:
 ## Zuneigung gehört zum Spielstand: Profil + aktueller Spielstand.
 func _progress_key() -> String:
 	return str(world.progress_key(_profile_id())) if world.has_method("progress_key") else _profile_id()
-
-
-## Host meldet einem Spieler einen Zuneigungs-Anlass; gespeichert wird beim Spieler selbst.
-func _bond(peer: int, id: String, reason: String) -> void:
-	if not characters.has(id):
-		return
-	if peer==multiplayer.get_unique_id():
-		_gain(id, reason)
-	else:
-		_gain.rpc_id(peer, id, reason)
-
-
-@rpc("authority","call_remote","reliable")
-func _gain(id: String, reason: String) -> void:
-	if not characters.has(id) or not Affection.GAIN.has(reason):
-		return
-	if affection.profile!=_progress_key():
-		affection.load_for(_progress_key())
-	var amount := float(Affection.GAIN[reason])
-	if id==darling_id and is_darling(multiplayer.get_unique_id()):
-		amount *= 1.5
-	for step in affection.add(id, roundi(amount)):
-		_notice("♥ %s: Stufe %d – %s. Ein Spezial-Heist mit ihr wird bald freigeschaltet." % [characters[id].NAME, step, Affection.STAGES[step]]
-			if id!=owner_id else "♥ %s: Stufe %d – %s." % [characters[id].NAME, step, Affection.STAGES[step]])
-	if dialog and dialog.visible and _speaker==id:
-		_refresh()
 
 
 ## Cheat: /zuneigung [figur|alle] [+/-punkte | stufe <0-10>]. Wirkt auf den eigenen Spielstand.
@@ -633,8 +413,7 @@ func cheat_affection(args: PackedStringArray) -> String:
 	for id in chosen:
 		var goal: int = clampi(number*Affection.STEP if setting else affection.value(id)+number, 0, Affection.MAX)
 		if goal>=affection.value(id):
-			for step in affection.add(id, goal-affection.value(id)):
-				_notice("♥ %s: Stufe %d – %s." % [characters[id].NAME, step, Affection.STAGES[step]])
+			world.quests.add_points(id, goal-affection.value(id))
 		else:
 			affection.points[id] = goal
 			affection.save()
@@ -649,21 +428,6 @@ func cheat_affection(args: PackedStringArray) -> String:
 func _serve(index: int) -> void:
 	if index>=0 and index<Drinks.MENU.size():
 		drinks.serve(Drinks.MENU[index].id)
-
-
-func _grant(peer: int, item: StringName) -> void:
-	if peer==multiplayer.get_unique_id():
-		_receive_item(item)
-	else:
-		_receive_item.rpc_id(peer, item)
-
-
-@rpc("authority","call_remote","reliable")
-func _receive_item(item: StringName) -> void:
-	var player: Node = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
-	if player and player.get("gear"):
-		player.gear.inventory.add(item, 1)
-		player.gear._refresh()
 
 
 func _reply(peer: int, text: String) -> void:
@@ -683,42 +447,21 @@ func _receive_line(text: String) -> void:
 
 
 func _publish() -> void:
-	_set_state(offers, active, darlings, gifts, shift)
 	if not multiplayer.get_peers().is_empty():
-		_receive_state.rpc(offers, active, darlings, gifts, shift)
+		_receive_shift.rpc(shift)
 
 
 func sync_peer(peer: int) -> void:
-	darlings = _scan_darlings()
-	_publish()
 	if peer>1 and peer in multiplayer.get_peers():
+		_receive_shift.rpc_id(peer, shift)
 		_receive_vanished.rpc_id(peer, vanished)
 
 
 @rpc("authority","call_remote","reliable")
-func _receive_state(next_offers: Dictionary, next_active: Dictionary, next_darlings: Array, next_gifts: Dictionary, next_shift: int) -> void:
-	_set_state(next_offers, next_active, next_darlings, next_gifts, next_shift)
-
-
-func _set_state(next_offers: Dictionary, next_active: Dictionary, next_darlings: Array, next_gifts: Dictionary, next_shift: int) -> void:
-	var previous: Dictionary = _applied
-	offers = next_offers.duplicate(true)
-	active = next_active.duplicate(true)
-	darlings = next_darlings.duplicate()
-	gifts = next_gifts.duplicate()
-	_applied = active.duplicate(true)
+func _receive_shift(next_shift: int) -> void:
 	if shift!=next_shift:
 		shift = next_shift
 		_spawn_roster()
-	var waypoints: Node3D = world.waypoints
-	if waypoints:
-		if not active.is_empty() and (previous.is_empty() or str(previous.id)!=str(active.id)):
-			waypoints.place(Vector2(float(active.x), float(active.z)))
-		elif active.is_empty() and not previous.is_empty():
-			if waypoints.marker.is_finite() and waypoints.marker.distance_to(Vector2(float(previous.x), float(previous.z)))<1.0:
-				waypoints.clear()
-	if is_instance_valid(dialog) and dialog.visible:
-		_refresh()
 
 
 func _announce(text: String) -> void:
@@ -735,13 +478,8 @@ func _notice(text: String) -> void:
 
 
 func reset() -> void:
-	offers.clear()
-	active = {}
-	darlings = []
-	gifts.clear()
 	vanished.clear()
 	_spawn_disguises()
-	_applied = {}
 	if shift!=0:
 		shift = 0
 		_spawn_roster()
@@ -754,7 +492,6 @@ func rotate_roster() -> String:
 	if not multiplayer.is_server():
 		return "Nur der Host kann die Besetzung wechseln."
 	shift += 1
-	offers.clear()
 	_spawn_roster()
 	_publish()
 	return "Heute in der Bar: %s" % present_names()
@@ -846,7 +583,7 @@ func _refresh() -> void:
 		for step in range(1, Affection.LEVELS+1):
 			var row := Label.new()
 			var reached := affection.level(id)>=step
-			var reward := "Spezial-Heist mit %s (kommt bald)" % character.NAME if id!=owner_id else ("Questlinie: Das Uhrwerk" if step==1 else "Vesper vertraut dir ein Stück mehr")
+			var reward := _step_text(id, step)
 			row.text = "%s  Stufe %d · %s  –  %s" % ["♥" if reached else "♡", step, Affection.STAGES[step], reward if reached else "noch %d Punkte" % (step*Affection.STEP-affection.value(id))]
 			row.add_theme_color_override("font_color", Color("#f08cc0") if reached else Color("#8f8478"))
 			_list.add_child(row)
@@ -856,8 +593,6 @@ func _refresh() -> void:
 		_button("Tschüss  [Esc]", func(): world._show_panel(null))
 		return
 	if id==owner_id:
-		if not active.is_empty():
-			_status.text = "Aktiver Auftrag von %s: %s%s" % [active.dealer_name, active.title, "  ·  Beute gesichert" if active.looted else ""]
 		if is_instance_valid(drinks) and drinks.level>0.05:
 			_status.text += ("  ·  " if not _status.text.is_empty() else "")+"Du bist: %s" % drinks.state_label()
 		if _menu:
@@ -889,47 +624,55 @@ func _refresh() -> void:
 		_button("Getränkekarte", func():
 			_menu = true
 			_refresh())
-		if not active.is_empty() and active.looted:
-			_button("Auftrag abliefern (+$%d)" % int(active.reward), func(): request(&"turn_in", id))
-	else:
-		if active.is_empty():
-			var list: Array = offers.get(id, [])
-			_status.text = "Aufträge von %s" % character.NAME if not list.is_empty() else "%s blättert in ihren Notizen …" % character.NAME
-			for i in list.size():
-				var card := _card(list[i])
-				var take := Button.new()
-				take.text = "Annehmen"
-				take.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				take.pressed.connect(func(): request(&"accept", id, i))
-				card.add_child(take)
-				_list.add_child(card)
-		elif str(active.dealer)==id:
-			_status.text = "Dein Auftrag bei %s" % character.NAME
-			var card := _card(active)
-			var state := Label.new()
-			state.text = "Beute gesichert – abliefern!" if active.looted else "Noch keine Beute aus dem Haus. Folge dem Wegpunkt."
-			state.add_theme_color_override("font_color",Color("#8fd48b") if active.looted else Color("#e0b36a"))
-			card.get_child(0).add_child(state)
-			_list.add_child(card)
-			_button("Abliefern (+$%d)" % int(active.reward), func(): request(&"turn_in", id), not active.looted)
-			_button("Wegpunkt setzen", func(): world.waypoints.place(Vector2(float(active.x), float(active.z))))
-			_button("Auftrag abbrechen", func(): request(&"cancel", id))
-		else:
-			_status.text = "Ihr habt schon einen Auftrag von %s." % active.dealer_name
-			if _line.is_empty():
-				_line = _pick(id, "busy")
-	if id==darling_id and is_darling(me):
-		_button("Wie geht's dir, %s?" % character.NAME, func(): _say(_pick(id, "darling_talk")))
-		_button("Hast du was für mich?", func(): request(&"gift", id))
+	_quests(id)
 	_button("Plaudern", func():
 		_say(_pick(id, "small_talk"))
 		if affection.can_talk(id, day()):
 			affection.mark_talk(id, day())
-			_gain(id, "talk"))
+			world.quests.gain(id, "talk"))
 	_button("Beziehung", func():
 		_bond_view = true
 		_refresh())
 	_button("Tschüss  [Esc]", func(): world._show_panel(null))
+
+
+func _step_text(id: String, step: int) -> String:
+	if step==1:
+		return "ein Geschenk nur von %s%s" % [characters[id].NAME, " und die Questlinie „Das Uhrwerk“" if id==owner_id else ""]
+	return "%s vertraut dir ein Stück mehr" % characters[id].NAME
+
+
+## Aufträge dieser Figur: Angebote zum Annehmen oder der laufende.
+func _quests(id: String) -> void:
+	var quests: Node3D = world.quests
+	var title: String = characters[id].NAME
+	if quests.active.has(id):
+		var quest: Dictionary = quests.active[id]
+		_status.text += ("  ·  " if not _status.text.is_empty() else "")+"Dein Auftrag bei %s" % title
+		var card := _card(quest)
+		var state := Label.new()
+		state.text = quests.state_text(quest)
+		state.add_theme_color_override("font_color",Color("#8fd48b") if quest.ready else Color("#e0b36a"))
+		card.get_child(0).add_child(state)
+		_list.add_child(card)
+		_button("Abliefern (+$%d)" % int(quest.reward), func():
+			_line = _pick(id, "done")
+			quests.request(&"turn_in", id), not quest.ready)
+		_button("Spur setzen", func(): quests.track(id))
+		_button("Auftrag abbrechen", func(): quests.request(&"cancel", id))
+		return
+	var list: Array = quests.offers.get(id, [])
+	for i in list.size():
+		var card := _card(list[i])
+		var take := Button.new()
+		take.text = "Annehmen"
+		take.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		take.disabled = quests.active.size()>=quests.MAX_ACTIVE
+		take.pressed.connect(func():
+			_line = _pick(id, "accept")
+			quests.request(&"accept", id, i))
+		card.add_child(take)
+		_list.add_child(card)
 
 
 func _card(entry: Dictionary) -> HBoxContainer:
@@ -939,12 +682,11 @@ func _card(entry: Dictionary) -> HBoxContainer:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_child(text)
 	var head := Label.new()
-	head.text = "%s   %s" % [entry.title,"★".repeat(int(entry.stars))+"☆".repeat(3-int(entry.stars))]
+	head.text = "%s   %s   $%d" % [entry.title,"★".repeat(int(entry.stars))+"☆".repeat(3-int(entry.stars)),int(entry.reward)]
 	head.add_theme_font_size_override("font_size",17)
 	text.add_child(head)
 	var details := Label.new()
-	details.text = "Lohn $%d  ·  %d m entfernt  ·  Mögliche Beute: %s%s" % [int(entry.reward),int(entry.distance),entry.loot,
-		("  ·  "+str(entry.note)) if not str(entry.get("note","")).is_empty() else ""]
+	details.text = str(entry.text)
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	details.add_theme_color_override("font_color",Color("#b9adc6"))
 	text.add_child(details)

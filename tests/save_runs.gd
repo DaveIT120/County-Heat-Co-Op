@@ -23,8 +23,8 @@ func run() -> void:
 	world._begin_new_run("Lauf A")
 	await process_frame
 	var key_a: String = world.progress_key(world.profiles.active_id)
-	cast._bond(1,"vesper","heist")
-	cast._bond(1,"vesper","heist")
+	world.quests.bond(1,"vesper","heist")
+	world.quests.bond(1,"vesper","heist")
 	var points_a: int = cast.affection.value("vesper")
 	check(points_a>=200,"Zuneigung im Lauf A gesammelt (%d)" % points_a)
 	world._write_checkpoint()
@@ -37,7 +37,7 @@ func run() -> void:
 	await process_frame
 	check(world.progress_key(world.profiles.active_id)!=key_a,"neuer Lauf hat eigenen Schlüssel")
 	check(cast.affection.value("vesper")==0,"Lauf B beginnt bei 0 Zuneigung")
-	cast._bond(1,"vesper","talk")
+	world.quests.bond(1,"vesper","talk")
 	check(cast.affection.profile==world.progress_key(world.profiles.active_id),"Zuneigung schreibt in Lauf B")
 	world._load_run_file(file_a)
 	await process_frame

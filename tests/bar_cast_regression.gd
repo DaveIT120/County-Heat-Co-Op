@@ -87,108 +87,40 @@ func run() -> void:
 			break
 	world._show_panel(null)
 	check(not cast.dialog.visible and player.input_enabled, "Dialog schließt und gibt Steuerung zurück")
-	# Darling gilt nur für Rosalie.
-	check(cast.darling_id=="rosalie", "Rosalie ist die Darling-Figur")
-	check(cast.is_darling_name("Dowompi") and cast.is_darling_name("dowompi") and cast.is_darling_name(" DOWOMPI ") and not cast.is_darling_name("Dowompi2"), "Name Dowompi wird in jeder Schreibweise erkannt")
-	var turns := 0
-	while not cast.members.has("rosalie") and turns<10:
-		cast.rotate_roster()
-		turns += 1
-	await process_frame
-	var rosalie: Node3D = cast.member("rosalie")
-	check(rosalie!=null, "Rosalie ist nach Rotation in der Bar")
-	await walk_to(player, rosalie)
-	cast.open(rosalie.action, player)
-	cast.request(&"gift", "rosalie")
-	check(world.market.account(1).money==money-cast.DRINK_PRICE, "Fremde bekommen kein Darling-Geschenk")
-	world._show_panel(null)
-	# Der Fremde hat eben ein Getränk bekommen – die Trink-Szene erst ausklingen lassen.
-	for i in 600:
-		if not (is_instance_valid(cast.drinks) and cast.drinks.playing()):
-			break
-		await process_frame
-	await walk_to(player, rosalie)
-	player.appearance = {"name":"dowompi"}
-	cast.open(rosalie.action, player)
-	await process_frame
-	check(cast.is_darling(1), "Spieler dowompi ist Rosalies Darling")
-	check(characters_line(cast, "rosalie", "greet_darling").has(cast._line), "Rosalie begrüßt Darling mit eigener Zeile")
-	var labels := []
-	for button in cast._options.get_children():
-		labels.append(button.text)
-	check(labels.has("Wie geht's dir, Rosalie?") and labels.has("Hast du was für mich?"), "Darling hat eigene Dialogoptionen bei Rosalie")
-	world._show_panel(null)
-	await walk_to(player, vesper)
-	cast.open(vesper.action, player)
-	labels.clear()
-	for button in cast._options.get_children():
-		labels.append(button.text)
-	check(not labels.has("Hast du was für mich?") and not characters_line(cast, "rosalie", "greet_darling").has(cast._line), "Vesper hat keine Darling-Extras")
-	world._show_panel(null)
-	await walk_to(player, rosalie)
-	money = world.market.account(1).money
-	cast.request(&"gift", "rosalie")
-	check(world.market.account(1).money==money+cast.GIFT, "Darling bekommt einmal am Tag $%d" % cast.GIFT)
-	cast.request(&"gift", "rosalie")
-	check(world.market.account(1).money==money+cast.GIFT, "Geschenk nur einmal pro Spieltag")
-	player.appearance = {}
-	# Händlerin: zwei Aufträge, Annehmen, Beute, Abliefern.
+	# Niemand wird mehr wegen seines Namens anders behandelt.
+	for character in cast.characters.values():
+		for key in character.LINES:
+			for line in character.LINES[key]:
+				check(not "darling" in (key+line).to_lower(), "keine Darling-Zeile mehr") if "darling" in (key+line).to_lower() else null
+	# Händlerin: Aufträge aus county_quests.gd.
+	var quests: Node3D = world.quests
 	var dealer_id: String = cast.roster()[0]
 	var dealer: Node3D = cast.member(dealer_id)
 	await walk_to(player, dealer)
 	cast.open(dealer.action, player)
 	await process_frame
-	var offers: Array = cast.offers.get(dealer_id, [])
-	var valid := offers.size()==2
-	for offer in offers:
-		var home: Node3D = cast.target(offer)
-		valid = valid and home!=null and not home.get_meta("underground_bar", false) and int(offer.reward)>0 and offer.dealer==dealer_id
-	check(valid, "%s bietet zwei echte Häuser an" % dealer_id)
+	var offers: Array = quests.offers.get(dealer_id, [])
+	check(offers.size()==2 and offers[0].type=="steal" and offers[1].type=="hit", "%s bietet ein Haus und ein Ziel an" % dealer_id)
+	check(quests.met(dealer_id), "%s steht jetzt in den Kontakten" % dealer_id)
 	var chosen: Dictionary = offers[0]
-	var picks: int = player.gear.inventory.count(&"lockpick")
-	cast.request(&"accept", dealer_id, 0)
-	check(not cast.active.is_empty() and cast.active.id==chosen.id and world.waypoints.marker.distance_to(Vector2(chosen.x, chosen.z))<0.5, "Auftrag angenommen, Wegpunkt gesetzt")
-	if cast.characters[dealer_id].SPECIALTY=="cheap":
-		check(player.gear.inventory.count(&"lockpick")==picks+1, "Pip legt einen Dietrich dazu")
-	var other_id: String = cast.roster()[1]
-	await walk_to(player, cast.member(other_id))
-	cast.request(&"accept", other_id, 0)
-	check(cast.active.id==chosen.id, "nur ein aktiver Auftrag für die Crew")
-	cast.loot_taken(bar.building)
-	check(not cast.active.looted, "Beute aus anderem Haus zählt nicht")
-	cast.loot_taken(cast.target(chosen))
-	check(cast.active.looted, "Beute aus dem Zielhaus erfüllt den Auftrag")
-	cast.request(&"turn_in", other_id)
-	check(not cast.active.is_empty(), "falsche Händlerin nimmt den Auftrag nicht ab")
-	await walk_to(player, vesper)
+	check(int(chosen.share)>=25 and int(chosen.share)<=100 and int(chosen.reward)>0, "Anteil %d %% für $%d" % [chosen.share, chosen.reward])
+	quests.request(&"accept", dealer_id, 0)
+	await process_frame
+	check(quests.active.has(dealer_id) and world.waypoints.quest and world.waypoints.marker.distance_to(Vector2(chosen.x, chosen.z))<0.5, "Auftrag angenommen, gelbe Spur gesetzt")
 	money = world.market.account(1).money
-	cast.request(&"turn_in", "vesper")
-	check(cast.active.is_empty() and world.market.account(1).money==money+int(chosen.reward), "Vesper zahlt den Auftrag aus (+$%d)" % int(chosen.reward))
+	quests.request(&"turn_in", dealer_id)
+	check(quests.active.has(dealer_id), "unfertig nimmt sie den Auftrag nicht ab")
+	quests.active[dealer_id].ready = true
+	quests.request(&"turn_in", dealer_id)
+	check(not quests.active.has(dealer_id) and world.market.account(1).money==money+int(chosen.reward), "Auftrag ausgezahlt (+$%d)" % int(chosen.reward))
 	check(not world.waypoints.marker.is_finite(), "Wegpunkt nach Abschluss entfernt")
-	# Echte Beute über das Beutesystem.
-	await walk_to(player, dealer)
-	cast.request(&"open", dealer_id)
-	cast.request(&"accept", dealer_id, 0)
-	var home: Node3D = cast.target(cast.active)
-	home.ensure_ground_room()
-	var prop: Node3D = null
-	for fixture in home.ground_room.get_children():
-		if fixture.get("reward") and fixture.get("reward")!=&"" and fixture.get("action"):
-			prop = fixture
-			break
-	if prop:
-		for node in world.find_children("*", "Node", true, false):
-			if node.get_script()==preload("res://city_loot_state.gd"):
-				node.activate(prop, 0)
-				break
-		check(cast.active.looted, "freigelegte Beute im Zielhaus erfüllt den Auftrag")
-	cast.request(&"cancel", dealer_id)
-	check(cast.active.is_empty(), "Auftrag lässt sich abbrechen")
-	# Aus der Ferne keine Aktionen.
+	quests.request(&"open", dealer_id)
+	quests.request(&"accept", dealer_id, 0)
+	quests.request(&"cancel", dealer_id)
+	check(quests.active.is_empty(), "Auftrag lässt sich abbrechen")
+	world._show_panel(null)
 	player.teleport_on_foot(bar.outside)
 	await physics_frame
-	cast.request(&"accept", dealer_id, 0)
-	check(cast.active.is_empty(), "Annehmen nur in der Nähe der Figur")
 	# Rotation per Debug-Befehl.
 	var before: Array = cast.roster()
 	var shift_before: int = cast.shift

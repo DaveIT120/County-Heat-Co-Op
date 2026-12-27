@@ -6,7 +6,6 @@ const NAME := "Vesper"
 const TITLE := "Besitzer der Bar"
 const ROLE := "owner"
 const SPECIALTY := ""
-const DARLING := false
 const JACKET := Color("#15121a")
 const APPEARANCE := {"skin":1,"hair":1,"eyes":0,"pants":1,"shoes":0,"face":1,"cut":2,"build":0,"style":1}
 const SCALE := Vector3(1.0,1.07,1.0)
@@ -16,7 +15,6 @@ const WANDER := 0.45
 const IDLE := "counter"
 const LINES := {
 	"greet":["Willkommen in meinem Keller. Hut ab, Mantel an, Manieren mit.","Noch ein Gesicht aus der Oberwelt. Was darf es sein?","Leise bitte. Das Grammophon mag keine Unruhe.","Die Kerzen brennen für dich. Bild dir nichts darauf ein."],
-	"greet_with_darling":["Du bist also Rosalies Darling. Sie redet von nichts anderem. Benimm dich, sie hat Freunde hier.","Ah, Rosalies Liebling. Sie hat mir verboten, dir Wasser auszuschenken. Nur das Beste, sagt sie."],
 	"small_talk":["Der Zylinder? Ein Geschenk. Von wem, bleibt mein Geheimnis.","Jeder Gast lässt etwas hier. Die meisten nur Geld.","Wer an meiner Theke streitet, trinkt danach Wasser. Für immer.","Ich poliere Gläser, die niemand benutzt. Es beruhigt."],
 	"news":["Heute sitzen %s in meiner Bar. Sprich sie an, wenn du Arbeit suchst.","Ich höre viel hinter dieser Theke. Heute sind %s im Haus."],
 	"drink":["Ein Glas Höllenkirsch. Zwanzig Dollar, und kein Wort zu den Gläsern.","Hier. Langsam trinken, es beißt zurück.","Mit Kirsche obendrauf. Ich bin heute großzügig."],

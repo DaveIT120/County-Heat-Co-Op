@@ -2,6 +2,10 @@ extends Node3D
 
 var world: Node3D
 var marker := Vector2.INF
+## Ziel eines Auftrags: gelbe Spur statt blauer.
+var quest := false
+const BLUE := Color("#58cfee")
+const YELLOW := Color("#ffd23e")
 var route: Array[Dictionary] = []
 var step := 0
 var autopilot := false
@@ -26,9 +30,11 @@ func _ready() -> void:
 	add_child(mesh)
 
 
-func place(point: Vector2) -> void:
+func place(point: Vector2, for_quest := false) -> void:
 	if point.is_finite():
 		clear()
+		quest = for_quest
+		_paint.albedo_color = YELLOW if quest else BLUE
 		marker = point
 		_origin = Vector2.INF
 		_refresh = 0.0
@@ -36,6 +42,7 @@ func place(point: Vector2) -> void:
 
 func clear() -> void:
 	marker = Vector2.INF
+	quest = false
 	position_xz = Vector2.INF
 	instruction = ""
 	step = 0

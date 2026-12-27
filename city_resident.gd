@@ -240,6 +240,8 @@ func corpse_model() -> Node3D:
 	temporary.position = Vector3.UP*0.84
 	var variation := appearance_choices()
 	temporary.build(_body_top(variation),uniform,response_uniform,variation)
+	if profile.has("outfit"):
+		temporary.set_outfit(profile.outfit,profile.get("dyes",{}))
 	if profile.get("office_glasses",false):
 		temporary._glasses.show()
 	if dealer_style>=0 and not profile.has("merchant"):
@@ -299,6 +301,8 @@ func _select_detail(delta: float) -> void:
 		add_child(body)
 		var variation := appearance_choices()
 		body.build(_body_top(variation),uniform,response_uniform,variation)
+		if profile.has("outfit"):
+			body.set_outfit(profile.outfit,profile.get("dyes",{}))
 		if profile.get("office_glasses",false):
 			body._glasses.show()
 		if dealer_style>=0 and not profile.has("merchant"):

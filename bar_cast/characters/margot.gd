@@ -6,7 +6,6 @@ const NAME := "Margot"
 const TITLE := "Tresor-Expertin"
 const ROLE := "dealer"
 const SPECIALTY := "safe"
-const DARLING := false
 const JACKET := Color("#8f1426")
 const APPEARANCE := {"skin":2,"hair":0,"eyes":3,"pants":1,"shoes":0,"face":1,"cut":2,"build":0,"style":1}
 const SCALE := Vector3(0.96,1.02,0.96)
@@ -16,7 +15,6 @@ const WANDER := 0.4
 const IDLE := "watch"
 const LINES := {
 	"greet":["Tresore sind wie Männer. Man muss ihnen zuhören, dann öffnen sie sich.","Setz dich, Schätzchen. Wir reden über Zahlenschlösser.","Ich zahle extra für Tresore. Und für gute Manieren."],
-	"greet_with_darling":["Rosalies Darling. Das Mädchen ist ganz närrisch deinetwegen. Gefällt mir. Enttäusch sie nicht."],
 	"small_talk":["Die Uhr geht seit dreihundert Jahren falsch. Ich nicht.","Ronja war früher so klein wie Mila. Glaub mir das ruhig.","Eine Dame trägt immer Rot. Und eine Uhr."],
 	"accept":["Gut. Und vergiss den Tresor nicht, dafür zahle ich extra."],
 	"done":["Ordentlich. Mit Tresor-Bonus, wie versprochen."],

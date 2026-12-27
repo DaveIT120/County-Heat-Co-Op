@@ -64,15 +64,14 @@ func run():
 		cast.shift += 1
 	cast._spawn_roster()
 	var dealer_id: String = cast.roster()[0]
+	var quests: Node3D = world.quests
 	if host:
-		world.players.get_node(str(world.motion_peer)).appearance = {"name":"Dowompi"}
-		player.appearance = {"name":"Host"}
 		player.teleport_on_foot(cast.member("vesper").stand_point()+Vector3.UP*C.RIDER_CENTER+Vector3(0.8,0,0))
 		cast.sync_peer(world.motion_peer)
-		check(cast.is_darling(world.motion_peer) and not cast.is_darling(1), "Host erkennt den Gast Dowompi als Darling")
-		check(await wait_for(func(): return not cast.active.is_empty(), 4000), "Host erhält den Auftrag des Gasts")
-		cast.loot_taken(cast.target(cast.active))
-		check(await wait_for(func(): return cast.active.is_empty(), 4000), "Gast liefert bei Vesper ab")
+		check(await wait_for(func(): return not quests.active.is_empty(), 4000), "Host erhält den Auftrag des Gasts")
+		quests.active[dealer_id].ready = true
+		quests._publish()
+		check(await wait_for(func(): return quests.active.is_empty(), 4000), "Gast liefert ab")
 		check(world.market.account(1).money>200, "Host bekommt seinen Anteil")
 		FileAccess.open(rendezvous.path_join("paid"), FileAccess.WRITE).store_line("paid")
 		await wait_for(func(): return FileAccess.file_exists(rendezvous.path_join("rotate")), 4000)
@@ -80,31 +79,18 @@ func run():
 		await wait_for(func(): return FileAccess.file_exists(rendezvous.path_join("guest_done")), 4000)
 	else:
 		player.teleport_on_foot(cast.member(dealer_id).stand_point()+Vector3.UP*C.RIDER_CENTER)
-		check(await wait_for(func(): return cast.is_darling(id)), "Gast weiß, dass er Darling ist")
+		await create_timer(0.8).timeout
 		cast.open(cast.member(dealer_id).action, player)
-		check(await wait_for(func(): return cast.offers.get(dealer_id, []).size()==2), "Gast sieht zwei Aufträge von %s" % dealer_id)
-		var chosen: Dictionary = cast.offers[dealer_id][1]
-		cast.request(&"accept", dealer_id, 1)
-		check(await wait_for(func(): return cast.active.get("id","")==chosen.id), "Annahme läuft über den Host")
-		check(world.waypoints.marker.distance_to(Vector2(chosen.x, chosen.z))<0.5, "Gast bekommt den Wegpunkt")
-		check(await wait_for(func(): return cast.active.get("looted", false), 4000), "Gast sieht die gesicherte Beute")
+		check(await wait_for(func(): return quests.offers.get(dealer_id, []).size()==2), "Gast sieht zwei Aufträge von %s" % dealer_id)
+		var chosen: Dictionary = quests.offers[dealer_id][1]
+		quests.request(&"accept", dealer_id, 1)
+		check(await wait_for(func(): return quests.active.has(dealer_id)), "Annahme läuft über den Host")
+		check(await wait_for(func(): return world.waypoints.marker.distance_to(Vector2(chosen.x, chosen.z))<0.5), "Gast bekommt den Wegpunkt")
+		check(await wait_for(func(): return quests.active[dealer_id].ready, 4000), "Gast sieht, dass der Auftrag fertig ist")
 		world._show_panel(null)
-		player.teleport_on_foot(cast.member("vesper").stand_point()+Vector3.UP*C.RIDER_CENTER)
-		await create_timer(0.6).timeout
 		var before: int = world.market.account(id).money
-		cast.request(&"turn_in", "vesper")
-		check(await wait_for(func(): return world.market.account(id).money==before+int(chosen.reward)), "Gast wird bei Vesper ausgezahlt (+$%d)" % int(chosen.reward))
-		world._show_panel(null)
-		player.teleport_on_foot(cast.member("rosalie").stand_point()+Vector3.UP*C.RIDER_CENTER)
-		await create_timer(0.6).timeout
-		cast.open(cast.member("rosalie").action, player)
-		var labels := []
-		for button in cast._options.get_children():
-			labels.append(button.text)
-		check(labels.has("Wie geht's dir, Rosalie?") and labels.has("Hast du was für mich?"), "Gast sieht Darling-Optionen bei Rosalie")
-		before = world.market.account(id).money
-		cast.request(&"gift", "rosalie")
-		check(await wait_for(func(): return world.market.account(id).money==before+cast.GIFT), "Darling-Geschenk kommt beim Gast an")
+		quests.request(&"turn_in", dealer_id)
+		check(await wait_for(func(): return world.market.account(id).money==before+int(chosen.reward)), "Gast wird ausgezahlt (+$%d)" % int(chosen.reward))
 		var old: Array = cast.roster()
 		var old_shift: int = cast.shift
 		FileAccess.open(rendezvous.path_join("rotate"), FileAccess.WRITE).store_line("rotate")

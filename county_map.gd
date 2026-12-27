@@ -49,6 +49,10 @@ var world: Node3D
 var expanded := false
 var transit_mode := false
 var estates_mode := false
+## Große Karte: Landkreis, Underground Bar oder Banden.
+enum View { COUNTY, BAR, GANGS }
+const VIEW_NAMES := ["Landkreis","Underground Bar","Banden"]
+var view := View.COUNTY
 var taxi_mode := false
 var taxi_destination := Vector2.INF
 var selected_estate := ""
@@ -220,11 +224,12 @@ func _process(delta: float) -> void:
 						var shape := room.shape_owner_get_shape(id,i) as BoxShape3D
 						if shape and shape.size.y>1.0 and minf(shape.size.x,shape.size.z)<0.3:
 							_map_ground.append([site.to_local(room.to_global(pose.origin)),shape.size])
-	_surface.visible = _interior==null
+	var flat := _interior!=null or expanded and not transit_mode and view==View.BAR
+	_surface.visible = not flat
 	if not expanded and player != null:
 		_center = _xz(_spot(player))
 		_span = NEAR_SPAN
-	_view_clip.visible = _interior == null
+	_view_clip.visible = not flat
 	if _last_shader_center != _center or _last_shader_span != _span:
 		_network_dirty = true
 		_last_shader_center = _center
@@ -257,6 +262,11 @@ func _draw_overlay() -> void:
 		_draw_shady_dealers(chart,_local_player())
 		_draw_remains(chart)
 		return
+	if expanded and not transit_mode:
+		_draw_tabs(chart)
+		if view==View.BAR:
+			_draw_bar(chart)
+			return
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
 	_text(chart.position + Vector2(9, 20), "N", 14, MAP_INK)
 	_draw_bridge(chart)
@@ -293,6 +303,7 @@ func _draw_overlay() -> void:
 		_draw_shady_dealers(chart,player)
 		_draw_taxi_pickup(chart)
 		_draw_remains(chart)
+		_draw_quests(chart)
 	if transit_mode:
 		_text(Vector2(17,size.y-5),"Karte ziehen und zoomen  ·  Haltestelle anklicken oder Ziel mit Rechtsklick setzen",12,Ink)
 	elif expanded:
@@ -302,7 +313,6 @@ func _draw_overlay() -> void:
 			var abandoned := world.city.get_node_or_null(NodePath(id)) as Node3D
 			if abandoned and not abandoned.get_meta("private_property",false) and world.crime.remaining(abandoned)>0.0:
 				_marker(chart,_xz(abandoned.global_position),Color("#a3a8a6"),"")
-		_text(Vector2(24, 31), "Landkreiskarte", 23, Ink)
 		_text(Vector2(24,size.y-16),"%s Schließen  ·  Rechtsklick Marker  ·  Mausrad Zoom  ·  %s Beute" % [Bindings.display_name(&"world_map"),Bindings.display_name(&"property_info")],13,Ink)
 		var building := pointed_property()
 		if building:
@@ -645,13 +655,13 @@ func _draw_route(chart: Rect2) -> void:
 	var nav: Node3D = world.waypoints
 	if not nav.marker.is_finite():
 		return
-	var color := Color("#61dbf1")
+	var color := Color("#ffd23e") if nav.quest else Color("#61dbf1")
 	var scale_factor := chart.size.x/_span
 	var previous: Vector2 = chart.get_center()+(nav.position_xz-_center)*scale_factor
 	for index in range(nav.step,nav.route.size()):
 		var point: Vector2 = chart.get_center()+(nav.route[index].at-_center)*scale_factor
 		if previous.is_finite() and (chart.has_point(point) or chart.has_point(previous)):
-			_overlay.draw_line(previous.clamp(chart.position,chart.end),point.clamp(chart.position,chart.end),Color("#163747"),5,true)
+			_overlay.draw_line(previous.clamp(chart.position,chart.end),point.clamp(chart.position,chart.end),Color("#4a3a08") if nav.quest else Color("#163747"),5,true)
 			_overlay.draw_line(previous.clamp(chart.position,chart.end),point.clamp(chart.position,chart.end),color,2.4,true)
 		previous = point
 	var pin: Vector2 = chart.get_center()+(nav.marker-_center)*scale_factor
@@ -1095,6 +1105,15 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if estates_mode and event.button_index == MOUSE_BUTTON_RIGHT:
 			return
+		if not transit_mode and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			for i in VIEW_NAMES.size():
+				if _tab(i).has_point(event.position):
+					show_view(i)
+					accept_event()
+					return
+		if view==View.BAR and not transit_mode:
+			accept_event()
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var chart := _square()
 			if event.pressed and _has_legend(chart):
@@ -1143,6 +1162,153 @@ func _gui_input(event: InputEvent) -> void:
 		_limit_center()
 		accept_event()
 
+
+
+## Tabulator: Gebäude, in dem man steht, dann Landkreis, Bar und Banden, dann von vorn.
+func next_view() -> void:
+	if is_instance_valid(_interior):
+		show_view(View.COUNTY)
+		return
+	if view==View.size()-1:
+		view = View.COUNTY
+		show_county_view = false
+		_interior_scan = 0.0
+		return
+	show_view(view+1)
+
+
+func show_view(next: int) -> void:
+	view = next as View
+	show_county_view = true
+	_interior_scan = 0.0
+	_render_tick = 0.0
+	_network_dirty = true
+	_overlay.queue_redraw()
+
+
+func _tab(index: int) -> Rect2:
+	var wide := minf(150.0,(_chart.size.x-12.0)/VIEW_NAMES.size())
+	return Rect2(_chart.position+Vector2(index*(wide+6.0),-34),Vector2(wide,27))
+
+
+func _draw_tabs(_chart_area: Rect2) -> void:
+	for i in VIEW_NAMES.size():
+		var tab := _tab(i)
+		_overlay.draw_rect(tab,Color("#2b4a4d") if i==view else Color("#1b2a2e"))
+		_overlay.draw_rect(tab,Accent if i==view else Color("#526668"),false,1.4)
+		_overlay.draw_string(ThemeDB.fallback_font,tab.position+Vector2(0,19),VIEW_NAMES[i],HORIZONTAL_ALIGNMENT_CENTER,tab.size.x,14,Ink if i==view else Color("#9db0ae"))
+
+
+## Rundes Zeichen: ? für neue Aufträge, ! für laufende.
+func _sign(at: Vector2, text: String, big := false) -> void:
+	var yellow := Color("#ffd23e")
+	var radius := 11.0 if big else 8.5
+	_overlay.draw_circle(at,radius+1.6,Color("#17130a"))
+	_overlay.draw_circle(at,radius,yellow if text=="!" else Color("#2a2410"))
+	_overlay.draw_arc(at,radius,0,TAU,24,yellow,1.6,true)
+	_overlay.draw_string(ThemeDB.fallback_font,at+Vector2(-radius,5.0 if not big else 6.0),text,HORIZONTAL_ALIGNMENT_CENTER,radius*2.0,14 if not big else 18,Color("#17130a") if text=="!" else yellow)
+
+
+func _draw_quests(chart: Rect2) -> void:
+	var quests: Node3D = world.quests
+	var book: RefCounted = quests.bonds()
+	var cursor := get_local_mouse_position()
+	var caption := ""
+	if expanded and book:
+		var used := {}
+		for id: String in book.met:
+			if not quests.has_offer(id):
+				continue
+			var place: Vector2 = quests.whereabouts(id)
+			if not place.is_finite():
+				continue
+			var at := chart.get_center()+(place-_center)*chart.size.x/_span
+			if not chart.grow(-10).has_point(at):
+				continue
+			var cell := Vector2i((at/9.0).floor())
+			used[cell] = used.get(cell,[])+[quests.person(id).name]
+			_sign(at,"?")
+			if at.distance_to(cursor)<12.0:
+				caption = ", ".join(used[cell])
+	for id: String in quests.active:
+		var quest: Dictionary = quests.active[id]
+		var goal: Vector2 = quests.whereabouts(id) if quest.ready else Vector2(quest.x,quest.z)
+		if not goal.is_finite():
+			continue
+		var at := chart.get_center()+(goal-_center)*chart.size.x/_span
+		var inset := chart.grow(-13.0)
+		if not inset.has_point(at) and (expanded or id!=quests.tracked):
+			continue
+		at = at.clamp(inset.position,inset.end)
+		_sign(at,"!",id==quests.tracked)
+		if expanded and at.distance_to(cursor)<13.0:
+			caption = "%s · %s" % [quest.title,quests.state_text(quest)]
+	if not caption.is_empty():
+		var wide := ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+12.0
+		var pos := cursor.clamp(chart.position+Vector2(4,30),chart.end-Vector2(wide+8.0,4))
+		_overlay.draw_rect(Rect2(pos+Vector2(6,-26),Vector2(wide,21)),PANEL_COLOR)
+		_text(pos+Vector2(12,-11),caption,13,Ink)
+
+
+## Grundriss der Underground Bar mit allen Leuten, die gerade da sind.
+func _draw_bar(chart: Rect2) -> void:
+	_overlay.draw_rect(chart,Color("#1d1118"))
+	_overlay.draw_rect(chart,Color("#6a4a52"),false,1.0)
+	var bar: Node3D = world.bar
+	if not is_instance_valid(bar.rooms):
+		return
+	const Bar := preload("res://underground_bar_config.gd")
+	var sizes := {"E Lounge":Bar.LOUNGE,"Garderobe":Bar.COAT,"WC":Bar.RESTROOM,"Lager":Bar.STORE}
+	var points := {}
+	var bounds := Rect2()
+	for label: String in bar.rooms.rooms:
+		if label in ["Außenhülle","Oberer Absatz","C Wendeltreppenschacht"]:
+			continue
+		var room: Node3D = bar.rooms.rooms[label]
+		var corners := PackedVector2Array()
+		var half: Vector2 = Vector2(2.0,2.0)
+		for key: String in sizes:
+			if key.to_lower() in label.to_lower():
+				half = sizes[key]*0.5
+		if "Flur" in label or "Hall" in label:
+			half = Bar.HALL*0.5
+		var shape: Array = Bar.OCT if "Hauptraum" in label else [Vector2(-half.x,-half.y),Vector2(half.x,-half.y),Vector2(half.x,half.y),Vector2(-half.x,half.y)]
+		for corner: Vector2 in shape:
+			var spot: Vector3 = bar.rooms.to_local(room.to_global(Vector3(corner.x,0,corner.y)))
+			corners.append(Vector2(spot.x,spot.z))
+			bounds = Rect2(corners[0],Vector2.ZERO) if bounds.size==Vector2.ZERO and points.is_empty() and corners.size()==1 else bounds.expand(Vector2(spot.x,spot.z))
+		points[label] = corners
+	var ratio := minf(chart.size.x/(bounds.size.x+3.0),chart.size.y/(bounds.size.y+3.0))
+	var place := func(at: Vector2) -> Vector2: return chart.get_center()+(at-bounds.get_center())*ratio
+	for label: String in points:
+		var plan := PackedVector2Array()
+		for corner in points[label]:
+			plan.append(place.call(corner))
+		_overlay.draw_colored_polygon(plan,Color("#4a2b33") if "Hauptraum" in label else Color("#37252b"))
+		plan.append(plan[0])
+		_overlay.draw_polyline(plan,Color("#c9a05a"),2.0,true)
+		var middle := Vector2.ZERO
+		for i in plan.size()-1:
+			middle += plan[i]/(plan.size()-1)
+		var text := label.trim_prefix("A ").trim_prefix("B ").trim_prefix("C ").trim_prefix("D ").trim_prefix("E ").trim_prefix("F ").trim_prefix("G ").trim_prefix("H ").trim_prefix("I ").replace("Treppenhaus-Fuß","Ausgang")
+		_overlay.draw_string(ThemeDB.fallback_font,middle-Vector2(60,-4),text,HORIZONTAL_ALIGNMENT_CENTER,120,12,Color("#d9c3a0"))
+	if is_instance_valid(bar.cast):
+		for id: String in bar.cast.members:
+			var at3: Vector3 = bar.rooms.to_local(bar.cast.members[id].global_position)
+			var at: Vector2 = place.call(Vector2(at3.x,at3.z))
+			var known: bool = world.quests.met(id)
+			var sign: String = world.quests.sign_for(id)
+			if sign!="":
+				_sign(at,sign)
+			else:
+				_overlay.draw_circle(at,5.0,Color("#e05a6e"))
+			_text(at+Vector2(13,5),str(world.quests.person(id).name) if known else "?????",13,Ink if known else Color("#9b8c90"))
+	for player in world.players.get_children():
+		if bar.contains(player.global_position):
+			var at3: Vector3 = bar.rooms.to_local(player.global_position)
+			_overlay.draw_circle(place.call(Vector2(at3.x,at3.z)),5.5,Accent if player==_local_player() else Ally)
+	if not is_instance_valid(bar.cast) or not bar.contains(_local_player().global_position):
+		_text(chart.position+Vector2(10,chart.size.y-10),"Eingang im Landkreis: siehe Karte „Landkreis“",12,Color("#b09a9e"))
 
 
 func _world_at(point: Vector2) -> Vector2:

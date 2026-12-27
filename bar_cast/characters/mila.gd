@@ -6,7 +6,6 @@ const NAME := "Mila"
 const TITLE := "Kurierin"
 const ROLE := "dealer"
 const SPECIALTY := "near"
-const DARLING := false
 const JACKET := Color("#1c1a22")
 const APPEARANCE := {"skin":2,"hair":3,"eyes":1,"pants":1,"shoes":0,"face":1,"cut":2,"build":0,"style":1}
 const SCALE := Vector3(0.92,0.95,0.92)
@@ -16,7 +15,6 @@ const WANDER := 0.75
 const IDLE := "fidget"
 const LINES := {
 	"greet":["Hiii! Schnell rein, schnell raus, schnell bezahlt. So mag ich das!","Ich hab Adressen gleich um die Ecke. Kein langer Weg, versprochen!","Du siehst aus wie jemand, der rennen kann. Perfekt."],
-	"greet_with_darling":["Oh! Du bist Rosalies Darling, oder? Sie hat gequietscht, als du reingekommen bist. Ehrlich."],
 	"small_talk":["Die Flügel? Echt. Fliegen? Nur bergab.","Die Schleife am Schwanz hat Rosalie mir umgebunden. Sie geht nicht mehr ab.","Ronja hat mir mal das Leben gerettet. Und dann meinen Kuchen gegessen."],
 	"accept":["Läuft! Ich zähl die Minuten."],
 	"done":["Zack, erledigt! Hier, dein Geld, bevor ich es für Süßes ausgebe."],

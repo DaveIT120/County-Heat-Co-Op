@@ -6,7 +6,6 @@ const NAME := "Ronja"
 const TITLE := "Leibwächterin"
 const ROLE := "dealer"
 const SPECIALTY := "hard"
-const DARLING := false
 const JACKET := Color("#a3162c")
 const APPEARANCE := {"skin":3,"hair":0,"eyes":0,"pants":1,"shoes":0,"face":1,"cut":2,"build":0,"style":0}
 const SCALE := Vector3(1.04,1.09,1.04)
@@ -16,7 +15,6 @@ const WANDER := 0.45
 const IDLE := "arms_crossed"
 const LINES := {
 	"greet":["Schwere Jobs. Gefährlich. Gut bezahlt. Interesse?","Du willst es einfach? Dann geh zu Mila.","Ich passe auf diese Bar auf. Und heute vielleicht auf dich."],
-	"greet_with_darling":["Du gehörst zu Rosalie. Also stehst du unter meinem Schutz. Mach mir keine Arbeit."],
 	"small_talk":["Die Hörner sind echt. Die Muskeln auch.","Ich habe mal eine Tür getragen. Mit Rahmen. Und Vermieter.","Vesper bezahlt mich in Kirschen. Und Geld. Hauptsächlich Kirschen."],
 	"accept":["Gut. Komm lebend zurück, das ist eine Anweisung."],
 	"done":["Respekt. Hier, hast du dir verdient."],

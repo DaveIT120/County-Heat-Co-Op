@@ -12,8 +12,6 @@ const SCALE := Vector3(1.16,1.14,1.16)
 const IDLE := "arms_crossed"
 const LINES := {
 	"greet":["Schwer. Gefährlich. Gut bezahlt.","Du willst einfach? Geh zu Pip.","Hm."],
-	"greet_darling":["Darling. Vesper sagt, ich soll nett sein. Das ist nett.","…Hallo, Darling. Wer dir wehtut, bekommt Besuch."],
-	"greet_with_darling":["Du gehörst zu Darling. Also stehst du unter meinem Schutz. Mach mir keine Arbeit."],
 	"small_talk":["Die Ketten sind nicht zur Deko.","Ich habe mal eine Tür getragen. Mit Rahmen."],
 	"accept":["Gut. Komm lebend zurück."],
 	"done":["Respekt. Hier."],

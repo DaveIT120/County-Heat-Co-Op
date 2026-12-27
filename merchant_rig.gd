@@ -171,6 +171,9 @@ func _watch() -> void:
 		speak("fear")
 	elif near and not _near and _hush<=0.0 and alive and not scared:
 		speak("greet")
+	if player!=null and player.health>0 and alive and player.global_position.distance_squared_to(global_position)<(9.0*9.0 if player.car_pose>0.5 else 5.5*5.5):
+		world.quests.meet(str(id),global_position)
+	world.quests.badge(self,str(id) if alive else "",2.02)
 	_afraid = scared
 	_near = near
 

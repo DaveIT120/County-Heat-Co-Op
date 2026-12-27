@@ -105,8 +105,6 @@ func activate(prop, peer := 0) -> void:
 			if not preload("res://city_valuables.gd").bulky(prop.reward) and item.get("size",Vector2i.ONE)==Vector2i.ONE:
 				at = prop.to_global(Vector3(0,shelf,.10))
 		var token: Dictionary = world.crime.stamp_loot(world.security.owner_of(prop),prop)
-		if is_instance_valid(world.bar.cast):
-			world.bar.cast.loot_taken(world.security.owner_of(prop))
 		var pickup: StringName = get_parent().spawn_collectible(prop.reward,1,{"loot_token":token} if not token.is_empty() else {},at)
 		# Mit etwas Glück liegt noch ein Anbauteil fürs Auto dabei.
 		if prop.kind!="loose":

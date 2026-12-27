@@ -13,8 +13,6 @@ const CHARACTERS := [
 ]
 ## Täglich wechselnde Händler, die gleichzeitig in der Bar sind.
 const DEALERS_PER_DAY := 3
-## Name, bei dem die Figur mit DARLING = true (Rosalie) den Spieler als „Darling“ behandelt (Groß-/Kleinschreibung egal).
-const DARLING_NAME := "dowompi"
 ## Plätze in Raum-Koordinaten der Bar: [Raum, Position, Blickrichtung (Yaw), sitzend, Hüfthöhe, Ausstiegsweg].
 ## Der Ausstiegsweg führt vom Platz frei zum Raum (beim Aufstehen geht die Figur zum ersten Punkt).
 const OWNER_SPOT := ["A Bar-Hauptraum", Vector3(0,0,-3.62), PI, false, 0.84, []]

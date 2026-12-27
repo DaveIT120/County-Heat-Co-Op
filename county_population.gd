@@ -2621,7 +2621,7 @@ func _drop_side_jobs(delta: float) -> void:
 					_send_medics_off.rpc(data.serial,away)
 			elif data.has("fleeing") and not _anyone_within(at,HUNT_MEDIC):
 				_dismiss(data)
-		elif data.role=="police" or data.role=="patrol_police" and data.arrival>=0.0:
+		elif not data.has("fleeing") and (data.role=="police" or data.role=="patrol_police" and data.arrival>=0.0):
 			var peer := hunted_near(at,HUNT_POLICE,true)
 			if peer>0:
 				_join_hunt(data.serial,peer)
@@ -4323,7 +4323,7 @@ func _board_pursuit(data: Dictionary, now: float, delta: float, lead: Vector3) -
 			else:
 				everyone = false
 				var movement := _follow_building_route(officer,door,4.7,delta,now)
-				officer.pose(delta,movement,"Zum Rettungswagen" if data.has("fleeing") else "Zum Streifenwagen",false)
+				officer.pose(delta,movement,"Zum Rettungswagen" if data.has("fleeing") and data.role.ends_with("medical") else "Zum Streifenwagen",false)
 		if is_instance_valid(officer.seated_car):
 			officer.seat_side = seat
 			officer.pose_driver(delta)

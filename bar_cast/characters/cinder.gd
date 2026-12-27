@@ -12,8 +12,6 @@ const SCALE := Vector3(0.96,1.0,0.96)
 const IDLE := "smoke"
 const LINES := {
 	"greet":["Villen, Liebes. Dicke Teppiche, dünne Alarmanlagen.","Du willst Geld? Dann hör auf, in Wohnzimmern einzubrechen, und fang mit Villen an.","Rauch stört dich hoffentlich nicht. Mich stört nur Armut."],
-	"greet_darling":["Vespers kleiner Liebling. Keine Sorge, ich verrate ihm nicht, wie oft du zu mir kommst.","Darling persönlich. Für dich suche ich die Villen mit den schönsten Tresoren aus."],
-	"greet_with_darling":["Du kommst mit Vespers Liebling? Dann halt dich gerade, er sieht alles."],
 	"small_talk":["Ich trage nie dasselbe Kostüm zweimal in dieselbe Villa.","Der Trick ist, so auszusehen, als würde einem das Haus schon gehören."],
 	"accept":["Gute Wahl. Bring mir etwas mit Glanz."],
 	"done":["Hübsch. Hier ist dein Anteil, ohne Rauchgeruch."],

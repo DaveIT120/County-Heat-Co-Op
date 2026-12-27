@@ -6,7 +6,6 @@ const NAME := "Valerie"
 const TITLE := "Villen-Spezialistin"
 const ROLE := "dealer"
 const SPECIALTY := "villa"
-const DARLING := false
 const JACKET := Color("#b3192f")
 const APPEARANCE := {"skin":1,"hair":1,"eyes":0,"pants":1,"shoes":0,"face":1,"cut":2,"build":0,"style":2}
 const SCALE := Vector3(0.95,1.03,0.95)
@@ -16,7 +15,6 @@ const WANDER := 0.5
 const IDLE := "smoke"
 const LINES := {
 	"greet":["Villen, Liebes. Dicke Teppiche, dünne Alarmanlagen.","Du willst Geld? Dann hör auf, in Wohnzimmern einzubrechen.","Rauch stört dich hoffentlich nicht. Mich stört nur schlechter Geschmack."],
-	"greet_with_darling":["Rosalies Darling, wie charmant. Sie hat dich mir schon dreimal beschrieben. Heute allein."],
 	"small_talk":["Ich trage nie dasselbe Rot zweimal in dieselbe Villa.","Der Trick ist, so auszusehen, als würde einem das Haus schon gehören.","Margot sagt, Rauchen sei ungesund. Für Dämonen. Ich frage mich, woher sie das weiß."],
 	"accept":["Gute Wahl. Bring mir etwas mit Glanz."],
 	"done":["Hübsch. Hier ist dein Anteil, ohne Rauchgeruch."],

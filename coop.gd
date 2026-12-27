@@ -77,6 +77,9 @@ var police_moves: Node3D
 var resting: Node3D
 var home_use: Node3D
 var ordnance: Node3D
+## Besondere Figuren (county_extras.gd) und Aufträge mit Kontakten (county_quests.gd)
+var extras: Node3D
+var quests: Node3D
 ## Spieler als Ragdoll: county_tumble.gd
 var tumble: Node3D
 var tanks: Node3D
@@ -177,6 +180,12 @@ func _ready() -> void:
 	power = preload("res://county_power.gd").new()
 	add_child(power)
 	power.setup(self)
+	extras = preload("res://county_extras.gd").new()
+	add_child(extras)
+	extras.setup(self)
+	quests = preload("res://county_quests.gd").new()
+	add_child(quests)
+	quests.setup(self)
 	tumble = preload("res://county_tumble.gd").new()
 	add_child(tumble)
 	tumble.setup(self)
@@ -1010,8 +1019,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _active_panel == world_map:
 		if event.is_action_pressed("coop_menu"):
-			world_map.show_county_view = not world_map.show_county_view
-			world_map._interior_scan = 0.0
+			world_map.next_view()
 			get_viewport().set_input_as_handled()
 		elif event.is_action_pressed("property_info"):
 			_open_property(world_map.pointed_property(),true)
@@ -1321,6 +1329,11 @@ func open_market(gear: Node, action: StringName) -> void:
 	_show_panel(field_menu)
 
 
+func open_contact(id: String) -> void:
+	_show_panel(phone)
+	phone.open_person(id)
+
+
 func open_remodel(key: String) -> void:
 	var view := get_viewport().get_visible_rect().size
 	_show_panel(plan_editor)
@@ -1513,6 +1526,8 @@ func _start_solo(message: String) -> void:
 	home_use.reset_session()
 	ordnance.reset_session()
 	tumble.reset_session()
+	extras.reset_session()
+	quests.reset_session()
 	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()
@@ -1553,6 +1568,8 @@ func _host() -> void:
 	home_use.reset_session()
 	ordnance.reset_session()
 	tumble.reset_session()
+	extras.reset_session()
+	quests.reset_session()
 	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()
@@ -1598,6 +1615,8 @@ func _join() -> void:
 	home_use.reset_session()
 	ordnance.reset_session()
 	tumble.reset_session()
+	extras.reset_session()
+	quests.reset_session()
 	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()
@@ -1787,6 +1806,8 @@ func _roster_ready(roster: Array) -> void:
 		market.sync_peer(peer_id)
 		if is_instance_valid(bar.cast):
 			bar.cast.sync_peer(peer_id)
+		extras.sync_peer(peer_id)
+		quests.sync_peer(peer_id)
 		military_base.sync_peer(peer_id)
 		taxi.sync_peer(peer_id)
 		security.sync_test_sites(peer_id)

@@ -40,6 +40,9 @@ var _clear_cart := Button.new()
 var _tracking := Label.new()
 var _track_refresh := 0.0
 var _store_key := ""
+## Besondere Figuren mit Zuneigung und Aufträgen: phone_people.gd
+var _people := preload("res://phone_people.gd").new()
+var _services := VBoxContainer.new()
 var _route := {}
 var _destination := Vector2.INF
 var _owned_marker := Vector2.INF
@@ -266,9 +269,22 @@ func _build_contacts() -> void:
 	title.text = "Kontakte"
 	_label_style(title,INK,24)
 	_contacts.add_child(title)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_contacts.add_child(scroll)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation",12)
+	scroll.add_child(column)
+	_people.setup(world,self)
+	_people.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(_people)
+	_services.add_theme_constant_override("separation",12)
+	column.add_child(_services)
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel",_surface(Color("#213b41"),14,12))
-	_contacts.add_child(card)
+	_services.add_child(card)
 	var fields := VBoxContainer.new()
 	fields.add_theme_constant_override("separation",8)
 	card.add_child(fields)
@@ -282,10 +298,10 @@ func _build_contacts() -> void:
 	fields.add_child(_call_button)
 	_call_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label_style(_call_status,MINT,15)
-	_contacts.add_child(_call_status)
+	_services.add_child(_call_status)
 	var taxi_card := PanelContainer.new()
 	taxi_card.add_theme_stylebox_override("panel",_surface(Color("#213b41"),14,12))
-	_contacts.add_child(taxi_card)
+	_services.add_child(taxi_card)
 	var taxi_fields := VBoxContainer.new()
 	taxi_card.add_child(taxi_fields)
 	var taxi_name := Label.new()
@@ -398,7 +414,7 @@ func _label_style(label: Label, color: Color, points: int) -> void:
 
 
 func _layout() -> void:
-	var wide := _page in [&"maps",&"store",&"web"]
+	var wide := _page in [&"maps",&"store",&"web",&"contacts"]
 	var width := minf(600.0 if wide else 350.0,maxf(170.0,size.x-28.0))
 	var height := minf(685.0 if wide else 530.0,maxf(200.0,size.y-28.0))
 	_panel.size = Vector2(width,height)
@@ -424,6 +440,9 @@ func go_back() -> void:
 		return
 	if _page==&"web" and _web.go_back():
 		return
+	if _page==&"contacts" and _people.person!="":
+		open_person("")
+		return
 	if _page==&"home":
 		world._show_panel(null)
 	else:
@@ -446,6 +465,20 @@ func _show_app() -> void:
 
 func _show_contacts() -> void:
 	_switch_page(&"contacts")
+	open_person("")
+
+
+func open_person(id: String) -> void:
+	if _page!=&"contacts":
+		_switch_page(&"contacts")
+	_people.open(id)
+	_services.visible = id==""
+
+
+func refresh_people() -> void:
+	if _page==&"contacts":
+		_people.refresh()
+		_services.visible = _people.person==""
 
 
 func _show_web() -> void:
@@ -596,6 +629,7 @@ func _process(delta: float) -> void:
 		_refresh = 0.5
 		_refresh_status()
 		refresh_estates()
+		refresh_people()
 		if _page==&"maps" and not _route.is_empty():
 			_refresh_departure()
 

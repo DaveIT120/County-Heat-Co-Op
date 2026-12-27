@@ -12,8 +12,6 @@ const SCALE := Vector3(0.80,0.78,0.80)
 const IDLE := "fidget"
 const LINES := {
 	"greet":["Hallo hallo hallo! Ich hab Jobs! Kleine Jobs! Billige Jobs! Aber dafür gibt's einen Dietrich dazu!","Psst. Willst du einen Schlüssel? Ich hab ganz viele. Keiner davon gehört mir.","Ich bin nicht klein, die Bar ist nur groß!"],
-	"greet_darling":["DARLING! Vesper hat gesagt, wenn ich dich nerve, krieg ich keine Kirschen mehr. Ich nerve nicht, oder?","Darling, Darling! Ich hab dir einen extra schönen Dietrich rausgesucht!"],
-	"greet_with_darling":["Du bist Darlings Freund? Dann bist du jetzt auch mein Freund! Das sind die Regeln!"],
 	"small_talk":["Die Mütze war mal von Brunhild. Pssst.","Ich hab Nox eine Schleife an den Schwanz gemacht. Sie hat's noch nicht gemerkt."],
 	"accept":["Juhu! Hier, ein Dietrich! Nicht verlieren!"],
 	"done":["Du hast's geschafft! Hier, Geld! Glänzendes Geld!"],

@@ -2,19 +2,19 @@ extends RefCounted
 ## Zuneigung der Bar-Figuren zum lokalen Spieler. Gespeichert pro Spielerprofil UND Spielstand
 ## (Schlüssel "profil@spielstand") auf dem eigenen Rechner; jeder Spielstand beginnt bei null und
 ## der Stand wird zusätzlich in jeden Speicherpunkt geschrieben, damit Laden ihn exakt zurückholt. 10 Stufen à 100 Punkte; jede Stufe
-## schaltet später einen eigenen Spezial-Heist außerhalb der Karte frei (TODO, noch nicht gebaut).
+## 1 bringt ein eigenes Geschenk (friend_rewards.gd).
 
 const FILE := "user://bar_cast_affection.cfg"
 const STEP := 100
 const LEVELS := 10
 const MAX := STEP*LEVELS
-## Punkte je Anlass. Die Darling-Figur freut sich beim Darling über alles anderthalbfach.
+## Punkte je Anlass.
 const GAIN := {
 	"talk": 8,
 	"drink": 5,
 	"accept": 15,
 	"done": 40,
-	"gift": 6,
+	"deal": 4,
 	"heist": 120,
 }
 const STAGES := ["Fremd", "Bekannt", "Stammgast", "Vertraut", "Verbündet", "Freundschaft",
@@ -23,12 +23,17 @@ const STAGES := ["Fremd", "Bekannt", "Stammgast", "Vertraut", "Verbündet", "Fre
 var profile := "gast"
 var points := {}
 var talked := {}
+## Wen man schon getroffen hat (Ort der letzten Begegnung) und wer sein Geschenk schon übergeben hat.
+var met := {}
+var gifted := {}
 
 
 func load_for(key: String) -> void:
 	profile = key if not key.is_empty() else "gast"
 	points = {}
 	talked = {}
+	met = {}
+	gifted = {}
 	var file := ConfigFile.new()
 	if file.load(FILE)!=OK:
 		return
@@ -40,16 +45,20 @@ func load_for(key: String) -> void:
 		return
 	points = file.get_value(section, "points", {})
 	talked = file.get_value(section, "talked", {})
+	met = file.get_value(section, "met", {})
+	gifted = file.get_value(section, "gifted", {})
 
 
 func export_state() -> Dictionary:
-	return {"points": points.duplicate(), "talked": talked.duplicate()}
+	return {"points": points.duplicate(), "talked": talked.duplicate(), "met": met.duplicate(), "gifted": gifted.duplicate()}
 
 
 func import_state(key: String, data: Dictionary) -> void:
 	profile = key if not key.is_empty() else "gast"
 	points = Dictionary(data.get("points", {})).duplicate()
 	talked = Dictionary(data.get("talked", {})).duplicate()
+	met = Dictionary(data.get("met", {})).duplicate()
+	gifted = Dictionary(data.get("gifted", {})).duplicate()
 	save()
 
 
@@ -58,6 +67,8 @@ func save() -> void:
 	file.load(FILE)
 	file.set_value(profile, "points", points)
 	file.set_value(profile, "talked", talked)
+	file.set_value(profile, "met", met)
+	file.set_value(profile, "gifted", gifted)
 	file.save(FILE)
 
 

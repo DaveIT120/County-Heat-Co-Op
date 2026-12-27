@@ -12,8 +12,6 @@ const SCALE := Vector3(1.0,0.96,1.0)
 const IDLE := "watch"
 const LINES := {
 	"greet":["Tresore sind wie alte Leute. Man muss ihnen zuhören.","Zu meiner Zeit hat man noch mit dem Ohr geknackt. Heute mit Krach.","Setz dich. Oder steh. Mir egal, solange du zuhörst."],
-	"greet_darling":["Ah, Vespers Darling. Der Junge ist ganz närrisch deinetwegen. Gefällt mir.","Darling, Kind. Iss genug, bevor du einsteigst. Tresore knackt man nicht mit leerem Magen."],
-	"greet_with_darling":["Du bist mit Darling hier? Dann halt die Augen offen. Vesper verzeiht nichts."],
 	"small_talk":["Die Uhr geht seit dreihundert Jahren falsch. Ich auch.","Brunhild war früher mal so klein wie Pip. Glaub mir das ruhig."],
 	"accept":["Gut. Und vergiss den Tresor nicht, dafür zahle ich extra."],
 	"done":["Ordentlich. Mit Tresor-Bonus, wie versprochen."],

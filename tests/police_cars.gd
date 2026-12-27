@@ -109,6 +109,7 @@ func run() -> void:
 		chosen += int(absi(hash([serial,"ram"]))%100<population.RAM_CHANCE)
 	check(chosen>30 and chosen<90,"selten: %d von 400 Wagen" % chosen)
 	for dodge in [false,true]:
+		while w.tumble.active(1): await physics_frame
 		p.godmode = false
 		p.health = 100
 		p.teleport_on_foot(spot+Vector3.UP*0.95)

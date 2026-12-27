@@ -1,0 +1,761 @@
+extends Node3D
+## Aufträge aller besonderen Figuren (Händler und Bar): Häuser zu einem zufälligen Anteil ausräumen oder ein Ziel
+## erledigen. Dazu Kontakte: Wen man getroffen hat, der steht im Handy. Der Host verwaltet die Aufträge für die
+## ganze Crew, Zuneigung und Kontakte gehören dem einzelnen Spieler (bar_cast/cast_affection.gd).
+
+const Merchants := preload("res://merchants.gd")
+const Property := preload("res://property_profile.gd")
+const Valuables := preload("res://city_valuables.gd")
+const Outfits := preload("res://outfit_catalog.gd")
+const Gifts := preload("res://friend_rewards.gd")
+const Sounds := preload("res://field_audio.gd")
+const MAX_ACTIVE := 3
+const HOMES := ["house","villa","terrace"]
+const YELLOW := Color("#ffd23e")
+const TARGET := Color("#ff4a2e")
+## Ab hier (m) ist das Ziel mit der Polizei entkommen.
+const ESCAPED := 165.0
+const SHOWS := 95.0
+const TRADES := ["Buchhalter der Mafia","Kronzeuge","Schlüsseldienst-Betrüger","Kredithai","Falschspieler","Verräter","Kunstfälscher","Erpresser","Schmuggler","Zwielichtiger Anwalt","Spitzel","Schutzgeldeintreiber"]
+
+var world: Node3D
+## Geber: [Auftrag, Auftrag] und Geber: laufender Auftrag, beides vom Host.
+var offers := {}
+var active := {}
+var tracked := ""
+var _tick := 0.0
+var _own: RefCounted
+
+
+func setup(owner: Node3D) -> void:
+	world = owner
+	name = "Quests"
+	world.extras.brains[&"target"] = _think_target
+	world.extras.brains[&"target_guard"] = _think_guard
+	world.extras.deaths[&"target"] = _target_dead
+
+
+func reset_session() -> void:
+	offers.clear()
+	active.clear()
+	tracked = ""
+
+
+# ---------------------------------------------------------------- Figuren und Kontakte
+
+func _cast() -> Node3D:
+	return world.bar.cast if is_instance_valid(world.bar.cast) else null
+
+
+## Alle besonderen Figuren in fester Reihenfolge.
+func everyone() -> Array[String]:
+	var ids: Array[String] = []
+	var cast := _cast()
+	if cast:
+		if cast.characters.has(cast.owner_id):
+			ids.append(cast.owner_id)
+		ids.append_array(cast.dealer_ids)
+	for place in Merchants.PLACES:
+		for id in Merchants.PLACES[place]:
+			ids.append(str(id))
+	return ids
+
+
+func person(id: String) -> Dictionary:
+	var cast := _cast()
+	if cast and cast.characters.has(id):
+		return {"name":str(cast.characters[id].NAME),"title":"%s · Underground Bar" % cast.characters[id].TITLE,"place":"bar"}
+	var who: Dictionary = Merchants.person(StringName(id))
+	if who.is_empty():
+		return {}
+	var place := ""
+	for key in Merchants.PLACES:
+		if StringName(id) in Merchants.PLACES[key]:
+			place = key
+	return {"name":who.name,"title":who.title,"place":place}
+
+
+const HINTS := {"bar":"In der Underground Bar","black":"Handelt nachts mit heißer Ware","van":"Kauft Beute aus einem Lieferwagen","guns":"In einem Waffenladen","clothing":"Bei County Clothing",
+	"market":"In einem Supermarkt","cafe":"In einem Café","jeweler":"Bei einem Juwelier","fuel":"An einer Tankstelle","garage":"In einer Werkstatt","dealer":"Im Autohaus","paint":"In der Lackierwerkstatt",
+	"mechanic":"Baut in Werkstätten ein","racer":"Fährt Straßenrennen","electrician":"Kommt, wenn der Strom weg ist"}
+
+
+func bonds() -> RefCounted:
+	var cast := _cast()
+	if cast:
+		if cast.affection.profile!=cast._progress_key():
+			cast.affection.load_for(cast._progress_key())
+		return cast.affection
+	if not _own:
+		_own = load("res://bar_cast/cast_affection.gd").new() if ResourceLoader.exists("res://bar_cast/cast_affection.gd") else null
+	return _own
+
+
+func met(id: String) -> bool:
+	var book := bonds()
+	return book!=null and book.met.has(id)
+
+
+## Der eigene Spieler ist dieser Figur begegnet. at: wo (für Figuren ohne festen Laden).
+func meet(id: String, at: Vector3) -> void:
+	var book := bonds()
+	if not book or person(id).is_empty():
+		return
+	var spot := Vector2(at.x,at.z)
+	if book.met.has(id):
+		if (book.met[id] as Vector2).distance_to(spot)>12.0:
+			book.met[id] = spot
+		return
+	book.met[id] = spot
+	book.save()
+	_notice("Neuer Kontakt: %s · steht jetzt im Handy" % person(id).name)
+	_ping()
+
+
+func _ping() -> void:
+	var player := _me()
+	if player:
+		Sounds.play_effect(player,&"confirm",-8.0)
+
+
+func _me() -> CharacterBody3D:
+	return world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
+
+
+## Händler direkt vor dem Spieler, mit dem man über Aufträge reden kann.
+func partner(player: CharacterBody3D) -> String:
+	for rig in get_tree().get_nodes_in_group("merchant"):
+		if rig.is_visible_in_tree() and rig.global_position.distance_squared_to(player.global_position)<2.9*2.9 and is_instance_valid(rig.figure) \
+			and (-player.global_basis.z).dot((rig.global_position-player.global_position).slide(Vector3.UP).normalized())>0.35:
+			var owner_actor: Node = rig.figure.get_parent()
+			if not "health" in owner_actor or int(owner_actor.health)>0:
+				return str(rig.id)
+	return ""
+
+
+## Zeichen über dem Kopf: ? = hat einen Auftrag, ! = wartet auf dich.
+func sign_for(id: String) -> String:
+	if active.has(id):
+		return "!" if active[id].ready else ""
+	return "?" if has_offer(id) else ""
+
+
+## Schild an einer Figur setzen oder auffrischen.
+func badge(node: Node3D, id: String, height: float) -> void:
+	var text := sign_for(id)
+	var label := node.get_node_or_null("Auftragszeichen") as Label3D
+	if not label:
+		if text=="":
+			return
+		label = Label3D.new()
+		label.name = "Auftragszeichen"
+		label.font_size = 96
+		label.pixel_size = 0.0036
+		label.outline_size = 20
+		label.modulate = YELLOW
+		label.outline_modulate = Color("#17130a")
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		node.add_child(label)
+		label.visibility_range_end = 32.0
+	label.position.y = height
+	label.visible = text!=""
+	label.text = text
+
+
+## Wo die Figur heute zu finden ist, INF wenn unbekannt.
+func whereabouts(id: String) -> Vector2:
+	var place: String = person(id).get("place","")
+	if place=="bar":
+		return _flat(world.bar.building.global_position) if is_instance_valid(world.bar.building) else Vector2.INF
+	var list := Merchants.of(place)
+	if place in ["guns","clothing","market","cafe","jeweler","fuel","garage","dealer"]:
+		var shops: Array = world.city.buildings.filter(func(site): return site.get_meta("kind","")==place)
+		var here := _flat(_me().global_position) if _me() else Vector2.ZERO
+		var best := Vector2.INF
+		for i in shops.size():
+			if posmod(i+world.clock.day_index(),list.size())==list.find(StringName(id)):
+				var at := _flat(shops[i].global_position)
+				if not best.is_finite() or at.distance_to(here)<best.distance_to(here):
+					best = at
+		if best.is_finite():
+			return best
+	return bonds().met.get(id,Vector2.INF) if bonds() else Vector2.INF
+
+
+static func _flat(at: Vector3) -> Vector2:
+	return Vector2(at.x,at.z)
+
+
+# ---------------------------------------------------------------- Zuneigung
+
+func bond(peer: int, id: String, reason: String) -> void:
+	if peer==multiplayer.get_unique_id():
+		gain(id,reason)
+	elif peer in multiplayer.get_peers():
+		gain.rpc_id(peer,id,reason)
+
+
+@rpc("authority","call_remote","reliable")
+func gain(id: String, reason: String) -> void:
+	var book := bonds()
+	if not book or not book.GAIN.has(reason) or person(id).is_empty():
+		return
+	add_points(id,int(book.GAIN[reason]))
+
+
+func add_points(id: String, amount: int) -> void:
+	var book := bonds()
+	for step in book.add(id,amount):
+		_notice("♥ %s: Stufe %d – %s." % [person(id).name,step,book.STAGES[step]])
+	check_gift(id)
+	var cast := _cast()
+	if cast and cast.dialog and cast.dialog.visible:
+		cast._refresh()
+	if world.phone and world.phone.visible:
+		world.phone.refresh_people()
+
+
+## Geschenk zur ersten vollen Zuneigung. Wird nur einmal vergeben.
+func check_gift(id: String) -> void:
+	var book := bonds()
+	if not Gifts.GIFTS.has(id) or book.level(id)<1 or book.gifted.has(id):
+		return
+	var player := _me()
+	if not player:
+		return
+	var item: StringName = Gifts.GIFTS[id]
+	book.gifted[id] = true
+	book.save()
+	if player.gear.receive_stack(item,1,{})==0:
+		# Kein Platz: vor die Füße.
+		if multiplayer.is_server():
+			_drop_gift(player.get_multiplayer_authority(),item)
+		else:
+			_request_gift.rpc_id(1,item)
+	_notice("🎁 Geschenk von %s: %s" % [person(id).name,Outfits.item(item).name])
+	_ping()
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_gift(item: StringName) -> void:
+	if multiplayer.is_server() and item in Gifts.GIFTS.values():
+		_drop_gift(multiplayer.get_remote_sender_id(),item)
+
+
+func _drop_gift(peer: int, item: StringName) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as Node3D
+	if player:
+		world.field_site.spawn_collectible(item,1,{},player.global_position-player.global_basis.z*0.8)
+
+
+func _notice(text: String) -> void:
+	var player := _me()
+	if player:
+		player.gear.notice(text)
+
+
+# ---------------------------------------------------------------- Aufträge holen, annehmen, abgeben
+
+## Braucht der Spieler hier noch ein Fragezeichen?
+func has_offer(id: String) -> bool:
+	return not active.has(id) and active.size()<MAX_ACTIVE
+
+
+func request(action: StringName, id: String, index := -1) -> void:
+	if multiplayer.is_server():
+		_handle(multiplayer.get_unique_id(),action,id,index)
+	else:
+		_request.rpc_id(1,action,id,index)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request(action: StringName, id: String, index: int) -> void:
+	if multiplayer.is_server():
+		_handle(multiplayer.get_remote_sender_id(),action,id,index)
+
+
+func _handle(peer: int, action: StringName, id: String, index: int) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if not player or person(id).is_empty():
+		return
+	match action:
+		&"open":
+			if offers.has(id) or active.has(id):
+				_publish()
+				return
+			offers[id] = roll(id)
+		&"accept":
+			var list: Array = offers.get(id,[])
+			if active.has(id) or index<0 or index>=list.size():
+				return
+			if active.size()>=MAX_ACTIVE:
+				_tell(peer,"Mehr als drei Aufträge auf einmal schafft ihr nicht.")
+				return
+			var quest: Dictionary = list[index].duplicate(true)
+			active[id] = quest
+			offers.erase(id)
+			bond(peer,id,"accept")
+			_announce("Auftrag von %s: %s" % [person(id).name,quest.title],id)
+		&"cancel":
+			if not active.has(id):
+				return
+			_end(id)
+			_announce("Auftrag abgebrochen.")
+		&"turn_in":
+			if not active.has(id) or not active[id].ready:
+				return
+			var quest: Dictionary = active[id]
+			for member in _crew():
+				world.market.reward(member,int(quest.reward),int(quest.xp),"Auftrag erledigt")
+				bond(member,id,"done")
+			_end(id)
+		_:
+			return
+	_publish()
+
+
+func _crew() -> Array[int]:
+	var crew: Array[int] = [multiplayer.get_unique_id()]
+	for peer in multiplayer.get_peers():
+		crew.append(peer)
+	return crew
+
+
+func _end(id: String) -> void:
+	for record in world.extras.all.values():
+		if record.data.get("giver","")==id and record.actor.health>0:
+			world.extras.remove(record.id)
+	active.erase(id)
+	offers.erase(id)
+
+
+## Zwei Angebote: ein Haus und ein Ziel.
+func roll(id: String) -> Array:
+	var result := []
+	var house := _steal(id)
+	if not house.is_empty():
+		result.append(house)
+	var hit := _hit(id)
+	if not hit.is_empty():
+		result.append(hit)
+	return result
+
+
+func _pool() -> Array:
+	var taken := {}
+	for list in offers.values()+[active.values()]:
+		for quest in list:
+			taken[quest.id] = true
+	return world.city.residences.filter(func(home): return is_instance_valid(home) and not home.get_meta("underground_bar",false) and not home.player_owned_layout \
+		and str(home.get_meta("kind","")) in HOMES and home.uses_generated_rooms() and not taken.has(str(home.name)) and not world.property_owners.has(str(home.name)))
+
+
+func _specialty(id: String) -> String:
+	var cast := _cast()
+	return str(cast.characters[id].SPECIALTY) if cast and cast.characters.has(id) else ""
+
+
+func _steal(id: String) -> Dictionary:
+	var pool := _pool()
+	var special := _specialty(id)
+	var fits := pool.filter(func(home): return str(home.get_meta("kind",""))=="villa" if special=="villa" else float(home.profile.get("difficulty",0.0))>=6.8 if special=="hard" else true)
+	if fits.is_empty():
+		fits = pool
+	if special=="near" and world.bar.building:
+		var origin: Vector3 = world.bar.building.global_position
+		fits.sort_custom(func(a,b): return a.global_position.distance_squared_to(origin)<b.global_position.distance_squared_to(origin))
+		fits = fits.slice(0,10)
+	if fits.is_empty():
+		return {}
+	var home: Node3D = fits.pick_random()
+	var kind := str(home.get_meta("kind","house"))
+	var stars := clampi(1+int(float(home.profile.get("difficulty",3.0))/3.4),1,3)
+	# Je mehr aus dem Haus fehlen soll, desto mehr Geld.
+	var share := randi_range(5,20)*5
+	var reward := (320+stars*340+(300 if kind=="villa" else 0))*(0.40+share/100.0*1.15)
+	reward *= {"villa":1.3,"near":0.8,"hard":1.3,"cheap":0.75,"safe":1.2}.get(special,1.0)
+	var names: Array[String] = []
+	var items: Array = Property.POOLS["villa" if kind=="villa" else "house"].duplicate()
+	items.shuffle()
+	for item in items:
+		if Valuables.ITEMS.has(item) and names.size()<2 and item not in [&"bandage",&"first_aid"]:
+			names.append(str(Valuables.ITEMS[item][0]))
+	return {"type":"steal","giver":id,"id":str(home.name),"title":"%s: %d %% ausräumen" % [home.profile.get("title","Haus"),share],
+		"text":"Räum mindestens %d %% der Beute aus dem Haus. Mögliche Beute: %s" % [share," · ".join(names)],
+		"stars":stars,"share":share,"progress":0,"ready":false,"reward":int(round(reward/10.0))*10,"xp":roundi(15+stars*12+share*0.25),"x":home.global_position.x,"z":home.global_position.z}
+
+
+func _hit(id: String) -> Dictionary:
+	var pool := _pool().filter(func(home): return is_instance_valid(home.front_door))
+	if pool.is_empty():
+		return {}
+	var home: Node3D = pool.pick_random()
+	var seed_value := randi()
+	var stars := randi_range(1,3)
+	var who: String = Property.make(seed_value,"house").owner
+	var trade: String = TRADES.pick_random()
+	var at: Vector3 = home.front_door.to_global(Vector3(0,0,5.5))
+	return {"type":"hit","giver":id,"id":str(home.name),"title":"Ziel: %s" % who,"who":who,"trade":trade,"seed":seed_value,
+		"text":"%s, %s. Hält sich bei %s auf%s. Lass dich nicht mit Stern erwischen, sonst rennt das Ziel zur Polizei und wird weggefahren." % [who,trade,home.profile.get("title","einem Haus"),["",", ein Leibwächter ist dabei",", zwei Leibwächter sind dabei"][stars-1]],
+		"stars":stars,"stage":"waiting","ready":false,"reward":700+stars*650+randi_range(0,20)*10,"xp":35+stars*25,"x":at.x,"z":at.z}
+
+
+func state_text(quest: Dictionary) -> String:
+	if quest.ready:
+		return "Erledigt! Belohnung abholen."
+	if quest.type=="steal":
+		return "%d %% von %d %% ausgeräumt" % [quest.progress,quest.share]
+	return {"waiting":"Ziel noch nicht gesehen","seen":"Ziel gesichtet und markiert"}.get(quest.stage,"")
+
+
+## Wegpunkt mit gelber Spur.
+func track(id: String) -> void:
+	if not active.has(id):
+		return
+	tracked = id
+	var quest: Dictionary = active[id]
+	var goal := Vector2(quest.x,quest.z)
+	if quest.ready:
+		goal = whereabouts(id)
+	if goal.is_finite():
+		world.waypoints.place(goal,true)
+
+
+func _announce(text: String, follow := "") -> void:
+	_heard(text,follow)
+	if not multiplayer.get_peers().is_empty():
+		_heard.rpc(text,follow)
+
+
+@rpc("authority","call_remote","reliable")
+func _heard(text: String, follow: String) -> void:
+	_notice(text)
+	if not follow.is_empty():
+		tracked = follow
+		(func(): track(follow)).call_deferred()
+
+
+func _tell(peer: int, text: String) -> void:
+	world.market._workshop_feedback(peer,text)
+
+
+func _publish() -> void:
+	_receive(offers,active)
+	if not multiplayer.get_peers().is_empty():
+		_receive.rpc(offers,active)
+
+
+func sync_peer(peer: int) -> void:
+	_receive.rpc_id(peer,offers,active)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive(next_offers: Dictionary, next_active: Dictionary) -> void:
+	var before := active
+	offers = next_offers.duplicate(true)
+	active = next_active.duplicate(true)
+	if tracked!="" and not active.has(tracked):
+		tracked = ""
+		if world.waypoints.quest:
+			world.waypoints.clear()
+	for id in active:
+		# Fertig: Die Spur führt jetzt zum Auftraggeber.
+		if id==tracked and active[id].ready and before.has(id) and not before[id].ready:
+			track(id)
+	if world.phone and world.phone.visible:
+		world.phone.refresh_people()
+	var cast := _cast()
+	if cast and cast.dialog and cast.dialog.visible:
+		cast._refresh()
+
+
+# ---------------------------------------------------------------- Fortschritt (Host)
+
+func _physics_process(delta: float) -> void:
+	_tick -= delta
+	if _tick>0.0 or not world.in_game:
+		return
+	_tick = 0.5
+	if not multiplayer.is_server():
+		return
+	var changed := false
+	for id: String in active.keys():
+		var quest: Dictionary = active[id]
+		if quest.ready:
+			continue
+		if quest.type=="steal":
+			changed = _watch_house(id,quest) or changed
+		else:
+			changed = _watch_target(id,quest) or changed
+	if changed:
+		_publish()
+
+
+func _watch_house(id: String, quest: Dictionary) -> bool:
+	var home := world.city.get_node_or_null(NodePath(quest.id)) as Node3D
+	if not home or not world.extras.nearest_player(home.global_position,75.0):
+		return false
+	var list: Dictionary = world.crime.loot_manifest(home)
+	if list.next<=home.storeys:
+		return false
+	var part: float = world.crime.raid_details(home).progress
+	var now := 100 if list.items.is_empty() else roundi(maxf(0.0,part)*100.0)
+	if now<=int(quest.progress):
+		return false
+	quest.progress = now
+	if now>=int(quest.share):
+		quest.ready = true
+		_announce("Genug Beute! %s wartet auf dich. Abgeben geht auch per Handy." % person(id).name)
+	else:
+		_announce("%d %% von %d %% ausgeräumt" % [now,quest.share])
+	return true
+
+
+func _targets(id: String) -> Array:
+	return world.extras.of(&"target").filter(func(record): return record.data.get("giver","")==id)
+
+
+func _watch_target(id: String, quest: Dictionary) -> bool:
+	var at := Vector3(quest.x,0,quest.z)
+	var ground: Vector3 = world.population._ground(Vector2(quest.x,quest.z))
+	at.y = ground.y
+	var found := _targets(id)
+	if found.is_empty():
+		if world.extras.nearest_player(at,SHOWS):
+			_place_target(id,quest,at)
+		return false
+	var record: Dictionary = found[0]
+	var actor: Node3D = record.actor
+	if actor.health<=0:
+		return false
+	if quest.stage=="waiting":
+		if not world.extras.nearest_player(actor.global_position,SHOWS+45.0):
+			if record.data.phase=="calm":
+				_clear_target(id)
+			return false
+		for player in world.players.get_children():
+			if player.health>0 and player.global_position.distance_to(actor.global_position)<60.0 and _looks_at(player,actor):
+				quest.stage = "seen"
+				world.extras.mark(record.id,TARGET)
+				_announce("Ziel gesichtet: %s" % quest.who)
+				return true
+	# Der Kartenpunkt folgt dem Ziel, sobald es einmal gesehen wurde.
+	elif Vector2(quest.x,quest.z).distance_to(_flat(actor.global_position))>6.0:
+		quest.x = actor.global_position.x
+		quest.z = actor.global_position.z
+		return true
+	return false
+
+
+func _looks_at(player: CharacterBody3D, actor: Node3D) -> bool:
+	var eye := player.global_position+Vector3.UP*0.6
+	var to := actor.global_position+Vector3.UP*1.3
+	var way: Vector3 = player.view_direction() if player.is_multiplayer_authority() else -player.global_basis.z
+	if way.dot(eye.direction_to(to))<0.55:
+		return false
+	var ignored: Array[RID] = [player.get_rid(),actor.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye,to,1,ignored)).is_empty()
+
+
+func _place_target(id: String, quest: Dictionary, at: Vector3) -> void:
+	var look := {"name":quest.who,"title":quest.trade,"seed":int(quest.seed),"health":120,"reach":34.0,
+		"outfit":{&"shirt":[&"navy_suit",&"white_suit",&"red_suit",&"leather_jacket"][int(quest.seed)%4],&"headwear":[&"",&"fedora",&""][int(quest.seed)%3]}}
+	var record: Dictionary = world.extras.spawn(&"target",at,randf()*TAU,look,{"giver":id,"home":at,"phase":"calm","pause":0.0,"goal":at})
+	for i in int(quest.stars)-1:
+		var side := Vector3(1.4 if i==0 else -1.4,0,0.8)
+		world.extras.spawn(&"target_guard",world.population._ground(_flat(at+side)),0.0,{"title":"Leibwächter","seed":int(quest.seed)+91+i,"sidearm":&"heavy_pistol","health":150,
+			"outfit":{&"shirt":&"navy_suit",&"eyewear":&"sunglasses",&"pants":&"suit_pants"},"meta":{"stash_guard":true}},{"giver":id,"boss":record.id,"side":side})
+
+
+func _clear_target(id: String) -> void:
+	for record in world.extras.all.values():
+		if record.data.get("giver","")==id:
+			world.extras.remove(record.id)
+
+
+func _target_dead(record: Dictionary, _killer: int) -> void:
+	var id: String = record.data.get("giver","")
+	if not active.has(id) or active[id].ready:
+		return
+	active[id].ready = true
+	active[id].stage = "done"
+	_announce("%s ist erledigt. Hol dir dein Geld bei %s." % [active[id].who,person(id).name])
+	_publish()
+
+
+func _fail(id: String, text: String) -> void:
+	_clear_target(id)
+	active.erase(id)
+	offers.erase(id)
+	_announce(text)
+	_publish()
+
+
+# ---------------------------------------------------------------- Verhalten des Ziels (Host)
+
+func _hunter(actor: Node3D, reach: float) -> CharacterBody3D:
+	var best: CharacterBody3D = null
+	for player in world.players.get_children():
+		var gap: float = player.global_position.distance_to(actor.global_position)
+		if player.health>0 and gap<reach and world.crime.wanted(player.get_multiplayer_authority())>0:
+			reach = gap
+			best = player
+	return best
+
+
+func _think_target(record: Dictionary, delta: float) -> void:
+	var data: Dictionary = record.data
+	var actor: Node3D = record.actor
+	var now: float = world.clock.seconds()
+	var hunter := _hunter(actor,150.0)
+	if data.phase=="calm":
+		if hunter:
+			data.phase = "flee"
+			data.since = now
+			world.extras.say(record,["Polizei! HILFE!","Der will mich umbringen!","Hierher! Schnell!"].pick_random())
+			_announce("Das Ziel rennt zur Polizei!")
+			var quest: Dictionary = active.get(data.giver,{})
+			if quest.get("stage","")=="waiting":
+				quest.stage = "seen"
+				world.extras.mark(record.id,TARGET)
+				_publish()
+		elif actor.panic_until>=0.0 and world.population.flee_gunshot(actor,delta):
+			record.label = "Flieht"
+			return
+		else:
+			_stroll(record,delta,now)
+			return
+	if data.phase=="flee":
+		var unit := _rescue(actor.global_position)
+		if unit.is_empty():
+			var danger: Node3D = hunter if hunter else world.extras.nearest_player(actor.global_position)
+			if not hunter and now-float(data.since)>25.0:
+				data.phase = "calm"
+				data.home = actor.global_position
+			world.extras.run_from(record,delta,danger.global_position if danger else actor.global_position,5.4,"Flieht")
+			return
+		# Zum nächsten Beamten oder zum Wagen, je nachdem, was näher ist.
+		var car: Node3D = unit.car
+		var door: Vector3 = world.population._response_door(car,2)
+		var near: Vector3 = door
+		for officer in unit.crew:
+			if is_instance_valid(officer) and officer.health>0 and not is_instance_valid(officer.seated_car) and officer.global_position.distance_to(actor.global_position)<near.distance_to(actor.global_position):
+				near = officer.global_position
+		if actor.global_position.distance_to(near)<4.5 or data.get("guarded",false):
+			if not data.get("guarded",false):
+				data.guarded = true
+				world.extras.say(record,"Bringt mich hier weg!")
+			if absf(car.speed)<2.0:
+				if world.extras.go(record,delta,door,5.0,"Flieht zum Streifenwagen") or actor.global_position.distance_to(door)<1.7:
+					_board(record,unit)
+				return
+			near = door
+		world.extras.go(record,delta,near,5.6,"Flieht zur Polizei")
+		return
+	if data.phase=="driven":
+		var unit: Dictionary = data.unit
+		var car: Node3D = unit.car if is_instance_valid(unit.car) else null
+		var crew: bool = unit.crew.any(func(officer): return is_instance_valid(officer) and officer.health>0)
+		if not car or car.wrecked or not crew or not unit in world.population._dispatches:
+			_get_out(record,car)
+			return
+		if not world.extras.nearest_player(car.global_position,ESCAPED):
+			var id: String = data.giver
+			world.population._dismiss(unit)
+			_fail(id,"Die Polizei hat das Ziel in Sicherheit gebracht. Auftrag gescheitert.")
+
+
+func _stroll(record: Dictionary, delta: float, now: float) -> void:
+	var data: Dictionary = record.data
+	if now<float(data.pause):
+		world.extras.stand(record,delta,"Telefoniert" if int(data.pause)%2==0 else record.look.title)
+		return
+	if world.extras.go(record,delta,data.goal,1.25,"Spaziert"):
+		data.pause = now+randf_range(3.0,9.0)
+		var spot: Vector2 = _flat(data.home)+Vector2.from_angle(randf()*TAU)*randf_range(1.5,6.0)
+		data.goal = world.population._ground(spot)
+
+
+## Nächste Streife, die ihn mitnehmen kann.
+func _rescue(at: Vector3) -> Dictionary:
+	var best := {}
+	var gap := 170.0
+	for unit in world.population._dispatches:
+		if not unit.role in ["police","patrol_police","swat","fbi"] or not is_instance_valid(unit.car) or unit.car.wrecked or unit.car.player_owned or unit.has("fleeing") \
+			or not unit.crew.any(func(officer): return is_instance_valid(officer) and officer.health>0):
+			continue
+		var there: float = unit.car.global_position.distance_to(at)
+		if there<gap:
+			gap = there
+			best = unit
+	return best
+
+
+## Auf die Rückbank, dann fährt die Streife weg.
+func _board(record: Dictionary, unit: Dictionary) -> void:
+	record.data.phase = "driven"
+	record.data.unit = unit
+	var away: Vector3 = world.population._medic_retreat(unit.car.global_position)
+	_ride(record.id,unit.serial,true)
+	world.population._send_medics_off(unit.serial,away)
+	if not multiplayer.get_peers().is_empty():
+		_ride.rpc(record.id,unit.serial,true)
+		world.population._send_medics_off.rpc(unit.serial,away)
+	_announce("Das Ziel sitzt im Streifenwagen! Halt ihn auf!")
+
+
+func _get_out(record: Dictionary, car: Node3D) -> void:
+	record.data.phase = "flee"
+	record.data.since = world.clock.seconds()
+	record.data.erase("guarded")
+	record.data.erase("unit")
+	var at: Vector3 = world.population._response_door(car,2) if car else record.actor.global_position
+	_leave_car(record.id,at)
+	if not multiplayer.get_peers().is_empty():
+		_leave_car.rpc(record.id,at)
+
+
+@rpc("authority","call_remote","reliable")
+func _ride(id: int, serial: int, _inside: bool) -> void:
+	var record: Dictionary = world.extras.all.get(id,{})
+	for unit in world.population._dispatches:
+		if unit.serial==serial and not record.is_empty():
+			record.actor.occupy_vehicle(true,unit.car,2)
+			# Dieser Wagen jagt niemanden mehr, er fährt nur noch weg.
+			unit.peer = 0
+			unit.chasing = false
+			unit.erase("searching")
+
+
+@rpc("authority","call_remote","reliable")
+func _leave_car(id: int, at: Vector3) -> void:
+	var record: Dictionary = world.extras.all.get(id,{})
+	if not record.is_empty():
+		record.actor.occupy_vehicle(false)
+		record.actor.global_position = at
+		record.actor.navigation.clear()
+		record.to = at
+
+
+func _think_guard(record: Dictionary, delta: float) -> void:
+	var actor: Node3D = record.actor
+	var boss: Dictionary = world.extras.all.get(record.data.boss,{})
+	var close: CharacterBody3D = world.extras.nearest_player(actor.global_position,26.0)
+	if close and actor.defense_peer==0:
+		var peer := close.get_multiplayer_authority()
+		var threat: bool = close.gear.equipped if close.is_multiplayer_authority() else (close._remote_kit&1)!=0
+		var scared: bool = boss.is_empty() or boss.actor.health<=0 or boss.data.phase!="calm" or boss.actor.health<120 or actor.health<150
+		if world.extras.sees(actor,close,26.0,scared) and (scared or threat and close.global_position.distance_to(actor.global_position)<14.0):
+			world.extras.attack(actor,peer,16.0)
+			world.extras.say(record,["Waffe runter!","Hinter mich, Boss!","Kontakt!"].pick_random(),2.2)
+	if world.population.react_with_sidearm(actor,delta):
+		record.label = "Beschützt"
+		return
+	if boss.is_empty() or boss.actor.health<=0 or is_instance_valid(boss.actor.seated_car):
+		world.extras.stand(record,delta,"Leibwächter")
+		return
+	var post: Vector3 = boss.actor.global_position+boss.actor.global_basis*record.data.side
+	if actor.global_position.distance_to(post)>1.6:
+		world.extras.go(record,delta,post,5.2 if boss.data.phase!="calm" else 1.7,"Leibwächter")
+	else:
+		world.extras.stand(record,delta,"Leibwächter")

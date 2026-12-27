@@ -57,16 +57,16 @@ func run() -> void:
 			button.pressed.emit()
 	check(cast.affection.value(dealer)==Affection.GAIN.talk, "Plaudern zählt nur einmal pro Tag")
 	await process_frame
-	var list: Array = cast.offers.get(dealer, [])
+	var list: Array = world.quests.offers.get(dealer, [])
 	check(not list.is_empty(), "%s hat Aufträge" % dealer)
-	cast.request(&"accept", dealer, 0)
+	world.quests.request(&"accept", dealer, 0)
 	check(cast.affection.value(dealer)==Affection.GAIN.talk+Affection.GAIN.accept, "Auftrag annehmen bringt +%d" % Affection.GAIN.accept)
-	cast.active.looted = true
-	cast.request(&"turn_in", dealer)
+	world.quests.active[dealer].ready = true
+	world.quests.request(&"turn_in", dealer)
 	check(cast.affection.value(dealer)==Affection.GAIN.talk+Affection.GAIN.accept+Affection.GAIN.done, "Auftrag abliefern bringt +%d" % Affection.GAIN.done)
 	check(cast.affection.level(dealer)==0, "noch Stufe 0")
 	cast.affection.points[dealer] = 95
-	cast._gain(dealer, "drink")
+	world.quests.gain(dealer, "drink")
 	check(cast.affection.level(dealer)==1 and cast._bond_label.text.begins_with("Zuneigung  ♥♡"), "Stufe 1 erreicht, erstes Herz voll")
 	var stored := Affection.new()
 	stored.load_for(world.progress_key("qa_affection"))
@@ -74,14 +74,14 @@ func run() -> void:
 	stored.load_for("anderes_profil_qa")
 	check(stored.value(dealer)==0, "anderes Profil hat eigene Werte")
 	cast.affection.points[dealer] = 990
-	cast._gain(dealer, "done")
+	world.quests.gain(dealer, "done")
 	check(cast.affection.value(dealer)==Affection.MAX and cast.affection.level(dealer)==10, "Maximum 10 Stufen")
 	for button in cast._options.get_children():
 		if button.text=="Beziehung":
 			button.pressed.emit()
 	await process_frame
 	check(cast._bond_view and cast._list.get_child_count()==10, "Beziehungsansicht listet 10 Stufen")
-	check(cast._list.get_child(9).text.contains("Spezial-Heist"), "Stufen verweisen auf kommende Spezial-Heists")
+	check(cast._list.get_child(0).text.contains("Geschenk"), "Stufe 1 bringt ein Geschenk")
 	world._show_panel(null)
 	# Vesper: bezahlter Drink stärkt die Beziehung zu Vesper.
 	var vesper: Node3D = cast.member("vesper")

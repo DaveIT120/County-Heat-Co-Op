@@ -179,3 +179,5 @@ static func react(tree: SceneTree, at: Vector3, mood: String) -> void:
 			best = rig
 	if best:
 		best.speak(mood)
+		if mood=="sale" and tree.current_scene and tree.current_scene.get("quests"):
+			tree.current_scene.quests.gain(str(best.id),"deal")
