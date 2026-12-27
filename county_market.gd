@@ -90,6 +90,28 @@ func clothing_unlocked(wallet: Dictionary,id: StringName) -> bool:
 	return id in Wardrobe.STARTER or id in wallet.get("wardrobe",[])
 
 
+## Verdientes Kleidungsstück im Laden freischalten (Cheat /collector).
+func unlock_keepsake(id: StringName) -> void:
+	if multiplayer.is_server():
+		_unlock_keepsake(multiplayer.get_unique_id(),id)
+	else:
+		_request_keepsake.rpc_id(1,id)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_keepsake(id: StringName) -> void:
+	if multiplayer.is_server():
+		_unlock_keepsake(multiplayer.get_remote_sender_id(),id)
+
+
+func _unlock_keepsake(peer: int, id: StringName) -> void:
+	var wallet := account(peer)
+	if not Catalog.KEEPSAKES.has(id) or clothing_unlocked(wallet,id):
+		return
+	wallet["wardrobe"] = wallet.get("wardrobe",[])+[id]
+	_publish(peer,wallet)
+
+
 func buy_clothing(id: StringName) -> void:
 	if multiplayer.is_server():
 		_purchase_clothing(multiplayer.get_unique_id(),id)

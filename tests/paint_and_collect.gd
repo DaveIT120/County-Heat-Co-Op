@@ -152,5 +152,21 @@ func run() -> void:
 	check(w.field_menu._inspect.current().levels==[2,4] and w.field_menu._inspect._title.text=="Ersatzreifen","Fahrzeugteil zeigt Werte je Seltenheit")
 	w.field_menu.stop_inspecting()
 	w._show_panel(null)
+	# Cheat /collector
+	Book._found = {}
+	for id: StringName in [GOLD,&"vespers_hat"]:
+		for i in range(p.gear.inventory.slots.size()-1,-1,-1):
+			if p.gear.inventory.slots[i].item==id: p.gear.inventory.slots.remove_at(i)
+		p.gear._weapons.erase(id)
+	var chat: Control = root.find_children("*","PanelContainer",true,false).filter(func(node): return node.has_method("_give_collector"))[0]
+	chat.player = p
+	chat._submit("/collector 1")
+	check(Book.found(GOLD) and p.gear.inventory.count(GOLD)==1 and not Book.found(&"vespers_hat"),"/collector 1: Goldrevolver")
+	chat._submit("/collector 2")
+	check(Book.found(&"vespers_hat") and p.gear.inventory.count(&"vespers_hat")==1 and market.clothing_unlocked(market.account(1),&"vespers_hat"),"/collector 2: Vespers Zylinder")
+	chat._submit("/collector 1")
+	check(p.gear.inventory.count(GOLD)==1,"Kein zweites Paar")
+	for bad in ["/collector","/collector 0","/collector 99","/collector abc"]: chat._submit(bad)
+	print(chat.history.text)
 	print("failures ",failures)
 	quit(1 if failures else 0)

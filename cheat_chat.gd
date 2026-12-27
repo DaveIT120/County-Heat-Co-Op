@@ -1,10 +1,11 @@
 extends PanelContainer
 
 const Catalog := preload("res://weapon_catalog.gd")
+const Book := preload("res://encyclopedia.gd")
 const Fleet := preload("res://county_garage_fleet.gd")
 const Population := preload("res://county_population.gd")
 const AMMO_ALIASES := ["primary_ammo", "secondary_ammo"]
-const USAGE := "/give <item> <amount>  ·  /fly <true|false>  ·  /noclip [an|aus]  ·  /godmode [an|aus]  ·  /full kit  ·  /time <day|night>  ·  /testsite  ·  /redesign  ·  /bar <house|stairs|enter|exit|cast|rotate|park [name]>  ·  /money <+/-Betrag> [Peer-ID]  ·  /spawn <fahrzeug|npc>  ·  /heist <go|inside|unlock|start|stage|alarm|boss|drill|cine|reset>  ·  /spielstand [liste|speichern|laden|neu|name|löschen]  ·  /zuneigung [figur|alle] [+/-Punkte|stufe 0-10]"
+const USAGE := "/give <item> <amount>  ·  /collector <Nummer>  ·  /fly <true|false>  ·  /noclip [an|aus]  ·  /godmode [an|aus]  ·  /full kit  ·  /time <day|night>  ·  /testsite  ·  /redesign  ·  /bar <house|stairs|enter|exit|cast|rotate|park [name]>  ·  /money <+/-Betrag> [Peer-ID]  ·  /spawn <fahrzeug|npc>  ·  /heist <go|inside|unlock|start|stage|alarm|boss|drill|cine|reset>  ·  /spielstand [liste|speichern|laden|neu|name|löschen]  ·  /zuneigung [figur|alle] [+/-Punkte|stufe 0-10]"
 @onready var entry: LineEdit = $Fields/Entry
 @onready var hint: Label = $Fields/Hint
 @onready var history: Label = $Fields/History
@@ -37,11 +38,12 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung"])
+	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
 			"/give": candidates = give_choices
+			"/collector": candidates = PackedStringArray(range(1,Book.entries("Sammlerstücke").size()+1).map(func(n): return str(n)))
 			"/bar": candidates = PackedStringArray(["house","stairs","enter","exit","cast","rotate","park"])
 			"/spawn":
 				candidates = PackedStringArray(Fleet.SPAWN_MODELS.keys()+Population.SPAWN_NPCS)
@@ -106,6 +108,8 @@ func _submit(value: String) -> void:
 		else:
 			city.request_redesign.rpc_id(1)
 			result = "Neuaufbau beim Host angefragt."
+	elif not words.is_empty() and words[0]=="/collector":
+		result = _give_collector(words[1] if words.size()==2 else "")
 	elif words.size()==2 and words[0]=="/bar" and words[1] in ["house","stairs","enter","exit","cast","rotate","park"]:
 		result = player.field_site.get_parent().bar.debug(words[1],player)
 	elif words.size()==3 and words[0]=="/bar" and words[1]=="park":
@@ -198,6 +202,27 @@ func _submit(value: String) -> void:
 				result += " (angefordert: %d)" % amount
 	record_result(value.strip_edges(),result)
 	_fill("/")
+
+
+## Sammlerstück nach seiner Nummer im Reiter „Sammlerstücke“: ins Inventar und sofort freigeschaltet.
+func _give_collector(number: String) -> String:
+	var list := Book.entries("Sammlerstücke")
+	var index := number.to_int()-1 if number.is_valid_int() else -1
+	if index<0 or index>=list.size():
+		var names := PackedStringArray()
+		for i in list.size():
+			names.append("%d = %s" % [i+1,Catalog.item(list[i]).name])
+		return "/collector <Nummer>:  "+"  ·  ".join(names)
+	var id := list[index]
+	var title := str(Catalog.item(id).name)
+	Book.find(id)
+	if Catalog.KEEPSAKES.has(id):
+		player.field_site.get_parent().market.unlock_keepsake(id)
+	if player.gear.inventory.count(id)>0 or id in player.gear.outfit.values():
+		return "%s freigeschaltet, hast du schon dabei." % title
+	if player.gear.receive_stack(id,1,{})==0:
+		return "%s freigeschaltet, aber im Inventar ist kein Platz." % title
+	return "%s erhalten und freigeschaltet." % title
 
 
 func record_result(command: String, result: String) -> void:
