@@ -59,7 +59,7 @@ func build(action: StringName, id: StringName, amount: int, state: Dictionary, s
 	if id!=&"dollar_coin":
 		Props.area(self, collider_size + Vector3.ONE * 0.12, Vector3.ZERO, action)
 	mass = 0.60 if id==&"basketball" else clampf(collider_size.length()*1.8,0.12,4.0)
-	if Catalog.Valuables.ITEMS.has(item) or Catalog.COLLECTORS.has(item):
+	if Catalog.Valuables.ITEMS.has(item) or Catalog.is_collector(item):
 		var beam := preload("res://loot_beam.gd").new()
 		add_child(beam)
 		beam.build(Catalog.rarity_color(int(Catalog.item(item).rarity)))

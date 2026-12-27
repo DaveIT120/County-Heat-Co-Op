@@ -6,6 +6,7 @@ signal closed
 const Pictures := preload("res://item_pictures.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Outfits := preload("res://outfit_catalog.gd")
+const VehicleParts := preload("res://vehicle_parts.gd")
 const Bindings := preload("res://keybindings.gd")
 const BLUR := preload("res://customize_blur.gdshader")
 const INK := Color("#b9f2c6")
@@ -168,7 +169,8 @@ func show_entry(next: int) -> void:
 	_zoom_goal = 1.0
 	_idle = 0.0
 	_place()
-	_title.text = str(spec.get("name",id))
+	var kinds: Array = entry.get("levels",[])
+	_title.text = str(spec.get("name",id)) if kinds.is_empty() else str(VehicleParts.PARTS[VehicleParts.base_id(id)][VehicleParts.NAME])
 	var rarity := int(spec.get("rarity",1))
 	_under.text = "%s     %d / %d" % [Catalog.RARITY_NAMES[clampi(rarity-1,0,Catalog.RARITY_NAMES.size()-1)],index+1,entries.size()]
 	_under.add_theme_color_override("font_color",Catalog.rarity_color(rarity))
@@ -179,7 +181,9 @@ func show_entry(next: int) -> void:
 	for row in facts(entry):
 		_row(_stats,row[0],row[1])
 	var text := _label(_stats,13,DIM)
-	text.text = str(spec.get("description",""))
+	text.text = str(spec.get("description","")) if kinds.is_empty() else str(VehicleParts.PARTS[VehicleParts.base_id(id)][VehicleParts.DESCRIPTION])
+	if not kinds.is_empty():
+		_quality_rows(VehicleParts.base_id(id),kinds)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size.x = 240
 	_mods_panel.visible = Catalog.WEAPONS.has(id)
@@ -193,6 +197,21 @@ func show_entry(next: int) -> void:
 		var panel: Control = list.get_parent()
 		panel.offset_top = 0
 		panel.offset_bottom = 0
+
+
+## Fahrzeugteil aus der Enzyklopädie: Werte je Seltenheit, nicht gefundene bleiben verdeckt.
+func _quality_rows(base: StringName, have: Array) -> void:
+	var fuel: bool = VehicleParts.PARTS[base][VehicleParts.SYSTEM]==&"fuel"
+	_label(_stats,13,DIM).text = "Tankfüllung" if fuel else "Wartung  ·  Drift  ·  Haltbarkeit"
+	for level in range(1,6):
+		var data := VehicleParts.item(VehicleParts.id_for(base,level))
+		var value := "???"
+		if level in have:
+			value = "+%d %%" % roundi(data.service)
+			if not fuel:
+				value += "  ·  +%d %%  ·  +%d %%" % [roundi(data.drift*100.0),roundi(data.durability*100.0)]
+		_row(_stats,Catalog.RARITY_NAMES[level-1],value)
+		_stats.get_child(-1).get_child(0).add_theme_color_override("font_color",Catalog.rarity_color(level))
 
 
 ## Werte eines Gegenstands als Zeilen [Name, Wert].

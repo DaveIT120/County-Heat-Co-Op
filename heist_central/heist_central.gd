@@ -1622,6 +1622,7 @@ func _reward_profile(day: int,payout: int,first: bool) -> void:
 	data.offer_pending = false
 	if first:
 		data.vespers_hat = true
+		preload("res://encyclopedia.gd").find(&"vespers_hat")
 		var player := _player(multiplayer.get_unique_id())
 		if player and player.gear:
 			if player.gear.take_loot(&"vespers_hat",1)==0:

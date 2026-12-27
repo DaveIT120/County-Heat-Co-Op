@@ -3,7 +3,7 @@ extends RefCounted
 const Outfits := preload("res://outfit_catalog.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
 const RARITY_NAMES := ["Gewöhnlich", "Ungewöhnlich", "Selten", "Episch", "Legendär", "Sammlerstück"]
-const RARITY_COLORS := [Color("#acb3bc"), Color("#78d997"), Color("#6aacfc"), Color("#c58cff"), Color("#ff9d4d"), Color("#ffd75e")]
+const RARITY_COLORS := [Color("#acb3bc"), Color("#78d997"), Color("#6aacfc"), Color("#c58cff"), Color("#ffc93d"), Color("#ff4b47")]
 const COLLECTOR := 6
 ## Seltenheit nach Stärke: Feuerkraft, Reichweite, Magazin und ob sie Körperteile abreißt.
 const WEAPON_RARITY := {
@@ -17,6 +17,10 @@ const WEAPON_RARITY := {
 ## Sammlerwaffen: Fundort und Geschichte. Jeder Spieler findet sie einmal für sich (collectors.gd).
 const COLLECTORS := {
 	&"gold_revolvers": {"where":"Direktor Kranich, Zentralamt für Statistik","text":"Die beiden vergoldeten Revolver von Direktor Aurel Kranich. Eine in jeder Hand, abwechselnd abgefeuert."},
+}
+## Andere Sammlerstücke, die man sich verdient. Auch sie zählen erst, wenn man sie selbst bekommen hat.
+const KEEPSAKES := {
+	&"vespers_hat": {"where":"Belohnung für den Auftrag „Das Uhrwerk“","text":"Vespers alter Zylinder. Er hat ihn dir nach dem ersten Uhrwerk-Auftrag überlassen."},
 }
 ## Waffen, die man paarweise trägt.
 const PAIRS := [&"gold_revolvers"]
@@ -168,8 +172,14 @@ static func item(id: StringName) -> Dictionary:
 		var description := "Kann über „Kleidung & Ausrüstung“ angezogen werden."
 		if outfit.slot == &"vest":
 			description += " Die Schutzwerte stehen im Kleidungsmenü."
+		if KEEPSAKES.has(id):
+			return {"name": outfit.name, "stack": 1, "rarity": COLLECTOR, "description": KEEPSAKES[id].text+"\n"+description}
 		return {"name": outfit.name, "stack": 1, "rarity": 1, "description": description}
 	return VehicleParts.item(id)
+
+
+static func is_collector(id: StringName) -> bool:
+	return COLLECTORS.has(id) or KEEPSAKES.has(id)
 
 
 static func rarity_color(level: int) -> Color:

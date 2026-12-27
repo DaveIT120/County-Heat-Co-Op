@@ -46,38 +46,74 @@ static func find(id: StringName) -> bool:
 	return true
 
 
-static func entries(tab: String) -> Array[StringName]:
-	var result: Array[StringName] = []
-	match tab:
-		"Sammlerstücke": result.assign(Catalog.COLLECTORS.keys())
-		"Waffen":
-			result.assign(Catalog.WEAPONS.keys().filter(func(id): return not Catalog.COLLECTORS.has(id)))
-			result.sort_custom(func(a,b): return Catalog.WEAPON_RARITY.get(a,1)<Catalog.WEAPON_RARITY.get(b,1))
-			result.append_array([&"knife",&"brass_knuckles",&"flashlight",&"grenade"])
-		"Aufsätze": result.assign(Catalog.PARTS.keys())
-		"Munition": result.assign(Catalog.AMMO.keys())
-		"Kleidung": result.assign(Outfits.ITEMS.keys())
-		"Beute":
-			result.assign(Catalog.Valuables.ITEMS.keys().filter(func(id): return id not in Catalog.Valuables.MELEE))
-			result.append_array([&"loot_bag",&"basketball"])
-			result.sort_custom(func(a,b): return int(Catalog.item(a).rarity)<int(Catalog.item(b).rarity))
-		"Fahrzeugteile": result.assign(VehicleParts.item_ids())
+## Wie found, aber ein Fahrzeugteil gilt als gefunden, sobald man es in irgendeiner Seltenheit hatte.
+static func known(id: StringName) -> bool:
+	return not levels(id).is_empty() if VehicleParts.PARTS.has(id) else found(id)
+
+
+## Gefundene Seltenheiten eines Fahrzeugteils, aufsteigend.
+static func levels(base: StringName) -> Array[int]:
+	var result: Array[int] = []
+	for level in range(1,6):
+		if found(VehicleParts.id_for(base,level)):
+			result.append(level)
 	return result
 
 
+## Seltenheit für den Rahmen; Fahrzeugteile zeigen die beste gefundene.
+static func rarity(id: StringName) -> int:
+	if VehicleParts.PARTS.has(id):
+		var have := levels(id)
+		return have[-1] if not have.is_empty() else 1
+	return int(Catalog.item(id).get("rarity",1))
+
+
+static func entries(tab: String) -> Array[StringName]:
+	var result: Array[StringName] = []
+	match tab:
+		"Sammlerstücke": result.assign(Catalog.COLLECTORS.keys()+Catalog.KEEPSAKES.keys())
+		"Waffen":
+			result.assign(Catalog.WEAPONS.keys())
+			result.append_array([&"knife",&"brass_knuckles",&"flashlight",&"grenade"])
+			_by_rarity(result)
+		"Aufsätze": result.assign(Catalog.PARTS.keys())
+		"Munition": result.assign(Catalog.AMMO.keys())
+		"Kleidung":
+			result.assign(Outfits.ITEMS.keys())
+			_by_rarity(result)
+		"Beute":
+			result.assign(Catalog.Valuables.ITEMS.keys().filter(func(id): return id not in Catalog.Valuables.MELEE))
+			result.append_array([&"loot_bag",&"basketball"])
+			_by_rarity(result)
+		"Fahrzeugteile": result.assign(VehicleParts.PARTS.keys())
+	return result
+
+
+static func _by_rarity(list: Array[StringName]) -> void:
+	var order := list.duplicate()
+	list.sort_custom(func(a,b): return rarity(a)*1000+order.find(a)<rarity(b)*1000+order.find(b))
+
+
+## Jeder Eintrag einmal; Sammlerstücke stehen in zwei Reitern.
 static func all() -> Array[StringName]:
 	var result: Array[StringName] = []
 	for tab: String in TABS:
-		result.append_array(entries(tab))
+		for id in entries(tab):
+			if id not in result:
+				result.append(id)
 	return result
 
 
 ## Stand eines Gegenstands und wo man ihn bekommt: {state, note}.
 static func status(id: StringName, market: Node, peer: int) -> Dictionary:
+	if VehicleParts.PARTS.has(id) and known(id):
+		return {"state":State.FOUND,"note":"%d von 5 Seltenheiten" % levels(id).size()}
 	if found(id):
-		return {"state":State.FOUND,"note":"Nachkaufen bei County Guns · $%d" % market.price(id) if Catalog.COLLECTORS.has(id) else ""}
+		return {"state":State.FOUND,"note":"Nachkaufen · $%d" % market.price(id) if Catalog.COLLECTORS.has(id) else ""}
 	if Catalog.COLLECTORS.has(id):
-		return {"state":State.MISSING,"note":"Sammlerstück · irgendwo in County Heat"}
+		return {"state":State.MISSING,"note":"Irgendwo in County Heat"}
+	if Catalog.KEEPSAKES.has(id):
+		return {"state":State.MISSING,"note":"Belohnung einer Mission"}
 	if Catalog.WEAPONS.has(id) or Catalog.PARTS.has(id) or Catalog.AMMO.has(id) or id==&"grenade":
 		var required: int = market.weapon_level(id)
 		if market.level(peer)<required:
@@ -85,8 +121,6 @@ static func status(id: StringName, market: Node, peer: int) -> Dictionary:
 		return {"state":State.BUYABLE,"note":"County Guns · $%d" % market.price(id)}
 	if market.WORKSHOP_PRICES.has(id):
 		return {"state":State.BUYABLE,"note":"Werkstatt · $%d" % market.WORKSHOP_PRICES[id]}
-	if id==&"vespers_hat":
-		return {"state":State.LOCKED,"note":"Gesperrt · Belohnung einer Mission"}
 	if Outfits.STORE.has(id):
 		if not market.clothing_unlocked(market.account(peer),id):
 			return {"state":State.LOCKED,"note":"Gesperrt · Stoffmuster beim Schwarzmarkt abgeben"}
@@ -96,4 +130,4 @@ static func status(id: StringName, market: Node, peer: int) -> Dictionary:
 
 static func progress(tab: String) -> Vector2i:
 	var list := entries(tab)
-	return Vector2i(list.filter(func(id): return found(id)).size(),list.size())
+	return Vector2i(list.filter(func(id): return known(id)).size(),list.size())

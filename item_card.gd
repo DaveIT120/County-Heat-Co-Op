@@ -14,7 +14,8 @@ var _picture: TextureRect
 var _style: StyleBoxFlat
 
 
-func build(id: StringName, title: String, note: String, border: Color, shadow := false, extra := "") -> void:
+## fill: Farbe des Feldes unter dem Bild (Stand in der Enzyklopädie), durchsichtig = keins.
+func build(id: StringName, title: String, note: String, border: Color, shadow := false, extra := "", fill := Color.TRANSPARENT) -> void:
 	item = id
 	hidden_shape = shadow
 	edge = border
@@ -24,7 +25,7 @@ func build(id: StringName, title: String, note: String, border: Color, shadow :=
 	_style = StyleBoxFlat.new()
 	_style.bg_color = Color("#1b272bee")
 	_style.border_color = edge
-	_style.set_border_width_all(2)
+	_style.set_border_width_all(3)
 	_style.set_corner_radius_all(5)
 	_style.set_content_margin_all(7)
 	add_theme_stylebox_override("panel",_style)
@@ -54,8 +55,26 @@ func build(id: StringName, title: String, note: String, border: Color, shadow :=
 		_picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	else:
 		column.add_child(_picture)
-	_line(column,title,13,Color("#f0efe6"),2)
-	_line(column,note,11,edge if not shadow else Color("#a9b6b9"),1)
+	var ink := Color("#f0efe6")
+	var quiet := edge if not shadow else Color("#a9b6b9")
+	if fill.a>0.0:
+		var field := PanelContainer.new()
+		field.name = "Stand"
+		field.mouse_filter = MOUSE_FILTER_IGNORE
+		var paint := StyleBoxFlat.new()
+		paint.bg_color = fill
+		paint.set_corner_radius_all(4)
+		paint.set_content_margin_all(4)
+		field.add_theme_stylebox_override("panel",paint)
+		column.add_child(field)
+		column = VBoxContainer.new()
+		column.mouse_filter = MOUSE_FILTER_IGNORE
+		column.add_theme_constant_override("separation",0)
+		field.add_child(column)
+		ink = Color("#111a1c") if fill.get_luminance()>0.45 else Color("#f0efe6")
+		quiet = ink
+	_line(column,title,13,ink,1 if fill.a>0.0 else 2)
+	_line(column,note,11,quiet,2 if fill.a>0.0 else 1)
 	if not extra.is_empty():
 		_line(column,extra,12,Color("#ffd75e"),1)
 
@@ -69,7 +88,7 @@ func _line(parent: Node, text: String, size_of: int, tint: Color, rows: int) -> 
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.max_lines_visible = rows
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	label.custom_minimum_size = Vector2(WIDTH-14,ceilf(size_of*1.4+4.0)*rows)
+	label.custom_minimum_size = Vector2(WIDTH-22,ceilf(size_of*1.4+4.0)*rows)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	parent.add_child(label)
 

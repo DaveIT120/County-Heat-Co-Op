@@ -1403,11 +1403,11 @@ func _refresh() -> void:
 		const Book := preload("res://encyclopedia.gd")
 		Book.use(str(player.appearance.get("id","")))
 		for entry in inventory.slots:
-			# Sammlerwaffen vom Mitspieler zählen nicht: Die muss jeder selbst finden (collectors.gd).
-			if not Book.found(entry.item) and not Catalog.COLLECTORS.has(entry.item):
+			# Sammlerstücke vom Mitspieler zählen nicht: Die muss jeder selbst finden (collectors.gd).
+			if not Book.found(entry.item) and not Catalog.is_collector(entry.item):
 				Book.find(entry.item)
 		for worn: StringName in outfit.values()+[held_item]:
-			if worn!=&"" and not Book.found(worn) and not Catalog.item(worn).is_empty():
+			if worn!=&"" and not Book.found(worn) and not Catalog.is_collector(worn) and not Catalog.item(worn).is_empty():
 				Book.find(worn)
 		var pictures: Node = preload("res://item_pictures.gd").instance(get_tree())
 		for id: StringName in _weapons:
