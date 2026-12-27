@@ -10,7 +10,6 @@ const Icon := preload("res://inventory_icon.gd")
 const Grid := preload("res://inventory_grid.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
 const Bindings := preload("res://keybindings.gd")
-const VehicleOverview := preload("res://vehicle_overview.gd")
 const PlayerOverview := preload("res://player_overview.gd")
 const CharacterView := preload("res://character_view.gd")
 const Inspect := preload("res://item_inspect.gd")
@@ -96,7 +95,7 @@ func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: N
 	dealer = seller
 	trunk = storage
 	_gun_shop = shop
-	offset_right = 370 if dealer else minf(826, get_viewport_rect().size.x - 20) if not weapon_mode or trunk else 370
+	offset_right = 370 if dealer else minf(1010 if trunk else 826, get_viewport_rect().size.x - 20) if not weapon_mode or trunk else 370
 	if trunk:
 		trunk.changed.connect(_populate)
 	gear = next_gear
@@ -227,10 +226,6 @@ func show_encyclopedia() -> void:
 
 ## Der Wagen mit allem, was verbaut ist. action: Tafel einer Werkstatt.
 func show_vehicle(car: Node3D = null, action := &"") -> void:
-	if trunk:
-		if trunk.changed.is_connected(_populate):
-			trunk.changed.disconnect(_populate)
-		trunk = null
 	encyclopedia = false
 	wardrobe = false
 	vehicle_view = true
@@ -329,6 +324,8 @@ func _populate() -> void:
 	_tabs.get_child(1).disabled = wardrobe
 	_tabs.get_child(2).disabled = encyclopedia
 	_tabs.get_child(3).disabled = vehicle_view
+	# Im Auto steht der Wagen schon neben dem Inventar.
+	_tabs.get_child(3).visible = trunk==null
 	_tabs.get_child(4).disabled = building_view
 	_title.text = "Weapon customization" if customizing else "Enzyklopädie" if encyclopedia else "Werkstatt" if vehicle_view and _workshop!=&"" else "Fahrzeug" if vehicle_view else "Baulager" if building_view else "Kleidung & Ausrüstung" if wardrobe else "Inventar"
 	_error.text = ""
@@ -381,12 +378,13 @@ func _populate() -> void:
 		counter.gear = gear
 		counter.market = gear.site.get_parent().market
 		_content.add_child(counter)
-	elif trunk:
-		_tabs.hide()
+	elif trunk and not wardrobe and not encyclopedia and not building_view and not vehicle_view:
 		var van := trunk.get_parent()
 		var trade: bool = trunk.is_black_market()
 		var bag_storage := van.is_in_group("loot_bags")
-		_title.text = "Beutetasche" if bag_storage else "Schwarzmarkt · Kofferraum" if trade else "County Sedan · Handschuhfach" if trunk.cabin else "County Sedan · Kofferraum"
+		var own_car: bool = not bag_storage and not trade
+		_tabs.visible = own_car
+		_title.text = "Beutetasche" if bag_storage else "Schwarzmarkt · Kofferraum" if trade else "Inventar & Fahrzeug"
 		var columns: BoxContainer = HBoxContainer.new() if get_viewport_rect().size.x >= 715 else VBoxContainer.new()
 		columns.add_theme_constant_override("separation", 20)
 		_content.add_child(columns)
@@ -410,11 +408,15 @@ func _populate() -> void:
 		_storage_grid(storage, "Tasche · Anklicken zum Einstecken" if bag_storage else "Handschuhfach · Anklicken zum Einstecken" if trunk.cabin else "Kofferraum · Anklicken zum Einstecken", trunk.inventory, true)
 		if trade:
 			_label(storage,"Zum Verkaufen mit dem Händler am Fahrerfenster sprechen.",14)
-		elif not bag_storage:
-			var overview := VehicleOverview.new()
-			overview.car = van
-			columns.add_child(overview)
-			_button(storage,"Fahrzeug ansehen",show_vehicle.bind(van))
+		elif own_car:
+			# Rechts daneben gleich der Wagen mit allem, was verbaut ist.
+			storage.custom_minimum_size.x = 330
+			var panel := CarPanel.new()
+			panel.gear = gear
+			panel.car = van
+			panel.compact = true
+			panel.notice = _car_notice
+			columns.add_child(panel)
 	elif customizing:
 		var spec := Catalog.weapon(gear.weapon_id)
 		_label(_content, "%s   ·   %d / %d" % [spec.name, gear.loaded, gear.magazine_capacity()], 14)

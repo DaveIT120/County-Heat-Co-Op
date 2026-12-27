@@ -30,7 +30,6 @@ var lobby_start := Button.new()
 var lobby_back := Button.new()
 var lobby_save := OptionButton.new()
 var local_ips := Label.new()
-var save_button := Button.new()
 var save_status := Label.new()
 var save_request := 0
 var saving := false
@@ -256,6 +255,7 @@ func _ready() -> void:
 	$Interface.move_child(property_panel,-1)
 	# Simulationsweite: weit entfernte Figuren und Fahrzeuge rechnen seltener (sim_lod.gd).
 	add_child(preload("res://sim_lod.gd").new())
+	add_child(preload("res://tire_marks.gd").new())
 	var fps_counter := preload("res://fps_counter.gd").new()
 	fps_counter.name = "FPSCounter"
 	$Interface.add_child(fps_counter)
@@ -268,14 +268,6 @@ func _ready() -> void:
 	join_button.pressed.connect(_join)
 	leave_button.pressed.connect(_leave)
 	$Interface/Menu/Fields/Actions/Resume.pressed.connect(_exit_lobby)
-	$Interface/Pause/Fields/Resume.pressed.connect(_show_panel.bind(null))
-	$Interface/Pause/Fields/Settings.pressed.connect(_show_panel.bind(settings_menu))
-	$Interface/Pause/Fields/Coop.pressed.connect(open_lobby)
-	$Interface/Pause/Fields/Quit.pressed.connect(get_tree().quit)
-	var garage_button := Button.new()
-	garage_button.text = "Meine Garage"
-	$Interface/Pause/Fields.add_child(garage_button)
-	garage_button.pressed.connect(func(): car_manager.open())
 	car_manager = preload("res://car_manager.gd").new()
 	$Interface.add_child(car_manager)
 	car_manager.setup(self)
@@ -297,10 +289,6 @@ func _ready() -> void:
 	cables.cancelled.connect(security.cancel_lock)
 	$Interface.add_child(home)
 	home.build(self)
-	var edit_character := Button.new()
-	edit_character.text = "Charakter anpassen"
-	edit_character.pressed.connect(home.edit_profile.bind(true))
-	$Interface/Pause/Fields.add_child(edit_character)
 	_setup_frontend()
 	_show_panel(home)
 	_refresh_hint()
@@ -349,15 +337,57 @@ func _setup_frontend() -> void:
 	fields.add_child(lobby_back)
 	lobby_back.text = "Zurück"
 	lobby_back.pressed.connect(_exit_lobby)
-	var pause_fields := $Interface/Pause/Fields
-	save_button.text = "Spielstand speichern"
-	save_button.pressed.connect(save_checkpoint)
-	pause_fields.add_child(save_button)
-	pause_fields.add_child(save_status)
-	var back := Button.new()
-	back.text = "Zum Hauptmenü"
-	pause_fields.add_child(back)
-	back.pressed.connect(_return_home)
+	_build_pause_menu()
+
+
+## Menü während des Spiels: mittig, sortiert nach dem, was man am häufigsten braucht. Verlassen steht ganz unten.
+func _build_pause_menu() -> void:
+	const Big := preload("res://menu_button.gd")
+	var fields: VBoxContainer = $Interface/Pause/Fields
+	for old in fields.get_children():
+		fields.remove_child(old)
+		old.queue_free()
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color("#10181bee")
+	plate.border_color = Color("#ff9a3c")
+	plate.border_width_top = 5
+	plate.set_corner_radius_all(12)
+	plate.set_content_margin_all(14)
+	plate.shadow_color = Color(0,0,0,0.55)
+	plate.shadow_size = 60
+	pause_menu.add_theme_stylebox_override("panel",plate)
+	fields.add_theme_constant_override("separation",7)
+	var title := Label.new()
+	title.text = "Pause"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size",30)
+	title.add_theme_color_override("font_color",Color("#ffe3b0"))
+	fields.add_child(title)
+	for row in [
+		[&"play","Weiterspielen","",_show_panel.bind(null),false],
+		[&"save","Spielstand speichern","",save_checkpoint,false],
+		[&"car","Meine Garage","Eigene Autos ansehen, rufen und verkaufen",func(): car_manager.open(),false],
+		[&"person","Charakter anpassen","",home.edit_profile.bind(true),false],
+		[&"crew","Koop-Sitzung","Mitspieler einladen oder beitreten",open_lobby,false],
+		[&"gear","Einstellungen","Grafik, Ton und Tasten",_show_panel.bind(settings_menu),false],
+		[&"home","Zum Hauptmenü","",_return_home,false],
+		[&"exit","Spiel beenden","",get_tree().quit,true],
+	]:
+		var button := Big.make(row[0],row[1],row[2],row[3],row[4])
+		button.custom_minimum_size.y = 46
+		fields.add_child(button)
+		if row[0]==&"save":
+			save_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			save_status.add_theme_font_size_override("font_size",13)
+			save_status.visible = false
+			fields.add_child(save_status)
+	pause_menu.set_anchors_preset(Control.PRESET_CENTER)
+	pause_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pause_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
+	pause_menu.offset_left = 0
+	pause_menu.offset_top = 0
+	pause_menu.offset_right = 0
+	pause_menu.offset_bottom = 0
 
 
 func new_checkpoint() -> void:
@@ -618,6 +648,7 @@ func _write_checkpoint() -> void:
 @rpc("authority","call_remote","reliable")
 func _save_notice(message: String) -> void:
 	save_status.text = message
+	save_status.show()
 	var player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if player and player.gear:
 		player.gear.notice(message)
@@ -1161,11 +1192,11 @@ func _show_panel(panel: Control) -> void:
 	terminal.visible = panel == terminal
 	phone.visible = panel == phone
 	transit.wagon_dialog.visible = panel == transit.wagon_dialog
-	minimap.visible = panel == null and not train_view and not _local_in_bar()
+	minimap.visible = panel == null and not furniture.placing() and not train_view and not _local_in_bar()
 	if panel != chat:
 		chat.hide()
 		chat.player = null
-	hint.visible = panel == null and not train_view
+	hint.visible = panel == null and not furniture.placing() and not train_view
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if panel == null else Input.MOUSE_MODE_VISIBLE
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player:
@@ -1298,15 +1329,7 @@ func _finish_service_dialog(item: StringName) -> void:
 
 
 func _refresh_hint() -> void:
-	hint.text = "%s  Menü     %s  Koop     %s  Perspektive     %s  Inventar     %s  Kleidung     %s  Karte     %s  Handy" % [
-		Bindings.display_name(&"pause_menu"),
-		Bindings.display_name(&"coop_menu"),
-		Bindings.display_name(&"toggle_camera"),
-		Bindings.display_name(&"field_inventory"),
-		Bindings.display_name(&"wardrobe"),
-		Bindings.display_name(&"world_map"),
-		Bindings.display_name(&"phone"),
-	]
+	hint.text = "%s  Menü" % Bindings.display_name(&"pause_menu")
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player and local_player.get("hud"):
 		local_player.hud.queue_redraw()

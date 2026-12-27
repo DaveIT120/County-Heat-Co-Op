@@ -328,12 +328,15 @@ func run() -> void:
 	# Fahrzeugmenü mit entferntem Auto
 	var wreck := preload("res://citizen_car.gd").new()
 	w.add_child(wreck); wreck.build(77)
-	var panel := preload("res://vehicle_overview.gd").new()
+	var panel := preload("res://car_panel.gd").new()
+	panel.gear = w.players.get_node("1").gear
 	panel.car = wreck
+	var told := []
+	panel.notice = func(_text,_again): told.append(1)
 	root.add_child(panel)
 	wreck.free()
 	await create_timer(0.5).timeout
 	await process_frame
-	check(panel._stats.text.begins_with("Fahrzeug ist"),"Fahrzeugmenü übersteht ein entferntes Auto")
+	check(not told.is_empty(),"Fahrzeugmenü übersteht ein entferntes Auto")
 	print("failures: ",failures)
 	quit(failures)

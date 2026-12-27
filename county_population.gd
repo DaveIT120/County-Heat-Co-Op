@@ -1580,7 +1580,13 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 		yaw = rotate_toward(yaw,wanted_yaw,2.1*delta)
 		limit *= clampf(cos(angle_difference(yaw,wanted_yaw)),0.12,1.0)
 	else:
-		if distance>0.05:
+		car.slip = 0.0
+		if urgent and data.get("chasing",false) and car.speed>8.0:
+			wanted_yaw += _drift_lean(path,data.step,direction,distance,car.speed)
+			if distance>0.05:
+				yaw = lerp_angle(yaw,wanted_yaw,1.0-exp(-5.5*delta))
+			car.slip = angle_difference(atan2(-direction.x,-direction.y),yaw)
+		elif distance>0.05:
 			yaw = lerp_angle(yaw,wanted_yaw,1.0-exp(-4.2*delta))
 	car.speed = move_toward(car.speed,limit,delta*8.0)
 	var next := location.move_toward(target,car.speed*delta)
@@ -1630,6 +1636,24 @@ func _drive(data: Dictionary, delta: float, speed: float, pedestrians: PackedVec
 		data.step += 1
 		data.committed = false
 	return false
+
+
+## Verfolger werfen den Wagen in die Kurve: Die Nase zeigt schon hinein, bevor die Straße abbiegt.
+static func _drift_lean(path: Array, step: int, direction: Vector2, distance: float, speed: float) -> float:
+	var reach := speed*0.9
+	var bend := 0.0
+	var from: Vector2 = path[step].at
+	var way := direction
+	for i in range(step+1,mini(path.size(),step+9)):
+		if distance>reach:
+			break
+		var next: Vector2 = from.direction_to(path[i].at)
+		if next!=Vector2.ZERO:
+			bend += way.angle_to(next)
+			way = next
+		distance += from.distance_to(path[i].at)
+		from = path[i].at
+	return -signf(bend)*0.62*smoothstep(0.45,1.3,absf(bend))
 
 
 # Splice a short passing lane into this car's private route, then resume at the merge point.

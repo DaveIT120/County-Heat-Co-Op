@@ -323,7 +323,7 @@ func _show_bar() -> void:
 		_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 		_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		_bar.offset_bottom = -142
+		_bar.offset_bottom = -26
 		var plate := StyleBoxFlat.new()
 		plate.bg_color = Color(0.03,0.07,0.06,0.82)
 		plate.border_color = Color("#6fe09e")
@@ -336,7 +336,18 @@ func _show_bar() -> void:
 		_bar.add_theme_constant_override("outline_size",6)
 		_bar.add_theme_color_override("font_outline_color",Color.BLACK)
 	_bar_layer.show()
+	_quiet_screen()
 	_write_bar()
+
+
+## Beim Bauen bleibt nur das Bauen auf dem Bild (hud.gd blendet den Rest aus).
+func _quiet_screen() -> void:
+	var player: CharacterBody3D = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if player and player.hud:
+		player.hud.queue_redraw()
+	if world._active_panel==null:
+		world.minimap.visible = not placing() and not world._local_in_bar()
+		world.hint.visible = not placing()
 
 
 func _write_bar() -> void:
@@ -351,8 +362,9 @@ func cancel() -> void:
 	_ghost = null
 	if is_instance_valid(_grid):
 		_grid.hide()
-	if is_instance_valid(_bar_layer):
+	if is_instance_valid(_bar_layer) and _bar_layer.visible:
 		_bar_layer.hide()
+		_quiet_screen()
 
 
 ## Eingaben im Baumodus. true = verbraucht.

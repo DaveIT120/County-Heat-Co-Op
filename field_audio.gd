@@ -1,7 +1,7 @@
 extends RefCounted
 
 const ROOT := "res://assets/audio/"
-const LOOPS := [&"engine",&"siren",&"radio_a",&"radio_b",&"train_roll",&"bar_gramophone",&"bar_room_tone",
+const LOOPS := [&"engine",&"siren",&"tire_squeal",&"radio_a",&"radio_b",&"train_roll",&"bar_gramophone",&"bar_room_tone",
 	&"heist_drill",&"heist_alarm",&"heist_clock",&"heist_hall"]
 const CLIPS := {
 	&"bar_creak":["bar_creak"],
@@ -28,6 +28,7 @@ const CLIPS := {
 	&"glass":["glass"],
 	&"engine":["engine"],
 	&"siren":["siren"],
+	&"tire_squeal":["tire_squeal"],
 	&"radio_a":["radio_guitar"],
 	&"radio_b":["radio_rock"],
 	&"car_blast":["car_blast"],

@@ -16,6 +16,8 @@ var car: Node3D
 ## Werkstatt-Tafel, &"" = einfach nur ansehen.
 var shop: StringName
 var notice: Callable
+## Neben dem Inventar: ohne eigene dritte Spalte, die Teile stehen unter dem Wagen.
+var compact := false
 var picked := ""
 var _model: Node3D
 var _camera: Camera3D
@@ -68,7 +70,10 @@ func _ready() -> void:
 	_side = VBoxContainer.new()
 	_side.size_flags_horizontal = SIZE_EXPAND_FILL
 	_side.add_theme_constant_override("separation",5)
-	add_child(_side)
+	if compact:
+		get_child(0).add_child(_side)
+	else:
+		add_child(_side)
 	_refresh()
 
 

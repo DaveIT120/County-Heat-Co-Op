@@ -180,5 +180,5 @@ func finish(arrive: bool) -> void:
 	_fade.hide()
 	set_process(false)
 	world.set_train_view(false)
-	world.hint.visible = world._active_panel == null
-	world.minimap.visible = world._active_panel == null
+	world.hint.visible = world._active_panel == null and not world.furniture.placing()
+	world.minimap.visible = world._active_panel == null and not world.furniture.placing()

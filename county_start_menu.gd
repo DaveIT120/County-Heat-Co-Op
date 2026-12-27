@@ -1,8 +1,9 @@
 extends PanelContainer
 
 var saves := OptionButton.new()
-var resume := Button.new()
+var resume: Button
 var message := Label.new()
+const Big := preload("res://menu_button.gd")
 const Profiles := preload("res://county_profiles.gd")
 var _world: Node
 var _selector := MenuButton.new()
@@ -21,24 +22,31 @@ func build(world: Node) -> void:
 	var backdrop := StyleBoxFlat.new()
 	backdrop.bg_color = Color("#192626")
 	add_theme_stylebox_override("panel",backdrop)
+	var picture := preload("res://menu_backdrop.gd").new()
+	add_child(picture)
 	var center := CenterContainer.new()
 	add_child(center)
 	var stack := VBoxContainer.new()
-	stack.custom_minimum_size.x = 320
-	stack.add_theme_constant_override("separation",10)
+	stack.add_theme_constant_override("separation",9)
 	center.add_child(stack)
 	var title := Label.new()
 	title.text = "COUNTY HEAT"
-	title.add_theme_font_size_override("font_size",46)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size",58)
+	title.add_theme_color_override("font_color",Color("#ffe3b0"))
+	title.add_theme_color_override("font_outline_color",Color("#3a1020"))
+	title.add_theme_constant_override("outline_size",14)
 	stack.add_child(title)
-	stack.add_child(saves)
+	resume = Big.make(&"play","Fortsetzen","Letzter Spielstand, oder unten einen anderen wählen",world.continue_checkpoint)
 	stack.add_child(resume)
-	resume.text = "Fortsetzen"
-	resume.pressed.connect(world.continue_checkpoint)
-	_button(stack,"Neuer Spielstand",world.new_checkpoint)
-	_button(stack,"Multiplayer",world.open_lobby)
-	_button(stack,"Optionen",world._show_panel.bind(world.settings_menu))
-	_button(stack,"Spiel beenden",get_tree().quit)
+	saves.custom_minimum_size.y = 34
+	stack.add_child(saves)
+	stack.add_child(Big.make(&"new","Neues Spiel","Mit leeren Taschen von vorn anfangen",world.new_checkpoint))
+	stack.add_child(Big.make(&"crew","Multiplayer","Hosten oder einer Sitzung beitreten",world.open_lobby))
+	stack.add_child(Big.make(&"person","Charakter","Aussehen und Namen ändern",func(): edit_profile(true)))
+	stack.add_child(Big.make(&"gear","Einstellungen","Grafik, Ton und Tasten",world._show_panel.bind(world.settings_menu)))
+	stack.add_child(Big.make(&"exit","Spiel beenden","",get_tree().quit,true))
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(message)
 	add_child(_selector)
 	_selector.set_as_top_level(true)
@@ -174,10 +182,3 @@ func refresh() -> void:
 
 func selected_file() -> String:
 	return "" if saves.selected<0 else saves.get_item_metadata(saves.selected)
-
-
-func _button(stack: Control, label: String, action: Callable) -> void:
-	var button := Button.new()
-	button.text = label
-	stack.add_child(button)
-	button.pressed.connect(action)

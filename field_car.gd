@@ -83,6 +83,9 @@ var _contact_count := 0
 var _suspension := Vector4.ZERO
 var _suspension_target := Vector4.ZERO
 var _side_speed := 0.0
+## Driftwinkel im Bogenmaß, auf allen Rechnern gleich. Rauch, Spuren und Quietschen kommen daraus.
+var slip := 0.0
+var _drifting := false
 var _rebound_time := 0.0
 var _hood: Node3D
 var _condition_display: Label3D
@@ -986,7 +989,7 @@ func sync_peer(peer: int) -> void:
 		glovebox.snapshot.rpc_id(peer,glovebox.inventory.slots,glovebox.revision)
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned,passenger_id,_passenger_door_time,rear_id)
 		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job, mods)
-		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
+		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel, slip)
 
 
 func submit_controls(control: Vector3) -> void:
@@ -1052,7 +1055,7 @@ func _physics_process(delta: float) -> void:
 			_network_tick += delta
 			if _network_tick >= 0.05:
 				_network_tick = 0.0
-				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
+				_receive_motion.rpc(global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel, slip)
 	elif not traffic_mode or driver_id != 0:
 		global_transform = global_transform.interpolate_with(_remote_transform, 1.0 - exp(-14.0 * delta))
 
@@ -1077,7 +1080,7 @@ func _physics_process(delta: float) -> void:
 		wheel_entities[index].position = wheel.position
 		wheel.rotation.x -= speed * delta / 0.34
 		if wheel.position.z < 0.0:
-			wheel.rotation.y = _controls.x * -0.29
+			wheel.rotation.y = lerpf(wheel.rotation.y, clampf(_controls.x * -0.29 - slip * 0.9, -0.62, 0.62), 1.0 - exp(-14.0 * delta))
 	_steering.rotation.z = lerpf(_steering.rotation.z, _controls.x * -0.48, 1.0 - exp(-10.0 * delta))
 	var gripping := driver_id != 0 and _door_time < 0.45
 	if gripping!=_driver_hands.visible:
@@ -1113,12 +1116,31 @@ func _drive(delta: float) -> void:
 			_stop_engine()
 			throttle = 0.0
 	var braking := driver_controls and _controls.z > 0.5
-	var drift := braking and grounded and absf(speed) > 6.0 and absf(_controls.x) > 0.20 and tire_health > 0.0
+	# Mit der Handbremse bricht das Heck aus. Danach hält Gas den Drift, Gegenlenken fängt ihn wieder ein.
+	var angle_now := atan2(_side_speed, maxf(0.1, absf(speed)))
+	if not grounded or not driver_controls or tire_health <= 0.0 or speed < 5.0:
+		_drifting = false
+	elif braking and absf(_controls.x) > 0.20 and speed > 6.5:
+		_drifting = true
+	elif _drifting and (throttle < 0.1 or absf(angle_now) < 0.10 and absf(_controls.x) < 0.3 and not braking):
+		_drifting = false
+	var drift := _drifting
 	var service_brake := braking and not drift
 	brake_lights = braking or (absf(speed) > 0.5 and throttle * speed < 0)
 	if grounded and driver_controls and absf(speed) > 0.15:
-		var steer := 1.24 + _drift_bonus if drift else 1.0
-		_heading -= _controls.x * signf(speed) * minf(absf(speed) * 0.8, 1.65) * steer_grip * delta * steer
+		var steer := 1.0
+		if drift:
+			steer = (1.45 if braking else 1.12) + _drift_bonus
+			# Je weiter er quer steht, desto weniger dreht er noch ein. So gibt es keinen Dreher.
+			if _controls.x * angle_now < 0.0:
+				steer *= 1.0 - smoothstep(0.55, 0.95, absf(angle_now))
+		var turned := -_controls.x * signf(speed) * minf(absf(speed) * 0.8, 1.65) * steer_grip * delta * steer
+		_heading += turned
+		if drift:
+			# Der Schwung bleibt, wo er hinzeigte, nur die Nase dreht sich.
+			var pushed := Vector2(speed, _side_speed).rotated(turned)
+			speed = pushed.x
+			_side_speed = pushed.y
 	var facing := Vector3.FORWARD.rotated(Vector3.UP, _heading)
 	var forward_on_ground := facing.slide(normal).normalized()
 	var right_on_ground := forward_on_ground.cross(normal).normalized()
@@ -1130,11 +1152,15 @@ func _drive(delta: float) -> void:
 			speed = move_toward(speed, 0.0, (20.0 if service_brake else 10.0) * delta)
 			_side_speed = move_toward(_side_speed, 0.0, 12.0 * delta)
 		elif drift:
-			var slide := -_controls.x * speed * (0.36 + _drift_bonus * 0.29)
-			_side_speed = lerpf(_side_speed, slide, 1.0 - exp(-6.0 * delta))
-			speed = move_toward(speed, 0.0, lerpf(4.2, 2.5, clampf(_drift_bonus * 2.0, 0, 1)) * delta)
+			var before := Vector2(speed, _side_speed).length()
+			_side_speed *= exp(-(0.55 if braking else 1.45) * delta)
+			# Was seitlich verloren geht, schiebt zum größten Teil wieder nach vorn.
+			var kept := lerpf(before, Vector2(speed, _side_speed).length(), 0.35)
+			speed = sqrt(maxf(0.0, kept * kept - _side_speed * _side_speed))
+			var loss := lerpf(4.0, 2.2, clampf(_drift_bonus * 2.0, 0, 1)) if braking else 0.0
+			speed = move_toward(speed, 0.0, loss * delta) if braking else move_toward(speed, top_speed() * 0.94, throttle * 5.5 * cos(angle_now) * delta)
 			for wheel in wheel_entities:
-				wheel.set_health(wheel.health - delta * (0.42 - _durability * 0.30))
+				wheel.set_health(wheel.health - delta * (0.16 - _durability * 0.12))
 		elif _rebound_time <= 0.0:
 			var target := (top_speed() if throttle >= 0 else REVERSE_SPEED) * throttle
 			var accel := 9.5 * grip if not is_zero_approx(throttle) else 4.2
@@ -1145,7 +1171,13 @@ func _drive(delta: float) -> void:
 			speed = clampf(speed + grade_pull * delta, -REVERSE_SPEED * 1.35, top_speed() if is_in_group("county_emergency_car") else maxf(MAX_SPEED * 1.15, top_speed()))
 			_side_speed = lerpf(_side_speed, slope_pull.dot(right_on_ground) * (1.0 - grip) * 0.75, 1.0 - exp(-5.0 * delta))
 		travel = forward_on_ground * speed + right_on_ground * _side_speed
+		var sideways := atan2(_side_speed, absf(speed)) if absf(speed) > 3.0 or absf(_side_speed) > 2.0 else 0.0
+		slip = sideways if drift or absf(sideways) > 0.25 else 0.0
+		if service_brake and absf(speed) > 7.0:
+			slip = 0.16
 		velocity = travel
+	else:
+		slip = 0.0
 
 	var chassis_up := global_basis.y.lerp(normal, 1.0 - exp(-8.0 * delta)).normalized()
 	global_basis = Basis.looking_at(facing.slide(chassis_up).normalized(), chassis_up)
@@ -1216,6 +1248,7 @@ func _resolve_impacts(incoming: Vector3, forward: Vector3, right: Vector3) -> vo
 		var bounce := lateral.slide(normal) * 0.67 + normal * approach * (0.31 if approach >= 1.1 else 0.03)
 		speed = bounce.dot(forward)
 		_side_speed = bounce.dot(right)
+		_drifting = false
 		_rebound_time = 0.24 if approach >= 1.1 else 0.035
 		if approach >= 2.7:
 			_damage(approach, maxf(0.0, forward.dot(-normal)))
@@ -1450,7 +1483,7 @@ func _receive_state(peer: int, running: bool, lamps: bool, radio_station: int, d
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steering: float, spring: Vector4, fuel_value: float) -> void:
+func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steering: float, spring: Vector4, fuel_value: float, sliding := 0.0) -> void:
 	_remote_transform = pose
 	if global_position.distance_squared_to(pose.origin) > 64.0:
 		global_transform = pose
@@ -1459,6 +1492,7 @@ func _receive_motion(pose: Transform3D, speed_value: float, braking: bool, steer
 	_controls.x = steering
 	_suspension_target = spring
 	fuel = fuel_value
+	slip = sliding
 
 
 func _refresh_dashboard() -> void:

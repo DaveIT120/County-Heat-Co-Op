@@ -299,10 +299,23 @@ func _draw_live() -> void:
 	if not _scope_only:
 		_draw_hits(center, area)
 	if _escape>=0.0 and county_visible and not _scope_only:
-		var plate := Vector2(area.x/2-76.0,27)
+		var plate := Vector2(area.x/2-76.0,_alert_top()+(31.0 if _masked or _wanted>0 or _blue>0 else 0.0))
 		_pen.draw_rect(Rect2(plate,Vector2(152,21)),PANEL)
 		_pen.draw_string(ThemeDB.fallback_font,plate+Vector2(0,15),"ENTKOMMEN  %d:%02d" % [int(_escape)/60,int(_escape)%60],HORIZONTAL_ALIGNMENT_CENTER,152,13,Color("#ff3b34") if _escape_blink else Color("#8a2622"))
 	_pen = self
+
+
+## Sterne und Flucht stehen unter dem Kompass und der Wegbeschreibung, nie darauf.
+func _alert_top() -> float:
+	var nav: Node3D = player.field_site.get_parent().waypoints if is_instance_valid(player) and player.field_site else null
+	if not nav or not nav.marker.is_finite():
+		return 10.0
+	return 41.0 if nav.instruction.is_empty() else 68.0
+
+
+## Beim Bauen stören Gesundheit, Waffen und Munition nur.
+func _building() -> bool:
+	return is_instance_valid(player) and player.is_multiplayer_authority() and player.field_site and player.field_site.get_parent().furniture.placing()
 
 
 func _draw() -> void:
@@ -335,10 +348,12 @@ func _draw() -> void:
 	elif county_visible and _masked and _mask_available:
 		_label(Vector2(20,79),"[%s halten] Maske abziehen" % Bindings.display_name(&"toggle_mask"),13,ACCENT)
 	if county_visible and (_masked or _wanted>0 or _blue>0):
-		var line := Vector2(area.x/2-76.0,48)
+		var line := Vector2(area.x/2-76.0,_alert_top())
 		_pen.draw_rect(Rect2(line,Vector2(152,29)),PANEL)
 		for i in 5:
 			_label(line+Vector2(18+i*24,21),"★" if i<maxi(_wanted,_blue) else "☆",19,Color("#4d8dff") if i<_blue else ACCENT if i<_wanted else MUTED)
+	if _building():
+		return
 	if _mask_meter >= 0.0:
 		_action_meter(center+Vector2(-87,64),"Maske abnehmen" if _masked else "Maske aufsetzen",_mask_meter,ACCENT)
 	if raid_progress>=0.0 and county_visible:
@@ -451,7 +466,8 @@ func _draw_compass(area: Vector2) -> void:
 	_label(center+Vector2(-114,34),nav.instruction,15,tint)
 	_label(center+Vector2(57,34),distance,14,TEXT)
 	if nav.autopilot:
-		_label(center+Vector2(-30,57),"Autopilot",12,tint)
+		_pen.draw_rect(Rect2(center+Vector2(130,-14),Vector2(76,29)),PANEL)
+		_label(center+Vector2(139,5),"Autopilot",12,tint)
 
 
 func _draw_marker(center: Vector2) -> void:
