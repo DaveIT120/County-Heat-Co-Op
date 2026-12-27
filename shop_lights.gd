@@ -93,7 +93,7 @@ func _hang(slot: Dictionary, site: Node3D) -> void:
 	var half: Vector2 = site.footprint*0.5
 	for room: Dictionary in light._floor_rooms(site,0):
 		var rect: Rect2 = room.rect.intersection(Rect2(-half,half*2.0))
-		if rect.size.x>0.8 and rect.size.y>0.8:
+		if room.lit and rect.size.x>0.8 and rect.size.y>0.8:
 			spots.append(rect)
 	spots.sort_custom(func(a,b): return a.get_area()>b.get_area())
 	spots = spots.slice(0,LAMPS)

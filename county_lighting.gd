@@ -149,6 +149,11 @@ func _night_index() -> int:
 
 ## Räume einer Etage: Rechteck im Haus, Nutzung und ob nachts Licht brennt.
 func _floor_key(site: Node3D, level: int) -> String:
+	# Schalter, zerschossene Lampen und Stromausfall ändern den Schlüssel, dann wird neu gerechnet.
+	return "%s|%s" % [_plan_key(site,level),world.power.revision(site) if world.power else ""]
+
+
+func _plan_key(site: Node3D, level: int) -> String:
 	return "%s/%d/%d/%d" % [site.name,level,site.room_generation(),_night_index()]
 
 
@@ -197,8 +202,10 @@ func _floor_rooms(site: Node3D, level: int) -> Array:
 	for index in result.size():
 		var room: Dictionary = result[index]
 		# Treppenhaus: auf allen Etagen gleich hell, sonst gäbe es mitten auf der Treppe eine schwarze Kante.
-		room.key = "%s/stairs%d" % [_floor_key(site,0),int(room.side)] if room.has("side") else "%s/%d" % [key,index]
-		room.lit = owned or (level==0 and is_shop(site)) or absi(hash("%s/%d" % [room.key,site.layout_seed()]))%100<int(LIT_CHANCE.get(room.use,30))
+		room.key = "%s/stairs%d" % [_plan_key(site,0),int(room.side)] if room.has("side") else "%s/%d" % [_plan_key(site,level),index]
+		room.stable = "%s/%d/stairs%d" % [site.name,site.room_generation(),int(room.side)] if room.has("side") else "%s/%d/%d/%d" % [site.name,site.room_generation(),level,index]
+		room.usual = owned or (level==0 and is_shop(site)) or absi(hash("%s/%d" % [room.key,site.layout_seed()]))%100<int(LIT_CHANCE.get(room.use,30))
+		room.lit = world.power.lit(site,level,room,room.usual) if world.power else room.usual
 	_rooms[key] = result
 	return result
 

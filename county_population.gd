@@ -2804,6 +2804,9 @@ func _pump_dispatches() -> void:
 		_pending_units.erase(request)
 		_dispatch_sequence += 1
 		var phase := {"mafia_van":request.get("mafia_van",false)}
+		for note in ["probe","power"]:
+			if request.has(note):
+				phase[note] = request[note]
 		dispatch(_dispatch_sequence,pose,request.at,request.role,request.peer,request.subject,request.crew,phase)
 		if not multiplayer.get_peers().is_empty():
 			dispatch.rpc(_dispatch_sequence,pose,request.at,request.role,request.peer,request.subject,request.crew,phase)
@@ -3228,10 +3231,25 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 	var car := Vehicle.new()
 	if role=="mafia" and phase.get("mafia_van",false):
 		car.civilian_style = "bigvan"
+	var trade := role=="electrician"
+	if trade:
+		car.civilian_style = "van"
 	car.name = "Response%d" % serial
 	car.transform = global_transform.affine_inverse() * pose
 	add_child(car)
-	car.build(0,not medical and role!="mafia",medical,"fbi" if phase.get("fbi",false) else role)
+	car.build(0,not medical and role!="mafia" and not trade,medical,"fbi" if phase.get("fbi",false) else role)
+	if trade:
+		car.set_body_paint(Color("#eef0ee"))
+		for side in [-1,1]:
+			var sign := Label3D.new()
+			sign.text = "STROM KURZSCHLUSS\nElektro-Notdienst"
+			sign.font_size = 40
+			sign.pixel_size = 0.0045
+			sign.outline_size = 0
+			sign.modulate = Color("#d8431f")
+			sign.position = Vector3(side*0.99,1.25,0.75)
+			sign.rotation.y = side*PI*0.5
+			car.add_child(sign)
 	var crew: Array[Citizen] = []
 	for index in count:
 		var responder := Citizen.new()
@@ -3239,8 +3257,9 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 		add_child(responder)
 		responder.build({"owner":"County EMS" if medical else "Mafia" if role=="mafia" else "FBI" if phase.get("fbi",false) else "County SWAT" if role=="swat" else "County Military" if role=="military" else "County Police",
 			"description":"Rettungsdienst" if medical else "Spezialeinheit" if role=="swat" else "Militär" if role=="military" else "Maskierter" if role=="mafia" else "Streife",
-			"seed":32+index,"uniform":"fbi" if phase.get("fbi",false) else role},not medical)
-		responder.duty_weapon = _issue_weapon(role,serial*3+index)
+			"seed":32+index,"uniform":"fbi" if phase.get("fbi",false) else role} if not trade else preload("res://merchants.gd").identity(&"egon",{"seed":32}),not medical and not trade)
+		if not trade:
+			responder.duty_weapon = _issue_weapon(role,serial*3+index)
 		responder.occupy_vehicle(true,car,index)
 		responder.pose_driver(0.0)
 		crew.append(responder)
@@ -3269,6 +3288,9 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 	if data.arrival>=0.0:
 		data.response_stop = car.global_position
 	_dispatches.append(data)
+	for note in ["probe","power"]:
+		if phase.has(note):
+			data["power_job" if note=="power" else note] = phase[note]
 	if phase.has("post"):
 		world.police_moves.man(data,int(phase.post),int(phase.slot))
 
@@ -3481,7 +3503,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 	if data.has("fleeing") and data.arrival>=0.0:
 		_medics_leave(data,now,delta)
 		return
-	if world.police_moves.controls(data,now,delta):
+	if world.police_moves.controls(data,now,delta) or world.power.controls(data,now,delta,pedestrians):
 		return
 	if world.traffic_stops.controls(data):
 		world.traffic_stops.tick_unit(data,delta,pedestrians)

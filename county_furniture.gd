@@ -42,6 +42,8 @@ const STOCK := {
 	"bath":["Badewanne",205,Vector3(0.780,0.570,1.720),"Bad"],
 	"shower":["Dusche",227,Vector3(0.920,2.030,0.920),"Bad"],
 	"floor_lamp":["Stehlampe",58,Vector3(0.410,1.590,0.410),"Licht & Deko"],
+	"ceiling_lamp":["Deckenlampe",64,Vector3(0.420,0.460,0.420),"Licht & Deko"],
+	"light_switch":["Lichtschalter",12,Vector3(0.100,0.140,0.030),"Licht & Deko"],
 	"rug":["Teppich",52,Vector3(1.750,0.035,1.280),"Licht & Deko"],
 	"planter":["Zimmerpflanze",49,Vector3(0.430,1.050,0.430),"Licht & Deko"],
 	"tv":["Fernseher",145,Vector3(1.030,0.650,0.280),"Elektronik"],
@@ -49,6 +51,8 @@ const STOCK := {
 }
 ## Bestellungen, die gleichzeitig unterwegs sein dürfen, und wie viel in ein Haus passt.
 const MAX_ORDERS := 6
+## Hängt an der Wand oder unter der Decke statt zu stehen.
+const MOUNT := {"light_switch":"wall","ceiling_lamp":"ceiling"}
 const MAX_PLACED := 160
 const GRID := 0.25
 const TURN := PI/12.0
@@ -441,6 +445,8 @@ func _install(peer: int, key: String, item: String, at: Vector3, yaw: float) -> 
 	placed.append({"item":item,"at":at,"yaw":yaw,"built":world.clock.seconds(),"id":randi()})
 	owner.furniture = placed
 	_sync()
+	if item in ["floor_lamp","ceiling_lamp"] and world.power.missing_switch(world.city.get_node(NodePath(key)),at):
+		world.traffic_stops._tell(peer,"Die Lampe braucht noch einen Lichtschalter in diesem Zimmer.")
 
 
 ## Angeschautes Möbel wieder einpacken; was darauf steht, kommt mit.
@@ -500,6 +506,8 @@ func _clear(actor: CharacterBody3D, key: String, item: String, at: Vector3, yaw:
 			return false
 		if local.y<0.0 or local.y>site.floor_height(int(site.storeys))+2.6:
 			return false
+	if MOUNT.has(item):
+		return true
 	var space := get_world_3d().direct_space_state
 	var below := PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.13,at-Vector3.UP*0.16,1,[actor.get_rid()])
 	var floor := space.intersect_ray(below)
@@ -514,6 +522,33 @@ func _clear(actor: CharacterBody3D, key: String, item: String, at: Vector3, yaw:
 	return space.intersect_shape(query,1).is_empty()
 
 
+func _aim_mount(actor: CharacterBody3D, site: Node3D, eye: Vector3, ahead: Vector3, hit: Dictionary) -> void:
+	var dims: Vector3 = STOCK[_build_mode.item][2]
+	var space := get_world_3d().direct_space_state
+	_build_mode.target = int(hit.collider.get_meta("furniture_id",-1)) if not hit.is_empty() else -1
+	_build_mode.ok = false
+	_grid.hide()
+	_ghost.hide()
+	var at := Vector3.INF
+	if MOUNT[_build_mode.item]=="wall":
+		if hit.is_empty() or absf(hit.normal.y)>0.3:
+			return
+		var normal: Vector3 = hit.normal
+		_build_mode.yaw = wrapf(atan2(-normal.x,-normal.z)-site.global_rotation.y,-PI,PI)
+		at = hit.position+normal*(dims.z*0.5+0.002)-Vector3.UP*dims.y*0.5
+	else:
+		var under: Vector3 = hit.position+hit.normal*0.05 if not hit.is_empty() and hit.normal.y> -0.5 else eye+ahead*2.0
+		var top := hit if not hit.is_empty() and hit.normal.y< -0.5 else space.intersect_ray(PhysicsRayQueryParameters3D.create(under+Vector3.UP*0.1,under+Vector3.UP*4.5,1,[actor.get_rid()]))
+		if top.is_empty() or top.normal.y> -0.5:
+			return
+		at = top.position-Vector3.UP*(dims.y+0.002)
+	_build_mode.at = at
+	_build_mode.ok = _clear(actor,_build_mode.key,_build_mode.item,at,_build_mode.yaw)
+	_ghost.show()
+	_ghost.global_transform = Transform3D(Basis(Vector3.UP,site.global_rotation.y+float(_build_mode.yaw)),at)
+	_ghost_skin.albedo_color = Color(0.28,1.0,0.60,0.42) if _build_mode.ok else Color(1.0,0.30,0.25,0.42)
+
+
 func _aim_ghost(actor: CharacterBody3D) -> void:
 	var view := get_viewport().get_camera_3d()
 	var site := world.city.get_node_or_null(NodePath(_build_mode.key)) as Node3D
@@ -523,6 +558,9 @@ func _aim_ghost(actor: CharacterBody3D) -> void:
 	var ahead := -view.global_basis.z
 	var space := get_world_3d().direct_space_state
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,eye+ahead*REACH,1,[actor.get_rid()]))
+	if MOUNT.has(_build_mode.item):
+		_aim_mount(actor,site,eye,ahead,hit)
+		return
 	_build_mode.target = -1
 	var at := eye+ahead*3.2
 	if not hit.is_empty():
@@ -695,6 +733,17 @@ func _furnish(site: Node3D, entry: Dictionary) -> Node3D:
 	return prop
 
 
+## Leuchtfläche einer Lampe; county_power.gd schaltet sie.
+func _bulb(parent: Node3D, radius: float, at: Vector3) -> void:
+	var glow := Props.material("#ffeec0")
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.emission_enabled = true
+	glow.emission = Color("#ffeec0")
+	var disc := Props.cylinder(parent,radius,0.012,at,glow)
+	disc.add_to_group("own_lamp")
+	disc.hide()
+
+
 func _build(parent: Node3D,item: String,wood: Material,fabric: Material) -> void:
 	var dims: Vector3 = STOCK[item][2]
 	match item:
@@ -743,10 +792,20 @@ func _build(parent: Node3D,item: String,wood: Material,fabric: Material) -> void
 			Props.box(parent,Vector3(dims.x,dims.y,0.09),Vector3(0,dims.y*0.5,dims.z*0.5-0.045),porcelain)
 		"rug":
 			Props.box(parent,dims,Vector3.UP*dims.y*0.5,fabric)
+		"ceiling_lamp":
+			var brass := Props.material("#8a6c3a",0.6,0.4)
+			Props.cylinder(parent,0.07,0.03,Vector3.UP*0.445,brass)
+			Props.cylinder(parent,0.010,0.24,Vector3.UP*0.32,Props.material("#1d1d1f"))
+			Props.taper(parent,0.205,0.075,0.18,1.0,Vector3.UP*0.11,fabric)
+			_bulb(parent,0.165,Vector3.UP*0.012)
+		"light_switch":
+			Props.box(parent,Vector3(0.10,0.14,0.018),Vector3(0,0.07,0.004),Props.material("#f1ede2"))
+			Props.box(parent,Vector3(0.05,0.075,0.016),Vector3(0,0.07,-0.010),Props.material("#d6d1c4"))
 		"floor_lamp":
 			Props.cylinder(parent,0.19,0.06,Vector3.UP*0.03,wood)
 			Props.cylinder(parent,0.027,1.31,Vector3.UP*0.69,wood)
 			Props.cylinder(parent,0.20,0.30,Vector3.UP*1.43,Props.material("#e6cca2"))
+			_bulb(parent,0.18,Vector3.UP*1.277)
 		"planter":
 			Props.cylinder(parent,0.19,0.30,Vector3.UP*0.15,wood)
 			Props.ellipsoid(parent,Vector3(0.42,0.70,0.40),Vector3.UP*0.66,Props.material("#537b4c"))

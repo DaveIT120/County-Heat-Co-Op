@@ -12,6 +12,7 @@ const FIRST_LENGTH := 3
 const STEP_TIME := 0.8
 var levers := [0.0,0.0,0.0,0.0,0.0,0.0]
 var lamp := -1
+var plate := "ZENTRALAMT · SICHERHEITSTECHNIK · STROMKREIS 7"
 
 
 func _init() -> void:
@@ -92,7 +93,7 @@ func _paint(c: Control,size: Vector2) -> void:
 	var box := Rect2(50,40,size.x-100,size.y-70)
 	c.draw_rect(box,Color("#5d6366"))
 	c.draw_rect(box.grow(-8),Color("#484d50"))
-	label(c,Vector2(size.x*0.5,66),"ZENTRALAMT · SICHERHEITSTECHNIK · STROMKREIS 7",Color("#e7d58a"),13)
+	label(c,Vector2(size.x*0.5,66),plate,Color("#e7d58a"),13)
 	for i in 6:
 		var at := _slot(i)
 		var glow := lamp==i

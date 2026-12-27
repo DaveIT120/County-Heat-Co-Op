@@ -75,6 +75,7 @@ var traffic_stops: Node3D
 var races: Node3D
 var police_moves: Node3D
 var resting: Node3D
+var power: Node3D
 var sleep_picker: Control
 var wounds: Node3D
 var storage: Node3D
@@ -169,6 +170,9 @@ func _ready() -> void:
 	traffic_stops.name = "TrafficStops"
 	add_child(traffic_stops)
 	traffic_stops.setup(self)
+	power = preload("res://county_power.gd").new()
+	add_child(power)
+	power.setup(self)
 	resting = preload("res://resting.gd").new()
 	add_child(resting)
 	resting.setup(self)
@@ -1064,6 +1068,9 @@ func _input(event: InputEvent) -> void:
 				lounge.change_seat(stool)
 				get_viewport().set_input_as_handled()
 				return
+	if _active_panel == null and local_gear and power.handle(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _active_panel == null and local_gear and resting.handle(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -1085,6 +1092,9 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		if event.is_action_pressed("interact") and business.try_collect(local_player):
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("interact") and power.use(local_player):
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("interact") and resting.use(local_player):
@@ -1476,6 +1486,7 @@ func _start_solo(message: String) -> void:
 	races.reset_session()
 	police_moves.reset_session()
 	resting.reset_session()
+	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()
@@ -1511,6 +1522,7 @@ func _host() -> void:
 	races.reset_session()
 	police_moves.reset_session()
 	resting.reset_session()
+	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()
@@ -1551,6 +1563,7 @@ func _join() -> void:
 	races.reset_session()
 	police_moves.reset_session()
 	resting.reset_session()
+	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
 	mod_garage.reset_session()
@@ -1757,6 +1770,7 @@ func _roster_ready(roster: Array) -> void:
 			heist.sync_peer(peer_id)
 		mod_garage.sync_peer(peer_id)
 		resting.sync_peer(peer_id)
+		power.sync_peer(peer_id)
 		groups.sync()
 		_refresh_crew()
 
