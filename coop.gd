@@ -80,6 +80,8 @@ var ordnance: Node3D
 ## Besondere Figuren (county_extras.gd) und Aufträge mit Kontakten (county_quests.gd)
 var extras: Node3D
 var quests: Node3D
+## Viertel und wem sie gehören: county_gangs.gd
+var gangs: Node3D
 ## Zivilisten mit Eigenheiten: county_characters.gd
 var characters: Node3D
 ## Spieler als Ragdoll: county_tumble.gd
@@ -188,6 +190,9 @@ func _ready() -> void:
 	characters = preload("res://county_characters.gd").new()
 	add_child(characters)
 	characters.setup(self)
+	gangs = preload("res://county_gangs.gd").new()
+	add_child(gangs)
+	gangs.setup(self)
 	quests = preload("res://county_quests.gd").new()
 	add_child(quests)
 	quests.setup(self)
@@ -1532,6 +1537,7 @@ func _start_solo(message: String) -> void:
 	ordnance.reset_session()
 	tumble.reset_session()
 	characters.reset_session()
+	gangs.reset_session()
 	extras.reset_session()
 	quests.reset_session()
 	tanks.reset_session()
@@ -1575,6 +1581,7 @@ func _host() -> void:
 	ordnance.reset_session()
 	tumble.reset_session()
 	characters.reset_session()
+	gangs.reset_session()
 	extras.reset_session()
 	quests.reset_session()
 	tanks.reset_session()
@@ -1623,6 +1630,7 @@ func _join() -> void:
 	ordnance.reset_session()
 	tumble.reset_session()
 	characters.reset_session()
+	gangs.reset_session()
 	extras.reset_session()
 	quests.reset_session()
 	tanks.reset_session()
@@ -1816,6 +1824,7 @@ func _roster_ready(roster: Array) -> void:
 			bar.cast.sync_peer(peer_id)
 		extras.sync_peer(peer_id)
 		quests.sync_peer(peer_id)
+		gangs.sync_peer(peer_id)
 		military_base.sync_peer(peer_id)
 		taxi.sync_peer(peer_id)
 		security.sync_test_sites(peer_id)

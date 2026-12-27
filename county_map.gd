@@ -267,6 +267,9 @@ func _draw_overlay() -> void:
 		if view==View.BAR:
 			_draw_bar(chart)
 			return
+		if view==View.GANGS:
+			_draw_gangs(chart)
+			return
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
 	_text(chart.position + Vector2(9, 20), "N", 14, MAP_INK)
 	_draw_bridge(chart)
@@ -1116,7 +1119,12 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var chart := _square()
-			if event.pressed and _has_legend(chart):
+			if view==View.GANGS and not transit_mode:
+				if event.pressed:
+					_gang_drag = event.position
+				elif _gang_drag.is_finite() and _gang_drag.distance_to(event.position)<5.0 and _chart.has_point(event.position):
+					_pick_area(event.position)
+			if event.pressed and view==View.COUNTY and _has_legend(chart):
 				var legend := _legend_rect(chart)
 				if legend.has_point(event.position):
 					_focus_legend_row(floori((event.position.y-legend.position.y)/LEGEND_ROW_HEIGHT),chart)
@@ -1179,6 +1187,12 @@ func next_view() -> void:
 
 func show_view(next: int) -> void:
 	view = next as View
+	if _gang_panel:
+		_gang_panel.hide()
+	if view==View.GANGS and _span>2200.0:
+		_span = 2200.0
+		_center = Vector2.ZERO
+		_last_shader_span = -1.0
 	show_county_view = true
 	_interior_scan = 0.0
 	_render_tick = 0.0
@@ -1248,6 +1262,69 @@ func _draw_quests(chart: Rect2) -> void:
 		var pos := cursor.clamp(chart.position+Vector2(4,30),chart.end-Vector2(wide+8.0,4))
 		_overlay.draw_rect(Rect2(pos+Vector2(6,-26),Vector2(wide,21)),PANEL_COLOR)
 		_text(pos+Vector2(12,-11),caption,13,Ink)
+
+
+var _gang_panel: PanelContainer
+var _gang_drag := Vector2.INF
+
+
+## Wem gehört was: farbige Viertel, ein Klick zeigt den Boss.
+func _draw_gangs(chart: Rect2) -> void:
+	var gangs: Node3D = world.gangs
+	_overlay.draw_rect(chart,Color("#6a7c7c"),false,1.0)
+	if gangs.areas.is_empty():
+		return
+	var ratio := chart.size.x/_span
+	var edge: float = gangs.CELL*ratio
+	var hover := -1
+	var cursor := get_local_mouse_position()
+	if chart.has_point(cursor):
+		hover = gangs.cells.get(Vector2i((_world_at(cursor)/gangs.CELL).floor()),-1)
+	for cell: Vector2i in gangs.cells:
+		var index: int = gangs.cells[cell]
+		var area: Dictionary = gangs.areas[index]
+		var at: Vector2 = chart.get_center()+(Vector2(cell)*float(gangs.CELL)-_center)*ratio
+		var box := Rect2(at,Vector2.ONE*edge).intersection(chart)
+		if not box.has_area():
+			continue
+		var tint := Color("#8d9894") if area.phase=="free" else Color(area.color)
+		_overlay.draw_rect(box,Color(tint,0.62 if index==hover or _gang_panel and _gang_panel.visible and _gang_panel.area==index else 0.40))
+		# Grenzen nur dort, wo ein anderes Viertel beginnt.
+		for side in [[Vector2i(1,0),Vector2(edge,0),Vector2(edge,edge)],[Vector2i(-1,0),Vector2.ZERO,Vector2(0,edge)],[Vector2i(0,1),Vector2(0,edge),Vector2(edge,edge)],[Vector2i(0,-1),Vector2.ZERO,Vector2(edge,0)]]:
+			if gangs.cells.get(cell+side[0],-1)!=index:
+				var a: Vector2 = at+side[1]
+				var b: Vector2 = at+side[2]
+				if chart.has_point(a) and chart.has_point(b):
+					_overlay.draw_line(a,b,tint.lightened(0.25),2.0)
+	for area: Dictionary in gangs.areas:
+		var at: Vector2 = chart.get_center()+(area.center-_center)*ratio
+		if not chart.grow(-14.0).has_point(at):
+			continue
+		var free: bool = area.phase=="free"
+		_overlay.draw_string_outline(ThemeDB.fallback_font,at+Vector2(-90,-2),"frei" if free else str(area.title),HORIZONTAL_ALIGNMENT_CENTER,180,14,6,PANEL_COLOR)
+		_overlay.draw_string(ThemeDB.fallback_font,at+Vector2(-90,-2),"frei" if free else str(area.title),HORIZONTAL_ALIGNMENT_CENTER,180,14,Ink)
+		var below: String = str(area.name)+("" if free or int(area.total)==0 else " · %d/%d" % [area.alive,area.total])
+		_overlay.draw_string_outline(ThemeDB.fallback_font,at+Vector2(-90,14),below,HORIZONTAL_ALIGNMENT_CENTER,180,11,5,PANEL_COLOR)
+		_overlay.draw_string(ThemeDB.fallback_font,at+Vector2(-90,14),below,HORIZONTAL_ALIGNMENT_CENTER,180,11,Color("#cfd9d3"))
+	var player := _local_player()
+	if player:
+		_marker(chart,_xz(_spot(player)),Accent,"Du",_xz(Vector3.FORWARD.rotated(Vector3.UP,player.facing_heading())))
+	_text(Vector2(24,size.y-16),"Viertel anklicken: wer dort das Sagen hat",13,Ink)
+
+
+func _pick_area(at: Vector2) -> void:
+	var index: int = world.gangs.cells.get(Vector2i((_world_at(at)/world.gangs.CELL).floor()),-1)
+	if index<0 or index>=world.gangs.areas.size():
+		if _gang_panel:
+			_gang_panel.hide()
+		return
+	if not _gang_panel:
+		_gang_panel = preload("res://gang_panel.gd").new()
+		_gang_panel.world = world
+		add_child(_gang_panel)
+	_gang_panel.show_area(index)
+	_gang_panel.reset_size()
+	_gang_panel.position = Vector2(minf(_chart.end.x+14.0,size.x-264.0),_chart.position.y)
 
 
 ## Grundriss der Underground Bar mit allen Leuten, die gerade da sind.

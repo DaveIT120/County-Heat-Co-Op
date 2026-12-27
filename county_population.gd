@@ -2351,7 +2351,7 @@ func react_with_sidearm(actor: Citizen, delta: float, pursue := false) -> bool:
 	if pursue and not actor.armed:
 		var foot := suspect.global_position-Vector3.UP*0.82
 		motion = _follow_building_route(actor,foot,4.0,delta,now)
-	var activity := "Verfolgt den Autodieb" if pursue else "Verteidigt sich"
+	var activity := "Greift an" if actor.has_meta("gang") else "Verfolgt den Autodieb" if pursue else "Verteidigt sich"
 	if actor.has_meta("stash_guard") and not actor.armed:
 		activity = "Alarmiert · Hält Stellung"
 	actor.pose(delta,motion,activity,false)
