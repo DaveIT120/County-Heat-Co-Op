@@ -42,6 +42,9 @@ static func build(root: Node3D, item: StringName) -> void:
 		&"park_book":
 			Props.box(root,Vector3(0.18,0.23,0.032),Vector3.ZERO,Props.material("#8c5154"))
 			Props.box(root,Vector3(0.16,0.20,0.036),Vector3(0.01,0,0),Props.material("#e6d9bb"))
+		_ when preload("res://outfit_catalog.gd").item(item).get("slot")==&"mask":
+			# Die Maske, die man wirklich trägt, um die Mitte zwischen den Händen.
+			Items.build(Props.pivot(root,Vector3(0,-0.06,0.03)),item,true)
 		_:
 			# Gläser aus dem optionalen Bar-Figurenpaket (fehlt der Ordner, gibt es sie einfach nicht).
 			if String(item).begins_with("bar_drink_"):

@@ -107,6 +107,9 @@ func _tick_bleeding(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	var own: CharacterBody3D = world.players.get_node_or_null(str(multiplayer.get_unique_id())) if world.in_game else null
+	if own and own.health<=0:
+		own.wake_clock(delta)
 	if _watching>=0.0:
 		_film(delta)
 	if not _bleeding.is_empty():

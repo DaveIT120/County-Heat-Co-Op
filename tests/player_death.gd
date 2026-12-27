@@ -125,8 +125,8 @@ func run() -> void:
 	await frames(10)
 	officer = w.population._cheat_npcs[95]
 	var needs := []
-	stops._tased[1] = {"count":0,"limit":4,"at":w.clock.seconds()}
-	for round in 4:
+	stops._tased.clear()
+	for round in 8:
 		var unit := {"aim":5.0,"recharge":0.0}
 		stops._immune.clear()
 		await until(func():
@@ -134,26 +134,29 @@ func run() -> void:
 			unit.aim = 5.0
 			stops.tase(1,unit,officer,p,null,20.0,w.clock.seconds(),0.1)
 			return stops.phase(1)>=0,5.0)
-		if round==3:
-			check(stops.phase(1)==stops.ARREST,"vierter Treffer: festgenommen")
+		if stops.phase(1)!=stops.STUN:
+			check(false,"Treffer %d nimmt nie von allein fest" % (round+1))
 			break
 		needs.append(stops._need)
-		check(stops.phase(1)==stops.STUN and not p.input_enabled,"Treffer %d: gelähmt, %d-mal drücken" % [round+1,stops._need])
-		await frames(50)
-		for press in 80:
+		# Zehnmal in der Sekunde: so schnell drückt kaum jemand.
+		for press in 60:
 			if stops.phase(1)!=stops.STUN:
 				break
 			stops.press_free()
-			await frames(5)
-		check(stops.phase(1)<0 and p.input_enabled,"losgerissen")
+			await frames(6)
+		if stops.phase(1)<0:
+			check(p.input_enabled,"Treffer %d: losgerissen (%d)" % [round+1,needs.back()])
+		else:
+			break
 		await frames(5)
+	check(needs.size()>=4 and needs.size()<=7,"irgendwann nicht mehr zu schaffen: %s" % [needs])
 	check(needs[0]<needs[1] and needs[1]<needs[2],"wird jedes Mal schwerer")
 	check(await until(func(): return w.wounds._title.text=="Arrested",8.0),"Arrested")
 	await frames(300)
 	check(stops.phase(1)<0 and p.input_enabled,"auf der Wache, frei")
 	# Wer nicht drückt, wird festgenommen
 	officer.global_position = p.global_position+Vector3(0,-0.8,-2)
-	stops._tased[1] = {"count":0,"limit":5,"at":w.clock.seconds()}
+	stops._tased.clear()
 	stops._immune.clear()
 	await until(func():
 		stops.tase(1,{"aim":5.0,"recharge":0.0},officer,p,null,20.0,w.clock.seconds(),0.1)

@@ -2796,17 +2796,25 @@ func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer :
 	if peer>0:
 		var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 		if player:
-			_hide_downed_model(player.model)
+			_hide_downed_model(player)
 		if peer==multiplayer.get_unique_id():
 			world.wounds.fallen(corpse,push)
 
 
-func _hide_downed_model(model: Node3D) -> void:
-	var was_visible := model.visible
-	model.hide()
-	await get_tree().create_timer(preload("res://county_wounds.gd").DEATH_TIME-0.05).timeout
-	if is_instance_valid(model):
-		model.visible = was_visible
+## Die Figur bleibt weg, bis der Spieler wirklich woanders aufwacht. Eine feste Zeit reichte nicht: Bei wenig FPS
+## läuft das Spiel langsamer als die Uhr, dann stand er kurz über seiner eigenen Leiche.
+func _hide_downed_model(player: CharacterBody3D) -> void:
+	var fell := player.global_position
+	var own := player.is_multiplayer_authority()
+	var spent := 0.0
+	while is_instance_valid(player) and spent<20.0:
+		if own and player.health>0 or not own and spent>1.5 and player.global_position.distance_to(fell)>3.0 or not own and spent>9.0:
+			break
+		player.model.hide()
+		spent += get_process_delta_time()
+		await get_tree().process_frame
+	if is_instance_valid(player):
+		player.model.visible = player.third_person if own else true
 
 
 func maintain_delivery_chase(peer: int, at: Vector3, tag: NodePath) -> void:
@@ -3149,6 +3157,94 @@ func _clear_deserted(serial: int) -> void:
 			return
 
 
+const ON_FOOT_RANGE := 17.0
+const RAM_CHANCE := 15
+
+
+## Verdächtiger zu Fuß: In Reichweite steigen alle sofort aus, auch wenn der Wagen kurz davor festhängt (vor
+## dem Spieler, vor einem zweiten Streifenwagen). Bei gelben Sternen hält selten einer stattdessen drauf.
+func _close_in(data: Dictionary, suspect: CharacterBody3D, known: bool, lead: Vector3, now: float, delta: float) -> bool:
+	var car: Vehicle = data.car
+	if data.has("ram_since"):
+		_ram(data,suspect,now,delta)
+		return true
+	if not known or not lead.is_finite() or absf(lead.y-car.global_position.y)>9.0:
+		data.halted = 0.0
+		return false
+	var left := _xy(car.global_position).distance_to(_xy(lead))
+	data.halted = float(data.get("halted",0.0))+delta if absf(car.speed)<0.5 else 0.0
+	if left<44.0 and left>13.0 and not data.has("ram_choice") and data.role in ["police","swat"] and not world.crime.nonlethal(data.peer):
+		data.ram_choice = absi(hash([data.serial,"ram"]))%100<RAM_CHANCE
+		if data.ram_choice and _ram_clear(car,suspect):
+			data.ram_since = now
+			return true
+	if left<ON_FOOT_RANGE or left<44.0 and data.halted>1.0:
+		car.speed = 0.0
+		_disembark(data)
+		return true
+	return false
+
+
+func _ram_clear(car: Vehicle, suspect: CharacterBody3D) -> bool:
+	if absf(suspect.global_position.y-car.global_position.y)>2.0:
+		return false
+	var from := car.global_position+Vector3.UP*0.7
+	var ray := PhysicsRayQueryParameters3D.create(from,Vector3(suspect.global_position.x,from.y,suspect.global_position.z),1,[car.get_rid(),suspect.get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+## Gas geben, auf den Spieler zu. Der Wagen lenkt träge, man kann also ausweichen.
+func _ram(data: Dictionary, suspect: CharacterBody3D, now: float, delta: float) -> void:
+	var car: Vehicle = data.car
+	for officer in data.crew:
+		if is_instance_valid(officer) and officer.health>0:
+			officer.pose_driver(delta)
+	var here := _xy(car.global_position)
+	var away := _xy(suspect.global_position)-here
+	var forward := Vector2(-sin(car.rotation.y),-cos(car.rotation.y))
+	var time := now-float(data.ram_since)
+	if time>5.5 or suspect.health<=0 or time>1.0 and forward.dot(away)<-1.5 or data.get("ram_hit",false) and car.speed<2.0:
+		_end_ram(data)
+		return
+	if not data.get("ram_hit",false):
+		car.rotation.y = rotate_toward(car.rotation.y,atan2(-away.x,-away.y),(2.2 if car.speed<5.0 else 0.85)*delta)
+		forward = Vector2(-sin(car.rotation.y),-cos(car.rotation.y))
+		car.speed = move_toward(car.speed,17.0*clampf(forward.dot(away.normalized()),0.25,1.0),delta*9.0)
+	else:
+		car.speed = move_toward(car.speed,0.0,delta*14.0)
+	var pace := car.speed
+	var hit := _move_traffic_car(car,_traffic_destination(car,here+forward*pace*delta,true))
+	var local := car.to_local(suspect.global_position)
+	if not data.get("ram_hit",false) and pace>3.0 and absf(local.x)<1.35 and local.z>-3.0 and local.z<1.5 and absf(local.y)<2.2:
+		data.ram_hit = true
+		var push := Vector3(forward.x,0.32,forward.y)*pace*0.75
+		if suspect.get_multiplayer_authority()==multiplayer.get_unique_id():
+			_run_over(pace,push)
+		elif multiplayer.is_server():
+			_run_over.rpc_id(suspect.get_multiplayer_authority(),pace,push)
+		return
+	if hit and hit.get_collider() is Citizen and pace>1.5:
+		hit.get_collider().hit_by_vehicle(car,Vector3(forward.x,0,forward.y),pace)
+	elif hit and hit.get_normal().y<0.66 and hit.get_collider()!=suspect:
+		_end_ram(data)
+
+
+func _end_ram(data: Dictionary) -> void:
+	data.erase("ram_since")
+	data.car.speed = 0.0
+	_disembark(data)
+
+
+@rpc("authority","call_remote","reliable")
+func _run_over(pace: float, push: Vector3) -> void:
+	var player := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
+	if not player or player.health<=0 or player.car_pose>0.03:
+		return
+	preload("res://field_audio.gd").play_at(self,&"object_impact",player.global_position,30.0,1.0,0.7)
+	player.velocity = push
+	player.apply_damage(roundi(pace*3.4),player.global_position-push)
+
+
 func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2Array) -> void:
 	var now: float = clock.seconds()
 	var car: Vehicle = data.get("car") if is_instance_valid(data.get("car")) else null
@@ -3241,6 +3337,8 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			data.target = data.crew.front().global_position
 			return
 		car.siren_on = not mafia and not data.role.begins_with("patrol")
+		if wanted and not mafia and not suspect_car and not garage and _close_in(data,suspect,sees_suspect or now-contact<4.0,lead,now,delta):
+			return
 		if wanted and suspect_car and (mafia or sees_suspect):
 			if not data.chasing:
 				data.next_route = 0.0

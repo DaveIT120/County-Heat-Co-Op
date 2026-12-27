@@ -884,10 +884,30 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 ## Hinrichtung (county_execution.gd): Waffe im Gesicht des Opfers, Kolbenstoß, Messer oder Fäuste.
 func _pose_execution(share: float, style: int) -> void:
 	if style==6:
+		_pose_killer(share,style)
+		return
+	var height := _hips.position.y
+	_pose_killer(share,style)
+	_hips.position.y = height
+	# Vorbeugen soll sich nur der Oberkörper. Die Beine hängen an der Hüfte und kippten sonst mit wie eine Rampe.
+	_torso.rotation.x += _hips.rotation.x
+	_hips.rotation.x = 0.0
+	# Beine gerade, Füße am Boden; nur wer eben noch geduckt war, richtet sich aus den Knien auf. Beim
+	# Herantreten laufen sie.
+	var sunk := clampf(-0.02-_hips.position.y,0.0,0.45)
+	var bend := acos(clampf(1.0-sunk/0.75,-1.0,1.0))
+	var still := 1.0-clampf(_walk_weight*2.5,0.0,1.0)
+	for index in 2:
+		_thighs[index].rotation = _thighs[index].rotation.lerp(Vector3(bend,0,(-1.0 if index==0 else 1.0)*0.045),still)
+		_shins[index].rotation = _shins[index].rotation.lerp(Vector3(-bend*1.9,0,0),still)
+
+
+func _pose_killer(share: float, style: int) -> void:
+	if style==6:
 		# Trägt eine Leiche: Hände unter ihren Achseln, etwas nach hinten gelehnt.
 		_held_pistol.hide()
 		_carry_anchor.hide()
-		_hips.rotation.x += 0.10
+		_torso.rotation.x += 0.10
 		_reach_hand(0,Vector3(-0.23,0.13,-0.33),1.0)
 		_reach_hand(1,Vector3(0.23,0.13,-0.33),1.0)
 		return

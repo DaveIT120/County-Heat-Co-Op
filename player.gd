@@ -511,7 +511,7 @@ func _physics_process(delta: float) -> void:
 		bar.tick_player(self,delta)
 		return
 	if health <= 0:
-		_respawn_after -= delta
+		# Läuft in echter Zeit ab, siehe wake_clock(); sonst dauerte der Tod bei wenig FPS länger als die Blende.
 		if _respawn_after > 0.0:
 			return
 		health = 100
@@ -593,6 +593,10 @@ func set_godmode(enabled: bool) -> String:
 	hud.infinite_ammo = enabled
 	hud.queue_redraw()
 	return "Godmode an · Unverwundbar und unbegrenzt Munition" if enabled else "Godmode aus"
+
+
+func wake_clock(delta: float) -> void:
+	_respawn_after -= delta
 
 
 ## Wucht und Ort der letzten Kugel, kurz vor apply_damage gesetzt (melee_world.gd, field_site.gd).

@@ -20,8 +20,8 @@ const GIVE_UP := 140.0
 const LOST_AFTER := 35.0
 const TASER_RANGE := 7.5
 const STUN_TIME := 2.8
-## Aus dem Taser befreien: so lange hat man, die Sprungtaste zu hämmern. Es wird mit jedem Treffer schwerer,
-## und nach drei bis fünf Treffern ist Schluss.
+## Aus dem Taser befreien: so lange hat man, die Sprungtaste zu hämmern. Verloren hat nur, wer es nicht schafft.
+## Es wird mit jedem Treffer schwerer (fight_rate), etwas zufällig, bis es keiner mehr schafft.
 const STRUGGLE := 5.0
 const FREE_TIME := 3.5
 const Sounds := preload("res://field_audio.gd")
@@ -42,11 +42,12 @@ var _verdict: Label
 var _arcs: Array[Dictionary] = []
 var _effect: Tween
 var _releasing := false
-## peer -> {count, limit, at}
+## peer -> {count, at}
 var _tased := {}
 var _immune := {}
 var _fight := 0.0
 var _need := 0
+var _slip := 0.0
 var _fight_until := 0.0
 var _fight_box: Control
 static var _crackle: AudioStreamWAV
@@ -503,7 +504,11 @@ func _chase(unit: Dictionary, player: Node3D, target_car: Node3D, stop: Dictiona
 	for officer in unit.crew:
 		if is_instance_valid(officer) and officer.health>0:
 			officer.pose_driver(delta)
-	if still and gap<(13.0 if target_car else 11.0):
+	# Blauer Stern: in Reichweite sofort aussteigen, auch wenn der Wagen vor dem Spieler oder einem anderen
+	# Streifenwagen festhängt.
+	unit.halted = float(unit.get("halted",0.0))+delta if absf(car.speed)<0.5 else 0.0
+	var close: bool = gap<17.0 or gap<44.0 and unit.halted>1.0 if stop.phase==BLUE else gap<(13.0 if target_car else 11.0)
+	if still and close:
 		car.speed = 0.0
 		if stop.phase==BLUE:
 			population._disembark(unit)
@@ -622,15 +627,12 @@ func tase(peer: int, unit: Dictionary, officer: Node3D, player: CharacterBody3D,
 	if hit:
 		var record: Dictionary = _tased.get(peer,{})
 		if record.is_empty() or now-float(record.at)>240.0:
-			record = {"count":0,"limit":randi_range(3,5)}
+			record = {"count":0}
 		record.count += 1
 		record.at = now
 		_tased[peer] = record
-		if record.count>=record.limit:
-			_arrest(peer,player,now)
-		else:
-			_set_stop(peer,{"phase":STUN,"units":stops[peer].units if stops.has(peer) else PackedInt32Array(),"since":now,"until":now+STRUGGLE,
-				"at":player.global_position,"reason":"","contact":now,"count":record.count,"before":stops.get(peer,{}).duplicate()})
+		_set_stop(peer,{"phase":STUN,"units":stops[peer].units if stops.has(peer) else PackedInt32Array(),"since":now,"until":now+STRUGGLE,
+			"at":player.global_position,"reason":"","contact":now,"rate":fight_rate(record.count)*randf_range(0.88,1.14),"before":stops.get(peer,{}).duplicate()})
 	return true
 
 
@@ -640,9 +642,15 @@ func _arrest(peer: int, player: Node3D, now: float) -> void:
 
 # ---------------------------------------------------------------- Losreißen
 
+## So oft je Sekunde muss man drücken: 3, 4, 6, 8, 12, 16 … Ein Mensch schafft ungefähr sieben bis zehn.
+static func fight_rate(count: int) -> float:
+	return 3.0*pow(1.4,count-1)
+
+
 func _start_fight(state: Dictionary) -> void:
-	var count: int = state.get("count",1)
-	_need = 8+3*(count-1)
+	var rate: float = state.get("rate",3.0)
+	_need = ceili(rate*STRUGGLE*0.6)
+	_slip = rate*0.4
 	_fight = 0.0
 	_fight_until = float(state.until)
 	var player: CharacterBody3D = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
@@ -662,7 +670,6 @@ func _start_fight(state: Dictionary) -> void:
 		_fight_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_fight_box.draw.connect(_draw_fight)
 		_layer.add_child(_fight_box)
-	_fight_box.set_meta("count",count)
 	_fight_box.show()
 
 
@@ -697,7 +704,7 @@ func _draw_fight() -> void:
 func _process(delta: float) -> void:
 	if _need<=0:
 		return
-	_fight = maxf(0.0,_fight-delta*(0.8+0.45*float(_fight_box.get_meta("count"))))
+	_fight = maxf(0.0,_fight-delta*_slip)
 	_fight_box.queue_redraw()
 
 

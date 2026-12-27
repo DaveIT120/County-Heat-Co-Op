@@ -971,7 +971,7 @@ func activity_tool() -> StringName:
 		return &""
 	match pose.y:
 		-19.0: return StringName("lounge_%d_%d" % [drink_index,sips_left])
-		-1.0,-2.0: return &"face_mask"
+		-1.0,-2.0: return outfit[&"mask"] if outfit.get(&"mask",&"")!=&"" else &"face_mask"
 		-3.0: return &"lockpick"
 		-4.0: return &""
 		-5.0: return &"wire_cutters"
