@@ -87,6 +87,32 @@ func run() -> void:
 	market.account(1).money = 500
 	market.purchase(&"pistol")
 	check(market.account(1).money==390,"Pistole gekauft")
+	check(p.gear.inventory.count(&"pistol")==1,"Gekauftes liegt im Inventar")
+	# Schon dabei: Die zweite Pistole liegt auf der Werkbank und lässt sich trotz „Waffe lackieren“ greifen.
+	market.account(1).money = 1000
+	var bench: Vector3 = market.shop.to_global(Vector3(6.1,1.0,-2.0))
+	p.teleport_on_foot(market.shop.to_global(Vector3(6.1,1.0,-0.8)))
+	await frames(40)
+	var known_pickups: Array = w.field_site._pickups.keys()
+	market.purchase(&"pistol")
+	await frames(60)
+	var laid: Array = w.field_site._pickups.keys().filter(func(id): return id not in known_pickups)
+	check(laid.size()==1 and p.gear.inventory.count(&"pistol")==1,"Was nicht geht, liegt auf dem Tisch")
+	if laid.size()==1:
+		var goods: Node3D = w.field_site._pickups[laid[0]]
+		check(goods.global_position.distance_to(bench)<0.9 and goods.global_position.y>bench.y-0.1,"Liegt oben auf der Werkbank")
+		var eye := Camera3D.new()
+		w.add_child(eye)
+		eye.look_at_from_position(p.global_position+Vector3.UP*0.7,goods.global_position)
+		eye.make_current()
+		await frames(2)
+		check(w.field_site.looked_at(p)==laid[0],"E hebt die Ware auf statt zu lackieren")
+		eye.look_at_from_position(p.global_position+Vector3.UP*0.7,bench+Vector3(-0.75,0.15,0.05))
+		await frames(2)
+		check(w.field_site.looked_at(p)==&"gun_paint","Daneben bleibt es beim Lackieren")
+		p.camera.make_current(); eye.queue_free()
+	p.teleport_on_foot(market.shop.to_global(Vector3(0,1,2.0)))
+	await frames(20)
 	market.account(1).money = 50000
 	market.purchase(GOLD)
 	check(market.account(1).money==50000,"Sammlerwaffe ohne Fund nicht käuflich")
@@ -97,7 +123,7 @@ func run() -> void:
 	p.gear.receive_stack(&"compact_pistol",1,{"parts":Catalog.factory_parts(&"compact_pistol"),"loaded":5})
 	p.gear._refresh()
 	check(Book.found(&"compact_pistol"),"Normale Waffe steht in der Enzyklopädie")
-	check(Book.status(GOLD,market,1).state==Book.State.MISSING and Book.status(&"light_mg",market,1).state==Book.State.LOCKED and Book.status(&"pistol",market,1).state==Book.State.BUYABLE,"Zustände: fehlt, gesperrt, käuflich")
+	check(Book.status(GOLD,market,1).state==Book.State.MISSING and Book.status(&"light_mg",market,1).state==Book.State.LOCKED and Book.status(&"heavy_pistol",market,1).state==Book.State.BUYABLE,"Zustände: fehlt, gesperrt, käuflich")
 	# Fund bei Kranich
 	var heist: Node3D = w.heist
 	check(not w.collectors.spot(GOLD).is_finite(),"Vor dem Kampf liegt nichts da")
@@ -152,6 +178,8 @@ func run() -> void:
 	check(w.field_menu._inspect.current().levels==[2,4] and w.field_menu._inspect._title.text=="Ersatzreifen","Fahrzeugteil zeigt Werte je Seltenheit")
 	w.field_menu.stop_inspecting()
 	w._show_panel(null)
+	market._hand_over(1,&"spark_plug",1)
+	check(p.gear.inventory.count(&"spark_plug")==1,"Werkstattteile landen auch im Inventar")
 	# Cheat /collector
 	Book._found = {}
 	for id: StringName in [GOLD,&"vespers_hat"]:

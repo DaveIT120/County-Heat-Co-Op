@@ -81,12 +81,14 @@ func run() -> void:
 		await create_timer(1.0).timeout
 		check(not Book.found(GOLD),"Erhaltene Sammlerwaffe zählt nicht als Fund")
 		w.market.purchase(GOLD)
+		w.market.purchase(&"pistol")
+		check(await until(func(): return player.gear.inventory.count(&"pistol")==1,6.0),"Kauf des Gasts landet in seinem Inventar")
 		w.market.paint_gun(GOLD,{0:Color("#00ff80")})
 		check(await until(func(): return not player.gear.finish(GOLD).is_empty(),8.0),"Waffe des Gasts lackiert")
 	else:
 		var other_player: Node3D = w.players.get_node(str(guest))
 		check(await until(func(): return Color(other_player.model._finish.get(0,Color.BLACK)).is_equal_approx(Color("#00ff80")),20.0),"Host sieht die Farbe an der Waffe des Gasts")
-		check(w.market.account(guest).money==1000-g.PRICE-w.market.GUN_PAINT,"Nur die Lackierung abgebucht")
+		check(w.market.account(guest).money==1000-g.PRICE-w.market.GUN_PAINT-w.market.price(&"pistol"),"Nur Pistole und Lackierung abgebucht")
 	w.heist.quest.crew = PackedInt32Array([1,guest])
 	w.heist.quest.boss_down = true
 	w.heist.quest.scene = "c7"

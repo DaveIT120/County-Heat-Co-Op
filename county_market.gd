@@ -25,6 +25,9 @@ const Wardrobe := preload("res://outfit_catalog.gd")
 var clothing_shop: StaticBody3D
 var shop: Node3D
 var gun_store: Node3D
+## Bezahlte Ware, die gerade zum Käufer unterwegs ist (nur Host).
+var _owed := {}
+var _laid_out := 0
 const GUN_PAINT := 60
 ## Nachkaufen kann man eine Sammlerwaffe erst, wenn man sie selbst gefunden hat. Dafür ist sie teuer.
 const COLLECTOR_PRICE := 15000
@@ -230,7 +233,7 @@ func _workshop_purchase(peer: int, action: StringName, color_index := -1, target
 		_workshop_feedback(peer,"Nicht genug Geld.")
 		return
 	if Parts.PARTS.has(service):
-		world.field_site.spawn_collectible(service,1,{},player.global_position-Vector3.UP*0.32-player.global_basis.z*0.75)
+		_hand_over(peer,service,1)
 	else:
 		var vehicle := _vehicle_in_bay(entry.bay)
 		if not vehicle or (service==&"paint" and target!=vehicle.get_path()):
@@ -499,7 +502,57 @@ func _buy(peer: int, item: StringName) -> void:
 		return
 	wallet.money -= price(item)
 	_publish(peer,wallet)
-	world.field_site.spawn_collectible(item,stock_quantity(item),{},player.global_position-Vector3.UP*0.32-player.global_basis.z*0.75)
+	_hand_over(peer,item,stock_quantity(item))
+
+
+## Gekauftes kommt ins Inventar. Was nicht hineinpasst, legt der Host auf den Tresen oder die Werkbank.
+func _hand_over(peer: int, item: StringName, quantity: int) -> void:
+	_owed[peer] = {"item":item,"quantity":quantity+(int(_owed[peer].quantity) if _owed.get(peer,{}).get("item",&"")==item else 0)}
+	if peer==multiplayer.get_unique_id():
+		_receive_goods(item,quantity)
+	else:
+		_receive_goods.rpc_id(peer,item,quantity)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_goods(item: StringName, quantity: int) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(multiplayer.get_unique_id())
+	var kept: int = player.gear.receive_stack(item,quantity,{}) if player else 0
+	var title := str(Catalog.item(item).name)
+	if player:
+		var owned: bool = kept==0 and Catalog.WEAPONS.has(item) and player.gear.inventory.count(item)>0
+		player.gear.notice("%s · im Inventar" % title if kept==quantity else "%s liegt vor dir · %s" % [title,"hast du schon dabei" if owned else "kein Platz im Inventar"])
+	if multiplayer.is_server():
+		_settle_goods(multiplayer.get_unique_id(),item,quantity,quantity-kept)
+	else:
+		_return_goods.rpc_id(1,item,quantity,quantity-kept)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _return_goods(item: StringName, quantity: int, rest: int) -> void:
+	if multiplayer.is_server():
+		_settle_goods(multiplayer.get_remote_sender_id(),item,quantity,rest)
+
+
+func _settle_goods(peer: int, item: StringName, quantity: int, rest: int) -> void:
+	var open: Dictionary = _owed.get(peer,{})
+	if open.get("item",&"")!=item or quantity<=0:
+		return
+	quantity = mini(quantity,int(open.quantity))
+	open.quantity = int(open.quantity)-quantity
+	rest = clampi(rest,0,quantity)
+	if rest==0:
+		return
+	var player: CharacterBody3D = world.field_site._pickup_player(peer)
+	_laid_out = (_laid_out+1)%5
+	var at: Vector3 = shop.to_global(Vector3(-0.95+_laid_out*0.38,1.30,0.16))
+	if player and gun_store:
+		var bench: Vector3 = shop.to_global(Vector3(5.75+_laid_out*0.20,1.18,-1.98))
+		if player.global_position.distance_squared_to(bench)<player.global_position.distance_squared_to(at):
+			at = bench
+	if player and not _in_gun_store(player):
+		at = player.global_position-Vector3.UP*0.32-player.global_basis.z*0.75
+	world.field_site.spawn_collectible(item,rest,{},at)
 
 
 static func loot_value(item: StringName) -> int:

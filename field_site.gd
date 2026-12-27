@@ -950,6 +950,18 @@ func looked_at(player: CharacterBody3D) -> StringName:
 		return &""
 	var focus: Node = hit.collider
 	var action: StringName = focus.get_meta("interaction", &"")
+	if action in [&"gun_shop",&"gun_paint"]:
+		# Was auf Tresen oder Werkbank liegt, geht vor: durch das große Feld hindurch weitersuchen.
+		ignored.append(hit.collider.get_rid())
+		query.exclude = ignored
+		var behind := get_world_3d().direct_space_state.intersect_ray(query)
+		if not behind.is_empty() and eye.distance_to(behind.position)<=3.2:
+			var goods: Node = behind.collider
+			var found: StringName = goods.get_meta("interaction", &"")
+			while goods != null and goods != self and not goods is Pickup:
+				goods = goods.get_parent()
+			if goods is Pickup and _pickups.has(found):
+				return found
 	while focus != null and focus != self:
 		if focus is Car:
 			if focus.has_meta("county_taxi"):

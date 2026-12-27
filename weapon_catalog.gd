@@ -121,6 +121,8 @@ static func weapon(id: StringName) -> Dictionary:
 		reload = 1.55
 	elif style in [&"belt", &"mounted"]:
 		reload = 2.45
+	if id in PAIRS:
+		reload = 2.30
 	return {
 		"name": row[TITLE], "style": style, "ammo": row[AMMO_ID], "capacity": row[CAPACITY],
 		"interval": row[INTERVAL], "spread": row[SPREAD], "automatic": row[AUTO], "slot": 1 if sidearm else 0,

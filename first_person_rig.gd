@@ -5,6 +5,7 @@ signal animation_cue(action: StringName)
 
 const Props := preload("res://prop_mesh.gd")
 const Debris := preload("res://weapon_debris.gd")
+const Pair := preload("res://pair_motion.gd")
 const Swap := preload("res://reload_swap.gd")
 const Pistol := preload("res://pistol_spec.gd")
 const Catalog := preload("res://weapon_catalog.gd")
@@ -332,6 +333,8 @@ static func _shine(light: DirectionalLight3D, toward: Vector3, color: Color, ene
 func set_equipped(equipped: bool) -> void:
 	_pistol_held = equipped
 	_weapon.visible = equipped
+	if is_instance_valid(_twin):
+		_twin.visible = equipped
 
 
 func set_skin(tint: Color) -> void:
@@ -410,6 +413,8 @@ var _twin: Node3D
 var _twin_geometry: Node3D
 var _twin_parts := {}
 var _shot_side := 1
+var _loaders: Array[Node3D] = []
+var _pair_dumped := false
 
 
 func set_weapon(id: StringName, paint := {}) -> void:
@@ -539,6 +544,11 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	var sneaking := executing and service.y<=-27.0 and not stowing
 	var choking := executing and service.y<=-25.0 and not sneaking and not stowing
 	_weapon.visible = _pistol_held and not servicing and not choking and not stowing
+	# Die zweite Waffe verschwindet immer zusammen mit der ersten.
+	if is_instance_valid(_twin):
+		_twin.visible = _weapon.visible and not executing and not _customizing
+	for loader in _loaders:
+		loader.hide()
 	if is_instance_valid(_carried):
 		_carried.visible = not servicing and not choking and not stowing
 	if is_instance_valid(_carried_twin):
@@ -553,7 +563,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_phase = fposmod(_phase + delta * (4.5 + planar_speed * 0.56 + _running * 3.8), TAU)
 	_rig.position.y = cos(_phase * 2.0) * _motion * lerpf(0.009, 0.023, _running) * unsteady
 	_rig.rotation.z = sin(_phase) * _motion * lerpf(0.012, 0.036, _running) * unsteady
-	var optical := can_aim and _ads_weight > 0.66 and Catalog.OPTICAL_ZOOM.has(_sight)
+	var optical := can_aim and not is_instance_valid(_twin) and _ads_weight > 0.66 and Catalog.OPTICAL_ZOOM.has(_sight)
 	var sniper := _sight in Catalog.SNIPER_OPTICS
 	_scope_view.visible = optical and sniper
 	_scope_lens.visible = optical
@@ -792,6 +802,16 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			var bounce := Vector3(sin(_phase) * 0.012, absf(cos(_phase)) * 0.020, 0.0) * _motion
 			_weapon.position = _weapon.position.lerp(Vector3(0.235, -0.195, -0.47) + bounce, up)
 			_weapon.rotation = _weapon.rotation.lerp(Vector3(1.36, -0.06, 0.10 + sin(_phase) * 0.05), up)
+	var whirl := 0.0
+	if pair and action != &"":
+		var move := Pair.pose(action, action_progress())
+		_weapon.position = _hold() + move.at
+		_weapon.rotation = _lean() * (1.0 - float(move.weight)) + move.turn
+		if action == &"pickup":
+			_weapon.position.y -= 0.42 * (1.0 - smoothstep(0.0, 0.16, action_progress()))
+		_parts.magazine.position.x = _mag_rest.x - 0.066 * float(move.open)
+		_parts.magazine.rotation.z = move.roll
+		whirl = move.spin
 	if executing:
 		_pose_execution(int(-service.y)-20, service.x, snap * profile.w, snap * profile.x)
 	Models.pose_mount(_parts, deployment)
@@ -806,8 +826,6 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		# Handgelenke nach außen, damit die Unterarme auseinanderlaufen.
 		_right.basis = _right.basis*Basis(Vector3.UP,0.34)
 		_left.basis = _left.basis*Basis(Vector3.UP,-0.34)
-	if pair:
-		_twin.visible = _weapon.visible and not executing and not _customizing
 	if pair and _twin.visible:
 		_twin.position = _weapon.position * Vector3(-1, 1, 1) + Vector3(0, 0, (twin_snap - snap) * profile.w * unsteady)
 		_twin.rotation = _weapon.rotation * Vector3(1, -1, -1) + Vector3((twin_snap - snap) * profile.x * unsteady, 0, 0)
@@ -815,6 +833,16 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_twin_parts.magazine.rotation = _parts.magazine.rotation * Vector3(1, 1, -1)
 		_left.position = _twin.position + _twin.basis * (PISTOL_GRIP_AT * Vector3(-1, 1, 1))
 		_left.basis = _twin.basis * Basis(Vector3.UP, -0.34)
+		if action != &"":
+			# Beim Kreuzen liegt die linke Waffe näher am Auge, damit sich die Läufe nicht durchdringen.
+			var nearer := Vector3(0, 0, 0.055) * smoothstep(0.1, 0.6, _weapon.rotation.y)
+			_twin.position += nearer
+			_left.position += nearer
+		if action == &"reload":
+			_pose_loaders(action_progress(), visible_view)
+		if whirl > 0.0:
+			_weapon.transform = Pair.spun(_weapon.transform, whirl)
+			_twin.transform = Pair.spun(_twin.transform, whirl)
 		_flash.transform = _weapon.transform.affine_inverse() * _twin.transform if _shot_side == 1 else Transform3D.IDENTITY
 		_flash.transform = _flash.transform * Transform3D(Basis.IDENTITY, Models.muzzle_offset(_parts, _parts.suppressor.visible))
 	elif _style == &"revolver" and action == &"" and not executing and not _customizing:
@@ -861,6 +889,36 @@ func _pose_execution(style: int, share: float, back: float, rise: float) -> void
 		var pull := maxf(0.0, -strike)
 		_weapon.position = _weapon.position.lerp(Vector3(0.10 - push * 0.09, -0.16 + pull * 0.05 + push * 0.05, -0.42 + pull * 0.12 - push * 0.24), turn)
 		_weapon.rotation = _weapon.rotation.lerp(Vector3(0.35, 1.25, 0.25), turn)
+
+
+## Leere Hülsen fallen aus beiden Trommeln, dann fliegen zwei Schnelllader hinein.
+func _pose_loaders(progress: float, visible_view: bool) -> void:
+	if progress >= Pair.DUMP and not _pair_dumped:
+		_pair_dumped = true
+		if visible_view:
+			for gun: Node3D in [_weapon, _twin]:
+				var chamber: Node3D = (_parts if gun == _weapon else _twin_parts).magazine
+				for i in 6:
+					var angle := TAU * i / 6.0
+					var fall := Vector3(cos(angle) * 0.35, -0.90, 0.25 + sin(angle) * 0.25).normalized()
+					Debris.casing(_rig.get_parent(), Transform3D(Basis(Quaternion(Vector3.RIGHT, fall)), chamber.to_global(Vector3(cos(angle) * 0.022, sin(angle) * 0.022, 0.04))), false, 0.85)
+	if _loaders.is_empty():
+		for side in 2:
+			var loader := Props.pivot(_rig, Vector3.ZERO)
+			var brass := Props.material("#dca737", 0.45, 0.3)
+			Props.cylinder(loader, 0.029, 0.012, Vector3(0, 0, 0.030), Props.material("#23282b", 0.3, 0.5)).rotation.x = PI * 0.5
+			Props.cylinder(loader, 0.011, 0.024, Vector3(0, 0, 0.046), Props.material("#432525", 0.1, 0.45)).rotation.x = PI * 0.5
+			for i in 6:
+				Props.cylinder(loader, 0.0068, 0.045, Vector3(cos(TAU * i / 6.0) * 0.022, sin(TAU * i / 6.0) * 0.022, 0.004), brass).rotation.x = PI * 0.5
+			_loaders.append(loader)
+	for side in 2:
+		var gun: Node3D = _weapon if side == 0 else _twin
+		var chamber: Node3D = (_parts if side == 0 else _twin_parts).magazine
+		var seat := gun.transform * Transform3D(Basis.IDENTITY, chamber.position + Vector3(0, 0, 0.020))
+		var at: Variant = Pair.loader(progress, seat, 1.0 if side == 0 else -1.0)
+		_loaders[side].visible = at != null
+		if at != null:
+			_loaders[side].transform = at
 
 
 func _aim_distance() -> float:
@@ -1015,6 +1073,20 @@ func play_action(next: StringName) -> void:
 	action = next
 	_reset_weapon_pose()
 	_timeline = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if is_instance_valid(_twin):
+		# Paar: Die Haltung kommt jedes Bild aus pair_motion.gd, hier laufen nur Zeit und Geräusche.
+		_action_duration = _reload_time if action == &"reload" else Pair.INSPECT_TIME
+		if action == &"pickup":
+			for bar in _letterbox:
+				bar.show()
+		var cue := Pair.SHUT if action == &"reload" else 0.60
+		_timeline.tween_interval(_action_duration * 0.10)
+		_timeline.tween_callback(animation_cue.emit.bind(action))
+		_timeline.tween_interval(_action_duration * (cue - 0.10))
+		_timeline.tween_callback(animation_cue.emit.bind(&"pair_latch"))
+		_timeline.tween_interval(_action_duration * (1.0 - cue))
+		_timeline.finished.connect(_finish_action.bind(next))
+		return
 	match action:
 		&"pickup":
 			_action_duration = Pistol.PICKUP_TIME
@@ -1066,7 +1138,7 @@ func _apply_feel(_delta: float, cycling: float) -> void:
 
 
 func _uses_detachable_feed() -> bool:
-	return _style in Catalog.BOX_PROFILES or _magazine_part != &""
+	return not is_instance_valid(_twin) and (_style in Catalog.BOX_PROFILES or _magazine_part != &"")
 
 
 func _pose_feed_swap(progress: float, visible_view: bool) -> void:
@@ -1165,6 +1237,9 @@ func _pose(at: Vector3, angles: Vector3, duration: float) -> void:
 func _reset_weapon_pose() -> void:
 	_clear_new_clip()
 	_clip_released = false
+	_pair_dumped = false
+	for loader in _loaders:
+		loader.hide()
 	_parts.feed_mount.show()
 	_weapon.position = _hold()
 	_weapon.rotation = Vector3.ZERO

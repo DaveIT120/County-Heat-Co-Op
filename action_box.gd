@@ -22,7 +22,7 @@ const SIGNS := [
 	["down","ablegen|abstellen"],
 	["cut","schneiden|manipulieren|kabel|abschrauben|kappen"],
 	["talk","sprechen|reden"],
-	["coin","kaufen|verkauf|katalog|laden|schwarzmarkt|bestellen|beute"],
+	["coin","waffe lackieren|kaufen|verkauf|katalog|laden|schwarzmarkt|bestellen|beute"],
 	["wheel","einsteigen|aussteigen|besteigen|fahrer|motor|scheinwerfer|radio|taxi|hubschrauber|landen|anhalten|reifen|teil am auto|werkstatt|lackieren|reparieren"],
 	["box","kofferraum|handschuhfach|tasche|kiste|paket|schublade|fach|schrank|tresor|truhe"],
 	["lift","aufzug|etage|stock|treppe|ebene"],

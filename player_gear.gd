@@ -314,7 +314,8 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 		smoothstep(0.02,0.43,deployment_time))
 	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0
 	var full_scope: bool = first_person_aim and sniper
-	player.hud.set_aim_display(first_person_aim, scope_zoom, full_scope)
+	# Mit zwei Waffen gibt es kein Visier vor dem Auge, das Fadenkreuz bleibt.
+	player.hud.set_aim_display(first_person_aim and not weapon_id in Catalog.PAIRS, scope_zoom, full_scope)
 	if site != null:
 		site.get_parent().set_scope_only(full_scope)
 	player.hud.set_throw_charge(throw_charge)
@@ -1285,7 +1286,9 @@ func _zoom(target: float, time: float) -> void:
 
 
 func _animation_sound(action: StringName) -> void:
-	if action!=&"reload":
+	if action==&"pair_latch":
+		_play_sound(&"latch")
+	elif action!=&"reload":
 		_play_sound(&"cloth" if action==&"inspect" else &"pickup")
 
 

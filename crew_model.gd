@@ -757,7 +757,8 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 			_held_pistol.rotation.x -= sin(deployment*PI)*0.27
 		if is_instance_valid(_twin):
 			_twin.visible = not executing
-			_twin.rotation = _held_pistol.rotation*Vector3(1,-1,-1)
+			if (kit & 12)==0:
+				_twin.rotation = _held_pistol.rotation*Vector3(1,-1,-1)
 		if _weapon_style==&"revolver" and (kit & 14)==0 and seat<0.04 and not executing and slide<0.2:
 			_raise_revolver(stride)
 	else:
@@ -1157,7 +1158,7 @@ func _pose_weapon_action(kit: int, progress: float) -> void:
 	var slide: Node3D = _held_parts.slide
 	var front: Node3D = _held_parts.get("front")
 	feed.show()
-	var swapping: bool = (kit & 4) != 0 and _weapon_style not in [&"pump",&"tube",&"break"] and (_weapon_style in Catalog.BOX_PROFILES or Catalog.decode_parts(kit >> 4).magazine != &"")
+	var swapping: bool = (kit & 4) != 0 and not is_instance_valid(_twin) and _weapon_style not in [&"pump",&"tube",&"break"] and (_weapon_style in Catalog.BOX_PROFILES or Catalog.decode_parts(kit >> 4).magazine != &"")
 	if not swapping:
 		_clear_new_clip()
 		_clip_released = false
@@ -1168,7 +1169,12 @@ func _pose_weapon_action(kit: int, progress: float) -> void:
 	if front != null:
 		front.rotation.x = 0.0
 	_held_pistol.rotation = Vector3(-1.40, 0.0, 0.0)
+	if is_instance_valid(_twin):
+		_twin_parts.magazine.transform = chamber.transform
 	if (kit & 12) == 0:
+		return
+	if is_instance_valid(_twin):
+		_pose_pair(kit,progress,chamber)
 		return
 	var lift := smoothstep(0.0, 0.19, progress) * (1.0 - smoothstep(0.77, 1.0, progress))
 	_head.rotation.x -= (0.23 if (kit & 4) != 0 else 0.18) * lift
@@ -1199,6 +1205,27 @@ func _pose_weapon_action(kit: int, progress: float) -> void:
 		elbow.rotation.x += lift * 0.27
 		_held_pistol.rotation += Vector3(0.24, roll * 0.48, roll) * lift
 	_reach_hand(0, _torso.to_local(_geometry.to_global(touch)), lift)
+
+
+## Zwei Waffen: beide Hände vor die Brust, Bewegung wie in der Ich-Ansicht (pair_motion.gd).
+func _pose_pair(kit: int, progress: float, chamber: Node3D) -> void:
+	const Pair := preload("res://pair_motion.gd")
+	var move := Pair.pose(&"reload" if (kit & 4)!=0 else &"inspect",progress)
+	var lift: float = move.weight
+	chamber.position.x -= 0.066*float(move.open)
+	chamber.rotation.z = move.roll
+	var other: Node3D = _twin_parts.magazine
+	other.position = Vector3(_mag_rest.x*2.0-chamber.position.x,chamber.position.y,chamber.position.z)
+	other.rotation.z = -chamber.rotation.z
+	_head.rotation.x -= 0.16*lift
+	for hand in [1,0]:
+		var side := 1.0 if hand==1 else -1.0
+		_reach_hand(hand,Vector3(side*(0.19+move.at.x),0.30+move.at.y,-0.36+move.at.z),lift)
+		var gun: Node3D = _held_pistol if hand==1 else _twin
+		var aimed := _torso.global_basis.orthonormalized()*Basis.from_euler(Vector3(move.turn.x,side*move.turn.y,side*move.turn.z))*Basis(Vector3.RIGHT,move.spin)
+		if hand==0:
+			_twin.rotation = Vector3(-1.40,0,0)
+		gun.global_basis = gun.global_basis.orthonormalized().slerp(aimed,smoothstep(0.0,0.6,lift))
 
 
 func _pose_feed_swap(feed: Node3D, progress: float, lift: float) -> void:
