@@ -273,7 +273,7 @@ Double left click takes an item into the hand. F shows the item under the mouse,
 
 ## Wounds, death and arrest
 
-- A shot into the arm can take it off: always with a shotgun, often with rifles, sometimes with pistols. The victim drops out of the fight, runs away and bleeds out after seven seconds. A shotgun blast into the chest blows the upper body apart. Military base soldiers and heist guards are not affected by arm loss.
+- A shot into the arm can take it off: always with a shotgun, often with rifles, sometimes with pistols. Armed victims drop a rifle or shotgun, draw a pistol with the other hand and fight on, bleeding out after 22 seconds; the pistol is not dropped on death. Unarmed victims, and anyone who loses both arms, run away and bleed out after seven seconds. A shotgun blast into the chest blows the upper body apart. Military base soldiers and heist guards are not affected by arm loss.
 - The player bleeds when hit and leaves a trail. On death the camera shows the fall, including lost head or torso, then the screen turns black with "K. I. A" (`county_wounds.gd`).
 - A taser hit can be shaken off by hammering the jump key. It gets harder each time, and after three to five hits (random) the player is arrested. The screen then shows "Arrested".
 - Patrols carry pistols, submachine guns or shotguns, SWAT also carbines (`_issue_weapon` in `county_population.gd`).

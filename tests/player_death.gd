@@ -164,8 +164,32 @@ func run() -> void:
 	w.crime.reset_session()
 	p.godmode = true
 	p.teleport_on_foot(S+Vector3(0,0.95,8))
-	for model in ["police","civilian"]:
-		var serial := 110 if model=="police" else 111
+	# Ein Arm weg: Der Polizist lässt die Flinte fallen und schießt mit der anderen Hand und Pistole weiter.
+	for side in 2:
+		w.population._spawn_cheat_npc(105+side,"police",Transform3D(Basis(Vector3.UP,PI),S+Vector3(side*2.0,0,2)),100)
+		await frames(8)
+		var cop = w.population._cheat_npcs[105+side]
+		cop.duty_weapon = &"pump_shotgun"
+		cop.armed = true
+		var lying: int = w.field_site._pickups.size()
+		cop.wound_power = 3
+		cop.wound_point = cop.to_global(Vector3(-0.27 if side==0 else 0.27,1.2,0))
+		cop.receive_shot(200,p.global_position,1,1.0,cop.wound_point)
+		cop.armed = true
+		check(cop.lost_arms==Gore.ARM[side] and cop.armed and not cop.maimed() and cop.duty_weapon==&"pistol","Arm %d ab: kämpft mit der Pistole weiter" % side)
+		check(w.field_site._pickups.size()==lying+1,"die Flinte liegt am Boden")
+		cop.response_look = p.global_position
+		cop.pose(0.016,Vector3.ZERO,"Im Einsatz",false)
+		check(cop.body._held_pistol.get_parent()==cop.body._forearms[1-side],"Pistole in der anderen Hand")
+		check(cop.take_death_items().all(func(item): return item.id!=&"pistol"),"die Pistole lässt er beim Tod nicht fallen")
+		cop.wound_power = 3
+		cop.wound_point = cop.to_global(Vector3(0.27 if side==0 else -0.27,1.2,0))
+		await frames(25)
+		cop.receive_shot(200,p.global_position,1,1.0,cop.wound_point)
+		cop.armed = true
+		check(cop.lost_arms==6 and not cop.armed and cop.maimed(),"beide Arme ab: rennt weg")
+	for model in ["civilian"]:
+		var serial := 111
 		w.population._spawn_cheat_npc(serial,model,Transform3D(Basis(Vector3.UP,PI),S+Vector3(0,0,2)),100)
 		await frames(8)
 		var target = w.population._cheat_npcs[serial]

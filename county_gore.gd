@@ -191,6 +191,23 @@ func death(at: Vector3, way: Vector3, wound: int, skin := Color("#c98e69"), hair
 	Sounds.play_at(self,&"gore_burst" if head or power>=3 else &"gore_hit",at,24.0,-4.0 if head else -9.0,randf_range(0.92,1.08))
 
 
+## Wunde an der Schulter: rotes Fleisch, das aus der Seite des Rumpfs kommt, in der Mitte der Knochen.
+## torso ist die Figur, deren Breite zählt; parent bekommt die Wunde, at ist der Ansatz des Arms im Rumpf.
+static func shoulder(parent: Node3D, torso: Node3D, at: Vector3, into := Transform3D.IDENTITY) -> void:
+	var half := 0.19
+	for child in torso.get_children():
+		if child is MeshInstance3D and child.visible and child.mesh:
+			var box: AABB = child.transform*child.get_aabb()
+			if box.size.y>0.2 and box.position.y<at.y and box.end.y>at.y-0.12:
+				half = maxf(half,box.end.x)
+	var side := signf(at.x)
+	var spot := Vector3(side*(half-0.012),at.y-0.055,at.z)
+	for layer in [[Vector3(0.050,0.150,0.150),Vector3.ZERO,"#d3060a"],[Vector3(0.040,0.100,0.105),Vector3(side*0.022,-0.004,0),"#a30408"],[Vector3(0.036,0.038,0.038),Vector3(side*0.040,0,0),"#ddd0b4"]]:
+		var piece := Props.box(parent,layer[0],Vector3.ZERO,Props.material(layer[2],0.0,0.30))
+		piece.transform = into*Transform3D(Basis.IDENTITY,spot+layer[1])
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 ## Abgeschossenes Teil einer lebenden Figur: Kopie der sichtbaren Meshes, die wegfliegt und liegen bleibt.
 func fling(limb: Node3D, push: Vector3) -> void:
 	if not _in_view(limb.global_position):

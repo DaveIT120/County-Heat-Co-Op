@@ -17,7 +17,7 @@ const BODY := preload("res://crew_body.gdshader")
 const SEVERED_LIFE := 6.5
 ## Leichenteile stoßen aneinander, auch an die anderer Leichen. Gelenke bewegen sich nur so weit wie echte.
 const FLESH_LAYER := 1<<12
-const STUMP := "#5a0a0c"
+const STUMP := "#c4060a"
 var _parts: Array[RigidBody3D] = []
 var _severed: Array[RigidBody3D] = []
 ## Abgerissene Teile (county_gore.gd): Der Kopf fehlt ganz, Arme und Beine fliegen einzeln davon.
@@ -104,12 +104,14 @@ func _build_from(source: Node3D, push: Vector3, point: Vector3) -> void:
 		elif (wound&Gore.ARM[side])==0:
 			_link(torso, upper, arms[side], "shoulder", -1.0 if side==0 else 1.0)
 		else:
-			_stump(torso,arms[side],Vector3(0.05,0.12,0.12))
+			Gore.shoulder(torso,torso_pivot,arms[side].position,torso.global_transform.affine_inverse()*torso_pivot.global_transform)
 			if arms[side].visible:
 				_tear(upper,lower,arms[side])
 			else:
 				# Der liegt schon irgendwo anders.
 				_severed.append_array([upper,lower])
+				for gone in [upper,lower]:
+					gone.hide()
 		_link(upper, lower, forearms[side], "elbow")
 		upper.set_meta("slot","arm%d" % side)
 		lower.set_meta("slot","forearm%d" % side)

@@ -150,8 +150,6 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		_dress_uhrwerk(response_uniform)
 	elif police:
 		_build_uniform()
-	if (police or not response_uniform.is_empty()) and appearance.has("detail_seed"):
-		_uniform_variety(int(appearance.detail_seed), response_uniform if not response_uniform.is_empty() else "police")
 
 	for side in [-1.0, 1.0]:
 		var arm := _pivot(_torso, Vector3(side * 0.275, 0.35, 0))
@@ -174,6 +172,9 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		_thighs.append(thigh)
 		_shins.append(shin)
 
+	# Erst jetzt: Die Streifen am Ärmel gehören zum Arm.
+	if (police or not response_uniform.is_empty()) and appearance.has("detail_seed"):
+		_uniform_variety(int(appearance.detail_seed), response_uniform if not response_uniform.is_empty() else "police")
 	_held_pistol = Props.pivot(_forearms[1], Vector3(0.012, -0.240, -0.032))
 	_held_pistol.rotation.x = -1.40
 	_held_pistol.hide()
@@ -431,7 +432,7 @@ func _uniform_variety(seed_value: int, kind: String) -> void:
 	if kind in ["police", "military"] and rank>0:
 		for arm_side in [-1.0, 1.0]:
 			for i in rank:
-				var stripe := Props.box(_torso, Vector3(0.012, 0.010, 0.11), Vector3(arm_side*0.336, 0.30-i*0.018, 0), gold if kind=="police" else Props.material("#c9b98a"))
+				var stripe := Props.box(_arms[0 if arm_side<0.0 else 1], Vector3(0.012, 0.010, 0.11), Vector3(arm_side*0.336, 0.30-i*0.018, 0)-_arms[0 if arm_side<0.0 else 1].position, gold if kind=="police" else Props.material("#c9b98a"))
 				stripe.rotation.z = arm_side*0.35
 	if kind!="mafia":
 		var tag := Props.box(_torso, Vector3(0.062, 0.016, 0.006), Vector3(0.098, 0.336, -0.130), Props.material("#e8e2d0" if kind=="police" else "#3a4630"))
@@ -1278,6 +1279,14 @@ func _reach_hand(index: int, target: Vector3, weight: float) -> void:
 	var forearm_pose := _arm_basis(shoulder + inward * distance - elbow)
 	arm.basis = arm.basis.slerp(shoulder_pose, weight)
 	forearm.basis = forearm.basis.slerp(shoulder_pose.inverse() * forearm_pose, weight)
+
+
+## Nur noch ein Arm: ausgestreckt zielen, ohne stützende Hand.
+func aim_one_handed(hand: int, aim: Vector2) -> void:
+	var side := -1.0 if hand==0 else 1.0
+	var way := Basis.from_euler(Vector3(aim.x,aim.y,0))*Vector3.FORWARD
+	_reach_hand(hand,Vector3(side*0.10,0.36,0.0)+way*0.60,1.0)
+	_held_pistol.global_basis = global_basis.orthonormalized()*Basis.from_euler(Vector3(aim.x,aim.y,0))
 
 
 func _arm_basis(toward: Vector3) -> Basis:

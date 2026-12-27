@@ -101,7 +101,11 @@ func run() -> void:
 		officer.wound_power = 3
 		officer.wound_point = officer.to_global(Vector3(0.27,1.2,0))
 		officer.receive_shot(40,shooter.global_position,guest,1.0,officer.wound_point)
-	check(await until(func(): return is_instance_valid(officer) and officer.lost_arms!=0,5.0),"Arm ab auf beiden Seiten")
+		await create_timer(1.2).timeout
+		officer.wound_power = 3
+		officer.wound_point = officer.to_global(Vector3(-0.27,1.2,0))
+		officer.receive_shot(40,shooter.global_position,guest,1.0,officer.wound_point)
+	check(await until(func(): return is_instance_valid(officer) and officer.lost_arms==6,8.0),"beide Arme ab auf beiden Seiten")
 	check(not officer.armed and not officer.body._arms[1].visible,"ohne Waffe, Arm unsichtbar")
 	check(await until(func(): return not is_instance_valid(officer) or officer.health==0,12.0),"verblutet auf beiden Seiten")
 	print("failures: ",failures)

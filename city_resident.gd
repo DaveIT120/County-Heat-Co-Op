@@ -13,11 +13,14 @@ var health := 100
 var uniform := false
 var armed := false:
 	set(value):
-		armed = value and lost_arms==0
-## Abgeschossene Arme (Bits wie Gore.ARM). Wer einen verliert, schießt nicht mehr, rennt weg und verblutet.
+		armed = value and not _helpless()
+## Abgeschossene Arme (Bits wie Gore.ARM). Bewaffnete kämpfen mit dem anderen Arm und einer Pistole weiter; wer
+## beide verliert (oder unbewaffnet ist), rennt weg. Verbluten tun alle, Kämpfer langsamer.
 var lost_arms := 0
 var bleed_until := -1.0
 const BLEED_TIME := 7.0
+const BLEED_FIGHTING := 22.0
+var _dropped_main := false
 var idle_time := 0.0
 var reaction := 0.0
 var impact_left := 0.0
@@ -412,7 +415,9 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 		damage = mini(damage,health-1)
 		fatal_point = Vector3.INF
 		_spared_until = get_parent().clock.seconds()+0.30
-		maim(lost_arms|arm,bleed_until if bleed_until>0.0 else get_parent().clock.seconds()+BLEED_TIME,from,attacker)
+		var both: bool = lost_arms!=0
+		var until: float = get_parent().clock.seconds()+(BLEED_FIGHTING if _fighter() and not both else BLEED_TIME)
+		maim(lost_arms|arm,minf(until,bleed_until) if bleed_until>0.0 else until,from,attacker)
 	elif damage>=health and multiplayer.is_server():
 		if _may_be_injured():
 			damage = health-1
@@ -452,8 +457,32 @@ func _arm_hit() -> int:
 	return bit if (lost_arms&bit)==0 and randf()<[0.0,0.35,0.8,1.0][wound_power] else 0
 
 
+func _fighter() -> bool:
+	return uniform or response_uniform!="" or civilian_sidearm!=&""
+
+
+func _helpless() -> bool:
+	return lost_arms!=0 and (lost_arms==6 or not _fighter())
+
+
+## Kann nicht mehr kämpfen und flieht.
 func maimed() -> bool:
-	return health>0 and lost_arms!=0
+	return health>0 and _helpless()
+
+
+## Gewehr oder Flinte kann man mit einer Hand nicht halten: Sie fällt hin, er zieht die Pistole.
+func _draw_sidearm() -> void:
+	var main := duty_weapon if uniform else civilian_sidearm
+	if main==&"" or Catalog.weapon(main).style in [&"pistol",&"revolver"]:
+		return
+	_dropped_main = true
+	if uniform:
+		duty_weapon = &"pistol"
+	else:
+		civilian_sidearm = &"pistol"
+		duty_weapon = &"pistol"
+	if multiplayer.is_server():
+		get_parent().world.field_site.spawn_collectible(main,1,{},global_position+global_basis.x*0.45+Vector3.UP*0.8)
 
 
 ## Auf jedem Rechner: Arm fliegt weg, Waffe weg, Flucht vor dem Schützen.
@@ -468,11 +497,17 @@ func maim(arms: int, until: float, from: Vector3, attacker: int) -> void:
 			world.gore.death(to_global(Vector3(-0.27 if side==0 else 0.27,1.22,0)),push,Gore.ARM[side]|2<<8)
 	lost_arms = arms
 	bleed_until = until
-	armed = false
 	injured_until = -1.0
+	call_progress = -1.0
+	_hide_lost()
+	world.wounds.bleed_out(self)
+	if not _helpless():
+		_draw_sidearm()
+		next_response_action = maxf(next_response_action,get_parent().clock.seconds()+1.4)
+		return
+	armed = false
 	defense_peer = 0
 	response_look = Vector3.INF
-	call_progress = -1.0
 	panic_until = until+2.0
 	panic_since = get_parent().clock.seconds()
 	panic_peer = attacker
@@ -484,8 +519,6 @@ func maim(arms: int, until: float, from: Vector3, attacker: int) -> void:
 	panic_trapped = false
 	panic_check = INF
 	navigation.clear()
-	_hide_lost()
-	world.wounds.bleed_out(self)
 
 
 func _hide_lost() -> void:
@@ -495,14 +528,13 @@ func _hide_lost() -> void:
 	for side in 2:
 		if (lost_arms&Gore.ARM[side])!=0 and body._arms[side].visible:
 			body._arms[side].hide()
-			var stump := preload("res://prop_mesh.gd").box(body._torso,Vector3(0.05,0.12,0.12),body._arms[side].position,preload("res://prop_mesh.gd").material("#5a0a0c",0.0,0.25))
-			stump.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			Gore.shoulder(body._torso,body._torso,body._arms[side].position)
 
 
 func take_death_items() -> Array:
 	var items: Array = []
 	var weapon := duty_weapon if uniform else civilian_sidearm
-	if weapon!=&"":
+	if weapon!=&"" and not _dropped_main:
 		items.append({"id":weapon,"quantity":1})
 		items.append({"id":Catalog.weapon(weapon).ammo,"quantity":12})
 	if response_uniform in ["swat","military","swat_shield","swat_medic"]:
@@ -768,7 +800,9 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 			if mode.y==-13.0:
 				prop = &"county_phone"
 		body.expression = _expression(activity,laying,surrender)
-		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,float(seated),duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0),mode,prop)
+		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,float(seated),duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0),mode,prop,Vector2.ZERO,0.0,false,0 if lost_arms==4 else 1)
+		if lost_arms!=0 and armed:
+			body.aim_one_handed(0 if lost_arms==4 else 1,gaze)
 		if surrender:
 			body.raise_hands()
 		body.rotation.x = lerpf(body.rotation.x,-PI/2.0 if laying else 0.0,1.0-exp(-7.0*delta))
