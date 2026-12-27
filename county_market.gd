@@ -4,7 +4,6 @@ const Props := preload("res://prop_mesh.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Van := preload("res://market_van.gd")
 const Merchants := preload("res://merchants.gd")
-const Stand := preload("res://merchant_stand.gd")
 const Parts := preload("res://vehicle_parts.gd")
 ## Arbeitslohn, wenn man das Teil selbst mitbringt.
 const LABOR := 15
@@ -26,6 +25,8 @@ const Wardrobe := preload("res://outfit_catalog.gd")
 var clothing_shop: StaticBody3D
 var shop: Node3D
 var gun_store: Node3D
+var clothing_store: Node3D
+const DYE_PRICE := 25
 ## Bezahlte Ware, die gerade zum Käufer unterwegs ist (nur Host).
 var _owed := {}
 var _laid_out := 0
@@ -77,29 +78,22 @@ func setup(host: Node3D) -> void:
 	clothing_shop.name = "CountyClothing"
 	add_child(clothing_shop)
 	clothing_shop.position = Vector3(-45.0,0.12,15.5)
-	var paint := Props.material("#654361")
-	Props.box(clothing_shop,Vector3(2.4,1.05,0.78),Vector3.UP*0.52,paint)
-	Props.solid_box(clothing_shop,Vector3(2.4,1.05,0.78),Vector3.UP*0.52)
-	Props.area(clothing_shop,Vector3(2.45,1.35,1.10),Vector3.UP*1.04,&"clothing_shop")
-	var tailor := Stand.new()
-	tailor.name = "Schneider"
-	clothing_shop.add_child(tailor)
-	tailor.setup(world,"clothing")
-	tailor.position = Vector3(0,0.0,-0.95)
-	tailor.rotation.y = PI
-	var clothing_sign := Label3D.new()
-	clothing_sign.text = "COUNTY CLOTHING"
-	clothing_sign.font_size = 34
-	clothing_sign.pixel_size = 0.0045
-	clothing_shop.add_child(clothing_sign)
-	clothing_sign.position = Vector3(0,2.95,0.05)
-	Props.box(clothing_shop,Vector3(2.5,0.36,0.07),Vector3(0,2.95,0),paint)
-	for side in [-1,1]:
-		Props.box(clothing_shop,Vector3(0.07,2.0,0.07),Vector3(side*1.16,2.0,0),paint)
+	for building in world.city.buildings:
+		if building.get_meta("kind","")=="clothing":
+			clothing_store = building
+			clothing_shop.global_transform = building.global_transform*Transform3D(Basis.IDENTITY,preload("res://clothing_shop.gd").COUNTER)
+			break
+	if clothing_store:
+		var rooms := preload("res://clothing_shop.gd").new()
+		rooms.name = "Einrichtung"
+		clothing_shop.add_child(rooms)
+		rooms.build(clothing_store)
+	else:
+		Props.area(clothing_shop,Vector3(2.45,1.35,1.10),Vector3.UP*1.04,&"clothing_shop")
 
 
 func clothing_unlocked(wallet: Dictionary,id: StringName) -> bool:
-	return id in Wardrobe.STARTER or id in wallet.get("wardrobe",[])
+	return id not in Wardrobe.EARNED or id in wallet.get("wardrobe",[])
 
 
 ## Verdientes Kleidungsstück im Laden freischalten (Cheat /collector).
@@ -124,7 +118,36 @@ func _unlock_keepsake(peer: int, id: StringName) -> void:
 	_publish(peer,wallet)
 
 
-func buy_clothing(id: StringName) -> void:
+func in_clothing_store(player: Node3D) -> bool:
+	if clothing_store:
+		return clothing_store.inside_footprint(player.global_position,0.5) and absf(clothing_store.to_local(player.global_position).y)<4.0
+	return player.global_position.distance_to(clothing_shop.global_position)<4.2
+
+
+func _tailor() -> Node:
+	return world.security._staff.get("Staff_%s_00_00" % clothing_store.name) if clothing_store else null
+
+
+func tailor_alive() -> bool:
+	if not clothing_store:
+		return true
+	var actor := _tailor()
+	if is_instance_valid(actor):
+		return actor.health>0
+	return int(world.population._actor_states.get(NodePath("Staff_%s_00_00" % clothing_store.name),{}).get("health",100))>0
+
+
+func tailor_quote() -> String:
+	var actor := _tailor()
+	return Merchants.line(actor.profile.get("merchant",&""),"greet") if is_instance_valid(actor) else ""
+
+
+var _wear_next: StringName = &""
+
+
+## wear: nach dem Kauf gleich anziehen.
+func buy_clothing(id: StringName, wear := false) -> void:
+	_wear_next = id if wear else &""
 	if multiplayer.is_server():
 		_purchase_clothing(multiplayer.get_unique_id(),id)
 	else:
@@ -133,24 +156,59 @@ func buy_clothing(id: StringName) -> void:
 
 @rpc("any_peer","call_remote","reliable")
 func _request_clothing(id: StringName) -> void:
-	_purchase_clothing(multiplayer.get_remote_sender_id(),id)
+	if multiplayer.is_server():
+		_purchase_clothing(multiplayer.get_remote_sender_id(),id)
 
 
 func _purchase_clothing(peer: int,id: StringName) -> void:
 	if not multiplayer.is_server() or not world.in_game or not Wardrobe.STORE.has(id):
 		return
 	var player: CharacterBody3D = world.field_site._pickup_player(peer)
-	if not player or player.health<=0 or player.global_position.distance_to(clothing_shop.global_position)>4.0:
+	if not player or player.health<=0 or not in_clothing_store(player) or not tailor_alive():
 		return
-	var wallet := account(peer)
-	var price_value: int = Wardrobe.STORE[id]
-	if clothing_unlocked(wallet,id):
-		_merchant_says(peer,"broke" if wallet.money<price_value else "sale")
-	if not clothing_unlocked(wallet,id) or wallet.money<price_value:
+	if not clothing_unlocked(account(peer),id):
 		return
-	wallet.money -= price_value
-	_publish(peer,wallet)
-	world.field_site.spawn_collectible(id,1,{},player.global_position-Vector3.UP*0.25-player.global_basis.z*0.66)
+	var paid := pay(peer,Wardrobe.STORE[id])
+	_merchant_says(peer,"sale" if paid else "broke")
+	if paid:
+		_hand_over(peer,id,1)
+
+
+## Färben: Der Host rechnet ab, die Farbe merkt sich der Spieler selbst.
+func dye_clothing(id: StringName, tint: Color) -> void:
+	if multiplayer.is_server():
+		_dye(multiplayer.get_unique_id(),id,tint)
+	else:
+		_request_dye.rpc_id(1,id,tint)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_dye(id: StringName, tint: Color) -> void:
+	if multiplayer.is_server():
+		_dye(multiplayer.get_remote_sender_id(),id,tint)
+
+
+func _dye(peer: int, id: StringName, tint: Color) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(peer)
+	if not player or player.health<=0 or not Wardrobe.ITEMS.has(id) or not in_clothing_store(player) or not tailor_alive():
+		return
+	var paid := pay(peer,DYE_PRICE)
+	_merchant_says(peer,"sale" if paid else "broke")
+	if not paid:
+		return
+	if peer==multiplayer.get_unique_id():
+		_dyed(id,tint)
+	else:
+		_dyed.rpc_id(peer,id,tint)
+
+
+@rpc("authority","call_remote","reliable")
+func _dyed(id: StringName, tint: Color) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(multiplayer.get_unique_id())
+	if player:
+		player.gear.dye(id,tint.to_html(false))
+		if world.field_menu.visible and world.field_menu.boutique:
+			world.field_menu._populate()
 
 
 func _build_workshop(building: Node3D) -> void:
@@ -568,6 +626,9 @@ func _receive_goods(item: StringName, quantity: int) -> void:
 	var player: CharacterBody3D = world.field_site._pickup_player(multiplayer.get_unique_id())
 	var kept: int = player.gear.receive_stack(item,quantity,{}) if player else 0
 	var title := str(Catalog.item(item).name)
+	if player and kept>0 and item==_wear_next:
+		player.gear.wear(item)
+		_wear_next = &""
 	if player:
 		var owned: bool = kept==0 and Catalog.WEAPONS.has(item) and player.gear.inventory.count(item)>0
 		player.gear.notice("%s · im Inventar" % title if kept==quantity else "%s liegt vor dir · %s" % [title,"hast du schon dabei" if owned else "kein Platz im Inventar"])

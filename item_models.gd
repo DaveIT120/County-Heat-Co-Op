@@ -63,6 +63,23 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		_ammo(root, id)
 	elif id == &"hawaiian_shirt":
 		_shirt(root, held)
+	elif Outfits.item(id).get("slot")==&"watch":
+		var wrist := Props.pivot(root,Vector3.ZERO)
+		wrist.scale = Vector3.ONE*1.5
+		Clothes.watch(wrist,id)
+	elif Outfits.item(id).get("slot")==&"headwear" and Outfits.item(id).has("form"):
+		Clothes.hat(Props.pivot(root,Vector3(0,-0.30,0)),id)
+	elif Outfits.item(id).get("slot")==&"pants":
+		var denim := Props.material(Outfits.item(id).color)
+		Props.box(root,Vector3(0.17,0.045,0.20),Vector3.ZERO,denim)
+		Props.box(root,Vector3(0.165,0.030,0.12),Vector3(0,0.036,-0.035),denim)
+		Props.box(root,Vector3(0.174,0.020,0.022),Vector3(0,0.030,0.092),Props.material("#3a2a1c"))
+	elif Outfits.item(id).get("slot")==&"shoes":
+		for side in [-1,1]:
+			var shoe := Props.material(Outfits.item(id).color)
+			Props.box(root,Vector3(0.068,0.050,0.090),Vector3(side*0.046,0.030,0.038),shoe)
+			Props.box(root,Vector3(0.068,0.034,0.110),Vector3(side*0.046,0.020,-0.040),shoe)
+			Props.box(root,Vector3(0.074,0.014,0.196),Vector3(side*0.046,-0.002,-0.002),Props.material(Outfits.item(id).sole))
 	elif Outfits.item(id).get("slot")==&"shirt":
 		var textile := Props.material(Outfits.item(id).color)
 		Props.box(root,Vector3(0.20,0.07,0.15),Vector3.ZERO,textile)
@@ -81,10 +98,10 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 			Props.box(face,Vector3(0.246,0.091,0.086),Vector3.ZERO,cloth)
 	elif Outfits.item(id).get("slot")==&"gloves":
 		Clothes.gloves(root,id)
-	elif id == &"sunglasses":
+	elif Outfits.item(id).get("slot")==&"eyewear":
 		if not held:
 			root.rotation.x = PI * 0.5
-		Clothes.glasses(root)
+		Clothes.glasses(root,id)
 	elif Outfits.item(id).get("slot") == &"vest":
 		var folded := Props.pivot(root, Vector3.ZERO)
 		folded.scale = Vector3.ONE * (0.66 if held else 0.72)

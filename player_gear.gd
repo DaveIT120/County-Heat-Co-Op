@@ -23,7 +23,9 @@ signal changed
 var player: CharacterBody3D
 var site: Node3D
 var inventory := Inventory.new()
-var outfit := {&"shirt": &"", &"eyewear": &"", &"vest": &"", &"headwear": &"", &"gloves": &"", &"mask": &""}
+var outfit := {&"shirt": &"", &"eyewear": &"", &"vest": &"", &"headwear": &"", &"gloves": &"", &"mask": &"", &"pants": &"", &"shoes": &"", &"watch": &""}
+## Umgefärbte Kleidungsstücke: Stück -> Farbe.
+var dyes := {}
 var held_item: StringName
 var test_caliber := &"rounds"
 var weapon_id: StringName
@@ -92,7 +94,7 @@ const SMALL_PICKUP_TIME := 0.42
 func _ready() -> void:
 	rig = Rig.new()
 	add_child(rig)
-	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)))
+	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)),dyes)
 	if not player.appearance.is_empty():
 		rig.set_skin(preload("res://county_profiles.gd").color(player.appearance,"skin"))
 	rig.action_finished.connect(_finish_action)
@@ -496,8 +498,8 @@ func _interact() -> void:
 			world.field_menu.open(self,false,false,bag.storage)
 			world._show_panel(world.field_menu)
 		return
-	if _focus==&"clothing_shop":
-		site.get_parent().open_clothing()
+	if _focus in [&"clothing_shop",&"clothing_mirror"]:
+		site.get_parent().open_clothing(_focus==&"clothing_mirror")
 		return
 	if _focus==&"buy_dealer_car":
 		site.focused_car.request_control(_focus)
@@ -666,8 +668,10 @@ func _focus_label() -> String:
 		return "[%s] %s" % [Bindings.display_name(&"interact"),"Bar betreten" if _focus==&"bar_enter" else "Bar verlassen"]
 	if str(_focus).begins_with("furniture_"):
 		return "[%s] Paket aufheben" % Bindings.display_name(&"interact")
+	if _focus==&"clothing_mirror":
+		return "[%s] Kleidung färben" % Bindings.display_name(&"interact")
 	if _focus==&"clothing_shop":
-		return "[%s] Kleidungskatalog" % Bindings.display_name(&"interact")
+		return "[%s] Mit dem Schneider sprechen" % Bindings.display_name(&"interact")
 	if _focus==&"buy_dealer_car":
 		return "[%s] Kaufen · %s" % [Bindings.display_name(&"interact"),site.focused_car.sale_caption()]
 	if String(_focus).begins_with("workshop_"):
@@ -1139,6 +1143,15 @@ func wear(item: StringName) -> void:
 	_outfit_changed()
 
 
+## Farbe eines Kleidungsstücks ändern; leer = Farbe ab Werk. Gilt für alle eigenen Stücke dieser Art.
+func dye(item: StringName, code: String) -> void:
+	if code.is_empty():
+		dyes.erase(item)
+	else:
+		dyes[item] = code
+	_outfit_changed()
+
+
 func remove_outfit_item(slot: StringName) -> void:
 	var previous: StringName = outfit.get(slot, &"")
 	if previous == &"":
@@ -1162,8 +1175,9 @@ func vest_destroyed() -> void:
 
 
 func _outfit_changed() -> void:
-	player.model.set_outfit(outfit)
-	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)))
+	player.model.set_outfit(outfit,dyes)
+	player.share_dyes()
+	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)),dyes)
 	if is_instance_valid(player.vehicle) and player.vehicle.has_method("dress_hands"):
 		player.vehicle.dress_hands()
 	var vest: StringName = outfit[&"vest"]

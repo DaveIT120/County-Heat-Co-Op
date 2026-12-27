@@ -292,7 +292,7 @@ func staff_count(site: Node3D, _floor: int) -> int:
 		return 3 if _floor==site.storeys else 2
 	if site.has_meta("stash_tier"):
 		return [2,2,3][int(site.get_meta("stash_tier"))-1] if _floor==0 else (1 if site.storeys==1 else 2)
-	if site.get_meta("kind","")=="guns":
+	if site.get_meta("kind","") in ["guns","clothing"]:
 		return 1
 	var quiet: bool = site.get_meta("kind","") in Property.HOMES
 	return 1+floori(float(site.profile.difficulty)/(4.0 if quiet else 2.4))

@@ -29,6 +29,8 @@ var _quoted := {}
 
 var trunk: Node
 var _gun_shop := false
+## Wie der Waffenladen, nur mit Kleidung.
+var boutique := false
 var dealer: Node3D
 var shady: Node3D
 var _shady_selling := false
@@ -101,6 +103,7 @@ func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: N
 	gear = next_gear
 	customizing = weapon_mode
 	wardrobe = clothing_mode
+	boutique = false
 	encyclopedia = false
 	vehicle_view = false
 	building_view = false
@@ -373,8 +376,8 @@ func _populate() -> void:
 			_label(_content,"Der Laderaum enthält keine Beute von dir.",14)
 	elif _gun_shop:
 		_tabs.hide()
-		_title.text = "County Guns"
-		var counter := ShopPanel.new()
+		_title.text = "County Clothing" if boutique else "County Guns"
+		var counter: Container = preload("res://clothing_shop_panel.gd").new() if boutique else ShopPanel.new()
 		counter.gear = gear
 		counter.market = gear.site.get_parent().market
 		_content.add_child(counter)

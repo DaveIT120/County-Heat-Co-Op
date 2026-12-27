@@ -451,7 +451,7 @@ func _build_scene(peer: int, player: CharacterBody3D, state: Dictionary) -> void
 	var body := Crew.new()
 	stage.add_child(body)
 	body.build(player.jacket_color,false,"",player.appearance)
-	body.set_outfit(player.gear.outfit if player.is_multiplayer_authority() else preload("res://outfit_catalog.gd").decode(maxi(0,player._remote_outfit)))
+	body.set_outfit(player.gear.outfit if player.is_multiplayer_authority() else preload("res://outfit_catalog.gd").decode(maxi(0,player._remote_outfit)),player.gear.dyes if player.is_multiplayer_authority() else player._remote_dyes)
 	state.body = body
 	state.blood = _blood_of(player.model)
 	_bleed(body,state.blood)

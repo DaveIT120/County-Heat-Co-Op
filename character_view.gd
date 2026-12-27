@@ -10,6 +10,28 @@ var _turn := PI
 var _spin := 0.35
 var _dragging := false
 var _outfit_seen := {}
+var _dyes_seen := {}
+## Anprobe im Laden: diese Stücke kommen über die eigene Kleidung.
+var trying := false
+var _trial := {}
+var _trial_dyes := {}
+
+
+func wear_trial(pieces: Dictionary, colors: Dictionary) -> void:
+	_trial = pieces
+	_trial_dyes = colors
+
+
+func _look() -> Dictionary:
+	var result: Dictionary = gear.outfit.duplicate()
+	result.merge(_trial,true)
+	return result
+
+
+func _colors() -> Dictionary:
+	var result: Dictionary = gear.dyes.duplicate()
+	result.merge(_trial_dyes,true)
+	return result
 
 
 func _ready() -> void:
@@ -30,8 +52,9 @@ func _ready() -> void:
 	view.add_child(_crew)
 	var appearance: Dictionary = gear.player.get("appearance") if gear.player.get("appearance") else {}
 	_crew.build(gear.player.jacket_color, false, "", appearance)
-	_crew.set_outfit(gear.outfit)
-	_outfit_seen = gear.outfit.duplicate()
+	_outfit_seen = _look()
+	_dyes_seen = _colors()
+	_crew.set_outfit(_outfit_seen,_dyes_seen)
 	var key := DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-35, 155, 0)
 	view.add_child(key)
@@ -73,9 +96,12 @@ func _gui_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(_crew) or not gear:
 		return
-	if gear.outfit != _outfit_seen:
-		_outfit_seen = gear.outfit.duplicate()
-		_crew.set_outfit(gear.outfit)
+	var look := _look()
+	var colors := _colors()
+	if look != _outfit_seen or colors != _dyes_seen:
+		_outfit_seen = look
+		_dyes_seen = colors
+		_crew.set_outfit(look,colors)
 	if not _dragging:
 		_spin = move_toward(_spin, 0.35, delta * 0.2)
 		_turn += _spin * delta

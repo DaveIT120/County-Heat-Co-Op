@@ -37,7 +37,7 @@ static func _candidate(kind: String, size: Vector2, count: int, stair_width: flo
 			rooms.append({"span":Vector2(start,finish),"door":doorway,"use":use,"loot":loot})
 			start = finish
 		floors.append(rooms)
-	return {"floors":floors,"rear":0.0 if kind=="guns" else size.x*rear_fraction,"hall_x":size.x/2-stair_width-2.55,
+	return {"floors":floors,"rear":0.0 if kind in ["guns","clothing"] else size.x*rear_fraction,"hall_x":size.x/2-stair_width-2.55,
 		"landing":minf(run/2+0.77,size.y/2-0.42)}
 
 

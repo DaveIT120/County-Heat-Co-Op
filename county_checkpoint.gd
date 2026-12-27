@@ -51,7 +51,7 @@ static func character(player) -> Dictionary:
 		var seat: int = player.vehicle.passenger_seat(player.get_multiplayer_authority())
 		position = player.vehicle.passenger_exit_position(seat) if seat>0 else player.vehicle.exit_position()
 	return {"profile":str(player.appearance.get("id","")),"position":position,
-		"yaw":player.rotation.y,"health":player.health,"slots":gear.inventory.slots.duplicate(true),"outfit":gear.outfit.duplicate(),"armor":player.armor,
+		"yaw":player.rotation.y,"health":player.health,"slots":gear.inventory.slots.duplicate(true),"outfit":gear.outfit.duplicate(),"armor":player.armor,"dyes":gear.dyes.duplicate(),
 		"weapons":gear._weapons.duplicate(true),"assigned":gear._assigned.duplicate(),"weapon":gear.weapon_id,
 		"equipped":gear.equipped,"held":gear.held_slot()}
 
@@ -65,6 +65,7 @@ static func restore_character(player,data: Dictionary) -> void:
 	player.hud.health = data.health
 	gear.inventory.slots.assign(data.slots)
 	gear.outfit.merge(data.outfit,true)
+	gear.dyes = data.get("dyes",{}).duplicate()
 	# Auch die Figur von außen anziehen, nicht nur die eigenen Hände.
 	gear._outfit_changed()
 	player.armor = int(data.get("armor",player.armor))

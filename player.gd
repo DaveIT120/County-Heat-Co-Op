@@ -144,8 +144,8 @@ func update_appearance(profile: Dictionary) -> void:
 	var world := field_site.get_parent()
 	model.set_masked(world.crime.masked(get_multiplayer_authority()))
 	if is_multiplayer_authority():
-		model.set_outfit(gear.outfit)
-		gear.rig.set_shirt(gear.outfit,jacket_color,int(appearance.get("style",0)))
+		model.set_outfit(gear.outfit,gear.dyes)
+		gear.rig.set_shirt(gear.outfit,jacket_color,int(appearance.get("style",0)),gear.dyes)
 		gear.rig.set_skin(preload("res://county_profiles.gd").color(profile,"skin"))
 	else:
 		_remote_outfit = -1
@@ -1017,6 +1017,25 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 					gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0,at_terminal)
 
 
+var _remote_dyes := {}
+
+
+## Umgefärbte Kleidung an die anderen schicken, nur wenn sich etwas ändert.
+func share_dyes() -> void:
+	if not multiplayer.get_peers().is_empty():
+		_receive_dyes.rpc(gear.dyes)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_dyes(colors: Dictionary) -> void:
+	_remote_dyes = {}
+	for id in colors:
+		if Outfits.ITEMS.has(id) and Color.html_is_valid(str(colors[id])):
+			_remote_dyes[id] = str(colors[id])
+	if _remote_outfit>=0:
+		model.set_outfit(Outfits.decode(_remote_outfit),_remote_dyes)
+
+
 var _shared_finish := {}
 var _finish_sent := -10000
 
@@ -1268,7 +1287,7 @@ func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pi
 	_remote_seat = clampf(seat, 0.0, 1.0)
 	if _remote_outfit != outfit:
 		_remote_outfit = outfit
-		model.set_outfit(Outfits.decode(outfit))
+		model.set_outfit(Outfits.decode(outfit),_remote_dyes)
 	model.set_carried_item(carried)
 	if global_position.distance_squared_to(placement) > 16.0:
 		global_position = placement

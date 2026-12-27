@@ -92,8 +92,6 @@ var terminal := preload("res://stash_terminal.gd").new()
 var business := preload("res://county_business.gd").new()
 var bar := preload("res://county_underground_bar.gd").new()
 var car_manager: Control
-var clothing_menu := PopupPanel.new()
-var _clothing_list := VBoxContainer.new()
 var _property_from_map := false
 var _hud_tick := 0.0
 var city: Node3D
@@ -289,11 +287,6 @@ func _ready() -> void:
 	car_manager = preload("res://car_manager.gd").new()
 	$Interface.add_child(car_manager)
 	car_manager.setup(self)
-	$Interface.add_child(clothing_menu)
-	clothing_menu.add_child(_clothing_list)
-	clothing_menu.popup_hide.connect(func():
-		if _active_panel==null:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
 	$Interface/Settings/Fields/Keybindings.pressed.connect(_show_panel.bind(binding_menu))
 	$Interface/Settings/Fields/Back.pressed.connect(_settings_back)
 	binding_menu.back_requested.connect(_show_panel.bind(settings_menu))
@@ -312,34 +305,24 @@ func _ready() -> void:
 	_refresh_hint()
 
 
-func open_clothing() -> void:
-	const Wardrobe := preload("res://outfit_catalog.gd")
-	for control in _clothing_list.get_children():
-		_clothing_list.remove_child(control)
-		control.queue_free()
-	var wallet: Dictionary = market.account(multiplayer.get_unique_id())
-	var title := Label.new()
-	title.text = "Kleidungskatalog"
-	_clothing_list.add_child(title)
-	for id in Wardrobe.STORE:
-		var price: int = Wardrobe.STORE[id]
-		var unlocked: bool = market.clothing_unlocked(wallet,id)
-		var purchase := Button.new()
-		purchase.text = ("%s · gratis" % Wardrobe.item(id).name if price==0 else "%s · $%d" % [Wardrobe.item(id).name,price]) if unlocked else "Gesperrt · "+str(Wardrobe.item(id).name)
-		purchase.disabled = not unlocked or wallet.money<price
-		purchase.pressed.connect(_buy_clothing_from_catalog.bind(id))
-		_clothing_list.add_child(purchase)
-	var close := Button.new()
-	close.text = "Schließen"
-	close.pressed.connect(clothing_menu.hide)
-	_clothing_list.add_child(close)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	clothing_menu.popup_centered(Vector2i(320,470))
-
-
-func _buy_clothing_from_catalog(id: StringName) -> void:
-	clothing_menu.hide()
-	market.buy_clothing(id)
+func open_clothing(dyeing := false) -> void:
+	const Boutique := preload("res://clothing_shop_panel.gd")
+	var player := players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if not player:
+		return
+	if not market.tailor_alive():
+		player.gear.notice("Hier bedient dich niemand mehr.")
+		return
+	Boutique.quote = market.tailor_quote()
+	if dyeing:
+		Boutique.tab = "Färben"
+	elif Boutique.tab=="Färben":
+		Boutique.tab = "Oberteile"
+	field_menu.open(player.gear,false,false,null,true)
+	field_menu.boutique = true
+	field_menu.offset_right = minf(1180,field_menu.get_viewport_rect().size.x-20)
+	field_menu._populate()
+	_show_panel(field_menu)
 
 
 func _setup_frontend() -> void:

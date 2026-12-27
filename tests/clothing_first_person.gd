@@ -31,7 +31,7 @@ func run() -> void:
 		check(bare==(style==0),"%s: Oberarm %s" % [Profiles.CHOICES.style[style],"frei" if bare else "bedeckt"])
 		check((rig._forearms[0].material_override==rig._sleeve)==(style>0) and rig._bands[0].visible==(style>0),"%s: Ich-Ansicht passt dazu" % Profiles.CHOICES.style[style])
 		check(slots(arms[0][1].mesh).has(Body.SKIN),"%s: Hände bleiben frei" % Profiles.CHOICES.style[style])
-	for id in Outfits.GLOVES:
+	for id in Outfits.list(&"gloves"):
 		if id==&"": continue
 		gear.inventory.add(id,1); gear.wear(id)
 		var worn: Dictionary = Outfits.decode(Outfits.encode(gear.outfit))
@@ -46,10 +46,10 @@ func run() -> void:
 	check(not player.model._lapels.visible and rig._cut==&"tee","T-Shirt über dem Anzug: kurze Ärmel, kein Revers")
 	gear.inventory.add(&"county_blazer",1); gear.wear(&"county_blazer")
 	check(player.model._lapels.visible and rig._cut==&"suit","Sakko: lange Ärmel und Revers")
-	for vest in Outfits.VESTS:
-		for shirt in Outfits.SHIRTS:
-			for glove in Outfits.GLOVES:
-				var set := {&"vest":vest,&"shirt":shirt,&"eyewear":&"sunglasses",&"headwear":&"vespers_hat",&"gloves":glove,&"mask":Outfits.MASKS[(Outfits.VESTS.find(vest)+Outfits.GLOVES.find(glove))%Outfits.MASKS.size()]}
+	for vest in Outfits.list(&"vest"):
+		for shirt in Outfits.list(&"shirt"):
+			for glove in Outfits.list(&"gloves"):
+				var set := {&"vest":vest,&"shirt":shirt,&"eyewear":&"sunglasses",&"headwear":&"vespers_hat",&"gloves":glove,&"mask":Outfits.list(&"mask")[(Outfits.list(&"vest").find(vest)+Outfits.list(&"gloves").find(glove))%Outfits.list(&"mask").size()],&"pants":&"",&"shoes":&"",&"watch":&""}
 				if Outfits.decode(Outfits.encode(set))!=set: check(false,"Übertragung %s" % set)
 	# Fundorte
 	var Property := preload("res://property_profile.gd")

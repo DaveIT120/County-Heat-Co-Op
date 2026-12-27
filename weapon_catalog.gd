@@ -179,7 +179,11 @@ static func item(id: StringName) -> Dictionary:
 			description += " Die Schutzwerte stehen im Kleidungsmenü."
 		if KEEPSAKES.has(id):
 			return {"name": outfit.name, "stack": 1, "rarity": COLLECTOR, "description": KEEPSAKES[id].text+"\n"+description}
-		return {"name": outfit.name, "stack": 1, "rarity": 1, "description": description}
+		var known := {"name": outfit.name, "stack": 1, "rarity": int(outfit.get("rarity",1)), "description": description}
+		if outfit.has("value"):
+			known.value = int(outfit.value)
+			known.description = "Armbanduhr, zum Anziehen oder Verkaufen.  ·  Richtwert: %d" % known.value
+		return known
 	return VehicleParts.item(id)
 
 

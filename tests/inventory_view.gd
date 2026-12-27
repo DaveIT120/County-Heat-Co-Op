@@ -57,7 +57,7 @@ func run() -> void:
 			empty.append(id)
 		stand.free()
 	check(empty.is_empty(),"jeder Gegenstand hat ein Modell %s" % [empty])
-	for id in Outfits.MASKS:
+	for id in Outfits.list(&"mask"):
 		check(Outfits.decode(Outfits.encode({&"mask":id,&"gloves":&"knit_gloves",&"headwear":&"vespers_hat"}))[&"mask"]==id,"Maske übertragen: %s" % id)
 	var w = load("res://world.tscn").instantiate()
 	root.add_child(w)

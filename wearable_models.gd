@@ -35,15 +35,15 @@ static func gloves(root: Node3D, id: StringName) -> void:
 
 
 ## Maske vor dem Gesicht, um die Mitte des Mundtuchs gebaut. Liefert den Stoff des Tuchs; &"" ist die normale.
-static func mask(root: Node3D, id: StringName) -> Material:
+static func mask(root: Node3D, id: StringName, dyes := {}) -> Material:
 	for child in root.get_children():
 		root.remove_child(child)
 		child.queue_free()
 	var look := Outfits.item(id)
-	var cloth := Props.material(look.get("color","#25292d"))
+	var cloth := Props.material(Outfits.color(id,dyes,"#25292d").to_html(false))
 	if look.get("full",false):
 		var hole := Props.material("#15181a")
-		var shade := Props.material(Color(look.color).darkened(0.16).to_html(false))
+		var shade := Props.material(Outfits.color(id,dyes).darkened(0.16).to_html(false))
 		Props.box(root, Vector3(0.232, 0.222, 0.022), Vector3(0, 0.070, -0.036), cloth)
 		Props.box(root, Vector3(0.036, 0.068, 0.018), Vector3(0, 0.062, -0.052), shade)
 		for side in [-1, 1]:
@@ -54,7 +54,32 @@ static func mask(root: Node3D, id: StringName) -> Material:
 	return cloth
 
 
-static func glasses(root: Node3D) -> void:
+static func glasses(root: Node3D, id: StringName = &"sunglasses", dyes := {}) -> void:
+	for child in root.get_children():
+		root.remove_child(child)
+		child.queue_free()
+	var form: StringName = Outfits.item(id).get("form",&"")
+	if form!=&"":
+		var tint := Outfits.color(id,dyes)
+		var rim := Props.material(tint.to_html(false),0.65 if form==&"aviator" else 0.1,0.35)
+		var dark := Props.material("#3a2a18" if form==&"aviator" else "#ff9cc4" if form==&"heart" else "#8fb0b8",0.3,0.15)
+		for side in [-1,1]:
+			var at := Vector3(side*0.051,-0.004 if form==&"aviator" else 0.0,0)
+			if form==&"heart":
+				for lobe in [-1,1]:
+					var top := Props.cylinder(root,0.022,0.012,at+Vector3(lobe*0.017,0.010,0),rim)
+					top.rotation.x = PI*0.5
+				var tip := Props.box(root,Vector3(0.041,0.041,0.012),at+Vector3(0,-0.004,0),rim)
+				tip.rotation.z = PI*0.25
+				Props.box(root,Vector3(0.024,0.022,0.004),at+Vector3(0,0.002,-0.007),dark)
+			else:
+				var ring := Props.cylinder(root,0.040 if form==&"round" else 0.041,0.010,at,rim)
+				ring.rotation.x = PI*0.5
+				var lens := Props.cylinder(root,0.034,0.012,at+Vector3(0,0,-0.002),dark)
+				lens.rotation.x = PI*0.5
+			Props.box(root,Vector3(0.007,0.007,0.115),Vector3(side*0.100,0.008,0.052),rim)
+		Props.box(root,Vector3(0.028,0.007,0.012),Vector3(0,0.010,0),rim)
+		return
 	var frame := Props.material("#2c2524", 0.4)
 	var lens := Props.material("#302b36", 0.45, 0.25)
 	for side in [-1, 1]:
@@ -62,6 +87,123 @@ static func glasses(root: Node3D) -> void:
 		Props.box(root, Vector3(0.069, 0.035, 0.011), Vector3(side * 0.051, 0, -0.006), lens)
 		Props.box(root, Vector3(0.009, 0.008, 0.115), Vector3(side * 0.103, 0.011, 0.052), frame)
 	Props.box(root, Vector3(0.025, 0.008, 0.014), Vector3(0, 0.007, 0), frame)
+
+
+## Kopfbedeckungen, Ursprung im Kopfgelenk (Scheitel bei y = 0,27).
+static func hat(root: Node3D, id: StringName, dyes := {}) -> void:
+	var tint := Outfits.color(id,dyes)
+	var cloth := Props.material(tint.to_html(false))
+	var dark := Props.material(tint.darkened(0.35).to_html(false))
+	match Outfits.item(id).get("form",&""):
+		&"cap":
+			Props.box(root,Vector3(0.254,0.066,0.246),Vector3(0,0.288,0.004),cloth)
+			Props.box(root,Vector3(0.214,0.030,0.206),Vector3(0,0.330,0.004),cloth)
+			Props.box(root,Vector3(0.196,0.014,0.115),Vector3(0,0.262,-0.168),dark)
+			Props.box(root,Vector3(0.060,0.036,0.006),Vector3(0,0.292,-0.121),Props.material("#efece4"))
+		&"beanie":
+			Props.box(root,Vector3(0.262,0.050,0.254),Vector3(0,0.258,0.004),dark)
+			Props.box(root,Vector3(0.246,0.066,0.238),Vector3(0,0.304,0.006),cloth)
+			Props.box(root,Vector3(0.180,0.030,0.172),Vector3(0,0.348,0.006),cloth)
+		&"bucket":
+			Props.taper(root,0.200,0.140,0.045,1.0,Vector3(0,0.262,0.004),dark)
+			Props.taper(root,0.140,0.112,0.090,1.0,Vector3(0,0.322,0.004),cloth)
+		&"cowboy":
+			Props.box(root,Vector3(0.300,0.014,0.390),Vector3(0,0.270,0),cloth)
+			for side in [-1,1]:
+				Props.box(root,Vector3(0.075,0.014,0.330),Vector3(side*0.175,0.288,0),cloth).rotation.z = side*0.55
+			Props.taper(root,0.128,0.104,0.120,1.0,Vector3(0,0.334,0.004),cloth)
+			Props.cylinder(root,0.129,0.022,Vector3(0,0.288,0.004),dark)
+		&"fedora":
+			Props.cylinder(root,0.196,0.012,Vector3(0,0.270,0),cloth)
+			Props.taper(root,0.130,0.108,0.105,1.0,Vector3(0,0.326,0.004),cloth)
+			Props.cylinder(root,0.131,0.026,Vector3(0,0.290,0.004),Props.material("#8a2f34"))
+		&"crown":
+			var gold := Props.material(tint.to_html(false),0.55,0.35)
+			Props.cylinder(root,0.140,0.040,Vector3(0,0.278,0.004),gold)
+			for i in 7:
+				var angle := i*TAU/7.0
+				var spike := Props.box(root,Vector3(0.046,0.060,0.010),Vector3(sin(angle)*0.134,0.318,cos(angle)*0.134+0.004),gold)
+				spike.rotation.y = angle
+				Props.ellipsoid(root,Vector3(0.018,0.018,0.018),Vector3(sin(angle)*0.136,0.352,cos(angle)*0.136+0.004),Props.material(["#c23b2e","#2563d9","#2f9e44"][i%3]))
+
+
+## Armbanduhr. Ursprung in der Mitte des Handgelenks, das Zifferblatt zeigt nach +Y, der Arm liegt entlang Z.
+## wide: Dicke des Arms (Breite, Höhe).
+static func watch(root: Node3D, id: StringName, dyes := {}, wide := Vector2(0.112,0.116)) -> void:
+	var data := Outfits.item(id)
+	if data.is_empty():
+		return
+	var tint := Outfits.color(id,dyes)
+	var metal: bool = data.strap!=&"rubber" or data.form==&"octagon"
+	var case_skin := Props.material(tint.to_html(false),0.75 if metal else 0.1,0.28 if metal else 0.6)
+	var band := case_skin if data.strap==&"metal" else Props.material("#3a2418" if data.strap==&"leather" else tint.darkened(0.15).to_html(false))
+	var dial := Props.material(data.dial,0.1,0.35)
+	var w := wide.x*0.5+0.004
+	var h := wide.y*0.5+0.004
+	for side in [-1,1]:
+		Props.box(root,Vector3(0.007,h*2.0,0.026),Vector3(side*w,0,0),band)
+		Props.box(root,Vector3(w*2.0,0.007,0.026),Vector3(0,side*h,0),band)
+	if data.strap==&"metal":
+		for i in 5:
+			Props.box(root,Vector3(w*2.0+0.012,0.004,0.028),Vector3(0,-h*0.75+i*h*0.35,0),Props.material(tint.darkened(0.25).to_html(false),0.7,0.3))
+	var top := h+0.007
+	if data.form==&"square":
+		Props.box(root,Vector3(0.046,0.014,0.044),Vector3(0,top,0),case_skin)
+		Props.box(root,Vector3(0.034,0.004,0.026),Vector3(0,top+0.008,0),dial)
+	else:
+		var sides := 8 if data.form==&"octagon" else 20
+		for layer in [[0.030,0.013,0.0,case_skin],[0.0265,0.004,0.008,Props.material(tint.darkened(0.30).to_html(false),0.6,0.3)],[0.0215,0.004,0.0095,dial]]:
+			var disc := Props.cylinder(root,layer[0],layer[1],Vector3(0,top+float(layer[2]),0),layer[3])
+			(disc.mesh as CylinderMesh).radial_segments = sides
+	var ink := Props.material("#17181b" if Color(data.dial).get_luminance()>0.45 else "#f1ede2")
+	Props.box(root,Vector3(0.0022,0.0025,0.017),Vector3(0,top+0.0125,-0.006),ink)
+	Props.box(root,Vector3(0.012,0.0025,0.0022),Vector3(0.005,top+0.0125,0.0),ink)
+	Props.box(root,Vector3(0.007,0.006,0.006),Vector3(0.033,top,0),case_skin)
+	if int(data.rarity)==5 and data.strap==&"metal":
+		var ice := Props.material("#f4fbff",0.2,0.05)
+		for i in 12:
+			var angle := i*TAU/12.0
+			Props.box(root,Vector3(0.007,0.006,0.007),Vector3(sin(angle)*0.026,top+0.010,cos(angle)*0.026),ice)
+
+
+## Was ein Oberteil über den Stoff hinaus hat: Kapuze, Kragen, Streifen, Karos.
+static func shirt_extra(torso: Node3D, arms: Array, id: StringName, dyes := {}) -> Array[Node]:
+	var made: Array[Node] = []
+	var kind: StringName = Outfits.item(id).get("extra",&"")
+	if kind==&"":
+		return made
+	var tint := Outfits.color(id,dyes)
+	var dark := Props.material(tint.darkened(0.28).to_html(false))
+	var light := Props.material("#ece8dc")
+	var root := Props.pivot(torso,Vector3.ZERO)
+	made.append(root)
+	match kind:
+		&"hood":
+			Props.box(root,Vector3(0.250,0.105,0.085),Vector3(0,0.425,0.120),dark)
+			Props.box(root,Vector3(0.200,0.060,0.060),Vector3(0,0.440,0.160),dark)
+			Props.box(root,Vector3(0.230,0.100,0.014),Vector3(0,0.120,-0.136),dark)
+			for side in [-1,1]:
+				Props.box(root,Vector3(0.007,0.085,0.007),Vector3(side*0.030,0.365,-0.136),light)
+		&"leather","denim":
+			for side in [-1,1]:
+				Props.box(root,Vector3(0.085,0.120,0.014),Vector3(side*0.075,0.360,-0.137),dark).rotation.z = side*0.35
+				Props.box(root,Vector3(0.045,0.070,0.160),Vector3(side*0.100,0.435,0.020),dark)
+				if kind==&"denim":
+					Props.box(root,Vector3(0.080,0.075,0.010),Vector3(side*0.115,0.265,-0.134),dark)
+			Props.box(root,Vector3(0.012,0.300,0.012),Vector3(0.018 if kind==&"leather" else 0.0,0.190,-0.136),Props.material("#b9bec2",0.7,0.3))
+			Props.box(root,Vector3(0.448,0.040,0.266),Vector3(0,0.050,0),dark)
+		&"track":
+			Props.box(root,Vector3(0.012,0.360,0.012),Vector3(0,0.235,-0.134),light)
+			Props.box(root,Vector3(0.150,0.050,0.150),Vector3(0,0.430,0.0),dark)
+			for index in 2:
+				var side := -1.0 if index==0 else 1.0
+				for i in 3:
+					made.append(Props.box(arms[index],Vector3(0.006,0.210,0.018),Vector3(side*0.079,-0.090,(i-1)*0.036),light))
+		&"flannel":
+			for i in 4:
+				Props.box(root,Vector3(0.446,0.014,0.260),Vector3(0,0.080+i*0.095,0),dark)
+				Props.box(root,Vector3(0.014,0.392,0.260),Vector3(-0.165+i*0.110,0.230,0),dark)
+	return made
 
 
 static func vest(root: Node3D, id: StringName) -> void:

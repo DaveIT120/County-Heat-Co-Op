@@ -40,6 +40,7 @@ const POIS := {
 	"dealer":["Autohaus","A",Color("#91beeb")],
 	"hotel":["Luxushotel","H",Color("#efd6b5")],
 	"guns":["Waffenladen","",Color("#ffb780")],
+	"clothing":["Kleidungsladen","",Color("#ff9cc4")],
 	"mod_garage":["Lackierwerkstatt","L",Color("#ff8fd6")],
 	"black_market":["Schwarzmarkt","",Color("#dca9fd")]
 }

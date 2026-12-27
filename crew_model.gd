@@ -575,7 +575,7 @@ func _dress_cut(outfit: Dictionary) -> void:
 	CrewBody.torso_cut(self,cut in [&"suit",&"shirt"])
 	var gloves := Outfits.item(outfit.get(&"gloves",&""))
 	if not gloves.is_empty():
-		_glove_material = _material(Color(gloves.color))
+		_glove_material = _material(Outfits.color(outfit[&"gloves"],_dyes))
 		Fabric.tag(_glove_material,Fabric.KNIT if outfit[&"gloves"]==&"knit_gloves" else Fabric.NYLON if outfit[&"gloves"]==&"tactical_gloves" else Fabric.LEATHER)
 	CrewBody.sleeves(self,cut!=&"tee",suit,not gloves.is_empty())
 
@@ -589,14 +589,56 @@ func stain(amount: float) -> void:
 			surface.set_shader_parameter("blood",0.0 if amount<0.0 else minf(0.62,maxf(0.16,float(now) if now!=null else 0.0)+amount))
 
 
-func set_outfit(outfit: Dictionary) -> void:
-	if outfit == _outfit:
+var _dyes := {}
+var _base_pants := Color.WHITE
+var _base_shoes := Color.WHITE
+var _base_sole := Color.WHITE
+var _hat_root: Node3D
+var _watch_root: Node3D
+var _shirt_extras: Array[Node] = []
+
+
+## dyes: umgefärbte Stücke {Stück: Farbe}.
+func set_outfit(outfit: Dictionary, dyes: Variant = null) -> void:
+	var fresh: bool = dyes!=null and dyes!=_dyes
+	if dyes!=null:
+		_dyes = dyes.duplicate()
+	if outfit == _outfit and not fresh:
 		return
+	if fresh:
+		_outfit = {}
 	var hawaiian: bool = outfit.get(&"shirt") == &"hawaiian_shirt"
 	_flowers.visible = hawaiian
-	_shirt_material.albedo_color = Color(Clothes.HAWAII) if hawaiian else Color(Outfits.item(outfit.get(&"shirt",&"")).get("color",_plain_color))
+	_shirt_material.albedo_color = Color(Clothes.HAWAII) if hawaiian else Outfits.color(outfit.get(&"shirt",&""),_dyes,_plain_color)
 	Fabric.sync(_shirt_material)
-	_glasses.visible = outfit.get(&"eyewear") == &"sunglasses"
+	var specs: StringName = outfit.get(&"eyewear",&"")
+	if specs!=&"" and specs!=_outfit.get(&"eyewear",&""):
+		Clothes.glasses(_glasses,specs,_dyes)
+	_glasses.visible = specs!=&""
+	if outfit.get(&"shirt",&"")!=_outfit.get(&"shirt",&""):
+		for part in _shirt_extras:
+			if is_instance_valid(part):
+				part.queue_free()
+		_shirt_extras = Clothes.shirt_extra(_torso,_arms,outfit.get(&"shirt",&""),_dyes)
+	_dress_legs(outfit)
+	var hat: StringName = outfit.get(&"headwear",&"")
+	if hat!=_outfit.get(&"headwear",&""):
+		if is_instance_valid(_hat_root):
+			_hat_root.queue_free()
+			_hat_root = null
+		if Outfits.item(hat).has("form"):
+			_hat_root = Props.pivot(_head,Vector3.ZERO)
+			Clothes.hat(_hat_root,hat,_dyes)
+	var clock: StringName = outfit.get(&"watch",&"")
+	if clock!=_outfit.get(&"watch",&""):
+		if is_instance_valid(_watch_root):
+			_watch_root.queue_free()
+			_watch_root = null
+		if clock!=&"":
+			# Linkes Handgelenk, Zifferblatt nach außen.
+			_watch_root = Props.pivot(_forearms[0],Vector3(0,-0.150,0))
+			_watch_root.basis = Basis(Vector3.FORWARD,Vector3.LEFT,Vector3.UP)
+			Clothes.watch(_watch_root,clock,_dyes,Vector2(0.128,0.128))
 	if not _uniformed:
 		_dress_cut(outfit)
 	var vest: StringName = outfit.get(&"vest", &"")
@@ -618,7 +660,7 @@ func set_outfit(outfit: Dictionary) -> void:
 	if is_instance_valid(_heist_hat):
 		_heist_hat.visible = top_hat
 	if outfit.get(&"mask",&"") != _outfit.get(&"mask",&""):
-		_mask.material_override = Clothes.mask(_mask_design,outfit.get(&"mask",&""))
+		_mask.material_override = Clothes.mask(_mask_design,outfit.get(&"mask",&""),_dyes)
 	_outfit = outfit.duplicate()
 	if textured and not npc_render:
 		texture_up()
@@ -641,7 +683,7 @@ func undress(bare: bool) -> void:
 		var clothes: Dictionary = _dressed.outfit
 		_dressed = {}
 		_outfit = {}
-		set_outfit(clothes)
+		set_outfit(clothes,_dyes)
 		_refresh_cloth()
 		return
 	var worn := _outfit.duplicate()
@@ -668,6 +710,24 @@ func _refresh_cloth() -> void:
 		Fabric.sync(material)
 	if has_meta("crew_body") or has_meta("crew_body_female"):
 		CrewBody.refresh(self)
+
+
+## Hose und Schuhe färben die Grundstoffe um; ohne Kleidungsstück gilt wieder das Aussehen aus dem Charaktereditor.
+func _dress_legs(outfit: Dictionary) -> void:
+	if not has_meta("base_legs"):
+		set_meta("base_legs",true)
+		_base_pants = _pants_material.albedo_color
+		_base_shoes = _leather_material.albedo_color
+		_base_sole = _sole_material.albedo_color
+		set_meta("base_cloth",Fabric.layer_of(_pants_material))
+	var trousers := Outfits.item(outfit.get(&"pants",&""))
+	_pants_material.albedo_color = Outfits.color(outfit.get(&"pants",&""),_dyes,_base_pants)
+	Fabric.tag(_pants_material,{&"denim":Fabric.DENIM,&"nylon":Fabric.NYLON,&"wool":Fabric.WOOL,&"cotton":Fabric.COTTON,&"leather":Fabric.LEATHER}.get(trousers.get("cloth",&""),get_meta("base_cloth")))
+	var boots := Outfits.item(outfit.get(&"shoes",&""))
+	_leather_material.albedo_color = Outfits.color(outfit.get(&"shoes",&""),_dyes,_base_shoes)
+	_sole_material.albedo_color = Color(boots.get("sole",_base_sole))
+	for material: StandardMaterial3D in [_pants_material,_leather_material,_sole_material]:
+		Fabric.sync(material)
 
 
 func set_carried_item(item: StringName) -> void:

@@ -6,7 +6,7 @@ const FAMILY := ["Bennett", "Brooks", "Carter", "Chen", "Costa", "Diaz", "Foster
 const CIVILIAN_SIDEARM_CHANCE := 0.18
 const SIDEARMS := [&"compact_pistol",&"double_revolver",&"pistol"]
 const JOBS := ["Werkstattmechaniker", "Gärtnerin", "Koch", "Buchhalterin", "Pfleger", "Studentin", "Ladenbesitzer", "Architektin"]
-const TITLES := {"office": "County Offices", "hotel": "County Grand Hotel", "market": "Greenway Groceries", "fuel": "Milepost Fuel", "bank": "County Trust", "jeweler": "Opal & Ore", "police": "County Police", "garage": "County Motor Works", "dealer": "County Auto Sales", "cafe": "Copper Cup"}
+const TITLES := {"office": "County Offices", "hotel": "County Grand Hotel", "market": "Greenway Groceries", "fuel": "Milepost Fuel", "bank": "County Trust", "jeweler": "Opal & Ore", "police": "County Police", "garage": "County Motor Works", "clothing": "County Clothing", "dealer": "County Auto Sales", "cafe": "Copper Cup"}
 const Valuables := preload("res://city_valuables.gd")
 
 
@@ -35,6 +35,7 @@ const POOLS := {
 	"hotel":[&"casino_chips",&"aged_whisky",&"hotel_safe",&"roulette_wheel",&"vintage_guitar",&"cash_bundle"],
 	"market":[&"cigarette_carton",&"till_drawer",&"collector_card",&"grow_box",&"game_console",&"cash_bundle"],
 	"fuel":[&"cigarette_carton",&"till_drawer",&"cash_bundle",&"torque_wrench",&"drill_set"],
+	"clothing":[&"cash_bundle",&"till_drawer",&"gold_watch"],
 	"cafe":[&"aged_whisky",&"cash_bundle",&"till_drawer",&"silver_cutlery"]
 }
 
@@ -48,6 +49,12 @@ static func reward(fixture: String, seed_value: int, kind := "house") -> StringN
 		return &"island_sample" if rng.randf()<0.6 else &"tailor_sample"
 	if fixture=="closet" and kind in HOMES and rng.randf()<0.20:
 		return [&"knit_gloves",&"work_gloves",&"leather_gloves"][rng.randi()%3]
+	# Uhren: in Schubladen, Tresoren und Schränken, beim Juwelier und in Villen eher teure.
+	if fixture in ["closet","safe","loose","drawer","cabinet"]:
+		var chance: float = {"jeweler":0.42,"villa":0.16,"bank":0.14,"hotel":0.12,"clothing":0.12}.get(kind,0.07)
+		var clock: StringName = preload("res://outfit_catalog.gd").find_watch(rng,chance,1 if kind in ["jeweler","villa","bank"] or fixture=="safe" else 0)
+		if clock!=&"":
+			return clock
 	if fixture=="closet" and rng.randf()<0.48:
 		return &"safe_key"
 	if fixture not in ["closet","safe","loose","vase","cabinet","drawer"]:

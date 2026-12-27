@@ -9,7 +9,7 @@ signal changed
 const Outfits := preload("res://outfit_catalog.gd")
 const Icon := preload("res://inventory_icon.gd")
 const CharacterView := preload("res://character_view.gd")
-const EMPTY := {&"shirt": "Grundoutfit", &"eyewear": "Keine", &"vest": "Keine", &"headwear": "Keine", &"gloves": "Keine", &"mask": "Standardmaske"}
+const EMPTY := {&"shirt": "Grundoutfit", &"eyewear": "Keine", &"vest": "Keine", &"headwear": "Keine", &"gloves": "Keine", &"mask": "Standardmaske", &"pants": "Grundoutfit", &"shoes": "Grundoutfit", &"watch": "Keine"}
 
 var gear: Node
 
@@ -107,7 +107,7 @@ class SlotBox extends PanelContainer:
 	var _style := StyleBoxFlat.new()
 
 	func _ready() -> void:
-		custom_minimum_size = Vector2(240, 52)
+		custom_minimum_size = Vector2(240, 40)
 		mouse_filter = MOUSE_FILTER_STOP
 		_style.bg_color = Color("#1f2a2d")
 		_style.border_color = Color("#3f5254")

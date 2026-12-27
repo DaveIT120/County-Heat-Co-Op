@@ -551,6 +551,12 @@ func take_death_items() -> Array:
 		items.append({"id":&"cash_bundle","quantity":1})
 		if posmod(int(profile.get("seed",0)),5)==1:
 			items.append({"id":&"gold_watch","quantity":1})
+	if not uniform or response_uniform=="mafia":
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([int(profile.get("seed",0)),String(name),"uhr"])
+		var clock: StringName = preload("res://outfit_catalog.gd").find_watch(rng,0.30 if response_uniform=="mafia" else 0.12,1 if response_uniform=="mafia" else 0)
+		if clock!=&"":
+			items.append({"id":clock,"quantity":1})
 	civilian_sidearm = &""
 	return items
 

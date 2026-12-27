@@ -283,6 +283,8 @@ func _connect_arms(spread: float) -> void:
 		var shoulder := joints[0]
 		var elbow := joints[1]
 		var wrist := joints[2]
+		if index==0:
+			_place_watch(elbow,wrist)
 		if _cut==&"tee":
 			_segment(_upper_arms[index], shoulder, elbow)
 			_segment(_forearms[index], elbow, wrist)
@@ -295,6 +297,15 @@ func _connect_arms(spread: float) -> void:
 			_segment(_cuffs[index], shoulder, elbow)
 			_segment(_forearms[index], elbow, elbow.lerp(wrist,0.93 if suit else 0.98), 1.34 if suit else 1.22)
 			_segment(_bands[index], elbow.lerp(wrist,0.90 if suit else 0.82), wrist, 0.93 if suit else 1.0)
+
+
+## Uhr am linken Handgelenk, Zifferblatt zum Auge.
+func _place_watch(elbow: Vector3, wrist: Vector3) -> void:
+	if not is_instance_valid(_wrist_watch):
+		return
+	var along := (elbow-wrist).normalized()
+	var up := (Vector3.UP*0.8+Vector3.BACK*0.6).slide(along).normalized()
+	_wrist_watch.transform = Transform3D(Basis(up.cross(along),up,along),wrist+along*0.055)
 
 
 func _segment(segment: MeshInstance3D, start: Vector3, end: Vector3, thickness := 1.0) -> void:
@@ -343,10 +354,23 @@ func set_skin(tint: Color) -> void:
 
 
 ## Kleidung in der Ich-Ansicht: Ärmellänge, Manschetten, Muster und Handschuhe.
-func set_shirt(outfit: Dictionary, plain_color: Color, style := 0) -> void:
+var _wrist_watch: Node3D
+var _watch_shown := ""
+
+
+func set_shirt(outfit: Dictionary, plain_color: Color, style := 0, dyes := {}) -> void:
 	const Outfits := preload("res://outfit_catalog.gd")
 	var hawaiian: bool = outfit.get(&"shirt")==&"hawaiian_shirt"
-	var tint := Color(Clothes.HAWAII) if hawaiian else Color(Outfits.item(outfit.get(&"shirt",&"")).get("color",plain_color))
+	var tint := Color(Clothes.HAWAII) if hawaiian else Outfits.color(outfit.get(&"shirt",&""),dyes,plain_color)
+	var clock: StringName = outfit.get(&"watch",&"")
+	if _watch_shown!=str([clock,dyes.get(clock)]):
+		_watch_shown = str([clock,dyes.get(clock)])
+		if is_instance_valid(_wrist_watch):
+			_wrist_watch.queue_free()
+			_wrist_watch = null
+		if clock!=&"":
+			_wrist_watch = Props.pivot(_rig,Vector3.ZERO)
+			Clothes.watch(_wrist_watch,clock,dyes,Vector2(0.108,0.098))
 	_sleeve.albedo_color = Color.WHITE if hawaiian else tint
 	_sleeve.albedo_texture = _floral() if hawaiian else null
 	_sleeve.uv1_triplanar = hawaiian
@@ -355,7 +379,7 @@ func set_shirt(outfit: Dictionary, plain_color: Color, style := 0) -> void:
 	var gloves := Outfits.item(outfit.get(&"gloves",&""))
 	_gloved = not gloves.is_empty()
 	if _gloved:
-		_glove.albedo_color = Color(gloves.color)
+		_glove.albedo_color = Outfits.color(outfit[&"gloves"],dyes)
 		_glove.roughness = 0.5 if outfit[&"gloves"]==&"leather_gloves" else 0.9
 	var long := _cut!=&"tee"
 	_band.albedo_color = Color("#efe9de") if _cut==&"suit" else tint.darkened(0.16) if long else _glove.albedo_color.darkened(0.15)

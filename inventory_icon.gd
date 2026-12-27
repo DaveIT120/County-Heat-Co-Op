@@ -90,6 +90,24 @@ func _draw() -> void:
 				draw_rect(Rect2(15, 6, 17, 17), Color("#1f1d22"))
 				draw_rect(Rect2(15, 18, 17, 3), Color("#8f1426"))
 				draw_line(Vector2(16, 7), Vector2(16, 17), Color("#3a3640"), 1.0)
+			&"watch":
+				var case_tint := Color(Outfits.item(item).color)
+				draw_rect(Rect2(19,2,9,28),case_tint.darkened(0.35))
+				draw_circle(Vector2(23.5,16),9,case_tint)
+				draw_circle(Vector2(23.5,16),6.4,Color(Outfits.item(item).dial))
+				draw_line(Vector2(23.5,16),Vector2(23.5,11.5),INK,1.4)
+				draw_line(Vector2(23.5,16),Vector2(27,17),INK,1.4)
+			&"pants":
+				var leg := Color(Outfits.item(item).color).lightened(0.18)
+				draw_rect(Rect2(14,4,19,7),leg)
+				draw_rect(Rect2(14,11,8,17),leg)
+				draw_rect(Rect2(25,11,8,17),leg)
+			&"shoes":
+				var shoe := Color(Outfits.item(item).color).lightened(0.15)
+				for y in [6,18]:
+					draw_rect(Rect2(10,y,10,8),shoe)
+					draw_rect(Rect2(18,y+3,18,5),shoe)
+					draw_rect(Rect2(10,y+8,27,2),Color(Outfits.item(item).sole))
 			&"eyewear":
 				draw_rect(Rect2(9, 12, 12, 8), DARK)
 				draw_rect(Rect2(26, 12, 12, 8), DARK)
