@@ -405,6 +405,8 @@ func reachable(player: Node3D) -> bool:
 func _rob(peer: int, killed: bool) -> void:
 	if robbed:
 		return
+	if peer>0:
+		world.market._merchant_says(peer,"fear")
 	_set_robbed()
 	if not multiplayer.get_peers().is_empty():
 		_set_robbed.rpc()
@@ -465,6 +467,7 @@ func _trade(peer: int, action: StringName, item: StringName) -> void:
 	if action==&"buy" and customers.has(peer) and int(purchases.get(peer,0))<BUY_LIMIT and wallet.money>=offers[item].x:
 		purchases[peer] = int(purchases.get(peer,0))+1
 		wallet.money -= offers[item].x
+		world.market._merchant_says(peer,"sale")
 		world.field_site.spawn_collectible(item,1,{},player.global_position-player.global_basis.z)
 
 	else:
@@ -482,6 +485,7 @@ func accept_sale(peer: int, player: CharacterBody3D, item: StringName) -> bool:
 	var wallet: Dictionary = world.market.account(peer)
 	sales[peer] = sold+1
 	wallet.money += offers[item].y
+	world.market._merchant_says(peer,"sale")
 	world.market._publish(peer,wallet)
 	_publish_limits(peer)
 	return true

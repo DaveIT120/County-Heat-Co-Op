@@ -6,8 +6,9 @@ const Card := preload("res://item_card.gd")
 const Inspect := preload("res://item_inspect.gd")
 const Book := preload("res://encyclopedia.gd")
 const TABS := ["Waffen","Aufsätze","Munition","Sammlerstücke","Lackieren"]
-const GREETINGS := ["„Schau dich um. Anfassen erst nach dem Bezahlen.“","„Quittung gibt es nicht. Fragen auch nicht.“","„Die da oben? Reißt Türen auf. Und den Geldbeutel.“","„Neue Farbe drauf? Die Werkbank steht hinten rechts.“"]
+const Merchants := preload("res://merchants.gd")
 static var tab := "Waffen"
+static var quote := ""
 static var chosen: StringName = &""
 
 var gear: Node
@@ -22,7 +23,7 @@ func _ready() -> void:
 	var peer := multiplayer.get_unique_id()
 	var wallet: Dictionary = market.account(peer)
 	_text(self,"$%d   ·   Level %d   ·   %d XP" % [wallet.money,market.level(peer),wallet.xp],16,Color("#ffd75e"))
-	_text(self,GREETINGS[(int(wallet.xp)+TABS.find(tab))%GREETINGS.size()],13,Color("#a9b6b9"))
+	_text(self,quote,13,Color("#a9b6b9"))
 	var tabs := HBoxContainer.new()
 	add_child(tabs)
 	var group := ButtonGroup.new()

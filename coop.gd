@@ -1251,6 +1251,7 @@ func open_market(gear: Node, action: StringName) -> void:
 			gear.notice("Hier bedient dich niemand mehr.")
 			return
 		const Shop := preload("res://gun_shop_panel.gd")
+		Shop.quote = market.keeper_quote()
 		if action==&"gun_paint":
 			Shop.tab = "Lackieren"
 		elif Shop.tab=="Lackieren":

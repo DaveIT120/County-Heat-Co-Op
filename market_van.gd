@@ -9,6 +9,8 @@ const WINDOW := Vector3(-1.11,1.43,-1.45)
 const JACKET := Color("#706143")
 const Storage := preload("res://market_trunk.gd")
 var trunk := Storage.new()
+const Merchants := preload("res://merchants.gd")
+var merchant: StringName
 var market: Node3D
 var action: StringName
 var dealer_action: StringName
@@ -61,7 +63,9 @@ func build(manager: Node3D, key: StringName, rate: float) -> void:
 	Props.area(self,Vector3(0.25,0.86,1.40),WINDOW+Vector3.LEFT*0.06,dealer_action)
 	_vendor = Crew.new()
 	add_child(_vendor)
-	_vendor.build(JACKET,false)
+	merchant = Merchants.at_work("van",str(key).get_slice("_",2).to_int(),0)
+	_vendor.npc_render = true
+	_vendor.build(JACKET,false,"",{"merchant":merchant,"cut":2})
 	_vendor.position = Vector3(-0.52,1.02,-1.46)
 	trunk.name = "BlackMarketTrunk"
 	add_child(trunk)

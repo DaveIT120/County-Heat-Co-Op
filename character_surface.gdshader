@@ -9,6 +9,8 @@ render_mode cull_disabled;
 uniform sampler2DArray char_detail : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2DArray char_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform bool from_instance = true;
+// Händler (merchant_rig.gd): Farbe und Stoff je Eckpunkt, Ebenen 20 Metall, 30 lackiert, 40 leuchtend.
+uniform bool srgb_vertex = false;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float layer = 0.0;
 uniform float metallic_value = 0.0;
@@ -31,7 +33,7 @@ void vertex() {
 	local_n = NORMAL;
 	if (from_instance) {
 		// Wie die bisherige Box-Zusammenfassung: Instanzfarbe ohne sRGB-Umrechnung.
-		base_color = COLOR.rgb;
+		base_color = srgb_vertex ? pow(COLOR.rgb, vec3(1.45)) : COLOR.rgb;
 		base_layer = floor(COLOR.a * 255.0 + 0.5);
 	} else {
 		base_color = tint;
@@ -58,7 +60,7 @@ void fragment() {
 		t = vec3(sign(n.z), 0.0, 0.0);
 		b = vec3(0.0, 1.0, 0.0);
 	}
-	int index = clamp(int(base_layer + 0.5), 0, 9);
+	int index = base_layer < 9.5 ? int(base_layer + 0.5) : 0;
 	uv /= TILE[index];
 	vec4 d = texture(char_detail, vec3(uv, float(index)));
 	vec3 nm = texture(char_normal, vec3(uv, float(index))).xyz * 2.0 - 1.0;
@@ -66,6 +68,14 @@ void fragment() {
 	float rough = ROUGH[index] >= 0.0 ? ROUGH[index] : roughness_value;
 	ROUGHNESS = clamp(rough + (d.a - 0.5) * 0.8, 0.05, 1.0);
 	METALLIC = metallic_value;
+	if (base_layer > 39.0) {
+		EMISSION = base_color * 1.7;
+	} else if (base_layer > 29.0) {
+		ROUGHNESS = 0.18;
+	} else if (base_layer > 19.0) {
+		METALLIC = 0.55;
+		ROUGHNESS = 0.32;
+	}
 	vec3 object_normal = normalize(n * max(nm.z, 0.2) + (t * nm.x + b * nm.y) * BUMP[index]);
 	NORMAL = normalize((VIEW_MATRIX * (MODEL_MATRIX * vec4(object_normal, 0.0))).xyz);
 }

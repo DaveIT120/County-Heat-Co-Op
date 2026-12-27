@@ -42,6 +42,12 @@ func setup(host: Node3D) -> void:
 	rotation.y = atan2(place.forward.x,place.forward.y)
 	_build(place.front-place.back-DEPTH,-place.side)
 	ready_to_use = true
+	var painter := preload("res://merchant_stand.gd").new()
+	painter.name = "Neonfuchs"
+	add_child(painter)
+	painter.setup(world,"paint")
+	painter.position = Vector3(WIDTH*0.5-0.75,0.08,-3.4)
+	painter.rotation.y = PI*0.62
 
 
 ## Stelle in der Gasse vor dem Tor, für Karte und Tests.
@@ -324,6 +330,7 @@ func _settle(who: int, job: Dictionary) -> void:
 	var car := get_node_or_null(car_path) as Node3D
 	var wanted := Kit.clean(job,Kit.ZONES.size())
 	if is_instance_valid(car) and wanted!=car.paint_job:
+		world.market._merchant_says(who,"sale" if world.market.account(who).money>=PRICE else "broke")
 		if world.market.pay(who,PRICE):
 			car.set_paint_job(wanted)
 			car._publish_condition()

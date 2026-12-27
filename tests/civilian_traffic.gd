@@ -78,6 +78,31 @@ func run() -> void:
 	check(step<0.5 and driven>300.0,"sie fahren ohne Sprünge (%d m, größter Schritt %.2f)" % [driven,step])
 	check(traffic.rides.values().all(func(ride): return is_instance_valid(ride.car.traffic_driver)),"überall sitzt jemand am Steuer")
 
+	# An der roten Ampel hupt niemand den Spieler an.
+	var patient := {}
+	for i in 60*40:
+		await physics_frame
+		for id in traffic.rides:
+			if traffic.rides[id].red and traffic.rides[id].speed<0.5 and traffic.rides[id].crash<=0.0:
+				patient = traffic.rides[id]
+				break
+		if not patient.is_empty(): break
+	check(not patient.is_empty(),"ein Auto wartet an der roten Ampel")
+	if not patient.is_empty():
+		var waiter: Node3D = patient.car
+		p.set_physics_process(false)
+		p.global_position = waiter.global_position-waiter.global_basis.z*4.6+Vector3.UP*0.8
+		var rude := false
+		var seen := 0
+		while patient.red and is_instance_valid(waiter):
+			await physics_frame
+			seen += 1
+			rude = rude or waiter.get_children().any(func(node): return node is AudioStreamPlayer3D and node.stream==w.taxi._horn_sound and w.taxi._horn_sound!=null)
+		check(not rude and seen>5,"bei Rot hupt niemand (%.1f s gewartet)" % (seen/60.0))
+		p.set_physics_process(true)
+		p.teleport_on_foot(population._ground(edge.at+edge.direction.orthogonal()*(edge.segment.width+2.5))+Vector3.UP)
+		await frames(120)
+
 	# Spieler blockiert: anhalten, hupen, wenden oder verschwinden
 	var ride: Dictionary = {}
 	var ride_id := 0

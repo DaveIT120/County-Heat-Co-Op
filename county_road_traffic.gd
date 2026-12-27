@@ -1264,7 +1264,10 @@ func _decide(ride: Dictionary, delta: float) -> void:
 		ride.side_goal = side
 	ride.limit = maxf(0.0,limit)
 	ride.blocked = ride.blocked+delta if ride.speed<0.5 and limit<0.5 and stopped_by>0 else 0.0
-	if stopped_by==1 and ride.crash<=0.0 and not ride.has("dead") and ride.blocked>1.2 and now>ride.honk_at:
+	if ride.waiting:
+		# An der roten Ampel hupt niemand; nach Grün hat der Vordermann noch einen Moment.
+		ride.honk_at = maxf(ride.honk_at,now+2.8)
+	if stopped_by==1 and not ride.waiting and ride.crash<=0.0 and not ride.has("dead") and ride.blocked>1.2 and now>ride.honk_at:
 		ride.honk_at = now+randf_range(2.2,5.0)
 		_honk(car.name)
 		if not multiplayer.get_peers().is_empty():

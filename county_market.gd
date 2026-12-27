@@ -3,6 +3,8 @@ extends Node3D
 const Props := preload("res://prop_mesh.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Van := preload("res://market_van.gd")
+const Merchants := preload("res://merchants.gd")
+const Stand := preload("res://merchant_stand.gd")
 const Parts := preload("res://vehicle_parts.gd")
 const WORKSHOP_PRICES := {&"repair": 300, &"tune": 450, &"paint": 90,
 	&"fasteners": 12, &"spark_plug": 24, &"drive_belt": 20, &"fuel_line": 32,
@@ -80,13 +82,21 @@ func setup(host: Node3D) -> void:
 	Props.box(clothing_shop,Vector3(2.4,1.05,0.78),Vector3.UP*0.52,paint)
 	Props.solid_box(clothing_shop,Vector3(2.4,1.05,0.78),Vector3.UP*0.52)
 	Props.area(clothing_shop,Vector3(2.45,1.35,1.10),Vector3.UP*1.04,&"clothing_shop")
+	var tailor := Stand.new()
+	tailor.name = "Schneider"
+	clothing_shop.add_child(tailor)
+	tailor.setup(world,"clothing")
+	tailor.position = Vector3(0,0.0,-0.95)
+	tailor.rotation.y = PI
 	var clothing_sign := Label3D.new()
 	clothing_sign.text = "COUNTY CLOTHING"
 	clothing_sign.font_size = 34
 	clothing_sign.pixel_size = 0.0045
 	clothing_shop.add_child(clothing_sign)
-	clothing_sign.position = Vector3(0,1.7,0.05)
-	Props.box(clothing_shop,Vector3(2.5,0.36,0.07),Vector3(0,1.7,0),paint)
+	clothing_sign.position = Vector3(0,2.95,0.05)
+	Props.box(clothing_shop,Vector3(2.5,0.36,0.07),Vector3(0,2.95,0),paint)
+	for side in [-1,1]:
+		Props.box(clothing_shop,Vector3(0.07,2.0,0.07),Vector3(side*1.16,2.0,0),paint)
 
 
 func clothing_unlocked(wallet: Dictionary,id: StringName) -> bool:
@@ -135,6 +145,8 @@ func _purchase_clothing(peer: int,id: StringName) -> void:
 		return
 	var wallet := account(peer)
 	var price_value: int = Wardrobe.STORE[id]
+	if clothing_unlocked(wallet,id):
+		_merchant_says(peer,"broke" if wallet.money<price_value else "sale")
 	if not clothing_unlocked(wallet,id) or wallet.money<price_value:
 		return
 	wallet.money -= price_value
@@ -229,6 +241,7 @@ func _workshop_purchase(peer: int, action: StringName, color_index := -1, target
 	var wallet := account(peer)
 	var service: StringName = entry.service
 	var cost: int = WORKSHOP_PRICES[service]
+	_merchant_says(peer,"broke" if wallet.money<cost else "sale")
 	if wallet.money<cost:
 		_workshop_feedback(peer,"Nicht genug Geld.")
 		return
@@ -255,6 +268,7 @@ func purchase_display_car(peer: int, car: Node3D) -> void:
 		return
 	var wallet := account(peer)
 	var price: int = car.sale_price
+	_merchant_says(peer,"broke" if wallet.money<price else "sale")
 	if wallet.money<price:
 		_workshop_feedback(peer,"Nicht genug Geld.")
 		return
@@ -270,6 +284,21 @@ func purchase_display_car(peer: int, car: Node3D) -> void:
 	wallet.money -= price
 	_publish(peer,wallet)
 	_workshop_feedback(peer,"Fahrzeug gekauft · $%d" % price)
+
+
+## Host: Der Händler, vor dem dieser Spieler steht, sagt etwas dazu (nur auf dessen Bildschirm).
+func _merchant_says(peer: int, mood: String) -> void:
+	if peer==multiplayer.get_unique_id():
+		_hear_merchant(mood)
+	else:
+		_hear_merchant.rpc_id(peer,mood)
+
+
+@rpc("authority","call_remote","reliable")
+func _hear_merchant(mood: String) -> void:
+	var player: Node3D = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if player:
+		Merchants.react(get_tree(),player.global_position,mood)
 
 
 func _workshop_feedback(peer: int, message: String) -> void:
@@ -427,6 +456,12 @@ func keeper_alive() -> bool:
 	return int(world.population._actor_states.get(NodePath(id),{}).get("health",100))>0
 
 
+## Wer im Waffenladen bedient, und ein Spruch von ihm.
+func keeper_quote() -> String:
+	var actor: Node = world.security._staff.get("Staff_%s_00_00" % gun_store.name) if gun_store else null
+	return Merchants.line(actor.profile.get("merchant",&""),"greet") if is_instance_valid(actor) else ""
+
+
 ## Bezahlen (nur Host). false = zu wenig Geld.
 func pay(peer: int, amount: int) -> bool:
 	var wallet := account(peer)
@@ -455,6 +490,7 @@ func _paint_gun(peer: int, id: StringName, paint: Dictionary) -> void:
 	var player: CharacterBody3D = world.field_site._pickup_player(peer)
 	if not player or player.health<=0 or not Catalog.WEAPONS.has(id) or not _in_gun_store(player):
 		return
+	_merchant_says(peer,"broke" if account(peer).money<GUN_PAINT else "sale")
 	if not pay(peer,GUN_PAINT):
 		_workshop_feedback(peer,"Nicht genug Geld. Die Lackierung kostet $%d." % GUN_PAINT)
 		return
@@ -498,6 +534,8 @@ func _buy(peer: int, item: StringName) -> void:
 	if not player or player.health <= 0 or not stocked or not _in_gun_store(player) or not keeper_alive():
 		return
 	var wallet := account(peer)
+	if level(peer)>=weapon_level(item):
+		_merchant_says(peer,"broke" if wallet.money<price(item) else "sale")
 	if wallet.money<price(item) or level(peer)<weapon_level(item):
 		return
 	wallet.money -= price(item)
@@ -635,6 +673,7 @@ func _sell(peer: int, action: StringName) -> void:
 			van.trunk.inventory.slots.remove_at(index)
 	var wallet := account(peer)
 	wallet.money += offer.money
+	_merchant_says(peer,"sale")
 	wallet.xp += offer.xp
 	var unlocked: Array = wallet.get("wardrobe",[])
 	for id in offer.unlocks:

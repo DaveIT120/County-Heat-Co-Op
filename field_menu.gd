@@ -17,7 +17,9 @@ const Inspect := preload("res://item_inspect.gd")
 const WardrobePanel := preload("res://wardrobe_panel.gd")
 const BookPanel := preload("res://encyclopedia_panel.gd")
 const ShopPanel := preload("res://gun_shop_panel.gd")
+const Merchants := preload("res://merchants.gd")
 var encyclopedia := false
+var _quoted := {}
 
 var trunk: Node
 var _gun_shop := false
@@ -79,6 +81,7 @@ func _ready() -> void:
 
 
 func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: Node = null, shop := false, seller: Node3D = null) -> void:
+	_quoted.clear()
 	if is_instance_valid(gear):
 		close()
 	dealer = seller
@@ -222,6 +225,13 @@ func open_shady(next_gear: Node, vendor: Node3D) -> void:
 	_populate()
 
 
+## Ein Spruch je Besuch, sonst wechselt er bei jedem Klick.
+func _quote(who: StringName) -> String:
+	if not _quoted.has(who):
+		_quoted[who] = Merchants.line(who,"greet")
+	return _quoted[who]
+
+
 func _show_shady(selling: bool) -> void:
 	_shady_selling = selling
 	_populate()
@@ -250,7 +260,9 @@ func _populate() -> void:
 	_error.text = ""
 	if shady:
 		_tabs.hide()
-		_title.text = "Schwarzmarkthändler"
+		var seller: StringName = shady.actor.profile.get("merchant",&"")
+		_title.text = str(shady.actor.profile.owner)
+		_label(_content,_quote(seller),14)
 		if not shady.hours_open or shady.pursued:
 			_label(_content,"Der Händler ist fort.",15)
 			return
@@ -273,8 +285,10 @@ func _populate() -> void:
 		_tabs.hide()
 		_title.text = "Schwarzmarkt · Händler"
 		_dealer_preview = DealerPreview.new()
+		_dealer_preview.merchant = dealer.merchant
+		_title.text = "Schwarzmarkt · "+Merchants.person(dealer.merchant).name
 		_content.add_child(_dealer_preview)
-		_label(_content,"Steig ein ins Geschäft. Was hast du dabei?",14)
+		_label(_content,_quote(dealer.merchant),14)
 		if not _sale_receipt.is_empty():
 			_show_sale_receipt(_sale_receipt)
 			return

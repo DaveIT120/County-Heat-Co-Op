@@ -59,6 +59,8 @@ const Profiles := preload("res://county_profiles.gd")
 const Face := preload("res://crew_face.gd")
 const Fabric := preload("res://character_skin.gd")
 const CrewBody := preload("res://crew_body_rig.gd")
+const MerchantRig := preload("res://merchant_rig.gd")
+const Merchants := preload("res://merchants.gd")
 const KranichRig := preload("res://heist_central/kranich_rig.gd")
 var npc_render := false
 ## Einzeln gerenderte Figuren (Spieler, Bar, Zwischensequenzen) mit Stofftexturen; siehe texture_up().
@@ -110,6 +112,10 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		if (not police and response_uniform.is_empty()) or response_uniform.begins_with("office_") or response_uniform=="kranich":
 			pants.albedo_color = Profiles.color(appearance,"pants")
 			leather.albedo_color = Profiles.color(appearance,"shoes")
+
+	var merchant: StringName = appearance.get("merchant",&"")
+	if merchant!=&"":
+		skin.albedo_color = Color(Merchants.person(merchant).skin)
 
 	_hips = _pivot(self, Vector3(0, -0.02, 0))
 	_torso = _pivot(_hips, Vector3.ZERO)
@@ -186,7 +192,10 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	# Fit custom clothes and hair before replacing the base meshes and batching.
 	if appearance.has("women_style"):
 		_style_woman(int(appearance.women_style))
-	if not defer_texture:
+	var dressed: bool = merchant!=&"" and MerchantRig.available()
+	if dressed:
+		MerchantRig.new().dress(self,merchant)
+	elif not defer_texture:
 		CrewBody.dress(self)
 	if npc_render:
 		Fabric.compact(self, null, _vest_root)
@@ -341,6 +350,10 @@ func _build_face(skin: StandardMaterial3D, police: bool, appearance: Dictionary)
 		hair.albedo_color = Profiles.color(appearance,"hair")
 		iris.albedo_color = Profiles.color(appearance,"eyes")
 		warm_skin.albedo_color = skin.albedo_color.darkened(0.13)
+		if appearance.has("merchant"):
+			var who: Dictionary = Merchants.person(appearance.merchant)
+			hair.albedo_color = Color(who.hair)
+			iris.albedo_color = Color(who.eyes)
 		_head.scale.x = [1.0,0.9,1.08][int(appearance.get("face",0))]
 	Props.box(_head, Vector3(0.237, 0.232, 0.219), Vector3(0, 0.156, 0), skin)
 	Props.box(_head, Vector3(0.173, 0.059, 0.185), Vector3(0, 0.052, -0.020), skin)

@@ -52,6 +52,18 @@ func run() -> void:
 	car.take_driver_seat(1)
 	car.engine_on = true
 	await frames(60)
+	# Rundumblick vom Fahrersitz: Haube, Kofferraum und Räder tauchen nicht auf, der Innenraum schon.
+	var around := {}
+	var seat_eye := Camera3D.new()
+	w.add_child(seat_eye)
+	seat_eye.make_current()
+	for yaw in range(-180,180,9):
+		for pitch in range(-60,31,9):
+			seat_eye.global_transform = Transform3D(car.global_basis*Basis.from_euler(Vector3(deg_to_rad(pitch),deg_to_rad(yaw),0)),p.tracer_eye_origin())
+			around[w.field_site.looked_at(p)] = true
+	print("Sitz: ",around.keys())
+	check(not around.keys().any(func(id): return id in [&"car_hood",&"car_trunk"] or str(id).begins_with("car_wheel")) and around.has(&"car_ignition"),"Vom Sitz aus nur der Innenraum")
+	p.camera.make_current(); seat_eye.queue_free()
 	var stuck := 0
 	var reached := false
 	for i in 900:

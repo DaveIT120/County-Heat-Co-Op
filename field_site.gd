@@ -969,7 +969,8 @@ func looked_at(player: CharacterBody3D) -> StringName:
 				return &""
 			focused_car = focus
 			if player.car_pose>.03:
-				if focus!=player.vehicle:
+				# Vom Sitz aus gibt es nur, was man im Innenraum erreicht: nicht Haube und Kofferraum.
+				if focus!=player.vehicle or action in [&"car_hood",&"car_trunk"] or String(action).begins_with("car_wheel_"):
 					return &""
 				if focus.passenger_seat(player.get_multiplayer_authority())>0:
 					return &"exit_passenger" if action in [&"enter_passenger",&"exit_passenger"] else &""

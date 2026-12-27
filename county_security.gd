@@ -388,6 +388,11 @@ func _spawn_staff(id: String, data: Array) -> void:
 		actor.set_meta("cashier",true)
 		if site.get_meta("kind")=="bank":
 			identity.sidearm = &""
+	var trade := str(site.get_meta("kind",""))
+	var merchants := preload("res://merchants.gd")
+	if floor_index==0 and int(data[2])==0 and not merchants.of(trade).is_empty():
+		var shops: Array = world.city.buildings.filter(func(other): return other.get_meta("kind","")==trade)
+		identity = merchants.identity(merchants.at_work(trade,shops.find(site),world.clock.day_index()),identity)
 	if guard:
 		identity.description = "Sicherheitsdienst"
 		identity.uniform = "security"

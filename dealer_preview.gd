@@ -4,6 +4,7 @@ const Crew := preload("res://crew_model.gd")
 const Van := preload("res://market_van.gd")
 const Props := preload("res://prop_mesh.gd")
 
+var merchant: StringName
 var _dealer: Node3D
 var _glass: Node3D
 var _receiving_hand: Node3D
@@ -23,7 +24,7 @@ func _ready() -> void:
 	add_child(view)
 	_dealer = Crew.new()
 	view.add_child(_dealer)
-	_dealer.build(Van.JACKET,false)
+	_dealer.build(Van.JACKET,false,"",{"merchant":merchant,"cut":2} if merchant!=&"" else {})
 	var frame := Node3D.new()
 	view.add_child(frame)
 	var paint := Props.material("#222831")

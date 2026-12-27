@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const Crew := preload("res://crew_model.gd")
+const Merchants := preload("res://merchants.gd")
 const Proxy := preload("res://citizen_proxy.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const ACTOR_LAYER := 16
@@ -241,7 +242,7 @@ func corpse_model() -> Node3D:
 	temporary.build(_body_top(variation),uniform,response_uniform,variation)
 	if profile.get("office_glasses",false):
 		temporary._glasses.show()
-	if dealer_style>=0:
+	if dealer_style>=0 and not profile.has("merchant"):
 		temporary.dress_dealer(dealer_style)
 	return temporary
 
@@ -265,6 +266,7 @@ func set_dealer_style(style: int) -> void:
 	if style==dealer_style or style<0 or style>=DEALER_JACKETS.size():
 		return
 	dealer_style = style
+	profile = Merchants.identity(Merchants.of("black")[style],profile)
 	_jacket = DEALER_JACKETS[style]
 	_proxy.build(_jacket)
 	if is_instance_valid(body):
@@ -299,7 +301,7 @@ func _select_detail(delta: float) -> void:
 		body.build(_body_top(variation),uniform,response_uniform,variation)
 		if profile.get("office_glasses",false):
 			body._glasses.show()
-		if dealer_style>=0:
+		if dealer_style>=0 and not profile.has("merchant"):
 			body.dress_dealer(dealer_style)
 		if civilian_sidearm != &"":
 			_holster = body.holster_sidearm(civilian_sidearm)

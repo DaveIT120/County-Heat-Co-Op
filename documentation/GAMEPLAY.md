@@ -311,3 +311,15 @@ With a star of any colour nobody investigates or treats people nearby. Police wi
 
 - **Shops are always lit** on the ground floor (`SHOPS` in `county_lighting.gd`). At night the room shader does it, by day `shop_lights.gd` moves twelve lamps to the two nearest shops, so the number of real lights stays fixed.
 - **Skull on the map** (`county_remains.gd`): your last death with items dropped. White means the items are still there. With a 75 % chance the police collect everything 75 to 140 seconds later, never while a player is within 40 m, and the skull turns red. It disappears once you have taken everything back.
+
+## Merchants
+
+Everyone who sells something is a character of their own (`merchants.gd`): 26 people with name, title, personality and lines for greeting, sale, empty pockets and fear. Shops of the same kind share two or three of them and swap every day; the black market has four night dealers and two van drivers, "Lack & Chrom" has Neonfuchs.
+
+- Models: `art/blender/merchants.py` builds `models/merchants.glb` (one part per joint, material name = `<cloth>#<colour>`). `merchant_rig.gd` bakes each part into one surface with a shared material, adds swinging parts and speech.
+- New merchant: add a function in `merchants.py`, export, then add the entry and the place in `merchants.gd`. `tests/merchants.gd` reports missing parts and lines.
+
+## Small traffic and car rules
+
+- Nobody honks while waiting at a red light, and the car in front gets a moment after it turns green.
+- From inside a car the hood, trunk and wheels are not offered, only the controls you can reach.
