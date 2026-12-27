@@ -4586,7 +4586,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 	var at_grill: bool = sweep.is_finite() and bool(officer.get_meta("sweep",{}).get("grill",false))
 	if at_grill and officer.global_position.distance_to(sweep)<1.0:
 		_check_grill(officer,sweep)
-	var activity := "Durchsucht die Lüftung" if at_grill and motion.is_zero_approx() else "Durchsucht das Gebäude" if sweep.is_finite() and officer.get_meta("sweep",{}).get("inside",false) else "Sucht die Umgebung ab" if sweep.is_finite() else "Versorgt Verletzte" if data.role=="medical" else "Im Einsatz" if officer.armed else "Verfolgt Verdächtigen" if suspect else "Zieht ab" if hunted_near(officer.global_position,HUNT_POLICE)>0 else "Ermittelt"
+	var activity := "Durchsucht die Lüftung" if at_grill and motion.is_zero_approx() else "Durchsucht das Gebäude" if sweep.is_finite() and officer.get_meta("sweep",{}).get("inside",false) else "Sucht die Umgebung ab" if sweep.is_finite() else "Versorgt Verletzte" if data.role=="medical" else "Im Einsatz" if officer.armed else "Verfolgt Verdächtigen" if suspect else "Zieht ab" if hunted_near(officer.global_position,HUNT_POLICE)>0 else "Ermittelt" if int(data.get("peer",0))==0 else "Im Einsatz"
 	officer.pose(delta,motion,duty if not duty.is_empty() else activity,false)
 
 
