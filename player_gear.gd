@@ -1099,7 +1099,7 @@ func hold_item(item: StringName) -> void:
 func hold_slot(index: int) -> void:
 	if index >= 0 and index < inventory.slots.size() and in_weapon_free_zone():
 		var slot_item: StringName = inventory.slots[index].item
-		if slot_item==&"grenade" or slot_item in Catalog.Valuables.MELEE:
+		if Catalog.THROWN.has(slot_item) or slot_item in Catalog.Valuables.MELEE:
 			notice("In der Bar bleiben Waffen stecken.")
 			return
 	if carrying_cargo() or busy() or player.car_pose > 0.03 or index < 0 or index >= inventory.slots.size():
@@ -1204,7 +1204,10 @@ func select_slot(index: int) -> void:
 	else:
 		set_equipped(false)
 		if index == 2:
-			hold_item(&"grenade")
+			# Mehrmals drücken wechselt durch alle Wurfgeschosse.
+			var bombs: Array = Catalog.THROWN.keys().filter(func(item): return inventory.count(item)>0)
+			if not bombs.is_empty():
+				hold_item(bombs[(bombs.find(previous)+1)%bombs.size()])
 		elif index == 3:
 			# Mehrmals drücken wechselt durch alle Nahkampfwaffen.
 			var owned: Array = Catalog.Valuables.MELEE.filter(func(item): return inventory.count(item)>0 or item==previous)
@@ -1459,11 +1462,17 @@ func _refresh() -> void:
 		var spec := Catalog.weapon(id)
 		var caliber: String = Catalog.AMMO[spec.ammo][0]
 		player.set_weapon_slot(index, spec.name, _weapons[id].loaded, inventory.count(spec.ammo), caliber)
-	var grenades := inventory.count(&"grenade")
+	var bomb: StringName = held_item if Catalog.THROWN.has(held_item) else &"grenade"
+	if inventory.count(bomb)==0:
+		for item in Catalog.THROWN:
+			if inventory.count(item)>0:
+				bomb = item
+				break
+	var grenades := inventory.count(bomb)
 	player.hud.item_names[3] = "Leer"
 	for item in Catalog.Valuables.MELEE:
 		if inventory.count(item) > 0:
 			player.hud.item_names[3] = Catalog.item(item).name
 			break
-	player.set_throwables("Granate", grenades)
+	player.set_throwables(Catalog.THROWN[bomb][0], grenades)
 	changed.emit()

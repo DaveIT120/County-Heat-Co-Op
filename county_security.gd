@@ -1982,6 +1982,8 @@ func is_subdued(actor: Node3D) -> bool:
 
 
 func pose_subdued(actor: Citizen, delta: float) -> bool:
+	if world.ordnance and world.ordnance.controls(actor,delta):
+		return true
 	if actor.maimed():
 		# Arm ab: Er ist raus aus allem und rennt nur noch weg.
 		if not world.population.flee_gunshot(actor,delta):

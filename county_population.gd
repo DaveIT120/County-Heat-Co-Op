@@ -3085,7 +3085,7 @@ func player_down(peer: int, hit_direction: Vector3, wound := 0, at_wound := Vect
 	world.gore.forget_killer(peer)
 	world.field_site.melee.confirm_melee_death(peer)
 	var at := player.global_position-Vector3.UP*0.80
-	_publish_corpse(at,player.rotation.y,Color("#537686"),hit_direction.limit_length(3.0),peer,at_wound,NodePath(),wound&0xfff)
+	_publish_corpse(at,player.rotation.y,Color("#537686"),hit_direction.limit_length(3.0),peer,at_wound,NodePath(),wound&(0xfff|(1<<13)))
 
 
 @rpc("any_peer","call_remote","reliable")
@@ -3161,6 +3161,8 @@ func _suspect_sight(officer: Citizen, suspect: CharacterBody3D, suspect_car: Nod
 		var escort := officer.seated_car as Vehicle
 		from = escort.to_global(Vector3(0,1.39,-0.65))
 		excluded.append(escort.get_rid())
+	if world.ordnance and world.ordnance.smoked(from,suspect.global_position):
+		return Vector3.INF
 	var center: Vector3 = suspect.tracer_eye_origin() if officer.has_meta("cashier") else suspect.collider.global_position
 	if is_instance_valid(suspect_car):
 		center = suspect_car.to_global(Vector3(0,1.1,0))

@@ -113,7 +113,7 @@ func _draw() -> void:
 				draw_rect(Rect2(26, 12, 12, 8), DARK)
 				draw_line(Vector2(20, 14), Vector2(27, 14), STEEL, 2.0)
 			_:
-				if item == &"grenade":
+				if Catalog.THROWN.has(item):
 					draw_circle(Vector2(23, 18), 7, DARK)
 					draw_rect(Rect2(21, 8, 6, 5), STEEL)
 				else:

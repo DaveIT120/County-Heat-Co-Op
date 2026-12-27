@@ -75,7 +75,7 @@ func _build_from(source: Node3D, push: Vector3, point: Vector3) -> void:
 	var shins: Array = source.get("_shins")
 	var stop := [head_pivot]+arms+forearms+thighs+shins
 	# Schrot in die Brust: Der Oberkörper ist weg. Übrig bleiben Hüfte und Beine, Kopf und Arme fliegen einzeln.
-	var blown := (wound&Gore.TORSO)!=0 and wound>>8>=3
+	var blown := (wound&Gore.TORSO)!=0 and ((wound>>8)&7)>=3
 	var torso := _copy_part("Torso", torso_pivot, [hips], stop+[torso_pivot] if blown else stop, 1.3 if blown else 2.1)
 	if blown:
 		_stump(torso,torso_pivot,Vector3(0.24,0.10,0.17))
@@ -218,6 +218,8 @@ func _link(first: RigidBody3D, second: RigidBody3D, pivot: Node3D, kind: String,
 
 ## Die Leiche bekommt eigenes Material mit Blutflecken; der Shader ist derselbe wie bei Lebenden.
 func _stained(surface: Material) -> Material:
+	if (wound&Gore.CHARRED)!=0:
+		return load("res://county_ordnance.gd").charred_skin()
 	if (wound&Gore.DRY)!=0 or wound==0 or not surface is ShaderMaterial or surface.shader!=BODY:
 		return surface
 	if not _bloody.has(surface):

@@ -30,6 +30,8 @@ const THROAT := 64
 const DRY := 128
 ## Lag schon tot im Auto: Blutig, aber es spritzt nichts mehr.
 const COLD := 4096
+## Verkohlt (Explosion, Feuer): county_ordnance.gd.
+const CHARRED := 8192
 
 const MAX_SCENES := 48
 const SCENE_SIZE := 3.2
@@ -255,8 +257,8 @@ static func fatal_parts(power: int, at: Vector3) -> int:
 	var parts := 0
 	if power>=4:
 		for part in [HEAD,ARM[0],ARM[1],LEG[0],LEG[1]]:
-			parts |= part if randf()<0.55 else 0
-		return parts|TORSO|power<<8
+			parts |= part if randf()<0.72 else 0
+		return parts|TORSO|CHARRED|power<<8
 	var side := 0 if at.x<0.0 else 1
 	if at.y>1.31:
 		parts = HEAD if randf()<[0.0,0.45,0.8,1.0][power] else 0

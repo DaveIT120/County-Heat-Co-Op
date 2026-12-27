@@ -101,7 +101,7 @@ const RECOIL := {
 	&"pump": Vector4(0.42, 0.06, 0.10, 0.110), &"tube": Vector4(0.36, 0.06, 0.09, 0.100),
 	&"break": Vector4(0.46, 0.07, 0.11, 0.120), &"lever": Vector4(0.30, 0.05, 0.06, 0.085),
 	&"bolt": Vector4(0.34, 0.04, 0.05, 0.095), &"belt": Vector4(0.10, 0.05, 0.03, 0.040),
-	&"mounted": Vector4(0.08, 0.04, 0.02, 0.030),
+	&"mounted": Vector4(0.08, 0.04, 0.02, 0.030), &"launcher": Vector4(0.50, 0.08, 0.10, 0.140), &"flamethrower": Vector4(0.03, 0.02, 0.01, 0.012),
 }
 var _kick_side := 0.0
 var _cycle := 1.0

@@ -491,18 +491,30 @@ func weapon_level(item: StringName) -> int:
 		return 8
 	if item==&"heavy_mg":
 		return 12
+	if item==&"flamethrower":
+		return 14
+	if item==&"rocket_launcher":
+		return 18
 	return mini(6,floori(Catalog.WEAPONS.keys().find(item)/3.0))
 
 
 func price(item: StringName) -> int:
+	if item==&"rocket_launcher":
+		return 14000
+	if item==&"flamethrower":
+		return 6500
+	if item==&"ammo_rocket":
+		return 700
+	if item==&"gas_cartridge":
+		return 240
 	if Catalog.AMMO.has(item):
 		return stock_quantity(item) * 3
 	if Catalog.PARTS.has(item):
 		return 180
 	if Catalog.COLLECTORS.has(item):
 		return COLLECTOR_PRICE
-	if item == &"grenade":
-		return 160
+	if Catalog.THROWN.has(item):
+		return Catalog.THROWN[item][1]
 	return 110+135*weapon_level(item)
 
 
@@ -597,7 +609,7 @@ func _request_buy(item: StringName) -> void:
 
 func _buy(peer: int, item: StringName) -> void:
 	var player: CharacterBody3D = world.field_site._pickup_player(peer)
-	var stocked := Catalog.WEAPONS.has(item) or Catalog.PARTS.has(item) or Catalog.AMMO.has(item) or item == &"grenade"
+	var stocked := Catalog.WEAPONS.has(item) or Catalog.PARTS.has(item) or Catalog.AMMO.has(item) or Catalog.THROWN.has(item)
 	if not player or player.health <= 0 or not stocked or not _in_gun_store(player) or not keeper_alive():
 		return
 	var wallet := account(peer)

@@ -419,7 +419,7 @@ func _disarm(player: Node3D) -> void:
 	if gear.equipped:
 		gear.set_equipped(false)
 		gear.notice("In der Bar bleiben Waffen stecken.")
-	elif held==&"grenade" or held in preload("res://city_valuables.gd").MELEE:
+	elif preload("res://weapon_catalog.gd").THROWN.has(held) or held in preload("res://city_valuables.gd").MELEE:
 		gear.hold_item(&"")
 		gear.notice("In der Bar bleiben Waffen stecken.")
 

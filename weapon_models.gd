@@ -7,7 +7,7 @@ const Optics := preload("res://weapon_optics.gd")
 const Kit := preload("res://paint_kit.gd")
 
 const WOOD_STYLES := [&"lever", &"bolt", &"break", &"pump"]
-const LONG_STYLES := [&"carbine", &"rifle", &"bolt", &"lever", &"pump", &"tube", &"break", &"belt", &"mounted"]
+const LONG_STYLES := [&"launcher", &"flamethrower", &"carbine", &"rifle", &"bolt", &"lever", &"pump", &"tube", &"break", &"belt", &"mounted"]
 const WOOD_RIFLES := [&"full_rifle", &"battle_rifle", &"marksman_rifle"]
 
 ## Alle Modelle sind zusammenhängend gebaut: Gehäuse, Schaft, Griff, Handschutz und Lauf berühren sich.
@@ -48,7 +48,7 @@ static func build(root: Node3D, id: StringName, paint := {}) -> Dictionary:
 		result.revolver = true
 		top = 0.0615
 	else:
-		var built := _long_gun(root, id, style, mat)
+		var built := _launcher(root,style,mat) if style in [&"launcher",&"flamethrower"] else _long_gun(root, id, style, mat)
 		result = built.parts
 		length = built.length
 		muzzle = built.muzzle
@@ -414,6 +414,54 @@ static func _long_gun(root: Node3D, id: StringName, style: StringName, mat: Dict
 		result.bipod = bipod
 		pose_mount(result,0.0)
 	return {"parts": result, "length": length, "muzzle": muzzle, "top": rail_top-0.0015}
+
+
+## Raketenwerfer (Rohr mit Trichter und Rakete) und Flammenwerfer (Lanze mit Zündflamme, Kartusche unten).
+static func _launcher(root: Node3D, style: StringName, mat: Dictionary) -> Dictionary:
+	var rocket := style==&"launcher"
+	var green := Props.material("#4d5a3c",0.10,0.75)
+	Props.box(root,Vector3(0.042,0.110,0.060),Vector3(0,-0.035,0.012),mat.poly).rotation.x = 0.24
+	Props.box(root,Vector3(0.012,0.008,0.080),Vector3(0,-0.032,-0.040),mat.dark)
+	Props.box(root,Vector3(0.012,0.040,0.008),Vector3(0,-0.012,-0.080),mat.dark)
+	Props.box(root,Vector3(0.005,0.024,0.007),Vector3(0,-0.008,-0.030),mat.steel)
+	var front := Props.pivot(root,Vector3(0,0,-0.25))
+	var slide := Props.pivot(root,Vector3(0.035,0.065,-0.10))
+	var magazine := Props.pivot(root,Vector3(0,-0.030,-0.22))
+	var feed := Props.pivot(magazine,Vector3.ZERO)
+	var muzzle := -0.72 if rocket else -0.66
+	if rocket:
+		_tube(root,0.052,1.02,Vector3(0,0.070,-0.13),green)
+		_tube(root,0.058,0.05,Vector3(0,0.070,-0.62),mat.dark)
+		Props.taper(root,0.090,0.052,0.12,1.0,Vector3(0,0.070,0.43),mat.dark).rotation.x = -PI*0.5
+		Props.box(root,Vector3(0.050,0.030,0.20),Vector3(0,0.010,-0.05),mat.poly)
+		Props.box(front,Vector3(0.040,0.095,0.045),Vector3(0,-0.020,-0.06),mat.wood)
+		Props.box(root,Vector3(0.090,0.060,0.13),Vector3(0,0.055,0.20),mat.wood)
+		for z in [-0.35,0.05]:
+			_tube(root,0.056,0.020,Vector3(0,0.070,z),mat.black)
+		Props.box(slide,Vector3(0.020,0.030,0.060),Vector3(0.022,0.0,0.0),mat.black)
+		# Die Rakete steckt vorn im Rohr.
+		_tube(feed,0.040,0.10,Vector3(0,0.100,-0.46),mat.steel)
+		Props.taper(feed,0.062,0.008,0.17,1.0,Vector3(0,0.100,-0.58),Props.material("#7a2f22",0.1,0.7)).rotation.x = -PI*0.5
+	else:
+		Props.box(root,Vector3(0.062,0.085,0.30),Vector3(0,0.052,-0.12),mat.dark)
+		_tube(root,0.021,0.44,Vector3(0,0.066,-0.44),mat.steel)
+		_tube(root,0.034,0.09,Vector3(0,0.066,-0.63),mat.black)
+		_tube(root,0.008,0.30,Vector3(0,0.034,-0.47),mat.brass)
+		Props.box(front,Vector3(0.050,0.070,0.16),Vector3(0,0.036,-0.08),mat.poly)
+		Props.box(root,Vector3(0.050,0.080,0.17),Vector3(0,0.040,0.11),mat.poly)
+		Props.box(slide,Vector3(0.016,0.016,0.050),Vector3(0.006,0.0,0.0),mat.brass)
+		# Kleine Gaskartusche, so groß wie eine Pistole.
+		var red := Props.material("#c8452e",0.35,0.45)
+		var can := Props.cylinder(feed,0.040,0.135,Vector3(0,-0.055,0),red)
+		can.rotation.x = 0.0
+		Props.cylinder(feed,0.041,0.030,Vector3(0,-0.070,0),Props.material("#efe6cf"))
+		Props.cylinder(feed,0.016,0.030,Vector3(0,0.022,0),mat.brass)
+		var pilot := Props.material("#ffb347")
+		pilot.emission_enabled = true
+		pilot.emission = Color("#ff8a2a")
+		pilot.emission_energy_multiplier = 1.6
+		Props.taper(root,0.010,0.002,0.045,1.0,Vector3(0,0.034,-0.665),pilot).rotation.x = -PI*0.5
+	return {"parts":{"slide":slide,"front":front,"magazine":magazine,"stock_feed":feed},"length":0.72,"muzzle":muzzle,"top":0.125 if rocket else 0.098}
 
 
 static func pose_mount(model: Dictionary, weight: float) -> void:

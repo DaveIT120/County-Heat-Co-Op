@@ -76,6 +76,7 @@ var races: Node3D
 var police_moves: Node3D
 var resting: Node3D
 var home_use: Node3D
+var ordnance: Node3D
 var plan_editor: PanelContainer
 var power: Node3D
 var sleep_picker: Control
@@ -173,6 +174,9 @@ func _ready() -> void:
 	power = preload("res://county_power.gd").new()
 	add_child(power)
 	power.setup(self)
+	ordnance = preload("res://county_ordnance.gd").new()
+	add_child(ordnance)
+	ordnance.setup(self)
 	home_use = preload("res://home_use.gd").new()
 	add_child(home_use)
 	home_use.setup(self)
@@ -1497,6 +1501,7 @@ func _start_solo(message: String) -> void:
 	police_moves.reset_session()
 	resting.reset_session()
 	home_use.reset_session()
+	ordnance.reset_session()
 	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
@@ -1534,6 +1539,7 @@ func _host() -> void:
 	police_moves.reset_session()
 	resting.reset_session()
 	home_use.reset_session()
+	ordnance.reset_session()
 	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
@@ -1576,6 +1582,7 @@ func _join() -> void:
 	police_moves.reset_session()
 	resting.reset_session()
 	home_use.reset_session()
+	ordnance.reset_session()
 	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()

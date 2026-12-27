@@ -74,7 +74,7 @@ static func entries(tab: String) -> Array[StringName]:
 		"Sammlerstücke": result.assign(Catalog.COLLECTORS.keys()+Catalog.KEEPSAKES.keys())
 		"Waffen":
 			result.assign(Catalog.WEAPONS.keys())
-			result.append_array([&"knife",&"brass_knuckles",&"flashlight",&"grenade"])
+			result.append_array([&"knife",&"brass_knuckles",&"flashlight"]+Catalog.THROWN.keys())
 			_by_rarity(result)
 		"Aufsätze": result.assign(Catalog.PARTS.keys())
 		"Munition": result.assign(Catalog.AMMO.keys())
@@ -119,7 +119,7 @@ static func status(id: StringName, market: Node, peer: int) -> Dictionary:
 		return {"state":State.MISSING,"note":"Werkstätten, Autohäuser, getunte Autos"}
 	if Catalog.KEEPSAKES.has(id):
 		return {"state":State.MISSING,"note":"Belohnung einer Mission"}
-	if Catalog.WEAPONS.has(id) or Catalog.PARTS.has(id) or Catalog.AMMO.has(id) or id==&"grenade":
+	if Catalog.WEAPONS.has(id) or Catalog.PARTS.has(id) or Catalog.AMMO.has(id) or Catalog.THROWN.has(id):
 		var required: int = market.weapon_level(id)
 		if market.level(peer)<required:
 			return {"state":State.LOCKED,"note":"Gesperrt bis Level %d" % required}

@@ -302,9 +302,9 @@ func _build_armory() -> void:
 	var guns := Catalog.WEAPONS.keys().filter(func(id): return not Catalog.COLLECTORS.has(id))
 	for index in range(guns.size()):
 		var id: StringName = guns[index]
-		var table := rows[index / 7]
+		var table := rows[index / 8]
 		var spec := Catalog.weapon(id)
-		var x := (index % 7 - 3) * 1.12
+		var x := (index % 8 - 3.5) * 1.0
 		Props.box(table, Vector3(0.94, 0.018, 0.99), Vector3(x, 0.914, 0), mat)
 		var holder := Props.pivot(table, Vector3(x + 0.10, 0.962, 0.02))
 		holder.rotation = Vector3(0, -PI * 0.5, PI * 0.5)
@@ -553,6 +553,13 @@ func _launch_pickup(player: CharacterBody3D, item: StringName, quantity: int, st
 	if flat.is_zero_approx():
 		flat = forward
 	var throwing := charge >= 0.0
+	if throwing and Catalog.THROWN.has(item):
+		var start := player.global_position+Vector3.UP*0.48+flat*0.45
+		var wall := _ray(player.global_position+Vector3.UP*0.48,start)
+		if not wall.is_empty():
+			start = wall.position-flat*0.2
+		get_parent().ordnance.throw_item(player.get_multiplayer_authority(),item,start,aim*lerpf(5.0,19.0,clampf(charge,0.0,1.0))+Vector3.UP*2.4)
+		return
 	var hand := player.global_position + Vector3.UP * (0.42 if throwing else 0.09)
 	var clearance := _ray(hand, hand + flat * 0.78)
 	var at := hand + flat * 0.78
@@ -1101,6 +1108,21 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		return
 	_last_shot[peer] = now
 	var population = get_parent().population
+	if spec.style in [&"launcher",&"flamethrower"]:
+		var side := direction.cross(Vector3.UP).normalized()
+		var mouth := from if muzzle_shot else from+direction*0.55+side*0.12-Vector3.UP*0.10
+		var wall := _ray(shooter.tracer_eye_origin(),mouth)
+		if not wall.is_empty():
+			mouth = wall.position-direction*0.1
+		if spec.style==&"launcher":
+			get_parent().ordnance.launch(peer,&"rocket",mouth,direction)
+			population.gunshot(from,peer)
+			get_parent().security.hear(from,40.0,peer)
+		else:
+			get_parent().ordnance.flame(peer,mouth,direction)
+			if now%6==0:
+				population.gunshot(from,peer)
+		return
 	var cover := {}
 	if muzzle_shot:
 		var eye: Vector3 = shooter.tracer_eye_origin()

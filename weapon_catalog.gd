@@ -11,7 +11,7 @@ const WEAPON_RARITY := {
 	&"heavy_pistol":2, &"double_revolver":2, &"single_revolver":2, &"machine_pistol":2, &"pump_shotgun":2, &"lever_rifle":2,
 	&"police_smg":3, &"quiet_smg":3, &"bullpup_smg":3, &"auto_shotgun":3, &"light_carbine":3, &"bolt_rifle":3,
 	&"full_rifle":4, &"bullpup_rifle":4, &"battle_rifle":4, &"marksman_rifle":4,
-	&"light_mg":5, &"heavy_mg":5,
+	&"light_mg":5, &"heavy_mg":5, &"rocket_launcher":5, &"flamethrower":4,
 	&"gold_revolvers":COLLECTOR,
 }
 ## Sammlerwaffen: Fundort und Geschichte. Jeder Spieler findet sie einmal für sich (collectors.gd).
@@ -49,6 +49,8 @@ const WEAPONS := {
 	&"marksman_rifle": ["Semi-Auto Marksman Rifle", &"rifle", &"ammo_76251", 20, 0.29, 0.008, false],
 	&"light_mg": ["Light Machine Gun", &"belt", &"ammo_556", 60, 0.10, 0.032, true],
 	&"heavy_mg": ["Heavy Machine Gun", &"mounted", &"ammo_50", 40, 0.13, 0.021, true],
+	&"rocket_launcher": ["Raketenwerfer „Abrissbirne“", &"launcher", &"ammo_rocket", 1, 0.9, 0.004, false],
+	&"flamethrower": ["Flammenwerfer „Grillmeister“", &"flamethrower", &"gas_cartridge", 60, 0.085, 0.0, true],
 	&"gold_revolvers": ["Kranichs Goldrevolver", &"revolver", &"ammo_357", 12, 0.20, 0.011, false],
 }
 
@@ -65,6 +67,15 @@ const AMMO := {
 	&"ammo_3030": [".30-30 Winchester", 18],
 	&"ammo_308": [".308 Winchester", 18],
 	&"ammo_50": [".50 BMG", 40],
+	&"ammo_rocket": ["Raketen", 2],
+	&"gas_cartridge": ["Gaskartusche", 60],
+}
+
+## Zum Werfen: gleicher Platz (3), mehrmals drücken wechselt.
+const THROWN := {
+	&"grenade": ["Granate",160,"Explodiert knapp drei Sekunden nach dem Wurf."],
+	&"smoke_grenade": ["Rauchgranate",90,"Dichter Rauch. Niemand sieht hindurch, auch die Polizei nicht."],
+	&"flashbang": ["Blendgranate",110,"Blendet alle, die sie sehen, für ein paar Sekunden. Auch dich."],
 }
 
 const PARTS := {
@@ -119,7 +130,7 @@ static func weapon(id: StringName) -> Dictionary:
 	var reload := 1.10
 	if style in [&"revolver", &"lever", &"pump", &"tube"]:
 		reload = 1.55
-	elif style in [&"belt", &"mounted"]:
+	elif style in [&"belt", &"mounted", &"launcher", &"flamethrower"]:
 		reload = 2.45
 	if id in PAIRS:
 		reload = 2.30
@@ -136,8 +147,8 @@ const CarMods := preload("res://car_mods.gd")
 
 
 static func item_ids() -> PackedStringArray:
-	var ids := PackedStringArray(["grenade","basketball"])
-	for catalog in [WEAPONS, AMMO, PARTS, Outfits.ITEMS, Valuables.ITEMS, CarMods.ITEMS]:
+	var ids := PackedStringArray(["basketball"])
+	for catalog in [WEAPONS, THROWN, AMMO, PARTS, Outfits.ITEMS, Valuables.ITEMS, CarMods.ITEMS]:
 		ids.append_array(PackedStringArray(catalog.keys()))
 	ids.append_array(PackedStringArray(VehicleParts.item_ids()))
 	ids.sort()
@@ -166,12 +177,14 @@ static func item(id: StringName) -> Dictionary:
 		return {"name": "Primärmunition", "stack": 1, "size": Vector2i(1, 1), "rarity": 1,
 			"description": "Zwei Magazine. Passen sich beim Aufheben der Waffe im Primär-Slot an."}
 	if AMMO.has(id):
+		if id in [&"ammo_rocket",&"gas_cartridge"]:
+			return {"name": AMMO[id][0], "stack": AMMO[id][1], "rarity": 3, "description": "Für den Raketenwerfer. Zwei Stück." if id==&"ammo_rocket" else "Kleine Kartusche für den Flammenwerfer. Reicht für %d Schübe." % AMMO[id][1]}
 		return {"name": AMMO[id][0] + " Munition", "stack": AMMO[id][1], "rarity": 1,
 			"description": "Reserve für Waffen im Kaliber %s. Bis zu %d pro Stapel." % [AMMO[id][0], AMMO[id][1]]}
 	if PARTS.has(id):
 		return {"name": PARTS[id], "stack": 1, "rarity": 1, "description": part_description(id)}
-	if id == &"grenade":
-		return {"name": "Granate", "stack": 3, "rarity": 1, "description": "Kann als Gegenstand getragen und geworfen werden."}
+	if THROWN.has(id):
+		return {"name": THROWN[id][0], "stack": 3, "rarity": 2, "description": THROWN[id][2]}
 	if Outfits.ITEMS.has(id):
 		var outfit := Outfits.item(id)
 		var description := "Kann über „Kleidung & Ausrüstung“ angezogen werden."

@@ -114,6 +114,22 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		_attachment(root, id)
 	elif VehicleParts.is_part(id):
 		_vehicle_part(root, VehicleParts.base_id(id), held)
+	elif id==&"smoke_grenade" or id==&"flashbang":
+		var tin := Props.material("#6f8466" if id==&"smoke_grenade" else "#3c4246",0.35,0.5)
+		Props.cylinder(root,0.034,0.125,Vector3.ZERO,tin)
+		Props.cylinder(root,0.036,0.022,Vector3(0,0.028,0),Props.material("#e7e2d4" if id==&"smoke_grenade" else "#e0b23a"))
+		Props.cylinder(root,0.017,0.030,Vector3(0,0.076,0),Props.material("#343737"))
+		Props.box(root,Vector3(0.012,0.075,0.018),Vector3(0.034,0.040,0),Props.material("#9aa3a6",0.6,0.4))
+	elif id==&"ammo_rocket":
+		for side in [-1,1]:
+			var shell := Props.cylinder(root,0.032,0.24,Vector3(side*0.045,0,0),Props.material("#4b5340",0.3,0.6))
+			shell.rotation.x = PI*0.5
+			Props.taper(root,0.038,0.005,0.11,1.0,Vector3(side*0.045,0,-0.17),Props.material("#7a2f22")).rotation.x = -PI*0.5
+	elif id==&"gas_cartridge":
+		Props.cylinder(root,0.040,0.135,Vector3.ZERO,Props.material("#c8452e",0.35,0.45))
+		Props.cylinder(root,0.041,0.030,Vector3(0,-0.018,0),Props.material("#efe6cf"))
+		Props.taper(root,0.040,0.014,0.030,1.0,Vector3(0,0.082,0),Props.material("#c8452e",0.35,0.45))
+		Props.cylinder(root,0.011,0.024,Vector3(0,0.106,0),Props.material("#b48a4a",0.7,0.35))
 	elif id == &"grenade":
 		var body := Props.material("#626752", 0.23)
 		Props.ellipsoid(root, Vector3(0.055, 0.068, 0.055), Vector3.ZERO, body)

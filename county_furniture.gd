@@ -132,7 +132,7 @@ func catalog() -> Dictionary:
 		var guns := {}
 		var arms := Catalog.WEAPONS.keys()
 		arms.sort_custom(func(a,b): return world.market.price(a)<world.market.price(b))
-		for id in arms+[&"grenade"]:
+		for id in arms+Catalog.THROWN.keys():
 			var style: StringName = Catalog.weapon(id).style if Catalog.WEAPONS.has(id) else &""
 			guns[WARE+str(id)] = [Catalog.item(id).name,world.market.price(id),PARCEL,"Sammlerstücke" if Catalog.COLLECTORS.has(id) else "Pistolen" if style in [&"pistol",&"revolver"] else "Wurfwaffen" if style==&"" else "Große Waffen"]
 		for id in Catalog.AMMO:
