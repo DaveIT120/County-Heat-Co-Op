@@ -91,6 +91,10 @@ func _receive_all(states: Dictionary, dark: Dictionary) -> void:
 # ---------------------------------------------------------------- Auskunft für die Beleuchtung
 
 func revision(site: Node3D) -> String:
+	return "%s/%d" % [_state_of(site),int(site.get("plan_revision")) if site.get("plan_revision")!=null else 0]
+
+
+func _state_of(site: Node3D) -> String:
 	var label := String(site.name)
 	var owner: Dictionary = world.property_owners.get(label,{})
 	return "%d.%d" % [int(_revision.get(label,0)),owner.get("furniture",[]).size()] if _revision.has(label) or not owner.is_empty() else ""

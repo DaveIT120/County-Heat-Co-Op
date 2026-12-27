@@ -343,6 +343,10 @@ func set_owned_layout(owned: bool, equipment: Array = [], workers: Array = []) -
 	if player_owned_layout==owned:
 		return
 	player_owned_layout = owned
+	if not owned and plan_revision>0:
+		player_owned_layout = false
+		plan_revision = -1
+		set_custom_plan({})
 	if owned:
 		_refit_pending = false
 		ground_room_pinned = false
@@ -635,6 +639,7 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 	for level in storeys:
 		var y := base + level*STOREY
 		var lower := 0.08 if level == 0 else y-STOREY
+		_mark_core(true)
 		if not tower_layout:
 			_stairs(lane,lower,y)
 			var slab := Rect2(-w/2,-d/2,w-STAIR_WIDTH,d)
@@ -646,14 +651,16 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 		for side in [-1,1]:
 			if not tower_layout:
 				_box(Vector3(lane,y-0.09,side*(run+landing)/2),Vector3(STAIR_WIDTH,0.18,landing),"#282030" if kind=="casino" else TRIM,true)
+		if not tower_layout:
+			_box(Vector3(w/2-STAIR_WIDTH,y+0.48,0),Vector3(0.11,0.96,run),accent,true)
+		_mark_core(false)
+		for side in [-1,1]:
 			_box(Vector3(side*w/2,y+STOREY/2,0),Vector3(0.20,STOREY,d),wall,true)
 			var balcony: bool = side == 1 and (kind in ["villa","terrace","apartment"] or kind == "hotel" and level%3 == 0)
 			if kind=="stash":
 				_box(Vector3(0,y+STOREY*0.5,side*d*0.5),Vector3(w,STOREY,0.26),wall,true)
 			else:
 				_window_wall(w,side*d/2,y,wall,balcony)
-		if not tower_layout:
-			_box(Vector3(w/2-STAIR_WIDTH,y+0.48,0),Vector3(0.11,0.96,run),accent,true)
 	var top := base+storeys*STOREY
 	if storeys >= 30 and kind != "hotel":
 		_box(Vector3(0,top+0.85,0),Vector3(w*0.78,1.7,d*0.76),wall,true)
@@ -993,7 +1000,10 @@ func generated_floor(index: int) -> Dictionary:
 	if not uses_generated_rooms():
 		return {}
 	if not _generated_rooms.has(index):
-		_generated_rooms[index] = _make_generated_floor(index)
+		if player_owned_layout and custom_floors.has(index):
+			_generated_rooms[index] = custom_floors[index]
+		else:
+			_generated_rooms[index] = _make_generated_floor(index)
 	return _generated_rooms[index]
 
 
@@ -1344,7 +1354,102 @@ func _room_spans(floor_index: int) -> Array[Vector2]:
 
 
 func _stair_lane() -> float:
-	return (footprint.x-STAIR_WIDTH)/2
+	return (footprint.x-STAIR_WIDTH)/2*stair_side
+
+
+# ---------------------------------------------------------------- Umbau des eigenen Hauses (house_plan.gd)
+
+## 1: Treppe rechts wie gebaut, -1: links.
+var stair_side := 1
+## Eigener Grundriss {Etage: {rooms, walls}}
+var custom_floors := {}
+var plan_revision := 0
+var _core_pieces: Array[Vector2i] = []
+var _core_shapes: Array[Vector2i] = []
+var _core: StaticBody3D
+
+
+## Merkt sich, welche Kästen und Kollisionen zu Treppe und Decken gehören.
+func _mark_core(begin: bool) -> void:
+	var shapes := get_shape_owners().size()
+	if begin:
+		_core_pieces.append(Vector2i(pieces.size(),pieces.size()))
+		_core_shapes.append(Vector2i(shapes,shapes))
+	else:
+		_core_pieces[-1].y = pieces.size()
+		_core_shapes[-1].y = shapes
+
+
+func can_remodel() -> bool:
+	return uses_generated_rooms() and not tower_layout and not has_meta("stash_tier")
+
+
+func set_custom_plan(plan: Dictionary) -> void:
+	var revision := int(plan.get("revision",0)) if player_owned_layout else 0
+	if revision==plan_revision or not can_remodel():
+		return
+	plan_revision = revision
+	custom_floors = plan.get("floors",{}) if revision>0 else {}
+	_move_stairs(int(plan.get("side",1)) if revision>0 else 1)
+	_generated_rooms.clear()
+	var upstairs := loaded_rooms.keys()
+	for room in loaded_rooms.values():
+		remove_child(room)
+		room.queue_free()
+	loaded_rooms.clear()
+	if is_instance_valid(ground_room):
+		remove_child(ground_room)
+		ground_room.queue_free()
+		ground_room = null
+		_build_ground_room()
+	for index in upstairs:
+		_load_upper_room(index)
+
+
+func _move_stairs(side: int) -> void:
+	side = -1 if side<0 else 1
+	if side==stair_side or storeys<=0:
+		return
+	stair_side = side
+	# Die gebauten Teile verschwinden bzw. kommen zurück, die neuen liegen in einem eigenen Körper.
+	var visual: MultiMeshInstance3D = get_meta("exterior_visual")
+	if not has_meta("core_poses"):
+		var poses := {}
+		for span in _core_pieces:
+			for i in range(span.x,span.y):
+				poses[i] = visual.multimesh.get_instance_transform(i)
+		set_meta("core_poses",poses)
+	var poses: Dictionary = get_meta("core_poses")
+	for i: int in poses:
+		visual.multimesh.set_instance_transform(i,poses[i] if side>0 else Transform3D(Basis.from_scale(Vector3.ONE*0.0001),Vector3(0,-40,0)))
+	var owners := get_shape_owners()
+	for span in _core_shapes:
+		for i in range(span.x,mini(span.y,owners.size())):
+			shape_owner_set_disabled(owners[i],side<0)
+	if is_instance_valid(_core):
+		remove_child(_core)
+		_core.queue_free()
+		_core = null
+	if side>0:
+		return
+	_core = _room_shell(0,0)
+	_core.footprint = footprint
+	var lane := _stair_lane()
+	var run := stair_run()
+	var landing := (footprint.y-run)*0.5
+	for level in storeys:
+		var y := base_height+level*STOREY
+		_core._stairs(lane,0.08 if level==0 else y-STOREY,y)
+		for section in subtract_duct(Rect2(-footprint.x*0.5+STAIR_WIDTH,-footprint.y*0.5,footprint.x-STAIR_WIDTH,footprint.y)):
+			var center: Vector2 = section.get_center()
+			_core._box(Vector3(center.x,y-0.09,center.y),Vector3(section.size.x,0.18,section.size.y),TRIM,true)
+		for end in [-1,1]:
+			var strip := Rect2(-footprint.x*0.5,run*0.5 if end>0 else -footprint.y*0.5,STAIR_WIDTH,landing)
+			for section in subtract_duct(strip):
+				var center: Vector2 = section.get_center()
+				_core._box(Vector3(center.x,y-0.09,center.y),Vector3(section.size.x,0.18,section.size.y),TRIM,true)
+		_core._box(Vector3(-footprint.x*0.5+STAIR_WIDTH,y+0.48,0),Vector3(0.11,0.96,run),_wall_color,true)
+	_core._batch(110.0)
 
 
 func stair_run() -> float:
@@ -1534,7 +1639,7 @@ func pursuit_route(from: Vector3, to: Vector3) -> Array[Dictionary]:
 		_route_step(steps,Vector3(lane,floor_height(last),landing_z),null,false,true)
 		source = Vector3(width,floor_height(last),landing_z)
 		_route_step(steps,source,null,false,true)
-	elif start_inside and source.x>lane-STAIR_WIDTH*0.5-0.20 and absf(source.z)>stair_run()/2-0.45:
+	elif start_inside and source.x*stair_side>absf(lane)-STAIR_WIDTH*0.5-0.20 and absf(source.z)>stair_run()/2-0.45:
 		var landing_z := landing*signf(source.z)
 		_route_step(steps,Vector3(lane,floor_height(last),landing_z),null,false,true)
 		source = Vector3(width,floor_height(last),landing_z)

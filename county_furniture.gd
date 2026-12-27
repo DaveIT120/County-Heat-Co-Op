@@ -318,6 +318,56 @@ func _pick(peer: int, key: String) -> void:
 	_sync()
 
 
+const REMODEL := 250
+const HousePlan := preload("res://house_plan.gd")
+
+
+## Neuer Grundriss {side, floors}. Möbel bleiben stehen.
+func remodel(key: String, plan: Dictionary) -> void:
+	if multiplayer.is_server():
+		_remodel(multiplayer.get_unique_id(),key,plan)
+	else:
+		_remodel_request.rpc_id(1,key,plan)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _remodel_request(key: String, plan: Dictionary) -> void:
+	if multiplayer.is_server():
+		_remodel(multiplayer.get_remote_sender_id(),key,plan)
+
+
+func _remodel(peer: int, key: String, plan: Dictionary) -> void:
+	var site := world.city.get_node_or_null(NodePath(key)) as Node3D
+	if not can_order(peer,key) or not site or not site.can_remodel() or not plan.get("floors") is Dictionary:
+		return
+	for index in site.storeys+1:
+		if not HousePlan.valid(plan.floors.get(index),site.footprint):
+			world.market._workshop_feedback(peer,"So lässt sich das nicht bauen.")
+			return
+	if not world.market.pay(peer,REMODEL):
+		world.market._workshop_feedback(peer,"Nicht genug Geld. Der Umbau kostet $%d." % REMODEL)
+		return
+	var owner: Dictionary = world.property_owners[key]
+	owner.plan = {"side":-1 if int(plan.get("side",1))<0 else 1,"floors":plan.floors,"revision":int(owner.get("plan",{}).get("revision",0))+1}
+	_sync()
+	_free_the_stuck(site)
+	world.market._workshop_feedback(peer,"Umgebaut. Riecht noch nach Farbe.")
+
+
+## Wer nach dem Umbau in einer Wand oder über dem Treppenloch steht, landet vor der Haustür.
+func _free_the_stuck(site: Node3D) -> void:
+	for player: CharacterBody3D in world.players.get_children():
+		if site.inside_footprint(player.global_position,0.3) and site.to_local(player.global_position).y>-1.0:
+			_step_out.rpc_id(player.get_multiplayer_authority(),site.front_door.to_global(Vector3(0,1.0,1.6))) if player.get_multiplayer_authority()!=multiplayer.get_unique_id() else _step_out(site.front_door.to_global(Vector3(0,1.0,1.6)))
+
+
+@rpc("authority","call_remote","reliable")
+func _step_out(at: Vector3) -> void:
+	var player: CharacterBody3D = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if player:
+		player.teleport_on_foot(at)
+
+
 func stock_of(key: String) -> Dictionary:
 	return world.property_owners.get(key,{}).get("stock",{})
 

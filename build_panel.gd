@@ -11,6 +11,8 @@ var key := ""
 ## Steht der Spieler im Haus? Nur dort wird gebaut.
 var inside := false
 var started: Callable
+## Leer, wenn sich das Haus nicht umbauen lässt.
+var remodel: Callable
 var _stand: Node3D
 var _camera: Camera3D
 var _turn := Vector2(0.6,0.35)
@@ -28,6 +30,13 @@ func _ready() -> void:
 	left.custom_minimum_size.x = 300
 	left.add_theme_constant_override("separation",3)
 	add_child(left)
+	if remodel.is_valid():
+		var plan := Button.new()
+		plan.text = "Grundriss umbauen"
+		plan.focus_mode = FOCUS_NONE
+		plan.custom_minimum_size.y = 36
+		plan.pressed.connect(remodel)
+		left.add_child(plan)
 	var groups := {}
 	for item: String in stock:
 		var section: String = furniture.STOCK[item][3]

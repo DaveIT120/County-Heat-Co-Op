@@ -440,6 +440,9 @@ func _populate() -> void:
 		panel.key = _build_home()
 		panel.inside = not panel.key.is_empty() and world.furniture.home_for(multiplayer.get_unique_id())==panel.key
 		panel.started = _build_choice
+		var house := world.city.get_node_or_null(NodePath(panel.key)) as Node3D if not panel.key.is_empty() else null
+		if panel.inside and house and house.has_method("can_remodel") and house.can_remodel():
+			panel.remodel = world.open_remodel.bind(panel.key)
 		_content.add_child(panel)
 	elif vehicle_view:
 		var market: Node = gear.site.get_parent().market

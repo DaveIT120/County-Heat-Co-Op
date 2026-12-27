@@ -154,7 +154,7 @@ func _floor_key(site: Node3D, level: int) -> String:
 
 
 func _plan_key(site: Node3D, level: int) -> String:
-	return "%s/%d/%d/%d" % [site.name,level,site.room_generation(),_night_index()]
+	return "%s/%d/%d/%d/%d" % [site.name,level,site.room_generation(),_night_index(),site.plan_revision]
 
 
 func floor_known(site: Node3D, level: int) -> bool:

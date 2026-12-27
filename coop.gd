@@ -76,6 +76,7 @@ var races: Node3D
 var police_moves: Node3D
 var resting: Node3D
 var home_use: Node3D
+var plan_editor: PanelContainer
 var power: Node3D
 var sleep_picker: Control
 var wounds: Node3D
@@ -175,6 +176,11 @@ func _ready() -> void:
 	home_use = preload("res://home_use.gd").new()
 	add_child(home_use)
 	home_use.setup(self)
+	plan_editor = preload("res://plan_editor.gd").new()
+	$Interface.add_child(plan_editor)
+	plan_editor.set_anchors_preset(Control.PRESET_CENTER)
+	plan_editor.hide()
+	plan_editor.close_requested.connect(func(): _show_panel(null))
 	resting = preload("res://resting.gd").new()
 	add_child(resting)
 	resting.setup(self)
@@ -852,6 +858,8 @@ func _receive_property_owners(owners: Dictionary) -> void:
 		if owned and site.has_meta("stash_tier"):
 			business.migrate_staff(record)
 		site.set_owned_layout(owned,record.get("equipment",[]),record.get("workers",[]))
+		if site.has_method("set_custom_plan"):
+			site.set_custom_plan(record.get("plan",{}))
 		if owned and changed:
 			population.vacate_home(site)
 			security.vacate_home(site)
@@ -1198,6 +1206,7 @@ func _show_panel(panel: Control) -> void:
 	_active_panel = panel
 	paint_view.visible = panel == paint_view
 	sleep_picker.visible = panel == sleep_picker
+	plan_editor.visible = panel == plan_editor
 	home.visible = panel==home
 	keypad.visible = panel==keypad
 	cables.visible = panel==cables
@@ -1296,6 +1305,14 @@ func open_market(gear: Node, action: StringName) -> void:
 			return
 		field_menu.open(gear,false,false,van.trunk)
 	_show_panel(field_menu)
+
+
+func open_remodel(key: String) -> void:
+	var view := get_viewport().get_visible_rect().size
+	_show_panel(plan_editor)
+	plan_editor.size = Vector2(minf(1040,view.x-30),minf(690,view.y-30))
+	plan_editor.position = (view-plan_editor.size)*0.5
+	plan_editor.open(self,key)
 
 
 func open_car_paint(car: Node3D, price: int) -> void:
