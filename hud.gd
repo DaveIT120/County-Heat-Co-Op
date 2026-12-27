@@ -47,6 +47,7 @@ var _marker_time := 0.0
 var _marker_kind: StringName
 var county_time := ""
 var county_money := 200
+var county_xp := 0
 var property_label := ""
 var property_difficulty := ""
 var county_visible := true
@@ -348,8 +349,12 @@ func _draw() -> void:
 	if county_visible and not county_time.is_empty():
 		_pen.draw_rect(Rect2(Vector2(18,34),Vector2(120,26)), PANEL)
 		_label(Vector2(28,52),county_time,14,ACCENT,107)
-		_pen.draw_rect(Rect2(Vector2(143,34),Vector2(96,26)), PANEL)
+		_pen.draw_rect(Rect2(Vector2(143,34),Vector2(152,26)), PANEL)
 		_label(Vector2(153,52),"$%d" % county_money,14,TEXT,81)
+		# Level und wie weit es bis zum nächsten ist.
+		_label(Vector2(242,52),"Lv %d" % (county_xp/120),14,ACCENT,50)
+		_pen.draw_rect(Rect2(143,56,152,4),Color(1,1,1,0.13))
+		_pen.draw_rect(Rect2(143,56,152.0*float(county_xp%120)/120.0,4),Color("#7fd4ff"))
 	if county_visible and not property_label.is_empty():
 		_pen.draw_rect(Rect2(Vector2(18,65),Vector2(330,45)), PANEL)
 		_label(Vector2(28,83),property_label,14,TEXT,280)
@@ -361,8 +366,8 @@ func _draw() -> void:
 		_label(Vector2(20,79),"[%s halten] Maske abziehen" % Bindings.display_name(&"toggle_mask"),13,ACCENT)
 	if county_visible and (_masked or _wanted>0 or _blue>0):
 		var line := Vector2(area.x/2-76.0,_alert_top())
-		_pen.draw_rect(Rect2(line,Vector2(152,29)),PANEL)
-		for i in 5:
+		_pen.draw_rect(Rect2(line,Vector2(176 if _wanted>5 else 152,29)),PANEL)
+		for i in 6 if _wanted>5 else 5:
 			_label(line+Vector2(18+i*24,21),"★" if i<maxi(_wanted,_blue) else "☆",19,Color("#4d8dff") if i<_blue else ACCENT if i<_wanted else MUTED)
 	if _building():
 		return

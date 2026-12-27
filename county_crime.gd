@@ -21,7 +21,7 @@ const ESCAPE_PER_STAR := 12.0
 ## Sekunden gibt es ein neues; je länger die Flucht dauert, desto weiter liegt es daneben.
 const AREA_INTERVAL := 12.0
 ## Punkte bis zum nächsten Stern ab 1, 2, 3, 4 Sternen: Zivilist 1, Polizist 2.
-const STAR_POINTS := [0,5,8,12,18]
+const STAR_POINTS := [0,5,8,12,18,26]
 const STAR_GAP := 25.0
 const AREA_ERROR := 18.0
 ## So lange und so nah gilt ein Mord für einen Zeugen als beobachtet.
@@ -401,7 +401,7 @@ func killed(peer: int, was_police: bool, at: Vector3) -> void:
 	# Jeder weitere Stern kostet mehr und kommt frühestens STAR_GAP Sekunden nach dem letzten.
 	state.victims += 2 if was_police else 1
 	var need: int = STAR_POINTS[clampi(int(state.stars),1,STAR_POINTS.size()-1)]
-	var escalation := int(state.stars<5 and state.victims>=need and world.clock.seconds()-float(state.star_at)>=STAR_GAP)
+	var escalation := int(state.stars<6 and state.victims>=need and world.clock.seconds()-float(state.star_at)>=STAR_GAP)
 	if escalation>0:
 		state.victims = 0
 		_confirm(peer,at if world.clock.seconds()-state.last_seen < 4.0 else state.position,escalation)
@@ -439,7 +439,7 @@ func _confirm(peer: int, at: Vector3, escalation := 0, lethal := true) -> void:
 		state.since = world.clock.seconds()
 	if escalation>0:
 		state.nonlethal = false
-	var level := clampi(state.stars+escalation,1,5)
+	var level := clampi(state.stars+escalation,1,6)
 	var changed := level != int(state.stars)
 	state.stars = level
 	if changed:

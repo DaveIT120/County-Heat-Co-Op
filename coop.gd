@@ -77,6 +77,7 @@ var police_moves: Node3D
 var resting: Node3D
 var home_use: Node3D
 var ordnance: Node3D
+var tanks: Node3D
 var plan_editor: PanelContainer
 var power: Node3D
 var sleep_picker: Control
@@ -177,6 +178,9 @@ func _ready() -> void:
 	ordnance = preload("res://county_ordnance.gd").new()
 	add_child(ordnance)
 	ordnance.setup(self)
+	tanks = preload("res://county_tanks.gd").new()
+	add_child(tanks)
+	tanks.setup(self)
 	home_use = preload("res://home_use.gd").new()
 	add_child(home_use)
 	home_use.setup(self)
@@ -735,6 +739,7 @@ func _process(delta: float) -> void:
 	if previous_status!=player.hud.business_status or previous_objective!=player.hud.business_objective:
 		player.hud.queue_redraw()
 	player.hud.county_money = market.account(multiplayer.get_unique_id()).money
+	player.hud.county_xp = int(market.account(multiplayer.get_unique_id()).xp)
 	player.hud.update_county(clock.label(),title,difficulty,_active_panel == null,crime.can_change_mask(multiplayer.get_unique_id(),player))
 	var raiding: bool = crime.viable(building) and building.has_method("_load_upper_room") and building.pursuit_contains(player.global_position)
 	if raiding:
@@ -1502,6 +1507,7 @@ func _start_solo(message: String) -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	ordnance.reset_session()
+	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
@@ -1540,6 +1546,7 @@ func _host() -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	ordnance.reset_session()
+	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
@@ -1583,6 +1590,7 @@ func _join() -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	ordnance.reset_session()
+	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
@@ -1790,6 +1798,7 @@ func _roster_ready(roster: Array) -> void:
 			heist.sync_peer(peer_id)
 		mod_garage.sync_peer(peer_id)
 		resting.sync_peer(peer_id)
+		tanks.sync_peer(peer_id)
 		power.sync_peer(peer_id)
 		groups.sync()
 		_refresh_crew()

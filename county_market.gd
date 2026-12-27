@@ -781,6 +781,17 @@ func _complete_sale(peer: int, action: StringName, receipt: Dictionary) -> void:
 		world.field_menu.complete_trade(van,receipt)
 
 
+## Belohnung mit Meldung (Host): Geld, Erfahrung und wofür.
+func reward(peer: int, money: int, xp: int, reason: String) -> void:
+	if not multiplayer.is_server() or peer<=0:
+		return
+	var wallet := account(peer)
+	wallet.money += money
+	wallet.xp += xp
+	_publish(peer,wallet)
+	_workshop_feedback(peer,"%s · +$%d · +%d XP" % [reason,money,xp])
+
+
 func _publish(peer: int, wallet: Dictionary) -> void:
 	_set_account(peer,wallet)
 	if peer!=multiplayer.get_unique_id() and not multiplayer.get_peers().is_empty():
@@ -794,6 +805,7 @@ func _set_account(peer: int, wallet: Dictionary) -> void:
 		var player: CharacterBody3D = world.field_site._pickup_player(peer)
 		if player and player.hud:
 			player.hud.county_money = wallet.money
+			player.hud.county_xp = int(wallet.xp)
 			player.hud.queue_redraw()
 		if world.field_menu.visible and world.field_menu._gun_shop:
 			world.field_menu._populate()
