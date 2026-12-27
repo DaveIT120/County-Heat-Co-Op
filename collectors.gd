@@ -7,7 +7,6 @@ const Weapons := preload("res://weapon_models.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Book := preload("res://encyclopedia.gd")
 const Beam := preload("res://loot_beam.gd")
-const BAR_COUNTER := Vector3(1.98,1.16,-2.86)
 
 var world: Node3D
 var _stands := {}
@@ -55,11 +54,6 @@ func spot(id: StringName) -> Vector3:
 	if heist.quest.boss_down and heist.quest.scene!="c8" and multiplayer.get_unique_id() in heist.crew and is_instance_valid(heist._key):
 		# Neben Kranich, gleich neben dem Schlüssel.
 		return heist._key.global_position+heist.building.global_basis*Vector3(-0.45,0.12,0.30)
-	# Wer den Auftrag schon hinter sich hat, bekommt sie von Vesper: Sie liegen auf seiner Theke.
-	if int(heist._save_data().get("completed_count",0))>0 and world.bar.contains(player.global_position):
-		var room: Node3D = world.bar.rooms.rooms.get("A Bar-Hauptraum")
-		if room:
-			return room.to_global(BAR_COUNTER)
 	return Vector3.INF
 
 

@@ -302,5 +302,5 @@ With a star of any colour nobody investigates or treats people nearby. Police wi
 - **County Guns** has a shopkeeper. He can be robbed or killed, and nobody sells anything while he is dead. The workbench paints any gun you carry for $60, part by part; "Standardfarben" restores the original colours. Paint travels with the gun when it is dropped or stored.
 - **Rarity** follows the strength of a weapon (`WEAPON_RARITY` in `weapon_catalog.gd`).
 - **Collector weapons** (`COLLECTORS`, `collectors.gd`) appear for each player separately until that player picks them up. A pair received from another player works but does not count as found. Once found, County Guns sells replacements for $15,000.
-- **Kranichs Goldrevolver** lie next to Kranich after the Uhrwerk boss fight. Players who finished the heist before find them on the counter of Vesper's bar.
+- **Kranichs Goldrevolver** drop next to Kranich when he dies in the Uhrwerk boss fight, also on a repeat run.
 - **Encyclopedia**: third tab of the inventory. Black silhouettes are locked, for sale or not found yet; found items open in the large view. Progress is saved per profile in `user://county_encyclopedia.cfg`.

@@ -72,12 +72,19 @@ func run() -> void:
 	heist.boss.suffer(850,player.global_position,1)
 	check(heist.boss.combat_phase==3,"boss enters third phase")
 	heist.quest.scene = ""
+	var book = preload("res://encyclopedia.gd")
+	book.dry = true
+	book.use(str(player.appearance.get("id","")))
+	book._found = {}
+	check(not world.collectors.spot(&"gold_revolvers").is_finite(),"Goldrevolver erst nach Kranichs Tod")
 	heist.boss.suffer(1000,player.global_position,1)
 	check(heist.quest.boss_down and heist.quest.scene=="c8","defeated boss enables key sequence")
 	heist.quest.scene = ""
 	heist._place_key()
 	player.global_position = heist._markers.key.global_position
 	heist._handle(1,"key",null)
+	var dropped: Vector3 = world.collectors.spot(&"gold_revolvers")
+	check(dropped.is_finite() and dropped.distance_to(heist.building.to_global(heist._boss_at))<1.2,"Goldrevolver liegen bei Kranich, auch wenn der Schlüssel schon weg ist")
 	heist._tick_heat()
 	heist._update_objects()
 	check(heist.quest.assault and int(world.crime._state(1).stars)==4,"Schlüssel: Sturm beginnt mit festen 4 Sternen")
