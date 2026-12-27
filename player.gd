@@ -546,7 +546,9 @@ func _physics_process(delta: float) -> void:
 	if transit_text.is_empty() and input_enabled and not field_site.get_parent().train_view:
 		transit_text = field_site.get_parent().taxi.prompt(self,multiplayer.get_unique_id())
 	if transit_text.is_empty() and input_enabled and field_site and car_pose<=0.0 and not field_site.get_parent().train_view:
-		transit_text = field_site.get_parent().power.prompt(self)
+		transit_text = field_site.get_parent().home_use.prompt(self)
+		if transit_text.is_empty():
+			transit_text = field_site.get_parent().power.prompt(self)
 		if transit_text.is_empty():
 			transit_text = field_site.get_parent().resting.prompt(self)
 	_transit_prompt.show_text("[%s] %s" % [Bindings.display_name(&"interact"), transit_text] if not transit_text.is_empty() else "")

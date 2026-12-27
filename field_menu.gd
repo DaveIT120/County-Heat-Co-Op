@@ -384,10 +384,11 @@ func _populate() -> void:
 	elif trunk and not wardrobe and not encyclopedia and not building_view and not vehicle_view:
 		var van := trunk.get_parent()
 		var trade: bool = trunk.is_black_market()
-		var bag_storage := van.is_in_group("loot_bags")
+		var home := van.is_in_group("home_box")
+		var bag_storage := van.is_in_group("loot_bags") or home
 		var own_car: bool = not bag_storage and not trade
 		_tabs.visible = own_car
-		_title.text = "Beutetasche" if bag_storage else "Schwarzmarkt · Kofferraum" if trade else "Inventar & Fahrzeug"
+		_title.text = van.title if home else "Beutetasche" if bag_storage else "Schwarzmarkt · Kofferraum" if trade else "Inventar & Fahrzeug"
 		var columns: BoxContainer = HBoxContainer.new() if get_viewport_rect().size.x >= 715 else VBoxContainer.new()
 		columns.add_theme_constant_override("separation", 20)
 		_content.add_child(columns)
@@ -395,7 +396,7 @@ func _populate() -> void:
 		columns.add_child(storage)
 		var site = gear.site
 		var held: Node3D = site.held_loot_bag(multiplayer.get_unique_id())
-		if bag_storage and not gear.carrying_cargo():
+		if bag_storage and not home and not gear.carrying_cargo():
 			_button(storage,"Tasche aufnehmen",_take_loot_bag.bind(van,&"take",NodePath()))
 		elif not bag_storage and not trade and not trunk.cabin and not gear.carrying_cargo():
 			var stowed: Node3D = site.stowed_loot_bag(van.get_path())
@@ -408,7 +409,7 @@ func _populate() -> void:
 		elif gear.carrying_cargo() and gear.held_item!=&"loot_bag":
 			_button(storage, "Verstauen " + Catalog.item(gear.held_item).name, trunk.deposit.bind(gear,-1))
 		_storage_grid(storage, "Inventar · Stapel zum Verstauen anklicken", gear.inventory, false)
-		_storage_grid(storage, "Tasche · Anklicken zum Einstecken" if bag_storage else "Handschuhfach · Anklicken zum Einstecken" if trunk.cabin else "Kofferraum · Anklicken zum Einstecken", trunk.inventory, true)
+		_storage_grid(storage, "%s · Anklicken zum Einstecken" % van.title if home else "Tasche · Anklicken zum Einstecken" if bag_storage else "Handschuhfach · Anklicken zum Einstecken" if trunk.cabin else "Kofferraum · Anklicken zum Einstecken", trunk.inventory, true)
 		if trade:
 			_label(storage,"Zum Verkaufen mit dem Händler am Fahrerfenster sprechen.",14)
 		elif own_car:

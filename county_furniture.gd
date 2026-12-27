@@ -28,6 +28,8 @@ const STOCK := {
 	"display":["Vitrine",165,Vector3(0.910,1.770,0.440),"Aufbewahrung"],
 	"tv_stand":["TV-Bank",90,Vector3(1.420,0.540,0.480),"Aufbewahrung"],
 	"filing":["Aktenschrank",112,Vector3(0.620,1.400,0.560),"Büro & Werkstatt"],
+	"weapon_rack":["Waffenständer",320,Vector3(1.380,1.950,0.340),"Aufbewahrung"],
+	"weapon_wall":["Waffenwand",240,Vector3(1.380,1.300,0.120),"Aufbewahrung"],
 	"shoe_rack":["Schuhregal",50,Vector3(0.830,0.720,0.360),"Aufbewahrung"],
 	"lockers":["Spind",135,Vector3(0.940,1.820,0.470),"Büro & Werkstatt"],
 	"safe":["Tresor",260,Vector3(0.620,0.700,0.560),"Aufbewahrung"],
@@ -52,7 +54,7 @@ const STOCK := {
 ## Bestellungen, die gleichzeitig unterwegs sein dürfen, und wie viel in ein Haus passt.
 const MAX_ORDERS := 6
 ## Hängt an der Wand oder unter der Decke statt zu stehen.
-const MOUNT := {"light_switch":"wall","ceiling_lamp":"ceiling"}
+const MOUNT := {"light_switch":"wall","weapon_wall":"wall","ceiling_lamp":"ceiling"}
 const MAX_PLACED := 160
 const GRID := 0.25
 const TURN := PI/12.0
@@ -60,6 +62,7 @@ const REACH := 6.5
 const PARCEL := Vector3(0.50,0.34,0.42)
 
 const Courier := preload("res://delivery_run.gd")
+const Assembly := preload("res://assembly_game.gd")
 
 var world: Node3D
 var _objects := {}
@@ -502,10 +505,17 @@ func _install(peer: int, key: String, item: String, at: Vector3, yaw: float) -> 
 	if stock[item]<=0:
 		stock.erase(item)
 	owner.stock = stock
-	placed.append({"item":item,"at":at,"yaw":yaw,"built":world.clock.seconds(),"id":randi()})
+	var entry := {"item":item,"at":at,"yaw":yaw,"built":world.clock.seconds(),"id":randi()}
+	# Schon einmal aufgebaute Stücke und alles, was man oft genug gebaut hat, stehen sofort.
+	var ready_made: Dictionary = owner.get("ready",{})
+	if int(ready_made.get(item,0))>0:
+		ready_made[item] = int(ready_made[item])-1
+	elif Assembly.needs(item) and int(owner.get("skill",{}).get(item,0))<2:
+		entry.raw = true
+	placed.append(entry)
 	owner.furniture = placed
 	_sync()
-	if item in ["floor_lamp","ceiling_lamp"] and world.power.missing_switch(world.city.get_node(NodePath(key)),at):
+	if not entry.has("raw") and item in ["floor_lamp","ceiling_lamp"] and world.power.missing_switch(world.city.get_node(NodePath(key)),at):
 		world.traffic_stops._tell(peer,"Die Lampe braucht noch einen Lichtschalter in diesem Zimmer.")
 
 
@@ -531,12 +541,20 @@ func _pack(peer: int, key: String, id: int) -> void:
 	var placed: Array = owner.get("furniture",[])
 	var stock: Dictionary = owner.get("stock",{})
 	var open := placed.filter(func(entry): return entry.id==id)
+	if not open.is_empty() and (not open[0].get("slots",[]).is_empty() or not open[0].get("goods",[]).is_empty()):
+		world.market._workshop_feedback(peer,"Erst ausräumen, dann einpacken.")
+		return
+	var ready_made: Dictionary = owner.get("ready",{})
 	while not open.is_empty():
 		var entry: Dictionary = open.pop_back()
 		if entry not in placed:
 			continue
+		if not entry.get("slots",[]).is_empty() or not entry.get("goods",[]).is_empty():
+			continue
 		placed.erase(entry)
 		stock[entry.item] = int(stock.get(entry.item,0))+1
+		if not entry.get("raw",false):
+			ready_made[entry.item] = int(ready_made.get(entry.item,0))+1
 		var top: float = entry.at.y+STOCK[entry.item][2].y
 		var reach: float = Vector2(STOCK[entry.item][2].x,STOCK[entry.item][2].z).length()*0.5
 		for other: Dictionary in placed:
@@ -544,6 +562,7 @@ func _pack(peer: int, key: String, id: int) -> void:
 				open.append(other)
 	owner.furniture = placed
 	owner.stock = stock
+	owner.ready = ready_made
 	_sync()
 
 
@@ -742,10 +761,11 @@ func _stream_objects() -> void:
 				_objects[name_of] = _parcel(key,str(parcel.item))
 			_objects[name_of].global_transform = Transform3D(site.front_door.global_basis.orthonormalized(),place)
 		for entry: Dictionary in owner.get("furniture",[]):
-			var name_of := "%s/item%d" % [key,entry.id]
+			var name_of := "%s/item%d%s" % [key,entry.id,"raw" if entry.get("raw",false) else ""]
 			wanted[name_of] = true
 			if not _objects.has(name_of):
 				_objects[name_of] = _furnish(site,entry)
+				_objects[name_of].set_meta("furniture_key",key)
 	for id in _objects.keys():
 		if not wanted.has(id):
 			if is_instance_valid(_objects[id]):
@@ -779,19 +799,49 @@ func _furnish(site: Node3D, entry: Dictionary) -> Node3D:
 	var prop := StaticBody3D.new()
 	prop.set_meta("furniture_id",int(entry.id))
 	prop.set_meta("furniture_item",str(entry.item))
+	prop.add_to_group("home_furniture")
 	add_child(prop)
 	var yaw: float = entry.get("yaw",INF)
 	prop.global_transform = Transform3D(Basis(Vector3.UP,site.global_rotation.y+yaw) if is_finite(yaw) else Basis.IDENTITY,entry.at)
 	var model := Node3D.new()
 	prop.add_child(model)
-	_build(model,entry.item,Props.material("#81604b"),Props.material("#726271"))
 	var dims: Vector3 = STOCK[entry.item][2]
-	Props.solid_box(prop,dims,Vector3.UP*dims.y*0.5)
+	if entry.get("raw",false):
+		_kit(model,entry.item)
+		Props.solid_box(prop,Vector3(maxf(dims.x,0.4),minf(dims.y,0.55),maxf(dims.z,0.3)),Vector3.UP*minf(dims.y,0.55)*0.5)
+	else:
+		_build(model,entry.item,Props.material("#81604b"),Props.material("#726271"))
+		Props.solid_box(prop,dims,Vector3.UP*dims.y*0.5)
 	if absf(world.clock.seconds()-float(entry.built))<1.6:
 		model.scale = Vector3(1,0.08,1)
 		create_tween().tween_property(model,"scale",Vector3.ONE,0.75).set_trans(Tween.TRANS_CUBIC)
 		Sounds.play_at(self,&"repair",entry.at,13.0,-11.0)
 	return prop
+
+
+## Noch nicht aufgebaut: offener Karton mit Brettern und Schraubentütchen, darüber der blaue Umriss.
+func _kit(parent: Node3D, item: String) -> void:
+	var dims: Vector3 = STOCK[item][2]
+	var card := Props.material("#af8158")
+	var wood := Props.material("#81604b")
+	var wide := Vector3(clampf(dims.x*0.8,0.34,1.3),0.20,clampf(dims.z*0.7,0.26,0.8))
+	Props.box(parent,wide,Vector3.UP*0.10,card)
+	for side in [-1,1]:
+		Props.box(parent,Vector3(0.02,0.16,wide.z),Vector3(side*(wide.x*0.5+0.05),0.25,0),card).rotation.z = -side*0.7
+	for i in 4:
+		Props.box(parent,Vector3(wide.x*0.86,0.03,0.09),Vector3(0.02*i,0.22+i*0.032,-wide.z*0.30+i*wide.z*0.18),wood).rotation.y = -0.12+i*0.08
+	Props.box(parent,Vector3(0.09,0.02,0.07),Vector3(wide.x*0.28,0.36,0.03),Props.material("#cfe3ea"))
+	var outline := Node3D.new()
+	parent.add_child(outline)
+	_build(outline,item,wood,wood)
+	var blue := StandardMaterial3D.new()
+	blue.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	blue.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	blue.albedo_color = Color(0.35,0.65,1.0,0.13)
+	for mesh: MeshInstance3D in outline.find_children("*","MeshInstance3D",true,false):
+		mesh.material_override = blue
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh.remove_from_group("own_lamp")
 
 
 ## Leuchtfläche einer Lampe; county_power.gd schaltet sie.
@@ -851,6 +901,18 @@ func _build(parent: Node3D,item: String,wood: Material,fabric: Material) -> void
 			for side in [-1,1]:
 				Props.box(parent,Vector3(rim,dims.y,dims.z),Vector3(side*(dims.x-rim)*0.5,dims.y*0.5,0),porcelain)
 			Props.box(parent,Vector3(dims.x,dims.y,0.09),Vector3(0,dims.y*0.5,dims.z*0.5-0.045),porcelain)
+		"weapon_rack":
+			Props.box(parent,Vector3(dims.x,0.08,dims.z),Vector3.UP*0.04,wood)
+			Props.box(parent,Vector3(dims.x,dims.y-0.10,0.05),Vector3(0,dims.y*0.5,dims.z*0.5-0.03),wood)
+			for side in [-1,1]:
+				Props.box(parent,Vector3(0.06,dims.y,0.10),Vector3(side*(dims.x*0.5-0.03),dims.y*0.5,dims.z*0.5-0.08),fabric)
+				for y in [0.40,0.78,1.16,1.54]:
+					Props.box(parent,Vector3(0.05,0.025,0.22),Vector3(side*0.24,y,0.02),Props.material("#b7a08a"))
+		"weapon_wall":
+			Props.box(parent,Vector3(dims.x,dims.y,0.04),Vector3(0,dims.y*0.5,dims.z*0.5-0.02),wood)
+			for side in [-1,1]:
+				for y in [0.18,0.56,0.94]:
+					Props.box(parent,Vector3(0.05,0.025,0.10),Vector3(side*0.24,y,-0.01),Props.material("#b7a08a"))
 		"rug":
 			Props.box(parent,dims,Vector3.UP*dims.y*0.5,fabric)
 		"ceiling_lamp":

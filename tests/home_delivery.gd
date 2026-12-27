@@ -105,7 +105,8 @@ func run() -> void:
 	check("3 Teile" in w.phone._purchase.text,"Handy zeigt den Einkaufswagen (%s)" % w.phone._purchase.text)
 	await frames(20); await shot("handy")
 	w._show_panel(null)
-	# Baulager und Baumodus
+	# Baulager und Baumodus (Aufbau-Minispiel: tests/home_use.gd)
+	w.property_owners[key].skill = {"table":2,"stool":2,"chair":2}
 	var room := site.to_global(Vector3(0,1.1,0))
 	var spot := Vector3.INF
 	for x in range(-3,4):

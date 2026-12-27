@@ -116,7 +116,7 @@ func _own_lamps(site: Node3D, level: int, rect: Rect2) -> bool:
 	var lamp := false
 	var wired := false
 	for entry: Dictionary in owner.get("furniture",[]):
-		if entry.item not in ["floor_lamp","ceiling_lamp","light_switch"]:
+		if entry.item not in ["floor_lamp","ceiling_lamp","light_switch"] or entry.get("raw",false):
 			continue
 		var local: Vector3 = site.to_local(entry.at)
 		if not rect.grow(0.12).has_point(Vector2(local.x,local.z)) or site.floor_for(entry.at)!=level:

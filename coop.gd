@@ -75,6 +75,7 @@ var traffic_stops: Node3D
 var races: Node3D
 var police_moves: Node3D
 var resting: Node3D
+var home_use: Node3D
 var power: Node3D
 var sleep_picker: Control
 var wounds: Node3D
@@ -171,6 +172,9 @@ func _ready() -> void:
 	power = preload("res://county_power.gd").new()
 	add_child(power)
 	power.setup(self)
+	home_use = preload("res://home_use.gd").new()
+	add_child(home_use)
+	home_use.setup(self)
 	resting = preload("res://resting.gd").new()
 	add_child(resting)
 	resting.setup(self)
@@ -1054,6 +1058,9 @@ func _input(event: InputEvent) -> void:
 	if _active_panel == null and local_gear and power.handle(event):
 		get_viewport().set_input_as_handled()
 		return
+	if _active_panel == null and local_gear and home_use.handle(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _active_panel == null and local_gear and resting.handle(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -1075,6 +1082,9 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		if event.is_action_pressed("interact") and business.try_collect(local_player):
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("interact") and home_use.use(local_player):
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("interact") and power.use(local_player):
@@ -1469,6 +1479,7 @@ func _start_solo(message: String) -> void:
 	races.reset_session()
 	police_moves.reset_session()
 	resting.reset_session()
+	home_use.reset_session()
 	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
@@ -1505,6 +1516,7 @@ func _host() -> void:
 	races.reset_session()
 	police_moves.reset_session()
 	resting.reset_session()
+	home_use.reset_session()
 	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()
@@ -1546,6 +1558,7 @@ func _join() -> void:
 	races.reset_session()
 	police_moves.reset_session()
 	resting.reset_session()
+	home_use.reset_session()
 	power.reset_session()
 	wounds.reset_session()
 	remains.reset_session()

@@ -149,6 +149,8 @@ func find(player: CharacterBody3D) -> Dictionary:
 		return {}
 	var prop: Node3D = hit.collider
 	if prop.has_meta("furniture_item"):
+		if world.home_use.find_entry(str(prop.get_meta("furniture_key","")),int(prop.get_meta("furniture_id"))).get("raw",false):
+			return {}
 		return _furniture(prop,str(prop.get_meta("furniture_item")),hit.position)
 	for bed: Node3D in get_tree().get_nodes_in_group("house_bed"):
 		var local := bed.to_local(hit.position)
