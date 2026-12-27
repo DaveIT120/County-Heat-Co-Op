@@ -575,7 +575,8 @@ func _use_control(peer: int, action: StringName,pick := false) -> void:
 	_publish_state()
 
 
-func request_service(item: StringName, wheel := -1) -> String:
+## level: Tankstand, den man im Minispiel erreicht hat.
+func request_service(item: StringName, wheel := -1, level := -1.0) -> String:
 	var player := _peer_player(multiplayer.get_unique_id())
 	if wheel < 0 and player != null and VehicleParts.base_id(item) == &"tires":
 		wheel = nearest_wheel(player.global_position)
@@ -586,10 +587,10 @@ func request_service(item: StringName, wheel := -1) -> String:
 		return "Teil ist gerade nicht verfügbar."
 	_service_pending = item
 	if multiplayer.is_server():
-		_apply_service(item, wheel)
+		_apply_service(item, wheel, level)
 		_finish_service(item, "")
 	else:
-		_request_service.rpc_id(1, item, wheel)
+		_request_service.rpc_id(1, item, wheel, level)
 	return ""
 
 
@@ -669,14 +670,14 @@ func _service_value(system: StringName) -> float:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _request_service(item: StringName, wheel: int) -> void:
+func _request_service(item: StringName, wheel: int, level: float) -> void:
 	var peer := multiplayer.get_remote_sender_id()
 	var player := _peer_player(peer)
 	if wheel < 0 and player != null and VehicleParts.base_id(item) == &"tires":
 		wheel = nearest_wheel(player.global_position)
 	var error := _service_error(player, item, wheel)
 	if error.is_empty():
-		_apply_service(item, wheel)
+		_apply_service(item, wheel, level)
 	_finish_service.rpc_id(peer, item, error)
 
 
@@ -825,7 +826,7 @@ func zone_color(zone: int) -> Color:
 	return Color("#222a2e") if zone==Kit.Zone.TRIM else Color("#9fc6d1")
 
 
-func _apply_service(item: StringName, wheel := -1) -> void:
+func _apply_service(item: StringName, wheel := -1, level := -1.0) -> void:
 	var part := VehicleParts.item(item)
 	if part.system == &"tires":
 		wheel_entities[wheel].part = item
@@ -839,7 +840,9 @@ func _apply_service(item: StringName, wheel := -1) -> void:
 		&"engine": condition.y = restored
 		&"ignition": condition.z = restored
 		&"line": condition.w = restored
-		&"fuel": fuel = restored
+		&"fuel":
+			# Selbst getankt zählt, was getroffen hat; der Mechaniker macht voll.
+			fuel = maxf(fuel,clampf(level,0.0,100.0)) if level>=0.0 and is_finite(level) else 100.0
 	if part.system != &"fuel":
 		installed_parts[part.system] = item
 		_update_part_bonuses()

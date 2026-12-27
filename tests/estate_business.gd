@@ -56,8 +56,8 @@ func run() -> void:
 		check(room.get_children().all(func(n):return n.get("reward")==null or n.reward==&""),"old loot cleared")
 	b.request(key,"rename","West End")
 	check(owner.title=="West End","rename")
-	w.furniture.order(key,"chair")
-	check(owner.get("delivery","")=="chair","remote furniture order")
+	w.furniture.order(key,{"chair":1})
+	check(owner.get("orders",[]).size()==1,"remote furniture order")
 	var funds = wallet.money
 	b.request(key,"install","invalid")
 	check(wallet.money==funds and site.production_rooms.is_empty(),"invalid installation rejected")

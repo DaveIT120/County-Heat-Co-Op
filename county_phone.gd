@@ -28,8 +28,13 @@ var _back_button: Button
 var _store := VBoxContainer.new()
 var _web := Browser.new()
 var _delivery_map: CountyMap
-var _catalog := OptionButton.new()
 var _purchase := Button.new()
+## Einkaufswagen: {Möbel: Anzahl}
+var _cart := {}
+var _section := ""
+var _shelf := VBoxContainer.new()
+var _sections := HFlowContainer.new()
+var _clear_cart := Button.new()
 var _tracking := Label.new()
 var _track_refresh := 0.0
 var _store_key := ""
@@ -144,32 +149,95 @@ func _build_store() -> void:
 	_tracking.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label_style(_tracking,MUTED,14)
 	_store.add_child(_tracking)
-	var order_row := HBoxContainer.new()
-	order_row.add_child(_catalog)
-	_catalog.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var stock: Dictionary = world.furniture.STOCK
-	var groups := {}
-	for item in stock:
-		var section: String = stock[item][3]
-		if not groups.has(section):
-			groups[section] = []
-		groups[section].append(item)
-	for section in groups:
-		_catalog.add_separator(section)
-		for item in groups[section]:
-			_catalog.add_item("%s · $%d" % [stock[item][0],stock[item][1]])
-			_catalog.set_item_metadata(_catalog.item_count-1,item)
-	_catalog.select(1)
-	_purchase.text = "Bestellen"
-	_purchase.pressed.connect(_order_selected)
-	order_row.add_child(_purchase)
-	_store.add_child(order_row)
+	_store.add_child(_sections)
+	_sections.add_theme_constant_override("h_separation",6)
+	_sections.add_theme_constant_override("v_separation",6)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_stretch_ratio = 1.7
+	_store.add_child(scroll)
+	_shelf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shelf.add_theme_constant_override("separation",5)
+	scroll.add_child(_shelf)
+	var checkout := HBoxContainer.new()
+	checkout.add_theme_constant_override("separation",8)
+	_store.add_child(checkout)
+	_purchase = _button("",_order_cart,40)
+	_purchase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	checkout.add_child(_purchase)
+	_clear_cart = _button("Leeren",func():
+		_cart.clear()
+		_fill_shelf(),40)
+	checkout.add_child(_clear_cart)
 	_delivery_map = CountyMap.new()
 	_delivery_map.world = world
 	_delivery_map.configure_delivery()
-	_delivery_map.custom_minimum_size = Vector2(0,200)
+	_delivery_map.custom_minimum_size = Vector2(0,120)
 	_delivery_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_store.add_child(_delivery_map)
+	_fill_shelf()
+
+
+func _fill_shelf() -> void:
+	var stock: Dictionary = world.furniture.STOCK
+	var sections: Array[String] = []
+	for item in stock:
+		if stock[item][3] not in sections:
+			sections.append(stock[item][3])
+	if _section.is_empty():
+		_section = sections[0]
+	for box in [_sections,_shelf]:
+		for child in box.get_children():
+			box.remove_child(child)
+			child.queue_free()
+	for section in sections:
+		var inside := 0
+		for item in _cart:
+			if stock[item][3]==section:
+				inside += _cart[item]
+		var button := _button(section+(" (%d)" % inside if inside>0 else ""),func():
+			_section = section
+			_fill_shelf(),30)
+		button.add_theme_font_size_override("font_size",13)
+		button.disabled = section==_section
+		_sections.add_child(button)
+	for item: String in stock:
+		if stock[item][3]!=_section:
+			continue
+		var row := HBoxContainer.new()
+		_shelf.add_child(row)
+		var title := Label.new()
+		title.text = "%s · $%d" % [stock[item][0],stock[item][1]]
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_label_style(title,INK,15)
+		row.add_child(title)
+		var less := _button("−",_change_cart.bind(item,-1),30)
+		less.custom_minimum_size.x = 36
+		less.disabled = not _cart.has(item)
+		row.add_child(less)
+		var count := Label.new()
+		count.text = str(_cart.get(item,0))
+		count.custom_minimum_size.x = 26
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_label_style(count,MINT if _cart.has(item) else MUTED,16)
+		row.add_child(count)
+		var more := _button("+",_change_cart.bind(item,1),30)
+		more.custom_minimum_size.x = 36
+		row.add_child(more)
+
+
+func _change_cart(item: String, change: int) -> void:
+	var total := 0
+	for other in _cart:
+		total += _cart[other]
+	if change>0 and total>=40:
+		return
+	_cart[item] = int(_cart.get(item,0))+change
+	if _cart[item]<=0:
+		_cart.erase(item)
+	_fill_shelf()
+	_update_tracking()
 
 
 func _build_contacts() -> void:
@@ -384,28 +452,51 @@ func _show_store(address := "") -> void:
 	_update_tracking()
 
 
-func _order_selected() -> void:
-	var key: String = _store_key if not _store_key.is_empty() else world.furniture.home_for(multiplayer.get_unique_id())
-	if not key.is_empty() and _catalog.selected>=0:
-		var item: Variant = _catalog.get_item_metadata(_catalog.selected)
-		if item is String:
-			world.furniture.order(key,item)
+func _order_cart() -> void:
+	var key: String = _store_key if not _store_key.is_empty() else _address()
+	if not key.is_empty() and not _cart.is_empty():
+		world.furniture.order(key,_cart.duplicate())
+		_cart.clear()
+		_fill_shelf()
 	_update_tracking()
 
 
-func _update_tracking() -> void:
+## Wohin geliefert wird: gewählte Adresse, das Haus, in dem man steht, sonst das erste eigene.
+func _address() -> String:
 	var peer := multiplayer.get_unique_id()
-	var owned: String = _store_key if world.furniture.can_order(peer,_store_key) else world.furniture.home_for(peer)
-	var key: String = owned if not _store_key.is_empty() else world.furniture.tracking(peer)
+	if world.furniture.can_order(peer,_store_key):
+		return _store_key
+	var here: String = world.furniture.home_for(peer)
+	if not here.is_empty():
+		return here
+	for key in world.property_owners:
+		if world.furniture.can_order(peer,key):
+			return key
+	return ""
+
+
+func _update_tracking() -> void:
+	var key := _address()
 	var status: Dictionary = world.furniture.delivery_status(key)
-	_purchase.disabled = owned.is_empty() or not world.furniture.delivery_status(owned).is_empty()
-	_delivery_map.update_delivery(status)
-	if status.is_empty():
-		_tracking.text = "Betritt dein Haus, um Möbel an diese Adresse zu bestellen." if owned.is_empty() else "Versand an "+str(world.property_owners[owned].get("title",world.city.estate_listings[owned].profile.title))
-	elif status.seconds<=0:
-		_tracking.text = "%s · Paket liegt vor dem Haus" % status.name
-	else:
-		_tracking.text = "%s · Lieferung in ca. %d s" % [status.name,status.seconds]
+	var count := 0
+	for item in _cart:
+		count += _cart[item]
+	var cost: int = world.furniture.cart_price(_cart)
+	_purchase.text = "Einkaufswagen ist leer" if count==0 else "%d Teile bestellen · $%d" % [count,cost]
+	_purchase.disabled = key.is_empty() or count==0 or world.market.account(multiplayer.get_unique_id()).money<cost or world.furniture.orders_of(key).size()>=world.furniture.MAX_ORDERS
+	_clear_cart.disabled = count==0
+	_delivery_map.visible = not status.is_empty() and status.orders>0 and status.seconds>0
+	_delivery_map.update_delivery(status if not status.is_empty() and status.orders>0 else {})
+	if key.is_empty():
+		_tracking.text = "Kauf zuerst ein Haus (App „Estates“), dann liefern wir dorthin."
+		return
+	var lines := PackedStringArray(["Lieferung an "+str(world.property_owners[key].get("title",world.city.estate_listings[key].profile.title if world.city.estate_listings.has(key) else key))])
+	if not status.is_empty():
+		if status.orders>0:
+			lines.append("%d Pakete %s%s" % [status.count,"kommen in ca. %d s" % status.seconds if status.seconds>0 else "werden gerade gebracht"," · %d Lieferungen unterwegs" % status.orders if status.orders>1 else ""])
+		if status.parcels>0:
+			lines.append("%d Pakete liegen vor der Tür" % status.parcels)
+	_tracking.text = "\n".join(lines)
 
 
 func _dial() -> void:

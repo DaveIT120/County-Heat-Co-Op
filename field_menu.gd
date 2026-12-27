@@ -15,6 +15,7 @@ const PlayerOverview := preload("res://player_overview.gd")
 const CharacterView := preload("res://character_view.gd")
 const Inspect := preload("res://item_inspect.gd")
 const WardrobePanel := preload("res://wardrobe_panel.gd")
+const BuildPanel := preload("res://build_panel.gd")
 const CarPanel := preload("res://car_panel.gd")
 const BookPanel := preload("res://encyclopedia_panel.gd")
 const ShopPanel := preload("res://gun_shop_panel.gd")
@@ -22,6 +23,7 @@ const Merchants := preload("res://merchants.gd")
 var encyclopedia := false
 ## Fahrzeugansicht: Wagen und Werkstatt-Tafel (&"" = nur ansehen).
 var vehicle_view := false
+var building_view := false
 var _vehicle: Node3D
 var _workshop: StringName
 var _quoted := {}
@@ -69,6 +71,7 @@ func _ready() -> void:
 	_button(_tabs, "Kleidung & Ausrüstung", show_wardrobe.bind(true))
 	_button(_tabs, "Enzyklopädie", show_encyclopedia)
 	_button(_tabs, "Fahrzeug", show_vehicle)
+	_button(_tabs, "Bauen", show_building)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -101,6 +104,7 @@ func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: N
 	wardrobe = clothing_mode
 	encyclopedia = false
 	vehicle_view = false
+	building_view = false
 	_workshop = &""
 	_selection = -1
 	gear.changed.connect(_populate)
@@ -109,7 +113,7 @@ func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: N
 
 ## Gegenstand groß ansehen: der unter der Maus, sonst der ausgewählte, sonst der in der Hand.
 func inspect() -> bool:
-	if customizing or dealer or shady or _gun_shop or encyclopedia or vehicle_view or not is_instance_valid(gear):
+	if customizing or dealer or shady or _gun_shop or encyclopedia or vehicle_view or building_view or not is_instance_valid(gear):
 		return false
 	var source: Inventory = gear.inventory
 	var at := -1
@@ -216,6 +220,7 @@ func _show_sale_receipt(receipt: Dictionary) -> void:
 func show_encyclopedia() -> void:
 	encyclopedia = true
 	vehicle_view = false
+	building_view = false
 	wardrobe = false
 	_populate()
 
@@ -229,9 +234,41 @@ func show_vehicle(car: Node3D = null, action := &"") -> void:
 	encyclopedia = false
 	wardrobe = false
 	vehicle_view = true
+	building_view = false
 	_vehicle = car
 	_workshop = action
 	_populate()
+
+
+## Baulager des eigenen Hauses: das, in dem man steht, sonst das erste mit Möbeln.
+func show_building() -> void:
+	encyclopedia = false
+	wardrobe = false
+	vehicle_view = false
+	building_view = true
+	_populate()
+
+
+func _build_home() -> String:
+	var world: Node3D = gear.site.get_parent()
+	var peer := multiplayer.get_unique_id()
+	var here: String = world.furniture.home_for(peer)
+	if not here.is_empty():
+		return here
+	var first := ""
+	for key in world.property_owners:
+		if world.furniture.can_order(peer,key):
+			if not world.furniture.stock_of(key).is_empty():
+				return key
+			first = key if first.is_empty() else first
+	return first
+
+
+func _build_choice(item: String) -> void:
+	if item.is_empty():
+		_populate.call_deferred()
+	elif gear.site.get_parent().furniture.start_building(item):
+		close_requested.emit()
 
 
 func _car_notice(text: String, reload: bool) -> void:
@@ -246,6 +283,7 @@ func _car_notice(text: String, reload: bool) -> void:
 func show_wardrobe(value: bool) -> void:
 	encyclopedia = false
 	vehicle_view = false
+	building_view = false
 	_workshop = &""
 	wardrobe = value
 	_populate()
@@ -287,11 +325,12 @@ func _populate() -> void:
 		_content.remove_child(child)
 		child.queue_free()
 	_tabs.visible = not customizing
-	_tabs.get_child(0).disabled = not wardrobe and not encyclopedia and not vehicle_view
+	_tabs.get_child(0).disabled = not wardrobe and not encyclopedia and not vehicle_view and not building_view
 	_tabs.get_child(1).disabled = wardrobe
 	_tabs.get_child(2).disabled = encyclopedia
 	_tabs.get_child(3).disabled = vehicle_view
-	_title.text = "Weapon customization" if customizing else "Enzyklopädie" if encyclopedia else "Werkstatt" if vehicle_view and _workshop!=&"" else "Fahrzeug" if vehicle_view else "Kleidung & Ausrüstung" if wardrobe else "Inventar"
+	_tabs.get_child(4).disabled = building_view
+	_title.text = "Weapon customization" if customizing else "Enzyklopädie" if encyclopedia else "Werkstatt" if vehicle_view and _workshop!=&"" else "Fahrzeug" if vehicle_view else "Baulager" if building_view else "Kleidung & Ausrüstung" if wardrobe else "Inventar"
 	_error.text = ""
 	if shady:
 		_tabs.hide()
@@ -388,6 +427,14 @@ func _populate() -> void:
 		book.market = gear.site.get_parent().market
 		book.inspect_wanted.connect(_show_large)
 		_content.add_child(book)
+	elif building_view:
+		var world: Node3D = gear.site.get_parent()
+		var panel := BuildPanel.new()
+		panel.furniture = world.furniture
+		panel.key = _build_home()
+		panel.inside = not panel.key.is_empty() and world.furniture.home_for(multiplayer.get_unique_id())==panel.key
+		panel.started = _build_choice
+		_content.add_child(panel)
 	elif vehicle_view:
 		var market: Node = gear.site.get_parent().market
 		if _workshop!=&"":

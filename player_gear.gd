@@ -665,7 +665,7 @@ func _focus_label() -> String:
 	if _focus in [&"bar_enter",&"bar_exit"]:
 		return "[%s] %s" % [Bindings.display_name(&"interact"),"Bar betreten" if _focus==&"bar_enter" else "Bar verlassen"]
 	if str(_focus).begins_with("furniture_"):
-		return "[%s] Möbelpaket aufnehmen" % Bindings.display_name(&"interact")
+		return "[%s] Paket aufheben" % Bindings.display_name(&"interact")
 	if _focus==&"clothing_shop":
 		return "[%s] Kleidungskatalog" % Bindings.display_name(&"interact")
 	if _focus==&"buy_dealer_car":
@@ -1431,5 +1431,5 @@ func _refresh() -> void:
 		if inventory.count(item) > 0:
 			player.hud.item_names[3] = Catalog.item(item).name
 			break
-	player.set_throwables("Grenade", grenades)
+	player.set_throwables("Granate", grenades)
 	changed.emit()

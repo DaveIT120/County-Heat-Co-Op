@@ -47,13 +47,26 @@ const STOCK := {
 	"tv":["Fernseher",145,Vector3(1.030,0.650,0.280),"Elektronik"],
 	"computer":["PC mit Bildschirm",180,Vector3(0.750,0.490,0.400),"Elektronik"],
 }
+## Bestellungen, die gleichzeitig unterwegs sein dürfen, und wie viel in ein Haus passt.
+const MAX_ORDERS := 6
+const MAX_PLACED := 160
+const GRID := 0.25
+const TURN := PI/12.0
+const REACH := 6.5
+const PARCEL := Vector3(0.50,0.34,0.42)
+
+const Courier := preload("res://delivery_run.gd")
+
 var world: Node3D
 var _objects := {}
-var _ghost: Node3D
-var _ghost_home := ""
-var _ghost_item := ""
-var _position := Vector3.INF
 var _tick := 0.0
+## Baumodus: {key, item, yaw, snap, at, ok}
+var _build_mode := {}
+var _ghost: Node3D
+var _ghost_skin: StandardMaterial3D
+var _grid: MeshInstance3D
+var _bar: Label
+var _bar_layer: CanvasLayer
 
 
 func can_order(peer: int,key: String) -> bool:
@@ -77,11 +90,41 @@ func home_for(peer: int) -> String:
 	return ""
 
 
+# ---------------------------------------------------------------- Bestellen
+
+func orders_of(key: String) -> Array:
+	return world.property_owners.get(key,{}).get("orders",[])
+
+
+func parcels_of(key: String) -> Array:
+	return world.property_owners.get(key,{}).get("parcels",[])
+
+
+## Nur eigene Adresse mit laufender Lieferung oder wartenden Paketen.
 func tracking(peer: int) -> String:
 	for key in world.property_owners:
-		if can_order(peer,key) and not str(world.property_owners[key].get("delivery","")).is_empty():
+		if can_order(peer,key) and (not orders_of(key).is_empty() or not parcels_of(key).is_empty()):
 			return key
 	return ""
+
+
+static func cart_price(cart: Dictionary) -> int:
+	var sum := 0
+	for item: Variant in cart:
+		if STOCK.has(item):
+			sum += int(STOCK[item][1])*clampi(int(cart[item]),0,99)
+	return sum
+
+
+static func clean_cart(cart: Variant) -> Dictionary:
+	var result := {}
+	var total := 0
+	if cart is Dictionary:
+		for item: Variant in cart:
+			if item is String and STOCK.has(item) and cart[item] is int and cart[item]>0 and total<40:
+				result[item] = mini(cart[item],40-total)
+				total += result[item]
+	return result
 
 
 func _delivery_route(site: Node3D) -> PackedVector2Array:
@@ -97,127 +140,332 @@ func _delivery_route(site: Node3D) -> PackedVector2Array:
 	return points
 
 
+## Nächste Lieferung zu dieser Adresse, für Handy und Karte.
 func delivery_status(key: String) -> Dictionary:
-	var owner: Dictionary = world.property_owners.get(key,{})
-	var item: String = owner.get("delivery","")
-	if not STOCK.has(item):
-		return {}
-	var road: PackedVector2Array = owner.get("delivery_path",PackedVector2Array())
-	var due: float = owner.get("delivery_at",0.0)
 	var now: float = world.clock.seconds()
-	var start: float = owner.get("delivery_start",due-8.0)
-	var marker := Vector2.INF
-	if not road.is_empty():
-		var length: float = owner.get("delivery_meters",0.0)
-		var remaining := length*clampf((now-start)/maxf(due-start,0.01),0.0,1.0)
-		marker = road[-1]
-		for index in range(1,road.size()):
-			var distance := road[index-1].distance_to(road[index])
-			if distance>0.001 and remaining<=distance:
-				marker = road[index-1].lerp(road[index],remaining/distance)
-				break
-			remaining -= distance
-	return {"name":STOCK[item][0],"seconds":maxi(0,ceili(due-now)),"path":road,"at":marker}
+	var waiting := parcels_of(key).filter(func(parcel): return parcel.at<=now).size()
+	var best := {}
+	for order: Dictionary in orders_of(key):
+		if best.is_empty() or order.at<best.at:
+			best = order
+	if best.is_empty():
+		return {} if waiting==0 else {"seconds":0,"parcels":waiting,"count":0,"orders":0,"path":PackedVector2Array(),"at":Vector2.INF}
+	var count := 0
+	for item in best.items:
+		count += int(best.items[item])
+	return {"seconds":maxi(0,ceili(best.at-now)),"parcels":waiting,"count":count,"orders":orders_of(key).size(),"path":best.path,"at":Courier.along(best.path,best.meters,(now-best.start)/maxf(best.at-best.start,0.01))}
 
 
-func order(key: String,item: String) -> void:
+func order(key: String, cart: Dictionary) -> void:
 	if multiplayer.is_server():
-		_order(multiplayer.get_unique_id(),key,item)
+		_order(multiplayer.get_unique_id(),key,cart)
 	else:
-		_order_request.rpc_id(1,key,item)
+		_order_request.rpc_id(1,key,cart)
 
 
 @rpc("any_peer","call_remote","reliable")
-func _order_request(key: String,item: String) -> void:
-	_order(multiplayer.get_remote_sender_id(),key,item)
+func _order_request(key: String, cart: Dictionary) -> void:
+	_order(multiplayer.get_remote_sender_id(),key,cart)
 
 
-func _order(peer: int,key: String,item: String) -> void:
-	if not multiplayer.is_server() or not can_order(peer,key) or not STOCK.has(item):
+func _order(peer: int, key: String, wanted: Dictionary) -> void:
+	var cart := clean_cart(wanted)
+	if not multiplayer.is_server() or not can_order(peer,key) or cart.is_empty():
 		return
-	var wallet: Dictionary = world.market.account(peer)
 	var owner: Dictionary = world.property_owners[key]
-	var price: int = STOCK[item][1]
-	if wallet.money<price or not str(owner.get("delivery","")).is_empty() or owner.get("furniture",[]).size()>=48:
-		world.market._workshop_feedback(peer,"Zahlung oder Lieferung derzeit nicht möglich.")
+	var open: Array = owner.get("orders",[])
+	if open.size()>=MAX_ORDERS:
+		world.market._workshop_feedback(peer,"Es sind schon %d Lieferungen unterwegs." % MAX_ORDERS)
 		return
-	wallet.money -= price
-	owner.delivery = item
+	if not world.market.pay(peer,cart_price(cart)):
+		world.market._workshop_feedback(peer,"Nicht genug Geld. Der Einkauf kostet $%d." % cart_price(cart))
+		return
 	var site := world.city.get_node_or_null(NodePath(key)) as Node3D
 	var route := _delivery_route(site)
 	var meters := 0.0
 	for index in range(1,route.size()):
 		meters += route[index-1].distance_to(route[index])
-	owner.delivery_path = route
-	owner.delivery_meters = meters
-	owner.delivery_start = world.clock.seconds()
-	owner.delivery_at = owner.delivery_start+clampf(meters/14.0,14.0,155.0)
-	world.market._publish(peer,wallet)
+	var now: float = world.clock.seconds()
+	var due := now+clampf(meters/14.0,14.0,155.0)
+	# Zwei Lieferungen kommen nicht gleichzeitig an, der nächste Wagen wartet, bis der erste weg ist.
+	for other: Dictionary in open:
+		due = maxf(due,float(other.done)+6.0)
+	var count := 0
+	for item in cart:
+		count += int(cart[item])
+	var entry := {"id":randi(),"items":cart,"path":route,"meters":meters,"start":due-clampf(meters/14.0,14.0,155.0),"at":due,"trips":Courier.trips(count),"done":due+Courier.trips(count)*Courier.TRIP+3.0}
+	open.append(entry)
+	owner.orders = open
+	# Welches Paket wann vor der Tür liegt, steht schon fest: So sehen alle dasselbe.
+	var parcels: Array = owner.get("parcels",[])
+	var number := 0
+	for item in cart:
+		for i in int(cart[item]):
+			parcels.append({"item":item,"at":due+Courier.drop_time(number,count),"id":randi()})
+			number += 1
+	owner.parcels = parcels
+	world.market._workshop_feedback(peer,"%d Pakete bestellt. Ankunft in etwa %d s." % [count,ceili(due-now)])
 	_sync()
 
 
+# ---------------------------------------------------------------- Pakete und Baulager
+
+## Reihenfolge vor der Tür: drei übereinander, dann daneben, nach vier Stapeln eine neue Reihe.
+static func parcel_place(index: int) -> Vector3:
+	var stack := index/3
+	return Vector3(1.38+(stack%4)*0.62,0.17+(index%3)*PARCEL.y,1.30+(stack/4)*0.56)
+
+
+## Oberstes Paket aufnehmen. Der Name bleibt aus der Zeit, als das Paket direkt aufgebaut wurde.
 func begin(key: String) -> void:
-	if not can_order(multiplayer.get_unique_id(),key) or is_instance_valid(_ghost):
-		return
-	var owner: Dictionary = world.property_owners[key]
-	var item: String = owner.get("delivery","")
-	if not STOCK.has(item) or world.clock.seconds()<owner.get("delivery_at",0.0):
-		return
-	_ghost_home = key
-	_ghost_item = item
-	_ghost = Node3D.new()
-	add_child(_ghost)
-	_build(_ghost,item,Props.material("#5aba97"),Props.material("#549d87"))
-	var preview := StandardMaterial3D.new()
-	preview.albedo_color = Color(0.28,1.0,0.71,0.38)
-	preview.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	for mesh: MeshInstance3D in _ghost.get_children():
-		mesh.material_override = preview
-
-
-func cancel() -> void:
-	if is_instance_valid(_ghost):
-		_ghost.queue_free()
-		_ghost = null
-	_position = Vector3.INF
-
-
-func placing() -> bool:
-	return is_instance_valid(_ghost)
-
-
-func place() -> void:
-	if not _position.is_finite():
-		return
-	var key := _ghost_home
-	var at := _position
-	cancel()
 	if multiplayer.is_server():
-		_install(multiplayer.get_unique_id(),key,at)
+		_pick(multiplayer.get_unique_id(),key)
 	else:
-		_install_request.rpc_id(1,key,at)
+		_pick_request.rpc_id(1,key)
 
 
 @rpc("any_peer","call_remote","reliable")
-func _install_request(key: String,at: Vector3) -> void:
-	_install(multiplayer.get_remote_sender_id(),key,at)
+func _pick_request(key: String) -> void:
+	_pick(multiplayer.get_remote_sender_id(),key)
 
 
-func _install(peer: int,key: String,at: Vector3) -> void:
-	if not multiplayer.is_server() or not can_order(peer,key) or not at.is_finite():
+func _pick(peer: int, key: String) -> void:
+	if not can_order(peer,key):
+		world.market._workshop_feedback(peer,"Das Paket ist nicht für dich.")
 		return
 	var owner: Dictionary = world.property_owners[key]
-	var item: String = owner.get("delivery","")
-	if not STOCK.has(item) or world.clock.seconds()<owner.get("delivery_at",0.0):
+	var parcels: Array = owner.get("parcels",[])
+	var now: float = world.clock.seconds()
+	var ready := parcels.filter(func(parcel): return parcel.at<=now)
+	var actor := world.players.get_node_or_null(str(peer)) as Node3D
+	var site := world.city.get_node_or_null(NodePath(key)) as Node3D
+	if ready.is_empty() or not actor or not site or actor.global_position.distance_to(site.front_door.to_global(parcel_place(0)))>7.0:
 		return
+	var parcel: Dictionary = ready[-1]
+	parcels.erase(parcel)
+	owner.parcels = parcels
+	var stock: Dictionary = owner.get("stock",{})
+	stock[parcel.item] = int(stock.get(parcel.item,0))+1
+	owner.stock = stock
+	world.market._workshop_feedback(peer,"%s · im Baulager (%d Stück)" % [STOCK[parcel.item][0],stock[parcel.item]])
+	_sync()
+
+
+func stock_of(key: String) -> Dictionary:
+	return world.property_owners.get(key,{}).get("stock",{})
+
+
+# ---------------------------------------------------------------- Baumodus
+
+func placing() -> bool:
+	return not _build_mode.is_empty()
+
+
+## Baumodus mit diesem Möbel beginnen. Der eigene Spieler steht im eigenen Haus.
+func start_building(item: String) -> bool:
+	var key := home_for(multiplayer.get_unique_id())
+	if key.is_empty() or int(stock_of(key).get(item,0))<=0:
+		return false
+	cancel()
+	_build_mode = {"key":key,"item":item,"yaw":0.0,"snap":true,"at":Vector3.INF,"ok":false,"target":-1}
+	_make_ghost()
+	_show_bar()
+	return true
+
+
+func _make_ghost() -> void:
+	if is_instance_valid(_ghost):
+		_ghost.queue_free()
+	_ghost = Node3D.new()
+	add_child(_ghost)
+	_build(_ghost,_build_mode.item,Props.material("#5aba97"),Props.material("#549d87"))
+	_ghost_skin = StandardMaterial3D.new()
+	_ghost_skin.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ghost_skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for mesh: MeshInstance3D in _ghost.find_children("*","MeshInstance3D",true,false):
+		mesh.material_override = _ghost_skin
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Pfeil nach vorne, damit man die Drehung sieht.
+	var arrow := Props.box(_ghost,Vector3(0.05,0.012,0.30),Vector3(0,0.02,-STOCK[_build_mode.item][2].z*0.5-0.20),_ghost_skin)
+	arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not is_instance_valid(_grid):
+		_grid = MeshInstance3D.new()
+		var lines := ImmediateMesh.new()
+		lines.surface_begin(Mesh.PRIMITIVE_LINES)
+		var half := 14
+		for i in range(-half,half+1):
+			for turned in [false,true]:
+				for end in [-1,1]:
+					for part in 2:
+						# Zur Mitte hin deutlich, außen verschwindet das Raster.
+						var far := part==1
+						var at := Vector2(i*GRID,end*half*GRID if far else 0.0)
+						lines.surface_set_color(Color(0.55,1.0,0.80,0.0 if far else (0.95 if i%4==0 else 0.45)*(1.0-absf(i)/half)))
+						lines.surface_add_vertex(Vector3(at.y,0,at.x) if turned else Vector3(at.x,0,at.y))
+		lines.surface_end()
+		_grid.mesh = lines
+		var skin := StandardMaterial3D.new()
+		skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		skin.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		skin.vertex_color_use_as_albedo = true
+		_grid.material_override = skin
+		_grid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_grid)
+
+
+func _show_bar() -> void:
+	if not is_instance_valid(_bar_layer):
+		_bar_layer = CanvasLayer.new()
+		_bar_layer.layer = 8
+		add_child(_bar_layer)
+		_bar = Label.new()
+		_bar_layer.add_child(_bar)
+		_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_bar.offset_bottom = -142
+		var plate := StyleBoxFlat.new()
+		plate.bg_color = Color(0.03,0.07,0.06,0.82)
+		plate.border_color = Color("#6fe09e")
+		plate.border_width_left = 3
+		plate.set_corner_radius_all(5)
+		plate.set_content_margin_all(9)
+		_bar.add_theme_stylebox_override("normal",plate)
+		_bar.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_bar.add_theme_font_size_override("font_size",15)
+		_bar.add_theme_constant_override("outline_size",6)
+		_bar.add_theme_color_override("font_outline_color",Color.BLACK)
+	_bar_layer.show()
+	_write_bar()
+
+
+func _write_bar() -> void:
+	var left := int(stock_of(_build_mode.key).get(_build_mode.item,0))
+	_bar.text = "BAUMODUS · %s · noch %d\n[Klick / E] Aufstellen   [Mausrad / R] Drehen   [G] Raster %s\n[X] Möbel einpacken   [Tab] Nächstes   [Rechtsklick / Esc] Fertig" % [STOCK[_build_mode.item][0],left,"an" if _build_mode.snap else "aus"]
+
+
+func cancel() -> void:
+	_build_mode = {}
+	if is_instance_valid(_ghost):
+		_ghost.queue_free()
+	_ghost = null
+	if is_instance_valid(_grid):
+		_grid.hide()
+	if is_instance_valid(_bar_layer):
+		_bar_layer.hide()
+
+
+## Eingaben im Baumodus. true = verbraucht.
+func handle(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion:
+		return false
+	if event is InputEventMouseButton:
+		if event.pressed:
+			match event.button_index:
+				MOUSE_BUTTON_LEFT: place()
+				MOUSE_BUTTON_RIGHT: cancel()
+				MOUSE_BUTTON_WHEEL_UP: rotate_ghost(1)
+				MOUSE_BUTTON_WHEEL_DOWN: rotate_ghost(-1)
+		return true
+	if event.is_action_pressed("pause_menu"):
+		cancel()
+		return true
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_E: place()
+			KEY_R: rotate_ghost(-1 if event.shift_pressed else 1)
+			KEY_G:
+				_build_mode.snap = not _build_mode.snap
+				_write_bar()
+			KEY_X: pack()
+			KEY_TAB: _next_item()
+			_: return false
+		return true
+	return false
+
+
+func rotate_ghost(way: int) -> void:
+	_build_mode.yaw = wrapf(snappedf(_build_mode.yaw,TURN)+way*(TURN*(3 if _build_mode.snap else 1)),-PI,PI)
+	Sounds.play_effect(self,&"heist_ratchet",-20.0,1.4)
+
+
+func _next_item() -> void:
+	var list := stock_of(_build_mode.key).keys()
+	if list.size()<2:
+		return
+	_build_mode.item = list[(list.find(_build_mode.item)+1)%list.size()]
+	_make_ghost()
+	_write_bar()
+
+
+func place() -> void:
+	if not placing() or not _build_mode.ok:
+		return
+	var key: String = _build_mode.key
+	if multiplayer.is_server():
+		_install(multiplayer.get_unique_id(),key,_build_mode.item,_build_mode.at,_build_mode.yaw)
+	else:
+		_install_request.rpc_id(1,key,_build_mode.item,_build_mode.at,_build_mode.yaw)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _install_request(key: String, item: String, at: Vector3, yaw: float) -> void:
+	_install(multiplayer.get_remote_sender_id(),key,item,at,yaw)
+
+
+func _install(peer: int, key: String, item: String, at: Vector3, yaw: float) -> void:
+	if not multiplayer.is_server() or not can_order(peer,key) or not STOCK.has(item) or not at.is_finite() or not is_finite(yaw):
+		return
+	var owner: Dictionary = world.property_owners[key]
+	var stock: Dictionary = owner.get("stock",{})
 	var actor := world.players.get_node_or_null(str(peer)) as CharacterBody3D
-	if actor.global_position.distance_to(at)>4.8 or not _clear(actor,key,item,at):
-		return
 	var placed: Array = owner.get("furniture",[])
-	placed.append({"item":item,"at":at,"built":world.clock.seconds()})
+	if int(stock.get(item,0))<=0 or placed.size()>=MAX_PLACED or actor.global_position.distance_to(at)>REACH+1.5 or not _clear(actor,key,item,at,yaw):
+		return
+	stock[item] = int(stock[item])-1
+	if stock[item]<=0:
+		stock.erase(item)
+	owner.stock = stock
+	placed.append({"item":item,"at":at,"yaw":yaw,"built":world.clock.seconds(),"id":randi()})
 	owner.furniture = placed
-	for field in ["delivery","delivery_path","delivery_meters","delivery_start","delivery_at"]:
-		owner.erase(field)
+	_sync()
+
+
+## Angeschautes Möbel wieder einpacken; was darauf steht, kommt mit.
+func pack() -> void:
+	if _build_mode.target<0:
+		return
+	if multiplayer.is_server():
+		_pack(multiplayer.get_unique_id(),_build_mode.key,_build_mode.target)
+	else:
+		_pack_request.rpc_id(1,_build_mode.key,_build_mode.target)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _pack_request(key: String, id: int) -> void:
+	_pack(multiplayer.get_remote_sender_id(),key,id)
+
+
+func _pack(peer: int, key: String, id: int) -> void:
+	if not multiplayer.is_server() or not can_order(peer,key):
+		return
+	var owner: Dictionary = world.property_owners[key]
+	var placed: Array = owner.get("furniture",[])
+	var stock: Dictionary = owner.get("stock",{})
+	var open := placed.filter(func(entry): return entry.id==id)
+	while not open.is_empty():
+		var entry: Dictionary = open.pop_back()
+		if entry not in placed:
+			continue
+		placed.erase(entry)
+		stock[entry.item] = int(stock.get(entry.item,0))+1
+		var top: float = entry.at.y+STOCK[entry.item][2].y
+		var reach: float = Vector2(STOCK[entry.item][2].x,STOCK[entry.item][2].z).length()*0.5
+		for other: Dictionary in placed:
+			if absf(other.at.y-top)<0.06 and Vector2(other.at.x-entry.at.x,other.at.z-entry.at.z).length()<reach:
+				open.append(other)
+	owner.furniture = placed
+	owner.stock = stock
 	_sync()
 
 
@@ -227,46 +475,98 @@ func _sync() -> void:
 		world._receive_property_owners.rpc(world.property_owners)
 
 
-func _clear(actor: CharacterBody3D,key: String,item: String,at: Vector3) -> bool:
+## Passt es dort hin? Steht auf Boden oder Möbel, ragt in keine Wand und bleibt im Haus.
+func _clear(actor: CharacterBody3D, key: String, item: String, at: Vector3, yaw: float) -> bool:
 	var site := world.city.get_node_or_null(NodePath(key)) as Node3D
 	if not site:
 		return false
-	var local := site.to_local(at)
-	var dimensions: Vector3 = STOCK[item][2]
-	if absf(local.x)+dimensions.x*0.5>site.footprint.x*0.5-0.42 or absf(local.z)+dimensions.z*0.5>site.footprint.y*0.5-0.42:
-		return false
-	if local.y<0.0 or local.y>site.floor_height(int(site.storeys))+0.25:
-		return false
+	var dims: Vector3 = STOCK[item][2]
+	var facing := Basis(Vector3.UP,site.global_rotation.y+yaw)
+	for corner: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]:
+		var local := site.to_local(at+facing*Vector3(corner.x*dims.x*0.5,0,corner.y*dims.z*0.5))
+		if absf(local.x)>site.footprint.x*0.5-0.14 or absf(local.z)>site.footprint.y*0.5-0.14:
+			return false
+		if local.y<0.0 or local.y>site.floor_height(int(site.storeys))+2.6:
+			return false
 	var space := get_world_3d().direct_space_state
-	var floor := space.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.13,at-Vector3.UP*0.16,1,[actor.get_rid()]))
+	var below := PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.13,at-Vector3.UP*0.16,1,[actor.get_rid()])
+	var floor := space.intersect_ray(below)
 	if floor.is_empty() or floor.normal.y<0.9:
 		return false
 	var shape := BoxShape3D.new()
-	shape.size = dimensions+Vector3(0.24,0.01,0.24)
+	shape.size = Vector3(maxf(0.05,dims.x-0.03),maxf(0.02,dims.y-0.05),maxf(0.05,dims.z-0.03))
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
-	query.transform.origin = at+Vector3.UP*(dimensions.y*0.5+0.07)
+	query.transform = Transform3D(facing,at+Vector3.UP*(dims.y*0.5+0.025))
 	query.collision_mask = 3
-	query.collide_with_areas = true
 	return space.intersect_shape(query,1).is_empty()
 
+
+func _aim_ghost(actor: CharacterBody3D) -> void:
+	var view := get_viewport().get_camera_3d()
+	var site := world.city.get_node_or_null(NodePath(_build_mode.key)) as Node3D
+	if not view or not site:
+		return
+	var eye := view.global_position
+	var ahead := -view.global_basis.z
+	var space := get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,eye+ahead*REACH,1,[actor.get_rid()]))
+	_build_mode.target = -1
+	var at := eye+ahead*3.2
+	if not hit.is_empty():
+		at = hit.position
+		_build_mode.target = int(hit.collider.get_meta("furniture_id",-1))
+	var dims: Vector3 = STOCK[_build_mode.item][2]
+	if not hit.is_empty() and hit.normal.y<0.5:
+		# An der Wand: so weit abrücken, dass die Rückseite anliegt.
+		var normal: Vector3 = hit.normal
+		var facing := Basis(Vector3.UP,site.global_rotation.y+float(_build_mode.yaw))
+		at += normal*(absf(normal.dot(facing.x))*dims.x*0.5+absf(normal.dot(facing.z))*dims.z*0.5+0.02)
+	if _build_mode.snap:
+		var local := site.to_local(at)
+		local.x = snappedf(local.x,GRID*0.5)
+		local.z = snappedf(local.z,GRID*0.5)
+		at = site.to_global(local)
+	# Auf den Boden oder das Möbel darunter fallen lassen.
+	var from := Vector3(at.x,(hit.position.y if not hit.is_empty() and hit.normal.y>0.5 else at.y)+0.06,at.z)
+	var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(from,from+Vector3.DOWN*4.0,1,[actor.get_rid()]))
+	_build_mode.ok = false
+	_ghost.visible = not ground.is_empty()
+	_grid.visible = _ghost.visible
+	if ground.is_empty():
+		return
+	_build_mode.at = ground.position
+	_build_mode.ok = _clear(actor,_build_mode.key,_build_mode.item,ground.position,_build_mode.yaw)
+	_ghost.global_transform = Transform3D(Basis(Vector3.UP,site.global_rotation.y+float(_build_mode.yaw)),ground.position+Vector3.UP*0.005)
+	_ghost_skin.albedo_color = Color(0.28,1.0,0.60,0.42) if _build_mode.ok else Color(1.0,0.30,0.25,0.42)
+	var cell := site.to_local(ground.position)
+	cell.x = snappedf(cell.x,GRID)
+	cell.z = snappedf(cell.z,GRID)
+	_grid.global_transform = Transform3D(Basis(Vector3.UP,site.global_rotation.y),site.to_global(cell)+Vector3.UP*0.012)
+
+
+# ---------------------------------------------------------------- Darstellung
 
 func _process(delta: float) -> void:
 	if not world:
 		return
 	var actor := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
-	if placing() and actor:
-		var view := get_viewport().get_camera_3d()
-		if view:
-			var eye := view.global_position
-			var hit := get_world_3d().direct_space_state.intersect_ray(
-				PhysicsRayQueryParameters3D.create(eye,eye-view.global_basis.z*5.0,1,[actor.get_rid()]))
-			_position = hit.position if not hit.is_empty() and _clear(actor,_ghost_home,_ghost_item,hit.position) else Vector3.INF
-			_ghost.visible = _position.is_finite()
-			if _ghost.visible:
-				_ghost.global_position = _position
-	elif placing():
-		cancel()
+	if placing():
+		if not actor or actor.health<=0 or not world.in_game or home_for(multiplayer.get_unique_id())!=_build_mode.key:
+			cancel()
+		elif int(stock_of(_build_mode.key).get(_build_mode.item,0))<=0:
+			# Alles davon steht: gleich mit dem nächsten Möbel weiter, sonst fertig.
+			var rest := stock_of(_build_mode.key)
+			if rest.is_empty():
+				cancel()
+			else:
+				_build_mode.item = rest.keys()[0]
+				_make_ghost()
+				_write_bar()
+		else:
+			_aim_ghost(actor)
+			if Engine.get_process_frames()%15==0:
+				_write_bar()
 	_tick -= delta
 	if _tick>0:
 		return
@@ -274,55 +574,113 @@ func _process(delta: float) -> void:
 	_stream_objects()
 
 
+## Ältere Spielstände: eine Bestellung pro Haus und Möbel ohne Drehung und Nummer.
+func _migrate(owner: Dictionary) -> void:
+	if owner.has("delivery"):
+		if STOCK.has(str(owner.delivery)):
+			var parcels: Array = owner.get("parcels",[])
+			parcels.append({"item":str(owner.delivery),"at":owner.get("delivery_at",0.0),"id":randi()})
+			owner.parcels = parcels
+		for field in ["delivery","delivery_path","delivery_meters","delivery_start","delivery_at"]:
+			owner.erase(field)
+	for entry: Dictionary in owner.get("furniture",[]):
+		if not entry.has("id"):
+			entry.id = hash([entry.item,entry.at])
+			# Früher stand alles nach Weltachsen ausgerichtet.
+			entry.yaw = entry.get("yaw",INF)
+
+
 func _stream_objects() -> void:
-	var visible_keys := {}
+	var wanted := {}
+	var now: float = world.clock.seconds()
 	for key in world.property_owners:
+		var owner: Dictionary = world.property_owners[key]
+		_migrate(owner)
+		if multiplayer.is_server():
+			var open: Array = owner.get("orders",[])
+			if open.any(func(entry): return now>float(entry.done)+30.0):
+				owner.orders = open.filter(func(entry): return now<=float(entry.done)+30.0)
+				_sync()
 		var site := world.city.get_node_or_null(NodePath(key)) as Node3D
 		if not site:
 			continue
-		var nearby := false
+		var nearest := INF
 		for player in world.players.get_children():
-			if player.global_position.distance_squared_to(site.global_position)<72.0*72.0:
-				nearby = true
-				break
-		if not nearby:
+			nearest = minf(nearest,player.global_position.distance_squared_to(site.global_position))
+		if nearest>170.0*170.0:
 			continue
-		var owner: Dictionary = world.property_owners[key]
-		if not str(owner.get("delivery","")).is_empty() and world.clock.seconds()>=owner.get("delivery_at",0.0):
-			var parcel_key := str(key)+"/parcel"
-			visible_keys[parcel_key] = true
-			if not _objects.has(parcel_key):
-				var holder := Node3D.new()
-				add_child(holder)
-				holder.global_position = site.front_door.to_global(Vector3(1.38,0.16,1.3))
-				Props.box(holder,Vector3(0.50,0.34,0.42),Vector3.ZERO,Props.material("#af8158"))
-				Props.box(holder,Vector3(0.075,0.008,0.43),Vector3.UP*0.174,Props.material("#e6bc85"))
-				Props.area(holder,Vector3(0.55,0.44,0.48),Vector3.ZERO,StringName("furniture_"+key))
-				_objects[parcel_key] = holder
-		var placed: Array = owner.get("furniture",[])
-		for index in placed.size():
-			var id := str(key)+"/"+str(index)
-			visible_keys[id] = true
-			if _objects.has(id):
+		for order: Dictionary in owner.get("orders",[]):
+			var name_of := "%s/order%d" % [key,order.id]
+			if now>=order.at-12.0 and now<=order.done+12.0:
+				wanted[name_of] = true
+				if not _objects.has(name_of):
+					var run := Courier.new()
+					add_child(run)
+					run.setup(world,site,order)
+					_objects[name_of] = run
+		if nearest>72.0*72.0:
+			continue
+		var shown := 0
+		for parcel: Dictionary in owner.get("parcels",[]):
+			if parcel.at>now:
 				continue
-			var entry: Dictionary = placed[index]
-			var prop := StaticBody3D.new()
-			add_child(prop)
-			prop.global_position = entry.at
-			var model := Node3D.new()
-			prop.add_child(model)
-			_build(model,entry.item,Props.material("#81604b"),Props.material("#726271"))
-			var dims: Vector3 = STOCK[entry.item][2]
-			Props.solid_box(prop,dims,Vector3.UP*dims.y*0.5)
-			if absf(world.clock.seconds()-float(entry.built))<1.6:
-				model.scale = Vector3(1,0.08,1)
-				create_tween().tween_property(model,"scale",Vector3.ONE,0.75).set_trans(Tween.TRANS_CUBIC)
-				Sounds.play_at(self,&"repair",entry.at,13.0,-11.0)
-			_objects[id] = prop
+			var name_of := "%s/parcel%d" % [key,parcel.id]
+			wanted[name_of] = true
+			var place: Vector3 = site.front_door.to_global(parcel_place(shown))
+			shown += 1
+			if not _objects.has(name_of):
+				_objects[name_of] = _parcel(key,str(parcel.item))
+			_objects[name_of].global_transform = Transform3D(site.front_door.global_basis.orthonormalized(),place)
+		for entry: Dictionary in owner.get("furniture",[]):
+			var name_of := "%s/item%d" % [key,entry.id]
+			wanted[name_of] = true
+			if not _objects.has(name_of):
+				_objects[name_of] = _furnish(site,entry)
 	for id in _objects.keys():
-		if not visible_keys.has(id):
-			_objects[id].queue_free()
+		if not wanted.has(id):
+			if is_instance_valid(_objects[id]):
+				_objects[id].queue_free()
 			_objects.erase(id)
+
+
+func _parcel(key: String, item: String) -> Node3D:
+	var holder := Node3D.new()
+	add_child(holder)
+	Props.box(holder,PARCEL-Vector3.ONE*0.004,Vector3.ZERO,Props.material("#af8158"))
+	Props.box(holder,Vector3(0.075,0.008,PARCEL.z+0.004),Vector3.UP*(PARCEL.y*0.5),Props.material("#e6bc85"))
+	Props.box(holder,Vector3(0.16,0.10,0.004),Vector3(0.12,0.04,PARCEL.z*0.5),Props.material("#f2efe6"))
+	var label := Label3D.new()
+	label.text = str(STOCK[item][0])
+	label.font_size = 20
+	label.pixel_size = 0.0012
+	label.modulate = Color("#2b2622")
+	label.outline_size = 0
+	label.width = 110.0
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.position = Vector3(0.12,0.04,PARCEL.z*0.5+0.004)
+	label.visibility_range_end = 8.0
+	holder.add_child(label)
+	Props.area(holder,PARCEL+Vector3(0.05,0.0,0.06),Vector3.ZERO,StringName("furniture_"+key))
+	return holder
+
+
+func _furnish(site: Node3D, entry: Dictionary) -> Node3D:
+	var prop := StaticBody3D.new()
+	prop.set_meta("furniture_id",int(entry.id))
+	prop.set_meta("furniture_item",str(entry.item))
+	add_child(prop)
+	var yaw: float = entry.get("yaw",INF)
+	prop.global_transform = Transform3D(Basis(Vector3.UP,site.global_rotation.y+yaw) if is_finite(yaw) else Basis.IDENTITY,entry.at)
+	var model := Node3D.new()
+	prop.add_child(model)
+	_build(model,entry.item,Props.material("#81604b"),Props.material("#726271"))
+	var dims: Vector3 = STOCK[entry.item][2]
+	Props.solid_box(prop,dims,Vector3.UP*dims.y*0.5)
+	if absf(world.clock.seconds()-float(entry.built))<1.6:
+		model.scale = Vector3(1,0.08,1)
+		create_tween().tween_property(model,"scale",Vector3.ONE,0.75).set_trans(Tween.TRANS_CUBIC)
+		Sounds.play_at(self,&"repair",entry.at,13.0,-11.0)
+	return prop
 
 
 func _build(parent: Node3D,item: String,wood: Material,fabric: Material) -> void:

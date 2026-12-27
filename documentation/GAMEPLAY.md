@@ -338,3 +338,14 @@ Everyone who sells something is a character of their own (`merchants.gd`): 26 pe
 - Every car without an owner can be bought in the mod garage: list price plus 10 percent (`Sedan.PRICES`). It keeps paint, parts and trunk, gets a permanent record (`Own_…` in `county_garage_fleet.gd`) and is stored in the save file.
 - Garage menu (`car_manager.gd`): phone app "Garage" or pause menu "Meine Garage". Call a car, mark it on the map, rename it, rebuild a wreck for 25 percent, sell it for 60 percent.
 - Parks have visitors at midday and in the evening too, not only in the afternoon (`tests/park_life.gd`).
+
+## Furniture, delivery and building
+
+- Phone app "Möbel": put up to 40 pieces into the cart, up to six orders can be on the way at once. A "Karton Express" van drives up, the courier carries up to three parcels per trip to the door (`delivery_run.gd`; everything follows from the clock, nothing is synchronised per frame).
+- Parcels stack three high, then side by side. Picking one up moves the piece into the build store of that house, which has no limit.
+- Inventory tab "Bauen" (`build_panel.gd`) shows the store with a large preview. Build mode (`county_furniture.gd`): click or E places, mouse wheel or R rotates, G toggles the grid, X packs a placed piece (and whatever stands on it), Tab switches, right click ends. Pieces can stand on each other.
+- Old saves with a single running delivery are converted.
+
+## Chat commands
+
+- Commands use the names shown in the game: `/give dietrich 3`, `/give keilriemen stufe 2`, `/spawn sportwagen`. Suggestions match anywhere in the word (`/give ietri` finds "dietrich"); Tab completes, and Enter takes the best match. The old English ids still work.

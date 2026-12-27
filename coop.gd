@@ -232,6 +232,10 @@ func _ready() -> void:
 	$Interface.add_child(service_dialog)
 	service_dialog.completed.connect(_finish_service_dialog)
 	service_dialog.cancelled.connect(_show_panel.bind(null))
+	service_dialog.stopped_early.connect(func(item: StringName, level: float):
+		var gear: Node = service_dialog.gear
+		if is_instance_valid(gear) and is_instance_valid(gear.service_car):
+			gear.service_car.request_service(item,-1,level))
 	paint_view = preload("res://paint_view.gd").new()
 	$Interface.add_child(paint_view)
 	paint_view.closed.connect(_show_panel.bind(null))
@@ -852,12 +856,9 @@ func _input(event: InputEvent) -> void:
 		if not (_active_panel==binding_menu and binding_menu.is_listening()):
 			return
 	if furniture.placing():
-		if event.is_action_pressed("interact"):
-			furniture.place()
-			get_viewport().set_input_as_handled()
-			return
-		if event.is_action_pressed("pause_menu"):
+		if _active_panel!=null:
 			furniture.cancel()
+		elif furniture.handle(event):
 			get_viewport().set_input_as_handled()
 			return
 	if bar.transitioning() or transit.cinematic.transitioning() and event.is_action_pressed("interact"):
@@ -1287,9 +1288,10 @@ func _finish_service_dialog(item: StringName) -> void:
 	var gear := service_dialog.gear
 	var wheel: int = gear.service_wheel if is_instance_valid(gear) else -1
 	var vehicle: Node = gear.service_car if is_instance_valid(gear) else null
+	var level: float = service_dialog.fuel_level()
 	_show_panel(null)
 	if is_instance_valid(gear) and is_instance_valid(vehicle):
-		var error: String = vehicle.request_service(item, wheel)
+		var error: String = vehicle.request_service(item, wheel, level)
 		if not error.is_empty():
 			gear.notice(error)
 

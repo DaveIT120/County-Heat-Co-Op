@@ -8,7 +8,7 @@ const PARTS := {
 	&"drive_belt": ["Keilriemen", 2, Vector2i.ONE, &"engine", 25.0, 0.09, 0.09, "Repariert den Antrieb und stabilisiert die Leistungsabgabe."],
 	&"fuel_line": ["Kraftstoffleitung", 1, Vector2i(2, 1), &"line", 75.0, 0.04, 0.10, "Repariert die Kraftstoffversorgung und verringert Leistungsverluste."],
 	&"engine_block": ["Austauschmotor", 1, Vector2i(2, 1), &"engine", 100.0, 0.14, 0.12, "Ersetzt den Motor und verbessert die Leistungsreserven im Drift."],
-	&"fuel_can": ["Benzinkanister", 1, Vector2i(2, 2), &"fuel", 45.0, 0.0, 0.0, "Füllt den Tank. Höhere Stufen enthalten mehr Kraftstoff."],
+	&"fuel_can": ["Benzinkanister", 1, Vector2i(2, 2), &"fuel", 45.0, 0.0, 0.0, "Macht den Tank voll, wenn du sauber gießt. Höhere Stufen haben mehr Reserve, falls etwas daneben geht."],
 	&"tires": ["Ersatzreifen", 1, Vector2i(2, 1), &"tires", 100.0, 0.26, 0.15, "Ersetzt genau den ausgewählten Reifen. Höhere Stufen verbessern Drift und Haltbarkeit."],
 }
 
@@ -66,7 +66,7 @@ static func item(id: StringName) -> Dictionary:
 	if data[SYSTEM] != &"fuel":
 		description += "\nWartung +%d %%   |   Drift +%d %%   |   Haltbarkeit +%d %%" % [roundi(service), roundi(drift * 100), roundi(durability * 100)]
 	else:
-		description += "\nTank +%d %%" % roundi(service)
+		description += "\nReserve zum Verschütten +%d %%" % (15+14*level)
 	return {"name": "%s · Stufe %d" % [data[NAME], level], "stack": data[STACK] if level == 1 else 1,
 		"size": data[SIZE], "system": data[SYSTEM], "service": service, "drift": drift, "durability": durability,
 		"rarity": level, "description": description, "base": base}

@@ -202,12 +202,12 @@ func show_entry(next: int) -> void:
 ## Fahrzeugteil aus der Enzyklopädie: Werte je Seltenheit, nicht gefundene bleiben verdeckt.
 func _quality_rows(base: StringName, have: Array) -> void:
 	var fuel: bool = VehicleParts.PARTS[base][VehicleParts.SYSTEM]==&"fuel"
-	_label(_stats,13,DIM).text = "Tankfüllung" if fuel else "Wartung  ·  Drift  ·  Haltbarkeit"
+	_label(_stats,13,DIM).text = "Reserve zum Verschütten" if fuel else "Wartung  ·  Drift  ·  Haltbarkeit"
 	for level in range(1,6):
 		var data := VehicleParts.item(VehicleParts.id_for(base,level))
 		var value := "???"
 		if level in have:
-			value = "+%d %%" % roundi(data.service)
+			value = "+%d %%" % (15+14*level if fuel else data.service)
 			if not fuel:
 				value += "  ·  +%d %%  ·  +%d %%" % [roundi(data.drift*100.0),roundi(data.durability*100.0)]
 		_row(_stats,Catalog.RARITY_NAMES[level-1],value)

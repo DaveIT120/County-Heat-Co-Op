@@ -149,6 +149,21 @@ func run() -> void:
 	await until(func(): return not w.service_dialog.visible,240)
 	await frames(4)
 	check(car.condition.z>90.0 and p.gear.inventory.count(&"spark_plug")==0,"Zündkerze selbst eingebaut")
+	# Tanken: das Ergebnis des Minispiels zählt
+	car.fuel = 20.0; car.hood_open = true
+	p.gear.receive_stack(&"fuel_can",1,{}); p.gear.site.focused_car = car
+	p.gear.request_vehicle_service(&"fuel_can")
+	await frames(3)
+	check(is_equal_approx(w.service_dialog.game.tank,0.2),"Anzeige beginnt beim echten Tankstand")
+	w.service_dialog.game.tank = 0.6
+	w._show_panel(null); await frames(3)
+	check(is_equal_approx(car.fuel,60.0) and p.gear.inventory.count(&"fuel_can")==0,"Abgebrochen: 60 Prozent bleiben drin")
+	p.gear.receive_stack(&"fuel_can",1,{}); p.gear.site.focused_car = car
+	p.gear.request_vehicle_service(&"fuel_can")
+	await frames(3)
+	w.service_dialog.game.tank = 1.0; w.service_dialog.game.win("ok")
+	await until(func(): return not w.service_dialog.visible,240)
+	check(is_equal_approx(car.fuel,100.0),"Geschafft: 100 Prozent im Tank")
 	# Mod-Garage
 	var g: Node3D = w.mod_garage
 	car.global_transform = Transform3D(g.global_basis,g.to_global(Vector3(0,0.4,-4.7)))

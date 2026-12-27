@@ -3,6 +3,8 @@ extends Control
 
 signal completed(item: StringName)
 signal cancelled
+## Tanken abgebrochen: Was schon drin ist, bleibt drin.
+signal stopped_early(item: StringName, level: float)
 
 const Catalog := preload("res://weapon_catalog.gd")
 const Parts := preload("res://vehicle_parts.gd")
@@ -52,6 +54,8 @@ func begin(next_gear: Node, part: StringName) -> void:
 	game = load(GAMES[Parts.base_id(item)]).new()
 	game.item = item
 	game.spec = spec
+	if Parts.base_id(item)==&"fuel_can" and is_instance_valid(gear.get("service_car")):
+		game.start = clampf(gear.service_car.fuel/100.0,0.0,0.97)
 	game.rarity = Catalog.rarity_color(spec.rarity)
 	add_child(game)
 	game.mouse_filter = MOUSE_FILTER_IGNORE
@@ -65,8 +69,15 @@ func begin(next_gear: Node, part: StringName) -> void:
 	set_process(true)
 
 
+## Tankstand nach dem Minispiel in Prozent, -1 bei allen anderen Teilen.
+func fuel_level() -> float:
+	return game.tank*100.0 if is_instance_valid(game) and Parts.base_id(item)==&"fuel_can" else -1.0
+
+
 func close() -> void:
 	set_process(false)
+	if is_instance_valid(game) and not game.done and fuel_level()>game.start*100.0+1.0:
+		stopped_early.emit(item,fuel_level())
 	_drop_game()
 	if is_instance_valid(gear):
 		gear.end_service_pose()

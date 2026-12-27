@@ -6,6 +6,7 @@ var failures := 0
 var shots := false
 class Gear extends Node:
 	var service_wheel := 0
+	var service_car: Node
 	var service_pose := Vector2.ZERO
 	func end_service_pose() -> void: service_pose = Vector2(-1,0)
 
@@ -141,6 +142,14 @@ func run() -> void:
 				step(game,1.0); await shot("engine_b"); step(game,7.0)
 				hold(game,func(): return game.done,14.0)
 			&"fuel_can":
+				# Alles daneben: Der Kanister ist leer, im Tank ist nichts dazugekommen.
+				var clumsy: Control = load("res://car_games/fuel_game.gd").new()
+				root.add_child(clumsy); clumsy.start = 0.3; clumsy.spec = {"rarity":1}; clumsy.open(root); clumsy.set_process(false)
+				for i in 600:
+					clumsy.holding = true; clumsy.can_x = 90.0 if clumsy.funnel_x>300.0 else 510.0
+					clumsy._process(1.0/30.0)
+				check(clumsy.done and is_equal_approx(clumsy.tank,0.3),"Alles daneben: Tank bleibt bei 30 Prozent")
+				clumsy.queue_free()
 				var t := 0.0
 				while not game.done and t<60.0:
 					game.can_x = game.funnel_x
@@ -163,6 +172,7 @@ func run() -> void:
 					hold(game,func(): return game.torque>0.65)
 					if i==2: key(game,KEY_SPACE); step(game,0.6); await shot("wheel_c"); game.torque = 0.7; key(game,KEY_SPACE,false)
 		check(game.done,"%s geschafft" % game.title)
+		if base==&"fuel_can": check(game.tank==1.0 and dialog.fuel_level()==100.0,"Sauber gegossen: 100 Prozent")
 		await create_timer(1.3).timeout
 		check(done==[Parts.id_for(base,3)],"%s meldet den Einbau" % game.title)
 		dialog.close()

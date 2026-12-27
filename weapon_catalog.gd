@@ -68,18 +68,18 @@ const AMMO := {
 }
 
 const PARTS := {
-	&"dot": "Reflex sight",
+	&"dot": "Rotpunktvisier",
 	&"compact_scope": "2× Kompaktvisier",
 	&"scope": "8× Scharfschützenvisier",
 	&"holo": "Holografisches Visier",
 	&"scope_4x": "4× Zielfernrohr",
 	&"scope_16x": "16× Scharfschützenvisier",
-	&"extended": "Extended magazine",
-	&"drum": "Drum magazine",
-	&"quick_mag": "Quick-change magazine",
-	&"brake": "Compensator",
-	&"suppressor": "Suppressor",
-	&"choke": "Tight choke",
+	&"extended": "Erweitertes Magazin",
+	&"drum": "Trommelmagazin",
+	&"quick_mag": "Schnellwechselmagazin",
+	&"brake": "Kompensator",
+	&"suppressor": "Schalldämpfer",
+	&"choke": "Würgebohrung",
 	&"weapon_light": "Waffenlampe",
 }
 
@@ -166,12 +166,12 @@ static func item(id: StringName) -> Dictionary:
 		return {"name": "Primärmunition", "stack": 1, "size": Vector2i(1, 1), "rarity": 1,
 			"description": "Zwei Magazine. Passen sich beim Aufheben der Waffe im Primär-Slot an."}
 	if AMMO.has(id):
-		return {"name": AMMO[id][0] + " ammunition", "stack": AMMO[id][1], "rarity": 1,
+		return {"name": AMMO[id][0] + " Munition", "stack": AMMO[id][1], "rarity": 1,
 			"description": "Reserve für Waffen im Kaliber %s. Bis zu %d pro Stapel." % [AMMO[id][0], AMMO[id][1]]}
 	if PARTS.has(id):
 		return {"name": PARTS[id], "stack": 1, "rarity": 1, "description": part_description(id)}
 	if id == &"grenade":
-		return {"name": "Grenade", "stack": 3, "rarity": 1, "description": "Kann als Gegenstand getragen und geworfen werden."}
+		return {"name": "Granate", "stack": 3, "rarity": 1, "description": "Kann als Gegenstand getragen und geworfen werden."}
 	if Outfits.ITEMS.has(id):
 		var outfit := Outfits.item(id)
 		var description := "Kann über „Kleidung & Ausrüstung“ angezogen werden."

@@ -1,11 +1,16 @@
 extends "res://car_games/car_game.gd"
-## Tanken aus dem Kanister: Trichter treffen und gefühlvoll kippen. Zu schnell läuft der Trichter über.
+## Tanken aus dem Kanister: Trichter treffen und gefühlvoll kippen. Zu schnell läuft der Trichter über. Was daneben
+## geht, fehlt am Ende: Der Tank ist so voll, wie man getroffen hat. Wer sauber gießt, schafft 100 %.
 
 var pour := 0.0
 var can_x := 300.0
 var funnel_x := 300.0
 var bowl := 0.0
 var tank := 0.0
+## Tankstand vorher und Rest im Kanister, beides als Anteil vom vollen Tank.
+var start := 0.0
+var can := 1.0
+var full_can := 1.0
 var spilled := 0.0
 var holding := false
 var keys := {}
@@ -20,12 +25,14 @@ func _init() -> void:
 func _begin() -> void:
 	pour = 0.0
 	bowl = 0.0
-	tank = 0.0
+	tank = start
+	full_can = (1.0-start)*(1.15+0.14*int(spec.get("rarity",1)))+0.02
+	can = full_can
 	spilled = 0.0
 	holding = false
 	can_x = 230.0
 	keys.clear()
-	say("Der Trichter wackelt. Ziel treffen und nicht alles auf einmal.")
+	say("Der Trichter wackelt. Was daneben geht, fehlt nachher im Tank.")
 	hint.text = "[Leertaste] oder Maustaste halten: kippen · Maus oder [A]/[D]: Kanister bewegen"
 
 
@@ -44,9 +51,12 @@ func _tick(delta: float) -> void:
 	var move := int(keys.get(KEY_D,false) or keys.get(KEY_RIGHT,false))-int(keys.get(KEY_A,false) or keys.get(KEY_LEFT,false))
 	can_x = clampf(can_x+move*delta*230.0,90.0,510.0)
 	funnel_x = 300.0+sin(time*0.8)*70.0+sin(time*1.9+1.0)*22.0
-	pour = move_toward(pour,1.0 if holding else 0.0,delta*(0.75 if holding else 2.4))
+	pour = move_toward(pour,1.0 if holding and can>0.0 else 0.0,delta*(0.75 if holding else 2.4))
 	var flow := maxf(0.0,pour-0.28)/0.72
 	var hit := absf(can_x-funnel_x)<34.0
+	if can<=0.0:
+		flow = 0.0
+	can = maxf(0.0,can-flow*delta*0.50)
 	if flow>0.0:
 		_quiet -= delta
 		if hit:
@@ -66,11 +76,14 @@ func _tick(delta: float) -> void:
 		particles.append({"p":Vector2(funnel_x+randf_range(-34,34),176),"v":Vector2(randf_range(-60,60),-50),"c":Color("#ffb347"),"t":0.6,"g":420.0,"s":2.8})
 	if spilled>0.9:
 		spilled = 0.0
-		tank = maxf(0.0,tank-0.20)
 		bad("Mehr daneben als drin. Und bitte niemand rauchen.")
+	tank = minf(tank,1.0)
 	meter.value = tank
-	if tank>=1.0:
-		win("Voll. Der Rest verdunstet schon.")
+	if tank>=0.995:
+		tank = 1.0
+		win("Randvoll. 100 Prozent.")
+	elif can<=0.0 and bowl<=0.001:
+		win("Kanister leer. Der Tank ist jetzt zu %d %% voll." % roundi(tank*100))
 
 
 func _paint(c: Control, size: Vector2) -> void:
@@ -110,6 +123,6 @@ func _paint(c: Control, size: Vector2) -> void:
 	c.draw_rect(Rect2(551,247-184*tank,20,184*tank),Color("#ffb347"))
 	c.draw_rect(Rect2(548,60,26,190),METAL,false,2.0)
 	label(c,Vector2(561,52),"%d%%" % roundi(tank*100),PAPER,14)
-	label(c,Vector2(70,38),"Verschüttet",Color("#ffd9c9"),13)
+	label(c,Vector2(70,38),"Im Kanister",Color("#ffd9c9"),13)
 	c.draw_rect(Rect2(22,46,96,8),Color("#0c1013"))
-	c.draw_rect(Rect2(22,46,96*clampf(spilled/0.9,0,1),8),DANGER)
+	c.draw_rect(Rect2(22,46,96*clampf(can/full_can,0,1),8),Color("#ffb347") if can>full_can*0.25 else DANGER)
