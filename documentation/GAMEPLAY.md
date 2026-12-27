@@ -295,3 +295,12 @@ When the suspect is on foot and known, crews get out as soon as the car is withi
 ## No side jobs while someone is wanted
 
 With a star of any colour nobody investigates or treats people nearby. Police within 150 m join the hunt (`_join_hunt`); medics within 70 m leave (`_send_medics_off`) and no new ones are sent within 150 m. During a traffic stop alone (blue star, not wanted) police just do not investigate. Test for both sections: `tests/driver_seat.gd`.
+
+## Paint shop, gun shop and collector weapons
+
+- **Paint shop "Lack & Chrom"**: a garage at the end of an alley next to one apartment building, marked as "Lackierwerkstatt" on the map. Drive in and stop: the door closes, the lights come on and the painting screen opens. Every zone of the car (`paint_kit.gd`, `Zone`) takes any RGB value or hex code. A respray costs $150, Esc leaves without paying. Service vehicles are refused. Street traffic uses the same zones.
+- **County Guns** has a shopkeeper. He can be robbed or killed, and nobody sells anything while he is dead. The workbench paints any gun you carry for $60, part by part; "Standardfarben" restores the original colours. Paint travels with the gun when it is dropped or stored.
+- **Rarity** follows the strength of a weapon (`WEAPON_RARITY` in `weapon_catalog.gd`).
+- **Collector weapons** (`COLLECTORS`, `collectors.gd`) appear for each player separately until that player picks them up. A pair received from another player works but does not count as found. Once found, County Guns sells replacements for $15,000.
+- **Kranichs Goldrevolver** lie next to Kranich after the Uhrwerk boss fight. Players who finished the heist before find them on the counter of Vesper's bar.
+- **Encyclopedia**: third tab of the inventory. Black silhouettes are locked, for sale or not found yet; found items open in the large view. Progress is saved per profile in `user://county_encyclopedia.cfg`.

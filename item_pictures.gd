@@ -12,6 +12,8 @@ const CELL := 128
 const UPRIGHT := [&"vest",&"mask",&"eyewear"]
 
 static var _self: Node
+## Eigene Lackierungen: Die Bilder im Inventar zeigen die Waffe so, wie man sie bemalt hat.
+static var finishes := {}
 var _views := {}
 var _queue: Array[StringName] = []
 var _drawing: SubViewport
@@ -30,8 +32,8 @@ func picture(id: StringName) -> Texture2D:
 	if DisplayServer.get_name()=="headless" or id==&"":
 		return null
 	if _views.has(id):
-		return (_views[id] as SubViewport).get_texture() if _views[id]!=_drawing else null
-	if id not in _queue:
+		return _views[id]
+	if id not in _queue and not (is_instance_valid(_drawing) and _drawing.get_meta("item")==id):
 		_queue.append(id)
 	return null
 
@@ -40,11 +42,10 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(_drawing):
 		if _drawing.get_meta("frame")+2>Engine.get_frames_drawn():
 			return
-		# Das Bild steht; das Modell wird nicht mehr gebraucht.
-		for child in _drawing.get_children():
-			child.queue_free()
-		_drawing.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		# Nur das Bild behalten. Die Bühne mit ihrem Speicher auf der Grafikkarte wird frei.
 		var id: StringName = _drawing.get_meta("item")
+		_views[id] = ImageTexture.create_from_image(_drawing.get_texture().get_image())
+		_drawing.queue_free()
 		_drawing = null
 		ready_for.emit(id)
 	if _queue.is_empty():
@@ -59,7 +60,7 @@ func _process(_delta: float) -> void:
 	add_child(view)
 	var root := Node3D.new()
 	view.add_child(root)
-	var box := stand(root,next,{})
+	var box := stand(root,next,{},finishes.get(next,{}))
 	light(view)
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -68,21 +69,28 @@ func _process(_delta: float) -> void:
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.set_meta("item",next)
 	view.set_meta("frame",Engine.get_frames_drawn())
-	_views[next] = view
 	_drawing = view
+
+
+## Neue Lackierung: Bild beim nächsten Anzeigen neu zeichnen.
+func repaint(id: StringName, paint: Dictionary) -> void:
+	if finishes.get(id,{})==paint:
+		return
+	finishes[id] = paint.duplicate()
+	_views.erase(id)
+	ready_for.emit(id)
 
 
 # ---------------------------------------------------------------- auch für die große Ansicht (item_inspect.gd)
 
 ## Modell so aufbauen, dass seine Mitte im Ursprung liegt. Liefert seine Maße.
-static func stand(root: Node3D, id: StringName, parts: Dictionary) -> AABB:
+static func stand(root: Node3D, id: StringName, parts: Dictionary, paint := {}) -> AABB:
 	var holder := Node3D.new()
 	root.add_child(holder)
 	var model := Node3D.new()
 	holder.add_child(model)
 	if Catalog.WEAPONS.has(id):
-		var built: Dictionary = Weapons.build(model,id)
-		Weapons.show_parts(built,parts if not parts.is_empty() else Catalog.factory_parts(id))
+		Weapons.build_set(model,id,paint,parts)
 	else:
 		Models.build(model,id,Outfits.item(id).get("slot",&"") in UPRIGHT)
 	var box := measure(holder)

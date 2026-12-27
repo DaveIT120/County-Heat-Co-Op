@@ -299,7 +299,7 @@ func _build_armory() -> void:
 	var rows: Array[StaticBody3D] = []
 	for row in range(3):
 		rows.append(_bench(_range_position(-6.75, 11.6 - row * 2.7), 8.0, 1.16))
-	var guns := Catalog.WEAPONS.keys()
+	var guns := Catalog.WEAPONS.keys().filter(func(id): return not Catalog.COLLECTORS.has(id))
 	for index in range(guns.size()):
 		var id: StringName = guns[index]
 		var table := rows[index / 7]
@@ -661,6 +661,9 @@ func _pickup_weapon_state(item: StringName, state: Dictionary) -> Dictionary:
 			if value is int and value in Catalog.zoom_steps(sight):
 				zooms[sight] = value
 	clean.merge({"parts":parts,"loaded":clampi(loaded,0,capacity) if loaded is int else capacity,"zoom":zooms})
+	var paint := preload("res://paint_kit.gd").clean(state.get("paint"),512)
+	if not paint.is_empty():
+		clean["paint"] = paint
 	return clean
 
 

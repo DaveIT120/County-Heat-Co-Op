@@ -102,6 +102,7 @@ func build(land, roads) -> void:
 				count += 1
 	_build_stashes(roads,land)
 	_build_blocks(roads,rng)
+	_find_mod_garage(roads)
 	_list_estates()
 	for building in get_children():
 		if building.storeys > 0:
@@ -397,6 +398,54 @@ func _receive_layouts(updates: Array) -> void:
 			site.apply_layout(info[1],info[2])
 
 
+## Lackierwerkstatt: Gasse neben einem zufälligen Haus, an ihrem Ende die Garage (mod_garage.gd). Für alle Spieler dasselbe Haus.
+var mod_garage := {}
+const ALLEY := 7.4
+
+
+func _find_mod_garage(roads) -> void:
+	var options: Array[Dictionary] = []
+	for building in buildings:
+		if building.get_meta("kind","") not in ["apartment","office","terrace","cafe","market"] or building.footprint.y<15.0 or absf(building.position.y)>0.3:
+			continue
+		var center := Vector2(building.position.x,building.position.z)
+		if center.length()>560.0:
+			continue
+		var forward := Vector2(sin(building.rotation.y),cos(building.rotation.y))
+		var right := Vector2(forward.y,-forward.x)
+		if absf(forward.x)>0.02 and absf(forward.y)>0.02:
+			continue
+		for side in [1,-1]:
+			if side==building.garage_side or side==building.basement_side:
+				continue
+			var axis: Vector2 = center+right*side*(building.footprint.x*0.5+0.35+ALLEY*0.5)
+			var back: float = -building.footprint.y*0.5
+			var front: float = building.footprint.y*0.5+4.0
+			var strip := Rect2(axis+forward*back,Vector2.ZERO).expand(axis+forward*front)
+			strip = strip.merge(Rect2(strip.position+right.abs()*ALLEY*0.5,strip.size)).merge(Rect2(strip.position-right.abs()*ALLEY*0.5,strip.size))
+			var own := occupied.filter(func(other: Rect2): return other.has_point(center))
+			if own.is_empty() or not _available(strip,roads,own[0]):
+				continue
+			# Vorn muss eine Straße sein.
+			var street := -1.0
+			for step in range(2,16):
+				var probe := axis+forward*(front+step)
+				if roads.atlas.get_pixelv(Vector2i(probe.round())+Vector2i.ONE*int(roads.HALF)).r>0.5:
+					street = step
+					break
+			if street>0.0:
+				options.append({"building":building,"side":side,"axis":axis,"forward":forward,"back":back,"front":front,"street":street,"lot":strip})
+	if options.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 70411
+	mod_garage = options[rng.randi_range(0,options.size()-1)]
+	occupied.append(mod_garage.lot)
+	roads.atlas.fill_rect(Rect2i(mod_garage.lot.position.floor()+Vector2.ONE*roads.HALF,mod_garage.lot.size.ceil()),Color.BLUE)
+	var mouth: Vector2 = mod_garage.axis+mod_garage.forward*(mod_garage.front+4.0)
+	roads.keep_clear.append(Rect2(mouth-Vector2.ONE*6.5,Vector2.ONE*13.0))
+
+
 func _register(building: Node3D, kind: String) -> void:
 	buildings.append(building)
 	var center := Vector2(building.global_position.x,building.global_position.z)
@@ -649,7 +698,7 @@ func _place_frontage(kind: String, center: Vector2, facing: Vector2, dims: Vecto
 				return
 
 
-func _available(lot: Rect2, roads) -> bool:
+func _available(lot: Rect2, roads, own := Rect2()) -> bool:
 	var heist_layout: Script = get_parent().heist_layout
 	if heist_layout and lot.intersects(heist_layout.SITE.grow(15)):
 		return false
@@ -667,7 +716,7 @@ func _available(lot: Rect2, roads) -> bool:
 		if lot.intersects(span.grow(5)):
 			return false
 	for other in occupied:
-		if lot.intersects(other.grow(2)):
+		if other!=own and lot.intersects(other.grow(2)):
 			return false
 	# Check the entire parcel against the asphalt, including curved junctions.
 	for z in range(floori(lot.position.y)-1, ceili(lot.end.y)+2, 2):

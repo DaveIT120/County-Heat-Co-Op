@@ -4,6 +4,7 @@ const Catalog := preload("res://weapon_catalog.gd")
 const Props := preload("res://prop_mesh.gd")
 const Pistol := preload("res://pistol_spec.gd")
 const Optics := preload("res://weapon_optics.gd")
+const Kit := preload("res://paint_kit.gd")
 
 const WOOD_STYLES := [&"lever", &"bolt", &"break", &"pump"]
 const LONG_STYLES := [&"carbine", &"rifle", &"bolt", &"lever", &"pump", &"tube", &"break", &"belt", &"mounted"]
@@ -15,7 +16,8 @@ const WOOD_RIFLES := [&"full_rifle", &"battle_rifle", &"marksman_rifle"]
 ## Ruhepositionen bleiben für die Animationen in first_person_rig.gd und crew_model.gd gleich.
 
 
-static func build(root: Node3D, id: StringName) -> Dictionary:
+## paint: {Nummer des Teils: Farbe}, siehe paint_kit.gd. Die Nummern gelten nur, solange die Bauanleitung gleich bleibt.
+static func build(root: Node3D, id: StringName, paint := {}) -> Dictionary:
 	var style: StringName = Catalog.weapon(id).style
 	var mat := {
 		"dark": Props.material("#202629", 0.27),
@@ -42,7 +44,8 @@ static func build(root: Node3D, id: StringName) -> Dictionary:
 			root.scale = Vector3(1.08, 1.0, 1.14)
 	elif style == &"revolver":
 		result = _revolver(root, id, mat)
-		muzzle = -0.245 if id==&"double_revolver" else -0.27
+		muzzle = -0.245 if id==&"double_revolver" else -0.27 if id==&"single_revolver" else -0.30
+		result.revolver = true
 		top = 0.0615
 	else:
 		var built := _long_gun(root, id, style, mat)
@@ -93,15 +96,57 @@ static func build(root: Node3D, id: StringName) -> Dictionary:
 	_tube(lamp, 0.0145, 0.004, Vector3(0, -0.012, -0.038), glass)
 	result.lamp = lamp
 	result.muzzle = Vector3(0, muzzle_y, muzzle - 0.027)
+	Kit.apply(root,paint)
 	show_parts(result, Catalog.factory_parts(id))
+	return result
+
+
+## Name eines Teils für die Lackiererei: Baugruppe und laufende Nummer.
+static func piece_name(model: Dictionary, part: Node3D) -> String:
+	for row in [["lamp","Lampe"],["suppressor","Schalldämpfer"],["choke","Choke"],["barrel","Kompensator"],["drum","Trommelmagazin"],["quick_mag","Schnellmagazin"],["extended","Großes Magazin"],["bipod","Zweibein"],["lever","Unterhebel"],["magazine","Magazin"],["slide","Verschluss"],["front","Lauf und Handschutz"]]:
+		var group := model.get(row[0]) as Node
+		if group and (group==part or group.is_ancestor_of(part)):
+			if row[0]=="magazine" and model.get("revolver",false):
+				return "Trommel"
+			if row[0]=="slide" and model.get("revolver",false):
+				return "Lauf"
+			return row[1]
+	for mount: Node in model.optics.mounts.values():
+		if mount.is_ancestor_of(part) or mount==part:
+			return "Visier"
+	return "Gehäuse und Griff"
+
+
+## Zum Ansehen, am Boden und im Regal: Bei Waffenpaaren liegt die zweite daneben ("twin" im Ergebnis).
+static func build_set(root: Node3D, id: StringName, paint := {}, parts := {}) -> Dictionary:
+	var first := Props.pivot(root,Vector3.ZERO)
+	var result := build(first,id,paint)
+	if not parts.is_empty():
+		show_parts(result,parts)
+	result.root = first
+	if id in Catalog.PAIRS:
+		var second := Props.pivot(root,Vector3(-0.07,-0.115,0.105))
+		second.rotation.x = -0.10
+		var other := build(second,id,paint)
+		if not parts.is_empty():
+			show_parts(other,parts)
+		result.twin = second
 	return result
 
 
 ## Revolver: Rahmen, drehbare Trommel (magazine), Lauf mit Laufschiene und Korn, Abzugsbügel, Hahn, Holzgriff.
 static func _revolver(root: Node3D, id: StringName, mat: Dictionary) -> Dictionary:
+	var golden := id==&"gold_revolvers"
+	if golden:
+		# Kranichs Paar: poliertes Gold, dunkle Griffschalen, Gravuren in tieferem Gold.
+		mat = mat.duplicate()
+		mat.steel = Props.material("#f0c04c", 0.42, 0.24)
+		mat.dark = Props.material("#b57f1e", 0.45, 0.30)
+		mat.wood = Props.material("#432525", 0.08, 0.45)
+		mat.wood_dark = Props.material("#dca737", 0.42, 0.26)
 	var frontier := id==&"single_revolver"
-	var barrel_length := 0.205 if frontier else 0.17
-	var finish: Material = mat.steel if frontier else mat.dark
+	var barrel_length := 0.205 if frontier else 0.235 if golden else 0.17
+	var finish: Material = mat.steel if frontier or golden else mat.dark
 	Props.box(root, Vector3(0.042, 0.062, 0.105), Vector3(0, 0.030, -0.040), finish)
 	Props.box(root, Vector3(0.038, 0.030, 0.040), Vector3(0, 0.012, 0.025), finish)
 	# Lauf in einem eigenen Gelenk: Die Rig-Animationen setzen die Drehung von "slide" zurück –
@@ -122,6 +167,15 @@ static func _revolver(root: Node3D, id: StringName, mat: Dictionary) -> Dictiona
 	Props.box(root, Vector3(0.012, 0.010, 0.060), Vector3(0, -0.035, -0.010), finish)
 	Props.box(root, Vector3(0.012, 0.035, 0.010), Vector3(0, -0.020, -0.040), finish)
 	Props.box(root, Vector3(0.006, 0.026, 0.008), Vector3(0, -0.012, -0.012), mat.steel)
+	if golden:
+		for side in [-1.0, 1.0]:
+			Props.box(root, Vector3(0.003, 0.010, barrel_length*0.74), Vector3(side*0.0125, 0.033, -0.092-barrel_length*0.5), mat.dark)
+			for notch in 5:
+				Props.box(root, Vector3(0.004, 0.016, 0.004), Vector3(side*0.0215, 0.030, -0.012-notch*0.017), mat.dark)
+			var seal := Props.cylinder(root, 0.013, 0.004, Vector3(side*0.0225, -0.028, 0.034), mat.wood_dark)
+			seal.rotation.z = PI*0.5
+			Props.box(root, Vector3(0.0035, 0.012, 0.003), Vector3(side*0.0245, -0.025, 0.034), mat.black)
+		Props.box(root, Vector3(0.018, 0.008, barrel_length*0.92), Vector3(0, 0.0625, -0.092-barrel_length*0.48), mat.steel)
 	var hinge := Props.pivot(root, Vector3(0, 0.037, -0.069))
 	_tube(hinge, 0.034, 0.058, Vector3.ZERO, finish)
 	for ring in range(6):

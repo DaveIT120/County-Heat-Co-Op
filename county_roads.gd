@@ -30,6 +30,8 @@ var paved_routes: Array[Dictionary] = []
 var frontages: Array[Dictionary] = []
 var crossings: Array[Dictionary] = []
 var public_lots: Array[Rect2] = []
+## Hier darf nichts auf dem Gehweg stehen (Einfahrt der Lackierwerkstatt).
+var keep_clear: Array[Rect2] = []
 var signal_junctions: Array[Dictionary] = []
 var travel := preload("res://city_routes.gd").new()
 const CITY_BOUNDS := Rect2(-690,-490,1380,980)

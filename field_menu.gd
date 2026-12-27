@@ -15,6 +15,9 @@ const PlayerOverview := preload("res://player_overview.gd")
 const CharacterView := preload("res://character_view.gd")
 const Inspect := preload("res://item_inspect.gd")
 const WardrobePanel := preload("res://wardrobe_panel.gd")
+const BookPanel := preload("res://encyclopedia_panel.gd")
+const ShopPanel := preload("res://gun_shop_panel.gd")
+var encyclopedia := false
 
 var trunk: Node
 var _gun_shop := false
@@ -57,6 +60,7 @@ func _ready() -> void:
 	layout.add_child(_tabs)
 	_button(_tabs, "Inventar", show_wardrobe.bind(false))
 	_button(_tabs, "Kleidung & Ausrüstung", show_wardrobe.bind(true))
+	_button(_tabs, "Enzyklopädie", show_encyclopedia)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -86,6 +90,7 @@ func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: N
 	gear = next_gear
 	customizing = weapon_mode
 	wardrobe = clothing_mode
+	encyclopedia = false
 	_selection = -1
 	gear.changed.connect(_populate)
 	_populate()
@@ -93,7 +98,7 @@ func open(next_gear: Node, weapon_mode: bool, clothing_mode := false, storage: N
 
 ## Gegenstand groß ansehen: der unter der Maus, sonst der ausgewählte, sonst der in der Hand.
 func inspect() -> bool:
-	if customizing or dealer or shady or _gun_shop or not is_instance_valid(gear):
+	if customizing or dealer or shady or _gun_shop or encyclopedia or not is_instance_valid(gear):
 		return false
 	var source: Inventory = gear.inventory
 	var at := -1
@@ -118,18 +123,23 @@ func inspect() -> bool:
 		if state.has("parts"):
 			entry["parts"] = state.parts
 			entry["loaded"] = state.get("loaded",0)
+		entry["paint"] = state.get("paint",{})
 		if own and gear.equipped and slot.item==gear.weapon_id:
 			entry["parts"] = gear.attachments
 			entry["loaded"] = gear.loaded
 		list.append(entry)
+	_show_large(list,maxi(0,at))
+	return true
+
+
+func _show_large(list: Array[Dictionary], at: int) -> void:
 	_inspect = Inspect.new()
 	_inspect.gear = gear
 	_inspect.entries = list
-	_inspect.index = maxi(0,at)
+	_inspect.index = at
 	_inspect.closed.connect(stop_inspecting)
 	get_parent().add_child(_inspect)
 	hide()
-	return true
 
 
 func inspecting() -> bool:
@@ -192,7 +202,14 @@ func _show_sale_receipt(receipt: Dictionary) -> void:
 	_label(_content,"Auszahlung  $%d · +%d XP" % [receipt.money,receipt.xp],17)
 
 
+func show_encyclopedia() -> void:
+	encyclopedia = true
+	wardrobe = false
+	_populate()
+
+
 func show_wardrobe(value: bool) -> void:
+	encyclopedia = false
 	wardrobe = value
 	_populate()
 
@@ -226,9 +243,10 @@ func _populate() -> void:
 		_content.remove_child(child)
 		child.queue_free()
 	_tabs.visible = not customizing
-	_tabs.get_child(0).disabled = not wardrobe
+	_tabs.get_child(0).disabled = not wardrobe and not encyclopedia
 	_tabs.get_child(1).disabled = wardrobe
-	_title.text = "Weapon customization" if customizing else "Kleidung & Ausrüstung" if wardrobe else "Inventar"
+	_tabs.get_child(2).disabled = encyclopedia
+	_title.text = "Weapon customization" if customizing else "Enzyklopädie" if encyclopedia else "Kleidung & Ausrüstung" if wardrobe else "Inventar"
 	_error.text = ""
 	if shady:
 		_tabs.hide()
@@ -271,26 +289,10 @@ func _populate() -> void:
 	elif _gun_shop:
 		_tabs.hide()
 		_title.text = "County Guns"
-		var market: Node3D = gear.site.get_parent().market
-		var peer := multiplayer.get_unique_id()
-		var balance: Dictionary = market.account(peer)
-		var level: int = market.level(peer)
-		_label(_content,"$%d   ·   Level %d   ·   %d XP" % [balance.money,level,balance.xp],15)
-		var stock := {"Waffen":Catalog.WEAPONS.keys()+[&"grenade"],
-			"Aufsätze":Catalog.PARTS.keys(),"Munition":Catalog.AMMO.keys()}
-		for category in stock:
-			_label(_content,category,17)
-			for item: StringName in stock[category]:
-				var required: int = market.weapon_level(item)
-				var cost: int = market.price(item)
-				var quantity: int = market.stock_quantity(item)
-				var label: String = Catalog.item(item).name
-				if quantity > 1:
-					label += " × %d" % quantity
-				if required > 0:
-					label += " · Lv. %d" % required
-				_button(_content,"%s · $%d" % [label,cost],market.purchase.bind(item))
-				_content.get_child(-1).disabled = level<required or balance.money<cost
+		var counter := ShopPanel.new()
+		counter.gear = gear
+		counter.market = gear.site.get_parent().market
+		_content.add_child(counter)
 	elif trunk:
 		_tabs.hide()
 		var van := trunk.get_parent()
@@ -330,6 +332,12 @@ func _populate() -> void:
 		_label(_content, Catalog.AMMO[spec.ammo][0], 13)
 		for slot in Catalog.SLOT_NAMES:
 			_part(slot)
+	elif encyclopedia:
+		var book := BookPanel.new()
+		book.gear = gear
+		book.market = gear.site.get_parent().market
+		book.inspect_wanted.connect(_show_large)
+		_content.add_child(book)
 	elif wardrobe:
 		var panel := WardrobePanel.new()
 		panel.gear = gear

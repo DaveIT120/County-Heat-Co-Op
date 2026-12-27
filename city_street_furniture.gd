@@ -114,6 +114,8 @@ func _post(foot: Vector2, facing: Vector2) -> StaticBody3D:
 
 
 func _on_sidewalk(p: Vector2, roads) -> bool:
+	if roads.keep_clear.any(func(area: Rect2): return area.has_point(p)):
+		return false
 	var c: Color = roads.atlas.get_pixelv(Vector2i(p.round())+Vector2i.ONE*roads.HALF)
 	return c.b > 0.9 and c.r < 0.1 and c.g > 0.4
 

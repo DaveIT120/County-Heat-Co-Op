@@ -37,8 +37,7 @@ func build(action: StringName, id: StringName, amount: int, state: Dictionary, s
 
 	var model := Props.pivot(self, Vector3.ZERO)
 	if Catalog.WEAPONS.has(item):
-		var meshes := Models.build(model, item)
-		Models.show_parts(meshes, weapon_state.get("parts", Catalog.factory_parts(item)))
+		Models.build_set(model, item, weapon_state.get("paint",{}), weapon_state.get("parts", Catalog.factory_parts(item)))
 	else:
 		Items.build(model, item)
 	var bounds := _visual_bounds(model, model.transform)
@@ -60,7 +59,7 @@ func build(action: StringName, id: StringName, amount: int, state: Dictionary, s
 	if id!=&"dollar_coin":
 		Props.area(self, collider_size + Vector3.ONE * 0.12, Vector3.ZERO, action)
 	mass = 0.60 if id==&"basketball" else clampf(collider_size.length()*1.8,0.12,4.0)
-	if Catalog.Valuables.ITEMS.has(item):
+	if Catalog.Valuables.ITEMS.has(item) or Catalog.COLLECTORS.has(item):
 		var beam := preload("res://loot_beam.gd").new()
 		add_child(beam)
 		beam.build(Catalog.rarity_color(int(Catalog.item(item).rarity)))

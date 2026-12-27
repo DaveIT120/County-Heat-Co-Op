@@ -404,9 +404,18 @@ func set_carried_item(item: StringName) -> void:
 			Items.build(_carried_twin, item, true)
 
 
-func set_weapon(id: StringName) -> void:
-	if id == _weapon_id:
+var _finish := {}
+## Zweite Waffe eines Paars in der linken Hand.
+var _twin: Node3D
+var _twin_geometry: Node3D
+var _twin_parts := {}
+var _shot_side := 1
+
+
+func set_weapon(id: StringName, paint := {}) -> void:
+	if id == _weapon_id and paint == _finish:
 		return
+	_finish = paint.duplicate()
 	_weapon_id = id
 	var spec := Catalog.weapon(id)
 	_style = spec.style
@@ -415,8 +424,18 @@ func set_weapon(id: StringName) -> void:
 		_weapon.remove_child(_geometry)
 		_geometry.queue_free()
 	_geometry = Props.pivot(_weapon, Vector3.ZERO)
-	_parts = Models.build(_geometry, id)
+	_parts = Models.build(_geometry, id, paint)
 	_geometry_scale = _geometry.scale
+	if is_instance_valid(_twin):
+		_rig.remove_child(_twin)
+		_twin.queue_free()
+		_twin = null
+	if id in Catalog.PAIRS:
+		_twin = Props.pivot(_rig, Vector3.ZERO)
+		_twin_geometry = Props.pivot(_twin, Vector3.ZERO)
+		_twin_parts = Models.build(_twin_geometry, id, paint)
+		_shot_side = 1
+	_flash.transform = Transform3D.IDENTITY
 	_cycle = 1.0
 	_sight = Catalog.factory_parts(id).sight
 	_flash.position = _parts.muzzle
@@ -431,6 +450,8 @@ func set_weapon(id: StringName) -> void:
 
 func set_parts(parts: Dictionary) -> void:
 	Models.show_parts(_parts, parts)
+	if is_instance_valid(_twin):
+		Models.show_parts(_twin_parts, parts)
 	_sight = parts.get(&"sight", &"")
 	_magazine_part = parts.get(&"magazine", &"")
 	_reload_time = Catalog.reload_duration(_weapon_id, _magazine_part)
@@ -747,10 +768,17 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		elif _style == &"lever" and _parts.has("lever"):
 			_parts.lever.rotation.x = -sin(smoothstep(0.08, 0.85, _cycle) * PI) * 0.95
 	_apply_feel(delta, cycling)
+	var pair := is_instance_valid(_twin)
+	var twin_snap := snap if pair and _shot_side == 1 else 0.0
+	if pair and _shot_side == 1:
+		snap = 0.0
 	if action == &"" and not _customizing:
 		var hip := _hold() + Vector3(sin(_phase) * _motion * 0.017, -0.079 * _running - posture.y * 0.055, snap * profile.w + _running * 0.071)
 		var eye: Vector3 = _geometry.transform * _parts.optics.eyes.get(_sight, _parts.optics.eyes[&"iron"])
 		var sighted := Vector3(0.0, 0.0, -_aim_distance() + _recoil * 0.012) - eye
+		if pair:
+			# Zwei Läufe nebeneinander, dazwischen freie Sicht.
+			sighted += Vector3(0.078, -0.030, -0.06)
 		_weapon.position = hip.lerp(sighted, _ads_weight)
 		_weapon.rotation = Vector3(snap * profile.x - _running * 0.38 - posture.y * 0.16, _running * 0.18 + _kick_side * snap * profile.y, -_running * 0.27 + posture.y * 0.13 + _kick_side * snap * profile.z) * unsteady
 		_weapon.rotation += _lean()*unsteady
@@ -758,6 +786,12 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			var planting := sin(deployment * PI)
 			_weapon.position += Vector3(-0.09, -0.04, -0.12) * deployment + Vector3.DOWN * planting * 0.15
 			_weapon.rotation.x -= planting * 0.29
+		if _style == &"revolver" and _running > 0.0 and not executing:
+			# Beim Rennen zeigt der Revolver in den Himmel.
+			var up := smoothstep(0.0, 1.0, _running) * unsteady
+			var bounce := Vector3(sin(_phase) * 0.012, absf(cos(_phase)) * 0.020, 0.0) * _motion
+			_weapon.position = _weapon.position.lerp(Vector3(0.235, -0.195, -0.47) + bounce, up)
+			_weapon.rotation = _weapon.rotation.lerp(Vector3(1.36, -0.06, 0.10 + sin(_phase) * 0.05), up)
 	if executing:
 		_pose_execution(int(-service.y)-20, service.x, snap * profile.w, snap * profile.x)
 	Models.pose_mount(_parts, deployment)
@@ -772,6 +806,22 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		# Handgelenke nach außen, damit die Unterarme auseinanderlaufen.
 		_right.basis = _right.basis*Basis(Vector3.UP,0.34)
 		_left.basis = _left.basis*Basis(Vector3.UP,-0.34)
+	if pair:
+		_twin.visible = _weapon.visible and not executing and not _customizing
+	if pair and _twin.visible:
+		_twin.position = _weapon.position * Vector3(-1, 1, 1) + Vector3(0, 0, (twin_snap - snap) * profile.w * unsteady)
+		_twin.rotation = _weapon.rotation * Vector3(1, -1, -1) + Vector3((twin_snap - snap) * profile.x * unsteady, 0, 0)
+		_twin_parts.magazine.position = _parts.magazine.position * Vector3(-1, 1, 1)
+		_twin_parts.magazine.rotation = _parts.magazine.rotation * Vector3(1, 1, -1)
+		_left.position = _twin.position + _twin.basis * (PISTOL_GRIP_AT * Vector3(-1, 1, 1))
+		_left.basis = _twin.basis * Basis(Vector3.UP, -0.34)
+		_flash.transform = _weapon.transform.affine_inverse() * _twin.transform if _shot_side == 1 else Transform3D.IDENTITY
+		_flash.transform = _flash.transform * Transform3D(Basis.IDENTITY, Models.muzzle_offset(_parts, _parts.suppressor.visible))
+	elif _style == &"revolver" and action == &"" and not executing and not _customizing:
+		# Die freie Hand schwingt beim Rennen mit.
+		var free := smoothstep(0.0, 1.0, _running) * unsteady
+		_left.position = _left.position.lerp(Vector3(-0.225, -0.27 + sin(_phase) * 0.06, -0.47 - sin(_phase) * 0.07), free)
+		_left.basis = _left.basis.orthonormalized().slerp(Basis.from_euler(Vector3(-0.1, -0.15, -0.2)), free)
 	if executing and service.y==-20.0:
 		# Die linke Hand packt das Opfer.
 		var grab := Execution.level(Execution.PISTOL, Execution.seconds(Execution.PISTOL, service.x))
@@ -779,7 +829,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_left.basis = _left.basis.slerp(Basis(Vector3.RIGHT, -0.25)*Basis(Vector3.BACK, -0.5), grab)
 	# Dreht sich die Mündung nach rechts (Ansehen, Anpassen), müssten sich die Arme kreuzen: links loslassen.
 	var turning := action in [&"inspect",&"pickup"] or _customizing
-	_release = move_toward(_release,smoothstep(0.02,0.25,-_weapon.rotation.y) if turning else 0.0,delta*4.2)
+	_release = move_toward(_release,smoothstep(0.02,0.25,-_weapon.rotation.y) if turning and not pair else 0.0,delta*4.2)
 	_left.position = _left.position.lerp(Vector3(-0.25,-0.37,-0.40),smoothstep(0.0,1.0,_release))
 	if action == &"reload" and _uses_detachable_feed():
 		_pose_feed_swap(action_progress(), visible_view)
@@ -937,13 +987,16 @@ func _pose_fists(fists: Vector3) -> void:
 func barrel_in_world(view: Camera3D, suppressed: bool) -> Vector3:
 	if not _pistol_held or not is_instance_valid(_geometry):
 		return Vector3.INF
-	var at: Vector3 = _geometry.global_transform*Models.muzzle_offset(_parts,suppressed)
+	# Bei zwei Waffen feuert als Nächstes die andere Hand.
+	var barrel := _twin_geometry if is_instance_valid(_twin) and _shot_side==0 else _geometry
+	var at: Vector3 = barrel.global_transform*Models.muzzle_offset(_parts,suppressed)
 	var widen := tan(deg_to_rad(view.fov*0.5))/tan(deg_to_rad(VIEWMODEL_FOV*0.5))
 	return view.global_transform*Vector3(at.x*widen,at.y*widen,at.z)
 
 
 func kick() -> void:
 	_recoil = 1.0
+	_shot_side = 1 - _shot_side
 	_kick_side = randf_range(-1.0, 1.0)
 	if _style in [&"bolt", &"lever"]:
 		_cycle = 0.0

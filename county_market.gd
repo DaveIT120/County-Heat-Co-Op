@@ -24,6 +24,11 @@ var vans := {}
 const Wardrobe := preload("res://outfit_catalog.gd")
 var clothing_shop: StaticBody3D
 var shop: Node3D
+var gun_store: Node3D
+const GUN_PAINT := 60
+## Nachkaufen kann man eine Sammlerwaffe erst, wenn man sie selbst gefunden hat. Dafür ist sie teuer.
+const COLLECTOR_PRICE := 15000
+const COLLECTOR_RESALE := 400
 var accounts := {}
 var sold := {}
 var _garages: Array[Node] = []
@@ -54,20 +59,16 @@ func setup(host: Node3D) -> void:
 	shop.position = Vector3(-41.8,0.12,13.4)
 	for building in world.city.buildings:
 		if building.get_meta("kind","") == "guns":
-			shop.global_transform = building.global_transform * Transform3D(Basis.IDENTITY, Vector3(0,0.12,-2.0))
+			gun_store = building
+			shop.global_transform = building.global_transform * Transform3D(Basis.IDENTITY, preload("res://gun_shop.gd").COUNTER)
 			break
-	Props.box(shop,Vector3(2.2,0.96,0.76),Vector3.UP*0.48,Props.material("#233d45"))
-	Props.solid_box(shop,Vector3(2.2,0.96,0.76),Vector3.UP*0.48)
-	Props.area(shop,Vector3(2.3,1.2,1.2),Vector3.UP*0.94,&"gun_shop")
-	var sign := Label3D.new()
-	sign.text = "COUNTY GUNS"
-	sign.pixel_size = 0.005
-	sign.font_size = 40
-	Props.box(shop,Vector3(2.35,0.34,0.075),Vector3(0,1.65,-0.05),Props.material("#233d45"))
-	shop.add_child(sign)
-	sign.position = Vector3(0,1.65,-0.004)
-	var display := Props.pivot(shop,Vector3(0,1.02,0))
-	preload("res://weapon_models.gd").build(display,&"pistol")
+	if gun_store:
+		var furniture := preload("res://gun_shop.gd").new()
+		furniture.name = "Einrichtung"
+		shop.add_child(furniture)
+		furniture.build(gun_store)
+	else:
+		Props.area(shop,Vector3(2.3,1.2,1.2),Vector3.UP*0.94,&"gun_shop")
 	clothing_shop = StaticBody3D.new()
 	clothing_shop.name = "CountyClothing"
 	add_child(clothing_shop)
@@ -363,6 +364,8 @@ func level(peer: int) -> int:
 func weapon_level(item: StringName) -> int:
 	if not Catalog.WEAPONS.has(item):
 		return 0
+	if Catalog.COLLECTORS.has(item):
+		return 0
 	if item==&"light_mg":
 		return 8
 	if item==&"heavy_mg":
@@ -375,9 +378,74 @@ func price(item: StringName) -> int:
 		return stock_quantity(item) * 3
 	if Catalog.PARTS.has(item):
 		return 180
+	if Catalog.COLLECTORS.has(item):
+		return COLLECTOR_PRICE
 	if item == &"grenade":
 		return 160
 	return 110+135*weapon_level(item)
+
+
+func _in_gun_store(player: Node3D) -> bool:
+	if gun_store:
+		return gun_store.inside_footprint(player.global_position,0.5) and absf(gun_store.to_local(player.global_position).y)<4.0
+	return player.global_position.distance_to(shop.global_position)<4.2
+
+
+## Ohne Verkäufer kein Geschäft.
+func keeper_alive() -> bool:
+	if not gun_store:
+		return true
+	var id := "Staff_%s_00_00" % gun_store.name
+	var actor: Node = world.security._staff.get(id)
+	if is_instance_valid(actor):
+		return actor.health>0
+	return int(world.population._actor_states.get(NodePath(id),{}).get("health",100))>0
+
+
+## Bezahlen (nur Host). false = zu wenig Geld.
+func pay(peer: int, amount: int) -> bool:
+	var wallet := account(peer)
+	if wallet.money<amount:
+		return false
+	wallet.money -= amount
+	_publish(peer,wallet)
+	return true
+
+
+## Waffe lackieren: Der Host rechnet ab, die Farben gehören zur Waffe im Inventar des Spielers.
+func paint_gun(id: StringName, paint: Dictionary) -> void:
+	if multiplayer.is_server():
+		_paint_gun(multiplayer.get_unique_id(),id,paint)
+	else:
+		_request_gun_paint.rpc_id(1,id,paint)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_gun_paint(id: StringName, paint: Dictionary) -> void:
+	if multiplayer.is_server():
+		_paint_gun(multiplayer.get_remote_sender_id(),id,paint)
+
+
+func _paint_gun(peer: int, id: StringName, paint: Dictionary) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(peer)
+	if not player or player.health<=0 or not Catalog.WEAPONS.has(id) or not _in_gun_store(player):
+		return
+	if not pay(peer,GUN_PAINT):
+		_workshop_feedback(peer,"Nicht genug Geld. Die Lackierung kostet $%d." % GUN_PAINT)
+		return
+	var clean := preload("res://paint_kit.gd").clean(paint,512)
+	if peer==multiplayer.get_unique_id():
+		_gun_painted(id,clean)
+	else:
+		_gun_painted.rpc_id(peer,id,clean)
+	_workshop_feedback(peer,"Waffe lackiert · $%d" % GUN_PAINT)
+
+
+@rpc("authority","call_remote","reliable")
+func _gun_painted(id: StringName, paint: Dictionary) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(multiplayer.get_unique_id())
+	if player:
+		player.gear.paint_weapon(id,paint)
 
 
 func stock_quantity(item: StringName) -> int:
@@ -385,6 +453,8 @@ func stock_quantity(item: StringName) -> int:
 
 
 func purchase(item: StringName) -> void:
+	if Catalog.COLLECTORS.has(item) and not preload("res://encyclopedia.gd").found(item):
+		return
 	if multiplayer.is_server():
 		_buy(multiplayer.get_unique_id(),item)
 	else:
@@ -400,7 +470,7 @@ func _request_buy(item: StringName) -> void:
 func _buy(peer: int, item: StringName) -> void:
 	var player: CharacterBody3D = world.field_site._pickup_player(peer)
 	var stocked := Catalog.WEAPONS.has(item) or Catalog.PARTS.has(item) or Catalog.AMMO.has(item) or item == &"grenade"
-	if not player or player.health <= 0 or not stocked or player.global_position.distance_to(shop.global_position)>4.2:
+	if not player or player.health <= 0 or not stocked or not _in_gun_store(player) or not keeper_alive():
 		return
 	var wallet := account(peer)
 	if wallet.money<price(item) or level(peer)<weapon_level(item):
@@ -440,7 +510,7 @@ func quote(van: Node3D, peer: int) -> Dictionary:
 			fee = maxf(0.045,van.tax-distance/6500.0)
 			total.xp += roundi(15+rarity*8+float(token.difficulty)*7.0)
 		elif Catalog.WEAPONS.has(entry.item):
-			gross = roundi(price(entry.item)*0.55)*amount
+			gross = (COLLECTOR_RESALE if Catalog.COLLECTORS.has(entry.item) else roundi(price(entry.item)*0.55))*amount
 		elif Catalog.AMMO.has(entry.item):
 			gross = amount*2
 		else:

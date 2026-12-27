@@ -47,6 +47,11 @@ var run_name := ""
 var _active_panel: Control
 var service_dialog: ServiceDialog
 var paint_dialog: Control
+## Große Lackierung für Autos und Waffen.
+var paint_view: Control
+var _paint_done := false
+var mod_garage: Node3D
+var collectors: Node3D
 var minimap: CountyMap
 var world_map: CountyMap
 var clock: CountyClock
@@ -168,6 +173,14 @@ func _ready() -> void:
 	market.name = "CountyMarket"
 	add_child(market)
 	market.setup(self)
+	mod_garage = preload("res://mod_garage.gd").new()
+	mod_garage.name = "ModGarage"
+	add_child(mod_garage)
+	mod_garage.setup(self)
+	collectors = preload("res://collectors.gd").new()
+	collectors.name = "Collectors"
+	add_child(collectors)
+	collectors.setup(self)
 	military_base = preload("res://county_military_base.gd").new()
 	military_base.name = "MilitaryBase"
 	add_child(military_base)
@@ -213,6 +226,10 @@ func _ready() -> void:
 	$Interface.add_child(service_dialog)
 	service_dialog.completed.connect(_finish_service_dialog)
 	service_dialog.cancelled.connect(_show_panel.bind(null))
+	paint_view = preload("res://paint_view.gd").new()
+	$Interface.add_child(paint_view)
+	paint_view.closed.connect(_show_panel.bind(null))
+	paint_view.finished.connect(_paint_finished)
 	paint_dialog = preload("res://workshop_paint_dialog.gd").new()
 	$Interface.add_child(paint_dialog)
 	paint_dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -899,6 +916,11 @@ func _input(event: InputEvent) -> void:
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == paint_view:
+		if event.is_action_pressed("pause_menu"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
 	if _active_panel == paint_dialog:
 		if event.is_action_pressed("pause_menu"):
 			_show_panel(null)
@@ -1142,7 +1164,14 @@ func _show_panel(panel: Control) -> void:
 		field_menu.close()
 	if _active_panel == service_dialog and panel != service_dialog:
 		service_dialog.close()
+	if _active_panel == paint_view and panel != paint_view:
+		var car_job := is_instance_valid(paint_view.car)
+		paint_view.leave()
+		if car_job and not _paint_done:
+			mod_garage.cancel()
+		_paint_done = false
 	_active_panel = panel
+	paint_view.visible = panel == paint_view
 	home.visible = panel==home
 	keypad.visible = panel==keypad
 	cables.visible = panel==cables
@@ -1172,7 +1201,7 @@ func _show_panel(panel: Control) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if panel == null else Input.MOUSE_MODE_VISIBLE
 	var local_player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if local_player:
-		local_player.hud.visible = not world_map.visible and not train_view and panel != casino.dialog and panel != terminal
+		local_player.hud.visible = not world_map.visible and not train_view and panel != casino.dialog and panel != terminal and panel != paint_view
 		local_player.raise_phone(panel==phone)
 		local_player.set("input_enabled", panel == null)
 		local_player.map_movement = panel==world_map
@@ -1211,7 +1240,15 @@ func open_glovebox(gear: Node, vehicle: Node = null) -> void:
 
 
 func open_market(gear: Node, action: StringName) -> void:
-	if action==&"gun_shop":
+	if action in [&"gun_shop",&"gun_paint"]:
+		if not market.keeper_alive():
+			gear.notice("Hier bedient dich niemand mehr.")
+			return
+		const Shop := preload("res://gun_shop_panel.gd")
+		if action==&"gun_paint":
+			Shop.tab = "Lackieren"
+		elif Shop.tab=="Lackieren":
+			Shop.tab = "Waffen"
 		field_menu.open(gear,false,false,null,true)
 	elif String(action).begins_with("dealer_"):
 		var van: Node3D = market.dealer_van(action)
@@ -1224,6 +1261,33 @@ func open_market(gear: Node, action: StringName) -> void:
 			return
 		field_menu.open(gear,false,false,van.trunk)
 	_show_panel(field_menu)
+
+
+func open_car_paint(car: Node3D, price: int) -> void:
+	_show_panel(paint_view)
+	paint_view.open_car(car,price)
+
+
+func open_gun_paint(id: StringName) -> void:
+	var player := players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if not player or not player.gear._weapons.has(id):
+		return
+	var parts: Dictionary = player.gear._weapons[id].parts
+	var paint: Dictionary = player.gear.finish(id)
+	_show_panel(paint_view)
+	paint_view.open_gun(id,parts,paint,market.GUN_PAINT)
+
+
+func _paint_finished(job: Dictionary) -> void:
+	var car_job := is_instance_valid(paint_view.car)
+	var gun: StringName = paint_view.weapon
+	var before: Dictionary = paint_view._start.duplicate()
+	_paint_done = true
+	_show_panel(null)
+	if car_job:
+		mod_garage.finish(job)
+	elif job!=before:
+		market.paint_gun(gun,job)
 
 
 func open_service_dialog(gear: Node, item: StringName) -> void:
@@ -1372,6 +1436,7 @@ func _start_solo(message: String) -> void:
 	gore.reset_session()
 	traffic_stops.reset_session()
 	wounds.reset_session()
+	mod_garage.reset_session()
 	storage.reset_session()
 	execution.reset_session()
 	bodies.reset_session()
@@ -1401,6 +1466,7 @@ func _host() -> void:
 	gore.reset_session()
 	traffic_stops.reset_session()
 	wounds.reset_session()
+	mod_garage.reset_session()
 	storage.reset_session()
 	execution.reset_session()
 	bodies.reset_session()
@@ -1435,6 +1501,7 @@ func _join() -> void:
 	gore.reset_session()
 	traffic_stops.reset_session()
 	wounds.reset_session()
+	mod_garage.reset_session()
 	storage.reset_session()
 	execution.reset_session()
 	bodies.reset_session()
@@ -1635,6 +1702,7 @@ func _roster_ready(roster: Array) -> void:
 		# Guest restoration resets the quest and position. Send live state afterwards.
 		if heist:
 			heist.sync_peer(peer_id)
+		mod_garage.sync_peer(peer_id)
 		groups.sync()
 		_refresh_crew()
 

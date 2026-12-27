@@ -137,12 +137,15 @@ func needs_pick() -> bool:
 
 
 func build(serial: int, police := false, medical := false, variant := "") -> void:
-	var color: String = PAINT[posmod(serial,PAINT.size())] if civilian_style!="supercar" else "#e8a51c"
+	var color: String = "#"+Kit.street_base(serial).to_html(false) if civilian_style!="supercar" else ["#e8a51c","#d02027","#2563d9","#8ce04a","#f4f4f0"][posmod(serial/6,5)]
 	var army := serial in [ARMY_JEEP_SEED,ARMY_TRUCK_SEED]
 	set_body_paint(Color("#505840" if army else "#151618" if variant=="mafia" else "#d9dedb" if police or medical else color))
 	if serial==TAXI_SEED:
 		set_body_paint(Color("#e5b842"))
 		_build_taxi_trim()
+	elif not army and not police and not medical and variant.is_empty():
+		# Autos auf der Straße sind nach demselben Prinzip lackiert wie in der Werkstatt.
+		set_paint_job(Kit.street(serial,body_color))
 	if army:
 		add_to_group("army_vehicle")
 		var metal := Props.material("#33392e",0.45)
@@ -251,7 +254,7 @@ func _build_response_body(van: bool) -> void:
 func _build_distance_model(serial: int) -> void:
 	_limit_detail(self)
 	var proxy := preload("res://sedan_proxy.gd").new()
-	proxy.build(serial,response_model if emergency!="" else civilian_style,body_color)
+	proxy.build(serial,response_model if emergency!="" else civilian_style,body_color,paint_job)
 	proxy.visibility_range_begin = DETAIL_DISTANCE
 	proxy.visibility_range_end = 220.0
 	proxy.set_meta("vehicle_distance_model",true)
@@ -266,6 +269,12 @@ func set_body_paint(color: Color) -> void:
 	super.set_body_paint(color)
 	if is_instance_valid(_distance_mesh):
 		_distance_mesh.build(0,response_model if emergency!="" else civilian_style,color)
+
+
+func set_paint_job(job: Dictionary) -> void:
+	super.set_paint_job(job)
+	if is_instance_valid(_distance_mesh):
+		_distance_mesh.build(0,response_model if emergency!="" else civilian_style,body_color,paint_job)
 
 
 func combat_detail(crowded: bool) -> void:

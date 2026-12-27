@@ -1,0 +1,142 @@
+extends SceneTree
+## Lackierwerkstatt, Waffenladen, Sammlerwaffen und Enzyklopädie.
+const Book := preload("res://encyclopedia.gd")
+const Kit := preload("res://paint_kit.gd")
+const Catalog := preload("res://weapon_catalog.gd")
+const GOLD := &"gold_revolvers"
+var failures := 0
+var w: Node3D
+var p: CharacterBody3D
+func _initialize() -> void: run.call_deferred()
+func check(ok: bool, label: String) -> void:
+	print("PASS " if ok else "FAIL ", label)
+	if not ok: failures += 1
+func frames(n: int) -> void:
+	for i in n: await physics_frame
+func until(condition: Callable, limit := 900) -> bool:
+	for i in limit:
+		if condition.call(): return true
+		await physics_frame
+	return false
+func run() -> void:
+	Book.dry = true
+	w = load("res://world.tscn").instantiate()
+	root.add_child(w); current_scene = w
+	w._start_solo("Test"); w.in_game = true; w._show_panel(null)
+	w.clock.set_period("day")
+	p = w.players.get_node("1")
+	p.godmode = true
+	await frames(60)
+	Book.use(str(p.appearance.get("id","")))
+	Book._found = {}
+	var market: Node3D = w.market
+	market.accounts[1] = {"money":1000,"xp":0}
+	# Farbwerte
+	check(Kit.hex("#FF8000")==Color("#ff8000") and Kit.hex("0af")!=null and Kit.hex("quatsch")==null,"Hexcode wird gelesen")
+	check(Kit.clean({0:"zz",99:"#fff","x":1},17).is_empty(),"Unsinn aus dem Netz fällt weg")
+	# Werkstatt: durch die Gasse hineinfahren.
+	var g: Node3D = w.mod_garage
+	check(g.ready_to_use,"Werkstatt gefunden")
+	p.teleport_on_foot(g.approach()+Vector3.UP)
+	await frames(30)
+	var car: CharacterBody3D = null
+	for q in w.find_children("*","CharacterBody3D",true,false):
+		if q.name=="CountySedan": car = q
+	var start: float = w.city.mod_garage.front-w.city.mod_garage.back-g.DEPTH+3.0
+	car._heading = g.global_rotation.y
+	car.global_transform = Transform3D(g.global_basis,g.to_global(Vector3(0,0.7,start)))
+	car.speed = 0.0
+	await frames(20)
+	p.teleport_on_foot(car.door_position()+Vector3.UP*0.5)
+	await frames(5)
+	car.take_driver_seat(1)
+	car.engine_on = true
+	await frames(60)
+	var stuck := 0
+	var reached := false
+	for i in 900:
+		var at: Vector3 = g.to_local(car.global_position)
+		car.speed = 0.0 if at.z<-4.4 else 4.0
+		if at.z<-4.4:
+			reached = true
+			break
+		var before := at.z
+		await physics_frame
+		stuck = stuck+1 if absf(g.to_local(car.global_position).z-before)<0.005 else 0
+		if stuck>120: break
+	print("Ort ",g.to_local(car.global_position))
+	check(reached,"Auto kommt durch die Gasse in die Werkstatt")
+	check(await until(func(): return w._active_panel==w.paint_view),"Tor zu, Licht an, Lackierung offen")
+	check(g._closed>0.99 and g._lamps[0].visible,"Tor geschlossen und Lampen an")
+	var view: Control = w.paint_view
+	view.select(Kit.Zone.HOOD); view.choose(Color("#c81e3a"))
+	view.select(Kit.Zone.RIMS); view.choose(Color("#25c2c7"))
+	check(car.paint_job.is_empty(),"Erst beim Bezahlen wird das Auto lackiert")
+	market.account(1).money = 1000
+	view._finish()
+	check(await until(func(): return not car.paint_job.is_empty()),"Auto lackiert")
+	check(car.zone_color(Kit.Zone.HOOD).is_equal_approx(Color("#c81e3a")) and market.account(1).money==1000-g.PRICE,"Farbe stimmt, $%d bezahlt" % g.PRICE)
+	check(await until(func(): return g.peer==0 and g._closed<0.01),"Tor geht wieder auf")
+	await frames(200)
+	check(g.peer==0 and w._active_panel==null,"Bleibt offen, bis der Wagen draußen war")
+	car._use_control(1,&"exit_car") if car.has_method("_use_control") else null
+	await frames(60)
+	# Waffenladen
+	p.teleport_on_foot(market.shop.to_global(Vector3(0,1,2.0)))
+	check(await until(func(): return w.security._staff.keys().any(func(id): return "guns" in id)),"Verkäufer steht hinter dem Tresen")
+	market.account(1).money = 500
+	market.purchase(&"pistol")
+	check(market.account(1).money==390,"Pistole gekauft")
+	market.account(1).money = 50000
+	market.purchase(GOLD)
+	check(market.account(1).money==50000,"Sammlerwaffe ohne Fund nicht käuflich")
+	# Vom Mitspieler bekommen zählt nicht als Fund.
+	p.gear.receive_stack(GOLD,1,{"parts":Catalog.factory_parts(GOLD),"loaded":12})
+	p.gear._refresh()
+	check(p.gear.inventory.count(GOLD)==1 and not Book.found(GOLD),"Geschenkte Sammlerwaffe schaltet nichts frei")
+	p.gear.receive_stack(&"compact_pistol",1,{"parts":Catalog.factory_parts(&"compact_pistol"),"loaded":5})
+	p.gear._refresh()
+	check(Book.found(&"compact_pistol"),"Normale Waffe steht in der Enzyklopädie")
+	check(Book.status(GOLD,market,1).state==Book.State.MISSING and Book.status(&"light_mg",market,1).state==Book.State.LOCKED and Book.status(&"pistol",market,1).state==Book.State.BUYABLE,"Zustände: fehlt, gesperrt, käuflich")
+	# Fund bei Kranich
+	var heist: Node3D = w.heist
+	check(not w.collectors.spot(GOLD).is_finite(),"Vor dem Kampf liegt nichts da")
+	heist.quest.boss_down = true
+	heist.quest.scene = "c7"
+	if not 1 in heist.crew: heist.quest.crew = PackedInt32Array([1])
+	check(1 in heist.crew and w.collectors.spot(GOLD).is_finite(),"Nach Kranichs Tod liegen die Revolver da")
+	await frames(40)
+	check(w.collectors._stands.has(GOLD) and w.collectors._stands[GOLD].visible,"Stück sichtbar")
+	w.collectors.take(&"collector_gold_revolvers",p.gear)
+	check(Book.found(GOLD) and p.gear.inventory.count(GOLD)==1,"Selbst gefunden: freigeschaltet, kein doppeltes Paar")
+	await frames(40)
+	check(not w.collectors._stands[GOLD].visible,"Fundstück ist weg")
+	heist.quest.boss_down = false
+	market.purchase(GOLD)
+	check(market.account(1).money==50000-market.COLLECTOR_PRICE,"Danach für $%d im Laden" % market.COLLECTOR_PRICE)
+	# Waffe lackieren
+	market.account(1).money = 100
+	market.paint_gun(GOLD,{0:Color("#112233")})
+	check(not p.gear.finish(GOLD).is_empty() and market.account(1).money==40,"Waffe lackiert und bezahlt")
+	market.paint_gun(GOLD,{})
+	check(not p.gear.finish(GOLD).is_empty(),"Ohne Geld bleibt alles, wie es ist")
+	# Enzyklopädie: alles hat einen Eintrag
+	var broken: Array = []
+	for id in Book.all():
+		if Catalog.item(id).is_empty() or not Catalog.item(id).has("name"): broken.append(id)
+	check(broken.is_empty(),"Alle %d Einträge gültig %s" % [Book.all().size(),broken])
+	w.field_menu.open(p.gear,false); w._show_panel(w.field_menu)
+	for tab: String in Book.TABS:
+		preload("res://encyclopedia_panel.gd").tab = tab
+		w.field_menu.show_encyclopedia()
+		await process_frame
+	preload("res://encyclopedia_panel.gd").tab = "Sammlerstücke"
+	w.field_menu.show_encyclopedia()
+	await process_frame
+	w.field_menu._content.get_child(0)._open(GOLD)
+	await frames(5)
+	check(is_instance_valid(w.field_menu._inspect),"Gefundenes groß ansehen")
+	w.field_menu.stop_inspecting()
+	w._show_panel(null)
+	print("failures ",failures)
+	quit(1 if failures else 0)

@@ -1,0 +1,91 @@
+extends PanelContainer
+## Kachel für Enzyklopädie und Waffenladen: Bild (oder schwarzer Umriss), Name und zwei Zeilen darunter.
+
+signal pressed
+
+const Pictures := preload("res://item_pictures.gd")
+const Catalog := preload("res://weapon_catalog.gd")
+const WIDTH := 146.0
+
+var item: StringName
+var hidden_shape := false
+var edge := Color.WHITE
+var _picture: TextureRect
+var _style: StyleBoxFlat
+
+
+func build(id: StringName, title: String, note: String, border: Color, shadow := false, extra := "") -> void:
+	item = id
+	hidden_shape = shadow
+	edge = border
+	custom_minimum_size = Vector2(WIDTH,148)
+	mouse_filter = MOUSE_FILTER_PASS
+	mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	_style = StyleBoxFlat.new()
+	_style.bg_color = Color("#1b272bee")
+	_style.border_color = edge
+	_style.set_border_width_all(2)
+	_style.set_corner_radius_all(5)
+	_style.set_content_margin_all(7)
+	add_theme_stylebox_override("panel",_style)
+	mouse_entered.connect(func(): _style.bg_color = Color("#2a3a3fee"))
+	mouse_exited.connect(func(): _style.bg_color = Color("#1b272bee"))
+	var column := VBoxContainer.new()
+	column.mouse_filter = MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation",2)
+	add_child(column)
+	_picture = TextureRect.new()
+	_picture.custom_minimum_size = Vector2(WIDTH-14,64)
+	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_picture.mouse_filter = MOUSE_FILTER_IGNORE
+	if shadow:
+		# Nur der Umriss: alles schwarz, mit hellem Schein dahinter, damit er sich abhebt.
+		_picture.modulate = Color(0,0,0,1)
+		var glow := StyleBoxFlat.new()
+		glow.bg_color = Color("#46565c")
+		glow.set_corner_radius_all(4)
+		var plate := Panel.new()
+		plate.mouse_filter = MOUSE_FILTER_IGNORE
+		plate.add_theme_stylebox_override("panel",glow)
+		plate.custom_minimum_size = Vector2(WIDTH-14,64)
+		column.add_child(plate)
+		plate.add_child(_picture)
+		_picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	else:
+		column.add_child(_picture)
+	_line(column,title,13,Color("#f0efe6"),2)
+	_line(column,note,11,edge if not shadow else Color("#a9b6b9"),1)
+	if not extra.is_empty():
+		_line(column,extra,12,Color("#ffd75e"),1)
+
+
+func _line(parent: Node, text: String, size_of: int, tint: Color, rows: int) -> void:
+	var label := Label.new()
+	label.text = text
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size",size_of)
+	label.add_theme_color_override("font_color",tint)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.max_lines_visible = rows
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.custom_minimum_size = Vector2(WIDTH-14,ceilf(size_of*1.4+4.0)*rows)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	parent.add_child(label)
+
+
+func _ready() -> void:
+	var pictures: Node = Pictures.instance(get_tree())
+	pictures.ready_for.connect(_arrived)
+	_picture.texture = pictures.picture(item)
+
+
+func _arrived(id: StringName) -> void:
+	if id==item:
+		_picture.texture = Pictures.instance(get_tree()).picture(item)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+		pressed.emit()
+		accept_event()

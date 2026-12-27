@@ -292,6 +292,8 @@ func staff_count(site: Node3D, _floor: int) -> int:
 		return 3 if _floor==site.storeys else 2
 	if site.has_meta("stash_tier"):
 		return [2,2,3][int(site.get_meta("stash_tier"))-1] if _floor==0 else (1 if site.storeys==1 else 2)
+	if site.get_meta("kind","")=="guns":
+		return 1
 	var quiet: bool = site.get_meta("kind","") in Property.HOMES
 	return 1+floori(float(site.profile.difficulty)/(4.0 if quiet else 2.4))
 
@@ -382,7 +384,7 @@ func _spawn_staff(id: String, data: Array) -> void:
 		identity.description = "Angestellte"
 	var cashier := floor_index==0 and int(data[2])==0 and site.has_meta("cashier_station")
 	if cashier:
-		identity.description = "Kassenpersonal"
+		identity.description = "Waffenhändler" if site.get_meta("kind")=="guns" else "Kassenpersonal"
 		actor.set_meta("cashier",true)
 		if site.get_meta("kind")=="bank":
 			identity.sidearm = &""

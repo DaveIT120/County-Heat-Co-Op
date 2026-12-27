@@ -504,7 +504,10 @@ func _interact() -> void:
 	if String(_focus).begins_with("workshop_"):
 		site.get_parent().market.use_workshop(_focus)
 		return
-	if _focus==&"gun_shop" or (str(_focus).begins_with("black_market_") or str(_focus).begins_with("dealer_")):
+	if str(_focus).begins_with("collector_"):
+		site.get_parent().collectors.take(_focus,self)
+		return
+	if _focus in [&"gun_shop",&"gun_paint"] or (str(_focus).begins_with("black_market_") or str(_focus).begins_with("dealer_")):
 		site.get_parent().open_market(self,_focus)
 		return
 	if String(_focus).begins_with("security_cut_"):
@@ -644,8 +647,10 @@ func _focus_label() -> String:
 		var bar_prompt: String = site.get_parent().casino.lounge.prompt(player)
 		if not bar_prompt.is_empty():
 			return bar_prompt
-	if _focus==&"gun_shop" or (str(_focus).begins_with("black_market_") or str(_focus).begins_with("dealer_")):
-		var title := "Waffenladen" if _focus==&"gun_shop" else "Schwarzmarkt-Kofferraum"
+	if str(_focus).begins_with("collector_"):
+		return "[%s] %s" % [Bindings.display_name(&"interact"),site.get_parent().collectors.prompt(_focus)]
+	if _focus in [&"gun_shop",&"gun_paint"] or (str(_focus).begins_with("black_market_") or str(_focus).begins_with("dealer_")):
+		var title := "Waffe lackieren" if _focus==&"gun_paint" else "Mit dem Verkäufer sprechen" if _focus==&"gun_shop" else "Schwarzmarkt-Kofferraum"
 		if str(_focus).begins_with("dealer_"):
 			var van: Node3D = site.get_parent().market.dealer_van(_focus)
 			if not van or not van.at_driver_window(player):
@@ -1036,6 +1041,24 @@ func give_full_kit() -> String:
 	return "Kit ausgerüstet · 1 Gewehr · 2 Revolver · 4 Messer"
 
 
+## Eigene Lackierung einer Waffe: {Teil: Farbe}, leer = ab Werk.
+func finish(id: StringName) -> Dictionary:
+	return _weapons.get(id,{}).get("paint",{})
+
+
+func paint_weapon(id: StringName, paint: Dictionary) -> void:
+	if not _weapons.has(id):
+		return
+	if paint.is_empty():
+		_weapons[id].erase("paint")
+	else:
+		_weapons[id]["paint"] = paint.duplicate()
+	if weapon_id==id:
+		rig.set_weapon(id,finish(id))
+		rig.set_parts(attachments)
+	_refresh()
+
+
 func equip_weapon(id: StringName) -> void:
 	if carrying_cargo() or busy() or player.car_pose > 0.03 or not _weapons.has(id) or inventory.count(id) == 0:
 		return
@@ -1048,7 +1071,7 @@ func equip_weapon(id: StringName) -> void:
 	var index: int = Catalog.weapon(id).slot
 	_assigned[index] = id
 	player.hud.active_slot = index
-	rig.set_weapon(id)
+	rig.set_weapon(id,finish(id))
 	rig.set_parts(attachments)
 	rig.set_equipped(true)
 	_play_sound(&"equip")
@@ -1376,6 +1399,19 @@ func remove_for_transfer(index: int) -> void:
 
 
 func _refresh() -> void:
+	if player.is_multiplayer_authority():
+		const Book := preload("res://encyclopedia.gd")
+		Book.use(str(player.appearance.get("id","")))
+		for entry in inventory.slots:
+			# Sammlerwaffen vom Mitspieler zählen nicht: Die muss jeder selbst finden (collectors.gd).
+			if not Book.found(entry.item) and not Catalog.COLLECTORS.has(entry.item):
+				Book.find(entry.item)
+		for worn: StringName in outfit.values()+[held_item]:
+			if worn!=&"" and not Book.found(worn) and not Catalog.item(worn).is_empty():
+				Book.find(worn)
+		var pictures: Node = preload("res://item_pictures.gd").instance(get_tree())
+		for id: StringName in _weapons:
+			pictures.repaint(id,finish(id))
 	if not carrying_cargo() and held_item != &"" and held_slot() < 0:
 		_set_carried_item(&"")
 	for index in _assigned.size():

@@ -2,8 +2,24 @@ extends RefCounted
 
 const Outfits := preload("res://outfit_catalog.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
-const RARITY_NAMES := ["Gewöhnlich", "Ungewöhnlich", "Selten", "Episch", "Legendär"]
-const RARITY_COLORS := [Color("#acb3bc"), Color("#78d997"), Color("#6aacfc"), Color("#c58cff"), Color("#ffcb68")]
+const RARITY_NAMES := ["Gewöhnlich", "Ungewöhnlich", "Selten", "Episch", "Legendär", "Sammlerstück"]
+const RARITY_COLORS := [Color("#acb3bc"), Color("#78d997"), Color("#6aacfc"), Color("#c58cff"), Color("#ff9d4d"), Color("#ffd75e")]
+const COLLECTOR := 6
+## Seltenheit nach Stärke: Feuerkraft, Reichweite, Magazin und ob sie Körperteile abreißt.
+const WEAPON_RARITY := {
+	&"pistol":1, &"compact_pistol":1, &"double_shotgun":1,
+	&"heavy_pistol":2, &"double_revolver":2, &"single_revolver":2, &"machine_pistol":2, &"pump_shotgun":2, &"lever_rifle":2,
+	&"police_smg":3, &"quiet_smg":3, &"bullpup_smg":3, &"auto_shotgun":3, &"light_carbine":3, &"bolt_rifle":3,
+	&"full_rifle":4, &"bullpup_rifle":4, &"battle_rifle":4, &"marksman_rifle":4,
+	&"light_mg":5, &"heavy_mg":5,
+	&"gold_revolvers":COLLECTOR,
+}
+## Sammlerwaffen: Fundort und Geschichte. Jeder Spieler findet sie einmal für sich (collectors.gd).
+const COLLECTORS := {
+	&"gold_revolvers": {"where":"Direktor Kranich, Zentralamt für Statistik","text":"Die beiden vergoldeten Revolver von Direktor Aurel Kranich. Eine in jeder Hand, abwechselnd abgefeuert."},
+}
+## Waffen, die man paarweise trägt.
+const PAIRS := [&"gold_revolvers"]
 
 # These are gameplay profiles. Times, spread and damage are tuning values.
 enum { TITLE, STYLE, AMMO_ID, CAPACITY, INTERVAL, SPREAD, AUTO }
@@ -29,6 +45,7 @@ const WEAPONS := {
 	&"marksman_rifle": ["Semi-Auto Marksman Rifle", &"rifle", &"ammo_76251", 20, 0.29, 0.008, false],
 	&"light_mg": ["Light Machine Gun", &"belt", &"ammo_556", 60, 0.10, 0.032, true],
 	&"heavy_mg": ["Heavy Machine Gun", &"mounted", &"ammo_50", 40, 0.13, 0.021, true],
+	&"gold_revolvers": ["Kranichs Goldrevolver", &"revolver", &"ammo_357", 12, 0.20, 0.011, false],
 }
 
 const AMMO := {
@@ -132,8 +149,10 @@ static func item(id: StringName) -> Dictionary:
 		return {"name":v[0],"stack":v[1],"size":v[2],"rarity":v[3],"value":v[5],"description":"%s  ·  Richtwert: %d" % [v[4],v[5]]}
 	if WEAPONS.has(id):
 		var spec := weapon(id)
+		if COLLECTORS.has(id):
+			return {"name": spec.name, "stack": 1, "size": Vector2i(2, 1), "rarity": COLLECTOR, "description": COLLECTORS[id].text}
 		return {"name": spec.name, "stack": 1, "size": Vector2i(3 if spec.style in [&"belt", &"mounted", &"launcher", &"flamethrower"] else 2, 1),
-			"rarity": 1, "description": "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin, Laufaufsatz und Lampe." % [AMMO[spec.ammo][0], spec.capacity]}
+			"rarity": int(WEAPON_RARITY.get(id,1)), "description": "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin, Laufaufsatz und Lampe." % [AMMO[spec.ammo][0], spec.capacity]}
 	if id == &"primary_ammo":
 		return {"name": "Primärmunition", "stack": 1, "size": Vector2i(1, 1), "rarity": 1,
 			"description": "Zwei Magazine. Passen sich beim Aufheben der Waffe im Primär-Slot an."}

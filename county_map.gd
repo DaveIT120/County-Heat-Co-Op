@@ -39,6 +39,7 @@ const POIS := {
 	"dealer":["Autohaus","A",Color("#91beeb")],
 	"hotel":["Luxushotel","H",Color("#efd6b5")],
 	"guns":["Waffenladen","",Color("#ffb780")],
+	"mod_garage":["Lackierwerkstatt","L",Color("#ff8fd6")],
 	"black_market":["Schwarzmarkt","",Color("#dca9fd")]
 }
 var landmarks := {}
@@ -143,6 +144,8 @@ func _ready() -> void:
 	var heist_layout: Script = world.get_node("Landscape").heist_layout
 	if heist_layout:
 		landmarks["heist_central"] = PackedVector2Array([heist_layout.BUILDING.get_center()])
+	if world.mod_garage and world.mod_garage.ready_to_use:
+		landmarks["mod_garage"] = PackedVector2Array([_xz(world.mod_garage.approach())])
 	landmarks["military_base"] = PackedVector2Array([preload("res://county_military_base.gd").SITE.get_center()])
 	resized.connect(_layout_square)
 	_layout_square()

@@ -157,7 +157,7 @@ func show_entry(next: int) -> void:
 		child.queue_free()
 	_stage.rotation = Vector3.ZERO
 	var parts: Dictionary = entry.get("parts",{})
-	var box := Pictures.stand(_stage,id,parts)
+	var box := Pictures.stand(_stage,id,parts,entry.get("paint",{}))
 	_turn = Pictures.angle(box,id)
 	# Ganz im Bild und möglichst neben den Tafeln.
 	var screen := get_viewport_rect().size
@@ -217,7 +217,7 @@ static func facts(entry: Dictionary) -> Array:
 		rows.append(["Tempo","%d %%" % roundi(float(vest.speed)*100.0)])
 	elif Outfits.item(id).has("slot"):
 		rows.append(["Platz",Outfits.SLOTS[Outfits.item(id).slot]])
-	rows.append(["Anzahl",str(int(entry.get("quantity",1)))])
+	rows.append(["Dabei" if entry.get("book",false) else "Anzahl",str(int(entry.get("quantity",1)))])
 	if int(spec.get("value",0))>0:
 		rows.append(["Wert","$%d" % int(spec.value)])
 	var cells: Vector2i = spec.get("size",Vector2i.ONE)

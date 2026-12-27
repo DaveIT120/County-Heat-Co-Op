@@ -53,8 +53,12 @@ var _damage_fx: DamageEffect
 var _paint: StandardMaterial3D
 const WORKSHOP_PAINT := [Color("#ac3d39"),Color("#304f98"),Color("#427758"),Color("#e0c58f"),Color("#30343a"),Color("#dce2e5")]
 var body_color := Color("#466256")
+## Eigene Farben einzelner Bereiche: {Bereich: Farbe}, siehe paint_kit.gd.
+var paint_job := {}
+var _zone_skins := {}
 var civilian_style := ""
 const CivilianBody := preload("res://civilian_car_body.gd")
+const Kit := preload("res://paint_kit.gd")
 var _civilian_shell: MeshInstance3D
 var _engine_display: Node3D
 var _faded_paint: StandardMaterial3D
@@ -125,6 +129,9 @@ func _build() -> void:
 	_paint = paint
 	var faded_paint := Props.material(body_color.lightened(0.13).to_html(), 0.32, 0.42)
 	_faded_paint = faded_paint
+	var hood_paint := _zone_skin(Kit.Zone.HOOD,paint)
+	var hood_faded := _zone_skin(Kit.Zone.HOOD,faded_paint)
+	var roof_paint := _zone_skin(Kit.Zone.ROOF,paint)
 	var rubber := Props.material("#202226")
 	var trim := Props.material("#232d30", 0.23)
 	var steel := Props.material("#92978d", 0.66, 0.36)
@@ -142,7 +149,11 @@ func _build() -> void:
 		Props.solid_box(self,Vector3(1.70,0.47,3.65),Vector3(0,0.47,0))
 	Props.solid_box(self, Vector3(1.71, 0.14, 2.85), Vector3(0, 0.07, 0))
 	if civilian_style.is_empty():
-		Props.box(self, Vector3(1.79, 0.37, 3.95), Vector3(0, 0.47, 0.0), paint)
+		_shell_skin = Props.material("#ffffff",0.40,0.29)
+		_shell_skin.vertex_color_use_as_albedo = true
+		_shell_skin.vertex_color_is_srgb = true
+		_civilian_shell = Props.piece(self,CivilianBody.mesh_for("",body_color),Vector3.ZERO,_shell_skin)
+		_civilian_shell.name = "CivilianBody"
 	else:
 		_civilian_shell = Props.piece(self,CivilianBody.mesh_for(civilian_style,body_color),Vector3.ZERO,CivilianBody.material())
 		_civilian_shell.name = "CivilianBody"
@@ -159,10 +170,10 @@ func _build() -> void:
 			Props.box(self,Vector3(1.54,0.29,0.10),Vector3(0,0.78,0.64),trim)
 	if CivilianBody.NOSES.has(civilian_style):
 		_hood = Props.pivot(self,CivilianBody.hood_hinge(civilian_style))
-		Props.piece(_hood,CivilianBody.hood_mesh(civilian_style),Vector3.ZERO,paint)
+		Props.piece(_hood,CivilianBody.hood_mesh(civilian_style),Vector3.ZERO,hood_paint)
 	else:
 		_hood = Props.pivot(self,Vector3(0,0.86,-0.69))
-		var hood_panel := Props.box(_hood,Vector3(1.76,0.06,1.25),Vector3(0,0,-0.62),faded_paint)
+		var hood_panel := Props.box(_hood,Vector3(1.76,0.06,1.25),Vector3(0,0,-0.62),hood_faded)
 		if not civilian_style.is_empty():
 			hood_panel.position.y = 0.03
 			hood_panel.rotation.x = -0.10
@@ -184,34 +195,37 @@ func _build() -> void:
 	var glass := Props.material("#6eafbd36", 0.12, 0.16)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if civilian_style.is_empty():
-		Props.box(self, Vector3(1.72, 0.29, 0.76), Vector3(0, 0.75, 1.61), paint)
-		Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, -1.99), steel)
-		Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, 1.99), steel)
+		var bumper := _zone_skin(Kit.Zone.TRIM,steel)
+		Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, -1.99), bumper)
+		Props.box(self, Vector3(1.87, 0.12, 0.13), Vector3(0, 0.48, 1.99), bumper)
 		Props.box(self, Vector3(0.72, 0.23, 0.031), Vector3(0, 0.73, -1.949), trim)
 		for bar in range(5):
 			Props.box(self, Vector3(0.69, 0.013, 0.018), Vector3(0, 0.65 + bar * 0.04, -1.966), steel)
-		Props.box(self, Vector3(1.59, 0.095, 1.89), Vector3(0, 1.61, 0.292), faded_paint)
 		Props.box(self, Vector3(1.56, 0.13, 0.31), Vector3(0, 1.13, -0.65), trim)
 		Props.box(self, Vector3(1.58, 0.13, 0.22), Vector3(0, 1.10, 1.26), trim)
 		var windshield := Props.box(self, Vector3(1.44, 0.50, 0.017), Vector3(0, 1.37, -0.631), glass)
 		windshield.rotation.x = -0.33
 		var rear_window := Props.box(self, Vector3(1.43, 0.49, 0.02), Vector3(0, 1.36, 1.24), glass)
 		rear_window.rotation.x = 0.25
+	var tire_skin := _zone_skin(Kit.Zone.TIRES,rubber)
+	var rim_skin := _zone_skin(Kit.Zone.RIMS,trim if supercar else steel)
+	_zone_material(Kit.Zone.CABIN,trim)
+	_zone_material(Kit.Zone.SEATS,vinyl)
+	_zone_material(Kit.Zone.GLASS,glass)
 	var rear_seat := Props.pivot(self, Vector3.ZERO)
 	rear_seat.visible = civilian_style not in ["pickup","van","supercar","bigvan"]
 	if civilian_style=="sport":
 		rear_seat.position.y = -0.20
 	rear_seat.name = "RearSeat"
 	var rear_vinyl := Props.material("#867a61")
+	_zone_material(Kit.Zone.SEATS,rear_vinyl)
 	Props.box(rear_seat, Vector3(1.37, 0.13, 0.47), Vector3(0, 0.76, 0.86), rear_vinyl)
 	var rear_back := Props.box(rear_seat, Vector3(1.37, 0.40, 0.13), Vector3(0, 0.97, 1.06), rear_vinyl)
 	rear_back.rotation.x = 0.12
 	for side in [-1, 1]:
 		if civilian_style.is_empty():
-			var pillar := Props.box(self, Vector3(0.073, 0.55, 0.073), Vector3(side * 0.758, 1.37, -0.625), paint)
+			var pillar := Props.box(self, Vector3(0.073, 0.55, 0.073), Vector3(side * 0.758, 1.37, -0.625), roof_paint)
 			pillar.rotation.x = -0.33
-			Props.box(self, Vector3(0.071, 0.55, 0.075), Vector3(side * 0.758, 1.37, 1.21), paint)
-			Props.box(self, Vector3(0.074, 0.49, 0.060), Vector3(side * 0.758, 1.37, 0.50), paint)
 			Props.box(self, Vector3(0.022, 0.40, 0.63), Vector3(side * 0.759, 1.38, 0.86), glass)
 		Props.box(rear_seat, Vector3(0.21, 0.11, 0.12), Vector3(side * 0.46, 1.16, 1.07), vinyl)
 		Props.box(rear_seat, Vector3(0.075, 0.043, 0.09), Vector3(side * 0.23, 0.837, 0.96), trim)
@@ -222,9 +236,9 @@ func _build() -> void:
 		Props.box(self,Vector3(0.25,0.14 if low_seat else 0.17,0.15),Vector3(side*0.44,1.18 if low_seat else 1.30,0.42),vinyl)
 		for z in ([-1.43,1.95] if large else [-1.25,1.24]):
 			var wheel := Props.pivot(self,Vector3(side*(1.04 if large else 0.88),WHEEL_HEIGHT,z))
-			var tire := Props.cylinder(wheel, 0.34, 0.23, Vector3.ZERO, rubber)
+			var tire := Props.cylinder(wheel, 0.34, 0.23, Vector3.ZERO, tire_skin)
 			tire.rotation.z = PI * 0.5
-			var hub := Props.cylinder(wheel,0.182,0.24,Vector3.ZERO,trim if civilian_style=="supercar" else steel)
+			var hub := Props.cylinder(wheel,0.182,0.24,Vector3.ZERO,rim_skin)
 			hub.rotation.z = PI * 0.5
 			_wheels.append(wheel)
 			var target := Wheel.new()
@@ -281,11 +295,11 @@ func _build() -> void:
 	_driver_door = Props.pivot(self,Vector3(-door_width,0.83,-0.57))
 	var door_height := 0.29 if low_cockpit else 0.47
 	var door_drop := -0.10 if low_cockpit else 0.0
-	Props.box(_driver_door,Vector3(0.065,door_height,1.14),Vector3(0,door_drop,0.56),paint)
+	Props.box(_driver_door,Vector3(0.065,door_height,1.14),Vector3(0,door_drop,0.56),_zone_skin(Kit.Zone.DOOR_LEFT,paint))
 	Props.box(_driver_door, Vector3(0.045, 0.055, 0.23), Vector3(-0.045,0.12+door_drop,0.83), steel)
 	Props.box(_driver_door, Vector3(0.04, 0.06, 0.19), Vector3(0.067, 0.15, 0.49), steel)
 	_passenger_door = Props.pivot(self,Vector3(door_width,.83,-.57))
-	Props.box(_passenger_door,Vector3(0.065,door_height,1.14),Vector3(0,door_drop,.56),paint)
+	Props.box(_passenger_door,Vector3(0.065,door_height,1.14),Vector3(0,door_drop,.56),_zone_skin(Kit.Zone.DOOR_RIGHT,paint))
 	Props.box(_passenger_door,Vector3(.045,.055,.23),Vector3(.065,.12+door_drop,.83),steel)
 	Props.box(_passenger_door,Vector3(.04,.06,.19),Vector3(-.067,.15,.49),steel)
 	Props.area(_passenger_door,Vector3(.24,.55,.97),Vector3(.13,.06,.57),&"enter_passenger")
@@ -695,10 +709,83 @@ func apply_workshop_service(service: StringName, color_index := -1) -> bool:
 	return true
 
 
+var _shell_skin: StandardMaterial3D
+
+
+## Neu lackieren: Grundfarbe für alles, die Einzelfarben fallen weg.
 func set_body_paint(color: Color) -> void:
 	body_color = color
-	_faded_paint.albedo_color = color.lightened(0.13)
+	paint_job = {}
 	_refresh_damage_effect()
+
+
+func set_paint_job(job: Dictionary) -> void:
+	paint_job = Kit.clean(job,Kit.ZONES.size())
+	_refresh_damage_effect()
+
+
+## Eigenes Material für einen Bereich, damit er sich einzeln umfärben lässt.
+func _zone_skin(zone: int, source: StandardMaterial3D) -> StandardMaterial3D:
+	var copy := source.duplicate() as StandardMaterial3D
+	if source in [_paint,_faded_paint]:
+		copy.set_meta("body",0.13 if source==_faded_paint else 0.0)
+	_zone_material(zone,copy)
+	return copy
+
+
+func _zone_material(zone: int, skin: StandardMaterial3D) -> void:
+	skin.set_meta("stock",skin.albedo_color)
+	skin.set_meta("zone",zone)
+	if not _zone_skins.has(zone):
+		_zone_skins[zone] = []
+	_zone_skins[zone].append(skin)
+
+
+func _color_zones() -> void:
+	var burnt := Color("#292d2f")
+	var base := burnt if wrecked else body_color
+	_paint.albedo_color = base
+	for zone: int in _zone_skins:
+		for skin: StandardMaterial3D in _zone_skins[zone]:
+			var stock: Color = skin.get_meta("stock")
+			if skin.has_meta("body"):
+				stock = base.lightened(float(skin.get_meta("body")))
+			var shade: Color = paint_job[zone] if paint_job.has(zone) and not wrecked else stock
+			if zone==Kit.Zone.GLASS and paint_job.has(zone) and not wrecked:
+				shade.a = 0.46
+			skin.albedo_color = shade
+	if is_instance_valid(_civilian_shell):
+		_civilian_shell.mesh = CivilianBody.mesh_for(civilian_style,base,false,{} if wrecked else paint_job)
+	var windows := get_node_or_null("CivilianGlass") as MeshInstance3D
+	if windows:
+		var tinted: bool = paint_job.has(Kit.Zone.GLASS) and not wrecked
+		if tinted:
+			var pane := CivilianBody.glass_material().duplicate() as StandardMaterial3D
+			pane.albedo_color = Color(paint_job[Kit.Zone.GLASS],0.46)
+			windows.material_override = pane
+		else:
+			windows.material_override = CivilianBody.glass_material()
+
+
+## Bereich, zu dem ein Teil des Modells gehört, sonst -1. face: Dreieck der Karosserie.
+func paint_zone(part: MeshInstance3D, face := -1) -> int:
+	if part==_civilian_shell:
+		var zones: PackedInt32Array = CivilianBody.shape(civilian_style).zones
+		return zones[face] if face>=0 and face<zones.size() else -1
+	if part.name=="CivilianGlass":
+		return Kit.Zone.GLASS
+	return int(part.material_override.get_meta("zone",-1)) if part.material_override else -1
+
+
+## Farbe eines Bereichs, wie er gerade aussieht.
+func zone_color(zone: int) -> Color:
+	if paint_job.has(zone):
+		return paint_job[zone]
+	if zone in Kit.BODY:
+		return body_color
+	if _zone_skins.has(zone):
+		return Color(_zone_skins[zone][0].get_meta("stock"),1.0)
+	return Color("#222a2e") if zone==Kit.Zone.TRIM else Color("#9fc6d1")
 
 
 func _apply_service(item: StringName, wheel := -1) -> void:
@@ -856,7 +943,7 @@ func sync_peer(peer: int) -> void:
 		trunk.snapshot.rpc_id(peer,trunk.inventory.slots,trunk.revision)
 		glovebox.snapshot.rpc_id(peer,glovebox.inventory.slots,glovebox.revision)
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned,passenger_id,_passenger_door_time,rear_id)
-		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color)
+		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job)
 		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
 
 
@@ -1226,10 +1313,7 @@ func _play_blast() -> void:
 
 func _refresh_damage_effect() -> void:
 	_damage_fx.set_state(burning, wrecked)
-	var color := Color("#292d2f") if wrecked else body_color
-	_paint.albedo_color = color
-	if is_instance_valid(_civilian_shell):
-		_civilian_shell.mesh = CivilianBody.mesh_for(civilian_style,color)
+	_color_zones()
 
 
 func _stop_engine() -> void:
@@ -1268,11 +1352,11 @@ func _publish_state() -> void:
 
 func _publish_condition() -> void:
 	if not multiplayer.get_peers().is_empty():
-		_receive_condition.rpc(condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color)
+		_receive_condition.rpc(condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: Vector4, tire_parts: Array, upgrades: Dictionary, fire: bool, wreck: bool, vanished := false, paint_color := Color.TRANSPARENT) -> void:
+func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: Vector4, tire_parts: Array, upgrades: Dictionary, fire: bool, wreck: bool, vanished := false, paint_color := Color.TRANSPARENT, job: Variant = null) -> void:
 	condition = parts
 	fuel = fuel_value
 	hood_open = opened
@@ -1283,8 +1367,14 @@ func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: 
 	_update_part_bonuses()
 	burning = fire
 	wrecked = wreck
+	var recolor: bool = job is Dictionary and job!=paint_job
 	if paint_color.a>0.0 and paint_color!=body_color:
+		var kept := paint_job
 		set_body_paint(paint_color)
+		paint_job = kept if not job is Dictionary else {}
+		recolor = true
+	if recolor:
+		set_paint_job(job if job is Dictionary else paint_job)
 	else:
 		_refresh_damage_effect()
 	if vanished and not despawned:

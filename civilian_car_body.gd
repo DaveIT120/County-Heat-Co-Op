@@ -32,12 +32,115 @@ const CABINS := {
 }
 
 
-static func mesh_for(style: String, paint: Color, distant := false) -> ArrayMesh:
-	var key := "%s/%s/%s" % [style,paint.to_html(),distant]
+const Kit := preload("res://paint_kit.gd")
+## Markierfarbe: Damit wird jede Form einmal gebaut, um Lack von Anbauteilen zu unterscheiden.
+const MARK := Color(1,0,1)
+static var _shapes := {}
+
+
+## Karosserie in Farbe. job färbt einzelne Bereiche (paint_kit.gd) um.
+static func mesh_for(style: String, paint: Color, distant := false, job := {}) -> ArrayMesh:
+	var key := "%s/%s/%s/%s" % [style,paint.to_html(),distant,job]
+	if meshes.has(key):
+		return meshes[key]
+	# Beim Mischen am Regler entstehen viele Farben, die niemand mehr braucht.
+	if meshes.size()>220:
+		meshes.clear()
+	var form: Dictionary = shape(style,distant)
+	var arrays: Array = form.arrays.duplicate()
+	var tints: PackedColorArray = arrays[Mesh.ARRAY_COLOR].duplicate()
+	var zones: PackedInt32Array = form.zones
+	var lift: PackedFloat32Array = form.lift
+	for face in zones.size():
+		var zone := zones[face]
+		var shade: Color
+		if lift[face]>=0.0:
+			# Genau die gewählte Farbe, sonst passt der Hexcode nicht zu Türen und Haube.
+			var chosen: Color = job.get(zone,paint)
+			shade = chosen.lightened(lift[face]*0.5)
+		elif zone>=0 and job.has(zone):
+			shade = job[zone]
+		else:
+			continue
+		for corner in 3:
+			tints[face*3+corner] = shade
+	arrays[Mesh.ARRAY_COLOR] = tints
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	meshes[key] = mesh
+	return mesh
+
+
+## Form ohne Farbe: Ecken, je Dreieck der Bereich und wie stark der Lack dort aufgehellt ist (-1 = kein Lack).
+static func shape(style: String, distant := false) -> Dictionary:
+	var key := "%s/%s" % [style,distant]
+	if _shapes.has(key):
+		return _shapes[key]
+	var arrays := _plain(style,MARK,distant).surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var tints: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var zones := PackedInt32Array()
+	var lift := PackedFloat32Array()
+	for face in points.size()/3:
+		var a := points[face*3]
+		var b := points[face*3+1]
+		var c := points[face*3+2]
+		var tint := tints[face*3]
+		var painted := tint.r>0.98 and tint.b>0.98 and tint.g<0.2
+		var zone := -1
+		if painted:
+			zone = _zone((a+b+c)/3.0,(b-a).cross(c-a).normalized().abs(),style)
+		elif tint.is_equal_approx(TRIM) or tint.is_equal_approx(STEEL) or absf(tint.r-TRIM.r)<0.01 and absf(tint.g-TRIM.g)<0.01 or absf(tint.r-STEEL.r)<0.01 and absf(tint.g-STEEL.g)<0.01:
+			zone = Kit.Zone.TRIM
+		zones.append(zone)
+		lift.append(tint.g if painted else -1.0)
+		for corner in 3:
+			tints[face*3+corner] = tint.linear_to_srgb()
+	arrays[Mesh.ARRAY_COLOR] = tints
+	_shapes[key] = {"arrays":arrays,"zones":zones,"lift":lift}
+	return _shapes[key]
+
+
+## Zu welchem Bereich gehört eine lackierte Fläche? at: Mitte, facing: Betrag der Normalen.
+static func _zone(at: Vector3, facing: Vector3, style: String) -> int:
+	var left := at.x<0.0
+	var tall := style in ["van","bigvan"]
+	if facing.z>0.7 and at.z<-1.3 and at.y<1.1:
+		return Kit.Zone.FRONT
+	if facing.z>0.7 and at.z>1.55:
+		return Kit.Zone.TRUNK if at.y>1.0 else Kit.Zone.REAR
+	if at.y>1.12:
+		if tall and facing.x>0.7 and at.y<2.36:
+			return Kit.Zone.SIDE_LEFT if left else Kit.Zone.SIDE_RIGHT
+		if style=="pickup" and at.z>0.6:
+			return Kit.Zone.SIDE_LEFT if left else Kit.Zone.SIDE_RIGHT
+		return Kit.Zone.ROOF
+	if facing.y>0.7 and absf(at.x)<0.72:
+		return Kit.Zone.HOOD if at.z<-0.5 else Kit.Zone.TRUNK
+	if at.z<-0.60:
+		return Kit.Zone.FRONT_LEFT if left else Kit.Zone.FRONT_RIGHT
+	return Kit.Zone.SIDE_LEFT if left else Kit.Zone.SIDE_RIGHT
+
+
+## Limousine: glatte Kästen, vorn, Mitte und hinten getrennt, damit jeder Bereich seine Farbe haben kann.
+static func _sedan(s: SurfaceTool, paint: Color) -> void:
+	for span in [Vector2(-1.975,-0.62),Vector2(-0.62,0.62),Vector2(0.62,1.975)]:
+		for side in [-1,1]:
+			_box(s,Vector3(0.895,0.37,span.y-span.x),Vector3(side*0.4475,0.47,(span.x+span.y)*0.5),paint)
+	_box(s,Vector3(1.72,0.29,0.76),Vector3(0,0.75,1.61),paint)
+	_box(s,Vector3(1.59,0.095,1.89),Vector3(0,1.61,0.292),paint.lightened(0.05))
+	for side in [-1,1]:
+		_box(s,Vector3(0.071,0.55,0.075),Vector3(side*0.758,1.37,1.21),paint)
+		_box(s,Vector3(0.074,0.49,0.060),Vector3(side*0.758,1.37,0.50),paint)
+
+
+static func _plain(style: String, paint: Color, distant: bool) -> ArrayMesh:
+	var key := "plain/%s/%s/%s" % [style,paint.to_html(),distant]
 	if not meshes.has(key):
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		match style:
+			"": _sedan(surface,paint)
 			"sport": _sport(surface,paint,distant)
 			"supercar": _supercar(surface,paint,distant)
 			"offroad": _offroad(surface,paint,distant)
@@ -410,6 +513,7 @@ static func material() -> StandardMaterial3D:
 	if _finish == null:
 		_finish = StandardMaterial3D.new()
 		_finish.vertex_color_use_as_albedo = true
+		_finish.vertex_color_is_srgb = true
 		_finish.roughness = 0.63
 		_finish.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return _finish

@@ -755,7 +755,14 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 			var deployment := crouch if (kit & Catalog.DEPLOY_KIT) != 0 else 0.0
 			Models.pose_mount(_held_parts,deployment)
 			_held_pistol.rotation.x -= sin(deployment*PI)*0.27
+		if is_instance_valid(_twin):
+			_twin.visible = not executing
+			_twin.rotation = _held_pistol.rotation*Vector3(1,-1,-1)
+		if _weapon_style==&"revolver" and (kit & 14)==0 and seat<0.04 and not executing and slide<0.2:
+			_raise_revolver(stride)
 	else:
+		if is_instance_valid(_twin):
+			_twin.hide()
 		_clear_new_clip()
 		_clip_released = false
 	if seated_passenger:
@@ -1348,20 +1355,61 @@ func show_taser(drawn: bool) -> void:
 			_geometry.visible = not drawn
 
 
+var _finish := {}
+var _twin: Node3D
+var _twin_geometry: Node3D
+var _twin_parts := {}
+
+
+## Lackierung der Waffe in der Hand. Beim nächsten Bild wird das Modell neu gebaut, wenn sie sich ändert.
+func set_finish(paint: Dictionary) -> void:
+	if paint!=_finish:
+		_finish = paint.duplicate()
+		_weapon_id = &""
+
+
+## Revolver beim Rennen: Mündung in den Himmel. Einzeln schwingt der linke Arm frei mit.
+func _raise_revolver(stride: float) -> void:
+	var up := _run_weight*(1.0-_aim_weight)*(1.0-_air_weight*0.4)
+	if up<0.01:
+		return
+	var sky := _torso.global_basis.orthonormalized()*Basis.looking_at(Vector3(0,1,0.10),Vector3.BACK)
+	for hand in [1,0]:
+		if hand==0 and not is_instance_valid(_twin):
+			var swing := -stride*_step_direction.y
+			_arms[0].rotation = _arms[0].rotation.lerp(Vector3(-swing*0.91,0,-0.08),up)
+			_forearms[0].rotation.x = lerpf(_forearms[0].rotation.x,0.75,up)
+			continue
+		var side := 1.0 if hand==1 else -1.0
+		_reach_hand(hand,Vector3(side*0.42,0.47+absf(stride)*0.03,-0.15),up)
+		var gun: Node3D = _held_pistol if hand==1 else _twin
+		gun.global_basis = gun.global_basis.orthonormalized().slerp(sky,up)
+
+
 func _show_weapon(weapon: StringName, kit: int) -> void:
 	if _weapon_id != weapon:
 		if is_instance_valid(_geometry):
 			_held_pistol.remove_child(_geometry)
 			_geometry.queue_free()
 		_geometry = Props.pivot(_held_pistol, Vector3.ZERO)
-		_held_parts = Models.build(_geometry, weapon)
+		_held_parts = Models.build(_geometry, weapon, _finish)
 		_weapon_id = weapon
+		if is_instance_valid(_twin):
+			_twin.get_parent().remove_child(_twin)
+			_twin.queue_free()
+			_twin = null
+		if weapon in Catalog.PAIRS:
+			_twin = Props.pivot(_forearms[0], Vector3(-0.012,-0.240,-0.032))
+			_twin_geometry = Props.pivot(_twin, Vector3.ZERO)
+			_twin_parts = Models.build(_twin_geometry, weapon, _finish)
 		_weapon_style = Catalog.weapon(weapon).style
 		_mag_rest = _held_parts.magazine.position
 		_feed_rest = _held_parts.feed_mount.position
 		_slide_rest = _held_parts.slide.position
 	_kit = kit
 	Models.show_parts(_held_parts, Catalog.decode_parts(kit >> 4))
+	if is_instance_valid(_twin):
+		Models.show_parts(_twin_parts, Catalog.decode_parts(kit >> 4))
 	if npc_render and not _geometry.has_meta("batched"):
 		Props.compact_boxes(_geometry,true)
 		_geometry.set_meta("batched",true)

@@ -964,6 +964,9 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		kit = 0
 		interaction = Vector2(fposmod(Time.get_ticks_msec()*0.00055,1.0),-4)
 		tool = &""
+	var paint: Dictionary = gear.finish(gear.weapon_id)
+	model.set_finish(paint)
+	_share_finish(paint)
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge,
 		gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0)
 	_pose_heist_extras(delta)
@@ -987,6 +990,26 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 				_receive_motion.rpc_id(target_peer,global_position,world_velocity, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
 					car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item, progress, gear.throw_charge,
 					gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0,at_terminal)
+
+
+var _shared_finish := {}
+var _finish_sent := -10000
+
+
+## Die Lackierung der Waffe in der Hand geht nur bei Änderung an die anderen, dazu alle paar Sekunden für Nachzügler.
+func _share_finish(paint: Dictionary) -> void:
+	var now := Time.get_ticks_msec()
+	if paint==_shared_finish and (paint.is_empty() or now-_finish_sent<5000):
+		return
+	_shared_finish = paint
+	_finish_sent = now
+	if not multiplayer.get_peers().is_empty():
+		_receive_finish.rpc(paint)
+
+
+@rpc("authority","call_remote","reliable")
+func _receive_finish(paint: Dictionary) -> void:
+	model.set_finish(preload("res://paint_kit.gd").clean(paint,512))
 
 
 func raise_phone(active: bool) -> void:
