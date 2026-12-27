@@ -108,6 +108,7 @@ func _build_home() -> void:
 	_app_tile(apps,"Möbel",Color("#8a6a3c"),&"store",_show_store)
 	var more := HBoxContainer.new()
 	_home.add_child(more)
+	_app_tile(more,"Garage",Color("#b4562c"),&"car",func(): world.car_manager.open())
 	_app_tile(more,"Web",Color("#4b6f9b"),&"web",_show_web)
 	_app_tile(more,"Estates",Color("#986234"),&"store",_show_estates)
 	_app_tile(more,"Licht",Color("#b98a2e"),&"light",_toggle_light)
@@ -244,6 +245,12 @@ func _draw_app_icon(canvas: Control, at: Vector2, tint: Color, icon: StringName)
 		canvas.draw_rect(Rect2(at+Vector2(-7,-6),Vector2(14,5)),INK)
 		for ray in [Vector2(-9,-13),Vector2(0,-16),Vector2(9,-13)]:
 			canvas.draw_line(at+ray*0.62,at+ray,INK,2.0,true)
+		return
+	if icon==&"car":
+		canvas.draw_colored_polygon(PackedVector2Array([at+Vector2(-13,3),at+Vector2(-11,-2),at+Vector2(-6,-3),at+Vector2(-3,-8),at+Vector2(5,-8),at+Vector2(8,-3),at+Vector2(13,-1),at+Vector2(13,5),at+Vector2(-13,5)]),INK)
+		for x in [-7,7]:
+			canvas.draw_circle(at+Vector2(x,6),4.0,tint,true,-1,true)
+			canvas.draw_circle(at+Vector2(x,6),2.6,INK,true,-1,true)
 		return
 	if icon==&"maps":
 		var shape := PackedVector2Array([Vector2(-12,-7),Vector2(-4,-10),Vector2(4,-6),Vector2(12,-10),

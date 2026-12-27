@@ -14,7 +14,7 @@ var response_model := ""
 var _distance_mesh: MeshInstance3D
 var sale_control: Area3D
 var _sale_label: Label3D
-const MODEL_NAMES := {"sport":"Sportwagen", "offroad":"Geländewagen", "van":"Transporter", "pickup":"Pickup", "supercar":"Rambo", "bigvan":"Großraumtransporter"}
+const MODEL_NAMES := {"sport":"Sportwagen", "offroad":"Geländewagen", "van":"Transporter", "pickup":"Pickup", "supercar":"Rambo", "bigvan":"Großraumtransporter","muscle":"Muscle-Car","wagon":"Kombi","hatchback":"Kleinwagen"}
 var sale_price := 0
 
 
@@ -71,9 +71,23 @@ func take_driver_seat(peer: int) -> void:
 			world.crime.vehicle_alarm(peer,global_position)
 
 
+const PRICES := {"sport":2400,"offroad":1650,"van":1450,"pickup":1300,"supercar":3500,"bigvan":2100,"muscle":1900,"wagon":1050,"hatchback":850}
+
+
+static func price_of(style: String) -> int:
+	return PRICES.get(style,950)
+
+
+## Eine Bauart zu diesem Modell, für gekaufte Wagen.
+static func seed_of(style: String) -> int:
+	for serial in 24:
+		if civilian_variant(serial)==style:
+			return serial
+	return 0
+
+
 func setup_sale() -> void:
-	const PRICES := {"sport":2400,"offroad":1650,"van":1450,"pickup":1300,"supercar":3500,"bigvan":2100}
-	sale_price = PRICES.get(civilian_style,950)
+	sale_price = price_of(civilian_style)
 	var sale_at := Vector3(1.19 if civilian_style=="bigvan" else 0.97,1.07,-0.92)
 	sale_control = Props.area(self,Vector3(0.42,0.48,0.48),sale_at,&"buy_dealer_car")
 	_sale_label = Label3D.new()

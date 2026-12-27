@@ -90,9 +90,9 @@ static func county(world) -> Dictionary:
 		var record: Dictionary = world.population.fleet._records[key]
 		var sedan = record.car
 		if is_instance_valid(sedan):
-			garages[key] = [sedan.global_transform,world.population.fleet.car_state(sedan)]
+			garages[key] = [sedan.global_transform,world.population.fleet.car_state(sedan),record.get("own_seed",-1)]
 		elif not record.state.is_empty():
-			garages[key] = [record.pose,record.state]
+			garages[key] = [record.pose,record.state,record.get("own_seed",-1)]
 	var layouts := []
 	for building in world.city.buildings:
 		if building.room_generation()!=0 or building._refit_pending:
@@ -143,6 +143,9 @@ static func restore_county(world,data: Dictionary) -> void:
 	fleet.restore_state(car,data.car)
 	car.traffic_mode = false
 	for key in data.garages:
+		if not fleet._records.has(key) and data.garages[key].size()>2 and data.garages[key][2]>=0:
+			fleet._register(key,data.garages[key][0],data.garages[key][2],null)
+			fleet._records[key].own_seed = data.garages[key][2]
 		if fleet._records.has(key):
 			fleet._records[key].pose = data.garages[key][0]
 			fleet._records[key].state = data.garages[key][1]

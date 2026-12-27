@@ -313,6 +313,37 @@ func finish(job: Dictionary, extras := {}) -> void:
 		_request_settle.rpc_id(1,job,wanted)
 
 
+## Preis, falls dieser Wagen noch niemandem gehört, sonst 0.
+func price_for(car: Node3D) -> int:
+	if car==world.field_site.car or car.has_meta("fleet_record") and world.market.account(multiplayer.get_unique_id()).get("vehicles",{}).has(str(car.get_meta("fleet_record"))):
+		return 0
+	return world.population.fleet.purchase_price(car)
+
+
+func buy() -> void:
+	if multiplayer.is_server():
+		_buy(multiplayer.get_unique_id())
+	else:
+		_request_buy.rpc_id(1)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_buy() -> void:
+	if multiplayer.is_server():
+		_buy(multiplayer.get_remote_sender_id())
+
+
+func _buy(who: int) -> void:
+	var car := get_node_or_null(car_path) as Node3D
+	if who!=peer or not is_instance_valid(car):
+		return
+	var cost: int = world.population.fleet.purchase_price(car)
+	var error: String = world.population.fleet.buy(who,car)
+	world.market._merchant_says(who,"sale" if error.is_empty() else "broke")
+	_tell(who,"Gekauft für $%d. Steht jetzt in deiner Garage (Handy)." % cost if error.is_empty() else error)
+	_release()
+
+
 func cancel() -> void:
 	if peer!=multiplayer.get_unique_id():
 		return

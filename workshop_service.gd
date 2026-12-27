@@ -12,6 +12,8 @@ const Sounds := preload("res://field_audio.gd")
 const MECHANIC := &"bolle"
 const PACE := 2.7
 const OUTRO := 2.6
+## So viel Platz braucht er zwischen Wagen und Wand.
+const SPACE := 1.15
 
 var world: Node3D
 ## Laufende Aufträge je Werkstatt: {car, service, wheel, peer, time, length, plan, worker …}
@@ -65,13 +67,45 @@ static func steps_for(service: StringName, wheel: int) -> Array:
 
 ## Nur Host.
 func start(site: Node3D, car: Node3D, service: StringName, wheel: int, peer: int) -> void:
-	_play(site.get_path(),car.get_path(),service,wheel,peer)
+	var pose := _make_room(car)
+	car.global_transform = pose
+	car.velocity = Vector3.ZERO
+	_play(site.get_path(),car.get_path(),service,wheel,peer,pose)
 	if not multiplayer.get_peers().is_empty():
-		_play.rpc(site.get_path(),car.get_path(),service,wheel,peer)
+		_play.rpc(site.get_path(),car.get_path(),service,wheel,peer,pose)
+
+
+## Rückt den Wagen von Wänden ab, bis der Mechaniker vorne und an den Seiten Platz hat.
+func _make_room(car: Node3D) -> Transform3D:
+	var pose := car.global_transform
+	var fit: Dictionary = Rig.fit(car.civilian_style)
+	var facing := pose.basis.orthonormalized()
+	var space := get_world_3d().direct_space_state
+	var reach := func(from: Vector3, way: Vector3, need: float) -> float:
+		var room := need
+		for height in [0.5,1.3]:
+			for shift in [-0.55,0.0,0.55]:
+				var start: Vector3 = pose*from+Vector3.UP*height+facing*(way.cross(Vector3.UP)*shift)
+				var query := PhysicsRayQueryParameters3D.create(start,start+facing*way*need,1)
+				query.exclude = [car.get_rid()]
+				var hit := space.intersect_ray(query)
+				if not hit.is_empty():
+					room = minf(room,start.distance_to(hit.position))
+		return room
+	var front: Vector3 = Vector3(0,0,fit[&"front"].z)
+	var rear := Vector3(0,0,fit[&"exhaust"].z)
+	var ahead: float = reach.call(front,Vector3.FORWARD,SPACE+0.35)
+	if ahead<SPACE+0.35:
+		pose.origin += facing.z*minf(SPACE+0.35-ahead,maxf(0.0,reach.call(rear,Vector3.BACK,3.5)-SPACE))
+	for side in [-1.0,1.0]:
+		var wall: float = reach.call(Vector3(side*fit.half,0,0),Vector3(side,0,0),SPACE)
+		if wall<SPACE:
+			pose.origin -= facing.x*side*minf(SPACE-wall,maxf(0.0,reach.call(Vector3(-side*fit.half,0,0),Vector3(-side,0,0),2.5)-SPACE))
+	return pose
 
 
 @rpc("authority","call_remote","reliable")
-func _play(site_path: NodePath, car_path: NodePath, service: StringName, wheel: int, peer: int) -> void:
+func _play(site_path: NodePath, car_path: NodePath, service: StringName, wheel: int, peer: int, pose: Transform3D) -> void:
 	var site := get_node_or_null(site_path) as Node3D
 	var car := get_node_or_null(car_path) as Node3D
 	if not site or not car:
@@ -79,6 +113,7 @@ func _play(site_path: NodePath, car_path: NodePath, service: StringName, wheel: 
 	_stop(str(site_path))
 	car.in_service = true
 	var job := {"key":str(site_path),"site":site,"car":car,"service":service,"wheel":wheel,"peer":peer,"time":0.0,"shot":-1,"beat":-1.0}
+	car.global_transform = pose
 	_plan(job)
 	jobs[job.key] = job
 	if peer==multiplayer.get_unique_id():

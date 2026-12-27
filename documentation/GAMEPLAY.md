@@ -332,3 +332,9 @@ Everyone who sells something is a character of their own (`merchants.gd`): 26 pe
 - "Lack & Chrom" has two tabs, paint and attachments. Removed parts go back to the inventory for free.
 - Inventory tab "Fahrzeug" (`car_panel.gd`) shows everything fitted to the car you sit in or stand next to. Drag a part onto its slot to install it.
 - Cheat: `/give mod_duck 1` (all ids start with `mod_`).
+
+## Own cars
+
+- Every car without an owner can be bought in the mod garage: list price plus 10 percent (`Sedan.PRICES`). It keeps paint, parts and trunk, gets a permanent record (`Own_…` in `county_garage_fleet.gd`) and is stored in the save file.
+- Garage menu (`car_manager.gd`): phone app "Garage" or pause menu "Meine Garage". Call a car, mark it on the map, rename it, rebuild a wreck for 25 percent, sell it for 60 percent.
+- Parks have visitors at midday and in the evening too, not only in the afternoon (`tests/park_life.gd`).

@@ -5,6 +5,8 @@ extends Control
 
 signal finished(job: Dictionary)
 signal closed
+## Geklauten Wagen kaufen.
+signal buy_wanted
 
 const Kit := preload("res://paint_kit.gd")
 const Pictures := preload("res://item_pictures.gd")
@@ -35,6 +37,7 @@ var _mount_price := 0
 var _mods_start := {}
 var _stand: Node3D
 var _tabs: HBoxContainer
+var _buy: Button
 var _mixer: Control
 var _shelf: Control
 var _parts: VBoxContainer
@@ -262,6 +265,7 @@ func open_car(vehicle: Node3D, cost: int, owner_gear: Node = null, mounting := 0
 	mods = car.mods.duplicate()
 	_mods_start = mods.duplicate()
 	_tabs.visible = gear!=null
+	_buy.hide()
 	_start = car.paint_job.duplicate()
 	job = _start.duplicate()
 	_title.text = "Lackierung · %s" % preload("res://citizen_car.gd").MODEL_NAMES.get(car.civilian_style,"Limousine")
@@ -295,6 +299,8 @@ func _build_shelf() -> void:
 	_tabs.add_theme_constant_override("separation",10)
 	_button(_tabs,"Lackierung",_show_mode.bind(false))
 	_button(_tabs,"Anbauteile",_show_mode.bind(true))
+	_buy = _button(_tabs,"",func(): buy_wanted.emit())
+	_buy.add_theme_color_override("font_color",Color("#ffd75e"))
 	_tabs.hide()
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

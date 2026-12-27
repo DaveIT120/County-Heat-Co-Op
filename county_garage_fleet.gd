@@ -60,6 +60,9 @@ func _register(id: String, pose: Transform3D, seed_value: int, home: Node3D, dea
 func _make_vehicle(data: Dictionary) -> Node:
 	var fighter: bool = data.get("cheat_seed")==FIGHTER_SEED
 	var aircraft: bool = fighter or data.get("cheat_seed")==HELICOPTER_SEED
+	if data.has("own_seed") and not _records.has(data.home):
+		_register(data.home,data.pose,data.own_seed,null)
+		_records[data.home].own_seed = data.own_seed
 	if data.has("cheat_seed"):
 		_register(data.home,data.pose,data.cheat_seed,null)
 		_records[data.home].cheat_id = data.home
@@ -183,6 +186,8 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 
 
 func _spawn_vehicle(data: Dictionary) -> Node:
+	if _records.get(data.home,{}).has("own_seed"):
+		data.own_seed = _records[data.home].own_seed
 	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		var car := _make_vehicle(data)
 		$Vehicles.add_child(car)
@@ -232,6 +237,208 @@ func cheat_spawn(peer: int, model: String) -> String:
 	var id := "Cheat_%d" % _cheat_serial
 	var vehicle := _spawn_vehicle({"home":id,"pose":pose,"state":{},"cheat_seed":SPAWN_MODELS[model]})
 	return "%s gespawnt." % model if vehicle else "Fahrzeug konnte nicht gespawnt werden."
+
+
+# ---------------------------------------------------------------- Eigene Autos
+
+const OWN := "Own_"
+const MARKUP := 1.10
+const RESALE := 0.60
+const REBUILD := 0.25
+
+
+static func purchase_price(car: Node3D) -> int:
+	return roundi(Sedan.price_of(car.civilian_style)*MARKUP)
+
+
+## Gehört der Wagen schon einem Spieler?
+func owner_of(car: Node3D) -> int:
+	if car.has_meta("fleet_record"):
+		for peer: int in world.market.accounts:
+			if world.market.accounts[peer].get("vehicles",{}).has(str(car.get_meta("fleet_record"))):
+				return peer
+	return 0
+
+
+## Nur Host. Geklauten Wagen kaufen: Er bekommt neue Papiere und steht danach in der Garage des Spielers.
+func buy(peer: int, car: Node3D) -> String:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	var profile := str(player.appearance.get("id","")) if player else ""
+	if profile.is_empty():
+		return "Erstelle ein Profil, um Fahrzeuge zu besitzen."
+	if car==world.field_site.car:
+		return "Der gehört schon eurer Crew."
+	if owner_of(car)!=0:
+		return "Der hat schon Papiere."
+	if not world.market.pay(peer,purchase_price(car)):
+		return "Nicht genug Geld. Der Wagen kostet $%d." % purchase_price(car)
+	var style: String = car.civilian_style
+	var state := car_state(car)
+	state.owned = true
+	state.hotwire = false
+	var pose := car.global_transform
+	var engine: bool = car.engine_on
+	var id := "%s%d_%d" % [OWN,int(Time.get_unix_time_from_system()),randi()%10000]
+	car._set_driver(0)
+	if car.has_meta("fleet_record"):
+		# Am alten Platz steht irgendwann wieder ein anderer.
+		var old: Dictionary = _records.get(str(car.get_meta("fleet_record")),{})
+		if not old.is_empty():
+			old.pose = old.initial
+			old.state = {}
+		car.get_parent().remove_child(car)
+		car.queue_free()
+	else:
+		var path := car.get_path()
+		_scrap(path)
+		if not multiplayer.get_peers().is_empty():
+			_scrap.rpc(path)
+	_register(id,pose,Sedan.seed_of(style),null)
+	_records[id].own_seed = Sedan.seed_of(style)
+	_records[id].state = state
+	var mine: Node = _spawn_vehicle({"home":id,"pose":pose,"state":state})
+	_enlist(peer,id,profile,str(Sedan.MODEL_NAMES.get(style,"Limousine")))
+	if mine:
+		mine.take_driver_seat(peer)
+		mine.engine_on = engine
+		mine._publish_state()
+	return ""
+
+
+func _enlist(peer: int, id: String, profile: String, title: String) -> void:
+	var wallet: Dictionary = world.market.account(peer)
+	var vehicles: Dictionary = wallet.get("vehicles",{}).duplicate(true)
+	vehicles[id] = {"profile":profile,"name":title}
+	wallet.vehicles = vehicles
+	world.market._publish(peer,wallet)
+
+
+@rpc("authority","call_remote","reliable")
+func _scrap(path: NodePath) -> void:
+	var car := get_node_or_null(path)
+	if car:
+		car.get_parent().remove_child(car)
+		car.queue_free()
+
+
+func own_car(peer: int, id: String) -> bool:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	var entry: Dictionary = world.market.account(peer).get("vehicles",{}).get(id,{})
+	return player!=null and not entry.is_empty() and _records.has(id) and entry.profile==player.appearance.get("id","")
+
+
+func garage_list(peer: int) -> Array:
+	var result := []
+	var vehicles: Dictionary = world.market.account(peer).get("vehicles",{})
+	for id: String in vehicles:
+		if not own_car(peer,id):
+			continue
+		var record: Dictionary = _records[id]
+		var car: Car = record.car
+		var live := is_instance_valid(car)
+		var state: Dictionary = car_state(car) if live else record.state
+		var light := {}
+		for field in ["condition","fuel","tires","parts","paint","paint_job","mods"]:
+			if state.has(field):
+				light[field] = state[field]
+		var style := Sedan.civilian_variant(record.seed)
+		var price := Sedan.price_of(style)
+		result.append({"id":id,"name":vehicles[id].name,"style":style,"seed":record.seed,"state":light,"price":price,
+			"at":car.global_position if live else record.pose.origin,"busy":live and (car.driver_id!=0 or car.has_passengers() or car.burning or car.in_service),
+			"wrecked":state.get("wrecked",false) or live and car.despawned,"sell":roundi(price*RESALE),"rebuild":roundi(price*REBUILD)})
+	return result
+
+
+func ask_garage() -> void:
+	if multiplayer.is_server():
+		world.car_manager.receive(garage_list(multiplayer.get_unique_id()))
+	else:
+		_ask_garage.rpc_id(1)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_garage() -> void:
+	if multiplayer.is_server():
+		var peer := multiplayer.get_remote_sender_id()
+		_garage_answer.rpc_id(peer,garage_list(peer),"")
+
+
+@rpc("authority","call_remote","reliable")
+func _garage_answer(list: Array, note: String) -> void:
+	world.car_manager.receive(list,note)
+
+
+func manage(id: String, action: String, text := "") -> void:
+	if multiplayer.is_server():
+		_manage(multiplayer.get_unique_id(),id,action,text)
+	else:
+		_request_manage.rpc_id(1,id,action,text)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_manage(id: String, action: String, text: String) -> void:
+	if multiplayer.is_server():
+		_manage(multiplayer.get_remote_sender_id(),id,action,text)
+
+
+func _manage(peer: int, id: String, action: String, text: String) -> void:
+	if not own_car(peer,id):
+		return
+	var record: Dictionary = _records[id]
+	var car: Car = record.car
+	var live := is_instance_valid(car)
+	var wallet: Dictionary = world.market.account(peer)
+	var price := Sedan.price_of(Sedan.civilian_variant(record.seed))
+	var note := ""
+	match action:
+		"call":
+			summon_owned(peer,id)
+			return
+		"name":
+			var title := text.strip_edges().left(24)
+			if not title.is_empty():
+				var vehicles: Dictionary = wallet.vehicles.duplicate(true)
+				vehicles[id].name = title
+				wallet.vehicles = vehicles
+				world.market._publish(peer,wallet)
+				note = "Umbenannt."
+		"rebuild":
+			var broken: bool = live and (car.wrecked or car.despawned) or record.state.get("wrecked",false)
+			if not broken:
+				note = "Der Wagen ist fahrbereit."
+			elif not world.market.pay(peer,roundi(price*REBUILD)):
+				note = "Nicht genug Geld."
+			else:
+				var state: Dictionary = record.state.duplicate(true)
+				if live:
+					state = record.get("kept",car_state(car)).duplicate(true)
+					car.get_parent().remove_child(car)
+					car.queue_free()
+				state.merge({"condition":Vector4(100,100,100,100),"tires":Vector4(100,100,100,100),"fuel":60.0,"burning":false,"wrecked":false,"owned":true},true)
+				record.state = state
+				note = "Wieder fahrbereit. Lass ihn dir herbringen."
+		"sell":
+			if live and (car.driver_id!=0 or car.has_passengers()):
+				note = "Im Auto sitzt noch jemand."
+			else:
+				var vehicles: Dictionary = wallet.vehicles.duplicate(true)
+				vehicles.erase(id)
+				wallet.vehicles = vehicles
+				wallet.money += roundi(price*RESALE)
+				world.market._publish(peer,wallet)
+				if live:
+					car.get_parent().remove_child(car)
+					car.queue_free()
+				if id.begins_with(OWN):
+					_records.erase(id)
+				else:
+					record.state = {}
+					record.pose = record.initial
+				note = "Verkauft für $%d." % roundi(price*RESALE)
+	if peer==multiplayer.get_unique_id():
+		world.car_manager.receive(garage_list(peer),note)
+	else:
+		_garage_answer.rpc_id(peer,garage_list(peer),note)
 
 
 @rpc("any_peer","call_remote","reliable")
@@ -319,6 +526,8 @@ func reset_session() -> void:
 		if is_instance_valid(car):
 			car.get_parent().remove_child(car)
 			car.queue_free()
+		if String(id).begins_with(OWN):
+			_records.erase(id)
 
 
 func car_state(car: Node3D) -> Dictionary:

@@ -233,6 +233,17 @@ func _routine(record: Dictionary, day: int) -> Array:
 		var wake := rng.randi_range(25,285)
 		routine.append([wake,"bath" if rng.randf()<0.84 else "market"])
 		routine.append([wake+rng.randi_range(10,45),"sleep"])
+	# Auch mittags und am Abend ist jemand im Park, nicht nur zur Freizeit am Nachmittag.
+	var stroll := RandomNumberGenerator.new()
+	stroll.seed = hash([record.home.profile.seed,day,"park"])
+	if stroll.randf()<0.62:
+		var out := cook_end+stroll.randi_range(4,95)
+		var back := out+stroll.randi_range(55,130)
+		if back<leisure-12:
+			routine.append_array([[out,"park"],[back,"home"]])
+	if stroll.randf()<0.34:
+		var out := evening+stroll.randi_range(12,70)
+		routine.append_array([[out,"park"],[mini(1205,out+stroll.randi_range(40,90)),"home"]])
 	routine.sort_custom(func(a,b): return a[0] < b[0])
 	record.day = day
 	record.routine = routine

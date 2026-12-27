@@ -83,6 +83,15 @@ func run() -> void:
 	car.request_control(&"enter_car")
 	await frames(2)
 	check(car.driver_id==0,"Niemand steigt während der Arbeit ein")
+	var worst := 9.0
+	for part in w.workshop.watching.plan:
+		if part.kind=="work":
+			var chest: Vector3 = w.workshop.watching.base*(part.at as Vector3)+Vector3.UP*1.1
+			for k in 8:
+				var q := PhysicsRayQueryParameters3D.create(chest,chest+Vector3(sin(k*TAU/8.0),0,cos(k*TAU/8.0))*0.32,1)
+				q.exclude = [car.get_rid(),p.get_rid()]; q.hit_from_inside = true
+				if not w.get_world_3d().direct_space_state.intersect_ray(q).is_empty(): worst = 0.0
+	check(worst>0.0,"Mechaniker steckt an keinem Arbeitsplatz in einer Wand")
 	var hood := [false]
 	var seen := {}
 	var job: Dictionary = w.workshop.watching
@@ -179,5 +188,64 @@ func run() -> void:
 	view._finish()
 	await frames(5)
 	check(not car.mods.has(&"roof") and p.gear.inventory.count(&"mod_duck")==1 and market.account(1).money==cash-120,"Abgebautes Teil kommt gratis zurück ins Inventar")
+	# Geklauten Wagen kaufen
+	check(g.price_for(car)==0,"Der Crew-Wagen steht nicht zum Verkauf")
+	car.global_position += Vector3(0,0.3,40); car._set_driver(0); await frames(120)
+	await frames(10)
+	var fleet: Node = w.population.fleet
+	p.teleport_on_foot(Vector3(-30,1.2,30))
+	await frames(30)
+	print(fleet.cheat_spawn(1,"muscle"))
+	await frames(20)
+	var loot: CharacterBody3D = fleet.get_node("Vehicles").get_children().filter(func(c): return c.civilian_style=="muscle")[0]
+	loot.set_mods({&"spoiler":&"mod_biplane"}); loot.set_body_paint(Color("#123456"))
+	loot.global_transform = Transform3D(g.global_basis,g.to_global(Vector3(0,0.4,-4.7)))
+	loot._heading = loot.horizontal_heading()
+	p.teleport_on_foot(loot.door_position()+Vector3.UP*0.5)
+	await frames(5)
+	loot.take_driver_seat(1)
+	await until(func(): return w.paint_view.visible,1500)
+	p.appearance["id"] = "probe"
+	market.accounts[1].money = 5000
+	check(view._buy.visible and "2090" in view._buy.text,"Kaufpreis ist Standard plus 10 Prozent (%s)" % view._buy.text)
+	view.buy_wanted.emit()
+	await frames(10)
+	var own: Dictionary = market.account(1).get("vehicles",{})
+	check(own.size()==1 and market.account(1).money==2910,"Gekauft und in der Garage eingetragen")
+	var mine: Node3D = p.vehicle
+	check(mine!=null and mine!=loot and str(mine.get_meta("fleet_record")).begins_with("Own_") and mine.mods=={&"spoiler":&"mod_biplane"} and mine.body_color==Color("#123456"),"Man sitzt weiter drin, Farbe und Teile bleiben")
+	check(not is_instance_valid(loot),"Den alten Wagen gibt es nicht doppelt")
+	mine._set_driver(0)
+	await frames(130)
+	w.car_manager.open()
+	await frames(10)
+	check(w.car_manager.visible and w.car_manager.cars.size()==1 and w.car_manager._stand.get_child_count()==1,"Garage-Menü zeigt den Wagen")
+	w.car_manager._stand.get_child(0)
+	check(not w.car_manager._stand.get_child(0).is_in_group("county_vehicle"),"Vorschau stört die Stadt nicht")
+	await shot("menue")
+	var id: String = w.car_manager.selected
+	w.car_manager._do("name","Blaues Wunder")
+	check(market.account(1).vehicles[id].name=="Blaues Wunder","Umbenannt")
+	# Speichern und laden
+	var Check := preload("res://county_checkpoint.gd")
+	var saved: Dictionary = Check.county(w)
+	fleet._retire(fleet._records[id],mine); fleet._records.erase(id)
+	for key in saved.garages.keys():
+		if key!=id: saved.garages.erase(key)
+	Check.restore_county(w,saved)
+	check(fleet._records.has(id) and fleet._records[id].state.mods.size()==1,"Eigener Wagen überlebt Speichern und Laden")
+	p.teleport_on_foot(Vector3(-30,1.2,30)); await frames(30)
+	fleet.manage(id,"call")
+	await frames(10)
+	check(is_instance_valid(fleet._records[id].car) and fleet._records[id].car.global_position.distance_to(p.global_position)<12.0,"Herbringen lassen")
+	var back: Node3D = fleet._records[id].car
+	back._explode(); await frames(5)
+	w.car_manager.open(); await frames(3)
+	check(w.car_manager.current().wrecked,"Schrott wird angezeigt")
+	w.car_manager._do("rebuild"); await frames(5)
+	check(not fleet._records[id].state.wrecked and fleet._records[id].state.mods.size()==1 and market.account(1).money==2910-475,"Wieder aufgebaut")
+	w.car_manager._sell(); check(market.account(1).vehicles.size()==1,"Verkaufen fragt nach")
+	w.car_manager._sell(); await frames(3)
+	check(market.account(1).vehicles.is_empty() and market.account(1).money==2910-475+1140,"Verkauft für 60 Prozent")
 	print("failures ",failures)
 	quit(failures)

@@ -87,8 +87,7 @@ var property_owners := {}
 var terminal := preload("res://stash_terminal.gd").new()
 var business := preload("res://county_business.gd").new()
 var bar := preload("res://county_underground_bar.gd").new()
-var garage_menu := PopupPanel.new()
-var _garage_list := VBoxContainer.new()
+var car_manager: Control
 var clothing_menu := PopupPanel.new()
 var _clothing_list := VBoxContainer.new()
 var _property_from_map := false
@@ -270,11 +269,12 @@ func _ready() -> void:
 	$Interface/Pause/Fields/Coop.pressed.connect(open_lobby)
 	$Interface/Pause/Fields/Quit.pressed.connect(get_tree().quit)
 	var garage_button := Button.new()
-	garage_button.text = "Meine Fahrzeuge"
+	garage_button.text = "Meine Garage"
 	$Interface/Pause/Fields.add_child(garage_button)
-	garage_button.pressed.connect(_open_garage)
-	$Interface.add_child(garage_menu)
-	garage_menu.add_child(_garage_list)
+	garage_button.pressed.connect(func(): car_manager.open())
+	car_manager = preload("res://car_manager.gd").new()
+	$Interface.add_child(car_manager)
+	car_manager.setup(self)
 	$Interface.add_child(clothing_menu)
 	clothing_menu.add_child(_clothing_list)
 	clothing_menu.popup_hide.connect(func():
@@ -330,36 +330,6 @@ func open_clothing() -> void:
 func _buy_clothing_from_catalog(id: StringName) -> void:
 	clothing_menu.hide()
 	market.buy_clothing(id)
-
-
-func _open_garage() -> void:
-	for control in _garage_list.get_children():
-		_garage_list.remove_child(control)
-		control.queue_free()
-	var peer := multiplayer.get_unique_id()
-	var vehicles: Dictionary = market.account(peer).get("vehicles",{})
-	var title := Label.new()
-	title.text = "Meine Fahrzeuge" if not vehicles.is_empty() else "Hier erscheinen deine gekauften Fahrzeuge."
-	_garage_list.add_child(title)
-	for id in vehicles:
-		var summon := Button.new()
-		summon.text = str(vehicles[id].name)+" rufen"
-		summon.pressed.connect(_summon_vehicle.bind(id))
-		_garage_list.add_child(summon)
-	var close := Button.new()
-	close.text = "Schließen"
-	close.pressed.connect(garage_menu.hide)
-	_garage_list.add_child(close)
-	garage_menu.popup_centered(Vector2i(320,210))
-
-
-func _summon_vehicle(id: String) -> void:
-	garage_menu.hide()
-	_show_panel(null)
-	if multiplayer.is_server():
-		population.fleet.summon_owned(multiplayer.get_unique_id(),id)
-	else:
-		population.fleet.request_owned.rpc_id(1,id)
 
 
 func _setup_frontend() -> void:
@@ -921,6 +891,11 @@ func _input(event: InputEvent) -> void:
 			_show_panel(null)
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == car_manager:
+		if event.is_action_pressed("pause_menu"):
+			_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
 	if _active_panel == service_dialog:
 		if event.is_action_pressed("pause_menu"):
 			_show_panel(null)
@@ -1174,6 +1149,7 @@ func _show_panel(panel: Control) -> void:
 	binding_menu.visible = panel == binding_menu
 	field_menu.visible = panel == field_menu
 	service_dialog.visible = panel == service_dialog
+	car_manager.visible = panel == car_manager
 	lock_dialog.visible = panel == lock_dialog
 	if is_instance_valid(bar.cast):
 		bar.cast.dialog.visible = panel == bar.cast.dialog
@@ -1264,7 +1240,19 @@ func open_market(gear: Node, action: StringName) -> void:
 
 func open_car_paint(car: Node3D, price: int) -> void:
 	_show_panel(paint_view)
+	if not paint_view.buy_wanted.is_connected(_buy_car):
+		paint_view.buy_wanted.connect(_buy_car)
 	paint_view.open_car(car,price,players.get_node(str(multiplayer.get_unique_id())).gear,mod_garage.MOUNT)
+	var cost: int = mod_garage.price_for(car)
+	paint_view._buy.visible = cost>0
+	paint_view._buy.text = "Wagen kaufen · $%d" % cost
+
+
+func _buy_car() -> void:
+	# Erst die Ansicht zu (Vorschau zurücknehmen), dann kaufen. Die Garage bleibt so lange belegt.
+	_paint_done = true
+	_show_panel(null)
+	mod_garage.buy()
 
 
 func open_gun_paint(id: StringName) -> void:

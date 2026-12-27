@@ -27,7 +27,7 @@ func run() -> void:
 	cast._bond(1,"vesper","heist")
 	var points_a: int = cast.affection.value("vesper")
 	check(points_a>=200,"Zuneigung im Lauf A gesammelt (%d)" % points_a)
-	world._write_checkpoint({})
+	world._write_checkpoint()
 	await process_frame
 	var files: PackedStringArray = world.Checkpoint.files(world.profiles.active_id)
 	var file_a := files[0]
