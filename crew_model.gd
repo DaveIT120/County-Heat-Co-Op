@@ -140,7 +140,7 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	_mask.hide()
 	_mask_design = Node3D.new()
 	_mask.add_child(_mask_design)
-	_glasses = Props.pivot(_head, Vector3(0, 0.190, -0.111))
+	_glasses = Props.pivot(_head, Vector3(0, 0.190, -0.134))
 	Clothes.glasses(_glasses)
 	_glasses.hide()
 	if response_uniform in ["swat","military"]:
@@ -829,6 +829,36 @@ func dealer_pose(lean: float, reach := 0.0, offering := false) -> void:
 		_dealer_cash.visible = offering
 
 
+## Ein Bein: Der Fuß läuft am Boden nach hinten, hebt dann ab (beim Rennen mit der Ferse Richtung Po) und schwingt
+## vor. Das Knie ergibt sich aus der Beinlänge. Liefert Oberschenkel nicken, Oberschenkel spreizen, Knie.
+const THIGH := 0.34
+const SHIN := 0.41
+var _gait := 0.0
+
+
+func _step_leg(index: int, reach: float, planted: float, crouch: float, upright: Basis) -> Vector3:
+	var out := -1.0 if index==0 else 1.0
+	var turn := fposmod(_phase/TAU-planted*0.02-0.22+0.5*index,1.0)
+	var along := 0.0
+	var lift := 0.0
+	if turn<planted:
+		along = lerpf(reach,-reach,turn/planted)
+	else:
+		var swing := (turn-planted)/(1.0-planted)
+		along = lerpf(-reach,reach,swing*swing*(3.0-2.0*swing))
+		lift = sin(PI*pow(swing,0.72))*reach*lerpf(lerpf(0.34,0.80,_run_weight),0.42,crouch)
+	var wide := out*(0.128+0.075*crouch)
+	var foot := Vector3(wide+_step_direction.x*along,-0.86+lift-_hips.position.y,_step_direction.y*along)
+	if _air_weight>0.0:
+		foot += Vector3(0,0.16 if index==0 else 0.07,-0.16 if index==0 else 0.12)*_air_weight
+	foot = upright*foot-Vector3(out*0.09,-0.09,0)
+	foot = foot.rotated(Vector3.UP,out*0.38*crouch)
+	var far := clampf(foot.length(),0.20,THIGH+SHIN-0.0015)
+	var bend := acos(clampf((THIGH*THIGH+SHIN*SHIN-far*far)/(2.0*THIGH*SHIN),-1.0,1.0))
+	var lead := acos(clampf((THIGH*THIGH+far*far-SHIN*SHIN)/(2.0*THIGH*far),-1.0,1.0))
+	return Vector3(atan2(-foot.z,-foot.y)+lead,asin(clampf(foot.x/far,-0.8,0.8)),bend-PI)
+
+
 func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float, head_yaw: float, turn_rate: float, kit := 0, seat := 0.0, weapon: StringName = &"", progress := 0.0, charge := -1.0,
 		fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, car_look := 0.0,
 		passenger_aim := false, weapon_hand := 1) -> void:
@@ -854,31 +884,39 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		_show_weapon(weapon, kit)
 	_carry_anchor.visible = not servicing and _carried_id != &"" and seat < 0.4
 	_set_service_item(service_item if servicing and (service.x>=0.30 or service.y<0.0) else &"")
-	var cycle_speed := maxf(speed * lerpf(1.65, 1.87, _run_weight), _turn_weight * 10.0)
+	_gait = move_toward(_gait,sqrt(clampf(speed/2.2,0.0,1.0)),delta*6.0)
+	var pace := lerpf(lerpf(0.36,0.47,_run_weight),0.25,posture.x)*maxf(_gait,_turn_weight*0.3)*(1.0-_air_weight)
+	var planted := lerpf(0.60,0.42,_run_weight)
+	# So viele Schritte, dass der Fuß am Boden möglichst nicht rutscht.
+	var cycle_speed := maxf(minf(TAU*speed*planted/maxf(0.12,pace*2.0),lerpf(11.0,14.5,_run_weight)),_turn_weight*10.0)
 	_phase = fposmod(_phase + delta * cycle_speed, TAU)
 	var crouch := posture.x * (1.0 - seat)
 	var slide := posture.y * (1.0 - seat)
-	var stride := sin(_phase) * maxf(_walk_weight, _turn_weight * 0.27) * (1.0 - _air_weight) * (1.0 - slide)
+	var stride := sin(_phase) * maxf(maxf(_walk_weight,_gait*0.62), _turn_weight * 0.27) * (1.0 - _air_weight) * (1.0 - slide)
 	_breath = fposmod(_breath + delta * 2.4, TAU)
 	var breathing := sin(_breath) * 0.007 * (1.0 - _walk_weight) * (1.0 - _air_weight)
-	_hips.position.y = -0.02 + absf(stride) * 0.045 + breathing - lerpf(crouch * 0.36, 0.51, slide)
+	_hips.position.y = -0.02 - _gait*lerpf(0.030,0.075,_run_weight)*(1.0-crouch)*(1.0-_air_weight) + absf(stride) * lerpf(-0.022,0.060,_run_weight) + breathing - lerpf(crouch * 0.36, 0.51, slide)
 	_hips.rotation.z = -_step_direction.x * _walk_weight * lerpf(0.13, 0.045, _aim_weight)
-	_hips.rotation.x = lerpf(lerpf(_run_weight * -0.14 * (1.0 - seat) * (1.0 - _aim_weight), -0.29, crouch), 0.23, slide)
+	_hips.rotation.x = lerpf(lerpf(_run_weight * -0.20 * (1.0 - seat) * (1.0 - _aim_weight), lerpf(-0.46,-0.29,_hold_weight), crouch), 0.23, slide)
 	_hips.rotation.y = 0.0
 	var seated_passenger := service.y == -12.0
 	var seat_arms := 0.0 if passenger_aim or seated_passenger else seat
 	var over_shoulder := smoothstep(0.30, 2.45, absf(car_look)) * seat_arms
 	_torso.rotation = Vector3(0.16 * over_shoulder, car_look * (0.86 if passenger_aim else 0.55) * seat, -signf(car_look) * over_shoulder * 0.09)
-	_head.rotation.x = clampf(pitch, -0.65, 0.65)
+	# Schultern drehen gegen die Hüfte, der Blick bleibt vorn.
+	var sway := -stride*lerpf(0.08,0.24,_run_weight)*(1.0-_hold_weight)*(1.0-seat)*_step_direction.y*-1.0
+	_torso.rotation.y += sway
+	_head.rotation.x = clampf(pitch-_hips.rotation.x*0.6*maxf(crouch,_run_weight*(1.0-seat)), -0.65, 0.65)
 	var seated_head := clampf(car_look - _torso.rotation.y, -1.53, 1.53)
-	_head.rotation.y = move_toward(_head.rotation.y, lerpf(head_yaw, seated_head, seat), delta * 13.0)
+	_head.rotation.y = move_toward(_head.rotation.y, lerpf(head_yaw-sway, seated_head, seat), delta * 13.0)
+	var upright := _hips.basis.inverse()
 
 	for index in range(_arms.size()):
 		var side := 1.0 if index == 0 else -1.0
 		var step := stride * side
 		var forward_step := -step * _step_direction.y
 		var side_step := step * _step_direction.x
-		var swing := -forward_step * lerpf(0.45, 0.91, _run_weight) - _air_weight * 0.35
+		var swing := -forward_step * lerpf(0.45, 0.88, _run_weight) - _air_weight * 0.35
 		var aim := (0.63 if _carried_id != &"" else 1.04) + pitch * 0.30
 		if (kit & 2) != 0:
 			aim += 0.24
@@ -888,15 +926,16 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		var roll_arm := lerpf(spread, side * lerpf(0.29, 0.38, _aim_weight), _hold_weight) * (1.0 - seat_arms)
 		var shoulder_turn := over_shoulder if side == signf(car_look) else 0.0
 		_arms[index].rotation = Vector3(lerpf(pitch_arm, 0.47, shoulder_turn), -side * shoulder_turn * 0.16, roll_arm + side * shoulder_turn * 0.27)
-		var bend := 0.09 + absf(step) * 0.17 + _run_weight * 0.64
+		var bend := 0.09 + absf(step) * 0.17 + _run_weight * 1.30 - forward_step*0.30*_run_weight
 		_forearms[index].rotation = Vector3(lerpf(lerpf(bend, lerpf(0.36, 0.22 + pitch * 0.25, _aim_weight), _hold_weight), 0.39, seat_arms), 0.0, 0.0)
-		var stride_angle := forward_step * lerpf(0.54, 0.80, _run_weight) + _air_weight * 0.30
-		var low_leg := lerpf(stride_angle, 1.09 + forward_step * 0.26, crouch)
-		_thighs[index].rotation.x = lerpf(lerpf(low_leg, 1.42 + side * 0.17, slide), 1.48, seat)
-		_thighs[index].rotation.z = side_step * 0.24 * (1.0 - seat)
-		var knee_step := -step if _step_direction.y > 0.15 else step
-		var knee := -maxf(0.0, -knee_step) * lerpf(0.62, 1.03, _run_weight) - _air_weight * 0.60
-		_shins[index].rotation.x = lerpf(lerpf(lerpf(knee, -1.84 + maxf(0.0, knee_step) * 0.26, crouch), -0.56 + side * 0.19, slide), -1.57, seat)
+		# Geduckt und ohne etwas in der Hand: Unterarme vor dem Körper.
+		var ready := crouch*(1.0-_hold_weight)*(1.0-seat)*(1.0-slide)
+		if ready>0.0:
+			_arms[index].rotation = _arms[index].rotation.lerp(Vector3(0.62+forward_step*0.18,-side*0.10,-side*0.42),ready)
+			_forearms[index].rotation = _forearms[index].rotation.lerp(Vector3(1.15,-side*0.85,side*0.30),ready)
+		var leg := _step_leg(index,pace,planted,crouch,upright)
+		_thighs[index].rotation = Vector3(lerpf(lerpf(leg.x, 1.42 + side * 0.17, slide), 1.48, seat),side*0.38*crouch*(1.0-slide)*(1.0-seat),leg.y*(1.0-slide)*(1.0-seat))
+		_shins[index].rotation.x = lerpf(lerpf(leg.z, -0.56 + side * 0.19, slide), -1.57, seat)
 	if _carry_anchor.visible and Catalog.Valuables.bulky(_carried_id):
 		var left := _forearms[1].to_global(Vector3(0,-0.23,0))
 		var right := _forearms[0].to_global(Vector3(0,-0.23,0))
