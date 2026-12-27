@@ -10,6 +10,8 @@ const Kit := preload("res://paint_kit.gd")
 const Pictures := preload("res://item_pictures.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Weapons := preload("res://weapon_models.gd")
+const Mods := preload("res://car_mods.gd")
+const Icon := preload("res://inventory_icon.gd")
 const BLUR := preload("res://customize_blur.gdshader")
 const INK := Color("#b9f2c6")
 const DIM := Color("#7fae8c")
@@ -24,6 +26,18 @@ var job := {}
 var selected := 0
 var scope := 0
 var _start := {}
+## Anbauteile (nur bei Autos): {Platz: Teil}
+var mods := {}
+var gear: Node
+var tuning := false
+var slot := &"spoiler"
+var _mount_price := 0
+var _mods_start := {}
+var _stand: Node3D
+var _tabs: HBoxContainer
+var _mixer: Control
+var _shelf: Control
+var _parts: VBoxContainer
 var _view: SubViewport
 var _stage: Node3D
 var _camera: Camera3D
@@ -102,6 +116,7 @@ func _ready() -> void:
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_build_list()
 	_build_mixer()
+	_build_shelf()
 	var hint := _label(self,14,DIM)
 	hint.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
 	hint.offset_top = -36
@@ -156,7 +171,8 @@ func _build_list() -> void:
 func _build_mixer() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_panel(true,272).add_child(scroll)
+	_mixer = _panel(true,272)
+	_mixer.add_child(scroll)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation",7)
@@ -237,22 +253,202 @@ func _button(parent: Node, caption: String, action: Callable) -> Button:
 
 # ---------------------------------------------------------------- Öffnen
 
-func open_car(vehicle: Node3D, cost: int) -> void:
+func open_car(vehicle: Node3D, cost: int, owner_gear: Node = null, mounting := 0) -> void:
 	_clear()
 	car = vehicle
 	price = cost
+	gear = owner_gear
+	_mount_price = mounting
+	mods = car.mods.duplicate()
+	_mods_start = mods.duplicate()
+	_tabs.visible = gear!=null
 	_start = car.paint_job.duplicate()
 	job = _start.duplicate()
 	_title.text = "Lackierung · %s" % preload("res://citizen_car.gd").MODEL_NAMES.get(car.civilian_style,"Limousine")
-	var stand := Node3D.new()
-	_stage.add_child(stand)
-	_copy_car(car,Transform3D.IDENTITY,stand)
+	_stand = Node3D.new()
+	_stage.add_child(_stand)
+	_read_car()
+	_begin(_stand,Vector2(PI*1.18,0.30),CAR_SCOPES)
+	_show_mode(false)
+
+
+func _read_car() -> void:
+	_entries.clear()
+	_solid.clear()
+	_keys.clear()
+	_copy_car(car,Transform3D.IDENTITY,_stand)
 	for zone in Kit.ZONES.size():
 		if _entries.any(func(entry): return entry.key==zone or entry.key==-2 and zone in entry.zones):
 			_keys.append(zone)
 			_names[zone] = Kit.ZONES[zone]
 			_stock[zone] = _car_stock(zone)
-	_begin(stand,Vector2(PI*1.18,0.30),CAR_SCOPES)
+
+
+# ---------------------------------------------------------------- Anbauteile
+
+func _build_shelf() -> void:
+	_tabs = HBoxContainer.new()
+	add_child(_tabs)
+	_tabs.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
+	_tabs.grow_horizontal = GROW_DIRECTION_BOTH
+	_tabs.offset_top = 62
+	_tabs.add_theme_constant_override("separation",10)
+	_button(_tabs,"Lackierung",_show_mode.bind(false))
+	_button(_tabs,"Anbauteile",_show_mode.bind(true))
+	_tabs.hide()
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_shelf = _panel(true,272)
+	_shelf.add_child(scroll)
+	_parts = VBoxContainer.new()
+	_parts.size_flags_horizontal = SIZE_EXPAND_FILL
+	_parts.add_theme_constant_override("separation",6)
+	scroll.add_child(_parts)
+	_shelf.hide()
+
+
+func _show_mode(value: bool) -> void:
+	tuning = value
+	_mixer.visible = not value
+	_shelf.visible = value
+	_tabs.get_child(0).disabled = not value
+	_tabs.get_child(1).disabled = value
+	_fill_list()
+	if value:
+		_fill_shelf()
+	elif not _keys.is_empty():
+		select(selected if selected in _keys else _keys[0])
+
+
+## Linke Spalte: Bereiche zum Lackieren oder Plätze für Anbauteile.
+func _fill_list() -> void:
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	if not tuning:
+		for key in _keys:
+			var row := Button.new()
+			row.focus_mode = FOCUS_NONE
+			row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			row.text = _names[key]
+			row.clip_text = true
+			row.add_theme_font_size_override("font_size",13)
+			row.expand_icon = false
+			row.icon = _dot(color_of(key))
+			row.pressed.connect(select.bind(key))
+			row.set_meta("key",key)
+			_list.add_child(row)
+		return
+	for place: StringName in Mods.SLOTS:
+		var id: StringName = mods.get(place,&"")
+		var box := _card(id,Mods.SLOTS[place],str(Catalog.item(id).name) if id!=&"" else "Serie",place==slot)
+		box.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+				choose_slot(place))
+		_list.add_child(box)
+
+
+func _card(id: StringName, head: String, text: String, picked: bool) -> PanelContainer:
+	var box := PanelContainer.new()
+	box.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	box.custom_minimum_size.y = 50
+	var tint: Color = Catalog.rarity_color(int(Catalog.item(id).rarity)) if id!=&"" else Color(INK,0.35)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.10,0.17,0.15,0.95) if picked else Color(0.05,0.10,0.09,0.85)
+	style.border_color = INK if picked else tint
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(5)
+	style.set_content_margin_all(5)
+	box.add_theme_stylebox_override("panel",style)
+	var row := HBoxContainer.new()
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	box.add_child(row)
+	var icon := Icon.new()
+	icon.item = id
+	icon.custom_minimum_size = Vector2(62,40)
+	icon.self_modulate.a = 1.0 if id!=&"" else 0.0
+	row.add_child(icon)
+	var words := VBoxContainer.new()
+	words.mouse_filter = MOUSE_FILTER_IGNORE
+	words.size_flags_horizontal = SIZE_EXPAND_FILL
+	words.add_theme_constant_override("separation",-3)
+	row.add_child(words)
+	_label(words,12,DIM).text = head
+	var name_of := _label(words,14,tint if id!=&"" else DIM)
+	name_of.text = text
+	name_of.clip_text = true
+	return box
+
+
+func choose_slot(place: StringName) -> void:
+	slot = place
+	_fill_list()
+	_fill_shelf()
+
+
+## Was für einen Platz da ist: im Inventar oder schon am Wagen.
+func available(place: StringName) -> Array[StringName]:
+	var result: Array[StringName] = []
+	if _mods_start.has(place):
+		result.append(_mods_start[place])
+	if gear:
+		for entry in gear.inventory.slots:
+			if Mods.slot_of(entry.item)==place and entry.item not in result:
+				result.append(entry.item)
+	return result
+
+
+func _fill_shelf() -> void:
+	for child in _parts.get_children():
+		_parts.remove_child(child)
+		child.queue_free()
+	_label(_parts,18,INK).text = Mods.SLOTS[slot]
+	var now: StringName = mods.get(slot,&"")
+	var none := _card(&"","Ohne Anbauteil","Serie",now==&"")
+	none.gui_input.connect(_clicked.bind(&""))
+	_parts.add_child(none)
+	var list := available(slot)
+	for id in list:
+		var mine: bool = _mods_start.get(slot,&"")==id
+		var card := _card(id,"Am Wagen" if mine else "Aus dem Inventar · Einbau $%d" % _mount_price,Catalog.item(id).name,now==id)
+		card.gui_input.connect(_clicked.bind(id))
+		_parts.add_child(card)
+	var about := _label(_parts,13,DIM)
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.custom_minimum_size.x = 230
+	about.text = str(Mods.ITEMS[now][Mods.TEXT]) if now!=&"" else "Klick auf ein Teil zeigt es sofort am Wagen." if not list.is_empty() else "Für diesen Platz hast du noch nichts.\n\nAnbauteile liegen in Werkstätten, Autohäusern, Tankstellen und Verstecken. Oder du bringst einen getunten Wagen her und baust seine ab."
+	var ready := _button(_parts,_done.text,_finish)
+	ready.add_theme_color_override("font_color",Color("#ffd75e"))
+	_button(_parts,"Abbrechen",func(): closed.emit())
+
+
+func _clicked(event: InputEvent, id: StringName) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		fit_part(id)
+
+
+func fit_part(id: StringName) -> void:
+	if id==&"":
+		mods.erase(slot)
+	elif Mods.slot_of(id)==slot and id in available(slot):
+		mods[slot] = id
+	car.set_mods(mods)
+	for child in _stand.get_children():
+		_stand.remove_child(child)
+		child.queue_free()
+	_glow = null
+	_read_car()
+	_recolor()
+	_fill_list()
+	_fill_shelf()
+
+
+func total() -> int:
+	var sum := price if job!=_start else 0
+	for place: StringName in mods:
+		if mods[place]!=_mods_start.get(place,&""):
+			sum += _mount_price
+	return sum
 
 
 func open_gun(id: StringName, parts: Dictionary, paint: Dictionary, cost: int) -> void:
@@ -323,18 +519,10 @@ func _begin(stand: Node3D, look: Vector2, scopes: Array) -> void:
 	for caption: String in scopes:
 		_scopes.add_item(caption)
 	scope = 0
-	for key in _keys:
-		var row := Button.new()
-		row.focus_mode = FOCUS_NONE
-		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.text = _names[key]
-		row.clip_text = true
-		row.add_theme_font_size_override("font_size",13)
-		row.expand_icon = false
-		row.icon = _dot(color_of(key))
-		row.pressed.connect(select.bind(key))
-		row.set_meta("key",key)
-		_list.add_child(row)
+	tuning = false
+	_mixer.show()
+	_shelf.hide()
+	_fill_list()
 	_recolor()
 	select(_keys[0] if not _keys.is_empty() else 0)
 	_place()
@@ -362,12 +550,18 @@ func _clear() -> void:
 	_solid.clear()
 	car = null
 	weapon = &""
+	gear = null
+	mods = {}
+	_mods_start = {}
+	_tabs.hide()
 
 
 ## Fenster zu, ohne zu bezahlen: Der Wagen sieht wieder aus wie vorher.
 func leave() -> void:
 	if is_instance_valid(car) and car.paint_job!=_start:
 		car.set_paint_job(_start)
+	if is_instance_valid(car) and car.mods!=_mods_start:
+		car.set_mods(_mods_start)
 	_clear()
 
 
@@ -375,6 +569,7 @@ func _finish() -> void:
 	var result := job.duplicate()
 	if is_instance_valid(car):
 		car.set_paint_job(_start)
+		car.set_mods(_mods_start)
 	finished.emit(result)
 
 
@@ -481,18 +676,22 @@ func _recolor() -> void:
 	else:
 		for entry in _entries:
 			entry.node.material_override = Kit.tint(entry.base,job[entry.key]) if job.has(entry.key) else entry.base
-	for row: Button in _list.get_children():
+	for row: Control in _list.get_children():
+		if not row is Button:
+			continue
 		var tint := color_of(row.get_meta("key"))
 		if row.get_meta("tint",Color.TRANSPARENT)!=tint:
 			row.set_meta("tint",tint)
 			row.icon = _dot(Color(tint,1.0))
-	var changed := job!=_start
-	_done.text = "Fertig · $%d" % price if changed else "Fertig"
+	var cost := total()
+	_done.text = "Fertig · $%d" % cost if cost>0 else "Fertig"
 
 
 # ---------------------------------------------------------------- Ansicht
 
 func _show_glow() -> void:
+	if tuning:
+		return
 	if is_instance_valid(_glow):
 		_glow.queue_free()
 	_glow = null
@@ -582,6 +781,6 @@ func pick(at: Vector2) -> int:
 		if distance<nearest and key>=0:
 			nearest = distance
 			found = key
-	if found>=0:
+	if found>=0 and not tuning:
 		select(found)
 	return found

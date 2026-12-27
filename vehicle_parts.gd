@@ -17,18 +17,6 @@ const DEFAULTS := {
 	&"line": &"fuel_line",
 }
 
-# Each row names the task and the input to complete it.
-const JOBS := {
-	&"fasteners": [["Alte Halter lösen", &"timing"], ["Verkleidung ausrichten", &"hold"], ["Halter festziehen", &"timing"]],
-	&"spark_plug": [["Stecker abziehen", &"tap"], ["Alte Kerze herausdrehen", &"timing"], ["Neue Kerze einsetzen", &"hold"], ["Stecker verbinden", &"tap"]],
-	&"drive_belt": [["Spannung lösen", &"hold"], ["Riemen abnehmen", &"tap"], ["Neuen Riemen auflegen", &"timing"], ["Riemen spannen", &"hold"]],
-	&"fuel_line": [["Leitung abkoppeln", &"tap"], ["Neue Leitung ausrichten", &"hold"], ["Anschluss verriegeln", &"timing"]],
-	&"engine_block": [["Motorhalter entriegeln", &"timing"], ["Alten Motor anheben", &"hold"], ["Austauschmotor einsetzen", &"timing"], ["Anschlüsse sichern", &"tap"]],
-	&"fuel_can": [["Tankverschluss öffnen", &"tap"], ["Kraftstoff einfüllen", &"hold"], ["Tankverschluss schließen", &"tap"]],
-	&"tires": [["Alte Radbolzen im Kreuzmuster lösen", &"cross"], ["Rad abnehmen", &"hold"], ["Ersatzreifen ausrichten", &"timing"], ["Radbolzen im Kreuzmuster anziehen", &"cross"]],
-}
-
-
 static func id_for(base: StringName, level: int) -> StringName:
 	return base if level <= 1 else StringName("%s_l%d" % [base, level])
 
@@ -81,4 +69,4 @@ static func item(id: StringName) -> Dictionary:
 		description += "\nTank +%d %%" % roundi(service)
 	return {"name": "%s · Stufe %d" % [data[NAME], level], "stack": data[STACK] if level == 1 else 1,
 		"size": data[SIZE], "system": data[SYSTEM], "service": service, "drift": drift, "durability": durability,
-		"rarity": level, "description": description, "job": JOBS[base], "base": base}
+		"rarity": level, "description": description, "base": base}

@@ -146,6 +146,7 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 	elif not army and not police and not medical and variant.is_empty():
 		# Autos auf der Straße sind nach demselben Prinzip lackiert wie in der Werkstatt.
 		set_paint_job(Kit.street(serial,body_color))
+		set_mods(Mods.street(serial))
 	if army:
 		add_to_group("army_vehicle")
 		var metal := Props.material("#33392e",0.45)

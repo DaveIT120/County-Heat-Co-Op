@@ -323,3 +323,12 @@ Everyone who sells something is a character of their own (`merchants.gd`): 26 pe
 
 - Nobody honks while waiting at a red light, and the car in front gets a moment after it turns green.
 - From inside a car the hood, trunk and wheels are not offered, only the controls you can reach.
+
+## Car parts, workshop and mod garage
+
+- Self-made repairs open one of seven minigames (`car_games/`, base class `car_game.gd`, same technique as the Uhrwerk minigames): dents and screws, spark plug, belt, fuel pipe puzzle, engine crane, fuel can, wheel change. `vehicle_service_dialog.gd` picks the game.
+- Workshops: stop in the yellow bay and use the board. Mechanic Bolle Bremsbacke (`workshop_service.gd`) installs bought or own parts in a short scene; the host applies the result. A better part that is already fitted is kept. Painting is only possible in the mod garage.
+- Attachments (`car_mods.gd`): 22 cosmetic parts in seven slots, rarities 2 to 5. They drop from containers (best odds in workshops, dealers, stashes), and about every twentieth car on the road already has some. `car_mod_rig.gd` measures each body once, so every part fits every car. Models: `art/blender/car_mods.py`.
+- "Lack & Chrom" has two tabs, paint and attachments. Removed parts go back to the inventory for free.
+- Inventory tab "Fahrzeug" (`car_panel.gd`) shows everything fitted to the car you sit in or stand next to. Drag a part onto its slot to install it.
+- Cheat: `/give mod_duck 1` (all ids start with `mod_`).

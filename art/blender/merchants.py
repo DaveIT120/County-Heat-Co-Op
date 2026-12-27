@@ -1162,8 +1162,56 @@ def neonfuchs():
     f.cone(n, [(0.051, -0.268), (0.030, -0.320), (0.0, -0.360)], (0, 0, 0), WHITE, 12)
 
 
+# =================================================================== Mechaniker (baut in der Werkstatt ein, verkauft nichts)
+def bolle():
+    """Bolle Bremsbacke: gestreiftes Werkstatthemd mit Namensschild und Logo auf dem Rücken, Latzhose, Kappe, Lappen."""
+    f = Figure("bolle")
+    shirt, stripe, navy = M("cotton", "#c9d4da"), M("cotton", "#2f5f8f"), M("denim", "#27405c")
+    f.body(skin("#cf9272"), shirt, navy, M("leather", "#4a3524"), sleeve="rolled", cuff=stripe, belt=M("leather", "#3a2a1c"), belly=0.03, wide=0.03, shin=navy)
+    f.head("big", 1.05)
+    f.hair("short", M("hair", "#3b2a1e"))
+    f.beard("full", M("hair", "#3b2a1e"))
+    k, t = "Kopf", "Rumpf"
+    # Kappe mit Schirm nach hinten
+    f.ball(k, (0.134, 0.080, 0.134), (0, 0.262, 0.004), M("cotton", "#c8502a"), 16, 8)
+    f.box(k, (0.180, 0.016, 0.110), (0, 0.250, 0.160), M("cotton", "#c8502a"), 0.008, (0.18, 0, 0))
+    f.box(k, (0.080, 0.034, 0.006), (0, 0.290, -0.110), WHITE, 0.003, (0.35, 0, 0))
+    # Hemd: Streifen, Kragen, Knöpfe, Taschen, Namensschild
+    for x in (-0.205, -0.150, 0.150, 0.205):
+        f.box(t, (0.016, 0.392, 0.272), (x, 0.225, 0), stripe, 0.0)
+    for x in (-1, 1):
+        f.plate(t, [(x * 0.012, 0.415), (x * 0.090, 0.435), (x * 0.105, 0.350), (x * 0.045, 0.345)], 0.012, -0.142, stripe, 0.002)
+        f.box(t, (0.092, 0.084, 0.012), (x * 0.130, 0.262, -0.140), shirt, 0.004)
+        f.box(t, (0.094, 0.018, 0.016), (x * 0.130, 0.302, -0.141), stripe, 0.003)
+        for y in (0.030, -0.040):
+            f.box("Oberarm" + ("L" if x < 0 else "R"), (0.150, 0.016, 0.158), (0, y - 0.060, 0), stripe, 0.0)
+    f.box(t, (0.094, 0.040, 0.006), (-0.130, 0.340, -0.140), WHITE, 0.010)
+    f.box(t, (0.060, 0.008, 0.004), (-0.130, 0.342, -0.1445), M("neutral", "#b8322a"), 0)
+    for i in range(5):
+        f.cyl(t, 0.007, 0.006, (0, 0.120 + i * 0.055, -0.150 if i < 2 else -0.137), WHITE, 'Z', 8)
+    # Rücken: Zahnrad mit gekreuzten Schlüsseln
+    red = M("neutral", "#c8502a")
+    f.ring(t, 0.078, 0.012, (0, 0.250, 0.134), red, 'Z', 24, 6)
+    for i in range(10):
+        a = i * TAU / 10
+        f.box(t, (0.024, 0.024, 0.010), (math.sin(a) * 0.096, 0.250 + math.cos(a) * 0.096, 0.136), red, 0.002, (0, 0, -a))
+    f.bar(t, (-0.050, 0.200, 0.137), (0.050, 0.300, 0.137), 0.014, 0.008, stripe)
+    f.bar(t, (0.050, 0.200, 0.137), (-0.050, 0.300, 0.137), 0.014, 0.008, stripe)
+    # Ölflecken, Werkzeug, Lappen
+    for (x, y, r) in ((0.070, 0.090, 0.022), (-0.080, 0.150, 0.016), (0.120, 0.190, 0.012)):
+        f.cyl(t, r, 0.004, (x, y, -0.137), BLACK, 'Z', 10)
+    f.box("Becken", (0.050, 0.120, 0.030), (0.200, -0.020, 0.030), M("leather", "#6a4426"), 0.006)
+    f.rod("Becken", (0.200, 0.000, 0.030), (0.200, 0.120, 0.030), 0.011, STEEL)
+    f.ring("Becken", 0.020, 0.008, (0.200, 0.135, 0.030), STEEL, 'X', 12, 6)
+    f.box(k, (0.052, 0.022, 0.003), (-0.070, 0.110, -0.1112), M("neutral", "#3a302a"), 0.002, (0, 0, 0.3))
+    n = "Lappen"
+    rag = M("cotton", "#c23b2e")
+    f.box(n, (0.075, 0.150, 0.012), (0, -0.070, 0), rag, 0.004)
+    f.box(n, (0.050, 0.190, 0.010), (0.018, -0.090, 0.012), rag, 0.004, (0, 0, 0.12))
+
+
 for make in (kraehe, motte, qualm, silas, eisenzoll, vito, donnerhall, ruth, seidenstich, zwirn, kohlhammer, konserven, kassandra,
-             enzo, valentina, zimt, karat, opalia, oktan, doerte, schorsch, fritzi, achsbruch, chrom, rabatt, neonfuchs):
+             enzo, valentina, zimt, karat, opalia, oktan, doerte, schorsch, fritzi, achsbruch, chrom, rabatt, neonfuchs, bolle):
     make()
 
 bpy.context.view_layer.update()

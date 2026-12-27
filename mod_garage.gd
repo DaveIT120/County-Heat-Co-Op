@@ -6,8 +6,11 @@ extends Node3D
 const Props := preload("res://prop_mesh.gd")
 const Merge := preload("res://static_merge.gd")
 const Kit := preload("res://paint_kit.gd")
+const Mods := preload("res://car_mods.gd")
 const Sounds := preload("res://field_audio.gd")
 const PRICE := 150
+## Einbau je Anbauteil.
+const MOUNT := 60
 const DEPTH := 8.8
 const WIDTH := 6.6
 const DOOR := Vector2(4.9,2.95)
@@ -295,12 +298,19 @@ func _release() -> void:
 		_set_state.rpc(0,NodePath())
 
 
-## Fertig in der Lackierung. Leeres Ergebnis ist erlaubt: alles ab Werk.
-func finish(job: Dictionary) -> void:
+## Fertig in der Garage. Leeres Ergebnis ist erlaubt: alles ab Werk. Neue Anbauteile kommen aus dem eigenen Inventar.
+func finish(job: Dictionary, extras := {}) -> void:
+	var car := get_node_or_null(car_path) as Node3D
+	var player := _local()
+	var wanted := Mods.clean(extras)
+	if is_instance_valid(car) and player:
+		for slot: StringName in wanted.keys():
+			if wanted[slot]!=car.mods.get(slot,&"") and not player.gear.reserve_vehicle_part(wanted[slot]):
+				wanted.erase(slot)
 	if multiplayer.is_server():
-		_settle(multiplayer.get_unique_id(),job)
+		_settle(multiplayer.get_unique_id(),job,wanted)
 	else:
-		_request_settle.rpc_id(1,job)
+		_request_settle.rpc_id(1,job,wanted)
 
 
 func cancel() -> void:
@@ -319,24 +329,48 @@ func _request_leave() -> void:
 
 
 @rpc("any_peer","call_remote","reliable")
-func _request_settle(job: Dictionary) -> void:
+func _request_settle(job: Dictionary, extras: Dictionary) -> void:
 	if multiplayer.is_server():
-		_settle(multiplayer.get_remote_sender_id(),job)
+		_settle(multiplayer.get_remote_sender_id(),job,extras)
 
 
-func _settle(who: int, job: Dictionary) -> void:
-	if who!=peer:
-		return
+func _settle(who: int, job: Dictionary, extras: Dictionary) -> void:
+	var wanted_mods := Mods.clean(extras)
 	var car := get_node_or_null(car_path) as Node3D
+	var added: Array[StringName] = []
+	var removed: Array[StringName] = []
+	if is_instance_valid(car):
+		for slot: StringName in Mods.SLOTS:
+			var old: StringName = car.mods.get(slot,&"")
+			var new: StringName = wanted_mods.get(slot,&"")
+			if old!=new:
+				if new!=&"":
+					added.append(new)
+				if old!=&"":
+					removed.append(old)
+	if who!=peer or not is_instance_valid(car):
+		# Zu spät: Die mitgeschickten Teile gehen zurück.
+		for slot: StringName in wanted_mods:
+			if not is_instance_valid(car) or car.mods.get(slot,&"")!=wanted_mods[slot]:
+				world.market._hand_over(who,wanted_mods[slot],1)
+		return
 	var wanted := Kit.clean(job,Kit.ZONES.size())
-	if is_instance_valid(car) and wanted!=car.paint_job:
-		world.market._merchant_says(who,"sale" if world.market.account(who).money>=PRICE else "broke")
-		if world.market.pay(who,PRICE):
-			car.set_paint_job(wanted)
+	var painted: bool = wanted!=car.paint_job
+	if painted or not added.is_empty() or not removed.is_empty():
+		var cost := (PRICE if painted else 0)+MOUNT*added.size()
+		world.market._merchant_says(who,"sale" if world.market.account(who).money>=cost else "broke")
+		if cost==0 or world.market.pay(who,cost):
+			car.set_mods(wanted_mods)
+			if painted:
+				car.set_paint_job(wanted)
 			car._publish_condition()
-			_tell(who,"Frisch lackiert · $%d" % PRICE)
+			for id in removed:
+				world.market._hand_over(who,id,1)
+			_tell(who,"Fertig · $%d" % cost if cost>0 else "Teile abgebaut")
 		else:
-			_tell(who,"Nicht genug Geld. Die Lackierung kostet $%d." % PRICE)
+			for id in added:
+				world.market._hand_over(who,id,1)
+			_tell(who,"Nicht genug Geld. Das kostet $%d." % cost)
 	_release()
 
 

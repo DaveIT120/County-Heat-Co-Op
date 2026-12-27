@@ -51,11 +51,16 @@ var _durability := 0.0
 var _burn_sync := 0.0
 var _damage_fx: DamageEffect
 var _paint: StandardMaterial3D
-const WORKSHOP_PAINT := [Color("#ac3d39"),Color("#304f98"),Color("#427758"),Color("#e0c58f"),Color("#30343a"),Color("#dce2e5")]
 var body_color := Color("#466256")
 ## Eigene Farben einzelner Bereiche: {Bereich: Farbe}, siehe paint_kit.gd.
 var paint_job := {}
 var _zone_skins := {}
+## Anbauteile aus der Mod-Garage: {Platz: Teil}, siehe car_mods.gd.
+var mods := {}
+const Mods := preload("res://car_mods.gd")
+var _mod_rig: Node3D
+## Ein Mechaniker arbeitet gerade am Wagen (workshop_service.gd): niemand steigt ein.
+var in_service := false
 var civilian_style := ""
 const CivilianBody := preload("res://civilian_car_body.gd")
 const Kit := preload("res://paint_kit.gd")
@@ -507,7 +512,7 @@ func _request_control(action: StringName,pick: bool) -> void:
 
 
 func _use_control(peer: int, action: StringName,pick := false) -> void:
-	if has_meta("county_taxi"):
+	if has_meta("county_taxi") or in_service and action!=&"exit_car" and action!=&"incapacitated":
 		return
 	var player := _peer_player(peer)
 	if player == null:
@@ -675,36 +680,56 @@ func _request_service(item: StringName, wheel: int) -> void:
 	_finish_service.rpc_id(peer, item, error)
 
 
-func apply_workshop_service(service: StringName, color_index := -1) -> bool:
+## Warum die Werkstatt gerade nichts tun kann, sonst "".
+func workshop_error(service: StringName, wheel := -1) -> String:
 	match service:
 		&"repair":
-			if condition==Vector4(100,100,100,100) and _wheel_health()==Vector4(100,100,100,100):
-				return false
+			return "Der Wagen ist in Ordnung." if condition==Vector4(100,100,100,100) and _wheel_health()==Vector4(100,100,100,100) else ""
+		&"tune":
+			for system: StringName in [&"engine",&"ignition",&"line"]:
+				if VehicleParts.level_of(installed_parts.get(system,VehicleParts.DEFAULTS[system]))<3:
+					return ""
+			return "" if wheel_entities.any(func(entry): return VehicleParts.level_of(entry.part)<3) else "Hier ist schon alles auf Stufe 3 oder besser."
+	var part := VehicleParts.item(service)
+	if part.is_empty():
+		return "Das Teil passt hier nicht."
+	if part.system==&"tires":
+		if wheel<0 or wheel>=wheel_entities.size():
+			return "Welches Rad?"
+		return "Dieser Reifen ist noch gut." if wheel_entities[wheel].health>=99.95 and int(part.rarity)<=VehicleParts.level_of(wheel_entities[wheel].part) else ""
+	var now := VehicleParts.level_of(installed_parts.get(part.system,&"fasteners")) if part.system!=&"fuel" else 5
+	return "Der Tank ist voll." if part.system==&"fuel" and fuel>=99.95 else "Das ist noch gut." if _service_value(part.system)>=99.95 and int(part.rarity)<=now else ""
+
+
+func apply_workshop_service(service: StringName, wheel := -1) -> bool:
+	if not workshop_error(service,wheel).is_empty():
+		return false
+	match service:
+		&"repair":
 			condition = Vector4(100,100,100,100)
-			for wheel in wheel_entities:
-				wheel.set_health(100.0)
+			for entry in wheel_entities:
+				entry.set_health(100.0)
 			burning = false
 			_refresh_damage_effect()
 		&"tune":
-			var upgraded := false
 			for system: StringName in [&"engine",&"ignition",&"line"]:
-				var part: StringName = installed_parts.get(system,VehicleParts.DEFAULTS[system])
-				if VehicleParts.level_of(part)<3:
+				if VehicleParts.level_of(installed_parts.get(system,VehicleParts.DEFAULTS[system]))<3:
 					installed_parts[system] = VehicleParts.id_for(VehicleParts.DEFAULTS[system],3)
-					upgraded = true
-			for wheel in wheel_entities:
-				if VehicleParts.level_of(wheel.part)<3:
-					wheel.part = VehicleParts.id_for(&"tires",3)
-					upgraded = true
-			if not upgraded:
-				return false
+			for entry in wheel_entities:
+				if VehicleParts.level_of(entry.part)<3:
+					entry.part = VehicleParts.id_for(&"tires",3)
 			_update_part_bonuses()
-		&"paint":
-			if color_index<0 or color_index>=WORKSHOP_PAINT.size() or body_color.is_equal_approx(WORKSHOP_PAINT[color_index]):
-				return false
-			set_body_paint(WORKSHOP_PAINT[color_index])
 		_:
-			return false
+			# Ein besseres Teil, das schon drin ist, bleibt drin und wird nur überholt.
+			var system: StringName = VehicleParts.item(service).system
+			var before: StringName = wheel_entities[wheel].part if system==&"tires" else installed_parts.get(system,&"")
+			_apply_service(service,wheel)
+			if before!=&"" and VehicleParts.level_of(before)>VehicleParts.level_of(service):
+				if system==&"tires":
+					wheel_entities[wheel].part = before
+				else:
+					installed_parts[system] = before
+				_update_part_bonuses()
 	_publish_condition()
 	return true
 
@@ -716,6 +741,18 @@ var _shell_skin: StandardMaterial3D
 func set_body_paint(color: Color) -> void:
 	body_color = color
 	paint_job = {}
+	_refresh_damage_effect()
+
+
+func set_mods(value: Dictionary) -> void:
+	mods = Mods.clean(value)
+	if mods.is_empty() and not is_instance_valid(_mod_rig):
+		return
+	if not is_instance_valid(_mod_rig):
+		_mod_rig = preload("res://car_mod_rig.gd").new()
+		_mod_rig.name = "Anbauteile"
+		add_child(_mod_rig)
+	_mod_rig.refresh(self,mods)
 	_refresh_damage_effect()
 
 
@@ -781,7 +818,7 @@ func paint_zone(part: MeshInstance3D, face := -1) -> int:
 func zone_color(zone: int) -> Color:
 	if paint_job.has(zone):
 		return paint_job[zone]
-	if zone in Kit.BODY:
+	if zone in Kit.BODY or zone==Kit.Zone.MODS:
 		return body_color
 	if _zone_skins.has(zone):
 		return Color(_zone_skins[zone][0].get_meta("stock"),1.0)
@@ -935,6 +972,8 @@ func reset_session() -> void:
 	_refresh_damage_effect()
 	fuel = 100.0
 	_service_pending = &""
+	in_service = false
+	set_mods({})
 	_refresh_dashboard()
 
 
@@ -943,7 +982,7 @@ func sync_peer(peer: int) -> void:
 		trunk.snapshot.rpc_id(peer,trunk.inventory.slots,trunk.revision)
 		glovebox.snapshot.rpc_id(peer,glovebox.inventory.slots,glovebox.revision)
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned,passenger_id,_passenger_door_time,rear_id)
-		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job)
+		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job, mods)
 		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel)
 
 
@@ -1352,11 +1391,11 @@ func _publish_state() -> void:
 
 func _publish_condition() -> void:
 	if not multiplayer.get_peers().is_empty():
-		_receive_condition.rpc(condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job)
+		_receive_condition.rpc(condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job, mods)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: Vector4, tire_parts: Array, upgrades: Dictionary, fire: bool, wreck: bool, vanished := false, paint_color := Color.TRANSPARENT, job: Variant = null) -> void:
+func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: Vector4, tire_parts: Array, upgrades: Dictionary, fire: bool, wreck: bool, vanished := false, paint_color := Color.TRANSPARENT, job: Variant = null, extras: Variant = null) -> void:
 	condition = parts
 	fuel = fuel_value
 	hood_open = opened
@@ -1377,6 +1416,8 @@ func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: 
 		set_paint_job(job if job is Dictionary else paint_job)
 	else:
 		_refresh_damage_effect()
+	if extras is Dictionary and extras!=mods:
+		set_mods(extras)
 	if vanished and not despawned:
 		_hide_wreck()
 

@@ -2,9 +2,9 @@ extends RefCounted
 ## Farben für einzelne Teile von Autos und Waffen. Autos: {Bereich: Farbe} mit den Bereichen aus ZONES.
 ## Waffen: {laufende Nummer des Modellteils: Farbe}, die Nummern vergibt weapon_models.gd beim Bauen.
 
-enum Zone { HOOD, FRONT, REAR, ROOF, FRONT_LEFT, FRONT_RIGHT, SIDE_LEFT, SIDE_RIGHT, DOOR_LEFT, DOOR_RIGHT, TRUNK, TRIM, RIMS, TIRES, SEATS, CABIN, GLASS }
+enum Zone { HOOD, FRONT, REAR, ROOF, FRONT_LEFT, FRONT_RIGHT, SIDE_LEFT, SIDE_RIGHT, DOOR_LEFT, DOOR_RIGHT, TRUNK, TRIM, RIMS, TIRES, SEATS, CABIN, GLASS, MODS }
 const ZONES := ["Motorhaube","Front","Heck","Dach und Säulen","Kotflügel links","Kotflügel rechts","Seite links","Seite rechts",
-	"Fahrertür","Beifahrertür","Heckklappe","Zierteile und Stoßstangen","Felgen","Reifen","Sitze","Innenraum","Scheiben"]
+	"Fahrertür","Beifahrertür","Heckklappe","Zierteile und Stoßstangen","Felgen","Reifen","Sitze","Innenraum","Scheiben","Anbauteile"]
 ## Alles, was zur Karosserie gehört, für „ganze Karosserie“.
 const BODY := [Zone.HOOD,Zone.FRONT,Zone.REAR,Zone.ROOF,Zone.FRONT_LEFT,Zone.FRONT_RIGHT,Zone.SIDE_LEFT,Zone.SIDE_RIGHT,Zone.DOOR_LEFT,Zone.DOOR_RIGHT,Zone.TRUNK]
 const SWATCHES := ["#f4f4f0","#b9bdc1","#6f767c","#30353a","#101214","#5a3a28",

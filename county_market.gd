@@ -6,14 +6,13 @@ const Van := preload("res://market_van.gd")
 const Merchants := preload("res://merchants.gd")
 const Stand := preload("res://merchant_stand.gd")
 const Parts := preload("res://vehicle_parts.gd")
-const WORKSHOP_PRICES := {&"repair": 300, &"tune": 450, &"paint": 90,
+## Arbeitslohn, wenn man das Teil selbst mitbringt.
+const LABOR := 15
+const WORKSHOP_PRICES := {&"repair": 300, &"tune": 450,
 	&"fasteners": 12, &"spark_plug": 24, &"drive_belt": 20, &"fuel_line": 32,
 	&"engine_block": 70, &"fuel_can": 20, &"tires": 35}
-const SERVICE_NAMES := {&"repair": "Reparieren", &"tune": "Tuning Stufe 3", &"paint": "Lackfarbe wählen"}
 
 var _workshop_controls := {}
-var _paint_action: StringName
-var _paint_vehicle: NodePath
 
 var world: Node3D
 const ShadyDealer := preload("res://county_shady_dealer.gd")
@@ -160,67 +159,58 @@ func _build_workshop(building: Node3D) -> void:
 	for side in [-1,1]:
 		Props.box(bay,Vector3(0.10,0.02,5.6),Vector3(side*1.6,0.025,0),stripe)
 	var counter := Props.pivot(building,Vector3(-3.45,0.095,-1.7))
-	var board := Props.material("#304750")
 	var title := Label3D.new()
 	title.text = "WERKSTATT · SERVICE"
 	title.font_size = 30
 	title.pixel_size = 0.004
 	counter.add_child(title)
 	title.position = Vector3(0,2.4,0.17)
-	Props.box(counter,Vector3(2.8,1.9,0.18),Vector3.UP*1.14,board)
-	var i := 0
-	for service: StringName in WORKSHOP_PRICES:
-		var action := StringName("workshop_%s_%s" % [building.name,service])
-		var at := Vector3((i%2-0.5)*1.37,1.90-float(i/2)*0.35,0.15)
-		var control := Props.area(counter,Vector3(1.29,0.31,0.24),at,action)
-		_workshop_controls[action] = {"control":control,"bay":bay,"service":service}
-		var label := Label3D.new()
-		label.text = workshop_prompt(action)
-		label.font_size = 24
-		label.pixel_size = 0.0025
-		counter.add_child(label)
-		label.position = at+Vector3.BACK*0.13
-		i += 1
+	Props.box(counter,Vector3(2.8,1.9,0.18),Vector3.UP*1.14,Props.material("#304750"))
+	Props.box(counter,Vector3(2.5,1.55,0.02),Vector3(0,1.18,0.10),Props.material("#1d2c33"))
+	var action := StringName("workshop_%s" % building.name)
+	var control := Props.area(counter,Vector3(2.8,1.9,0.34),Vector3(0,1.14,0.10),action)
+	_workshop_controls[action] = {"control":control,"bay":bay,"site":building}
+	var offer := Label3D.new()
+	offer.text = "Wagen in die Bucht stellen.\nUnser Mechaniker baut ein.\n\nREPARATUR  $%d\nTUNING STUFE 3  $%d\nTEILE AB  $%d" % [WORKSHOP_PRICES[&"repair"],WORKSHOP_PRICES[&"tune"],WORKSHOP_PRICES[&"fasteners"]]
+	offer.font_size = 40
+	offer.pixel_size = 0.0032
+	offer.modulate = Color("#ffdf9c")
+	offer.position = Vector3(0,1.20,0.12)
+	offer.visibility_range_end = 25.0
+	counter.add_child(offer)
 
 
-func workshop_prompt(action: StringName) -> String:
-	var service: StringName = _workshop_controls[action].service
-	var title: String = SERVICE_NAMES.get(service,"")
-	if title.is_empty():
-		title = Parts.PARTS[service][Parts.NAME]
-	return "%s · $%d" % [title,WORKSHOP_PRICES[service]]
+func workshop_prompt(_action: StringName) -> String:
+	return "Mit der Werkstatt sprechen"
 
 
 func use_workshop(action: StringName) -> void:
-	if _workshop_controls.get(action,{}).get("service")==&"paint":
-		var car := _vehicle_in_bay(_workshop_controls[action].bay)
-		if not car:
-			_show_workshop_feedback("Eigenes Fahrzeug in der markierten Bucht abstellen.")
+	var player: CharacterBody3D = world.field_site._pickup_player(multiplayer.get_unique_id())
+	if player and _workshop_controls.has(action):
+		world.open_workshop(player.gear,action)
+
+
+## Wagen, der gerade in der Bucht dieser Werkstatt steht.
+func workshop_car(action: StringName) -> Node3D:
+	return _vehicle_in_bay(_workshop_controls[action].bay) if _workshop_controls.has(action) else null
+
+
+## order: {service: repair, tune oder ein Teil, install: einbauen lassen, own: eigenes Teil, wheel: Rad}
+func order_workshop(action: StringName, order: Dictionary) -> void:
+	if order.get("own",false):
+		var player: CharacterBody3D = world.field_site._pickup_player(multiplayer.get_unique_id())
+		if not player or not player.gear.reserve_vehicle_part(order.service):
 			return
-		_paint_action = action
-		_paint_vehicle = car.get_path()
-		world.paint_dialog.offer(PackedColorArray(car.WORKSHOP_PAINT),car.body_color,WORKSHOP_PRICES[&"paint"])
-		world._show_panel(world.paint_dialog)
-		return
-	_send_workshop_purchase(action)
-
-
-func confirm_workshop_paint(index: int) -> void:
-	world._show_panel(null)
-	_send_workshop_purchase(_paint_action,index,_paint_vehicle)
-
-
-func _send_workshop_purchase(action: StringName, color_index := -1, target := NodePath()) -> void:
 	if multiplayer.is_server():
-		_workshop_purchase(multiplayer.get_unique_id(),action,color_index,target)
+		_workshop_purchase(multiplayer.get_unique_id(),action,order)
 	else:
-		_request_workshop.rpc_id(1,action,color_index,target)
+		_request_workshop.rpc_id(1,action,order)
 
 
 @rpc("any_peer","call_remote","reliable")
-func _request_workshop(action: StringName, color_index: int, target: NodePath) -> void:
+func _request_workshop(action: StringName, order: Dictionary) -> void:
 	if multiplayer.is_server():
-		_workshop_purchase(multiplayer.get_remote_sender_id(),action,color_index,target)
+		_workshop_purchase(multiplayer.get_remote_sender_id(),action,order)
 
 
 func _vehicle_in_bay(bay: Node3D) -> Node3D:
@@ -233,31 +223,50 @@ func _vehicle_in_bay(bay: Node3D) -> Node3D:
 	return null
 
 
-func _workshop_purchase(peer: int, action: StringName, color_index := -1, target := NodePath()) -> void:
+func workshop_cost(order: Dictionary) -> int:
+	return LABOR if order.get("own",false) else int(WORKSHOP_PRICES.get(order.get("service",&""),0))
+
+
+func _workshop_purchase(peer: int, action: StringName, order: Dictionary) -> void:
+	var service := StringName(str(order.get("service","")))
+	var own := bool(order.get("own",false)) and Parts.is_part(service)
+	var error := _workshop_error(peer,action,service,own,bool(order.get("install",true)),int(order.get("wheel",-1)))
+	if not error.is_empty():
+		_workshop_feedback(peer,error)
+		# Ein mitgegebenes eigenes Teil geht zurück.
+		if own:
+			_hand_over(peer,service,1)
+		return
+	var cost := workshop_cost({"service":service,"own":own})
+	_merchant_says(peer,"sale")
+	pay(peer,cost)
+	if Parts.PARTS.has(service) and not own and not order.get("install",true):
+		_hand_over(peer,service,1)
+		return
+	_workshop_feedback(peer,"Bezahlt: $%d" % cost)
+	world.workshop.start(_workshop_controls[action].site,_vehicle_in_bay(_workshop_controls[action].bay),service,int(order.get("wheel",-1)),peer)
+
+
+func _workshop_error(peer: int, action: StringName, service: StringName, own: bool, install: bool, wheel: int) -> String:
 	var player: CharacterBody3D = world.field_site._pickup_player(peer)
 	var entry: Dictionary = _workshop_controls.get(action,{})
-	if not player or entry.is_empty() or player.health<=0 or player.car_pose>0.03 or player.global_position.distance_to(entry.control.global_position)>3.5:
-		return
-	var wallet := account(peer)
-	var service: StringName = entry.service
-	var cost: int = WORKSHOP_PRICES[service]
-	_merchant_says(peer,"broke" if wallet.money<cost else "sale")
-	if wallet.money<cost:
-		_workshop_feedback(peer,"Nicht genug Geld.")
-		return
-	if Parts.PARTS.has(service):
-		_hand_over(peer,service,1)
-	else:
+	if not player or entry.is_empty() or player.health<=0 or player.car_pose>0.03 or player.global_position.distance_to(entry.control.global_position)>4.5:
+		return "Komm näher an die Tafel."
+	if not own and not WORKSHOP_PRICES.has(service):
+		return "Das gibt es hier nicht."
+	if own or install:
 		var vehicle := _vehicle_in_bay(entry.bay)
-		if not vehicle or (service==&"paint" and target!=vehicle.get_path()):
-			_workshop_feedback(peer,"Eigenes Fahrzeug in der markierten Bucht abstellen.")
-			return
-		if not vehicle.apply_workshop_service(service,color_index):
-			_workshop_feedback(peer,"Dieser Service ist bereits erledigt.")
-			return
-	wallet.money -= cost
-	_publish(peer,wallet)
-	_workshop_feedback(peer,"Bezahlt: $%d" % cost)
+		if not vehicle:
+			return "Stell dein Auto zuerst in die markierte Bucht."
+		if vehicle.in_service:
+			return "Der Mechaniker arbeitet schon an dem Wagen."
+		var reason: String = vehicle.workshop_error(service,wheel)
+		if not reason.is_empty():
+			return reason
+	if account(peer).money<workshop_cost({"service":service,"own":own}):
+		_merchant_says(peer,"broke")
+		return "Nicht genug Geld."
+	return ""
 
 
 func purchase_display_car(peer: int, car: Node3D) -> void:
@@ -545,7 +554,9 @@ func _buy(peer: int, item: StringName) -> void:
 
 ## Gekauftes kommt ins Inventar. Was nicht hineinpasst, legt der Host auf den Tresen oder die Werkbank.
 func _hand_over(peer: int, item: StringName, quantity: int) -> void:
-	_owed[peer] = {"item":item,"quantity":quantity+(int(_owed[peer].quantity) if _owed.get(peer,{}).get("item",&"")==item else 0)}
+	if not _owed.has(peer):
+		_owed[peer] = {}
+	_owed[peer][item] = quantity+int(_owed[peer].get(item,0))
 	if peer==multiplayer.get_unique_id():
 		_receive_goods(item,quantity)
 	else:
@@ -574,10 +585,10 @@ func _return_goods(item: StringName, quantity: int, rest: int) -> void:
 
 func _settle_goods(peer: int, item: StringName, quantity: int, rest: int) -> void:
 	var open: Dictionary = _owed.get(peer,{})
-	if open.get("item",&"")!=item or quantity<=0:
+	if int(open.get(item,0))<=0 or quantity<=0:
 		return
-	quantity = mini(quantity,int(open.quantity))
-	open.quantity = int(open.quantity)-quantity
+	quantity = mini(quantity,int(open[item]))
+	open[item] = int(open[item])-quantity
 	rest = clampi(rest,0,quantity)
 	if rest==0:
 		return

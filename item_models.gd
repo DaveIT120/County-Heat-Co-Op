@@ -55,6 +55,8 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		_basketball(root)
 	elif Catalog.Valuables.ITEMS.has(id):
 		Catalog.Valuables.model(root,id)
+	elif Catalog.CarMods.is_mod(id):
+		preload("res://car_mod_rig.gd").build_item(root,id)
 	elif id == &"primary_ammo":
 		_primary_ammo(root)
 	elif Catalog.AMMO.has(id):

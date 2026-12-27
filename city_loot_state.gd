@@ -108,6 +108,12 @@ func activate(prop, peer := 0) -> void:
 		if is_instance_valid(world.bar.cast):
 			world.bar.cast.loot_taken(world.security.owner_of(prop))
 		var pickup: StringName = get_parent().spawn_collectible(prop.reward,1,{"loot_token":token} if not token.is_empty() else {},at)
+		# Mit etwas Glück liegt noch ein Anbauteil fürs Auto dabei.
+		if prop.kind!="loose":
+			var owner_site: Node = world.security.owner_of(prop)
+			var tuned: StringName = preload("res://car_mods.gd").find(str(owner_site.get_meta("kind","")) if is_instance_valid(owner_site) else "")
+			if tuned!=&"":
+				get_parent().spawn_collectible(tuned,1,{},at+prop.global_basis.orthonormalized()*Vector3(0.42,0.12,0.30))
 		if prop.has_meta("bonus_loot"):
 			var extras: Array = prop.get_meta("bonus_loot")
 			for i in extras.size():

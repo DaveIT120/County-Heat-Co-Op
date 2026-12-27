@@ -11,6 +11,7 @@ als eigenes Objekt zum Bearbeiten. Beim Export werden die Teile pro Drehpunkt zu
 | `heist_van.blend` / `heist_van.py` | Vespers Van: Karosserie mit Innenraum, Rad, Schiebetür, Hecktüren | `heist_van.glb` |
 | `heist_boss.blend` / `heist_boss.py` | Direktor Kranich: Körperteile pro Gelenk von `crew_model.gd`, Rockschöße, Monokelkette, Prothesen-Zahnräder, Rückenuhr mit Zeigern und Pendel, Revolver | `heist_boss.glb` |
 | `make_boss_textures.py` / `tex_boss/` | Texturen für Kranich (Nadelstreifen-Gehrock, Brokat, graviertes Messing, Stahl, Leder, Seide, Haar, Leinen, Zifferblatt) | `art/blender/tex_boss/*.png` (in der .glb eingebettet) |
+| `car_mods.py` | 22 Anbauteile fürs Auto (auch mit `pip install bpy`) | `models/car_mods.glb` |
 | `merchants.py` | Alle Händler, ein Teil je Gelenk von `crew_model.gd` (läuft auch mit `pip install bpy`) | `models/merchants.glb` |
 | `make_textures.py` | Kachelbare Detail- und Normal-Texturen (16 Ebenen) | `heist_central/textures/surface_{detail,normal}.png` |
 | `kit.py` | Gemeinsame Hilfsfunktionen (Koordinaten im Godot-System über `gd(x, y, z)`) | – |

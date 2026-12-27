@@ -204,7 +204,10 @@ func run() -> void:
 	await frames(5)
 	population._disembark(police)
 	population._disembark(medics)
-	await frames(60)
+	# Wer die Taten von eben gesehen hat, darf jetzt nicht dazwischenfunken.
+	for i in 60:
+		w.crime._state(1).stars = 0
+		await frames(1)
 	check(police.crew[0].nameplate.text.contains("Ermittelt") or police.crew[0].nameplate.text.contains("Sammelt Beweis"),"ohne Sterne wird ermittelt (%s)" % police.crew[0].nameplate.text.replace("\n"," "))
 	w.crime._state(1).stars = 1
 	w.crime._state(1).nonlethal = true

@@ -132,11 +132,12 @@ static func weapon(id: StringName) -> Dictionary:
 
 
 const Valuables := preload("res://city_valuables.gd")
+const CarMods := preload("res://car_mods.gd")
 
 
 static func item_ids() -> PackedStringArray:
 	var ids := PackedStringArray(["grenade","basketball"])
-	for catalog in [WEAPONS, AMMO, PARTS, Outfits.ITEMS, Valuables.ITEMS]:
+	for catalog in [WEAPONS, AMMO, PARTS, Outfits.ITEMS, Valuables.ITEMS, CarMods.ITEMS]:
 		ids.append_array(PackedStringArray(catalog.keys()))
 	ids.append_array(PackedStringArray(VehicleParts.item_ids()))
 	ids.sort()
@@ -153,6 +154,8 @@ static func item(id: StringName) -> Dictionary:
 	if Valuables.ITEMS.has(id):
 		var v: Array = Valuables.ITEMS[id]
 		return {"name":v[0],"stack":v[1],"size":v[2],"rarity":v[3],"value":v[5],"description":"%s  ·  Richtwert: %d" % [v[4],v[5]]}
+	if CarMods.is_mod(id):
+		return CarMods.item(id)
 	if WEAPONS.has(id):
 		var spec := weapon(id)
 		if COLLECTORS.has(id):

@@ -16,6 +16,8 @@ const PLACES := {
 	"garage":[&"schorsch",&"fritzi",&"achsbruch"],
 	"dealer":[&"chrom",&"rabatt"],
 	"paint":[&"neonfuchs"],
+	## Verkauft nichts: baut in allen Werkstätten ein (workshop_service.gd).
+	"mechanic":[&"bolle"],
 }
 const HIPS := "Becken"
 const PEOPLE := {
@@ -99,6 +101,11 @@ const PEOPLE := {
 	&"achsbruch":{"name":"Iwan Achsbruch","title":"Braucht keinen Wagenheber","skin":"#d9a080","hair":"#3a2a20","eyes":"#6a5a4a",
 		"greet":["Auto kaputt? Ich hebe. Du schraubst. Nein. Ich mache beides.","Reifen ist wie Brot. Rund. Schwarz. Gesund.","Kleine Reparatur. Große Rechnung. So ist Leben."],
 		"sale":["Gut. Fahr. Nicht gegen Wand.","Stark. Wie Iwan."],"broke":["Kein Geld. Dann trägst du Motor. Bis Abend."],"fear":["Jetzt Iwan ist traurig. Das ist schlecht für dich."]},
+	&"bolle":{"name":"Bolle Bremsbacke","title":"Mechaniker · Hände wie Schraubstöcke","skin":"#cf9272","hair":"#3b2a1e","eyes":"#4a5a4a",
+		"swing":{"Lappen":[HIPS,Vector3(-0.150,0.040,0.140)]},
+		"greet":["Nicht reden, ich höre dem Motor zu.","Finger weg, das ist heiß. Das auch."],
+		"sale":["Fertig. Das Klappern jetzt ist Absicht.","So. Die Schraube hier war übrig. Schenk ich dir.","Läuft wie geschmiert. Ist auch frisch geschmiert.","Erledigt. Fahr vorsichtig. Haha. Nein, im Ernst."],
+		"broke":["Umsonst mach ich nur Geräusche."],"fear":["Ich bin nur der Mechaniker!"]},
 	&"chrom":{"name":"Rocky Chrom","title":"Autohaus · Der König der Anzahlung","skin":"#c98a62","hair":"#1a1412","eyes":"#3a2a1a",
 		"swing":{"Autoschluessel":[HIPS,Vector3(0.150,0.030,-0.150)]},
 		"greet":["Baby, dieser Wagen hat auf dich gewartet. Seit 1974.","Ein Vorbesitzer. Rentner. Fuhr nur nachts vor der Polizei weg.","Setz dich rein. Riechst du das? Das ist Freiheit. Und ein bisschen Fisch."],

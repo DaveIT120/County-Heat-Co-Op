@@ -7,7 +7,7 @@ const Outfits := preload("res://outfit_catalog.gd")
 const VehicleParts := preload("res://vehicle_parts.gd")
 const FILE := "user://county_encyclopedia.cfg"
 enum State { LOCKED, BUYABLE, MISSING, FOUND }
-const TABS := ["Sammlerstücke","Waffen","Aufsätze","Munition","Kleidung","Beute","Fahrzeugteile"]
+const TABS := ["Sammlerstücke","Waffen","Aufsätze","Munition","Kleidung","Beute","Fahrzeugteile","Anbauteile"]
 
 static var _profile := ""
 static var _found := {}
@@ -86,6 +86,9 @@ static func entries(tab: String) -> Array[StringName]:
 			result.append_array([&"loot_bag",&"basketball"])
 			_by_rarity(result)
 		"Fahrzeugteile": result.assign(VehicleParts.PARTS.keys())
+		"Anbauteile":
+			result.assign(Catalog.CarMods.ITEMS.keys())
+			_by_rarity(result)
 	return result
 
 
@@ -112,6 +115,8 @@ static func status(id: StringName, market: Node, peer: int) -> Dictionary:
 		return {"state":State.FOUND,"note":"Nachkaufen · $%d" % market.price(id) if Catalog.COLLECTORS.has(id) else ""}
 	if Catalog.COLLECTORS.has(id):
 		return {"state":State.MISSING,"note":"Irgendwo in County Heat"}
+	if Catalog.CarMods.is_mod(id):
+		return {"state":State.MISSING,"note":"Werkstätten, Autohäuser, getunte Autos"}
 	if Catalog.KEEPSAKES.has(id):
 		return {"state":State.MISSING,"note":"Belohnung einer Mission"}
 	if Catalog.WEAPONS.has(id) or Catalog.PARTS.has(id) or Catalog.AMMO.has(id) or id==&"grenade":
