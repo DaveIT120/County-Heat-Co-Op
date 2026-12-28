@@ -168,6 +168,8 @@ func handle_input(event: InputEvent) -> bool:
 		if event.is_action_pressed("fire") and sip_time<=0 and not player.phone_raised:
 			sip_time = Drinks.MENU[drink_index].duration
 		return not event is InputEventMouseMotion and not event.is_action("toggle_camera")
+	if site and site.get_parent().brawl.input(event,self):
+		return true
 	if _can_use_fists() and fists.input(event, self):
 		return true
 	if held_item != &"" and held_item!=&"loot_bag" and event.is_action(&"aim_weapon"):
@@ -278,7 +280,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	if available and site and _focus==&"" and site.get_parent().get("heist"):
 		_focus = site.get_parent().heist.nearby_focus(player)
 	_cleanable = available and site and not driving and not dragging() and not carrying_cargo() and site.get_parent().gore.reachable(player)!=0
-	_gather_options(available and site!=null,driving)
+	_gather_options(available and site!=null and not site.get_parent().brawl.mine(),driving)
 	if _take_pressed and available and not _finish_off():
 		_interact()
 	available = available and not busy()
@@ -308,7 +310,13 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	else:
 		_third_shot_queued = false
 	_update_throw(delta, available and not driving)
-	fists.update(delta, self, available and _can_use_fists())
+	var boxing: bool = site!=null and site.get_parent().brawl.mine()
+	fists.update(delta, self, available and _can_use_fists() and not boxing)
+	rig.hand_drag = Vector3.ZERO
+	if boxing:
+		fists.pose = site.get_parent().brawl.pose()
+		if site.get_parent().brawl.grab>=0:
+			rig.hand_drag = Vector3(-1.0 if site.get_parent().brawl.grab==0 else 1.0,site.get_parent().brawl.drag.x,site.get_parent().brawl.drag.y)
 	_take_pressed = false
 	_fire_pressed = false
 	_mount_aim_pressed = false

@@ -204,13 +204,18 @@ func _wake(entry: Dictionary, actor: Citizen, scared: bool) -> void:
 	if actor.has_meta("gang"):
 		world.gangs._provoke(int(actor.get_meta("gang")),int(entry.by))
 	elif scared and not actor.uniform and actor.reports_to_police():
-		var player := world.players.get_node_or_null(str(entry.by)) as Node3D
-		var now: float = world.clock.seconds()
-		actor.panic_until = now+12.0
-		actor.panic_since = now
-		actor.panic_peer = int(entry.by)
-		actor.panic_at = player.global_position if player else actor.global_position
-		actor.panic_saw = false
-		actor.panic_goal = Vector3.INF
-		actor.panic_check = INF
-		actor.navigation.clear()
+		scare(actor,int(entry.by))
+
+
+## Rennt vor dem Spieler weg.
+func scare(actor: Citizen, peer: int) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as Node3D
+	var now: float = world.clock.seconds()
+	actor.panic_until = now+12.0
+	actor.panic_since = now
+	actor.panic_peer = peer
+	actor.panic_at = player.global_position if player else actor.global_position
+	actor.panic_saw = false
+	actor.panic_goal = Vector3.INF
+	actor.panic_check = INF
+	actor.navigation.clear()

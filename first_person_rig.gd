@@ -78,8 +78,11 @@ var _running := 0.0
 var _ads_weight := 0.0
 var _pistol_held := false
 var _customizing := false
+var _crouching := 0.0
 ## Lehnen (player.gd tilt): die Waffe oder die Fäuste kippen sichtbar mit.
 var lean := 0.0
+## Faustkampf: Hand (-1/1), die gerade mit der Maus geführt wird, und wie weit.
+var hand_drag := Vector3.ZERO
 var _recoil := 0.0
 ## 1 = linke Hand hat die Waffe losgelassen.
 var _release := 0.0
@@ -588,6 +591,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	if is_instance_valid(_carried_twin):
 		_carried_twin.visible = _carried.visible
 	_update_service_prop(service_item if servicing and (service.x>=0.30 or service.y<0.0) else &"")
+	_crouching = posture.x
 	var can_aim := visible_view and _pistol_held and action == &"" and not _customizing
 	_ads_weight = move_toward(_ads_weight, float(aiming and can_aim), delta * 8.5)
 	var unsteady := 1.0 - _ads_weight
@@ -1105,18 +1109,43 @@ func _pose_sneak(style: int, time: float) -> void:
 	_connect_arms(0.18)
 
 
+## Haken, Körpertreffer und Schlag von oben: eigener Weg der Faust (kind wie county_brawl.gd CODE).
+func _swing_hand(hand: Node3D, side: float, reach: float, kind: float) -> void:
+	var out := minf(1.0, reach)
+	var arc := sin(PI * out)
+	var rest := Vector3(side * 0.22, -0.18, -0.47)
+	if kind > 0.7:
+		hand.position = rest.lerp(Vector3(-side * 0.09, -0.035, -0.70), out) + Vector3(side * 0.17 * arc, 0.02 * arc, 0.0)
+		hand.rotation = Vector3(-0.10, side * 1.15 * out, side * 0.75 * out)
+	elif kind > 0.5:
+		hand.position = rest.lerp(Vector3(side * 0.03, -0.30, -0.86), out) + Vector3(0, -0.10 * arc, 0)
+		hand.rotation = Vector3(-0.30 * out, side * 0.25, side * 0.45)
+	else:
+		hand.position = rest.lerp(Vector3(side * 0.02, -0.02, -0.76), out) + Vector3(0, 0.26 * arc, 0.06 * arc)
+		hand.rotation = Vector3(0.95 * arc - 0.75 * out, side * 0.12, side * 0.12)
+
+
 func _pose_fists(fists: Vector3) -> void:
 	var strength := maxf(absf(fists.y), fists.z)
 	for index in range(2):
 		var side := -1.0 if index == 0 else 1.0
 		var hand := _left if index == 0 else _right
 		var reach := fists.y if side == signf(fists.x) else 0.0
+		if reach > 0.0 and absf(fists.x) < 0.95:
+			_swing_hand(hand, side, reach, absf(fists.x))
+			continue
 		var windup := minf(0.0, reach)
 		var push := maxf(0.0, reach)
 		var at := Vector3(side * (0.25 + push * -0.13 - windup * 0.13), -0.21 + push * 0.07, -0.50 - push * 0.44 - windup * 0.21)
 		at = at.lerp(Vector3(side * 0.13, 0.018 + side * 0.022, -0.38), fists.z)
 		hand.position = hand.position.lerp(at, clampf(strength + 0.26, 0.0, 1.0))
 		hand.rotation = Vector3(-0.18 + windup - fists.z * 0.55, side * (0.10 + push * 0.32), side * (0.27 - push * 0.18 + fists.z * 0.42))
+		if fists.y == 0.0 and fists.z > 0.9:
+			# Block: Die Arme gehen dorthin, wohin die Maus sie führt; geduckt vor den Bauch.
+			hand.position += Vector3(fists.x * 0.17, -0.02 * absf(fists.x) - _crouching * 0.13, -0.03)
+			hand.rotation.z -= fists.x * 0.35
+		if hand_drag.x == side:
+			hand.position += Vector3(hand_drag.y * 0.17, -hand_drag.z * 0.17, 0.05 + maxf(0.0, -hand_drag.z) * 0.05)
 
 
 ## Mündung der Ich-Waffe als Ort in der Welt. Die Waffe hat ihre eigene Kamera mit anderem Blickwinkel;

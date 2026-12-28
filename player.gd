@@ -85,6 +85,8 @@ var _wants_crouch := false
 var prone := 0.0
 var tilt := 0.0
 var _tilted := false
+## Ausfallschritt im Faustkampf (county_brawl.gd), klingt von allein ab.
+var dash := Vector3.ZERO
 var _prone_held := false
 var _prone_heading := 0.0
 var _duck_time := -1.0
@@ -525,6 +527,10 @@ func _lean_shift(amount: float) -> Vector3:
 	var near := clampf(amount,-1.0,1.0)
 	var far := amount-near
 	return Vector3(near*LEAN_REACH+far*LEAN_FAR,-absf(near)*0.05-absf(far)*0.13,0)
+
+
+func posture_low() -> bool:
+	return (_posture if is_multiplayer_authority() else _remote_posture).x>0.5
 
 
 func lying() -> bool:
@@ -1048,6 +1054,9 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	var movement_speed := pace*(Outfits.run_multiplier(gear.outfit[&"vest"]) if running else Outfits.movement_multiplier(gear.outfit[&"vest"]))*heist_time_scale*(0.58 if burdened else 1.0)*(0.5 if limping and _limps() else 1.0)*float(field_site.get_parent().gangs.powers.pace())
 	if tilt!=0.0:
 		movement_speed = minf(movement_speed,lerpf(SPEED,1.6,minf(1.0,absf(tilt)*0.75)))
+	if field_site.get_parent().brawl.mine():
+		running = false
+		movement_speed = minf(movement_speed,2.6)
 	if prone>0.3 or _prone_held:
 		# Kriechen, in Schüben mit den Ellbogen.
 		_crawl = fposmod(_crawl+direction.length()*delta*4.2,TAU)
@@ -1057,6 +1066,9 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		running = false
 		velocity.y = minf(velocity.y,0.0)
 	var motion := _slide_heading * _slide_speed if _slide_remaining > 0.0 else direction * movement_speed
+	if dash!=Vector3.ZERO:
+		motion += dash
+		dash = dash.move_toward(Vector3.ZERO,delta*17.0)
 	velocity.x = motion.x
 	velocity.z = motion.z
 	if flight:

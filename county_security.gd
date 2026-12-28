@@ -1987,6 +1987,9 @@ func is_subdued(actor: Node3D) -> bool:
 
 
 func pose_subdued(actor: Citizen, delta: float) -> bool:
+	if world.brawl and world.brawl.holds(actor):
+		world.brawl.tend(actor,delta)
+		return true
 	if world.ordnance and world.ordnance.controls(actor,delta):
 		return true
 	if actor.maimed():

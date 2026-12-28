@@ -791,6 +791,10 @@ func _lay_down() -> void:
 ## Deckung (county_cover.gd): liegen 0 bis 1 und um die Ecke lehnen -2 bis 2.
 var low := 0.0
 var peek := 0.0
+## Faustkampf (county_brawl.gd): Haltung der Hände wie bei Spielern, und wie tief er geduckt ist.
+var brawl := Vector3.ZERO
+var brawl_low := 0.0
+var keep_facing := false
 var low_goal := 0.0
 var peek_goal := 0.0
 var _stance_sent := Vector2.ZERO
@@ -903,7 +907,9 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 		knock = knock.move_toward(Vector3.ZERO,delta*8.0)
 	var fleeing := activity.begins_with("Flieht")
 	var flat := movement.slide(Vector3.UP)
-	if flat.length_squared()>0.00005:
+	if keep_facing:
+		pass
+	elif flat.length_squared()>0.00005:
 		var heading := atan2(-flat.x,-flat.z)
 		rotation.y = heading if fleeing else lerp_angle(rotation.y,heading,1.0-exp(-10.0*delta))
 	elif response_look.is_finite():
@@ -975,14 +981,14 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 			"Repariert Sicherheitstechnik":
 				mode = Vector2(fposmod(idle_time*0.32,1.0),-5)
 				prop = &"wire_cutters"
-		if mode.x<0.0 and not armed and not laying and not surrender and strike<=0.0 and reaction<=0.0 and call_progress<0.0:
+		if mode.x<0.0 and brawl==Vector3.ZERO and not armed and not laying and not surrender and strike<=0.0 and reaction<=0.0 and call_progress<0.0:
 			mode = _casual_activity(local_motion.length_squared()>0.05)
 			if phone_lamp:
 				mode = Vector2(0.5,-13)
 			if mode.y==-13.0:
 				prop = &"county_phone"
 		body.expression = _expression(activity,laying,surrender)
-		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,float(seated),duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0),mode,prop,Vector2.ZERO,0.0,false,0 if lost_arms==4 else 1)
+		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,float(seated),duty_weapon,0.0,-1.0,brawl if brawl!=Vector3.ZERO else Vector3(1.0,strike*2.7,0.0),mode,prop,Vector2(brawl_low,0.0),0.0,false,0 if lost_arms==4 else 1)
 		if activity=="Schwankt" and not laying:
 			body._torso.rotation.z += sin(idle_time*1.3)*0.10
 			body._head.rotation.z = sin(idle_time*0.9)*0.12

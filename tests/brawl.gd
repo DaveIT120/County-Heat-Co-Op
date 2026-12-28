@@ -1,0 +1,121 @@
+extends SceneTree
+## Faustkampf-Modus: R, Gegner-Lock, Schwung mit der Maus, Ausweichen, Blocken in die richtige Richtung, Bauch und Kopf.
+var failures := 0
+var shots := false
+var w: Node3D
+var p: CharacterBody3D
+var b: Node
+func _initialize() -> void: run.call_deferred()
+func check(ok: bool, label: String) -> void:
+	print("PASS " if ok else "FAIL ", label)
+	if not ok: failures += 1
+func frames(n: int) -> void:
+	for i in n: await physics_frame
+func own(title: String) -> void:
+	if not shots: return
+	RenderingServer.render_loop_enabled = true
+	for i in 3: await process_frame
+	root.get_texture().get_image().save_png("/tmp/perf/x_%s.png" % title)
+	RenderingServer.render_loop_enabled = false
+func third(title: String, foe: Node3D) -> void:
+	if not shots: return
+	var cam := Camera3D.new(); w.add_child(cam); cam.fov = 45
+	var m: Vector3 = (p.global_position+foe.global_position+Vector3.UP*0.9)*0.5; var side: Vector3 = (foe.global_position-p.global_position).slide(Vector3.UP).normalized().cross(Vector3.UP)
+	cam.look_at_from_position(m+side*3.4+Vector3.UP*0.5,m+Vector3.UP*0.1); p._set_third_person(true); cam.make_current(); p.model.visible = true
+	RenderingServer.render_loop_enabled = true
+	for i in 3: await process_frame; p.model.visible = true
+	root.get_texture().get_image().save_png("/tmp/perf/x_%s.png" % title)
+	RenderingServer.render_loop_enabled = false
+	cam.queue_free(); p._set_third_person(false)
+func press(action: StringName, on := true) -> void:
+	var e := InputEventAction.new(); e.action = action; e.pressed = on
+	if on: Input.action_press(action)
+	else: Input.action_release(action)
+	p.gear.handle_input(e)
+func mouse(way: Vector2, n := 4) -> void:
+	for i in n:
+		var e := InputEventMouseMotion.new(); e.relative = way/n; p.gear.handle_input(e)
+func person(at: Vector3, slot: int) -> Node3D:
+	w.population._spawn_cheat_npc(slot,"civilian",Transform3D(Basis.IDENTITY,at),100); return w.population._cheat_npcs[slot]
+func run() -> void:
+	shots = "shots" in OS.get_cmdline_user_args()
+	if shots: RenderingServer.render_loop_enabled = false
+	seed(8)
+	w = load("res://world.tscn").instantiate(); root.add_child(w); current_scene = w
+	w._start_solo("Test"); w.in_game = true; w._show_panel(null); w.clock.set_period("day")
+	p = w.players.get_node("1"); p.map_movement = true; b = w.brawl; b.set_meta("test",true)
+	await frames(60)
+	for x in root.find_children("*","Window",true,false): x.hide()
+	w.characters._cast_tick = INF; w.population.road_traffic.set_physics_process(false); w.alleys._tick = INF; w.events._wait = INF; w.population._patrol_at = INF
+	var f: Dictionary = w.get_node("Landscape").roads.frontages.filter(func(q): return q.urban)[40]
+	var at: Vector3 = w.population._ground(f.point)
+	p.teleport_on_foot(at+Vector3.UP*0.95); p.gear.set_equipped(false); await frames(20)
+	press(&"reload"); press(&"reload",false); await frames(2)
+	check(not b.mine(),"ohne Gegner kein Kampf")
+	var way := Vector3.FORWARD.rotated(Vector3.UP,p.facing_heading())
+	var foe := person(at+way*2.4,70); await frames(5)
+	p._view_yaw += 0.5
+	press(&"reload"); press(&"reload",false); await frames(2)
+	check(b.mine() and b._foe(b.fights[1])==foe,"R fixiert den Gegner")
+	await frames(40)
+	var to: Vector3 = (foe.global_position-p.global_position).slide(Vector3.UP)
+	check(Vector3.FORWARD.rotated(Vector3.UP,p.facing_heading()).dot(to.normalized())>0.995,"der Blick bleibt am Gegner")
+	check(to.length()<1.6 and foe.ko==0,"er kommt heran und stellt sich (%.2f m)" % to.length())
+	await own("stellung"); await third("stellung3",foe)
+	var entry: Dictionary = b.fights[1]
+	var still := func(cover := ""): b._set_beat(1,"stagger",0,0,99.0); entry.guard = cover
+	# Schläge
+	var before: float
+	for blow in [["Gerade",&"fire",[Vector2(0,-80)],0],["Haken links",&"fire",[Vector2(80,0)],1],["Haken rechts",&"aim_weapon",[Vector2(-80,0)],1],["Körpertreffer",&"aim_weapon",[Vector2(0,80)],2]]:
+		entry.hp = 60.0; still.call(); before = entry.hp; b.stamina = 1.0
+		press(blow[1]); for m in blow[2]: mouse(m)
+		check(not b._swing.is_empty() and b._swing.type==blow[3] and b._swing.hand==int(blow[1]==&"aim_weapon"),"%s mit der %s Hand" % [blow[0],"rechten" if blow[1]==&"aim_weapon" else "linken"])
+		await frames(9); await own(blow[0].replace(" ","_")); if blow[3]>0: await third(blow[0].replace(" ","_")+"3",foe)
+		await frames(30); press(blow[1],false)
+		check(entry.hp<before-6.0,"%s trifft (-%.0f)" % [blow[0],before-entry.hp])
+	still.call(); press(&"fire"); for i in 8: b._trail.clear(); mouse(Vector2(0,-9),1)
+	check(b._swing.is_empty() and b._raise>0.34,"langsam heben schlägt noch nicht"); await own("ausholen")
+	b._trail.clear(); mouse(Vector2(0,90)); check(not b._swing.is_empty() and b._swing.type==b.OVER,"dann runter: Schlag von oben"); await frames(9); await own("oben"); await third("oben3",foe); await frames(40); press(&"fire",false)
+	entry.hp = 60.0; still.call(); entry.beat.kind = "rest"; entry.guard = "high"; before = entry.hp; b.stamina = 1.0; entry.skill = 0.0
+	press(&"fire"); mouse(Vector2(0,-80)); await frames(30); press(&"fire",false)
+	check(entry.hp>before-3.0 and entry.hp<before,"seine Deckung hält den Kopf")
+	check(b.sector(1,-1)=="left" and b.sector(2,1)=="low_right" and b.sector(3,0)=="top" and b.sector(0,0)=="mid","Richtungsring: jede Schlagart hat ihr Feld")
+	# Schläge des Gegners
+	var test := func(type: int, side: int, setup: Callable) -> int:
+		p.health = 100; still.call(); setup.call(); await frames(25)
+		b._set_beat(1,"wind",type,side,0.3); await frames(14); await frames(18); var lost: int = 100-p.health
+		press(&"interact",false); Input.action_release(&"lean_left"); Input.action_release(&"lean_right"); p._wants_crouch = false; b.dodge = 0.0; await frames(25); return lost
+	var nothing := func(): pass
+	check(await test.call(0,0,nothing)>0 and await test.call(1,-1,nothing)>0 and await test.call(2,-1,nothing)>0 and await test.call(3,0,nothing)>0,"ohne Abwehr trifft alles")
+	check(await test.call(0,0,func(): press(&"interact"))==0,"F blockt die Gerade")
+	check(await test.call(1,-1,func(): press(&"interact"))>0,"F allein reicht gegen den Haken nicht")
+	check(await test.call(1,-1,func(): press(&"interact"); mouse(Vector2(-90,0)))==0,"Block nach links führen stoppt den Haken von links")
+	check(await test.call(1,-1,func(): press(&"interact"); mouse(Vector2(90,0)))>0,"falsche Seite hilft nicht")
+	check(await test.call(1,1,func(): press(&"interact"); mouse(Vector2(90,0)))==0,"Block nach rechts gegen den Haken von rechts")
+	check(await test.call(3,0,func(): press(&"interact"))>0,"von oben hilft kein Block")
+	check(await test.call(3,0,func(): Input.action_press(&"lean_left"))==0,"Q weicht dem Schlag von oben aus")
+	check(await test.call(1,-1,func(): Input.action_press(&"lean_right"))==0,"E weicht dem Haken von links aus")
+	check(await test.call(2,-1,func(): press(&"interact"))>0,"Bauchtreffer trotz Block im Stehen")
+	check(await test.call(2,-1,func(): press(&"interact"); mouse(Vector2(-90,0)); p._wants_crouch = true)==0,"geduckt blocken schützt den Bauch")
+	p.health = 100; still.call(); b._set_beat(1,"wind",3,0,0.3); await frames(10); var here: Vector3 = p.global_position; b._dodge_wait = 0.0; press(&"lean_far"); await frames(20); press(&"lean_far",false)
+	check(p.health==100 and p.global_position.distance_to(here)>0.4,"ALT weicht mit einem Schritt aus (%.2f m)" % p.global_position.distance_to(here))
+	if shots:
+		still.call(); press(&"interact"); mouse(Vector2(-90,0)); b._set_beat(1,"wind",1,-1,0.8); await frames(44); await own("block_links"); await third("block_links3",foe); press(&"interact",false)
+		p._wants_crouch = true; press(&"interact"); mouse(Vector2(90,0)); b._set_beat(1,"wind",2,1,0.8); await frames(40); await own("block_bauch"); await third("block_bauch3",foe); press(&"interact",false); p._wants_crouch = false
+		b._set_beat(1,"wind",3,0,0.8); await frames(38); await own("von_oben"); await third("von_oben3",foe)
+	# Er denkt selbst, und am Ende liegt er
+	b._set_beat(1,"rest",0,0,0.2); var kinds := {}; p.godmode = true
+	for i in 60*25:
+		await physics_frame
+		if entry.beat.kind=="wind": kinds[int(entry.beat.type)] = true
+	check(kinds.size()>=3,"er greift verschieden an (%s)" % str(kinds.keys()))
+	entry.hp = 5.0; b._set_beat(1,"stagger",0,0,99.0); entry.guard = ""
+	for i in 40:
+		if (foe.global_position-p.global_position).slide(Vector3.UP).length()<1.5: break
+		p.global_position += (foe.global_position-p.global_position).slide(Vector3.UP).normalized()*0.1; await frames(1)
+	b.stamina = 1.0; press(&"fire"); mouse(Vector2(0,-90)); await frames(30); press(&"fire",false)
+	check(foe.ko==1 and foe.health>0 and not b.mine(),"ohne Kraft geht er k. o., der Kampf ist vorbei")
+	var other := person(p.global_position-Vector3.UP*0.9+Vector3.FORWARD.rotated(Vector3.UP,p.facing_heading())*2.0,71); await frames(5)
+	press(&"reload"); press(&"reload",false); await frames(5); check(b.mine(),"nächster Gegner")
+	press(&"reload"); press(&"reload",false); await frames(5); check(not b.mine() and other.brawl==Vector3.ZERO,"R beendet den Kampf")
+	print("ERGEBNIS ",failures); quit(failures)

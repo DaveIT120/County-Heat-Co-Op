@@ -1131,7 +1131,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	elif _carry_anchor.visible and _carried_id in Catalog.Valuables.MELEE and seat<0.04 and not executing and charge<0.0:
 		_pose_melee(fists)
 	elif not _held_pistol.visible and not _carry_anchor.visible and seat < 0.04 and (absf(fists.y) > 0.003 or fists.z > 0.003):
-		_pose_fists(fists)
+		_pose_fists(fists,posture.x)
 	if executing:
 		_pose_execution(service.x,int(-service.y)-20)
 	if is_instance_valid(_carry_twin):
@@ -1447,7 +1447,7 @@ func _pose_melee(fists: Vector3) -> void:
 	_hips.rotation.x -= maxf(0.0,fists.y)*0.14
 
 
-func _pose_fists(fists: Vector3) -> void:
+func _pose_fists(fists: Vector3, crouch := 0.0) -> void:
 	var weight := clampf(maxf(fists.z, absf(fists.y)) + 0.23, 0.0, 1.0)
 	for index in range(2):
 		var side := -1.0 if index == 0 else 1.0
@@ -1456,9 +1456,28 @@ func _pose_fists(fists: Vector3) -> void:
 		var windup := minf(0.0, swing)
 		_arms[index].rotation = _arms[index].rotation.lerp(Vector3(0.58 + extension * 0.81 + windup * 0.56, -side * extension * 0.24, -side * (0.32 + extension * 0.22)), weight)
 		_forearms[index].rotation.x = lerpf(_forearms[index].rotation.x, 1.31 + fists.z * 0.35 - extension * 0.79, weight)
+		if extension > 0.0 and absf(fists.x) < 0.95:
+			_swing_arm(index, side, minf(1.0, extension), absf(fists.x))
+			continue
 		if fists.z > 0.0:
-			_reach_hand(index, Vector3(side * 0.14, 0.595 + side * 0.028, -0.21), fists.z)
+			var held := fists.x * 0.13 if fists.y == 0.0 and fists.z > 0.9 else 0.0
+			_reach_hand(index, Vector3(side * 0.14 + held, 0.595 + side * 0.028 - crouch * 0.40, -0.21 - crouch * 0.09), fists.z)
 	_hips.rotation.y = -fists.x * fists.y * 0.18
+
+
+## Faustkampf (county_brawl.gd CODE): Haken von der Seite, Schlag in den Bauch, Schlag von oben.
+func _swing_arm(index: int, side: float, out: float, kind: float) -> void:
+	var arc := sin(PI * out)
+	var rest := Vector3(side * 0.16, 0.48, -0.26)
+	if kind > 0.7:
+		_reach_hand(index, rest.lerp(Vector3(-side * 0.05, 0.53, -0.47), out) + Vector3(side * 0.20 * arc, 0, 0), 1.0)
+		_torso.rotation.y += side * 0.45 * out
+	elif kind > 0.5:
+		_reach_hand(index, rest.lerp(Vector3(side * 0.04, 0.14, -0.50), out), 1.0)
+		_torso.rotation.x -= 0.22 * out
+	else:
+		_reach_hand(index, rest.lerp(Vector3(side * 0.02, 0.52, -0.48), out) + Vector3(0, 0.26 * arc, 0), 1.0)
+		_torso.rotation.x -= 0.15 * out
 
 
 func _pose_weapon_action(kit: int, progress: float) -> void:

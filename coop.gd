@@ -99,6 +99,7 @@ var alleys: Node3D
 var events: Node3D
 var undercity: Node3D
 var knockout: Node
+var brawl: Node
 var street_cops: Node
 var bodies: Node3D
 var lock_dialog: CountyLockDialog
@@ -184,6 +185,10 @@ func _ready() -> void:
 	knockout.name = "Knockout"
 	add_child(knockout)
 	knockout.setup(self)
+	brawl = preload("res://county_brawl.gd").new()
+	brawl.name = "Brawl"
+	add_child(brawl)
+	brawl.setup(self)
 	street_cops = preload("res://street_cops.gd").new()
 	street_cops.name = "StreetCops"
 	add_child(street_cops)
@@ -1603,6 +1608,7 @@ func _start_solo(message: String) -> void:
 	storage.reset_session()
 	execution.reset_session()
 	knockout.reset_session()
+	brawl.reset_session()
 	cover.reset_session()
 	street_cops.reset_session()
 	bodies.reset_session()
@@ -1654,6 +1660,7 @@ func _host() -> void:
 	storage.reset_session()
 	execution.reset_session()
 	knockout.reset_session()
+	brawl.reset_session()
 	cover.reset_session()
 	street_cops.reset_session()
 	bodies.reset_session()
@@ -1710,6 +1717,7 @@ func _join() -> void:
 	storage.reset_session()
 	execution.reset_session()
 	knockout.reset_session()
+	brawl.reset_session()
 	cover.reset_session()
 	street_cops.reset_session()
 	bodies.reset_session()
