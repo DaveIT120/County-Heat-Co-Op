@@ -204,6 +204,49 @@ func _delivery_route(site: Node3D) -> PackedVector2Array:
 	return points
 
 
+## Wie der Lieferwagen wieder wegfährt: geradeaus auf der Straße weiter, an Kreuzungen möglichst ohne zu wenden.
+func _way_off(route: PackedVector2Array) -> PackedVector2Array:
+	var travel = world.population.roads.travel
+	var graph: AStar2D = travel.graph
+	var points := PackedVector2Array()
+	if route.size()<3:
+		return points
+	var here: Vector2 = route[-2]
+	var way := route[-3].direction_to(here)
+	var edge: Dictionary = travel.start_edge(here)
+	if edge.is_empty():
+		return points
+	var next: int = edge.segment.b if edge.direction.dot(way)>=0.0 else edge.segment.a
+	var last: int = edge.segment.a if next==edge.segment.b else edge.segment.b
+	var gone := 0.0
+	var seen := [last]
+	while gone<230.0 and next>=0:
+		var lane: PackedVector2Array = travel.lanes.get(Vector2i(last,next),PackedVector2Array())
+		var from := here
+		for spot in lane:
+			if points.is_empty() and (spot-here).dot(way)<3.0:
+				continue
+			points.append(spot)
+			gone += from.distance_to(spot)
+			from = spot
+		if lane.is_empty():
+			points.append(graph.get_point_position(next))
+			gone += from.distance_to(points[-1])
+		here = graph.get_point_position(next)
+		seen.append(next)
+		var heading := graph.get_point_position(last).direction_to(here)
+		var best := -1
+		var score := -0.6
+		for option in graph.get_point_connections(next):
+			var ahead := heading.dot(here.direction_to(graph.get_point_position(option)))
+			if option not in seen and ahead>score:
+				score = ahead
+				best = option
+		last = next
+		next = best
+	return points
+
+
 ## Nächste Lieferung zu dieser Adresse, für Handy und Karte.
 func delivery_status(key: String) -> Dictionary:
 	var now: float = world.clock.seconds()
@@ -257,7 +300,7 @@ func _order(peer: int, key: String, wanted: Dictionary) -> void:
 	var count := 0
 	for item in cart:
 		count += int(cart[item])
-	var entry := {"id":randi(),"items":cart,"path":route,"meters":meters,"start":due-clampf(meters/14.0,14.0,155.0),"at":due,"trips":Courier.trips(count),"done":due+Courier.trips(count)*Courier.TRIP+3.0}
+	var entry := {"id":randi(),"items":cart,"path":route,"away":_way_off(route),"meters":meters,"start":due-clampf(meters/14.0,14.0,155.0),"at":due,"trips":Courier.trips(count),"done":due+Courier.trips(count)*Courier.TRIP+3.0}
 	open.append(entry)
 	owner.orders = open
 	# Welches Paket wann vor der Tür liegt, steht schon fest: So sehen alle dasselbe.
@@ -392,6 +435,37 @@ func start_building(item: String) -> bool:
 	return true
 
 
+## Stehendes Möbel anfassen: drehen, woanders hinstellen oder einlagern. Es bleibt bis dahin stehen, nur unsichtbar.
+func start_moving(key: String, id: int) -> bool:
+	if key!=home_for(multiplayer.get_unique_id()):
+		return false
+	for entry: Dictionary in world.property_owners[key].get("furniture",[]):
+		if int(entry.id)==id:
+			var snap: bool = _build_mode.get("snap",true)
+			cancel()
+			var yaw := float(entry.get("yaw",0.0))
+			_build_mode = {"key":key,"item":str(entry.item),"yaw":yaw if is_finite(yaw) else 0.0,"snap":snap,"at":Vector3.INF,"ok":false,"target":-1,"move":id}
+			_lift(id,true)
+			_make_ghost()
+			_show_bar()
+			return true
+	return false
+
+
+func _prop(id: int) -> Node3D:
+	for prop: Node3D in get_tree().get_nodes_in_group("home_furniture"):
+		if int(prop.get_meta("furniture_id",-1))==id:
+			return prop
+	return null
+
+
+func _lift(id: int, up: bool) -> void:
+	var prop := _prop(id)
+	if prop:
+		prop.visible = not up
+		(prop as StaticBody3D).collision_layer = 0 if up else 1
+
+
 func _make_ghost() -> void:
 	if is_instance_valid(_ghost):
 		_ghost.queue_free()
@@ -470,11 +544,16 @@ func _quiet_screen() -> void:
 
 
 func _write_bar() -> void:
+	if _build_mode.has("move"):
+		_bar.text = "VERSETZEN · %s\n[Klick / E] Hier hinstellen   [Mausrad / R] Drehen   [G] Raster %s\n[X] Ins Lager zurück   [Rechtsklick / Esc] Stehen lassen" % [STOCK[_build_mode.item][0],"an" if _build_mode.snap else "aus"]
+		return
 	var left := int(stock_of(_build_mode.key).get(_build_mode.item,0))
-	_bar.text = "BAUMODUS · %s · noch %d\n[Klick / E] Aufstellen   [Mausrad / R] Drehen   [G] Raster %s\n[X] Möbel einpacken   [Tab] Nächstes   [Rechtsklick / Esc] Fertig" % [STOCK[_build_mode.item][0],left,"an" if _build_mode.snap else "aus"]
+	_bar.text = "BAUMODUS · %s · noch %d\n[Klick / E] Aufstellen   [Mausrad / R] Drehen   [G] Raster %s\n[V] Stehendes versetzen   [X] Einpacken   [Tab] Nächstes   [Rechtsklick / Esc] Fertig" % [STOCK[_build_mode.item][0],left,"an" if _build_mode.snap else "aus"]
 
 
 func cancel() -> void:
+	if _build_mode.has("move"):
+		_lift(int(_build_mode.move),false)
 	_build_mode = {}
 	if is_instance_valid(_ghost):
 		_ghost.queue_free()
@@ -509,6 +588,9 @@ func handle(event: InputEvent) -> bool:
 				_build_mode.snap = not _build_mode.snap
 				_write_bar()
 			KEY_X: pack()
+			KEY_V:
+				if _build_mode.target>=0:
+					start_moving(_build_mode.key,_build_mode.target)
 			KEY_TAB: _next_item()
 			_: return false
 		return true
@@ -521,6 +603,8 @@ func rotate_ghost(way: int) -> void:
 
 
 func _next_item() -> void:
+	if _build_mode.has("move"):
+		return
 	var list := stock_of(_build_mode.key).keys()
 	if list.size()<2:
 		return
@@ -533,10 +617,82 @@ func place() -> void:
 	if not placing() or not _build_mode.ok:
 		return
 	var key: String = _build_mode.key
+	if _build_mode.has("move"):
+		var move := [key,int(_build_mode.move),_build_mode.at,float(_build_mode.yaw)]
+		cancel()
+		if multiplayer.is_server():
+			_move(multiplayer.get_unique_id(),move[0],move[1],move[2],move[3])
+		else:
+			_move_request.rpc_id(1,move[0],move[1],move[2],move[3])
+		return
 	if multiplayer.is_server():
 		_install(multiplayer.get_unique_id(),key,_build_mode.item,_build_mode.at,_build_mode.yaw)
 	else:
 		_install_request.rpc_id(1,key,_build_mode.item,_build_mode.at,_build_mode.yaw)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _move_request(key: String, id: int, at: Vector3, yaw: float) -> void:
+	_move(multiplayer.get_remote_sender_id(),key,id,at,yaw)
+
+
+## Umstellen; was darauf steht, wandert mit.
+func _move(peer: int, key: String, id: int, at: Vector3, yaw: float) -> void:
+	if not multiplayer.is_server() or not can_order(peer,key) or not at.is_finite() or not is_finite(yaw):
+		return
+	var actor := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	var placed: Array = world.property_owners[key].get("furniture",[])
+	var found := placed.filter(func(entry): return int(entry.id)==id)
+	if found.is_empty() or not actor or actor.global_position.distance_to(at)>REACH+1.5:
+		return
+	var main: Dictionary = found[0]
+	var riders := _riders(placed,main)
+	var skip: Array[RID] = []
+	for entry: Dictionary in riders+[main]:
+		var prop := _prop(int(entry.id))
+		if prop:
+			skip.append((prop as StaticBody3D).get_rid())
+	if not _clear(actor,key,main.item,at,yaw,skip):
+		world.traffic_stops._tell(peer,"Da passt es nicht hin.")
+		return
+	var before := float(main.get("yaw",0.0))
+	var turn := Basis(Vector3.UP,yaw-(before if is_finite(before) else 0.0))
+	for entry: Dictionary in riders:
+		entry.at = at+turn*(entry.at-main.at)
+		entry.yaw = wrapf(float(entry.get("yaw",0.0))+yaw-before,-PI,PI)
+	main.at = at
+	main.yaw = yaw
+	_settle(riders+[main])
+	if not multiplayer.get_peers().is_empty():
+		_settle.rpc(riders+[main])
+	_sync()
+
+
+func _riders(placed: Array, base: Dictionary) -> Array:
+	var result := []
+	var open := [base]
+	while not open.is_empty():
+		var under: Dictionary = open.pop_back()
+		var top: float = under.at.y+STOCK[under.item][2].y
+		var reach: float = Vector2(STOCK[under.item][2].x,STOCK[under.item][2].z).length()*0.5
+		for other: Dictionary in placed:
+			if other!=base and other not in result and absf(other.at.y-top)<0.06 and Vector2(other.at.x-under.at.x,other.at.z-under.at.z).length()<reach:
+				result.append(other)
+				open.append(other)
+	return result
+
+
+## Schon gebaute Modelle nur verschieben, nicht neu bauen.
+@rpc("authority","call_remote","reliable")
+func _settle(entries: Array) -> void:
+	for entry: Dictionary in entries:
+		var prop := _prop(int(entry.id))
+		var site := world.city.get_node_or_null(NodePath(str(prop.get_meta("furniture_key","")))) as Node3D if prop else null
+		if site:
+			prop.global_transform = Transform3D(Basis(Vector3.UP,site.global_rotation.y+float(entry.yaw)),entry.at)
+			prop.show()
+			(prop as StaticBody3D).collision_layer = 1
+			Sounds.play_at(self,&"repair",entry.at,13.0,-13.0,1.2)
 
 
 @rpc("any_peer","call_remote","reliable")
@@ -573,12 +729,16 @@ func _install(peer: int, key: String, item: String, at: Vector3, yaw: float) -> 
 
 ## Angeschautes Möbel wieder einpacken; was darauf steht, kommt mit.
 func pack() -> void:
+	if _build_mode.has("move"):
+		_build_mode.target = int(_build_mode.move)
 	if _build_mode.target<0:
 		return
 	if multiplayer.is_server():
 		_pack(multiplayer.get_unique_id(),_build_mode.key,_build_mode.target)
 	else:
 		_pack_request.rpc_id(1,_build_mode.key,_build_mode.target)
+	if _build_mode.has("move"):
+		cancel()
 
 
 @rpc("any_peer","call_remote","reliable")
@@ -625,7 +785,7 @@ func _sync() -> void:
 
 
 ## Passt es dort hin? Steht auf Boden oder Möbel, ragt in keine Wand und bleibt im Haus.
-func _clear(actor: CharacterBody3D, key: String, item: String, at: Vector3, yaw: float) -> bool:
+func _clear(actor: CharacterBody3D, key: String, item: String, at: Vector3, yaw: float, skip: Array[RID] = []) -> bool:
 	var site := world.city.get_node_or_null(NodePath(key)) as Node3D
 	if not site:
 		return false
@@ -640,7 +800,7 @@ func _clear(actor: CharacterBody3D, key: String, item: String, at: Vector3, yaw:
 	if MOUNT.has(item):
 		return true
 	var space := get_world_3d().direct_space_state
-	var below := PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.13,at-Vector3.UP*0.16,1,[actor.get_rid()])
+	var below := PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.13,at-Vector3.UP*0.16,1,skip+[actor.get_rid()])
 	var floor := space.intersect_ray(below)
 	if floor.is_empty() or floor.normal.y<0.9:
 		return false
@@ -650,6 +810,7 @@ func _clear(actor: CharacterBody3D, key: String, item: String, at: Vector3, yaw:
 	query.shape = shape
 	query.transform = Transform3D(facing,at+Vector3.UP*(dims.y*0.5+0.025))
 	query.collision_mask = 3
+	query.exclude = skip
 	return space.intersect_shape(query,1).is_empty()
 
 
@@ -735,7 +896,7 @@ func _process(delta: float) -> void:
 	if placing():
 		if not actor or actor.health<=0 or not world.in_game or home_for(multiplayer.get_unique_id())!=_build_mode.key:
 			cancel()
-		elif int(stock_of(_build_mode.key).get(_build_mode.item,0))<=0:
+		elif not _build_mode.has("move") and int(stock_of(_build_mode.key).get(_build_mode.item,0))<=0:
 			# Alles davon steht: gleich mit dem nächsten Möbel weiter, sonst fertig.
 			var rest := stock_of(_build_mode.key)
 			if rest.is_empty():

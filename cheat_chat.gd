@@ -127,7 +127,7 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss"])
+	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
@@ -229,6 +229,8 @@ func _submit(value: String) -> void:
 	elif not words.is_empty() and words[0]=="/heist":
 		var heist: Node3D = player.field_site.get_parent().heist
 		result = heist.debug(words.slice(1),player) if heist else "Das Zentralamt-Paket fehlt."
+	elif words.size()==1 and words[0]=="/home":
+		result = player.field_site.get_parent().go_home(player)
 	elif not words.is_empty() and words[0]=="/boss":
 		var gangs: Node3D = player.field_site.get_parent().gangs
 		var known: Dictionary = preload("res://bosses.gd").PEOPLE

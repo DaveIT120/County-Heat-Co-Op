@@ -666,6 +666,7 @@ func _raise_alarm(index: int, record: Dictionary, peer: int) -> void:
 	if areas[index].phase!="held" or _alarm.has(index) and int(_alarm[index].caller)>0:
 		return
 	var now: float = world.clock.seconds()
+	areas[index].hunted = now+100.0
 	if _alarm.has(index) and now<float(_alarm[index].next):
 		return
 	_alarm[index] = {"peer":peer,"caller":record.id,"done":now+CALL_TIME,"next":now+CALL_TIME+9.0,"until":now+120.0}
@@ -760,7 +761,7 @@ func war_zone(at: Vector3, peer: int) -> bool:
 
 
 func fallen_here(at: Vector3) -> bool:
-	for kind in [&"gang",&"gang_boss",&"gang_double",&"crooked"]:
+	for kind in [&"gang",&"gang_boss",&"gang_double",&"crooked",&"psycho"]:
 		for record in world.extras.of(kind):
 			if record.actor.health<=0 and record.actor.global_position.distance_to(at)<2.5:
 				return true
@@ -830,10 +831,10 @@ func rival_of_police(officer: Node3D) -> Node3D:
 		return known[1] if is_instance_valid(known[1]) and known[1].health>0 and known[1].ko==0 else null
 	var best: Node3D = null
 	var gap := 30.0
-	for kind in [&"gang",&"gang_boss"]:
+	for kind in [&"gang",&"gang_boss",&"psycho"]:
 		for record in world.extras.of(kind):
 			var actor: Node3D = record.actor
-			if actor.health<=0 or actor.ko!=0 or actor.defense_peer==0 and actor.last_attacker==0:
+			if actor.health<=0 or actor.ko!=0 or (str(record.data.get("phase","")) not in ["hunt","flee","duel"] if kind==&"psycho" else actor.defense_peer==0 and actor.last_attacker==0):
 				continue
 			var there: float = actor.global_position.distance_to(officer.global_position)
 			if there<gap and world.population._can_see(officer,actor.global_position+Vector3.UP*1.1):
@@ -1130,8 +1131,8 @@ func _present(id: int, index: int, line: String, mode := "") -> void:
 	_under.text = "%s%s\n%s · %s" % [area.boss.title,", "+str(TRAITS[area.boss.trait]) if area.boss.get("trait","")!="" else "",area.title,area.name]
 	_under.set_meta("line",line)
 	if mode=="tod":
-		_title.text = "%s IST GEFALLEN" % str(area.boss.name).to_upper()
-		_under.text = area.title
+		_title.text = str(area.boss.name).to_upper()
+		_under.text = "Gefallen  ·  "+area.title
 	elif mode=="münze":
 		_title.text = "DIE ZEIT GEHÖRT MIR"
 		_under.text = "Direktor Aurel Kranich"
@@ -1165,7 +1166,7 @@ func _film_death(actor: Node3D, front: Vector3, side: Vector3, foot: Vector3) ->
 	var body: Node3D = actor.body
 	var orbit := lerpf(-0.7,0.9,smoothstep(0.0,SHOW_TIME,_show))
 	var low := smoothstep(1.0,2.0,_show)
-	_place_cam(foot+front.rotated(Vector3.UP,orbit)*lerpf(2.9,2.1,smoothstep(0.0,3.4,_show))+Vector3.UP*lerpf(1.45,0.7,low),foot+Vector3.UP*lerpf(1.30,0.62,low)+front*0.3*smoothstep(3.2,4.0,_show))
+	_place_cam(foot+front.rotated(Vector3.UP,orbit)*lerpf(3.3,2.9,smoothstep(0.0,3.4,_show))+Vector3.UP*lerpf(1.45,1.05,low),foot+Vector3.UP*lerpf(1.20,0.62,low)+front*0.3*smoothstep(3.2,4.0,_show))
 	if _show>1.9 and _under.get_meta("line","")!="":
 		world.extras._say(actor.get_meta("extra"),str(_under.get_meta("line")),1.8)
 		_under.set_meta("line","")

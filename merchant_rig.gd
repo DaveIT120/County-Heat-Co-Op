@@ -228,7 +228,7 @@ func _watch() -> void:
 	var scared := _scared(owner_actor)
 	if near and scared and not _afraid and alive:
 		speak("fear")
-	elif near and not _near and _hush<=0.0 and alive and not scared:
+	elif near and not _near and _hush<=0.0 and alive and not scared and Voices.may_talk(global_position,3.5):
 		speak("greet")
 	if player!=null and player.health>0 and alive and player.global_position.distance_squared_to(global_position)<(9.0*9.0 if player.car_pose>0.5 else 5.5*5.5):
 		world.quests.meet(str(id),global_position)
@@ -247,6 +247,7 @@ func speak(mood: String) -> void:
 		return
 	if not is_instance_valid(_bubble):
 		_bubble = Label3D.new()
+		_bubble.name = "Blase"
 		_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		_bubble.font_size = 30
 		_bubble.pixel_size = 0.0034

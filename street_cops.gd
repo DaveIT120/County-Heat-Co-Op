@@ -101,6 +101,12 @@ func _think_officer(record: Dictionary, delta: float) -> void:
 			if world.extras.go(record,delta,at,4.4,"Im Einsatz"):
 				world.extras.stand(record,delta,"Sucht")
 			return
+	# Liegt da einer am Boden? Erst kümmern, dann weiter.
+	for entry: Dictionary in world.knockout.fallen:
+		if is_instance_valid(entry.actor) and entry.actor.global_position.distance_to(actor.global_position)<(60.0 if float(entry.called)>0.0 else 16.0):
+			if world.extras.go(record,delta,entry.actor.global_position+entry.actor.global_position.direction_to(actor.global_position)*1.2,3.2,"Kümmert sich") or actor.global_position.distance_to(entry.actor.global_position)<2.4:
+				world.extras.stand(record,delta,"Kümmert sich")
+			return
 	if check_house(record,delta,record.data.area):
 		return
 	world.characters._wander(record,delta,1.2,"Auf Streife")

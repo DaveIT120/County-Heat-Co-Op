@@ -1,6 +1,7 @@
 extends RefCounted
 ## Spielweise im Einstellungsmenü, gespeichert in user://county_play.cfg.
 
+const Voices := preload("res://voice_bank.gd")
 const FILE := "user://county_play.cfg"
 const STEALTH := ["Waffe ersetzt das Würgen","Beides zur Wahl (Mausrad)"]
 ## Lautlos töten mit Nahkampfwaffe in der Hand: nur die Art der Waffe, oder zusätzlich mit bloßen Händen.
@@ -22,6 +23,16 @@ static func setup(fields: VBoxContainer) -> void:
 	choice.custom_minimum_size = Vector2(220,0)
 	fields.add_child(choice)
 	fields.move_child(choice,4)
+	Voices.chatter = bool(saved.get_value("play","chatter",true))
+	var talk := CheckButton.new()
+	talk.text = "Gerede der Leute auf der Straße"
+	talk.button_pressed = Voices.chatter
+	fields.add_child(talk)
+	fields.move_child(talk,5)
+	talk.toggled.connect(func(on: bool) -> void:
+		Voices.chatter = on
+		saved.set_value("play","chatter",on)
+		saved.save(FILE))
 	choice.item_selected.connect(func(index: int) -> void:
 		both_stealth = index==1
 		saved.set_value("play","both_stealth",both_stealth)

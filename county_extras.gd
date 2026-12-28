@@ -10,6 +10,7 @@ const OUTLINE := preload("res://outline.gdshader")
 const Voices := preload("res://voice_bank.gd")
 const SYNC := 0.12
 const TELL := 150.0
+const AMBIENT := [&"hero",&"influencer",&"rich",&"bodyguard",&"drunk",&"granny",&"thief",&"prophet",&"nerd",&"neighbor",&"jogger",&"tourist",&"geek"]
 
 var world: Node3D
 ## id: {id, kind, actor, data (nur Host), label, look, net…}
@@ -297,7 +298,10 @@ func say(record: Dictionary, text: String, seconds := 3.4) -> void:
 @rpc("authority","call_remote","reliable")
 func _say(id: int, text: String, seconds: float) -> void:
 	var record: Dictionary = all.get(id,{})
-	if record.is_empty() or not is_instance_valid(record.actor):
+	if record.is_empty() or not is_instance_valid(record.actor) or record.actor.health<=0:
+		return
+	# Nebenbei-Gerede: immer nur einer in Hörweite, abschaltbar. Drohungen, Bosse und Ziele hört man immer.
+	if record.kind in AMBIENT and not Voices.may_talk(record.actor.global_position,seconds):
 		return
 	var bubble := record.actor.get_node_or_null("Blase") as Label3D
 	if not bubble:
@@ -334,7 +338,7 @@ func _voice(record: Dictionary) -> String:
 		&"gang": return "bande_%d" % (seed_value%3+1)
 		&"target": return "mann_1"
 		&"target_guard": return "bodyguard"
-	return str(record.kind)
+	return {&"geek":"nerd",&"psycho":"bande_3",&"crooked":"bande_1",&"officer":"mann_2",&"neighbor":"frau_1" if seed_value%2==0 else "mann_2",&"jogger":"frau_2",&"tourist":"mann_1"}.get(record.kind,str(record.kind))
 
 
 # ---------------------------------------------------------------- Ablauf
@@ -355,6 +359,7 @@ func _physics_process(delta: float) -> void:
 		if actor.health<=0:
 			if record.dead<0.0:
 				record.dead = 0.0
+				Voices.hush(actor)
 				if actor.has_node("Zeichen"):
 					actor.get_node("Zeichen").hide()
 				if host and deaths.has(record.kind):
@@ -381,6 +386,9 @@ func _physics_process(delta: float) -> void:
 			else:
 				_follow(record,step)
 		_draw_outline(record)
+		if actor.has_meta("psycho") and is_instance_valid(actor.body) and actor.health>0:
+			# Das Messer kommt erst heraus, wenn es ernst wird.
+			actor.body.set_carried_item(&"knife" if record.label in ["Jagt","Sticht zu"] else &"")
 	_sync -= delta
 	if host and _sync<=0.0:
 		_sync = SYNC

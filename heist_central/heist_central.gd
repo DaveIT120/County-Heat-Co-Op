@@ -994,7 +994,7 @@ func _handle(peer: int,action: String,value: Variant) -> void:
 		return
 	if action=="offer":
 		var cast: Node3D = world.bar.cast
-		if not cast or not value is Dictionary or int(value.get("trust",0))<1 or quest.phase not in [Quest.Phase.NONE,Quest.Phase.COMPLETE,Quest.Phase.FAILED]:
+		if not cast or not value is Dictionary or int(value.get("trust",0))<1 or not world.gangs.clock_open() or quest.phase not in [Quest.Phase.NONE,Quest.Phase.COMPLETE,Quest.Phase.FAILED]:
 			return
 		var vesper: Node3D = cast.members.get("vesper")
 		if not is_instance_valid(vesper) or player.global_position.distance_to(vesper.global_position)>cast.TALK_REACH:

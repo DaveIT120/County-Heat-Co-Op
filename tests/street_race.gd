@@ -80,6 +80,12 @@ func run() -> void:
 	race.cops = -1.0
 	var side: Vector3 = ride.car.to_local(car.global_position)
 	check(absf(side.z)<1.2 and side.x< -4.0 and side.x> -6.5,"Beide nebeneinander am Start %s" % side)
+	check(race.field.size()==4 and race.field.all(func(r): return traffic.rides.has(int(r.ride)) and traffic.rides[int(r.ride)].has("race")),"fünf Fahrer: du und vier Gegner")
+	var spots: Array = race.field.map(func(r): return traffic.rides[int(r.ride)].car.global_position)+[car.global_position]
+	var near := INF
+	for i in spots.size():
+		for k in i: near = minf(near,spots[i].distance_to(spots[k]))
+	check(near>4.6,"Startaufstellung ohne Überlappung (%.1f m)" % near)
 	check(race.goal-race.from>280.0,"Strecke %d m" % roundi(race.goal-race.from))
 	check(w.waypoints.marker.is_finite(),"Ziel auf der Karte")
 	await frames(60)
@@ -90,11 +96,11 @@ func run() -> void:
 	traffic._tick = 0.0
 	var top := 0.0; var drift := 0.0; var jump := 0.0; var last: Vector3 = ride.car.global_position; var time := 0.0
 	var shot := false
-	while w.races.races.has(id) and time<120.0:
+	while w.races.races.has(id) and time<170.0:
 		await physics_frame
 		time += 1.0/60.0
 		top = maxf(top,ride.speed); drift = maxf(drift,absf(ride.car.slip))
-		jump = maxf(jump,ride.car.global_position.distance_to(last)); last = ride.car.global_position
+		jump = maxf(jump,ride.car.global_position.distance_to(last) if ride.has("race") else 0.0); last = ride.car.global_position
 		if time>4.0 and not shot:
 			shot = true
 			if shots:
@@ -103,8 +109,11 @@ func run() -> void:
 	check(top>19.0,"Gegner gibt Gas (%.1f m/s)" % top)
 	check(drift>0.2,"Gegner driftet durch Kurven (%.2f)" % drift)
 	check(shots or jump<0.9,"ohne Sprünge (%.2f m)" % jump)
-	check(not w.races.races.has(id) and time<100.0,"Gegner ist nach %.0f s im Ziel, Rennen verloren" % time)
-	check(traffic.rides.has(id) and not traffic.rides[id].has("race"),"danach fährt er normal weiter")
+	check(not w.races.races.has(id) and time<150.0,"nach %.0f s ist das Rennen zu Ende, Rest DNF" % time)
+	print("   ",race.field.map(func(r): return [r.who,r.state,r.get("place",0),r.get("dead",false)]))
+	check(race.field.filter(func(r): return r.state=="home").size()>=2,"mehrere kommen ins Ziel")
+	check(w.races._table(race).contains("DNF  Du"),"Ergebnisliste mit DNF")
+	check(race.field.all(func(r): return not traffic.rides.has(int(r.ride)) or not traffic.rides[int(r.ride)].has("race")),"danach fahren sie normal weiter")
 	# Zweites Rennen: gewinnen
 	id = await meet(Race.FIRST)
 	ride = traffic.rides[id]
@@ -122,21 +131,38 @@ func run() -> void:
 	await frames(5)
 	check(w.market.account(1).money==money+600,"Gewonnen: $%d Preisgeld" % (w.market.account(1).money-money))
 	await snap("4sieg")
+	check(w.races.races.has(id) and int(w.races.races[id].place)==1,"Sieger, die anderen fahren noch weiter")
+	# PIT, Ausfall, Tod, Ersatz
+	race = w.races.races[id]
+	var rival: Dictionary = race.field[1]; var other: Dictionary = traffic.rides[int(rival.ride)]
+	w.traffic_stops._place_car(w.get_path_to(car),other.car.global_transform.translated_local(Vector3(1.9,0.1,2.2)))
+	other.speed = 14.0; w.population.traffic_collision(car,other.car,6.0); await frames(2)
+	check(other.get("whirl",0.0)>0.0 and rival.state=="drive","PIT: Gegner dreht sich")
+	await frames(20); await snap("5pit")
+	var old: String = w.races.name_of(rival.who); var bond: Variant = w.quests.person(str(rival.who)).get("name","")
+	var tries2 := 0
+	while w.races.name_of(rival.who)==old and tries2<1:
+		w.races._knock_out(race,int(rival.ride),other); tries2 += 1
+		if not rival.get("dead",false): traffic.kill_driver(other.car,1,other.car.global_position,p.global_position,2,false)
+	check(rival.state=="out" and w.races.name_of(rival.who)!=old and w.quests.person(str(rival.who)).name==w.races.name_of(rival.who),"tot: %s wird durch %s ersetzt" % [old,w.races.name_of(rival.who)])
+	var worn: float = car.condition.x; car._damage(12.0,1.0)
+	check(worn-car.condition.x<6.0,"harter Aufprall kostet nur noch %.1f %% Karosserie" % (worn-car.condition.x))
+	w.races._finish(id,""); await frames(5)
 	# Polizei erwischt den Gegner, danach den Spieler
 	id = await meet(Race.FIRST+1)
 	ride = traffic.rides[id]
 	w.traffic_stops._place_car(w.get_path_to(car),ride.car.global_transform.translated_local(Vector3(-4.0,0.2,0)))
 	await frames(5)
 	w.traffic_stops._place_car(w.get_path_to(car),ride.car.global_transform.translated_local(Vector3(-4.0,0.2,0)))
-	w.races._challenge(1,id)
+	w.crime.states.clear(); w.races._challenge(1,id)
 	check(w.races.races.has(id),"drittes Rennen")
 	while w.races.races[id].phase==Race.LINE: await physics_frame
-	w.races._bust(id,w.races.races[id],ride)
+	w.races._bust(id,w.races.races[id],w.races.races[id].field[0],ride)
 	await frames(10)
-	check(ride.crash>0.0 and w.races.races[id].caught,"Polizei holt den Gegner heraus")
+	check(ride.crash>0.0 and w.races.races[id].field[0].state=="out" and w.races.races.has(id),"Polizei holt den Gegner heraus, das Rennen läuft weiter")
 	var tries := 0
 	while w.traffic_stops.phase(1)<0 and tries<30:
-		w.races._send_police(id,w.races.races[id],ride,car); tries += 1
+		w.races._send_police(id,w.races.races[id],w.races.races[id].field[0],ride,car); tries += 1
 	check(w.traffic_stops.phase(1)==w.traffic_stops.BLUE,"oder sie jagt dich mit blauem Stern")
 	print("failures: ",failures)
 	quit(failures)

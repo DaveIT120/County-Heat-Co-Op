@@ -12,8 +12,6 @@ var _font: Font
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	set_anchors_preset(PRESET_TOP_WIDE)
-	custom_minimum_size.y = 120.0
 	_font = ThemeDB.fallback_font
 
 
@@ -26,6 +24,8 @@ func _process(delta: float) -> void:
 		return
 	_tick = 0.25
 	var next := _current()
+	if _shown.has("boss"):
+		queue_redraw()
 	if next!=_shown:
 		if int(next.get("count",0))>int(_shown.get("count",0)) or next.get("boss","")!=_shown.get("boss",""):
 			_pop = 1.0
@@ -61,19 +61,27 @@ func _draw() -> void:
 	if _shown.is_empty():
 		return
 	var tint: Color = _shown.tint
+	var area := get_viewport_rect().size
+	var row := area.y*0.115
+	if _shown.has("boss") and world.gangs.powers._bar.visible:
+		# Name und Leben stehen schon da (boss_powers.gd), der Totenkopf kommt davor.
+		var label: Label = world.gangs.powers._bar_name
+		var long := label.get_theme_font("font").get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+		_skull(Vector2(area.x*0.5-long*0.5-24.0,row-14.0),0.95*(1.0+0.3*_pop),tint)
+		return
 	var text: String = _shown.boss if _shown.has("boss") else "%d/%d" % [_shown.count,_shown.all]
 	var big := 26 if _shown.has("boss") else 32
 	var wide := _font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,big).x
-	var left := size.x*0.5-(wide+52.0)*0.5
+	var left := area.x*0.5-(wide+52.0)*0.5
 	var grow := 1.0+0.22*_pop
-	_skull(Vector2(left+20.0,46.0),1.35*grow,tint)
-	var at := Vector2(left+52.0,57.0)
+	_skull(Vector2(left+20.0,row),1.35*grow,tint)
+	var at := Vector2(left+52.0,row+11.0)
 	draw_string_outline(_font,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,big,9,Color("#0b0b0dd0"))
 	draw_string(_font,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,big,tint.lerp(Color.WHITE,0.35+0.5*_pop))
 	var under := str(_shown.title)
 	var narrow := _font.get_string_size(under,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
-	draw_string_outline(_font,Vector2(size.x*0.5-narrow*0.5,82.0),under,HORIZONTAL_ALIGNMENT_LEFT,-1,14,6,Color("#0b0b0dc0"))
-	draw_string(_font,Vector2(size.x*0.5-narrow*0.5,82.0),under,HORIZONTAL_ALIGNMENT_LEFT,-1,14,tint)
+	draw_string_outline(_font,Vector2(area.x*0.5-narrow*0.5,row+36.0),under,HORIZONTAL_ALIGNMENT_LEFT,-1,14,6,Color("#0b0b0dc0"))
+	draw_string(_font,Vector2(area.x*0.5-narrow*0.5,row+36.0),under,HORIZONTAL_ALIGNMENT_LEFT,-1,14,tint)
 
 
 func _skull(at: Vector2, scale_by: float, tint: Color) -> void:

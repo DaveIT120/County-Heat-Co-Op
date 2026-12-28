@@ -58,7 +58,7 @@ def inline():
         hit = re.match(r"func (\w+)", row)
         if hit:
             func = hit.group(1)
-        if "_say(record," in row and not row.startswith("func"):
+        if ("_say(record," in row or "_calm_walk(record," in row) and not row.startswith("func"):
             who = func.replace("_think_", "") if func.startswith("_think_") else "nerd"
             for block in re.findall(r"\[([^\[\]]*)\]", row):
                 found.setdefault(who, set()).update(s for s in strings(block) if len(s) > 3)
@@ -66,6 +66,13 @@ def inline():
         for row in open(os.path.join(ROOT, file), encoding="utf-8"):
             if "extras.say(record," in row:
                 found.setdefault(who, set()).update(s for s in strings(row) if len(s) > 4)
+    # Eigene Listen: korrupte Polizisten, letzte Worte, Launen der Passanten
+    text = open(os.path.join(ROOT, "street_cops.gd"), encoding="utf-8").read()
+    found["crooked"] = set(strings(text[text.index("const GREED"):text.index("func _think_crooked")])) | {"Dann eben so.", "Selber schuld!"}
+    text = open(os.path.join(ROOT, "county_gangs.gd"), encoding="utf-8").read()
+    found["boss"] = set(strings(text[text.index("const LAST_WORDS"):text.index("func _finale")]))
+    text = open(os.path.join(ROOT, "county_characters.gd"), encoding="utf-8").read()
+    found["mood"] = {s for row in text[text.index("const MOODS"):text.index("const LIMIT")].splitlines() if "[[" not in row for s in strings(row.split(",[", 1)[1] if ",[" in row else "")}
     return found
 
 
@@ -81,11 +88,14 @@ def main():
         texts[who] = code.get(who, set())
     texts["bodyguard"] |= {"Waffe runter!", "Hinter mich, Boss!", "Kontakt!"}
     for n in ("boss_1", "boss_2", "boss_3", "boss_f"):
-        texts[n] = set(data["_boss"]["lines"])
+        texts[n] = set(data["_boss"]["lines"]) | code["boss"] | {s for s in code["bande"] if s in ("Jetzt reicht es mir!", "War das alles?", "Ich fang gerade erst an!")}
     for n in ("bande_1", "bande_2", "bande_3"):
         texts[n] = set(data["_gang"]["lines"]) | code["bande"]
     for n in ("mann_1", "mann_2", "frau_1", "frau_2"):
-        texts[n] = set(data["_civil"]["lines"]) | (code["ziel"] if n == "mann_1" else set())
+        texts[n] = code["mood"] | (code["ziel"] if n == "mann_1" else set())
+    for who, voices in {"neighbor": ("frau_1", "mann_2"), "jogger": ("frau_2",), "tourist": ("mann_1",), "geek": ("nerd",), "psycho": ("bande_3",), "crooked": ("bande_1",)}.items():
+        for voice in voices:
+            texts[voice] |= code.get(who, set())
     os.makedirs(OUT, exist_ok=True)
     loaded, table, joined, at = {}, {}, bytearray(), 0
     for who, lines in texts.items():

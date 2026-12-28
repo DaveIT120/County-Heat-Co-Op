@@ -618,8 +618,13 @@ func _refresh() -> void:
 			return
 		if world.heist:
 			var trust := affection.level("vesper")
-			var offer := _button("Ein besonderer Auftrag",func(): world.heist.request_offer(trust),trust<1)
-			offer.tooltip_text = "Vertrauen Stufe 1 nötig" if trust<1 else "Das Uhrwerk"
+			var free: bool = world.gangs.clock_open()
+			var offer := _button("Ein besonderer Auftrag" if free else "Ein besonderer Auftrag (Kranich ist noch zu stark)",func():
+				if free:
+					world.heist.request_offer(trust)
+				else:
+					_say("Noch nicht. Solange Kranichs Leute rund ums Zentralamt stehen, kommst du nicht mal in die Nähe. Räum sie weg. Und wenn er selbst auftaucht: überleb es."),trust<1)
+			offer.tooltip_text = "Vertrauen Stufe 1 nötig" if trust<1 else "Das Uhrwerk" if free else "Erst das Gebiet rund ums Uhrwerk räumen"
 		_button("Was gibt's Neues?", func(): _say(_pick(id, "news") % present_names()))
 		_button("Getränkekarte", func():
 			_menu = true

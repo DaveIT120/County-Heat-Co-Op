@@ -7,23 +7,26 @@ const Props := preload("res://prop_mesh.gd")
 const Property := preload("res://property_profile.gd")
 const Sounds := preload("res://field_audio.gd")
 const Citizen := preload("res://city_resident.gd")
+const Voices := preload("res://voice_bank.gd")
 
 ## Laune: [Häufigkeit, wie gern jemand redet, Sprüche]
 const MOODS := {
-	"ruhig":[34,0.12,["Moin.","Schöner Tag, oder?","Hallo."]],
-	"freundlich":[16,0.35,["Guten Tag! Steht Ihnen gut, das Oberteil.","Haben Sie heute schon gelächelt?","Wenn Sie Hilfe brauchen, ich wohne gleich da vorn!"]],
-	"mürrisch":[12,0.40,["Was glotzt du so?","Geh weiter.","Früher war mehr Platz auf dem Gehweg.","Ruhestörung! Schon dein Gang ist laut."]],
-	"nervig":[9,0.85,["Ey! Ey! Ey du! Ey! … Ach, verwechselt.","Rate mal, was ich heute gefrühstückt habe. Los, rate!","Hast du mal Feuer? Rauchst du? Rauchen ist ungesund. Hast du mal Feuer?","Weißt du, was witzig ist? Nein? Ich auch nicht.","Darf ich dir meinen Podcast empfehlen? Folge eins bis vierhundert.","Ich hab meinem Hamster beigebracht zu schweigen. Er hat es sofort verstanden."]],
-	"verschwörer":[6,0.75,["Die Tauben laden sich auf den Stromleitungen auf.","Der Supermarkt? Gibt's gar nicht. Denk mal drüber nach.","Drei Ampeln, alle rot. Zufall? ICH GLAUBE NICHT.","Du bist auch einer von denen. Zwinker zweimal."]],
-	"ängstlich":[9,0.45,["Bitte nicht ansprechen.","Haben Sie das auch gehört?","Ich hab nichts gesehen. Noch nicht mal Sie."]],
-	"angeber":[7,0.60,["Meine Uhr? Kennst du eh nicht.","Ich hab heute 200 gedrückt. Türen.","Mein Auto ist schneller. Ich hab nur keins dabei."]],
-	"poet":[4,0.55,["Der Asphalt, grau. Mein Herz, auch grau. Mein Brot: vergessen.","Ein Vogel. Oder ein Gedicht. Vermutlich ein Vogel."]],
-	"schwätzer":[3,0.95,["Meine Schwägerin, also die Gerda, nicht die andere, die hat jetzt Laminat. LAMINAT!","Kennen Sie den Unterschied zwischen Schrauben und Bolzen? Setzen Sie sich.","Und dann sag ich: Horst, sag ich. Und der Horst: Was? Und ich: Horst!"]],
+	"ruhig":[40,0.12,["Moin.","Schöner Tag, oder?","Hallo.","Tach auch.","Schönen Tag noch."]],
+	"freundlich":[38,0.30,["Guten Tag! Steht Ihnen gut, das Oberteil.","Haben Sie heute schon gelächelt?","Wenn Sie Hilfe brauchen, ich wohne gleich da vorn!","Na, auch unterwegs? Schön.","Vorsicht, die Stufe da ist locker.","Riechen Sie das? Der Bäcker hat auf.","Kommen Sie gut nach Hause!"]],
+	"mürrisch":[5,0.35,["Was glotzt du so?","Geh weiter.","Früher war mehr Platz auf dem Gehweg.","Ruhestörung! Schon dein Gang ist laut."]],
+	"nervig":[3,0.80,["Ey! Ey! Ey du! Ey! … Ach, verwechselt.","Rate mal, was ich heute gefrühstückt habe. Los, rate!","Hast du mal Feuer? Rauchst du? Rauchen ist ungesund. Hast du mal Feuer?","Weißt du, was witzig ist? Nein? Ich auch nicht.","Darf ich dir meinen Podcast empfehlen? Folge eins bis vierhundert.","Ich hab meinem Hamster beigebracht zu schweigen. Er hat es sofort verstanden."]],
+	"verschwörer":[2,0.70,["Die Tauben laden sich auf den Stromleitungen auf.","Der Supermarkt? Gibt's gar nicht. Denk mal drüber nach.","Drei Ampeln, alle rot. Zufall? ICH GLAUBE NICHT.","Du bist auch einer von denen. Zwinker zweimal."]],
+	"ängstlich":[5,0.40,["Bitte nicht ansprechen.","Haben Sie das auch gehört?","Ich hab nichts gesehen. Noch nicht mal Sie."]],
+	"angeber":[3,0.55,["Meine Uhr? Kennst du eh nicht.","Ich hab heute 200 gedrückt. Türen.","Mein Auto ist schneller. Ich hab nur keins dabei."]],
+	"poet":[2,0.55,["Der Asphalt, grau. Mein Herz, auch grau. Mein Brot: vergessen.","Ein Vogel. Oder ein Gedicht. Vermutlich ein Vogel."]],
+	"schwätzer":[2,0.90,["Meine Schwägerin, also die Gerda, nicht die andere, die hat jetzt Laminat. LAMINAT!","Kennen Sie den Unterschied zwischen Schrauben und Bolzen? Setzen Sie sich.","Und dann sag ich: Horst, sag ich. Und der Horst: Was? Und ich: Horst!"]],
 }
 const LIMIT := 5
 const REACH := 85.0
-const KINDS := {&"hero":26,&"influencer":16,&"rich":14,&"drunk":16,&"granny":12,&"thief":12,&"prophet":10}
+## Häufigkeit je tausend: vor allem normale, nette Leute. Diebe und Mörder sind die absolute Ausnahme.
+const KINDS := {&"neighbor":340,&"jogger":170,&"tourist":150,&"granny":105,&"rich":60,&"influencer":50,&"drunk":45,&"hero":40,&"prophet":20,&"thief":8,&"psycho":6,&"geek":4,&"crooked":2}
 const NERD_HOMES := 7
+const Looks := preload("res://gang_looks.gd")
 
 var world: Node3D
 var _chat := 0.0
@@ -38,11 +41,12 @@ var _drone_sync := 0.0
 func setup(owner: Node3D) -> void:
 	world = owner
 	name = "Characters"
-	for kind in [&"hero",&"influencer",&"rich",&"drunk",&"granny",&"thief",&"prophet",&"nerd"]:
+	for kind in [&"hero",&"influencer",&"rich",&"drunk",&"granny",&"thief",&"prophet",&"nerd",&"neighbor",&"jogger",&"tourist",&"psycho",&"geek"]:
 		world.extras.brains[kind] = Callable(self,"_think_"+str(kind))
 	world.extras.brains[&"bodyguard"] = _think_bodyguard
 	world.extras.deaths[&"rich"] = _rich_dead
 	world.extras.deaths[&"thief"] = _thief_dead
+	world.extras.deaths[&"psycho"] = _psycho_dead
 
 
 func reset_session() -> void:
@@ -90,6 +94,8 @@ func _small_talk() -> void:
 
 
 func bubble(actor: Node3D, text: String) -> void:
+	if not Voices.may_talk(actor.global_position,2.6+text.length()*0.035):
+		return
 	var label := actor.get_node_or_null("Blase") as Label3D
 	if not label:
 		label = Label3D.new()
@@ -110,7 +116,7 @@ func bubble(actor: Node3D, text: String) -> void:
 	label.show()
 	var pick := absi(hash(str(actor.name)))%2+1
 	var lady: bool = actor.has_method("appearance_choices") and actor.appearance_choices().has("women_style")
-	preload("res://voice_bank.gd").speak(actor,("frau_%d" if lady else "mann_%d") % pick,text)
+	Voices.speak(actor,("frau_%d" if lady else "mann_%d") % pick,text)
 	var shown := label.text
 	get_tree().create_timer(2.6+text.length()*0.035).timeout.connect(func():
 		if is_instance_valid(label) and label.text==shown:
@@ -219,6 +225,27 @@ func place(kind: StringName, at: Vector3, options := {}) -> Dictionary:
 		&"thief":
 			look.merge({"title":"Passant","outfit":{&"shirt":&"grey_hoodie",&"pants":&"cargo_pants",&"headwear":&"black_cap"}},true)
 			data.loot = 0
+		&"neighbor":
+			look.merge({"title":["Nachbarin","Nachbar","Anwohnerin","Lehrerin","Bäcker","Krankenpfleger","Postbote","Gärtnerin"].pick_random(),"outfit":{&"shirt":[&"white_shirt",&"flannel_shirt",&"white_tee",&"olive_tee"].pick_random()}},true)
+		&"jogger":
+			look.merge({"title":["Joggerin","Jogger","Trainiert für den Halbmarathon"].pick_random(),"outfit":{&"shirt":[&"white_tee",&"red_track_jacket",&"olive_tee"].pick_random(),&"pants":&"track_pants",&"shoes":&"white_sneakers"}},true)
+		&"tourist":
+			look.merge({"title":["Tourist","Touristin","Auf Städtereise"].pick_random(),"outfit":{&"shirt":&"white_tee",&"headwear":&"bucket_hat",&"eyewear":[&"sunglasses",&""].pick_random()}},true)
+		&"geek":
+			look.merge({"title":["Technik-Nerd an der Sonne","Hacker auf Futtersuche"].pick_random(),"outfit":{&"shirt":&"black_hoodie",&"eyewear":&"round_glasses"}},true)
+		&"psycho":
+			# Einer sieht aus wie jeder andere, der zweite trägt eine Maske.
+			var wild: bool = options.get("masked",randf()<0.5)
+			look.merge({"title":"Passant","health":130,"meta":{"psycho":true},"outfit":{&"shirt":&"grey_hoodie",&"pants":&"cargo_pants"}},true)
+			look.health = 130
+			if wild:
+				look.appearance = Looks.mix([["h_schaedel","h_haube","h_gas","h_binden"].pick_random(),["b_leder","b_mantel","b_kutte"].pick_random(),["x_axt","x_macheten","x_schlaeger"].pick_random()],seed_value,Color("#5a1f1f"))
+				look.title = "Maskierter"
+			data.next_hunt = world.clock.seconds()+randf_range(12.0,30.0)
+			data.wild = wild
+		&"crooked":
+			look.merge({"title":"Streifenpolizist","police":true,"sidearm":&"heavy_pistol","health":140},true)
+			look.health = 140
 		&"prophet":
 			look.merge({"title":["Prophet","Wahrheitssucher"].pick_random(),"outfit":{&"shirt":&"white_shirt",&"headwear":&"cowboy_hat"}},true)
 	var record: Dictionary = world.extras.spawn(kind,at,randf()*TAU,look,data)
@@ -240,6 +267,9 @@ func bodyguard(boss: Dictionary, side: Vector3) -> Dictionary:
 func _say(record: Dictionary, lines: Array, pause := 6.0) -> void:
 	var now: float = world.clock.seconds()
 	if now<float(record.data.get("talk",0.0)):
+		return
+	if pause>0.0 and not Voices.may_talk(record.actor.global_position,3.4,false):
+		record.data.talk = now+randf_range(1.5,3.0)
 		return
 	record.data.talk = now+pause
 	world.extras.say(record,lines.pick_random())
@@ -467,10 +497,10 @@ func _think_bodyguard(record: Dictionary, delta: float) -> void:
 	var close: CharacterBody3D = world.extras.nearest_player(actor.global_position,26.0)
 	if close and actor.defense_peer==0 and world.extras.sees(actor,close,26.0,alarmed):
 		var gap := close.global_position.distance_to(actor.global_position)
-		if alarmed or armed(close) and gap<7.0 and float(record.data.get("warned",0.0))>2.2:
+		if alarmed and (world.crime.masked(close.get_multiplayer_authority()) or actor.health<150 or actor.last_attacker==close.get_multiplayer_authority() or not boss.is_empty() and boss.actor.last_attacker==close.get_multiplayer_authority()) or armed(close) and world.crime.masked(close.get_multiplayer_authority()) and gap<7.0 and float(record.data.get("warned",0.0))>2.2:
 			world.extras.attack(actor,close.get_multiplayer_authority(),16.0)
 			_say(record,["Waffe runter!","Kontakt!","Runter, Chef!"],1.0)
-		elif armed(close) and gap<11.0:
+		elif armed(close) and gap<11.0 and world.crime.masked(close.get_multiplayer_authority()):
 			record.data.warned = float(record.data.get("warned",0.0))+delta
 			_say(record,["Weg mit der Waffe. Sofort.","Letzte Warnung."],3.0)
 		else:
@@ -509,11 +539,14 @@ func _think_drunk(record: Dictionary, delta: float) -> void:
 			return
 		data.walked = true
 	var close: CharacterBody3D = world.extras.nearest_player(actor.global_position,7.0)
-	if close and close.car_pose<0.03 and now>float(data.get("hugged",0.0)):
+	if not data.has("hugged"):
+		# Nicht jeder Betrunkene will kuscheln.
+		data.hugged = 0.0 if randf()<0.3 else INF
+	if close and close.car_pose<0.03 and now>float(data.hugged):
 		var foot: Vector3 = close.global_position-Vector3.UP*0.85
 		_say(record,["DU! Du bist mein bester Freund!","Hicks! Tanzen wir?","Komm mal her, Kollege!","Ich liebe dich, Mann. Wie heißt du?"],7.0)
 		if actor.global_position.distance_to(foot)<1.35:
-			data.hugged = now+22.0
+			data.hugged = now+90.0
 			actor.strike = 0.3
 			world.extras.flash(record,8)
 			_shove(close.get_multiplayer_authority(),actor.global_position.direction_to(foot).slide(Vector3.UP)*2.6+Vector3.UP*1.0,1)
@@ -532,7 +565,7 @@ func _think_granny(record: Dictionary, delta: float) -> void:
 	var data: Dictionary = record.data
 	var actor: Citizen = record.actor
 	var close: CharacterBody3D = world.extras.nearest_player(actor.global_position,9.0)
-	if close and close.car_pose<0.03 and (armed(close) or actor.health<100 or world.crime.masked(close.get_multiplayer_authority())):
+	if close and close.car_pose<0.03 and (actor.health<100 or world.crime.masked(close.get_multiplayer_authority())):
 		var foot: Vector3 = close.global_position-Vector3.UP*0.85
 		_say(record,["Schämen Sie sich!","Dir zieh ich die Ohren lang!","Zu meiner Zeit hätte man dir den Hintern versohlt!","Maske ab, wenn ich mit dir rede!"],3.6)
 		actor.response_look = close.global_position
@@ -596,6 +629,128 @@ func _give_back(record: Dictionary) -> void:
 
 func _thief_dead(record: Dictionary, _killer: int) -> void:
 	_give_back(record)
+
+
+# --- Normale Leute: grüßen, joggen, fragen nach dem Weg ---
+
+func _calm_walk(record: Dictionary, delta: float, lines: Array, pause: float, speed: float, label: String, reach := 4.5) -> void:
+	if _flees(record,delta):
+		return
+	var close: CharacterBody3D = world.extras.nearest_player(record.actor.global_position,reach)
+	if close and close.car_pose<0.03 and not world.crime.masked(close.get_multiplayer_authority()):
+		if not record.data.get("greeted",false) and randf()<0.5:
+			_say(record,lines,pause)
+		record.data.greeted = true
+		record.actor.response_look = close.global_position
+	else:
+		record.actor.response_look = Vector3.INF
+	_wander(record,delta,speed,label)
+
+
+func _think_neighbor(record: Dictionary, delta: float) -> void:
+	_calm_walk(record,delta,["Hallo! Neu hier in der Gasse?","Schönes Wetter für einen Spaziergang.","Grüß dich! Alles gut bei dir?","Wenn du Zucker brauchst, einfach klingeln.","Pass auf dich auf, ja?","Die Kinder lieben den Park da hinten."],20.0,1.25,"Geht spazieren")
+
+
+func _think_jogger(record: Dictionary, delta: float) -> void:
+	record.data.pause = minf(float(record.data.pause),world.clock.seconds()+1.0)
+	_calm_walk(record,delta,["Links vorbei! Danke!","Noch drei Runden!","Puh, morgen spür ich das."],18.0,3.0,"Joggt",7.0)
+
+
+func _think_tourist(record: Dictionary, delta: float) -> void:
+	_calm_walk(record,delta,["Entschuldigung, wo geht es zum Bahnhof?","Was für süße kleine Gassen!","Können Sie ein Foto von mir machen? Ach, ich hab gar kein Stativ.","Laut Karte ist hier eine Kirche. Laut Karte."],22.0,1.05,"Schaut sich um")
+
+
+func _think_geek(record: Dictionary, delta: float) -> void:
+	_calm_walk(record,delta,["Die Sonne ist heller als in der Vorschau.","Gibt es hier irgendwo WLAN?","Ich wollte nur kurz Energydrinks holen."],20.0,1.4,"Sucht WLAN")
+
+
+func _think_crooked(record: Dictionary, delta: float) -> void:
+	world.street_cops._think_crooked(record,delta)
+
+
+# --- Mörder: sucht sich andere Leute aus. An den Spieler geht er nur, wenn der maskiert ist oder ihn angreift ---
+
+func _prey(actor: Citizen) -> Citizen:
+	var best: Citizen = null
+	var gap := 26.0
+	for body in get_tree().get_nodes_in_group("county_actor"):
+		if body==actor or not body is Citizen or body.health<=0 or body.ko!=0 or body.uniform or not body.visible or not body.reports_to_police() or body.has_meta("psycho") or body.has_meta("cashier") or is_instance_valid(body.seated_car):
+			continue
+		var there: float = body.global_position.distance_to(actor.global_position)
+		if there<gap and absf(body.global_position.y-actor.global_position.y)<1.5 and world.population._can_see(actor,body.global_position+Vector3.UP*1.1):
+			gap = there
+			best = body
+	return best
+
+
+func _think_psycho(record: Dictionary, delta: float) -> void:
+	var data: Dictionary = record.data
+	var actor: Citizen = record.actor
+	var now: float = world.clock.seconds()
+	var close: CharacterBody3D = world.extras.nearest_player(actor.global_position,16.0)
+	if close and close.car_pose<0.03 and (actor.health<int(record.look.health) and actor.last_attacker==close.get_multiplayer_authority() \
+		or world.crime.masked(close.get_multiplayer_authority()) and actor.global_position.distance_to(close.global_position)<6.0) and world.extras.sees(actor,close,16.0,true):
+		data.phase = "duel"
+		data.until = now+16.0
+	match str(data.phase):
+		"duel":
+			if not close or now>float(data.until):
+				data.phase = "calm"
+				actor.response_look = Vector3.INF
+				return
+			_say(record,["Du siehst weich aus.","Bleib stehen. Es dauert nicht lang.","Schöne Maske. Meine ist besser."],7.0)
+			actor.response_look = close.global_position
+			var foot: Vector3 = close.global_position-Vector3.UP*0.85
+			if actor.global_position.distance_to(foot)<1.5:
+				_hit(record,close,17,0.95)
+				world.extras.stand(record,delta,"Sticht zu")
+			else:
+				world.extras.go(record,delta,foot,4.9,"Jagt")
+			return
+		"hunt":
+			var prey: Variant = data.get("prey")
+			if not is_instance_valid(prey) or prey.health<=0 or prey.ko!=0 or now>float(data.until):
+				data.phase = "flee" if is_instance_valid(prey) and prey.health<=0 else "calm"
+				data.until = now+22.0
+				data.next_hunt = now+randf_range(60.0,120.0)
+				data.erase("escape")
+				return
+			actor.response_look = prey.global_position
+			var gap: float = actor.global_position.distance_to(prey.global_position)
+			if gap<1.35:
+				if now>float(data.next):
+					data.next = now+0.9
+					actor.strike = 0.30
+					world.extras.flash(record,8)
+					prey.wound_power = 1
+					prey.wound_point = prey.global_position+Vector3.UP*1.1
+					prey.suffer(55,actor.global_position,0,1.4)
+					world.population.scream(actor.global_position+Vector3.UP*1.2,0,22.0)
+				world.extras.stand(record,delta,"Sticht zu")
+			else:
+				# Erst unauffällig hinterher, dann schnell.
+				world.extras.go(record,delta,prey.global_position,1.7 if gap>9.0 else 4.6,"Passant" if gap>9.0 else "Jagt")
+			return
+		"flee":
+			actor.response_look = Vector3.INF
+			if now>float(data.until):
+				data.phase = "calm"
+				return
+			world.extras.run_from(record,delta,close.global_position if close else actor.global_position-actor.global_basis.z,5.0,"Verschwindet")
+			return
+	if now>float(data.next_hunt):
+		data.next_hunt = now+8.0
+		var prey := _prey(actor)
+		if prey and world.extras.nearest_player(actor.global_position,60.0):
+			data.prey = prey
+			data.phase = "hunt"
+			data.until = now+25.0
+	_wander(record,delta,1.2,record.look.title)
+
+
+func _psycho_dead(_record: Dictionary, killer: int) -> void:
+	if killer>0:
+		world.market.reward(killer,300,25,"Mörder gestoppt")
 
 
 # --- Prophet: steht herum und brüllt ---

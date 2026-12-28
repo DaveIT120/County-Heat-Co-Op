@@ -152,6 +152,9 @@ func can_change_mask(peer: int, player: Node3D) -> bool:
 	var mission: Node = world.get("heist")
 	if mission and mission.has_method("mask_locked") and mission.mask_locked(peer):
 		return false
+	# In den eigenen vier Wänden jederzeit auf und ab.
+	if world.furniture.home_for(peer)!="" and (not masked(peer) or wanted(peer)==0):
+		return true
 	if masked(peer):
 		if wanted(peer)>0 or world.city.garage_at(player.global_position):
 			return false

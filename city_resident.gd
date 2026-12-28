@@ -468,6 +468,7 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 	direction.y = 0.0
 	knock = direction.normalized() * shove
 	if health == 0:
+		preload("res://voice_bank.gd").hush(self)
 		injured_until = -1.0
 		collision_layer = 0
 		nameplate.hide()
@@ -763,6 +764,7 @@ func _lay_down() -> void:
 			child.position.y = 0.30 if ko!=0 else 0.84
 	if ko!=0:
 		armed = false
+		preload("res://voice_bank.gd").hush(self)
 		return
 	resting = false
 	if is_instance_valid(body) and not body._torso==null:

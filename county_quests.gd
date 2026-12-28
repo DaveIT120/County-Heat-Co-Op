@@ -72,7 +72,8 @@ func person(id: String) -> Dictionary:
 	for key in Merchants.PLACES:
 		if StringName(id) in Merchants.PLACES[key]:
 			place = key
-	return {"name":who.name,"title":who.title,"place":place}
+	# Stirbt ein Rennfahrer, übernimmt jemand anderes. Zuneigung und Aufträge bleiben.
+	return {"name":world.races.name_of(StringName(id)) if place=="racer" else who.name,"title":who.title,"place":place}
 
 
 const HINTS := {"bar":"In der Underground Bar","black":"Handelt nachts mit heißer Ware","van":"Kauft Beute aus einem Lieferwagen","guns":"In einem Waffenladen","clothing":"Bei County Clothing",
@@ -370,8 +371,8 @@ func _steal(id: String) -> Dictionary:
 	var home: Node3D = fits.pick_random()
 	var kind := str(home.get_meta("kind","house"))
 	var stars := clampi(1+int(float(home.profile.get("difficulty",3.0))/3.4),1,3)
-	# Je mehr aus dem Haus fehlen soll, desto mehr Geld.
-	var share := randi_range(5,20)*5
+	# Immer das halbe Haus.
+	var share := 50
 	var reward := (320+stars*340+(300 if kind=="villa" else 0))*(0.40+share/100.0*1.15)
 	reward *= {"villa":1.3,"near":0.8,"hard":1.3,"cheap":0.75,"safe":1.2}.get(special,1.0)
 	var names: Array[String] = []
@@ -380,8 +381,8 @@ func _steal(id: String) -> Dictionary:
 	for item in items:
 		if Valuables.ITEMS.has(item) and names.size()<2 and item not in [&"bandage",&"first_aid"]:
 			names.append(str(Valuables.ITEMS[item][0]))
-	return {"type":"steal","giver":id,"id":str(home.name),"title":"%s: %d %% ausräumen" % [home.profile.get("title","Haus"),share],
-		"text":"Räum mindestens %d %% der Beute aus dem Haus. Mögliche Beute: %s" % [share," · ".join(names)],
+	return {"type":"steal","giver":id,"id":str(home.name),"title":"%s: halb ausräumen" % home.profile.get("title","Haus"),
+		"text":"Raub die Hälfte des Hauses aus, was genau, ist egal. Mögliche Beute: %s" % " · ".join(names),
 		"stars":stars,"share":share,"progress":0,"ready":false,"reward":int(round(reward/10.0))*10,"xp":roundi(15+stars*12+share*0.25),"x":home.global_position.x,"z":home.global_position.z}
 
 
@@ -389,15 +390,19 @@ func _hit(id: String) -> Dictionary:
 	var pool := _pool().filter(func(home): return is_instance_valid(home.front_door))
 	if pool.is_empty():
 		return {}
-	var home: Node3D = pool.pick_random()
+	# Meistens sitzt das Ziel in seiner Wohnung, selten steht es draußen herum.
+	var blocks: Array = pool+world.city.buildings.filter(func(site): return site.get_meta("kind","")=="apartment" and not site.get_meta("underground_bar",false) and not world.property_owners.has(str(site.name)))
+	var home: Node3D = blocks.pick_random()
+	var inside: bool = randf()<0.90 and home.uses_generated_rooms()
+	var level := randi()%mini(3,maxi(1,home.storeys+1)) if inside else -1
 	var seed_value := randi()
 	var stars := randi_range(1,3)
 	var who: String = Property.make(seed_value,"house").owner
 	var trade: String = TRADES.pick_random()
 	var at: Vector3 = home.front_door.to_global(Vector3(0,0,5.5))
 	return {"type":"hit","giver":id,"id":str(home.name),"title":"Ziel: %s" % who,"who":who,"trade":trade,"seed":seed_value,
-		"text":"%s, %s. Hält sich bei %s auf%s. Lass dich nicht mit Stern erwischen, sonst rennt das Ziel zur Polizei und wird weggefahren." % [who,trade,home.profile.get("title","einem Haus"),["",", ein Leibwächter ist dabei",", zwei Leibwächter sind dabei"][stars-1]],
-		"stars":stars,"stage":"waiting","ready":false,"reward":700+stars*650+randi_range(0,20)*10,"xp":35+stars*25,"x":at.x,"z":at.z}
+		"text":"%s, %s. Hält sich %s %s auf%s. Lass dich nicht mit Stern erwischen, sonst rennt das Ziel zur Polizei und wird weggefahren." % [who,trade,"vor dem" if level<0 else ["im Erdgeschoss:","im 1. Stock:","im 2. Stock:"][level],home.profile.get("title","Haus"),["",", ein Leibwächter ist dabei",", zwei Leibwächter sind dabei"][stars-1]],
+		"floor":level,"stars":stars,"stage":"waiting","ready":false,"reward":700+stars*650+randi_range(0,20)*10,"xp":35+stars*25,"x":at.x,"z":at.z}
 
 
 func state_text(quest: Dictionary) -> String:
@@ -560,10 +565,13 @@ func _looks_at(player: CharacterBody3D, actor: Node3D) -> bool:
 func _place_target(id: String, quest: Dictionary, at: Vector3) -> void:
 	var look := {"name":quest.who,"title":quest.trade,"seed":int(quest.seed),"health":120,"reach":34.0,
 		"outfit":{&"shirt":[&"navy_suit",&"white_suit",&"red_suit",&"leather_jacket"][int(quest.seed)%4],&"headwear":[&"",&"fedora",&""][int(quest.seed)%3]}}
-	var record: Dictionary = world.extras.spawn(&"target",at,randf()*TAU,look,{"giver":id,"home":at,"phase":"calm","pause":0.0,"goal":at})
+	var home := world.city.get_node_or_null(NodePath(quest.id)) as Node3D if int(quest.get("floor",-1))>=0 else null
+	if home:
+		at = world.security._staff_spot(home,int(quest.floor),int(quest.seed)%97,0)
+	var record: Dictionary = world.extras.spawn(&"target",at,randf()*TAU,look,{"giver":id,"home":at,"phase":"calm","pause":0.0,"goal":at,"site":home,"floor":int(quest.get("floor",-1))})
 	for i in int(quest.stars)-1:
 		var side := Vector3(1.4 if i==0 else -1.4,0,0.8)
-		world.extras.spawn(&"target_guard",world.population._ground(_flat(at+side)),0.0,{"title":"Leibwächter","seed":int(quest.seed)+91+i,"sidearm":&"heavy_pistol","health":150,
+		world.extras.spawn(&"target_guard",at+side*0.7 if home else world.population._ground(_flat(at+side)),0.0,{"title":"Leibwächter","seed":int(quest.seed)+91+i,"sidearm":&"heavy_pistol","health":150,
 			"outfit":{&"shirt":&"navy_suit",&"eyewear":&"sunglasses",&"pants":&"suit_pants"},"meta":{"stash_guard":true}},{"giver":id,"boss":record.id,"side":side})
 
 
@@ -679,6 +687,9 @@ func _stroll(record: Dictionary, delta: float, now: float) -> void:
 		return
 	if world.extras.go(record,delta,data.goal,1.25,"Spaziert"):
 		data.pause = now+randf_range(3.0,9.0)
+		if is_instance_valid(data.get("site")):
+			data.goal = world.security._staff_spot(data.site,int(data.floor),randi()%97,0)
+			return
 		var spot: Vector2 = _flat(data.home)+Vector2.from_angle(randf()*TAU)*randf_range(1.5,6.0)
 		data.goal = world.population._ground(spot)
 

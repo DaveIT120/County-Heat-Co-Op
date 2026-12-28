@@ -19,6 +19,7 @@ var _man: Node3D
 var _load: Node3D
 var _path := PackedVector3Array()
 var _length := 0.0
+var _whole := 0.0
 var _knocked := 0
 
 
@@ -69,6 +70,12 @@ func setup(host: Node3D, house: Node3D, entry: Dictionary) -> void:
 			_path.append(at)
 	for i in range(1,_path.size()):
 		_length += _path[i-1].distance_to(_path[i])
+	_whole = _length
+	for point: Vector2 in order.get("away",PackedVector2Array()):
+		var at := Vector3(point.x,world.population._ground(point).y,point.y)
+		if _path[-1].distance_to(at)>0.2:
+			_whole += _path[-1].distance_to(at)
+			_path.append(at)
 	_van = Node3D.new()
 	add_child(_van)
 	var car := Vehicle.new()
@@ -112,7 +119,7 @@ func setup(host: Node3D, house: Node3D, entry: Dictionary) -> void:
 
 
 func _at(way: float) -> Transform3D:
-	way = clampf(way,0.0,_length)
+	way = clampf(way,0.0,_whole)
 	for i in range(1,_path.size()):
 		var piece := _path[i-1].distance_to(_path[i])
 		if way<=piece or i==_path.size()-1:
@@ -131,7 +138,7 @@ func _pose(delta: float) -> void:
 	var now: float = world.clock.seconds()
 	var since: float = now-float(order.at)
 	var busy: float = float(order.trips)*TRIP
-	# Vorfahren und am Ende bremsen; danach geradeaus weiter und weg.
+	# Vorfahren und am Ende bremsen; danach auf der Straße weiter und weg.
 	var way := _length
 	if since<0.0:
 		way = _length-(CRUISE*-since if since<-2.0 else CRUISE*2.0*pow(-since/2.0,1.6))
@@ -140,8 +147,14 @@ func _pose(delta: float) -> void:
 		way = _length+minf(leaving*leaving*1.6,leaving*CRUISE)
 	var spot := _at(way)
 	if way>_length:
-		spot.origin += -spot.basis.z*(way-_length)
-		_van.visible = way-_length<70.0
+		if order.has("away") and _whole>_length+4.0:
+			# Weiche Kurven: Die Nase schaut schon ein Stück voraus.
+			var ahead := _at(minf(way+4.5,_whole)).origin-_at(maxf(way-1.5,0.0)).origin
+			if ahead.length_squared()>0.5:
+				spot.basis = Basis.looking_at(ahead.normalized(),Vector3.UP)
+			_van.visible = way<_whole-1.0
+		else:
+			_van.visible = false
 	else:
 		_van.visible = way>=0.0
 	_van.global_transform = spot

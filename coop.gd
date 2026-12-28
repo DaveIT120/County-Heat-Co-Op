@@ -357,6 +357,24 @@ func _ready() -> void:
 	_refresh_hint()
 
 
+## /home: vor die eigene Haustür, sonst zum Unterschlupf der Bar.
+func go_home(player: CharacterBody3D) -> String:
+	if player.health<=0:
+		return "Tote gehen nirgendwo hin."
+	if crime.wanted(multiplayer.get_unique_id())>0:
+		return "Nicht mit der Polizei im Nacken."
+	if player.car_pose>0.03:
+		return "Steig erst aus."
+	for key in property_owners:
+		if not furniture.can_order(multiplayer.get_unique_id(),key):
+			continue
+		var site := city.get_node_or_null(NodePath(key)) as Node3D
+		if site and is_instance_valid(site.front_door):
+			player.teleport_on_foot(site.front_door.to_global(Vector3(0,1.0,1.7)))
+			return "Willkommen zu Hause."
+	return "Du hast noch kein Haus. Im Handy unter Immobilien gibt es welche."
+
+
 func open_clothing(dyeing := false) -> void:
 	const Boutique := preload("res://clothing_shop_panel.gd")
 	var player := players.get_node_or_null(str(multiplayer.get_unique_id()))
@@ -1841,6 +1859,7 @@ func _roster_ready(roster: Array) -> void:
 		extras.sync_peer(peer_id)
 		quests.sync_peer(peer_id)
 		gangs.sync_peer(peer_id)
+		races._share_heirs.rpc_id(peer_id,races.heirs)
 		military_base.sync_peer(peer_id)
 		taxi.sync_peer(peer_id)
 		security.sync_test_sites(peer_id)

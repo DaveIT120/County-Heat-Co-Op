@@ -433,6 +433,11 @@ func _finish_off() -> bool:
 	if _finisher==&"quest":
 		site.get_parent().open_contact(_partner)
 		return true
+	if _finisher==&"move_furniture":
+		var piece: Dictionary = site.get_parent().home_use.movable
+		if not piece.is_empty():
+			site.get_parent().furniture.start_moving(piece.key,piece.id)
+		return true
 	if _finisher==&"arrest":
 		site.get_parent().knockout.request(player)
 		return true
@@ -612,6 +617,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 			_partner = world.quests.partner(player)
 			if _partner!="":
 				list.append({"id":&"quest","key":use,"text":"Mit %s über Aufträge reden" % world.quests.person(_partner).name,"sign":"note"})
+		if free and not world.home_use.movable.is_empty() and not world.furniture.placing():
+			list.append({"id":&"move_furniture","key":use,"text":"%s versetzen oder einlagern" % world.home_use.movable.label,"sign":"box"})
 		if _cleanable:
 			list.append({"id":&"clean","key":other,"text":"Blut wegwischen","sign":"drop"})
 	else:

@@ -1,8 +1,10 @@
 extends Node3D
-## Straßenrennen: Im Verkehr fahren vier getunte Fahrer mit (merchants.gd, "racer"). Wer mit dem Auto neben ihnen
-## anhält, kann sie vom Sitz aus herausfordern. Die Straße wird geräumt, beide stehen nebeneinander am Start, dann
-## geht es gut 600 m quer durch die Stadt. Nach dem Start fließt der Verkehr wieder. Der Gegner bleibt dabei eine
-## normale Fahrt im Verkehr (county_road_traffic.gd), nur mit eigener Fahrweise: Kampflinie, Überholen, Driften.
+## Straßenrennen zu fünft: Im Verkehr fährt ab und zu einer der vier getunten Fahrer mit (merchants.gd, "racer"). Wer
+## mit dem Auto neben ihm anhält, kann ihn vom Sitz aus herausfordern; die anderen drei kommen dann auch. Die Straße wird
+## geräumt, alle stehen am Start, dann geht es gut 600 m quer durch die Stadt. Gegner bleiben normale Fahrten im Verkehr
+## (county_road_traffic.gd), nur mit eigener Fahrweise: Kampflinie, Überholen, Driften, Rempeln.
+## Wer hinten seitlich getroffen wird, dreht sich (PIT), wer zu viel abbekommt, fliegt raus und stirbt manchmal.
+## Gewertet wird, bis alle im Ziel sind; nach dem Ersten läuft eine Uhr, danach zählt der Rest als DNF.
 ## Der Host entscheidet, alle sehen dasselbe (_receive).
 
 const Mods := preload("res://car_mods.gd")
@@ -25,6 +27,13 @@ const PASSING := 5.3
 const COUNTDOWN := 5.0
 const TIME_LIMIT := 150.0
 const COPS := 0.45
+## So lange nach dem Sieger darf man noch ins Ziel kommen.
+const LATE := 30.0
+## Anteil am Preisgeld für Platz 1, 2, 3
+const SHARES := [1.0,0.4,0.15]
+## Startaufstellung: Meter hinter dem Ersten, Meter links der Spur. Der Spieler steht vorn links.
+const GRID := [Vector2(0.0,0.0),Vector2(-8.5,PASSING),Vector2(-8.5,0.0),Vector2(-17.0,2.65)]
+const OUT_CHANCE := 0.35
 enum { LINE, RUN }
 
 var world: Node3D
@@ -185,7 +194,8 @@ func _challenge(peer: int, id: int) -> void:
 		traffic.reroute.rpc(id,plan.nodes,plan.at)
 	var ride: Dictionary = traffic.rides[id]
 	var total: float = ride.length[-1]
-	var from: float = ride.gone
+	# Hinter der ersten Reihe muss noch Platz für die anderen sein.
+	var from: float = maxf(ride.gone,18.5)
 	var goal := minf(from+LENGTH,total-14.0)
 	traffic.clear_way(ride,id,from-30.0,from+190.0)
 	var at: Vector3 = traffic._point_at(ride,from)
@@ -199,10 +209,27 @@ func _challenge(peer: int, id: int) -> void:
 	car.engine_on = true
 	car._publish_state()
 	var data := racer(int(ride.car.get_meta("model")))
+	var field := [{"ride":id,"who":data.who,"state":"drive","side":0.0,"gone":from,"skill":float(data.skill)}]
+	for model in range(FIRST,FIRST+CARS.size()):
+		if CARS[model-FIRST].who==data.who:
+			continue
+		var place: Vector2 = GRID[field.size()]
+		traffic._sequence += 1
+		var number: int = traffic._sequence
+		for old: int in traffic.rides.keys():
+			# Wer von ihnen gerade anderswo herumfährt, ist jetzt hier.
+			if int(traffic.rides[old].car.get_meta("model"))==model:
+				traffic._end(old)
+				if not multiplayer.get_peers().is_empty():
+					traffic._end.rpc(old)
+		traffic._begin(number,plan.nodes,plan.at,model,from+place.x)
+		if not multiplayer.get_peers().is_empty():
+			traffic._begin.rpc(number,plan.nodes,plan.at,model,from+place.x)
+		field.append({"ride":number,"who":CARS[model-FIRST].who,"state":"drive","side":place.y,"gone":from+place.x,"skill":float(CARS[model-FIRST].skill)})
 	var finish: Vector3 = traffic._point_at(ride,goal)
 	var race := {"peer":peer,"phase":LINE,"from":from,"goal":goal,"finish":finish,"way":(finish-traffic._point_at(ride,goal-3.0)).normalized(),
 		"start":at,"start_way":way,"until":world.clock.seconds()+COUNTDOWN,"prize":int(data.prize),"who":data.who,"car":world.get_path_to(car),
-		"cops":from+(goal-from)*randf_range(0.3,0.6) if randf()<COPS else -1.0,"bust":0.0,"done":from}
+		"cops":from+(goal-from)*randf_range(0.3,0.6) if randf()<COPS else -1.0,"bust":0.0,"done":from,"field":field,"place":0,"home":0,"late":0.0,"points":ride.points.duplicate(),"lengths":PackedFloat32Array(ride.length)}
 	_publish(id,race)
 
 
@@ -287,101 +314,289 @@ func _physics_process(delta: float) -> void:
 		_judge(id,races[id],delta)
 
 
-func _judge(id: int, race: Dictionary, delta: float) -> void:
+func _judge(id: int, race: Dictionary, _delta: float) -> void:
 	var traffic: Node3D = world.population.road_traffic
 	var car: Node3D = world.get_node_or_null(race.car)
 	var now: float = world.clock.seconds()
-	var ride: Dictionary = traffic.rides.get(id,{})
-	if not car or car.driver_id!=race.peer or car.wrecked:
-		_finish(id,"Rennen abgebrochen.",0)
-		return
+	var driving: bool = car!=null and car.driver_id==race.peer and not car.wrecked
 	if race.phase==LINE:
-		if now>=float(race.until):
+		if not driving:
+			_finish(id,"Rennen abgebrochen.")
+		elif now>=float(race.until):
 			car.race_hold = false
 			race.phase = RUN
 			race.until = now+TIME_LIMIT
 			_publish(id,race)
 		return
-	race.done = _progress(ride,race,car) if not ride.is_empty() else race.done
-	var gap: float = Vector2(car.global_position.x-race.finish.x,car.global_position.z-race.finish.z).length()
-	var home := gap<13.0
-	if world.traffic_stops.phase(race.peer) in [world.traffic_stops.ARREST,world.traffic_stops.STUN]:
-		_finish(id,"Die Polizei hat dich erwischt. Rennen verloren.",0)
-	elif home:
-		_finish(id,"",int(race.prize))
-	elif not race.get("caught",false) and (ride.is_empty() or ride.has("dead") or ride.crash>0.0):
-		_finish(id,"Dein Gegner fährt nicht mehr. Rennen vorbei.",0)
-	elif not race.get("caught",false) and ride.gone>=float(race.goal):
-		_finish(id,"lost",0)
-	elif now>float(race.until):
-		_finish(id,"Zu langsam. Das Rennen ist vorbei.",0)
-	elif race.cops>0.0 and not ride.is_empty() and maxf(ride.gone,race.done)>race.cops:
-		race.cops = -1.0
-		_send_police(id,race,ride,car)
-	elif race.bust>0.0 and now>float(race.bust):
-		_bust(id,race,ride)
+	var changed := false
+	if race.place==0 and not race.get("dnf",false):
+		if not driving:
+			race.dnf = true
+			race.why = "Ohne Wagen kein Rennen."
+			changed = true
+		elif world.traffic_stops.phase(race.peer) in [world.traffic_stops.ARREST,world.traffic_stops.STUN]:
+			race.dnf = true
+			race.why = "Die Polizei hat dich erwischt."
+			changed = true
+		else:
+			race.done = _progress(race,car)
+			if Vector2(car.global_position.x-race.finish.x,car.global_position.z-race.finish.z).length()<13.0:
+				race.home += 1
+				race.place = race.home
+				_reward(id,race)
+				changed = true
+	for rival: Dictionary in race.field:
+		if rival.state!="drive":
+			continue
+		var ride: Dictionary = traffic.rides.get(int(rival.ride),{})
+		if ride.is_empty() or ride.has("dead") or ride.car.wrecked:
+			rival.state = "out"
+			changed = true
+			continue
+		rival.gone = ride.gone
+		if ride.gone>=float(race.goal):
+			race.home += 1
+			rival.state = "home"
+			rival.place = race.home
+			_let_go(int(rival.ride))
+			changed = true
+		elif race.cops>0.0 and maxf(ride.gone,race.done)>race.cops:
+			race.cops = -1.0
+			_send_police(id,race,rival,ride,car)
+		elif race.bust>0.0 and now>float(race.bust) and int(race.get("wanted",0))==int(rival.ride):
+			_bust(id,race,rival,ride)
+			changed = true
+	if race.home>0 and float(race.late)<=0.0:
+		race.late = now+LATE
+		changed = true
+	if changed:
+		_publish(id,race)
+	var out: bool = race.place>0 or race.get("dnf",false)
+	if out and not race.field.any(func(rival): return rival.state=="drive") or race.late>0.0 and now>float(race.late) or now>float(race.until):
+		_finish(id,str(race.get("why","")))
+
+
+## Fahrt wieder normaler Verkehr.
+func _let_go(ride_id: int) -> void:
+	_free(ride_id)
+	if not multiplayer.get_peers().is_empty():
+		_free.rpc(ride_id)
+
+
+@rpc("authority","call_remote","reliable")
+func _free(ride_id: int) -> void:
+	var ride: Dictionary = world.population.road_traffic.rides.get(ride_id,{})
+	if not ride.is_empty():
+		ride.erase("race")
+		ride.look = 0.0
+
+
+func _reward(id: int, race: Dictionary) -> void:
+	if race.place>SHARES.size():
+		return
+	var won := roundi(int(race.prize)*SHARES[race.place-1])
+	world.market.pay(race.peer,-won)
+	race.won = won
+	if race.place==1 and randf()<0.35:
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		race.gift = Mods.roll(rng)
+
+
+## Rennen, in dem diese Fahrt mitfährt.
+func _race_of(ride_id: int) -> Dictionary:
+	for race: Dictionary in races.values():
+		for rival: Dictionary in race.field:
+			if int(rival.ride)==ride_id:
+				return race
+	return {}
+
+
+# --- Rempeln: PIT, Ausfall, Tod ---
+
+## Ein anderer Wagen hat diesen Rennwagen getroffen (county_road_traffic.gd, crashed). true: hier geregelt.
+func bumped(ride_id: int, ride: Dictionary, by: Node3D) -> bool:
+	var race := _race_of(ride_id)
+	if race.is_empty() or race.phase!=RUN:
+		return not race.is_empty()
+	var now: float = world.clock.seconds()
+	if now<float(ride.get("bump_at",0.0)):
+		return true
+	ride.bump_at = now+1.1
+	var car: Node3D = ride.car
+	var spot: Vector3 = car.to_local(by.global_position) if is_instance_valid(by) else Vector3.ZERO
+	if car.condition.x<16.0 or not car._can_run():
+		_knock_out(race,ride_id,ride)
+	elif spot.z>0.6 and absf(spot.x)>0.55:
+		# Hinten seitlich erwischt: Er dreht sich ein.
+		_whirl(ride_id,-signf(spot.x))
+		if not multiplayer.get_peers().is_empty():
+			_whirl.rpc(ride_id,-signf(spot.x))
+	else:
+		ride.speed *= 0.72
+	return true
+
+
+@rpc("authority","call_remote","reliable")
+func _whirl(ride_id: int, side: float) -> void:
+	var ride: Dictionary = world.population.road_traffic.rides.get(ride_id,{})
+	if ride.is_empty():
+		return
+	ride.whirl = 1.0
+	ride.whirl_side = side
+	ride.speed *= 0.45
+	world.police_moves._bang(ride.car.global_position)
+
+
+## Raus aus dem Rennen. Manchmal überlebt es der Fahrer nicht; beim nächsten Mal sitzt jemand anderes am Steuer.
+func _knock_out(race: Dictionary, ride_id: int, ride: Dictionary) -> void:
+	for rival: Dictionary in race.field:
+		if int(rival.ride)==ride_id:
+			rival.state = "out"
+			rival.dead = randf()<OUT_CHANCE
+			rival.old = name_of(rival.who)
+			_let_go(ride_id)
+			if rival.dead:
+				world.population.road_traffic.kill_driver(ride.car,0,ride.car.to_global(Vector3(-0.4,1.0,0)),ride.car.to_global(Vector3(-3,1,0)),1,false)
+			else:
+				world.population.road_traffic.crashed(ride.car)
+			world.traffic_stops._tell(race.peer,"%s ist raus%s." % [name_of(rival.who)," – und steht nicht mehr auf" if rival.dead else ""])
+	_publish(races.find_key(race),race)
+
+
+## Neben dem Spieler wird auch mal gerempelt: aus der Lücke heraus gegen sein Heck.
+func _nudge(ride: Dictionary, race: Dictionary) -> bool:
+	var target: Node3D = world.get_node_or_null(race.car)
+	var now: float = world.clock.seconds()
+	if not target or race.place>0 or absf(target.speed)<9.0 or now<float(ride.get("pit_at",0.0)):
+		return false
+	var spot: Vector3 = target.to_local(ride.car.global_position)
+	if spot.z<0.8 or spot.z>5.5 or absf(spot.x)>4.2 or absf(spot.x)<1.2:
+		return false
+	if not ride.has("pit_on"):
+		if randf()>0.10:
+			return false
+		ride.pit_on = now+1.8
+	ride.side_goal = float(ride.side)+(1.6 if spot.x>0.0 else -1.6)*(1.0 if target.global_basis.z.dot(ride.car.global_basis.z)>0.0 else -1.0)
+	ride.race_limit = absf(target.speed)+3.0
+	if absf(spot.x)<2.15 and spot.z<3.2:
+		world.police_moves._spin(target,1.0 if spot.x>0.0 else -1.0)
+		ride.erase("pit_on")
+		ride.pit_at = now+14.0
+		ride.speed *= 0.9
+	elif now>float(ride.pit_on):
+		ride.erase("pit_on")
+		ride.pit_at = now+6.0
+	return true
+
+
+## Zwei Gegner nebeneinander drängeln sich auch gegenseitig weg.
+func _brawl(ride_id: int, ride: Dictionary, race: Dictionary) -> void:
+	for rival: Dictionary in race.field:
+		if int(rival.ride)==ride_id or rival.state!="drive":
+			continue
+		var other: Dictionary = world.population.road_traffic.rides.get(int(rival.ride),{})
+		if other.is_empty() or other.get("whirl",0.0)>0.0:
+			continue
+		var spot: Vector3 = other.car.to_local(ride.car.global_position)
+		if spot.z>0.8 and spot.z<4.6 and absf(spot.x)<3.2 and randf()<0.010:
+			other.car._damage(8.0,0.1)
+			bumped(int(rival.ride),other,ride.car)
+			return
+
+
+# --- Wer gestorben ist, wird ersetzt. Zuneigung und Aufträge gehören dem Platz im Rennen, nicht der Person. ---
+
+const HEIRS := {
+	&"nele":["Turbo-Trixi","Lachgas-Lara","Boost-Babsi","Kick-down-Kim"],
+	&"kalle":["Kurbel-Kurt","Vergaser-Veit","Hubraum-Horst","Auspuff-Achim"],
+	&"vera":["Lady Lack","Madame Magnesium","Contessa Carbon","Diva Drehzahl"],
+	&"toni":["Spoiler-Sergio","Ritzel-Rico","Flügel-Fabio","Slick-Silvio"]}
+## Fahrer: wie oft schon ersetzt. Gehört zum Spielstand.
+var heirs := {}
+
+
+func name_of(who: StringName) -> String:
+	var count := int(heirs.get(str(who),0))
+	return Merchants.person(who).name if count==0 else HEIRS[who][(count-1)%HEIRS[who].size()]
+
+
+## Ein Rennfahrer ist tot (Host), egal ob im Rennen oder davor.
+func fallen(model: int, peer: int) -> void:
+	var data := racer(model)
+	if data.is_empty():
+		return
+	var old := name_of(data.who)
+	heirs[str(data.who)] = int(heirs.get(str(data.who),0))+1
+	_share_heirs(heirs)
+	if not multiplayer.get_peers().is_empty():
+		_share_heirs.rpc(heirs)
+	if peer>0:
+		world.traffic_stops._tell(peer,"%s fährt keine Rennen mehr. %s übernimmt den Startplatz." % [old,name_of(data.who)])
+
+
+@rpc("authority","call_remote","reliable")
+func _share_heirs(list: Dictionary) -> void:
+	heirs = list.duplicate()
 
 
 ## Wie weit der Spieler auf der Strecke ist. Abkürzungen zählen erst, wenn er wieder darauf ist.
-func _progress(ride: Dictionary, race: Dictionary, car: Node3D) -> float:
+func _progress(race: Dictionary, car: Node3D) -> float:
 	var at := Vector2(car.global_position.x,car.global_position.z)
 	var best := 28.0*28.0
 	var result: float = race.done
-	for i in range(ride.points.size()):
-		var gone: float = ride.length[i]
+	var points: PackedVector3Array = race.points
+	for i in range(points.size()):
+		var gone: float = race.lengths[i]
 		if gone<float(race.done)-20.0 or gone>float(race.done)+150.0:
 			continue
-		var gap := at.distance_squared_to(Vector2(ride.points[i].x,ride.points[i].z))
+		var gap := at.distance_squared_to(Vector2(points[i].x,points[i].z))
 		if gap<best:
 			best = gap
 			result = gone
 	return maxf(race.done,result)
 
 
-func _finish(id: int, why: String, won: int) -> void:
+func _finish(id: int, why: String) -> void:
 	var race: Dictionary = races[id]
 	var car: Node3D = world.get_node_or_null(race.car)
 	if car:
 		car.race_hold = false
-	var gift := &""
-	if won>0:
-		world.market.pay(race.peer,-won)
-		if randf()<0.35:
-			var rng := RandomNumberGenerator.new()
-			rng.randomize()
-			gift = Mods.roll(rng)
-	_over(id,why,won,gift)
+	_receive(id,race)
 	if not multiplayer.get_peers().is_empty():
-		_over.rpc(id,why,won,gift)
+		_receive.rpc(id,race)
+		_over.rpc(id,why)
+	_over(id,why)
 
 
 ## Die Streife hat beide gesehen: Entweder bekommt der Spieler den blauen Stern oder der Gegner fliegt auf.
-func _send_police(id: int, race: Dictionary, ride: Dictionary, car: Node3D) -> void:
+func _send_police(_id: int, race: Dictionary, rival: Dictionary, ride: Dictionary, car: Node3D) -> void:
 	var population: Node3D = world.population
 	var stops: Node3D = world.traffic_stops
 	var now: float = world.clock.seconds()
-	if randf()<0.5:
-		if stops.phase(race.peer)<0 and world.crime.wanted(race.peer)==0:
+	if randf()<0.5 or car==null:
+		if car and stops.phase(race.peer)<0 and world.crime.wanted(race.peer)==0:
 			stops._set_stop(race.peer,{"phase":stops.BLUE,"units":PackedInt32Array(),"since":now,"until":now,"at":Vector3.INF,"reason":"Illegales Rennen","contact":now+20.0})
 			stops._tell(race.peer,"Die Polizei hat euch beim Rennen gesehen!")
 			for i in 2:
 				population._pending_units.append({"station":null,"at":car.global_position-car.global_basis.z*60.0,"departure":now+0.5+i*3.0,"role":"police","peer":0,"subject":NodePath(),"crew":2,"stop":race.peer})
 	else:
 		race.bust = now+randf_range(5.0,9.0)
+		race.wanted = int(rival.ride)
 		population._pending_units.append({"station":null,"at":ride.car.global_position-ride.car.global_basis.z*70.0,"departure":now+0.3,"role":"police","peer":0,"subject":NodePath(),"crew":2})
-		stops._tell(race.peer,"Blaulicht! Die Polizei ist hinter %s her." % Merchants.person(race.who).name)
+		stops._tell(race.peer,"Blaulicht! Die Polizei ist hinter %s her." % name_of(rival.who))
 
 
-func _bust(id: int, race: Dictionary, ride: Dictionary) -> void:
+func _bust(id: int, race: Dictionary, rival: Dictionary, ride: Dictionary) -> void:
 	race.bust = 0.0
-	_zapped(id)
+	rival.state = "out"
+	_zapped(int(rival.ride))
 	if not multiplayer.get_peers().is_empty():
-		_zapped.rpc(id)
-	ride.erase("race")
+		_zapped.rpc(int(rival.ride))
+	_let_go(int(rival.ride))
 	world.population.road_traffic.crashed(ride.car)
-	world.traffic_stops._tell(race.peer,"%s wurde erwischt und fährt nicht weiter. Bring es zu Ende!" % Merchants.person(race.who).name)
+	world.traffic_stops._tell(race.peer,"%s wurde erwischt und fährt nicht weiter. Bring es zu Ende!" % name_of(rival.who))
 	race.cops = -1.0
-	race.caught = true
 	_publish(id,race)
 
 
@@ -403,21 +618,29 @@ func _zapped(id: int) -> void:
 
 ## Wird je Physikbild für jede Rennfahrt aufgerufen: Tempo aus den Kurven voraus, Ausweichen, etwas Gummiband.
 func drive(id: int, ride: Dictionary, delta: float) -> void:
-	var race: Dictionary = races.get(id,{})
+	var race := _race_of(id)
 	if race.is_empty() or race.phase==LINE:
 		ride.speed = 0.0
-		ride.side_goal = 0.0
+		return
+	if ride.get("whirl",0.0)>0.0:
+		# Eingedreht: rutscht aus und muss neu anfahren.
+		ride.speed = move_toward(ride.speed,0.0,delta*11.0)
+		ride.side_goal = ride.side
 		return
 	var data := racer(int(ride.car.get_meta("model")))
 	var rival: Node3D = world.get_node_or_null(race.car)
 	var top: float = (rival.top_speed() if rival else 24.0)*float(data.skill)
+	# Jeder hat gute und schlechte Abschnitte, sonst fahren sie im Zug hintereinander her.
+	top *= 1.0+0.05*sin(ride.gone*0.013+float(id)*2.1)
 	var ahead: float = ride.gone-float(race.done)
-	top *= clampf(1.0-ahead*0.0032,0.84,1.10)
+	top *= clampf(1.0-ahead*0.0028,0.85,1.10) if race.place==0 else 1.0
 	var limit: float = minf(top,_allowed(ride,ride.gone))
 	ride.look -= delta
 	if ride.look<=0.0:
 		ride.look = 0.12
-		_line(ride,race)
+		if not _nudge(ride,race):
+			_line(ride,race)
+		_brawl(id,ride,race)
 	limit = minf(limit,float(ride.get("race_limit",INF)))
 	ride.speed = move_toward(ride.speed,limit,delta*(8.4 if limit>ride.speed else 15.0))
 	ride.stuck = 0.0
@@ -518,48 +741,87 @@ func _on_track(traffic: Node3D, ride: Dictionary, at: Vector3, reach: float) -> 
 func _receive(id: int, race: Dictionary) -> void:
 	var fresh := not races.has(id)
 	races[id] = race
-	var ride: Dictionary = world.population.road_traffic.rides.get(id,{})
-	if not ride.is_empty():
-		if race.get("caught",false):
-			ride.erase("race")
-		else:
+	for rival: Dictionary in race.field:
+		var ride: Dictionary = world.population.road_traffic.rides.get(int(rival.ride),{})
+		if ride.is_empty():
+			continue
+		if rival.state=="drive":
 			ride.race = true
+			if fresh:
+				ride.side = rival.side
+				ride.side_goal = rival.side
+				ride.gone = rival.gone
+				ride.speed = 0.0
+				world.population.road_traffic._place(ride,0.0)
+				ride.car.reset_physics_interpolation()
+		else:
+			ride.erase("race")
 	if fresh:
 		_gates[id] = [_gate(race.start,race.start_way,"START",Color("#2f9e44")),_gate(race.finish,race.way,"ZIEL",Color("#d02027"))]
 		if _mine(race):
 			world.waypoints.place(Vector2(race.finish.x,race.finish.z))
 			_shown = -1
+			_cheered = 0
 			Merchants.react(get_tree(),race.start,"greet")
+	if _mine(race) and int(race.place)>0 and _cheered==0:
+		_cheered = race.place
+		_cheer(race)
+
+
+var _cheered := 0
+
+
+## Du bist im Ziel: Platz und Geld sofort, die anderen fahren noch zu Ende.
+func _cheer(race: Dictionary) -> void:
+	world.waypoints.clear()
+	var tints := [Color("#ffd23a"),Color("#d7dde2"),Color("#d08a4a")]
+	_shout("GEWONNEN" if race.place==1 else "PLATZ %d" % race.place,tints[race.place-1] if race.place<=3 else Color("#ff5a4a"),3.2)
+	var gift: StringName = race.get("gift",&"")
+	var player: Node = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if gift!=&"" and player and race.peer==multiplayer.get_unique_id():
+		player.gear.receive_stack(gift,1,{})
+		player.gear.notice("Anbauteil gewonnen: %s" % Mods.ITEMS[gift][Mods.NAME])
 
 
 @rpc("authority","call_remote","reliable")
-func _over(id: int, why: String, won: int, gift: StringName) -> void:
+func _over(id: int, why: String) -> void:
 	var race: Dictionary = races.get(id,{})
 	races.erase(id)
 	for gate in _gates.get(id,[]):
 		get_tree().create_timer(9.0).timeout.connect(gate.queue_free)
 	_gates.erase(id)
-	var ride: Dictionary = world.population.road_traffic.rides.get(id,{})
-	if not ride.is_empty():
-		ride.erase("race")
-		ride.look = 0.0
-	if race.is_empty() or not _mine(race):
+	if race.is_empty():
+		return
+	for rival: Dictionary in race.field:
+		_free(int(rival.ride))
+	if not _mine(race):
 		return
 	_bar.hide()
 	world.waypoints.clear()
-	var who: Dictionary = Merchants.person(race.who)
-	var line := Merchants.line(race.who,"sale" if won>0 else "broke")
-	if won>0:
-		_shout("GEWONNEN",Color("#ffd23a"),3.2)
-		_say("%s: %s\nPreisgeld: $%d%s" % [who.name,line,won,"" if gift==&"" else " und ein Anbauteil: %s" % Mods.ITEMS[gift][Mods.NAME]])
-		var player: Node = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
-		if gift!=&"" and player and race.peer==multiplayer.get_unique_id():
-			player.gear.receive_stack(gift,1,{})
-	elif why=="lost":
-		_shout("VERLOREN",Color("#ff5a4a"),3.0)
-		_say("%s: %s" % [who.name,line])
-	else:
+	if race.phase==LINE:
 		_say(why)
+		return
+	if race.place==0:
+		_shout("DNF",Color("#ff5a4a"),3.0)
+	_say("%s%s" % [why+"\n" if why!="" else "",_table(race)])
+
+
+## Ergebnis: Platz, Name, Ausfälle.
+func _table(race: Dictionary) -> String:
+	var rows := []
+	if int(race.place)>0:
+		rows.append([int(race.place),"Du%s" % ("  ·  $%d" % int(race.won) if race.has("won") else "")])
+	for rival: Dictionary in race.field:
+		if rival.state=="home":
+			rows.append([int(rival.place),name_of(rival.who)])
+	rows.sort_custom(func(a,b): return a[0]<b[0])
+	var lines := rows.map(func(row): return "%d.  %s" % row)
+	if int(race.place)==0:
+		lines.append("DNF  Du")
+	for rival: Dictionary in race.field:
+		if rival.state!="home":
+			lines.append("%s  %s" % ["†" if rival.get("dead",false) else "DNF",rival.get("old",name_of(rival.who))])
+	return "\n".join(lines)
 
 
 func _mine(race: Dictionary) -> bool:
@@ -608,11 +870,12 @@ func _process(delta: float) -> void:
 	if _offered==0:
 		return
 	var data := racer(int(world.population.road_traffic.rides[_offered].car.get_meta("model")))
-	var who: Dictionary = Merchants.person(data.who)
-	_offer_text.text = "%s\n%s  ·  Preisgeld $%d\n[%s] Zum Rennen herausfordern" % [who.name,preload("res://citizen_car.gd").MODEL_NAMES[data.style],data.prize,Bindings.display_name(&"race_challenge")]
+	# Die anderen drei Wagen schon bauen, damit beim Start nichts ruckelt.
+	world.population.road_traffic.ready_racer()
+	_offer_text.text = "%s\n%s  ·  fünf Fahrer  ·  Preisgeld $%d\n[%s] Zum Rennen herausfordern" % [name_of(data.who),preload("res://citizen_car.gd").MODEL_NAMES[data.style],data.prize,Bindings.display_name(&"race_challenge")]
 
 
-func _show_race(id: int, race: Dictionary) -> void:
+func _show_race(_id: int, race: Dictionary) -> void:
 	_offer.hide()
 	if race.phase==LINE:
 		var left := ceili(float(race.until)-world.clock.seconds())
@@ -622,22 +885,34 @@ func _show_race(id: int, race: Dictionary) -> void:
 				_shout(str(left),Color("#ff5a4a") if left>1 else Color("#ffc46b"))
 				_tone(440.0)
 			elif left>3:
-				_shout(str(Merchants.person(race.who).name),Color("#f7f3e6"),1.6)
+				_shout(name_of(race.who),Color("#f7f3e6"),1.6)
 		return
 	if _shown!=0:
 		_shown = 0
 		_shout("LOS!",Color("#5fe08a"),1.0)
 		_tone(880.0)
-	var ride: Dictionary = world.population.road_traffic.rides.get(id,{})
 	var car: Node3D = world.get_node_or_null(race.car)
 	if not car:
 		return
-	# Beide Abstände zum Ziel über dieselbe Strecke, auf jedem Rechner selbst gerechnet.
-	if not ride.is_empty():
-		race.done = _progress(ride,race,car)
-	var left := maxf(0.0,float(race.goal)-float(race.done))
-	var lead: float = float(race.done)-float(ride.gone) if not ride.is_empty() else 0.0
-	_bar.text = "%s  ·  %s  ·  noch %d m" % ["1. Platz" if lead>=0.0 or race.get("caught",false) else "2. Platz","Gegner gefasst" if race.get("caught",false) else "%+d m" % roundi(lead),roundi(left)]
+	if int(race.place)>0:
+		var wait := maxi(0,ceili(float(race.late)-world.clock.seconds()))
+		_bar.text = "Platz %d  ·  Die anderen fahren noch  ·  %d s" % [race.place,wait]
+		_bar.show()
+		return
+	race.done = _progress(race,car)
+	var place: int = int(race.home)+1
+	var next := INF
+	for rival: Dictionary in race.field:
+		var ride: Dictionary = world.population.road_traffic.rides.get(int(rival.ride),{})
+		if rival.state=="drive" and not ride.is_empty() and float(ride.gone)>float(race.done):
+			place += 1
+			next = minf(next,float(ride.gone)-float(race.done))
+	var text := "%d. Platz von 5  ·  noch %d m" % [place,roundi(maxf(0.0,float(race.goal)-float(race.done)))]
+	if next<INF:
+		text += "  ·  %d m zum Vordermann" % roundi(next)
+	if float(race.late)>0.0:
+		text += "  ·  Zeit %d s" % maxi(0,ceili(float(race.late)-world.clock.seconds()))
+	_bar.text = text
 	_bar.show()
 
 
@@ -713,6 +988,8 @@ func reset_session() -> void:
 			gate.queue_free()
 	_gates.clear()
 	races.clear()
+	heirs.clear()
+	_cheered = 0
 	_offered = 0
 	if _layer:
 		_offer.hide()

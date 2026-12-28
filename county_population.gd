@@ -2004,6 +2004,11 @@ func gunshot(at: Vector3, peer: int) -> void:
 	if not multiplayer.is_server() or not world.crime.masked(peer) or world.gangs.war_zone(at,peer):
 		return
 	road_traffic.scare(at)
+	scream(at,peer,PANIC_RANGE)
+
+
+## Alle in der Nähe, die es sehen oder hören, rennen weg.
+func scream(at: Vector3, peer: int, reach: float) -> void:
 	var now: float = clock.seconds()
 	var space := get_world_3d().direct_space_state
 	var paths: Array[NodePath] = []
@@ -2015,7 +2020,7 @@ func gunshot(at: Vector3, peer: int) -> void:
 		var ears := actor.global_position+Vector3.UP*1.35
 		var distance := ears.distance_to(at)
 		var height := absf(ears.y-at.y)
-		if distance>PANIC_RANGE or height>5.0:
+		if distance>reach or height>5.0:
 			continue
 		var open := space.intersect_ray(PhysicsRayQueryParameters3D.create(ears,at,1)).is_empty()
 		if not open and (distance>PANIC_THROUGH_WALLS or height>1.65):
@@ -2873,10 +2878,16 @@ func _reinforcement_spawn_pose(at: Vector3, large := false, distant := false) ->
 func traffic_collision(first: Node3D, second: Node3D, momentum: float) -> void:
 	if not multiplayer.is_server() or momentum < 3.6:
 		return
+	var racing: bool = [first,second].any(func(car): return road_traffic._ride_of(car).has("race"))
 	for car in [first,second]:
-		road_traffic.crashed(car)
+		road_traffic.crashed(car,second if car==first else first)
+		if racing:
+			# Rennen: Blech ist egal, keiner hält an und niemand ruft an.
+			continue
 		if car.driver_id==0:
 			car.set_meta("crash_until",clock.seconds()+CRASH_SCENE)
+	if racing:
+		return
 	var site := (first.global_position+second.global_position)*0.5
 	var cell := Vector2i((_xy(site)/22.0).floor())
 	if clock.seconds() < float(_collision_reports.get(cell,0.0)):
@@ -2988,6 +2999,7 @@ func _receive_actor(path: NodePath, state: Dictionary) -> void:
 				actor.add_collision_exception_with(actor.impact_car)
 			actor.set_physics_process(true)
 		if actor.health == 0:
+			preload("res://voice_bank.gd").hush(actor)
 			actor.collision_layer = 0
 			actor.nameplate.hide()
 			actor.hide()

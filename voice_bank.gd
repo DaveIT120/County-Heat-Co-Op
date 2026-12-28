@@ -145,6 +145,41 @@ static func _next(player: AudioStreamPlayer) -> void:
 			return
 
 
+# ---------------------------------------------------------------- Wer redet, redet allein
+
+## Einstellung „Gerede der Leute" (county_play_settings.gd). Aus: Passanten sagen gar nichts.
+static var chatter := true
+## Gespräche, die gerade laufen: [Ort, bis wann (ms)]
+static var _talks: Array = []
+const EARSHOT := 24.0
+
+
+## Darf hier jemand nebenbei etwas sagen? In Hörweite redet immer nur einer. book: Platz gleich belegen.
+static func may_talk(at: Vector3, seconds: float, book := true) -> bool:
+	if not chatter:
+		return false
+	var now := Time.get_ticks_msec()
+	for i in range(_talks.size()-1,-1,-1):
+		if now>int(_talks[i][1]):
+			_talks.remove_at(i)
+		elif at.distance_squared_to(_talks[i][0])<EARSHOT*EARSHOT:
+			return false
+	if book:
+		_talks.append([at,now+roundi(seconds*1000.0)+700])
+	return true
+
+
+## Sofort still, zum Beispiel weil derjenige gerade gestorben ist.
+static func hush(actor: Node) -> void:
+	if not is_instance_valid(actor):
+		return
+	for label in ["Stimme3D","Stimme"]:
+		for player in actor.find_children(label,"",true,false):
+			player.stop()
+	for bubble in actor.find_children("Blase","Label3D",true,false):
+		bubble.hide()
+
+
 # ---------------------------------------------------------------- Händler, Bosse, Banden, Passanten
 
 ## Eine Datei mit allen Zeilen aller Stimmen, der Plan sagt, wo welche beginnt (tools/voices/make_figures.py).

@@ -1282,7 +1282,7 @@ func _resolve_impacts(incoming: Vector3, forward: Vector3, right: Vector3) -> vo
 			world_site().get_parent().population.traffic_collision(self,other,approach)
 		if approach >= 1.8 and world_site().knock_vehicle_obstacle(hit, direction):
 			speed *= 0.85
-			condition.x = maxf(0.0, condition.x - approach * 0.22)
+			condition.x = maxf(0.0, condition.x - approach * 0.07)
 			if not _can_run():
 				_stop_engine()
 			_publish_condition()
@@ -1298,10 +1298,14 @@ func _resolve_impacts(incoming: Vector3, forward: Vector3, right: Vector3) -> vo
 		return
 
 
+const TOUGHNESS := 0.30
+
+
 func _damage(impact: float, front: float) -> void:
 	if wrecked:
 		return
-	var resistance := 1.0 - clampf(_durability, 0.0, 0.59)
+	# Autos stecken viel mehr weg als früher: Bei einem Rennen oder einer Verfolgung hält man durch.
+	var resistance := (1.0 - clampf(_durability, 0.0, 0.59)) * TOUGHNESS
 	condition.x = maxf(0.0, condition.x - maxf(0.0, impact - 2.0) * (0.73 + impact * 0.078) * resistance)
 	condition.y = maxf(0.0, condition.y - maxf(0.0, impact - 4.0) * 2.3 * front * resistance)
 	condition.z = maxf(0.0, condition.z - maxf(0.0, impact - 6.0) * 3.4 * front * resistance)

@@ -366,6 +366,14 @@ func _stock_up() -> void:
 	_spare.append(_build_car(_built))
 
 
+## Einen fehlenden Rennwagen auf Vorrat bauen, höchstens einen je Aufruf (street_race.gd).
+func ready_racer() -> void:
+	for model in range(Race.FIRST,Race.FIRST+Race.CARS.size()):
+		if not _spare.any(func(car): return int(car.get_meta("model"))==model) and not rides.values().any(func(ride): return is_instance_valid(ride.car) and int(ride.car.get_meta("model"))==model):
+			_spare.append(_build_car(model))
+			return
+
+
 func _build_car(index: int) -> Vehicle:
 	var racer := index>=Race.FIRST
 	if not racer:
@@ -954,7 +962,10 @@ func kill_driver(car: Node3D, peer: int, at: Vector3, from: Vector3, power: int,
 	_driver_dead(id,wound,at,push)
 	if not multiplayer.get_peers().is_empty():
 		_driver_dead.rpc(id,wound,at,push)
-	world.crime.killed(peer,false,at)
+	if int(car.get_meta("model"))>=Race.FIRST:
+		world.races.fallen(int(car.get_meta("model")),peer)
+	if peer>0:
+		world.crime.killed(peer,false,at)
 	return true
 
 
@@ -979,6 +990,7 @@ func _driver_dead(id: int, wound: int, at: Vector3, push: Vector3) -> void:
 	ride.dead = wound
 	var car: Vehicle = ride.car
 	if car.has_meta("figure"):
+		preload("res://voice_bank.gd").hush(car.get_meta("figure"))
 		car.get_meta("figure").queue_free()
 		car.remove_meta("figure")
 	var model := int(car.get_meta("model"))
@@ -986,6 +998,10 @@ func _driver_dead(id: int, wound: int, at: Vector3, push: Vector3) -> void:
 	_slump(figure,wound)
 	Merge.merge(figure)
 	_hide_far(figure)
+	# Tote reden nicht und handeln nicht mehr.
+	for rig in figure.find_children("MerchantRig","",true,false):
+		rig.remove_from_group("merchant")
+		rig.set_process(false)
 	car.traffic_driver = null
 	car.set_meta("dead_driver",{"figure":figure,"model":model,"wound":wound,"killer":int(ride.get("killer",0))})
 	if at.is_finite():
@@ -1204,6 +1220,11 @@ func _place(ride: Dictionary, delta: float) -> void:
 		ride.lean = move_toward(lerpf(ride.get("lean",0.0),goal,1.0-exp(-5.0*delta)),goal,delta*0.15)
 		car.slip = ride.lean
 		steer += ride.lean
+	if ride.get("whirl",0.0)>0.0:
+		# PIT: einmal um die eigene Achse.
+		ride.whirl = maxf(0.0,ride.whirl-delta/1.5)
+		var share := 1.0-float(ride.whirl)
+		steer += float(ride.whirl_side)*TAU*(1.0-pow(1.0-share,2.2))
 	var pose := Basis.looking_at(way.rotated(Vector3.UP,steer),Vector3.UP)
 	car.global_transform = Transform3D(pose,at)
 	car.speed = ride.speed
@@ -1523,9 +1544,11 @@ func _oncoming_clear(car: Node3D, at: Vector2, way: Vector2) -> bool:
 
 
 ## Zusammenstoß: Der Wagen bleibt mit Warnblinker stehen, bis die Polizei ihn sich angesehen hat (nur Host).
-func crashed(car: Node3D) -> void:
+func crashed(car: Node3D, by: Node3D = null) -> void:
 	var ride := _ride_of(car)
 	if ride.is_empty() or ride.crash>0.0:
+		return
+	if ride.has("race") and world.races.bumped(int(car.get_meta("ride")),ride,by):
 		return
 	_set_crash(int(car.get_meta("ride")),world.clock.seconds())
 	if not multiplayer.get_peers().is_empty():
