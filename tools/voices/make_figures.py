@@ -41,6 +41,7 @@ SPEAKERS = {
     "bande_1": (T, 0.96, 0.92, WARM, .8), "bande_2": (L, 0.94, 1.00, WARM, .8), "bande_3": (T, 0.92, 1.04, MASKE, .9),
     "hero": (L, 0.92, 1.10, HELL, 1.), "influencer": (E, 0.80, 1.12, HELL, 1.), "rich": (L, 1.14, 0.98, HALL, .4), "bodyguard": (T, 1.02, 0.80, WARM, .4),
     "drunk": (T, 1.36, 0.90, "bass=g=3:f=150,vibrato=f=3:d=0.25", 1.), "granny": (R, 1.18, 1.10, "vibrato=f=6:d=0.2", .9), "thief": (T, 0.82, 1.12, HELL, .9),
+    "fremder": (L, 1.20, 0.80, "bass=g=4:f=120," + HALL, .35),
     "prophet": (L, 1.18, 0.86, HALL, 1.), "nerd": (T, 0.86, 1.14, HELL, .9),
     "mann_1": (T, 1.00, 1.00, "volume=1.0", .7), "mann_2": (L, 0.98, 1.05, "volume=1.0", .7), "frau_1": (K, 1.00, 1.00, "volume=1.0", .7), "frau_2": (E, 0.98, 1.00, "volume=1.0", .7),
 }

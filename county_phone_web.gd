@@ -1,7 +1,7 @@
 extends VBoxContainer
 
 const CountyMap := preload("res://county_map.gd")
-const KIND_NAMES := {"house":"Einfamilienhaus", "terrace":"Reihenhaus", "villa":"Villa", "stash":"Stash-Haus"}
+const KIND_NAMES := {"house":"Einfamilienhaus", "terrace":"Reihenhaus", "villa":"Villa", "stash":"Stash-Haus", "apartment":"Wohnung"}
 
 var world: Node3D
 var _tabs := TabContainer.new()

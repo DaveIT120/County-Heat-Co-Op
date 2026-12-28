@@ -30,6 +30,8 @@ const MOST := 10
 const CHORES := {"oven":[7.0,"Kochen","Spiegelei mit Speck. Nur leicht verkohlt."],"dishwasher":[12.0,"Spülmaschine starten","Geschirr sauber. Das Messer auch."],
 	"washing_machine":[16.0,"Kleidung waschen","Blut raus, Weichspüler rein."],"dryer":[14.0,"Kleidung trocknen","Kuschelwarm aus dem Trockner."],
 	"basin":[2.5,"Hände waschen","Hände sauber."],"kitchen_sink":[2.5,"Hände waschen","Hände sauber."],"toilet":[5.0,"Benutzen","Erleichtert."]}
+## Sender im Radio (tools/music/make_radio.py); 0 ist aus.
+const STATIONS := [["aus",""],["Regen am Fenster","radio_regenfenster"],["Mitternachtskaffee","radio_mitternachtskaffee"],["Morgensonne","radio_morgensonne"]]
 const REST := {"oven":90.0,"toilet":60.0,"dryer":60.0}
 
 var world: Node3D
@@ -136,6 +138,10 @@ func _find(player: CharacterBody3D) -> Dictionary:
 	elif item=="tv":
 		aim.act = "tv"
 		aim.text = "Fernseher aus" if entry.get("on",false) else "Fernseher an"
+	elif item=="radio":
+		aim.act = "radio"
+		var next := posmod(int(entry.get("tune",0))+1,STATIONS.size())
+		aim.text = "Radio aus" if next==0 else "Radio: %s" % STATIONS[next][0]
 	elif item=="computer":
 		aim.act = "computer"
 		aim.text = "Online einkaufen"
@@ -222,6 +228,7 @@ func use(player: CharacterBody3D) -> bool:
 		"put": _put(player.gear,aim)
 		"take": _ask("take",aim.key,aim.id,{"good":aim.good})
 		"tv": _ask("tv",aim.key,aim.id,{})
+		"radio": _ask("radio",aim.key,aim.id,{})
 		"computer":
 			world._show_panel(world.phone)
 			world.phone._show_store(aim.key)
@@ -327,6 +334,8 @@ func _do(peer: int, what: String, key: String, id: int, data: Dictionary) -> voi
 				world.traffic_stops._tell(peer,"Die Lampe braucht noch einen Lichtschalter in diesem Zimmer.")
 		"tv":
 			entry.on = not entry.get("on",false)
+		"radio":
+			entry.tune = posmod(int(entry.get("tune",0))+1,STATIONS.size())
 		"put":
 			var item: Variant = data.get("item")
 			var quantity := clampi(int(data.get("quantity",1)),1,512)
@@ -402,6 +411,9 @@ func _dress(prop: Node3D) -> void:
 		if on!=prop.get_meta("on",false):
 			prop.set_meta("on",on)
 			_switch_tv(prop,on)
+	if entry.item=="radio" and int(entry.get("tune",0))!=int(prop.get_meta("tune",0)):
+		prop.set_meta("tune",int(entry.get("tune",0)))
+		_tune(prop,int(entry.get("tune",0)))
 	if int(entry.get("version",0))==int(prop.get_meta("goods_version",0)):
 		return
 	prop.set_meta("goods_version",int(entry.version))
@@ -481,6 +493,33 @@ func _show_good(root: Node3D, good: Dictionary, shown: bool, on: String) -> void
 	label.rotation.y = PI
 	label.position = good.at+Vector3(0,top+0.055,-0.06 if on in ["weapon_rack","weapon_wall"] else -0.17)
 	root.add_child(label)
+
+
+## Musik aus dem Radio, leiser mit der Entfernung und durch Wände gedämpft.
+func _tune(prop: Node3D, station: int) -> void:
+	var speaker := prop.get_node_or_null("Musik") as AudioStreamPlayer3D
+	Sounds.play_at(self,&"aim",prop.global_position,8.0,-10.0,1.5)
+	if station<=0 or station>=STATIONS.size():
+		if speaker:
+			speaker.queue_free()
+			prop.remove_child(speaker)
+		return
+	if not speaker:
+		speaker = AudioStreamPlayer3D.new()
+		speaker.name = "Musik"
+		speaker.bus = &"Musik" if AudioServer.get_bus_index(&"Musik")>=0 else &"Master"
+		speaker.unit_size = 3.2
+		speaker.max_distance = 16.0
+		speaker.max_db = 0.0
+		speaker.volume_db = -3.0
+		speaker.attenuation_filter_cutoff_hz = 4500.0
+		speaker.position.y = 0.13
+		prop.add_child(speaker)
+	var stream := load("res://assets/audio/music/%s.ogg" % STATIONS[station][1]) as AudioStreamOggVorbis
+	stream.loop = true
+	speaker.stream = stream
+	# Alle Rechner hören dieselbe Stelle.
+	speaker.play(fposmod(world.clock.seconds(),stream.get_length()))
 
 
 func _switch_tv(prop: Node3D, on: bool) -> void:

@@ -127,7 +127,7 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home", "/ereignis", "/weltxp", "/gasse"])
+	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home", "/intro", "/ereignis", "/weltxp", "/gasse"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
@@ -234,6 +234,12 @@ func _submit(value: String) -> void:
 		result = heist.debug(words.slice(1),player) if heist else "Das Zentralamt-Paket fehlt."
 	elif not words.is_empty() and words[0] in ["/ereignis","/weltxp","/gasse"]:
 		result = _world_command(words)
+	elif words.size()==1 and words[0]=="/intro":
+		if not multiplayer.get_peers().is_empty():
+			result = "Das Intro gibt es nur allein."
+		else:
+			player.field_site.get_parent().intro.start.call_deferred()
+			result = "Alles auf Anfang …"
 	elif words.size()==1 and words[0]=="/home":
 		result = player.field_site.get_parent().go_home(player)
 	elif not words.is_empty() and words[0]=="/boss":

@@ -100,6 +100,8 @@ var events: Node3D
 var undercity: Node3D
 var knockout: Node
 var brawl: Node
+var starter: Node3D
+var intro: Node3D
 var street_cops: Node
 var bodies: Node3D
 var lock_dialog: CountyLockDialog
@@ -189,6 +191,12 @@ func _ready() -> void:
 	brawl.name = "Brawl"
 	add_child(brawl)
 	brawl.setup(self)
+	starter = preload("res://county_starter.gd").new()
+	add_child(starter)
+	starter.setup(self)
+	intro = preload("res://county_intro.gd").new()
+	add_child(intro)
+	intro.setup(self)
 	street_cops = preload("res://street_cops.gd").new()
 	street_cops.name = "StreetCops"
 	add_child(street_cops)
@@ -391,9 +399,10 @@ func go_home(player: CharacterBody3D) -> String:
 		return "Nicht mit der Polizei im Nacken."
 	if player.car_pose>0.03:
 		return "Steig erst aus."
-	for key in property_owners:
-		if not furniture.can_order(multiplayer.get_unique_id(),key):
-			continue
+	# Das gekaufte Haus geht vor der ersten Bude.
+	var keys: Array = property_owners.keys().filter(func(key): return furniture.can_order(multiplayer.get_unique_id(),key))
+	keys.sort_custom(func(a,b): return int(property_owners[a].get("starter",false))<int(property_owners[b].get("starter",false)))
+	for key in keys:
 		var site := city.get_node_or_null(NodePath(key)) as Node3D
 		if site and is_instance_valid(site.front_door):
 			player.teleport_on_foot(site.front_door.to_global(Vector3(0,1.0,1.7)))
@@ -496,8 +505,7 @@ func new_checkpoint() -> void:
 	_start_solo("Lokales Spiel")
 	in_game = true
 	_new_run()
-	_show_panel(null)
-	save_checkpoint()
+	_first_day()
 
 
 func continue_checkpoint() -> void:
@@ -512,7 +520,17 @@ func continue_checkpoint() -> void:
 	Checkpoint.restore_county(self,data.world)
 	Checkpoint.restore_character(players.get_node("1"),data.host)
 	_enter_run(data,home.selected_file())
+	starter.grant(1)
 	_show_panel(null)
+
+
+## Neues Spiel: eigene Bude, dann das Intro (county_intro.gd). Gespeichert wird schon das Aufwachen danach.
+func _first_day() -> void:
+	_show_panel(null)
+	starter.grant(1)
+	starter.wake(players.get_node("1"))
+	save_checkpoint()
+	intro.start()
 
 
 ## --- Spielstände -------------------------------------------------------------------------------
@@ -625,8 +643,7 @@ func _begin_new_run(name: String) -> void:
 	_start_solo("Lokales Spiel")
 	in_game = true
 	_new_run(name)
-	_show_panel(null)
-	save_checkpoint()
+	_first_day()
 
 
 func _load_run_file(file: String) -> void:
@@ -638,6 +655,7 @@ func _load_run_file(file: String) -> void:
 	Checkpoint.restore_county(self,data.world)
 	Checkpoint.restore_character(players.get_node("1"),data.host)
 	_enter_run(data,file)
+	starter.grant(1)
 	_show_panel(null)
 	_save_notice("Geladen: "+save_label(file))
 
@@ -936,6 +954,7 @@ func _receive_property_owners(owners: Dictionary) -> void:
 			keys.append(key)
 	property_owners = owners
 	for key in keys:
+		starter.hold(key,owners.has(key))
 		var site := city.get_node_or_null(NodePath(key)) as Node3D
 		if not site or not site.has_method("set_owned_layout"):
 			continue
@@ -1609,6 +1628,7 @@ func _start_solo(message: String) -> void:
 	execution.reset_session()
 	knockout.reset_session()
 	brawl.reset_session()
+	intro.reset_session()
 	cover.reset_session()
 	street_cops.reset_session()
 	bodies.reset_session()
@@ -1661,6 +1681,7 @@ func _host() -> void:
 	execution.reset_session()
 	knockout.reset_session()
 	brawl.reset_session()
+	intro.reset_session()
 	cover.reset_session()
 	street_cops.reset_session()
 	bodies.reset_session()
@@ -1718,6 +1739,7 @@ func _join() -> void:
 	execution.reset_session()
 	knockout.reset_session()
 	brawl.reset_session()
+	intro.reset_session()
 	cover.reset_session()
 	street_cops.reset_session()
 	bodies.reset_session()
@@ -1824,8 +1846,11 @@ func _start_coop() -> void:
 		Checkpoint.restore_county(self,data.world)
 		Checkpoint.restore_character(players.get_node("1"),data.host)
 		_enter_run(data,lobby_save.get_item_metadata(lobby_save.selected))
+		starter.grant(1)
 	else:
 		_new_run()
+		starter.grant(1)
+		starter.wake(players.get_node("1"))
 	_spawn_guests()
 	_show_panel(null)
 
@@ -1894,6 +1919,7 @@ func _roster_ready(roster: Array) -> void:
 		if guest_checkpoint.has("wallet"):
 			market._set_account(peer_id,guest_checkpoint.wallet)
 		city.sync_layouts(peer_id)
+		starter.grant(peer_id)
 		_receive_property_owners.rpc_id(peer_id,property_owners)
 		business.sync_peer(peer_id)
 		field_site.sync_peer(peer_id)

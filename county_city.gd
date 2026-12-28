@@ -524,7 +524,7 @@ func release(building: Node3D) -> void:
 
 ## Leben dort noch Leute oder steht jemand davor, der das Haus kennt?
 func in_use(building: Node3D) -> bool:
-	return get_parent().get_parent().security.watches(building)
+	return building.has_meta("pinned") or get_parent().get_parent().security.watches(building)
 
 
 func _cells_of(building: Node3D) -> Array:

@@ -224,5 +224,8 @@ for i, (t, v, sh, acts, lines) in enumerate([("Nachtschwärmer", "mann_1", STREE
     under("gast%d" % (i + 1), t, v, sh, acts, lines)
 for i, (t, v) in enumerate([("Schläfer-Schorsch", "bande_1"), ("Die Abrissbirne", "bande_2"), ("Iwan ohne Hals", "bande_3")]):
     under("boxer%d" % (i + 1), t, v, ["white_tee", "black_tee", "olive_tee"], ["Lauert"], [["Ich mach dich platt wie einen Fladen!"], ["Zahnarzt ist um die Ecke!"], ["Iwan. Hauen."]][i], pants=("track_pants",), criminal=True)
+# ------------------------------------------------------------------ Anfang des Spiels (county_intro.gd)
+under("fremder", "Mann im Mantel", "fremder", ["black_hoodie"], ["Wartet"], ["Guten Abend, die Herren.", "Tausend Dollar. Für den, der gleich noch steht."], ["Beeindruckend. Man wird sich bei dir melden."], ("fedora",))
+under("penner", "Straßenpenner", "drunk", OLD, ["Wartet"], ["Das Geld gehört mir, Kumpel!"], ["Bleib liegen!"], ("beanie",))
 json.dump(S, open(os.path.join(ROOT, "assets", "street_talk.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(len(S), "Szenen,", sum(len(s["talk"]) for s in S.values()), "Gespräche,", len({(s["roles"][q[0]]["voice"], q[1]) for s in S.values() for t in s["talk"] for q in t}), "Sätze")

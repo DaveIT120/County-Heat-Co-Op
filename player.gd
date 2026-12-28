@@ -681,7 +681,8 @@ func _physics_process(delta: float) -> void:
 		remains.finish(global_position)
 		model.set_masked(false)
 		var heist_spot: Vector3 = heist_node().respawn_point(self) if heist_node() else Vector3.INF
-		teleport_on_foot(heist_spot if heist_spot.is_finite() else spawn_transform.origin)
+		if heist_spot.is_finite() or not field_site.get_parent().starter.wake(self):
+			teleport_on_foot(heist_spot if heist_spot.is_finite() else spawn_transform.origin)
 
 	if health>100:
 		_fade_overhealth(delta)
@@ -719,6 +720,12 @@ func _physics_process(delta: float) -> void:
 		return
 	if field_site and field_site.get_parent().execution.active(multiplayer.get_unique_id()):
 		field_site.get_parent().execution.drive(self,delta)
+		return
+	if field_site and field_site.get_parent().intro.showing():
+		velocity = Vector3.ZERO
+		_sync_cameras()
+		_render_and_sync(delta,Vector2.ZERO,true,0.0)
+		model.hide()
 		return
 	if field_site and field_site.get_parent().resting.busy(multiplayer.get_unique_id()):
 		field_site.get_parent().resting.drive(self,delta)

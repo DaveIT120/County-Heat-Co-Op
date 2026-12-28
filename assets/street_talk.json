@@ -5426,5 +5426,93 @@
 "criminal": true
 }
 ]
+},
+"un_fremder": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Mann im Mantel",
+"voice": "fremder",
+"shirts": [
+"black_hoodie"
+],
+"acts": [
+"Wartet"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"fedora"
+],
+"says": {
+"gruss": [
+"Guten Abend, die Herren.",
+"Tausend Dollar. Für den, der gleich noch steht."
+],
+"kauf": [
+"Beeindruckend. Man wird sich bei dir melden."
+]
+}
+}
+]
+},
+"un_penner": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Straßenpenner",
+"voice": "drunk",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Wartet"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie"
+],
+"says": {
+"gruss": [
+"Das Geld gehört mir, Kumpel!"
+],
+"kauf": [
+"Bleib liegen!"
+]
+}
+}
+]
 }
 }

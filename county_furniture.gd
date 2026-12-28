@@ -49,6 +49,7 @@ const STOCK := {
 	"rug":["Teppich",52,Vector3(1.750,0.035,1.280),"Licht & Deko"],
 	"planter":["Zimmerpflanze",49,Vector3(0.430,1.050,0.430),"Licht & Deko"],
 	"tv":["Fernseher",145,Vector3(1.030,0.650,0.280),"Elektronik"],
+	"radio":["Radio",48,Vector3(0.420,0.260,0.170),"Elektronik"],
 	"computer":["PC mit Bildschirm",180,Vector3(0.750,0.490,0.400),"Elektronik"],
 }
 ## Bestellungen, die gleichzeitig unterwegs sein dürfen, und wie viel in ein Haus passt.
@@ -1145,6 +1146,24 @@ func _build(parent: Node3D,item: String,wood: Material,fabric: Material) -> void
 		"planter":
 			Props.cylinder(parent,0.19,0.30,Vector3.UP*0.15,wood)
 			Props.ellipsoid(parent,Vector3(0.42,0.70,0.40),Vector3.UP*0.66,Props.material("#537b4c"))
+		"radio":
+			var case := Props.material("#8a4a36")
+			var grille := Props.material("#e4d6b4")
+			var brass := Props.material("#c8a85c",0.6,0.35)
+			Props.box(parent,Vector3(dims.x,0.215,dims.z),Vector3.UP*0.118,case)
+			Props.box(parent,Vector3(0.20,0.165,0.012),Vector3(0.095,0.118,-dims.z*0.5-0.002),grille)
+			for i in 6:
+				Props.box(parent,Vector3(0.19,0.006,0.016),Vector3(0.095,0.052+i*0.026,-dims.z*0.5-0.003),case)
+			Props.box(parent,Vector3(0.150,0.050,0.012),Vector3(-0.115,0.168,-dims.z*0.5-0.002),Props.material("#f2e3b0"))
+			Props.box(parent,Vector3(0.006,0.044,0.016),Vector3(-0.100,0.168,-dims.z*0.5-0.004),Props.material("#c23b2e"))
+			for x in [-0.160,-0.070]:
+				Props.box(parent,Vector3(0.044,0.044,0.030),Vector3(x,0.082,-dims.z*0.5-0.010),brass)
+			Props.box(parent,Vector3(0.20,0.014,0.030),Vector3(0,0.250,0),brass)
+			for side in [-1,1]:
+				Props.box(parent,Vector3(0.014,0.030,0.030),Vector3(side*0.10,0.236,0),brass)
+				Props.box(parent,Vector3(0.030,0.014,0.12),Vector3(side*0.16,0.006,0),Props.material("#1d1a18"))
+			var mast := Props.box(parent,Vector3(0.007,0.34,0.007),Vector3(0.23,0.36,0.05),brass)
+			mast.rotation.z = -0.35
 		"tv","computer":
 			Props.box(parent,Vector3(dims.x*0.58,0.07,dims.z),Vector3.UP*0.04,wood)
 			Props.box(parent,Vector3(0.07,dims.y*0.32,0.07),Vector3.UP*dims.y*0.16,wood)
