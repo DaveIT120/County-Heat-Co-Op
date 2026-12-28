@@ -4402,5 +4402,465 @@
 "when": "",
 "event": true,
 "prop": ""
+},
+"st_zeuge": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Zeuge",
+"voice": "mann_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Wartet"
+],
+"at": [
+0,
+0.8,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Zwei Typen, ein Sack, und es roch wunderbar. Die sind da rüber, in die nächste Gasse."
+]
+]
+],
+"when": "",
+"event": true
+},
+"st_bastler": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Bastler",
+"voice": "mann_1",
+"shirts": [
+"olive_tee",
+"white_tee",
+"flannel_shirt",
+"denim_jacket"
+],
+"acts": [
+"Wartet"
+],
+"at": [
+0,
+0.8,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Der Siebzehner? Den habe ich beim Rad reparieren liegen lassen. Zwei Gassen weiter."
+]
+]
+],
+"when": "",
+"event": true
+},
+"st_traeumer": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Spaziergänger",
+"voice": "prophet",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Wartet"
+],
+"at": [
+0,
+0.8,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Ein Knopf, ja. Er hat mich angesehen. Er liegt noch da hinten."
+]
+]
+],
+"when": "",
+"event": true
+},
+"st_orakel": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Frau mit den Tauben",
+"voice": "granny",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Wartet"
+],
+"at": [
+0,
+0.8,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Der Mond? Den hat die große Taube. Sie lässt immer alles am selben Ort fallen."
+]
+]
+],
+"when": "",
+"event": true
+},
+"st_kundin": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Betrogene Kundin",
+"voice": "frau_1",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Wartet"
+],
+"at": [
+0,
+0.8,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Der Diamant ist beim Abwaschen aufgegangen! Die stehen gleich um die Ecke und verkaufen weiter."
+]
+]
+],
+"when": "",
+"event": true
+},
+"st_bekannter": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Alter Bekannter",
+"voice": "bande_1",
+"shirts": [
+"leather_jacket"
+],
+"acts": [
+"Wartet"
+],
+"at": [
+0,
+0.8,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Ach, schickt man jetzt Boten? Na gut. Dann reden meine Freunde mit dir."
+]
+]
+],
+"when": "",
+"event": true
+},
+"st_finder": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Finder",
+"voice": "mann_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Wartet"
+],
+"at": [
+0,
+0.8,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Das Ding hat mir Glück gebracht, aber es gehört mir nicht. Es liegt dort, wo die Wäsche hängt."
+]
+]
+],
+"when": "",
+"event": true
+},
+"st_gekraenkt": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Gekränkte Person",
+"voice": "frau_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Wartet"
+],
+"at": [
+0,
+0.8,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Nach all den Jahren … Sag, es ist vergeben. Aber die Blumen will ich trotzdem sehen."
+]
+]
+],
+"when": "",
+"event": true
+},
+"ev_schlaeger": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Schläger",
+"voice": "bande_1",
+"shirts": [
+"black_hoodie",
+"leather_jacket",
+"track_jacket"
+],
+"acts": [
+"Lauert"
+],
+"at": [
+-0.9,
+1.2,
+20
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"black_cap",
+"beanie"
+],
+"criminal": true,
+"says": {
+"los": [
+"Falsche Gasse, Freundchen."
+]
+}
+},
+{
+"title": "Schläger",
+"voice": "bande_2",
+"shirts": [
+"black_hoodie",
+"leather_jacket",
+"track_jacket"
+],
+"acts": [
+"Lauert"
+],
+"at": [
+0.8,
+1.0,
+-20
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"black_cap",
+"beanie"
+],
+"criminal": true,
+"says": {
+"los": [
+"Den kaufen wir uns!"
+]
+}
+},
+{
+"title": "Schläger",
+"voice": "bande_3",
+"shirts": [
+"black_hoodie",
+"leather_jacket",
+"track_jacket"
+],
+"acts": [
+"Lauert"
+],
+"at": [
+0.0,
+2.0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"black_cap",
+"beanie"
+],
+"criminal": true,
+"says": {
+"los": [
+"Jetzt gibt es Ärger!"
+]
+}
+}
+]
 }
 }

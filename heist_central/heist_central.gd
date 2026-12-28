@@ -1452,6 +1452,7 @@ func _debrief() -> void:
 func _complete() -> void:
 	quest.phase = Quest.Phase.COMPLETE
 	var total := 10800 if quest.repeat_run else 18000
+	world.world_xp.gain(60,"Hauptquest geschafft")
 	for peer in crew:
 		var wallet: Dictionary = world.market.account(peer)
 		var payout := total/maxi(crew.size(),1)

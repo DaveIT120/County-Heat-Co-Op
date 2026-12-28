@@ -4458,6 +4458,32 @@ func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: 
 	return movement
 
 
+## An Möbeln oder einer Mauerkante hängen geblieben: an ihr entlang, bis der Weg zum nächsten Punkt frei ist.
+func _sidestep(actor: Citizen, waypoint: Vector3) -> bool:
+	if actor.nav_blocked<0.75:
+		return false
+	var best := Vector3.INF
+	var shortest := INF
+	var toward := (waypoint-actor.global_position).slide(Vector3.UP).normalized()
+	for reach: float in [0.7,1.3,2.1,3.0]:
+		for i in 16:
+			var step := toward.rotated(Vector3.UP,TAU*i/16.0)*reach
+			if actor.test_move(actor.global_transform,step):
+				continue
+			var from := actor.global_transform.translated(step)
+			var onward := (waypoint-from.origin).slide(Vector3.UP)
+			var length := reach+onward.length()
+			if length<shortest and not actor.test_move(from,onward.limit_length(2.6)):
+				shortest = length
+				best = from.origin
+		if best.is_finite():
+			break
+	if not best.is_finite():
+		return false
+	actor.navigation.push_front({"p":best,"door":null,"outdoor":false,"avoid_car":true})
+	return true
+
+
 func _walk_around_vehicle(actor: Citizen, waypoint: Vector3) -> bool:
 	var current := actor.global_position
 	var flat := (waypoint-current).slide(Vector3.UP)
@@ -4466,7 +4492,7 @@ func _walk_around_vehicle(actor: Citizen, waypoint: Vector3) -> bool:
 		return false
 	var car := obstruction.get_collider() as Node3D
 	if not car or not car.is_in_group("county_vehicle"):
-		return false
+		return _sidestep(actor,waypoint)
 	var start := car.to_local(current)
 	var side := signf(start.x) if absf(start.x)>0.12 else actor.avoidance_side
 	var width := maxf(absf(start.x),1.48)

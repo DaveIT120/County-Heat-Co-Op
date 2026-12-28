@@ -1540,6 +1540,7 @@ func _boss_dead(record: Dictionary, killer: int) -> void:
 	for old in world.extras.of(&"gang_double"):
 		world.extras.remove(old.id)
 	if killer>0:
+		world.world_xp.gain(15,"Boss ausgeschaltet")
 		for peer in world.quests._crew():
 			world.market.reward(peer,roundi((900+int(area.total)*40)*rich),70,"%s ausgeschaltet" % area.boss.name)
 	_publish()

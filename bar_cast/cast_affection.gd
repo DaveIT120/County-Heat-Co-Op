@@ -26,6 +26,8 @@ var talked := {}
 ## Wen man schon getroffen hat (Ort der letzten Begegnung) und wer sein Geschenk schon übergeben hat.
 var met := {}
 var gifted := {}
+## Erledigte Nebenquests
+var stories := {}
 
 
 func load_for(key: String) -> void:
@@ -34,6 +36,7 @@ func load_for(key: String) -> void:
 	talked = {}
 	met = {}
 	gifted = {}
+	stories = {}
 	var file := ConfigFile.new()
 	if file.load(FILE)!=OK:
 		return
@@ -47,10 +50,11 @@ func load_for(key: String) -> void:
 	talked = file.get_value(section, "talked", {})
 	met = file.get_value(section, "met", {})
 	gifted = file.get_value(section, "gifted", {})
+	stories = file.get_value(section, "stories", {})
 
 
 func export_state() -> Dictionary:
-	return {"points": points.duplicate(), "talked": talked.duplicate(), "met": met.duplicate(), "gifted": gifted.duplicate()}
+	return {"points": points.duplicate(), "talked": talked.duplicate(), "met": met.duplicate(), "gifted": gifted.duplicate(), "stories": stories.duplicate()}
 
 
 func import_state(key: String, data: Dictionary) -> void:
@@ -59,6 +63,7 @@ func import_state(key: String, data: Dictionary) -> void:
 	talked = Dictionary(data.get("talked", {})).duplicate()
 	met = Dictionary(data.get("met", {})).duplicate()
 	gifted = Dictionary(data.get("gifted", {})).duplicate()
+	stories = Dictionary(data.get("stories", {})).duplicate()
 	save()
 
 
@@ -69,6 +74,7 @@ func save() -> void:
 	file.set_value(profile, "talked", talked)
 	file.set_value(profile, "met", met)
 	file.set_value(profile, "gifted", gifted)
+	file.set_value(profile, "stories", stories)
 	file.save(FILE)
 
 

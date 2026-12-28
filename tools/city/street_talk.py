@@ -197,5 +197,19 @@ event("wettlauf", [role("Läuferin", "frau_2", ["red_track_jacket", "white_tee"]
       [[[0, "Wer zuerst am Ziel ist! Traust du dich?"]], [[0, "Fünfzig Dollar, dass du mich nicht kriegst."]]])
 event("katze", [role("Katzenbesitzer", "mann_2", NICE, ["Sucht die Katze"], (0, 1.2, 0), says={"danke": ["Horst! Da bist du ja! Danke, danke, danke!", "Er tut so, als wäre nichts gewesen. Danke dir!"], "bitte": ["Meine Katze Horst ist weg! Er hockt bestimmt hier in einer der Gassen."]})],
       [[[0, "Hoooorst! Leberwurst!"]], [[0, "Hast du eine Katze gesehen? Guckt beleidigt, heißt Horst."]]])
+# ------------------------------------------------------------------ Gesprächspartner in Neben- und Beziehungsquests (county_quests.gd)
+def witness(key, title, voice, shirts, *lines):
+    scene("st_" + key, "", 0, [role(title, voice, shirts, ["Wartet"], (0, 0.8, 0), head=[""])], [[[0, s]] for s in lines], event=True)
+witness("zeuge", "Zeuge", "mann_2", NICE, "Zwei Typen, ein Sack, und es roch wunderbar. Die sind da rüber, in die nächste Gasse.")
+witness("bastler", "Bastler", "mann_1", WORK, "Der Siebzehner? Den habe ich beim Rad reparieren liegen lassen. Zwei Gassen weiter.")
+witness("traeumer", "Spaziergänger", "prophet", NICE, "Ein Knopf, ja. Er hat mich angesehen. Er liegt noch da hinten.")
+witness("orakel", "Frau mit den Tauben", "granny", OLD, "Der Mond? Den hat die große Taube. Sie lässt immer alles am selben Ort fallen.")
+witness("kundin", "Betrogene Kundin", "frau_1", NICE, "Der Diamant ist beim Abwaschen aufgegangen! Die stehen gleich um die Ecke und verkaufen weiter.")
+witness("bekannter", "Alter Bekannter", "bande_1", ["leather_jacket"], "Ach, schickt man jetzt Boten? Na gut. Dann reden meine Freunde mit dir.")
+witness("finder", "Finder", "mann_2", NICE, "Das Ding hat mir Glück gebracht, aber es gehört mir nicht. Es liegt dort, wo die Wäsche hängt.")
+witness("gekraenkt", "Gekränkte Person", "frau_2", NICE, "Nach all den Jahren … Sag, es ist vergeben. Aber die Blumen will ich trotzdem sehen.")
+S["ev_schlaeger"] = dict(themes=[], weight=0, event=True, prop="", when="", talk=[], roles=[
+    role("Schläger", v, ["black_hoodie", "leather_jacket", "track_jacket"], ["Lauert"], at, head=["black_cap", "beanie"], criminal=True, says={"los": t}) for v, at, t in
+    (("bande_1", (-0.9, 1.2, 20), ["Falsche Gasse, Freundchen."]), ("bande_2", (0.8, 1.0, -20), ["Den kaufen wir uns!"]), ("bande_3", (0.0, 2.0, 0), ["Jetzt gibt es Ärger!"]))])
 json.dump(S, open(os.path.join(ROOT, "assets", "street_talk.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(len(S), "Szenen,", sum(len(s["talk"]) for s in S.values()), "Gespräche,", len({(s["roles"][q[0]]["voice"], q[1]) for s in S.values() for t in s["talk"] for q in t}), "Sätze")

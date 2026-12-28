@@ -9,6 +9,7 @@ const Valuables := preload("res://city_valuables.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const Gifts := preload("res://friend_rewards.gd")
 const Sounds := preload("res://field_audio.gd")
+const Stories := preload("res://county_stories.gd")
 const MAX_ACTIVE := 3
 const HOMES := ["house","villa","terrace"]
 const YELLOW := Color("#ffd23e")
@@ -39,6 +40,8 @@ func reset_session() -> void:
 	offers.clear()
 	active.clear()
 	tracked = ""
+	_asked.clear()
+	_show_finds()
 
 
 # ---------------------------------------------------------------- Figuren und Kontakte
@@ -216,9 +219,40 @@ func add_points(id: String, amount: int) -> void:
 		world.phone.refresh_people()
 
 
-## Geschenk zur ersten vollen Zuneigung. Wird nur einmal vergeben.
+## Volle Zuneigung: Die Figur hat jetzt eine persönliche Bitte (Beziehungsquest).
 func check_gift(id: String) -> void:
+	if wants_bond(id) and not _asked.has(id):
+		_asked[id] = true
+		_notice("♥ %s hat eine persönliche Bitte an dich (Beziehungsquest)." % person(id).name)
+		_ping()
+		if offers.has(id):
+			request(&"open",id)
+
+
+var _asked := {}
+
+
+func wants_bond(id: String) -> bool:
 	var book := bonds()
+	return book!=null and Gifts.GIFTS.has(id) and book.level(id)>=1 and not book.gifted.has(id)
+
+
+## Was der eigene Spieler bei dieser Figur noch vor sich hat: 1 Beziehungsquest, 2 Nebenquest.
+func _open_stories(id: String) -> int:
+	var book := bonds()
+	return int(wants_bond(id)) | int(Stories.SIDE.has(id) and book!=null and not book.stories.has(id))<<1
+
+
+## Belohnung der Beziehungsquest: das Geschenk, das nur diese Figur hat.
+@rpc("authority","call_remote","reliable")
+func _story_done(id: String, kind: String) -> void:
+	var book := bonds()
+	if not book:
+		return
+	if kind=="side":
+		book.stories[id] = true
+		book.save()
+		return
 	if not Gifts.GIFTS.has(id) or book.level(id)<1 or book.gifted.has(id):
 		return
 	var player := _me()
@@ -263,6 +297,8 @@ func has_offer(id: String) -> bool:
 
 
 func request(action: StringName, id: String, index := -1) -> void:
+	if action==&"open":
+		index = _open_stories(id)
 	if multiplayer.is_server():
 		_handle(multiplayer.get_unique_id(),action,id,index)
 	else:
@@ -281,10 +317,10 @@ func _handle(peer: int, action: StringName, id: String, index: int) -> void:
 		return
 	match action:
 		&"open":
-			if offers.has(id) or active.has(id):
+			if active.has(id) or offers.has(id) and not offers[id].is_empty() and int(offers[id][0].get("open",0))==index:
 				_publish()
 				return
-			offers[id] = roll(id)
+			offers[id] = roll(id,index)
 		&"accept":
 			var list: Array = offers.get(id,[])
 			if active.has(id) or index<0 or index>=list.size():
@@ -294,9 +330,14 @@ func _handle(peer: int, action: StringName, id: String, index: int) -> void:
 				return
 			var quest: Dictionary = list[index].duplicate(true)
 			active[id] = quest
+			if quest.type=="story":
+				_begin_step(id,quest)
 			offers.erase(id)
 			bond(peer,id,"accept")
-			_announce("Auftrag von %s: %s" % [person(id).name,quest.title],id)
+			_announce("%s von %s: %s" % [Stories.CLASSES[class_of(quest)][0],person(id).name,quest.title],id)
+		&"found":
+			if active.has(id) and findable(player)==id:
+				_next_step(id,active[id])
 		&"cancel":
 			if not active.has(id):
 				return
@@ -307,8 +348,14 @@ func _handle(peer: int, action: StringName, id: String, index: int) -> void:
 				return
 			var quest: Dictionary = active[id]
 			for member in _crew():
-				world.market.reward(member,int(quest.reward),int(quest.xp),"Auftrag erledigt")
+				world.market.reward(member,int(quest.reward),int(quest.xp),"%s erledigt" % Stories.CLASSES[class_of(quest)][0])
 				bond(member,id,"done")
+				if quest.type=="story":
+					if member==multiplayer.get_unique_id():
+						_story_done(id,class_of(quest))
+					else:
+						_story_done.rpc_id(member,id,class_of(quest))
+			world.world_xp.gain(Stories.WORLD[class_of(quest)],Stories.CLASSES[class_of(quest)][0])
 			_end(id)
 		_:
 			return
@@ -322,7 +369,12 @@ func _crew() -> Array[int]:
 	return crew
 
 
+static func class_of(quest: Dictionary) -> String:
+	return str(quest.get("class","hustle"))
+
+
 func _end(id: String) -> void:
+	_clear_step(active.get(id,{}))
 	for record in world.extras.live():
 		if record.data.get("giver","")==id and record.actor.health>0:
 			world.extras.remove(record.id)
@@ -330,15 +382,21 @@ func _end(id: String) -> void:
 	offers.erase(id)
 
 
-## Zwei Angebote: ein Haus und ein Ziel.
-func roll(id: String) -> Array:
+## Zwei Nebenjobs (ein Haus und ein Ziel), davor offene Beziehungs- und Nebenquests. open: siehe _open_stories.
+func roll(id: String, open := 0) -> Array:
 	var result := []
+	if open&1:
+		result.append(Stories.roll_bond(id,person(id).name))
+	if open&2:
+		result.append(Stories.roll_side(id))
 	var house := _steal(id)
 	if not house.is_empty():
 		result.append(house)
 	var hit := _hit(id)
 	if not hit.is_empty():
 		result.append(hit)
+	for quest in result:
+		quest.open = open
 	return result
 
 
@@ -408,6 +466,8 @@ func _hit(id: String) -> Dictionary:
 func state_text(quest: Dictionary) -> String:
 	if quest.ready:
 		return "Erledigt! Belohnung abholen."
+	if quest.type=="story":
+		return "%d/%d · %s" % [int(quest.step)+1,quest.steps.size(),quest.steps[quest.step][2]]
 	if quest.type=="steal":
 		return "%d %% von %d %% ausgeräumt" % [quest.progress,quest.share]
 	return {"waiting":"Ziel noch nicht gesehen","seen":"Ziel gesichtet und markiert"}.get(quest.stage,"")
@@ -434,7 +494,8 @@ func _announce(text: String, follow := "") -> void:
 
 @rpc("authority","call_remote","reliable")
 func _heard(text: String, follow: String) -> void:
-	_notice(text)
+	if not text.is_empty():
+		_notice(text)
 	if not follow.is_empty():
 		tracked = follow
 		(func(): track(follow)).call_deferred()
@@ -467,6 +528,7 @@ func _receive(next_offers: Dictionary, next_active: Dictionary) -> void:
 		# Fertig: Die Spur führt jetzt zum Auftraggeber.
 		if id==tracked and active[id].ready and before.has(id) and not before[id].ready:
 			track(id)
+	_show_finds()
 	if world.phone and world.phone.visible:
 		world.phone.refresh_people()
 	var cast := _cast()
@@ -490,6 +552,8 @@ func _physics_process(delta: float) -> void:
 			continue
 		if quest.type=="steal":
 			changed = _watch_house(id,quest) or changed
+		elif quest.type=="story":
+			changed = _watch_story(id,quest) or changed
 		else:
 			changed = _watch_target(id,quest) or changed
 	if changed:
@@ -514,6 +578,178 @@ func _watch_house(id: String, quest: Dictionary) -> bool:
 	else:
 		_announce("%d %% von %d %% ausgeräumt" % [now,quest.share])
 	return true
+
+
+# --- Neben- und Beziehungsquests: Schritt für Schritt ---
+
+## Ort und Beteiligte des laufenden Schritts festlegen.
+func _begin_step(id: String, quest: Dictionary) -> void:
+	var from := Vector3(quest.x,0,quest.z)
+	if int(quest.step)==0 or quest.x==0.0:
+		var home := whereabouts(id)
+		var near: Node3D = world.players.get_child(0)
+		from = Vector3(home.x,0,home.y) if home.is_finite() else near.global_position
+	if world.alleys._grid.is_empty():
+		world.alleys._index()
+	var kind: String = quest.steps[quest.step][0]
+	var spot := []
+	# Ein Schläger steht dort, wo der nächste Schritt spielt; sonst ein paar Gassen weiter.
+	for reach: float in [150.0,260.0,420.0,900.0]:
+		spot = world.events._place(from,35.0 if int(quest.step)>0 else 60.0,reach,3.0)
+		if not spot.is_empty():
+			break
+	if spot.is_empty():
+		spot = world.city.infill.spots.pick_random()
+	quest.spot = spot
+	quest.x = float(spot[0])+sin(float(spot[2]))*1.2
+	quest.z = float(spot[1])+cos(float(spot[2]))*1.2
+	quest.stage = "there"
+	quest.erase("scene")
+	quest.erase("since")
+	quest.kind = kind
+
+
+func _clear_step(quest: Dictionary) -> void:
+	if quest.has("scene"):
+		var scene: Dictionary = world.alleys.scenes.get(quest.scene,{})
+		if not scene.is_empty():
+			scene.held = false
+			for one in scene.ids:
+				var record: Dictionary = world.extras.all.get(one,{})
+				if not record.is_empty():
+					record.data.erase("quest")
+					record.data.phase = "gone"
+	quest.erase("scene")
+
+
+func _watch_story(id: String, quest: Dictionary) -> bool:
+	if quest.stage=="way":
+		_begin_step(id,quest)
+		if tracked==id or tracked=="":
+			_heard("",id)
+		return true
+	var step: Array = quest.steps[quest.step]
+	var at := Vector3(quest.x,0,quest.z)
+	var close: CharacterBody3D = world.extras.nearest_player(at,80.0)
+	if not close:
+		return false
+	var gap := Vector2(close.global_position.x-at.x,close.global_position.z-at.z).length()
+	match step[0]:
+		"go":
+			if gap<4.5 and close.car_pose<0.03:
+				return _next_step(id,quest)
+		"meet","fight":
+			if not quest.has("scene"):
+				quest.scene = world.alleys.stage("st_"+str(step[1]) if step[0]=="meet" else "ev_schlaeger",quest.spot,true)
+				var ids: Array = world.alleys.scenes[quest.scene].ids
+				if step[0]=="fight":
+					while ids.size()>int(step[1]):
+						world.extras.remove(ids.pop_back())
+					for one in ids:
+						world.extras.all[one].data.quest = id
+				return false
+			var crew: Array = world.alleys.scenes.get(quest.scene,{"ids":[]}).ids.map(func(one): return world.extras.all.get(one,{})).filter(func(record): return not record.is_empty() and is_instance_valid(record.actor) and record.actor.health>0 and record.actor.ko==0)
+			if step[0]=="fight":
+				if crew.is_empty():
+					return _next_step(id,quest)
+				if not quest.get("angry",false) and gap<9.0:
+					quest.angry = true
+					world.extras.say(crew[0],crew[0].data.role.says.los[0],3.5)
+			elif crew.is_empty():
+				# Der Gesprächspartner ist weg oder tot: Der Hinweis lag in seiner Tasche.
+				return _next_step(id,quest)
+			elif gap<3.6:
+				if not quest.has("since"):
+					quest.since = world.clock.seconds()
+					var line: String = world.alleys.talk["st_"+str(step[1])].talk[0][0][1]
+					world.extras.say(crew[0],line,2.0+line.length()*0.065)
+					crew[0].data.watch = close.global_position
+					crew[0].data.watch_until = world.clock.seconds()+8.0
+				elif world.clock.seconds()-float(quest.since)>2.2+step[2].length()*0.03:
+					return _next_step(id,quest)
+	return false
+
+
+func _next_step(id: String, quest: Dictionary) -> bool:
+	_clear_step(quest)
+	quest.erase("angry")
+	quest.step += 1
+	if int(quest.step)>=quest.steps.size():
+		quest.step = quest.steps.size()-1
+		quest.ready = true
+		quest.kind = ""
+		_announce("Geschafft! %s wartet auf dich." % person(id).name)
+	else:
+		_begin_step(id,quest)
+		_announce(str(quest.steps[quest.step][2]),id if tracked==id else "")
+	return true
+
+
+## Schläger aus einem Quest-Schritt: gehen auf den nächsten Spieler los (county_alleys.gd fragt).
+func fight(record: Dictionary, delta: float) -> bool:
+	var quest: Dictionary = active.get(str(record.data.get("quest","")),{})
+	if quest.is_empty():
+		return false
+	var actor: Node3D = record.actor
+	var foe: CharacterBody3D = world.extras.nearest_player(actor.global_position,20.0)
+	if not quest.get("angry",false) or not foe or foe.car_pose>0.03:
+		actor.response_look = foe.global_position if foe else Vector3.INF
+		world.extras.stand(record,delta,"Lauert")
+		return true
+	var foot: Vector3 = foe.global_position-Vector3.UP*0.85
+	actor.response_look = foe.global_position
+	record.data.next = record.data.get("next",0.0)
+	if actor.global_position.distance_to(foot)<1.45:
+		world.characters._hit(record,foe,7,1.3)
+		world.extras.stand(record,delta,"Kämpft")
+	else:
+		world.extras.go(record,delta,foot,3.9+0.25*int(record.data.index),"Kämpft")
+	return true
+
+
+## Liegt hier etwas für einen Auftrag? Nummer des Auftraggebers oder "".
+func findable(player: CharacterBody3D) -> String:
+	for id: String in active:
+		var quest: Dictionary = active[id]
+		if not quest.ready and quest.get("kind","")=="find" and Vector2(player.global_position.x-quest.x,player.global_position.z-quest.z).length()<2.6 and absf(player.global_position.y)<4.0:
+			return id
+	return ""
+
+
+func take_find(player: CharacterBody3D) -> void:
+	var id := findable(player)
+	if id!="":
+		request(&"found",id)
+
+
+## Leuchtendes Päckchen am Fundort, auf jedem Rechner.
+var _finds := {}
+
+
+func _show_finds() -> void:
+	for id in _finds.keys():
+		if not active.has(id) or active[id].get("kind","")!="find" or active[id].ready:
+			_finds[id].queue_free()
+			_finds.erase(id)
+	for id: String in active:
+		var quest: Dictionary = active[id]
+		if quest.ready or quest.get("kind","")!="find" or _finds.has(id):
+			continue
+		const Props := preload("res://prop_mesh.gd")
+		var pack := Node3D.new()
+		add_child(pack)
+		pack.global_position = world.population._ground(Vector2(quest.x,quest.z))
+		var paper := Props.material("#c79a5a")
+		Props.box(pack,Vector3(0.42,0.28,0.32),Vector3(0,0.14,0),paper)
+		Props.box(pack,Vector3(0.44,0.05,0.06),Vector3(0,0.16,0),Props.material("#a33a32"))
+		Props.box(pack,Vector3(0.06,0.29,0.34),Vector3(0,0.145,0),Props.material("#a33a32"))
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.albedo_color = Color(Stories.CLASSES[class_of(quest)][1],0.22)
+		var beam := Props.box(pack,Vector3(0.16,3.4,0.16),Vector3(0,1.9,0),glow)
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_finds[id] = pack
 
 
 func _targets(id: String) -> Array:
@@ -642,6 +878,16 @@ func _think_target(record: Dictionary, delta: float) -> void:
 				data.home = actor.global_position
 			world.extras.run_from(record,delta,danger.global_position if danger else actor.global_position,5.4,"Flieht")
 			return
+		# Kommt er fünf Sekunden nicht vom Fleck (Möbel im Weg), steht er als Nächstes vor der Haustür.
+		if not data.has("mark") or actor.global_position.distance_to(data.mark)>1.2:
+			data.mark = actor.global_position
+			data.mark_at = now
+		elif now-float(data.mark_at)>5.0:
+			var inside: Node3D = world.population._pursuit_building(actor.global_position)
+			if inside and is_instance_valid(inside.get("front_door")) and inside.pursuit_contains(actor.global_position):
+				actor.global_position = world.population._ground(_flat(inside.front_door.to_global(Vector3(0,0,2.4))))
+			actor.navigation.clear()
+			data.erase("mark")
 		# Zum nächsten Beamten oder zum Wagen, je nachdem, was näher ist.
 		var car: Node3D = unit.car
 		var door: Vector3 = world.population._response_door(car,2)
@@ -667,7 +913,22 @@ func _think_target(record: Dictionary, delta: float) -> void:
 		if not car or car.wrecked or not crew or not unit in world.population._dispatches:
 			_get_out(record,car)
 			return
-		if car.global_position.distance_to(unit.get("fleeing",car.global_position))<30.0 and world.clock.seconds()>float(data.get("onward",0.0)):
+		var stuck := false
+		if not data.has("wheel") or car.global_position.distance_to(data.wheel)>4.0:
+			data.wheel = car.global_position
+			data.wheel_at = now
+			data.jams = 0
+		elif now-float(data.wheel_at)>8.0:
+			# Steckt fest: anderes Ziel suchen, beim dritten Mal übernimmt ein anderer Wagen.
+			data.wheel_at = now
+			data.jams = int(data.get("jams",0))+1
+			stuck = true
+			if int(data.jams)>=3 and not world.extras.nearest_player(car.global_position,25.0):
+				var giver: String = data.giver
+				world.population._dismiss(unit)
+				_fail(giver,"Die Polizei hat das Ziel in Sicherheit gebracht. Auftrag gescheitert.")
+				return
+		if stuck or car.global_position.distance_to(unit.get("fleeing",car.global_position))<30.0 and world.clock.seconds()>float(data.get("onward",0.0)):
 			# Angekommen, aber noch nicht weit genug weg: weiter zum nächsten Ziel.
 			data.onward = world.clock.seconds()+4.0
 			var onward := _way_out(car.global_position)

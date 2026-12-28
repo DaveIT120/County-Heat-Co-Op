@@ -4,6 +4,7 @@ extends VBoxContainer
 
 const Outfits := preload("res://outfit_catalog.gd")
 const Gifts := preload("res://friend_rewards.gd")
+const Stories := preload("res://county_stories.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const INK := Color("#eef7f3")
 const MUTED := Color("#a5c1bb")
@@ -49,12 +50,31 @@ func refresh() -> void:
 		_one(quests,book)
 
 
+## Farbiges Schild mit der Art der Quest
+func _tag(parent: Control, kind: String) -> void:
+	_text(parent,str(Stories.CLASSES[kind][0]).to_upper(),11,Color(Stories.CLASSES[kind][1]))
+
+
+## Übersicht: welche Arten es gibt und was gerade ansteht
+func _overview(quests: Node3D, book: RefCounted) -> void:
+	var done: bool = world.heist!=null and bool(world.heist.export_progress().get("done",false))
+	var gate: bool = world.gangs.clock_open()
+	_tag(self,"main")
+	var row := _row("★","Operation Uhrwerk","Geschafft. Kann wiederholt werden." if done else "Frag Vesper in der Underground Bar" if gate else "Erst das Gebiet am Zentralamt von der Bande säubern",Color(Stories.CLASSES.main[1]))
+	row.pressed.connect(open.bind("vesper"))
+	var side: Array = Stories.SIDE.keys().filter(func(id): return not book.stories.has(id))
+	_text(self,"%s: %d offen  ·  %s: %d offen  ·  Ereignisse: ★ auf der Karte" % [Stories.CLASSES.side[0]+"s",side.size(),Stories.CLASSES.bond[0]+"s",Gifts.GIFTS.keys().filter(func(id): return quests.wants_bond(id)).size()],12,MUTED)
+	var world_bar: Dictionary = world.world_xp.bar()
+	_text(self,"Weltstufe %d%s" % [world_bar.level,"  ·  noch %d Welt-XP bis %s" % [world_bar.left,world_bar.next] if int(world_bar.left)>0 else "  ·  alles offen"],12,Color("#a8e08a"))
+
+
 func _all(quests: Node3D, book: RefCounted) -> void:
+	_overview(quests,book)
 	if not quests.active.is_empty():
 		_text(self,"Laufende Aufträge  %d/%d" % [quests.active.size(),quests.MAX_ACTIVE],16,GOLD)
 		for id in quests.active:
 			var quest: Dictionary = quests.active[id]
-			var row := _row("!",quest.title,"%s  ·  %s" % [quests.person(id).name,quests.state_text(quest)],GOLD if not quest.ready else MINT)
+			var row := _row("!",quest.title,"%s  ·  %s  ·  %s" % [Stories.CLASSES[quests.class_of(quest)][0],quests.person(id).name,quests.state_text(quest)],GOLD if not quest.ready else MINT)
 			row.pressed.connect(open.bind(id))
 	var ids: Array[String] = quests.everyone()
 	var known: Array = ids.filter(func(id): return book.met.has(id))
@@ -80,7 +100,7 @@ func _one(quests: Node3D, book: RefCounted) -> void:
 	var gift: StringName = Gifts.GIFTS.get(person,&"")
 	if gift!=&"":
 		var got: bool = book.gifted.has(person)
-		_text(self,("Geschenk: %s" % Outfits.item(gift).name) if got else "Bei 100/100 gibt es ein Geschenk, das nur %s hat." % who.name,13,MINT if got else MUTED)
+		_text(self,("Geschenk: %s" % Outfits.item(gift).name) if got else "Bei 100/100 hat %s eine persönliche Bitte. Belohnung: ein Geschenk, das es sonst nirgends gibt." % who.name,13,MINT if got else MUTED)
 	var here: Vector2 = quests.whereabouts(person)
 	if here.is_finite():
 		_button(self,"Weg zeigen",func():
@@ -123,6 +143,7 @@ func _card(quest: Dictionary) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation",5)
 	plate.add_child(box)
+	_tag(box,world.quests.class_of(quest))
 	_text(box,"%s   %s" % [quest.title,"★".repeat(int(quest.stars))+"☆".repeat(3-int(quest.stars))],16,INK)
 	_text(box,quest.text,13,MUTED)
 	return box

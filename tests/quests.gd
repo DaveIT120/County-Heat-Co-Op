@@ -55,15 +55,46 @@ func run() -> void:
 	check(rig.has_node("Auftragszeichen") and rig.get_node("Auftragszeichen").text=="?","Fragezeichen über dem Kopf")
 	await shot("frage")
 	w.open_contact(id); await frames(5)
-	check(q.offers[id].size()==2 and w.phone._people.person==id,"Handy zeigt Person mit zwei Aufträgen")
+	check(q.offers[id].size()==(3 if load("res://county_stories.gd").SIDE.has(id) else 2) and w.phone._people.person==id,"Handy zeigt Person mit zwei Aufträgen")
 	await shot("handy_person")
 	w.phone.go_back(); await frames(2); await shot("handy_liste"); w._show_panel(null)
 	# Geschenk
 	q.add_points(id,100)
 	var gift: StringName = load("res://friend_rewards.gd").GIFTS[id]
-	check(book.gifted.has(id) and p.gear.inventory.count(gift)==1,"Geschenk bei 100/100: %s" % gift)
-	q.add_points(id,100)
-	check(p.gear.inventory.count(gift)==1,"Geschenk nur einmal")
+	check(not book.gifted.has(id) and q.wants_bond(id),"bei 100/100 kommt eine persönliche Bitte")
+	w.characters._cast_tick = INF; w.alleys._tick = INF; w.events._wait = INF
+	book.stories.erase("ruth")
+	for kind in ["bond","side"]:
+		var who: String = id if kind=="bond" else "ruth"
+		if kind=="side": book.met["ruth"] = Vector2(p.global_position.x,p.global_position.z)
+		w.open_contact(who); await frames(5); await shot("handy_"+kind)
+		var at_index: int = q.offers[who].map(func(o): return q.class_of(o)).find(kind)
+		check(at_index>=0,"%s wird angeboten" % kind); w._show_panel(null)
+		q.request(&"accept",who,at_index); await frames(3)
+		var guard := 0
+		while not q.active[who].ready and guard<12:
+			guard += 1
+			var step: String = q.active[who].steps[q.active[who].step][0]; var number: int = q.active[who].step
+			p.teleport_on_foot(Vector3(q.active[who].x,0.95,q.active[who].z)+Vector3(0.6,0,0.6)); await frames(40)
+			if step=="find":
+				check(q.findable(p)==who and q._finds.has(who),"Fundstück liegt da"); await shot("fund_"+kind,); q.take_find(p); await frames(5)
+			elif step=="fight":
+				for i in 12:
+					await frames(20)
+					for r in w.extras.of(&"alley"):
+						if r.data.has("quest") and r.actor.ko==0 and r.actor.health>0: r.actor.receive_strike(10,p.global_position,1,1.0); break
+					if q.active[who].step!=number or q.active[who].ready: break
+			else: await frames(420)
+			if q.active[who].step==number and not q.active[who].ready: await frames(60)
+			check(q.active[who].ready or q.active[who].step>number,"%s: Schritt %d (%s) geschafft" % [kind,number+1,step])
+		var world_before: int = w.world_xp.points
+		q.request(&"turn_in",who); await frames(5)
+		check(w.world_xp.points>=world_before+25,"%s abgegeben, Welt-XP" % kind)
+		if kind=="bond": check(book.gifted.has(who) and p.gear.inventory.count(gift)==1,"Geschenk: %s" % gift)
+		else: check(book.stories.has("ruth") and q._open_stories("ruth")&2==0,"Nebenquest nur einmal")
+	for one in w.alleys.scenes.keys(): w.alleys.remove(one)
+	q.request(&"open",id); await frames(2)
+	q.offers[id].assign(q.offers[id].filter(func(o): return q.class_of(o)=="hustle"))
 	# Klauen zu einem Anteil
 	q.request(&"accept",id,0); await frames(2)
 	var quest: Dictionary = q.active[id]

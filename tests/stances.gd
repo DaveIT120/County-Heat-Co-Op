@@ -49,7 +49,7 @@ func run() -> void:
 	p = w.players.get_node("1"); p.godmode = true; p.map_movement = true
 	await frames(60)
 	for x in root.find_children("*","Window",true,false): x.hide()
-	w.characters._cast_tick = INF
+	w.characters._cast_tick = INF; w.population.road_traffic.set_physics_process(false); w.alleys._tick = INF; w.events._wait = INF
 	const Keys := preload("res://keybindings.gd")
 	check(Keys.display_name(&"interact")=="F" and Keys.display_name(&"vehicle_brake")=="Space" and Keys.display_name(&"lean_left")=="Q" and Keys.display_name(&"lean_right")=="E","neue Tasten: F benutzen, Leertaste driften, Q/E lehnen")
 	check(Keys.conflict_for(&"interact",InputMap.action_get_events(&"interact")[0])==&"" and Keys.conflict_for(&"inspect_weapon",InputMap.action_get_events(&"inspect_weapon")[0])==&"" and Keys.conflict_for(&"lean_right",InputMap.action_get_events(&"lean_right")[0])==&"" and Keys.conflict_for(&"toggle_flashlight",InputMap.action_get_events(&"toggle_flashlight")[0])==&"","keine Taste doppelt")
