@@ -964,11 +964,13 @@ func _open_doorway(player: CharacterBody3D) -> StringName:
 		_doors_all = get_tree().get_nodes_in_group("room_door")
 		_doors_wait = 0
 	var here := player.global_position
-	var until := mini(_doors_wait+190,_doors_all.size())
+	var until := mini(_doors_wait+380,_doors_all.size())
 	while _doors_wait<until:
 		var door: Variant = _doors_all[_doors_wait]
 		if is_instance_valid(door) and door.global_position.distance_squared_to(here)<20.0:
 			_doors_found.append(door)
+			if door not in _doors_near:
+				_doors_near.append(door)
 		_doors_wait += 1
 	var best := 2.7
 	var result := &""
@@ -1394,6 +1396,8 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 	var side := aim.cross(Vector3.UP).normalized()
 	var up := side.cross(aim).normalized()
 	var spread := 0.16+range_to_target*(0.025 if officer.duty_weapon==&"light_carbine" else 0.034)
+	if officer.has_meta("ghost"):
+		spread *= 0.55
 	if officer.has_meta("stash_guard"):
 		var error_per_meter := 0.035 if officer.has_meta("armor") else 0.055
 		spread += 0.08+range_to_target*error_per_meter

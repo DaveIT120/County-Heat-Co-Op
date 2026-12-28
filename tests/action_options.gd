@@ -74,6 +74,8 @@ func run() -> void:
 		check(actor!=null,"jemand an der Kasse")
 		if not actor:
 			break
+		# Auftraggeber darf man nicht hinrichten: hier steht ein gewöhnlicher Kassierer.
+		actor.profile = actor.profile.duplicate(); actor.profile.erase("merchant")
 		p.gear.set_equipped(false)
 		p.gear._set_carried_item(&"")
 		if p.gear.inventory.count(&"knife")==0:

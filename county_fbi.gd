@@ -153,7 +153,7 @@ func _think(record: Dictionary, delta: float) -> void:
 		return
 	# Kein Herankommen: im Auto, zu weit weg, auf einem Dach oder schon einarmig.
 	var stuck: bool = actor.nav_blocked>0.7 or absf(target.y-0.85-actor.global_position.y)>1.6 and gap<9.0
-	if seen and float(data.seen)>0.7 and (not on_foot or stuck or actor.lost_arms!=0 or gap>15.0) and actor.lost_arms!=6:
+	if seen and float(data.seen)>0.7 and (not on_foot or stuck or actor.lost_arms!=0 or gap>15.0 or gap>5.0 and now<float(data.kick) and float(data.seen)>1.2) and actor.lost_arms!=6:
 		actor.armed = true
 		actor.response_look = player.global_position
 		if now>float(data.shot):

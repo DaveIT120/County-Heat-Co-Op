@@ -201,9 +201,9 @@ Nearby floors load their staff, cameras and lasers according to property difficu
 
 While the player is masked and has zero stars, red cones show where witnesses and sweeping security cameras can see. A masked player who enters a cone can trigger an emergency call, armed self-defense or an alarm. The map and minimap display the current floor inside a building. Police officers and patrol cars update their map positions as they move.
 
-Homes, apartments, offices, hotels, workshops and dealerships use seeded rectangular rooms with shared doors and physical ventilation openings. The floor map uses the same generation data. Workshops have work and storage spaces, and dealerships have a showroom, sales office and staff kitchenette. Open both grilles to travel between floors through a shaft. Crouch inside and use the Jump and Slide bindings to climb or descend. Stairs and connected doors remain the standard route. Banks retain their dedicated vault and locker layouts. Use **/testsite** near a property to set its difficulty to **2.5** for the session.
+Homes, apartments, offices, hotels, workshops and dealerships use seeded rectangular rooms with shared doors. The floor map uses the same generation data. Workshops have work and storage spaces, and dealerships have a showroom, sales office and staff kitchenette. Vents connect all rooms and floors, see **Vents** below. Stairs and connected doors remain the standard route. Banks retain their dedicated vault and locker layouts. Use **/testsite** near a property to set its difficulty to **2.5** for the session.
 
-Large offices, apartments and hotels have connected rooms, alternate corridors and stair flights that can change location and direction by floor. The floor map shows walls, doors, stairs and marked vent openings. Use **F** on a vent cover, then crouch through the actual opening. Taking property loot leaves its occupants in place while the site is occupied. Sight, including sight of a masked intruder, triggers witness calls.
+Large offices, apartments and hotels have connected rooms, alternate corridors and stair flights that can change location and direction by floor. The floor map shows walls, doors, stairs and the vent entrances. Taking property loot leaves its occupants in place while the site is occupied. Sight, including sight of a masked intruder, triggers witness calls.
 
 ## Raids, trade, and witnesses
 
@@ -373,3 +373,31 @@ Everyone who sells something is a character of their own (`merchants.gd`): 26 pe
 - Every house of the dense city can be entered and robbed (`row_house.gd`, built on approach by `city_infill.gd`): family houses, stairwells with flats, one-flat houses and sheds.
 - New characters wear rags and only choose their face, body and boxers. `county_intro.gd` runs the intro (skip with Space, replay with `/intro`), `county_starter.gd` gives everyone a first flat with a radio. Death also ends there.
 - Officers leave the car and follow on foot into alleys a car cannot enter (`county_population.gd`, `car_barred`).
+
+## Tall houses
+
+Every old-town house with two or more storeys has stairs. `row_house.gd` picks the style from size and height; `NARROW` houses have one steep flight along a wall and one or two rooms per floor. Houses too small for a flight are single-storey (`city_infill.gd`). The first home is a whole narrow house with two or three floors (`county_starter.gd`). Older saves are furnished again once (`PLAN`).
+
+## Vents
+
+`vent_plan.gd` computes a duct net per floor from the seed of the floor plan: narrow corridors under every room, grilles into the rooms, a ramp to the next floor and sometimes a grille on the outside wall. `county_vents.gd` builds it 300 m below the map at the same x/z as the house, only while someone is inside. The low grilles are entrances. From inside, **F** at a grille looks into the room; **F** again climbs out or drops down, **Space** stays. `vents.whereabouts(player)` gives the matching place in the real house; use it for anything that streams or searches by player position. The minimap shows the ducts (cyan), entrances (green), look-through grilles (pink) and ramps (purple). While crawling in, `crew_body.gdshader` presses everything behind the wall onto it (`cut`). Officers rarely crawl through as well (`_send_flanker`).
+
+## FBI shadow
+
+`county_fbi.gd` sends a black-clad agent with night-vision goggles, from one star on but rarely (`CHANCE`). He is on no map, prefers the vents, opens with a dropkick (ragdoll through `county_tumble.gd`, walls hurt extra), kicks the player on the ground and forces the fist fight. If he cannot get close he shoots with a silencer. The second hit on an arm tears it off. `/spawn fbi_ghost` places one.
+
+## Melee weapons
+
+The first blow outside the fight mode does almost no damage and starts the fight for both sides (`county_brawl.open_with`). `melee_arms.gd` lists the weapons: they sit in the right hand and strengthen only that hand, brass knuckles strengthen both. Blades end a fight with a death instead of a knock-out. Officers and the FBI shadow fight with a baton, gang members sometimes with a bat, crowbar or knuckles. Add a weapon to `melee_arms.gd` (values and model), `city_valuables.gd` (`MELEE`, `ITEMS`) and a loot pool in `property_profile.gd`.
+
+## Motorbike and bicycle
+
+`field_bike.gd` extends `field_car.gd` and is registered in `/spawn` as `motorbike` and `bicycle`. The rider keeps the whole figure on the saddle, leans with the frame and is thrown off as a ragdoll by a hard impact. The motorbike takes a passenger, the bicycle needs no fuel and makes no engine noise. Parked ones lean on house walls (`county_garage_fleet._park_two_wheelers`).
+
+## Own body
+
+In first person the own torso and legs are visible. Head and arms of the figure sit on `OWN_LAYER`, which only the first-person camera leaves out. Blood on the body also shows on the first-person arms (`arm_blood.gdshader`).
+
+## Quest people
+
+A merchant becomes a contact after you talk to him or buy something (`quests.spoken_to`), not by walking past. Quest givers and hit targets cannot be executed or choked (`county_quests.protected`). Hit targets are placed with `extras.fit`, which looks for free floor space away from walls and shafts.

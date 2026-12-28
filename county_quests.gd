@@ -547,7 +547,7 @@ func _receive(next_offers: Dictionary, next_active: Dictionary) -> void:
 			world.waypoints.clear()
 	for id in active:
 		# Fertig: Die Spur führt jetzt zum Auftraggeber.
-		if id==tracked and active[id].ready and before.has(id) and not before[id].ready:
+		if id==tracked and (not before.has(id) or active[id].ready and not before[id].ready):
 			track(id)
 	_show_finds()
 	if world.phone and world.phone.visible:

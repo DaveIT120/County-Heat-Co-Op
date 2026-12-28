@@ -92,7 +92,7 @@ func run() -> void:
 		player.teleport_on_foot(w.undercity.CELL+w.undercity.STALLS.krimskrams[0]+Vector3(2.4,0.95,0)); await create_timer(1.0).timeout
 		var goods: Array = w.undercity.ware("krimskrams"); w.undercity.act(player,"buy/krimskrams/0")
 		check(await until(func(): return player.gear.inventory.count(goods[0][0])>=1,5.0),"Gast hat eingekauft")
-		player.teleport_on_foot(w.undercity.CELL+w.undercity.RING+Vector3(0,0.95,5.4)); await create_timer(0.8).timeout; w.undercity.act(player,"fight")
+		player.teleport_on_foot(w.undercity.CELL+w.undercity.ring.DOOR+Vector3(0,0.95,1.1)); await create_timer(0.8).timeout; w.undercity.act(player,"fight")
 	check(await until(func(): return not w.undercity.bout.is_empty(),8.0),"Kampf des Gastes läuft auf beiden Seiten")
 	await create_timer(2.0).timeout
 	print("failures: %d" % failures)

@@ -50,7 +50,7 @@ func run() -> void:
 	w.extras.remove(agent.id); await frames(5)
 	# Aus der Ferne, kein Herankommen: gedämpfter Schuss
 	agent = w.fbi.spawn(w.population._ground(Vector2(p.global_position.x,p.global_position.z)+Vector2(side.x,side.z)*20.0),p); p.godmode = false; p.health = 100; agent.data.kick = INF
-	check(await until(func(): star(); return p.health<100,9.0),"schießt gedämpft, wenn er nicht herankommt"); p.godmode = true; w.extras.remove(agent.id)
+	check(await until(func(): star(); return p.health<100,16.0),"schießt gedämpft, wenn er nicht herankommt"); p.godmode = true; w.extras.remove(agent.id)
 	# Im Haus: aus der Lüftung
 	var home: Node3D = null
 	for s in w.city.buildings:

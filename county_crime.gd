@@ -777,7 +777,7 @@ func _receive(peer: int, mask: bool, stars: int, traffic: bool, gentle: bool) ->
 func _publish_call(peer: int, start: float) -> void:
 	_receive_call(peer,start)
 	if peer != multiplayer.get_unique_id() and not multiplayer.get_peers().is_empty():
-		_receive_call.rpc_id(peer,start)
+		_receive_call.rpc_id(peer,peer,start)
 
 
 @rpc("authority","call_remote","reliable")

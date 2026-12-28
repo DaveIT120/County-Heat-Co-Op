@@ -47,7 +47,7 @@ func run() -> void:
 	check(await until(func(): return w.tumble.active(guest) and not friend.model.visible,8.0),"Ragdoll auf beiden Seiten")
 	check(await until(func(): return not w.tumble.active(guest),12.0),"steht auf beiden Seiten auf")
 	await create_timer(0.6).timeout
-	check(friend.model.visible!=(not host) and friend.global_position.x<S.x-2.0,"liegt dort, wo er hinflog (%.1f)" % (friend.global_position.x-S.x))
+	check(friend.model.visible and friend.global_position.x<S.x-2.0,"liegt dort, wo er hinflog (%.1f)" % (friend.global_position.x-S.x))
 	if not host:
 		player.break_bone(&"left_leg"); player.lose_arm(Vector3(1,1,0))
 	check(await until(func(): return friend.lost_arm and friend.broken.has(&"left_leg") and not friend.model._arms[0].visible,6.0),"Arm ab auf beiden Seiten")
