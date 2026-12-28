@@ -916,7 +916,7 @@ func _buy_home(peer: int,key: String) -> void:
 		return
 	wallet.money -= price
 	market._publish(peer,wallet)
-	_receive_property_owners(property_owners.merged({key:{"id":profile.id,"name":profile.name,"color":Profiles.color(profile,"shirt")}}))
+	_receive_property_owners(property_owners.merged({key:{"id":profile.id,"name":profile.name,"color":Profiles.badge(profile)}}))
 	if not multiplayer.get_peers().is_empty():
 		_receive_property_owners.rpc(property_owners)
 
@@ -1499,7 +1499,7 @@ func _change_appearance(peer: int,raw: Dictionary) -> void:
 	for owner in property_owners.values():
 		if owner.id==profile.id:
 			owner.name = profile.name
-			owner.color = Profiles.color(profile,"shirt")
+			owner.color = Profiles.badge(profile)
 			property_changed = true
 	if not multiplayer.get_peers().is_empty():
 		_receive_appearance.rpc(peer,profile)
@@ -1529,7 +1529,7 @@ func _make_player(peer_id: int) -> Node:
 	var appearance: Dictionary = profiles.current() if is_local else _guest_profiles.get(peer_id,{})
 	if not appearance.is_empty():
 		player.appearance = appearance.duplicate()
-		player.jacket_color = Profiles.color(appearance,"shirt")
+		player.jacket_color = Profiles.color(appearance,"skin")
 	return player
 
 
@@ -1839,7 +1839,7 @@ func _prepare_roster(host_profile: Dictionary, guests: Dictionary, slots: Dictio
 			var player := _make_player(id)
 			if id==1 and not host_profile.is_empty():
 				player.appearance = Profiles.sanitize(host_profile)
-				player.jacket_color = Profiles.color(player.appearance,"shirt")
+				player.jacket_color = Profiles.color(player.appearance,"skin")
 			players.add_child(player)
 	_roster_ready.rpc_id(1,guests.keys())
 

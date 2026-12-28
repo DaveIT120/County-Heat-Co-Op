@@ -1,15 +1,15 @@
 extends HBoxContainer
 ## Kleidung: links die eigene Figur (live), in der Mitte die Ausrüstungsplätze, rechts der Kleiderschrank
 ## (alle Kleidungsstücke aus dem Inventar). Ein Stück in seinen Platz ziehen = anziehen, einen Platz zurück
-## in den Schrank ziehen = ausziehen. Doppelklick geht auch. Leerer Platz heißt Grundoutfit, z. B.
-## „Oberteil · Grundoutfit“; angezogen steht dort z. B. „Oberteil · Hawaii-Hemd“.
+## in den Schrank ziehen = ausziehen. Doppelklick geht auch. Unter allem trägt man nur Boxershorts, z. B.
+## „Oberteil · Nackt“; angezogen steht dort z. B. „Oberteil · Hawaii-Hemd“.
 
 signal changed
 
 const Outfits := preload("res://outfit_catalog.gd")
 const Icon := preload("res://inventory_icon.gd")
 const CharacterView := preload("res://character_view.gd")
-const EMPTY := {&"shirt": "Grundoutfit", &"eyewear": "Keine", &"vest": "Keine", &"headwear": "Keine", &"gloves": "Keine", &"mask": "Standardmaske", &"pants": "Grundoutfit", &"shoes": "Grundoutfit", &"watch": "Keine"}
+const EMPTY := {&"shirt": "Nackt", &"eyewear": "Keine", &"vest": "Keine", &"headwear": "Keine", &"gloves": "Keine", &"mask": "Standardmaske", &"pants": "Boxershorts", &"shoes": "Barfuß", &"watch": "Keine"}
 
 var gear: Node
 
@@ -99,7 +99,7 @@ static func _heading(parent: Container, text: String) -> void:
 	parent.add_child(label)
 
 
-## Ein Ausrüstungsplatz: zeigt „Platz · Stück“ (oder Grundoutfit), nimmt passende Stücke an und lässt
+## Ein Ausrüstungsplatz: zeigt „Platz · Stück“ (oder „Nackt“), nimmt passende Stücke an und lässt
 ## sich zurück in den Schrank ziehen.
 class SlotBox extends PanelContainer:
 	var panel: Node

@@ -58,6 +58,13 @@ func dropped(peer: int, action: StringName) -> void:
 func _finish(peer: int, spot: Vector3) -> void:
 	var actions: Array = _open.get(peer,[])
 	_open.erase(peer)
+	var earlier: Dictionary = _records.get(peer,{})
+	if not earlier.is_empty() and earlier.at.distance_to(spot)<4.0:
+		# Die Kleidung kommt erst beim Aufwachen dazu und gehört zum selben Tod.
+		earlier.actions.append_array(actions)
+		return
+	if actions.is_empty() and not earlier.is_empty():
+		return
 	_records.erase(peer)
 	if actions.is_empty():
 		_tell(peer,State.NONE,Vector3.INF)

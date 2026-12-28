@@ -95,6 +95,9 @@ const SMALL_PICKUP_TIME := 0.42
 func _ready() -> void:
 	rig = Rig.new()
 	add_child(rig)
+	if player.appearance.has("boxers"):
+		dress_rags(false)
+		player.model.set_outfit(outfit,dyes)
 	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)),dyes)
 	if not player.appearance.is_empty():
 		rig.set_skin(preload("res://county_profiles.gd").color(player.appearance,"skin"))
@@ -187,12 +190,7 @@ func handle_input(event: InputEvent) -> bool:
 	elif event.is_action_pressed("reload"):
 		reload()
 	elif event.is_action_pressed("inspect_weapon"):
-		if site.get_parent().security.try_intimidate(player):
-			pass
-		elif _cleanable:
-			site.get_parent().gore.request_clean(site.get_parent().gore.reachable(player))
-		else:
-			inspect()
+		inspect()
 	elif event.is_action_pressed("use_medicine"):
 		use_medicine()
 	elif event.is_action_pressed("holster"):
@@ -316,6 +314,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_mount_aim_pressed = false
 	var first_person_aim: bool = aim and not player.third_person
 	rig.hold_out(site.get_parent().execution.held_body(player) if site and not player.third_person else null,player.camera)
+	rig.lean = player.tilt
 	rig.update_view(delta, site.get_parent().gangs._show<0.0 and not player.at_terminal and (not player.third_person or customizing) and (not driving or player.phone_raised or player.lean>0.12), planar_speed, grounded, player.running,
 		first_person_aim,throw_charge,magnification,fists.pose,activity_pose(),activity_tool(),player._posture,
 		smoothstep(0.02,0.43,deployment_time))
@@ -581,7 +580,6 @@ func _interact() -> void:
 ## Alle Möglichkeiten an dieser Stelle sammeln. Ändert sich, was geht, ist wieder die erste gewählt.
 func _gather_options(available: bool, driving: bool) -> void:
 	var use := Bindings.display_name(&"interact")
-	var other := Bindings.display_name(&"inspect_weapon")
 	var list: Array = []
 	var world: Node3D = site.get_parent() if site else null
 	var focus := ActionBox.parse(_focus_label())
@@ -616,7 +614,7 @@ func _gather_options(available: bool, driving: bool) -> void:
 				row["sign"] = "wheel"
 			list.append({"id":&"throw_out","key":use,"text":"Leiche herausziehen" if dead else "Nur Fahrer rauswerfen","sign":"body" if dead else "throw"})
 		if world.crime.masked(multiplayer.get_unique_id()) and is_instance_valid(world.security.local_intimidation_target):
-			list.append({"id":&"intimidate","key":other,"text":"Einschüchtern","sign":"alert"})
+			list.append({"id":&"intimidate","key":use,"text":"Einschüchtern","sign":"alert"})
 		if victim and not urgent:
 			list.append(kill)
 		if free:
@@ -642,7 +640,7 @@ func _gather_options(available: bool, driving: bool) -> void:
 		if free and not world.home_use.movable.is_empty() and not world.furniture.placing():
 			list.append({"id":&"move_furniture","key":use,"text":"%s versetzen oder einlagern" % world.home_use.movable.label,"sign":"box"})
 		if _cleanable:
-			list.append({"id":&"clean","key":other,"text":"Blut wegwischen","sign":"drop"})
+			list.append({"id":&"clean","key":use,"text":"Blut wegwischen","sign":"drop"})
 	else:
 		list = focus
 	var ids := ""
@@ -1281,6 +1279,15 @@ func dye(item: StringName, code: String) -> void:
 	_outfit_changed()
 
 
+## Ganz ohne alles fängt niemand an: alte Beanie, zerrissener Pullover, zerrissene Jeans, barfuß.
+func dress_rags(refresh := true) -> void:
+	for slot in Outfits.RAGS:
+		if outfit[slot]==&"":
+			outfit[slot] = Outfits.RAGS[slot]
+	if refresh:
+		_outfit_changed()
+
+
 func remove_outfit_item(slot: StringName) -> void:
 	var previous: StringName = outfit.get(slot, &"")
 	if previous == &"":
@@ -1548,13 +1555,21 @@ func drop_death_items() -> void:
 			remaining -= stack
 	if held_item!=&"" and held_slot()<0:
 		site.drop_item(player,held_item,1,carried_state())
-	for slot in outfit:
-		if outfit[slot]!=&"":
-			site.drop_item(player,outfit[slot],1)
-			outfit[slot] = &""
 	_set_carried_item(&"")
 	for index in range(inventory.slots.size()-1,-1,-1):
 		remove_for_transfer(index)
+
+
+## Erst beim Aufwachen: Bis dahin trägt die Leiche alles, was man anhatte.
+func drop_worn() -> void:
+	for slot in outfit:
+		var worn: StringName = outfit[slot]
+		if worn!=&"":
+			if not Outfits.item(worn).has("rags"):
+				site.drop_item(player,worn,1)
+			outfit[slot] = &""
+	if player.appearance.has("boxers"):
+		dress_rags(false)
 	_outfit_changed()
 
 

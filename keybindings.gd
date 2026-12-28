@@ -7,7 +7,9 @@ const VEHICLE_MOVEMENT := {&"vehicle_forward":&"move_forward",&"vehicle_reverse"
 const SHARED := [&"pause_menu",&"coop_menu",&"command_chat",&"command_chat_alt",&"interact",&"field_inventory",
 	&"world_map",&"phone",&"property_info",&"toggle_mask",&"wardrobe",&"customize_weapon",&"toggle_flashlight"]
 ## Neue Standardtasten seit Fassung 2. Wer hier noch die alte Taste gespeichert hat, bekommt die neue.
-const LAYOUT := 2
+## Fassung 3: Q lehnt links, E rechts; was vorher dafür gespeichert war, gilt nicht mehr.
+const LAYOUT := 3
+const RESET := [&"lean_left",&"lean_right"]
 const MOVED := {&"interact":KEY_E,&"inspect_weapon":KEY_F,&"toggle_flashlight":KEY_Q,&"vehicle_brake":KEY_X}
 const PLAYER := 1
 const VEHICLE := 2
@@ -34,13 +36,13 @@ const ACTIONS := {
 	&"lean_right": ["Nach rechts lehnen", KEY_E],
 	&"lean_far": ["Weiter hinauslehnen (mit Ausfallschritt)", KEY_ALT],
 	&"fly_boost": ["Sprinten / Flugschub", KEY_SHIFT],
-	&"interact": ["Benutzen / Aufheben / Hinrichten / Leiche tragen", KEY_F],
+	&"interact": ["Benutzen / Aufheben / Hinrichten / Einschüchtern / Blut wegwischen", KEY_F],
 	&"fire": ["Schießen", MOUSE_BUTTON_LEFT, true],
 	&"aim_weapon": ["Waffe anlegen", MOUSE_BUTTON_RIGHT, true],
 	&"zoom_in": ["Visier stärker zoomen", MOUSE_BUTTON_WHEEL_UP, true],
 	&"zoom_out": ["Visier schwächer zoomen", MOUSE_BUTTON_WHEEL_DOWN, true],
 	&"reload": ["Nachladen", KEY_R],
-	&"inspect_weapon": ["Blut wegwischen / Einschüchtern / Waffe ansehen", KEY_X],
+	&"inspect_weapon": ["Waffe ansehen", KEY_X],
 	&"customize_weapon": ["Waffe anpassen / im Inventar ablegen", KEY_G],
 	&"field_inventory": ["Inventar", KEY_I],
 	&"world_map": ["Gesamtkarte", KEY_M],
@@ -69,9 +71,10 @@ func load_bindings() -> void:
 	if config.load(SAVE_PATH) != OK:
 		return
 	var pending := {}
-	var older := int(config.get_value("layout","version",1))<LAYOUT
+	var version := int(config.get_value("layout","version",1))
+	var older := version<2
 	for action in editable_actions():
-		if not config.has_section_key("bindings", action):
+		if not config.has_section_key("bindings", action) or version<3 and RESET.has(action):
 			continue
 		var saved: Variant = config.get_value("bindings", action)
 		if saved is InputEventKey or saved is InputEventMouseButton:

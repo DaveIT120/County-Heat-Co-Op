@@ -58,6 +58,7 @@ static func dress(model: Node3D) -> void:
 	var torso := _replace(model, model._torso, [torso_piece], [[Vector3(0.44,0.39,0.255),Vector3(0,0.23,0)],[Vector3(0.113,0.079,0.119),Vector3(0,0.425,0)]], material)
 	_replace(model, model._hips, ["BeckenUniform" if model._police_look else "Becken"], [[Vector3(0.34,0.19,0.24),Vector3(0,-0.012,0)]], material)
 	var arms := []
+	var shins := []
 	var long := false
 	for i in 2:
 		var side := "L" if i==0 else "R"
@@ -69,9 +70,13 @@ static func dress(model: Node3D) -> void:
 		var lower := _replace(model, model._forearms[i], [("UnterarmLang" if sleeve else "UnterarmHaut")+side], [[Vector3(0.108,0.209,0.112),Vector3(0,-0.101,0)],[Vector3(0.115,0.101,0.123),Vector3(0,-0.226,-0.005)]], material)
 		arms.append([upper,lower])
 		_replace(model, model._thighs[i], ["Oberschenkel"+side], [[Vector3(0.15,0.35,0.19),Vector3(0,-0.17,0)],[Vector3(0.007,0.166,0.011),Vector3(sign*0.075,-0.137,-0.024)]], material)
-		_replace(model, model._shins[i], ["Schienbein","SchuhStiefel" if uniformed else "SchuhSneaker"], [[Vector3(0.125,0.31,0.16),Vector3(0,-0.145,0)],[Vector3(0.15,0.113,0.25),Vector3(0,-0.353,-0.05)],[Vector3(0.152,0.024,0.252),Vector3(0,-0.409,-0.05)]], material)
+		var shin := _replace(model, model._shins[i], ["Schienbein","SchuhStiefel" if uniformed else "SchuhSneaker"], [[Vector3(0.125,0.31,0.16),Vector3(0,-0.145,0)],[Vector3(0.15,0.113,0.25),Vector3(0,-0.353,-0.05)],[Vector3(0.152,0.024,0.252),Vector3(0,-0.409,-0.05)]], material)
+		shins.append(shin)
 	if torso and not uniformed:
 		model.set_meta("torso_part", torso)
+	if model._bare and shins.all(func(part): return part!=null):
+		model.set_meta("shin_parts", shins)
+		barefoot(model, model._outfit.get(&"shoes",&"")==&"")
 	# Bar-Figuren haben eigene Ärmel.
 	if not model.defer_texture and arms.all(func(pair: Array): return pair[0]!=null and pair[1]!=null):
 		model.set_meta("arm_parts", arms)
@@ -198,14 +203,17 @@ static func _apply_slots(model: Node3D, material: ShaderMaterial) -> void:
 	metals[METAL] = 0.8
 	colors[BELT] = Color("#2a1d17")
 	layers[BELT] = Fabric.LEATHER
+	if int(layers[PANTS]) == Fabric.SKIN:
+		colors[BELT] = colors[PANTS]
+		layers[BELT] = Fabric.SKIN
 	colors[WHITE] = Color("#efe9de")
 	layers[WHITE] = Fabric.COTTON
 	colors[SKIN_DARK] = colors[SKIN].darkened(0.16)
 	layers[SKIN_DARK] = Fabric.SKIN
-	colors[TOP_DARK] = colors[TOP].darkened(0.22)
+	colors[TOP_DARK] = colors[TOP].darkened(0.06 if int(layers[TOP])==Fabric.SKIN else 0.22)
 	layers[TOP_DARK] = layers[TOP]
 	# Nähte: bei Jeans goldgelb, sonst eine Spur dunkler als der Stoff.
-	colors[SEAM] = Color("#b88a4c") if int(layers[PANTS]) == Fabric.DENIM else colors[PANTS].darkened(0.28)
+	colors[SEAM] = Color("#b88a4c") if int(layers[PANTS]) == Fabric.DENIM else colors[PANTS].darkened(0.04 if int(layers[PANTS]) == Fabric.SKIN else 0.28)
 	layers[SEAM] = Fabric.COTTON
 	# Uniform-Arrays mit source_color erwarten sRGB-Farben wie einzelne Uniforms.
 	var as_vectors: Array[Vector3] = []
@@ -226,6 +234,28 @@ static func sleeves(model: Node3D, long: bool, suit: bool, gloves: bool) -> void
 		var side := "L" if i==0 else "R"
 		arms[i][0].mesh = _arm_mesh("Oberarm"+side, long, false, false)
 		arms[i][1].mesh = _arm_mesh(("UnterarmLang" if long else "UnterarmHaut")+side, long, suit, gloves)
+
+
+## Ohne Schuhe: ein nackter Fuß mit Zehen statt des Schuhs.
+static func barefoot(model: Node3D, bare: bool) -> void:
+	if not model.has_meta("shin_parts"):
+		return
+	const Props := preload("res://prop_mesh.gd")
+	var shins: Array = model.get_meta("shin_parts")
+	for i in 2:
+		shins[i].mesh = _mesh(["Schienbein"] if bare else ["Schienbein","SchuhSneaker"])
+		var foot: Node3D = model._shins[i].get_node_or_null("Fuss")
+		if bare and not foot:
+			foot = Props.pivot(model._shins[i],Vector3.ZERO)
+			foot.name = "Fuss"
+			Props.box(foot,Vector3(0.092,0.105,0.105),Vector3(0,-0.335,0.005),model._skin_material)
+			Props.box(foot,Vector3(0.106,0.058,0.215),Vector3(0,-0.392,-0.045),model._skin_material)
+			var inner := 1.0 if i==0 else -1.0
+			for toe in 5:
+				var size := 0.030 if toe==0 else 0.018
+				Props.box(foot,Vector3(size,0.034-toe*0.002,0.040-toe*0.004),Vector3(inner*(0.038-(0.0 if toe==0 else 0.007+toe*0.0185)),-0.403,-0.168+toe*0.004),model._skin_material)
+		if foot:
+			foot.visible = bare
 
 
 static func torso_cut(model: Node3D, buttoned: bool) -> void:

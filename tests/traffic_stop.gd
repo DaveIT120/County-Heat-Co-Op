@@ -125,7 +125,7 @@ func run() -> void:
 	# Weigern: blauer Stern, Taser, Wache
 	await cross(true)
 	check(await until(func(): return stops.phase(1)==stops.TALK,50.0),"zweite Kontrolle")
-	press(&"inspect_weapon")
+	press(&"zoom_out"); press(&"interact")
 	await frames(10)
 	check(stops.blue(1)==1 and w.crime.wanted(1)==0,"weigern gibt einen blauen Stern, keinen gelben")
 	check(p.hud._blue==1,"die Anzeige zeigt ihn")

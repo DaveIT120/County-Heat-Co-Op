@@ -113,6 +113,14 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 			pants.albedo_color = Profiles.color(appearance,"pants")
 			leather.albedo_color = Profiles.color(appearance,"shoes")
 
+	_bare = appearance.has("boxers") and not uniformed
+	if _bare:
+		# Spieler: Unter der Kleidung ist Haut, nur die Boxershorts bleiben immer.
+		_plain_color = skin.albedo_color
+		for cloth in [_shirt_material,pants,leather,sole]:
+			cloth.albedo_color = skin.albedo_color
+			Fabric.tag(cloth,Fabric.SKIN)
+
 	var merchant: StringName = appearance.get("merchant",&"")
 	if merchant!=&"":
 		skin.albedo_color = Color(Merchants.face(appearance).skin)
@@ -180,6 +188,9 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		_thighs.append(thigh)
 		_shins.append(shin)
 
+	if _bare:
+		_boxers = Clothes.boxers(_hips,_thighs,int(appearance.boxers))
+		_chest = Clothes.bare_chest(_torso,skin.albedo_color)
 	# Erst jetzt: Die Streifen am Ärmel gehören zum Arm.
 	if (police or not response_uniform.is_empty()) and appearance.has("detail_seed"):
 		_uniform_variety(int(appearance.detail_seed), response_uniform if not response_uniform.is_empty() else "police")
@@ -596,6 +607,11 @@ var _base_sole := Color.WHITE
 var _hat_root: Node3D
 var _watch_root: Node3D
 var _shirt_extras: Array[Node] = []
+var _pants_extras: Array[Node] = []
+## Spieler ohne Grundkleidung: Haut und Boxershorts, siehe build().
+var _bare := false
+var _boxers: Array[Node] = []
+var _chest: Node3D
 
 
 ## dyes: umgefärbte Stücke {Stück: Farbe}.
@@ -610,6 +626,9 @@ func set_outfit(outfit: Dictionary, dyes: Variant = null) -> void:
 	var hawaiian: bool = outfit.get(&"shirt") == &"hawaiian_shirt"
 	_flowers.visible = hawaiian
 	_shirt_material.albedo_color = Color(Clothes.HAWAII) if hawaiian else Outfits.color(outfit.get(&"shirt",&""),_dyes,_plain_color)
+	if _bare:
+		_chest.visible = outfit.get(&"shirt",&"")==&""
+		Fabric.tag(_shirt_material,Fabric.SKIN if outfit.get(&"shirt",&"")==&"" else Fabric.COTTON)
 	Fabric.sync(_shirt_material)
 	var specs: StringName = outfit.get(&"eyewear",&"")
 	if specs!=&"" and specs!=_outfit.get(&"eyewear",&""):
@@ -619,7 +638,12 @@ func set_outfit(outfit: Dictionary, dyes: Variant = null) -> void:
 		for part in _shirt_extras:
 			if is_instance_valid(part):
 				part.queue_free()
-		_shirt_extras = Clothes.shirt_extra(_torso,_arms,outfit.get(&"shirt",&""),_dyes)
+		_shirt_extras = Clothes.shirt_extra(_torso,_arms,outfit.get(&"shirt",&""),_dyes,_forearms,_skin_material)
+	if outfit.get(&"pants",&"")!=_outfit.get(&"pants",&""):
+		for part in _pants_extras:
+			if is_instance_valid(part):
+				part.queue_free()
+		_pants_extras = Clothes.pants_extra(_thighs,_shins,outfit.get(&"pants",&""),_dyes,_skin_material)
 	_dress_legs(outfit)
 	var hat: StringName = outfit.get(&"headwear",&"")
 	if hat!=_outfit.get(&"headwear",&""):
@@ -688,6 +712,9 @@ func undress(bare: bool) -> void:
 		return
 	var worn := _outfit.duplicate()
 	set_outfit({})
+	if _bare:
+		_dressed = {"outfit":worn,"colors":{},"shorts":[]}
+		return
 	_dressed = {"outfit":worn,"colors":{},"shorts":[]}
 	CrewBody.sleeves(self,false,false,false)
 	for material: StandardMaterial3D in [_shirt_material,_pants_material,_leather_material,_sole_material,_seam_material]:
@@ -726,6 +753,12 @@ func _dress_legs(outfit: Dictionary) -> void:
 	var boots := Outfits.item(outfit.get(&"shoes",&""))
 	_leather_material.albedo_color = Outfits.color(outfit.get(&"shoes",&""),_dyes,_base_shoes)
 	_sole_material.albedo_color = Color(boots.get("sole",_base_sole))
+	if _bare:
+		Fabric.tag(_leather_material,Fabric.SKIN if boots.is_empty() else Fabric.LEATHER)
+		Fabric.tag(_sole_material,Fabric.SKIN if boots.is_empty() else Fabric.RUBBER)
+		CrewBody.barefoot(self,boots.is_empty())
+		for part: Node3D in _boxers:
+			part.visible = trousers.is_empty()
 	for material: StandardMaterial3D in [_pants_material,_leather_material,_sole_material]:
 		Fabric.sync(material)
 

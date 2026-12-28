@@ -613,7 +613,7 @@ func _outfit_rows() -> void:
 			_expand_label(_label(equipped, Outfits.item(item).name, 15))
 			_button(equipped, "Ausziehen", gear.remove_outfit_item.bind(slot))
 		else:
-			_label(_content, "Grundoutfit" if slot == &"shirt" else "Leer", 14)
+			_label(_content, "Nackt" if slot == &"shirt" else "Leer", 14)
 		for entry in gear.inventory.slots:
 			if Outfits.item(entry.item).get("slot") != slot:
 				continue

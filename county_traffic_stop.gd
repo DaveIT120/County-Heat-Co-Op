@@ -385,13 +385,20 @@ func _sees(unit: Dictionary, player: Node3D, car: Node3D) -> bool:
 
 # ---------------------------------------------------------------- Antwort am Fenster
 
+## Auswahl per Mausrad: zahlen oder weigern. Bestätigt wird mit der Benutzen-Taste.
+var _refusing := false
+
+
 ## Tasten, solange der Beamte am Fenster steht. true: verbraucht.
 func answer(event: InputEvent) -> bool:
 	if phase(multiplayer.get_unique_id())!=TALK:
 		return false
-	var pays := event.is_action_pressed("interact")
-	if not pays and not event.is_action_pressed("inspect_weapon"):
+	if event.is_action_pressed("zoom_in") or event.is_action_pressed("zoom_out"):
+		_refusing = not _refusing
+		return true
+	if not event.is_action_pressed("interact"):
 		return false
+	var pays := not _refusing
 	if multiplayer.is_server():
 		_settle(multiplayer.get_unique_id(),pays)
 	else:
@@ -923,9 +930,10 @@ func _show() -> void:
 		PURSUE:
 			_banner.text = "POLIZEI  ·  Anhalten!  %s" % ("(%d s)" % left if multiplayer.is_server() else "")
 		WALK:
+			_refusing = false
 			_banner.text = "Im Wagen bleiben. Der Beamte kommt zu dir."
 		TALK:
-			_banner.text = "%s  ·  Bußgeld $%d\n[%s] Zahlen     [%s] Weigern     (%d s)" % [stop.reason,FINE,Bindings.display_name(&"interact"),Bindings.display_name(&"inspect_weapon"),left]
+			_banner.text = "%s  ·  Bußgeld $%d\n%s     %s     [Mausrad] wählen  [%s] bestätigen  (%d s)" % [stop.reason,FINE,"Zahlen" if _refusing else "▶ Zahlen","▶ Weigern" if _refusing else "Weigern",Bindings.display_name(&"interact"),left]
 		BLUE:
 			_banner.text = "Die Polizei will dich festnehmen. Sie benutzt Taser."
 	var beat: bool = Time.get_ticks_msec()%600<300

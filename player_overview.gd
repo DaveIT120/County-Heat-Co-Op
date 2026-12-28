@@ -23,7 +23,7 @@ func _ready() -> void:
 	frame.add_child(view)
 	var crew := Crew.new()
 	view.add_child(crew)
-	crew.build(gear.player.jacket_color)
+	crew.build(gear.player.jacket_color,false,"",gear.player.appearance)
 	crew.set_outfit(gear.outfit)
 	var key := DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-35,155,0)

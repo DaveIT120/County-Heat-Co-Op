@@ -104,6 +104,14 @@ static func hat(root: Node3D, id: StringName, dyes := {}) -> void:
 			Props.box(root,Vector3(0.262,0.050,0.254),Vector3(0,0.258,0.004),dark)
 			Props.box(root,Vector3(0.246,0.066,0.238),Vector3(0,0.304,0.006),cloth)
 			Props.box(root,Vector3(0.180,0.030,0.172),Vector3(0,0.348,0.006),cloth)
+		&"old_beanie":
+			# Ausgeleiert: hängt hinten durch, mit Loch und Flicken
+			Props.box(root,Vector3(0.264,0.046,0.256),Vector3(0,0.250,0.004),dark)
+			Props.box(root,Vector3(0.250,0.070,0.242),Vector3(0,0.300,0.010),cloth)
+			Props.box(root,Vector3(0.200,0.040,0.190),Vector3(0.012,0.346,0.030),cloth)
+			Props.box(root,Vector3(0.150,0.050,0.110),Vector3(0.022,0.326,0.120),dark).rotation.x = 0.5
+			Props.box(root,Vector3(0.052,0.046,0.006),Vector3(-0.070,0.300,-0.113),Props.material("#7d4a3a")).rotation.z = 0.2
+			Props.box(root,Vector3(0.034,0.024,0.006),Vector3(0.062,0.312,-0.113),Props.material("#1d1712"))
 		&"bucket":
 			Props.taper(root,0.200,0.140,0.045,1.0,Vector3(0,0.262,0.004),dark)
 			Props.taper(root,0.140,0.112,0.090,1.0,Vector3(0,0.322,0.004),cloth)
@@ -177,7 +185,7 @@ static func watch(root: Node3D, id: StringName, dyes := {}, wide := Vector2(0.11
 
 
 ## Was ein Oberteil über den Stoff hinaus hat: Kapuze, Kragen, Streifen, Karos.
-static func shirt_extra(torso: Node3D, arms: Array, id: StringName, dyes := {}) -> Array[Node]:
+static func shirt_extra(torso: Node3D, arms: Array, id: StringName, dyes := {}, forearms := [], skin: Material = null) -> Array[Node]:
 	var made: Array[Node] = []
 	var kind: StringName = Outfits.item(id).get("extra",&"")
 	if kind==&"":
@@ -209,10 +217,124 @@ static func shirt_extra(torso: Node3D, arms: Array, id: StringName, dyes := {}) 
 				var side := -1.0 if index==0 else 1.0
 				for i in 3:
 					made.append(Props.box(arms[index],Vector3(0.006,0.210,0.018),Vector3(side*0.079,-0.090,(i-1)*0.036),light))
+		&"torn":
+			var flesh := skin if skin else Props.material("#c98e69")
+			var patch := Props.material("#7d4a3a")
+			var thread := Props.material(tint.lightened(0.30).to_html(false))
+			# Löcher, in denen die Haut zu sehen ist, mit losen Fäden darüber
+			for hole in [[Vector3(0.105,0.315,-0.129),Vector3(0.088,0.062,0.006)],[Vector3(-0.110,0.110,-0.129),Vector3(0.070,0.088,0.006)],[Vector3(-0.070,0.260,0.129),Vector3(0.105,0.052,0.006)]]:
+				var out := signf(hole[0].z)
+				Props.box(root,hole[1]+Vector3(0.018,0.016,0),hole[0],dark)
+				Props.box(root,hole[1],hole[0]+Vector3(0,0,out*0.0025),flesh)
+				Props.box(root,Vector3(hole[1].x+0.012,0.005,0.006),hole[0]+Vector3(0,0.012,out*0.005),thread).rotation.z = 0.25
+			# Aufgenähter Flicken
+			Props.box(root,Vector3(0.080,0.075,0.007),Vector3(-0.115,0.335,-0.130),patch).rotation.z = 0.14
+			for i in 4:
+				Props.box(root,Vector3(0.006,0.020,0.008),Vector3(-0.142+i*0.018,0.300+i*0.0026,-0.133),thread)
+			# Ausgefranster Saum
+			for i in 9:
+				for side in [-1,1]:
+					var long: float = [0.030,0.055,0.018,0.042,0.066,0.024,0.048,0.016,0.038][i]
+					Props.box(root,Vector3(0.034,long,0.010),Vector3(-0.196+i*0.049,0.032-long*0.5,side*0.124),dark if i%3==0 else Props.material(tint.to_html(false)))
+			for index in forearms.size():
+				var side := -1.0 if index==0 else 1.0
+				# Ellbogen durchgescheuert
+				made.append(Props.box(forearms[index],Vector3(0.066,0.060,0.010),Vector3(0,-0.030,0.057),flesh))
+				for i in 3:
+					made.append(Props.box(forearms[index],Vector3(0.024,0.018+0.010*((i+index)%3),0.012),Vector3(-0.036+i*0.036,-0.196,-0.058),dark))
+				if index==1:
+					made.append(Props.box(arms[index],Vector3(0.010,0.075,0.062),Vector3(side*0.070,-0.075,0),flesh))
 		&"flannel":
 			for i in 4:
 				Props.box(root,Vector3(0.446,0.014,0.260),Vector3(0,0.080+i*0.095,0),dark)
 				Props.box(root,Vector3(0.014,0.392,0.260),Vector3(-0.165+i*0.110,0.230,0),dark)
+	return made
+
+
+## Hosen mit Löchern an den Knien, Flicken und ausgefransten Beinen.
+static func pants_extra(thighs: Array, shins: Array, id: StringName, dyes := {}, skin: Material = null) -> Array[Node]:
+	var made: Array[Node] = []
+	if Outfits.item(id).get("extra",&"")!=&"torn":
+		return made
+	var tint := Outfits.color(id,dyes)
+	var flesh := skin if skin else Props.material("#c98e69")
+	var dark := Props.material(tint.darkened(0.35).to_html(false))
+	var thread := Props.material(tint.lightened(0.45).to_html(false))
+	for index in 2:
+		var side := -1.0 if index==0 else 1.0
+		var thigh := Props.pivot(thighs[index],Vector3.ZERO)
+		var shin := Props.pivot(shins[index],Vector3.ZERO)
+		made.append(thigh)
+		made.append(shin)
+		Props.box(thigh,Vector3(0.108,0.070,0.008),Vector3(0,-0.292,-0.094),dark)
+		Props.box(thigh,Vector3(0.092,0.056,0.008),Vector3(0,-0.292,-0.097),flesh)
+		for i in 2:
+			Props.box(thigh,Vector3(0.100,0.005,0.008),Vector3(0,-0.280-i*0.022,-0.100),thread).rotation.z = 0.08-i*0.13
+		if index==0:
+			Props.box(thigh,Vector3(0.066,0.080,0.008),Vector3(side*0.018,-0.150,-0.096),Props.material("#7a5a3a")).rotation.z = -0.12
+		else:
+			Props.box(thigh,Vector3(0.050,0.036,0.008),Vector3(side*0.016,-0.170,-0.097),flesh)
+			Props.box(shin,Vector3(0.050,0.080,0.008),Vector3(0,-0.130,0.083),flesh)
+		for i in 5:
+			var long: float = [0.040,0.018,0.052,0.028,0.044][(i+index*2)%5]
+			for way in [-1,1]:
+				Props.box(shin,Vector3(0.024,long,0.012),Vector3(-0.050+i*0.025,-0.292-long*0.5,way*0.078),dark if i%2==0 else thread)
+	return made
+
+
+## Nackter Oberkörper: Brust, Bauchmuskeln, Bauchnabel.
+static func bare_chest(torso: Node3D, skin: Color) -> Node3D:
+	var root := Props.pivot(torso,Vector3.ZERO)
+	var line := Props.material(skin.darkened(0.22).to_html(false))
+	var full := Props.material(skin.lightened(0.05).to_html(false))
+	for side in [-1,1]:
+		Props.box(root,Vector3(0.165,0.100,0.020),Vector3(side*0.092,0.318,-0.128),full)
+		Props.box(root,Vector3(0.160,0.007,0.022),Vector3(side*0.092,0.266,-0.129),line)
+		Props.box(root,Vector3(0.022,0.022,0.006),Vector3(side*0.105,0.300,-0.140),Props.material(skin.darkened(0.38).to_html(false)))
+		Props.box(root,Vector3(0.110,0.090,0.012),Vector3(side*0.090,0.320,0.128),full)
+	Props.box(root,Vector3(0.007,0.190,0.008),Vector3(0,0.155,-0.129),line)
+	for i in 2:
+		Props.box(root,Vector3(0.150,0.006,0.008),Vector3(0,0.215-i*0.055,-0.129),line)
+	Props.box(root,Vector3(0.018,0.022,0.008),Vector3(0,0.095,-0.130),Props.material(skin.darkened(0.5).to_html(false)))
+	Props.box(root,Vector3(0.007,0.260,0.008),Vector3(0,0.240,0.129),line)
+	return root
+
+
+## Boxershorts: das Einzige, was man immer trägt. style: Eintrag in county_profiles.gd BOXERS.
+static func boxers(hips: Node3D, thighs: Array, style: int) -> Array[Node]:
+	const Profiles := preload("res://county_profiles.gd")
+	var look: Array = Profiles.BOXERS[clampi(style,0,Profiles.BOXERS.size()-1)]
+	var cotton := Props.material(look[1])
+	var second := Props.material(look[2])
+	var seat := Props.pivot(hips,Vector3.ZERO)
+	var made: Array[Node] = [seat]
+	Props.box(seat,Vector3(0.372,0.215,0.275),Vector3(0,-0.022,0),cotton)
+	Props.box(seat,Vector3(0.380,0.034,0.283),Vector3(0,0.082,0),second)
+	for i in 2:
+		var leg := Props.pivot(thighs[i],Vector3.ZERO)
+		made.append(leg)
+		Props.box(leg,Vector3(0.180,0.165,0.222),Vector3(0,-0.075,0),cotton)
+		Props.box(leg,Vector3(0.184,0.020,0.226),Vector3(0,-0.150,0),second)
+	match look[3]:
+		"heart":
+			for i in 5:
+				for way in [-1,1]:
+					var at := Vector3(-0.130+i*0.065,0.030-(i%2)*0.055,way*0.139)
+					Props.box(seat,Vector3(0.022,0.022,0.004),at,second).rotation.z = PI*0.25
+					for side in [-1,1]:
+						Props.box(seat,Vector3(0.016,0.013,0.004),at+Vector3(side*0.0085,0.0095,0),second)
+		"dots":
+			for i in 8:
+				for way in [-1,1]:
+					Props.box(seat,Vector3(0.022,0.022,0.004),Vector3(-0.150+i*0.043,0.040-(i%3)*0.045,way*0.139),second)
+		"check":
+			for i in 4:
+				Props.box(seat,Vector3(0.012,0.180,0.279),Vector3(-0.135+i*0.09,-0.022,0),second)
+			for i in 2:
+				Props.box(seat,Vector3(0.376,0.012,0.279),Vector3(0,0.025-i*0.07,0),second)
+		"stripes":
+			for i in 6:
+				Props.box(seat,Vector3(0.018,0.205,0.278),Vector3(-0.150+i*0.06,-0.025,0),second)
 	return made
 
 

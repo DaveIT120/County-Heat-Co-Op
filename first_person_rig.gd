@@ -78,6 +78,8 @@ var _running := 0.0
 var _ads_weight := 0.0
 var _pistol_held := false
 var _customizing := false
+## Lehnen (player.gd tilt): die Waffe oder die Fäuste kippen sichtbar mit.
+var lean := 0.0
 var _recoil := 0.0
 ## 1 = linke Hand hat die Waffe losgelassen.
 var _release := 0.0
@@ -595,6 +597,15 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_phase = fposmod(_phase + delta * (4.5 + planar_speed * 0.56 + _running * 3.8), TAU)
 	_rig.position.y = cos(_phase * 2.0) * _motion * lerpf(0.009, 0.023, _running) * unsteady
 	_rig.rotation.z = sin(_phase) * _motion * lerpf(0.012, 0.036, _running) * unsteady
+	_rig.position.x = 0.0
+	if lean != 0.0:
+		# Um die Blickachse gedreht bleibt das Visier in der Mitte; aus der Hüfte bleibt die Waffe an ihrem Platz.
+		var cant := -clampf(lean, -1.0, 1.0) * 0.36 - (lean - clampf(lean, -1.0, 1.0)) * 0.14
+		var rest := Vector2(0.10, -0.20) * unsteady
+		var moved := rest - rest.rotated(cant)
+		_rig.rotation.z += cant
+		_rig.position.x = moved.x
+		_rig.position.y += moved.y
 	var optical := can_aim and not is_instance_valid(_twin) and _ads_weight > 0.66 and Catalog.OPTICAL_ZOOM.has(_sight)
 	var sniper := _sight in Catalog.SNIPER_OPTICS
 	_scope_view.visible = optical and sniper

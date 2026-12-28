@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SLOTS := {&"shirt": "Oberteil", &"eyewear": "Brille", &"vest": "Schutzweste", &"headwear": "Kopfbedeckung", &"gloves": "Handschuhe", &"mask": "Maske", &"pants": "Hose", &"shoes": "Schuhe", &"watch": "Armbanduhr"}
+const RAGS := {&"headwear":&"rag_beanie",&"shirt":&"rag_sweater",&"pants":&"rag_jeans"}
 const STORE := {&"crew_tee":35,&"burgundy_tee":45,&"sunglasses":60,&"hawaiian_shirt":85,&"county_blazer":180,&"work_gloves":25,&"knit_gloves":30,&"leather_gloves":90,&"tactical_gloves":140,&"white_mask":70,&"vespers_hat":0,
 	&"white_tee":30,&"black_tee":30,&"olive_tee":35,&"grey_hoodie":75,&"black_hoodie":80,&"pink_hoodie":120,&"leather_jacket":420,&"brown_leather_jacket":460,&"denim_jacket":160,&"track_jacket":140,&"red_track_jacket":140,&"white_shirt":70,&"flannel_shirt":85,&"navy_suit":380,&"white_suit":650,&"red_suit":820,&"gold_suit":2400,&"dark_jeans":60,&"light_jeans":60,&"cargo_pants":85,&"camo_pants":110,&"suit_pants":120,&"track_pants":70,&"white_pants":130,&"leather_pants":260,&"white_sneakers":80,&"red_sneakers":90,&"black_boots":130,&"work_boots":120,&"dress_shoes":240,&"gold_sneakers":900,&"black_cap":30,&"red_cap":30,&"beanie":35,&"bucket_hat":45,&"cowboy_hat":140,&"fedora":160,&"crown":300,&"aviators":120,&"heart_glasses":95,&"round_glasses":70,&"black_balaclava":60,&"red_bandana":25,&"skull_mask":150,&"gold_mask":1100,&"light_vest":180,&"patrol_vest":420,&"heavy_vest":1200,&"watch_cassio":45,&"watch_swotch":60,&"watch_diver":210,&"watch_classic":260}
 ## Nur Sammlerstücke müssen erst verdient werden, alles andere ist sofort im Laden.
@@ -142,6 +143,10 @@ const ITEMS := {
 	&"trophy_frost":{"name":"Frosts Hut","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"frost"},
 	&"trophy_blattgold":{"name":"Münzzylinder","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"blattgold"},
 	&"trophy_contessa":{"name":"Diadem der Contessa","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"contessa"},
+	# Startkleidung vom Straßenrand (player_gear.gd dress_rags). Schuhe gibt es keine.
+	&"rag_beanie":{"name":"Alte Beanie","slot":&"headwear","color":"#5b5142","rarity":1,"rags":true,"form":&"old_beanie"},
+	&"rag_sweater":{"name":"Zerrissener Pullover","slot":&"shirt","color":"#6d6248","cut":&"long","rarity":1,"rags":true,"extra":&"torn"},
+	&"rag_jeans":{"name":"Zerrissene Jeans","slot":&"pants","color":"#4d5f78","rarity":1,"rags":true,"cloth":&"denim","extra":&"torn"},
 	&"trophy_treibjagd":{"name":"Geweih des Grafen","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"treibjagd"},
 }
 

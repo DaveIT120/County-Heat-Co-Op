@@ -147,7 +147,7 @@ var _remote_car_look := 0.0
 
 func update_appearance(profile: Dictionary) -> void:
 	appearance = profile.duplicate()
-	jacket_color = preload("res://county_profiles.gd").color(profile,"shirt")
+	jacket_color = preload("res://county_profiles.gd").color(profile,"skin")
 	var replacement := preload("res://crew_model.gd").new()
 	replacement.transform = model.transform
 	replacement.visible = model.visible
@@ -668,6 +668,12 @@ func _physics_process(delta: float) -> void:
 		hud.health = 100
 		hud.queue_redraw()
 		field_site.get_parent().wounds.clean(self)
+		# Bis hierher trug die Leiche alles, was man anhatte.
+		var remains: Node3D = field_site.get_parent().remains
+		remains.begin()
+		gear.drop_worn()
+		remains.finish(global_position)
+		model.set_masked(false)
 		var heist_spot: Vector3 = heist_node().respawn_point(self) if heist_node() else Vector3.INF
 		teleport_on_foot(heist_spot if heist_spot.is_finite() else spawn_transform.origin)
 
@@ -809,7 +815,6 @@ func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &
 	health -= loss
 	body_health[region] = maxi(0, int(body_health.get(region,100))-loss)
 	if health == 0:
-		model.set_masked(false)
 		_respawn_after = DEATH_TIME
 		var remains: Node3D = field_site.get_parent().remains
 		remains.begin()

@@ -84,18 +84,17 @@ func build(world: Node) -> void:
 	_display_name.max_length = 28
 	_display_name.placeholder_text = "Profilname"
 	fields.add_child(_display_name)
-	var labels := {"skin":"Hautton","hair":"Haarfarbe","eyes":"Augenfarbe","shirt":"Oberteil","pants":"Hose",
-		"shoes":"Schuhe","face":"Gesicht","cut":"Frisur","build":"Körperbau","style":"Schnitt"}
+	var labels := {"skin":"Hautton","hair":"Haarfarbe","eyes":"Augenfarbe","face":"Gesicht","cut":"Frisur","build":"Körperbau","boxers":"Boxershorts"}
 	var grid := GridContainer.new()
 	grid.columns = 2
 	fields.add_child(grid)
-	for key in Profiles.CHOICES:
+	for key in Profiles.EDITABLE+["boxers"]:
 		var label := Label.new()
 		label.text = labels[key]
 		grid.add_child(label)
 		var choice := OptionButton.new()
-		for value in Profiles.CHOICES[key]:
-			choice.add_item(value)
+		for value in Profiles.BOXERS if key=="boxers" else Profiles.CHOICES[key]:
+			choice.add_item(value[0] if key=="boxers" else value)
 		grid.add_child(choice)
 		_choices[key] = choice
 		choice.item_selected.connect(func(_index): _update_preview())
@@ -130,7 +129,8 @@ func _update_preview() -> void:
 	var choices := _appearance_values()
 	_model = preload("res://crew_model.gd").new()
 	_preview.add_child(_model)
-	_model.build(Profiles.color(choices,"shirt"),false,"",choices)
+	_model.build(Profiles.color(choices,"skin"),false,"",choices)
+	_model.set_outfit({})
 
 
 func _select_profile(index: int) -> void:

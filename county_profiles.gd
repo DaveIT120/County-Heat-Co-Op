@@ -9,6 +9,11 @@ const PALETTES := {
 	"pants": ["#355880","#35333e","#6c655e","#323d36"],
 	"shoes": ["#272727","#ebe2da","#51362a"],
 }
+## Nur für Spieler: Man ist nackt bis auf diese Boxershorts, alles andere muss man sich besorgen.
+const BOXERS := [["Blau","#2f6fb0","#f1efe8",""],["Weiß mit Herzchen","#efe9e4","#c8323f","heart"],["Rot kariert","#a8323a","#f1e2c8","check"],
+	["Schwarz","#1e1f23","#c9c9cc",""],["Gelb gepunktet","#e2b93a","#3a2f1c","dots"],["Rosa","#e07aa8","#fff2f8",""],["Tarnfarben","#5a6240","#2f3524","dots"],["Grün gestreift","#3f7d52","#e8f0e4","stripes"]]
+## Was man an sich selbst einstellen kann. Kleidung gehört nicht dazu.
+const EDITABLE := ["skin","hair","eyes","face","cut","build"]
 const CHOICES := {
 	"skin": ["Warm","Hell","Goldbraun","Braun","Dunkelbraun"],
 	"hair": ["Braun","Schwarz","Blond","Rot","Grau"],
@@ -81,8 +86,14 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 		return {}
 	var result := {"id":id,"name":display_name}
 	for key in CHOICES:
-		result[key] = clampi(int(raw.get(key,0)),0,CHOICES[key].size()-1)
+		result[key] = clampi(int(raw.get(key,0)),0,CHOICES[key].size()-1) if key in EDITABLE else 0
+	result.boxers = clampi(int(raw.get("boxers",0)),0,BOXERS.size()-1)
 	return result
+
+
+## Farbe des Spielers auf der Karte und an seinen Häusern.
+static func badge(choices: Dictionary) -> Color:
+	return Color(BOXERS[clampi(int(choices.get("boxers",0)),0,BOXERS.size()-1)][1])
 
 
 static func color(choices: Dictionary, category: String) -> Color:

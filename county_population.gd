@@ -3111,12 +3111,13 @@ func player_down(peer: int, hit_direction: Vector3, wound := 0, at_wound := Vect
 		return
 	_corpse_at[peer] = now
 	_end_mafia_pursuit(peer)
-	world.crime.clear_mask(peer)
 	world.crime.drop_calls(peer)
 	world.gore.forget_killer(peer)
 	world.field_site.melee.confirm_melee_death(peer)
 	var at := player.global_position-Vector3.UP*0.80
 	_publish_corpse(at,player.rotation.y,Color("#537686"),hit_direction.limit_length(3.0),peer,at_wound,NodePath(),wound&(0xfff|(1<<13)))
+	# Erst danach: Die Leiche behält ihre Maske auf.
+	world.crime.clear_mask(peer)
 
 
 @rpc("any_peer","call_remote","reliable")
@@ -3399,6 +3400,29 @@ func _disembark(data: Dictionary) -> void:
 		responder.nav_target = Vector3.INF
 
 
+## Gasse: Von der nächsten Straße aus kommt kein Auto bis hierher. Dann geht die ganze Besatzung zu Fuß hinein.
+const ALLEY_RANGE := 62.0
+var _barred := {}
+
+
+func car_barred(at: Vector3) -> bool:
+	if not at.is_finite() or not city.infill or at.y<-2.0:
+		return false
+	var cell := Vector2i((_xy(at)*0.5).floor())
+	if _barred.has(cell):
+		return _barred[cell]
+	if _barred.size()>400:
+		_barred.clear()
+	var here := _xy(at)
+	var road: Dictionary = roads.travel.start_edge(here)
+	var shut := false
+	if not road.is_empty() and here.distance_to(road.at)>float(road.segment.width)*0.5+4.5 and here.distance_to(road.at)<90.0:
+		var way: Vector2 = (here-road.at).normalized().orthogonal()*1.7
+		shut = not (city.infill.clear(road.at,here) and city.infill.clear(road.at+way,here+way) and city.infill.clear(road.at-way,here-way))
+	_barred[cell] = shut
+	return shut
+
+
 ## Alle tot: Der Wagen bleibt leer stehen, gehört aber zu keinem Einsatz mehr.
 func _desert(data: Dictionary) -> void:
 	_dispatches.erase(data)
@@ -3593,6 +3617,9 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			world.crime.unit_on_scene(data.peer)
 	# Solange sie am gemeldeten Haus suchen, steigen alle aus; Streife gefahren wird erst in der Flucht.
 	var by_car: bool = sweeping and (int(data.serial)%2==0 and (world.crime.escape_left(data.peer)>=0.0 or not _search_site(area)) or is_instance_valid(suspect_car))
+	# In einer Gasse nützt kein Wagen mehr etwas: alle steigen aus und laufen hinein.
+	var alley: bool = wanted and not mafia and not is_instance_valid(suspect_car) and car_barred(lead)
+	by_car = by_car and not alley
 	if multiplayer.is_server() and wanted and not mafia and _should_relocate(data,lead,contact,now):
 		_relocate_unit(data,lead,now)
 		return
@@ -3627,6 +3654,10 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			data.target = data.crew.front().global_position
 			return
 		car.siren_on = not mafia and not data.role.begins_with("patrol")
+		if alley and not garage and not data.has("ram_since") and _xy(car.global_position).distance_to(_xy(lead))<ALLEY_RANGE:
+			car.speed = 0.0
+			_disembark(data)
+			return
 		if wanted and not mafia and not suspect_car and not garage and _close_in(data,suspect,sees_suspect or now-contact<4.0,lead,now,delta):
 			return
 		if wanted and suspect_car and (mafia or sees_suspect):
@@ -4036,8 +4067,9 @@ func _unit_near_player(data: Dictionary) -> bool:
 func _should_reboard(data: Dictionary, lead: Vector3, now: float) -> bool:
 	if not lead.is_finite() or now-data.arrival<2.8 or _xy(data.approach).distance_squared_to(_xy(lead))<24.0*24.0:
 		return false
+	var reach := 110.0 if data.role!="mafia" and car_barred(lead) else 38.0
 	for officer in data.crew:
-		if officer.health>0 and _xy(officer.global_position).distance_squared_to(_xy(lead))<38.0*38.0:
+		if officer.health>0 and _xy(officer.global_position).distance_squared_to(_xy(lead))<reach*reach:
 			return false
 	return true
 
