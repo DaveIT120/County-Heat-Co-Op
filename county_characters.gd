@@ -767,7 +767,7 @@ func _think_prophet(record: Dictionary, delta: float) -> void:
 # ---------------------------------------------------------------- Nerd: Laptop, Kameras und Drohne im eigenen Haus
 
 func _nerd_home(site: Node3D) -> bool:
-	return is_instance_valid(site) and str(site.get_meta("kind","")) in Property.HOMES and site.uses_generated_rooms() and not site.player_owned_layout and not site.get_meta("underground_bar",false) \
+	return is_instance_valid(site) and not str(site.name).begins_with("row_") and str(site.get_meta("kind","")) in Property.HOMES and site.uses_generated_rooms() and not site.player_owned_layout and not site.get_meta("underground_bar",false) \
 		and absi(hash([str(site.name),"nerd"]))%NERD_HOMES==0 and not world.property_owners.has(str(site.name))
 
 
@@ -1029,6 +1029,9 @@ func _drone_at(key: String, at: Vector3, yaw: float) -> void:
 func _steer_drone(key: String, home: Dictionary, delta: float, now: float) -> void:
 	var site := world.city.get_node_or_null(NodePath(key)) as Node3D
 	var drone: Node3D = home.drone
+	if not site:
+		# Das Haus ist gerade abgebaut (city_infill.gd).
+		return
 	for scores: Dictionary in world.security._suspicion.values():
 		for watch: Dictionary in scores.values():
 			if watch.get("camera",false) and watch.get("seen",false) and watch.has("suspect") and site.inside_footprint(watch.suspect,0.2) and absf(watch.suspect.y-home.at.y)<1.5 and (watch.at as Vector3).distance_to(home.at)<30.0:

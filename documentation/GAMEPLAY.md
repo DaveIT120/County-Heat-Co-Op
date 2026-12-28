@@ -352,7 +352,7 @@ Everyone who sells something is a character of their own (`merchants.gd`): 26 pe
 
 ## Controls since the street-life update
 
-- **F** use, **X** inspect / wipe blood / intimidate, **Z** flashlight, **Space** handbrake and drift. Saved key files from before are moved to the new defaults once (`keybindings.gd`, `LAYOUT`).
+- **F** does every action (use, wipe blood, intimidate, pay a fine), **X** only inspects the weapon, **Z** flashlight, **Space** handbrake and drift. Saved key files from before are moved to the new defaults once (`keybindings.gd`, `LAYOUT`).
 - **Q / E** lean, **ALT** leans further with a side step. Tap **CTRL** to crouch, hold it to go prone (crawl, 180° aim, release to crouch). Sprint + **CTRL** slides.
 - Police take cover and lean out, or lie down on open ground (`county_cover.gd`).
 
@@ -361,3 +361,15 @@ Everyone who sells something is a character of their own (`merchants.gd`): 26 pe
 - `county_alleys.gd` stages the people in the alleys from `assets/street_talk.json` (`tools/city/street_talk.py`); `alley_dressing.gd` and `assets/alleys.json` (`tools/city/make_alleys.py`) hold the clutter and graffiti.
 - `county_events.gd` runs the open-world events, `county_stories.gd` the side and relationship quests, `county_world_xp.gd` the shared world XP, `county_undercity.gd` the Unterstadt map (world level 1) and its quay (level 2).
 - Test commands (host): `/ereignis [kind]`, `/gasse <scene>`, `/weltxp <points>`.
+
+## Fist fights
+
+- `county_brawl.gd`. **R** with fists locks an opponent. Hold LMB / RMB and flick the mouse: up = straight, inwards = hook, down = body, slow raise then down = overhead. **F** blocks, and the mouse has to guide the arms to the side the punch comes from; **C + F** covers the belly. **Q / E / ALT** dodge. The ring shows his punch, your block and your own swing.
+- Balance: every hit fills the victim's balance bar (`SHOVE`). Once full, the next hit throws him over as a ragdoll for `DOWN_TIME` seconds, defenceless. The same goes for players and for player against player.
+- Blood: `fight_marks.gd` paints nose, lip, brow, black eye and knuckles (one MultiMesh per figure), `crew_model.batter()` raises it, showering or healing removes it.
+
+## City houses, start and intro
+
+- Every house of the dense city can be entered and robbed (`row_house.gd`, built on approach by `city_infill.gd`): family houses, stairwells with flats, one-flat houses and sheds.
+- New characters wear rags and only choose their face, body and boxers. `county_intro.gd` runs the intro (skip with Space, replay with `/intro`), `county_starter.gd` gives everyone a first flat with a radio. Death also ends there.
+- Officers leave the car and follow on foot into alleys a car cannot enter (`county_population.gd`, `car_barred`).

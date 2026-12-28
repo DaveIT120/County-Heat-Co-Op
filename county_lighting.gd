@@ -171,6 +171,28 @@ func is_shop(site: Node3D) -> bool:
 	return has_rooms(site) and site.get_meta("kind","") in SHOPS
 
 
+## Häuser der Altstadt (row_house.gd): Was kein Zimmer bedeckt, ist der Treppenschacht.
+func _open_shafts(rooms: Array, half: Vector2) -> Array:
+	var xs := [-half.x,half.x]
+	var ys := [-half.y,half.y]
+	for room in rooms:
+		xs.append_array([room.rect.position.x,room.rect.end.x])
+		ys.append_array([room.rect.position.y,room.rect.end.y])
+	xs.sort()
+	ys.sort()
+	var found := []
+	for i in xs.size()-1:
+		for k in ys.size()-1:
+			var cell := Rect2(xs[i],ys[k],xs[i+1]-xs[i],ys[k+1]-ys[k])
+			if cell.size.x<0.02 or cell.size.y<0.02 or rooms.any(func(room): return room.rect.has_point(cell.get_center())):
+				continue
+			if not found.is_empty() and is_equal_approx(found.back().rect.position.x,cell.position.x) and absf(found.back().rect.end.y-cell.position.y)<0.03:
+				found.back().rect = found.back().rect.merge(cell)
+			else:
+				found.append({"rect":cell,"use":"stairs","side":1.0})
+	return found
+
+
 func _floor_rooms(site: Node3D, level: int) -> Array:
 	var key := _floor_key(site,level)
 	if _rooms.has(key):
@@ -190,7 +212,9 @@ func _floor_rooms(site: Node3D, level: int) -> Array:
 			var side := "%d" % roundi(spec.rect.position.x*10.0)
 			shafts[side] = (shafts[side] as Rect2).merge(spec.rect) if shafts.has(side) else spec.rect
 		for side in shafts:
-			result.append({"rect":shafts[side],"use":"stairs","side":signf(shafts[side].get_center().x)})
+			result.append({"rect":shafts[side],"use":"stairs","side":1.0 if site.has_meta("row") else signf(shafts[side].get_center().x)})
+		if site.has_meta("row"):
+			result.append_array(_open_shafts(result,half))
 	elif level>0 and not site._plan.is_empty() and level<site._plan.floors.size():
 		var wall: float = site._hall_partition()
 		for spec in site._plan.floors[level]:

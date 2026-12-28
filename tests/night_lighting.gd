@@ -176,10 +176,12 @@ func run() -> void:
 			var list: Array = light._floor_rooms(site,level)
 			for i in 100:
 				var at := Vector2(lerpf(-half.x+0.05,half.x-0.05,(i%10)/9.0),lerpf(-half.y+0.05,half.y-0.05,(i/10)/9.0))
-				holes += int(not list.any(func(r): return r.rect.grow(0.01).has_point(at)))
+				var hole: bool = not list.any(func(r): return r.rect.grow(0.01).has_point(at)); holes += int(hole)
+				if hole and holes%40==1: print("  Loch ",site.name," ",site.footprint," Etage ",level," ",at)
 			for room in list:
 				if room.has("side"):
 					uneven += int(shaft.get(room.side,room.lit)!=room.lit)
+					if shaft.get(room.side,room.lit)!=room.lit: print("  ungleich ",site.name," ",level)
 					shaft[room.side] = room.lit
 	check(holes==0 and uneven==0,"keine Lücken im Grundriss, Treppenhäuser durchgehend gleich hell")
 	# Handylicht fällt durch offene Türen, nicht durch geschlossene

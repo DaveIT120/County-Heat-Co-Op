@@ -50,7 +50,7 @@ func run() -> void:
 			check(remains.state==0,"Alles zurückgeholt: Totenkopf weg")
 	var taken := 0
 	for i in 4000:
-		remains._open[1] = [&"x"]; remains._finish(1,spot)
+		remains._records.erase(1); remains._open[1] = [&"x"]; remains._finish(1,spot)
 		taken += int(is_finite(remains._records[1].due))
 	remains.reset_session()
 	check(absf(taken/4000.0-0.75)<0.03,"Chance %.0f %%" % (taken/40.0))
