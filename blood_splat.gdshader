@@ -34,11 +34,12 @@ void vertex() {
 	if (INSTANCE_CUSTOM.y > 1.5) {
 		red = mix(vec3(0.85, 0.24, 0.30), vec3(0.62, 0.07, 0.17), tone);
 	}
-	tint = red * mix(1.0, 0.70, clamp(age / 200.0, 0.0, 1.0));
+	// Frisch dunkelrot und feucht, später braun.
+	tint = red * mix(vec3(0.62), vec3(0.40, 0.55, 0.50), clamp(age / 200.0, 0.0, 1.0));
 }
 
 void fragment() {
 	ALBEDO = tint;
-	ROUGHNESS = 0.9;
-	SPECULAR = 0.08;
+	ROUGHNESS = 0.34;
+	SPECULAR = 0.35;
 }

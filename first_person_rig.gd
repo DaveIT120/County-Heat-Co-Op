@@ -360,6 +360,18 @@ func set_equipped(equipped: bool) -> void:
 		_twin.visible = equipped
 
 
+var _red := 0.0
+
+
+## Blut an den eigenen Knöcheln nach einer Schlägerei.
+func redden(amount: float) -> void:
+	if absf(amount-_red)<0.02 and (amount>0.0)==(_red>0.0):
+		return
+	_red = amount
+	for hand: Node3D in [_left,_right]:
+		preload("res://fight_marks.gd").knuckles(hand,amount,Vector3(0,0.012,-0.036),Vector3(0.090,0.054,0.030),5 if hand==_left else 9,(hand.get_meta("palm") as MeshInstance3D).layers)
+
+
 func set_skin(tint: Color) -> void:
 	for material in _skin:
 		material.albedo_color = tint

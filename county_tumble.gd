@@ -50,7 +50,7 @@ func _can_fall(player: CharacterBody3D) -> bool:
 
 
 ## Nur für den eigenen Spieler: umhauen. push ist das Tempo, mit dem er losfliegt, damage der erste Schlag.
-func knock(push: Vector3, damage := 0, caliber: StringName = &"") -> bool:
+func knock(push: Vector3, damage := 0, caliber: StringName = &"", least := 0.0) -> bool:
 	var player := _own()
 	if not player or player.health<=0:
 		return false
@@ -60,6 +60,10 @@ func knock(push: Vector3, damage := 0, caliber: StringName = &"") -> bool:
 		return false
 	push = push.limit_length(34.0)
 	_begin(multiplayer.get_unique_id(),push)
+	if least>0.0:
+		# Faustkampf: So lange bleibt er liegen, und der Boden tut nicht noch extra weh.
+		_live[multiplayer.get_unique_id()].least = least
+		_live[multiplayer.get_unique_id()].hurt = 99.0
 	if not multiplayer.get_peers().is_empty():
 		_show_fall.rpc(push)
 	return true
@@ -133,7 +137,7 @@ func drive(player: CharacterBody3D, delta: float) -> void:
 	player._render_and_sync(delta,Vector2.ZERO,true,0.0)
 	player.model.hide()
 	player.gear.rig._surface.hide()
-	if state.time>MIN_TIME and state.still>0.45 or state.time>MAX_TIME or _in_water(torso.global_position) or torso.global_position.y< -60.0:
+	if state.time>float(state.get("least",MIN_TIME)) and state.still>0.45 or state.time>MAX_TIME or _in_water(torso.global_position) or torso.global_position.y< -60.0:
 		_finish(player.get_multiplayer_authority(),true)
 		if not multiplayer.get_peers().is_empty():
 			_end_fall.rpc()

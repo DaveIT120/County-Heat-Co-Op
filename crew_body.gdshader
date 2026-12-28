@@ -71,11 +71,14 @@ void fragment() {
 	METALLIC = base_metal;
 	if (blood > 0.0) {
 		vec3 at = stain_at + vec3(3.013, 5.021, 7.017);
-		float patch_noise = cell(at / 0.13) * 0.62 + cell(at / 0.043) * 0.38;
-		if (patch_noise < blood) {
-			float tone = cell(at / 0.043 + 19.0);
-			ALBEDO = tone > 0.80 ? vec3(0.78, 0.17, 0.27) : mix(vec3(0.58, 0.006, 0.008), vec3(0.92, 0.016, 0.018), tone);
-			ROUGHNESS = 0.8;
+		// Große Flecken mit ausgefranstem Rand, nach unten verlaufen; auf Haut weniger als auf Stoff.
+		vec3 run = at * vec3(1.0, 0.55, 1.0);
+		float patch_noise = cell(run / 0.115) * 0.46 + cell(run / 0.041) * 0.30 + cell(run / 0.0145) * 0.24;
+		if (patch_noise < blood * (index == 1 ? 0.62 : 0.95)) {
+			float tone = cell(run / 0.0145 + 19.0) * 0.6 + cell(run / 0.041 + 7.0) * 0.4;
+			vec3 wet = mix(vec3(0.26, 0.010, 0.012), vec3(0.56, 0.018, 0.020), tone);
+			ALBEDO = blood > 0.42 && tone > 0.86 ? vec3(0.62, 0.15, 0.19) : mix(wet, ALBEDO * vec3(0.75, 0.05, 0.05), 0.18);
+			ROUGHNESS = 0.36;
 			METALLIC = 0.0;
 		}
 	}

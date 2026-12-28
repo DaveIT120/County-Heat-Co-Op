@@ -5,6 +5,7 @@ const Debris := preload("res://weapon_debris.gd")
 const Swap := preload("res://reload_swap.gd")
 const Models := preload("res://weapon_models.gd")
 const Catalog := preload("res://weapon_catalog.gd")
+const Marks := preload("res://fight_marks.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const Clothes := preload("res://wearable_models.gd")
 const Items := preload("res://item_models.gd")
@@ -594,10 +595,45 @@ func _dress_cut(outfit: Dictionary) -> void:
 ## Blut am Körper mehren; negativ: abwaschen.
 func stain(amount: float) -> void:
 	for key in ["crew_body","crew_body_female"]:
+		if amount<0.0:
+			wipe_face()
 		if has_meta(key):
 			var surface: ShaderMaterial = get_meta(key)
 			var now: Variant = surface.get_shader_parameter("blood")
 			surface.set_shader_parameter("blood",0.0 if amount<0.0 else minf(0.62,maxf(0.16,float(now) if now!=null else 0.0)+amount))
+
+
+## Spuren einer Schlägerei im Gesicht und an den Fäusten, je 0 bis 1.
+var gash := 0.0
+var bruise := 0.0
+var bloody_fists := 0.0
+
+
+## Mehr Blut und blaue Flecken; Werte über dem bisherigen Stand zählen.
+func batter(blood: float, bruised := 0.0, fists := 0.0) -> void:
+	var before := Vector3(gash,bruise,bloody_fists)
+	gash = clampf(maxf(gash,blood),0.0,1.0)
+	bruise = clampf(maxf(bruise,bruised),0.0,1.0)
+	bloody_fists = clampf(maxf(bloody_fists,fists),0.0,1.0)
+	if before!=Vector3(gash,bruise,bloody_fists):
+		_show_marks()
+
+
+## Blut ab, blaue Flecken bleiben, wenn heal nicht gesetzt ist.
+func wipe_face(heal := true) -> void:
+	if gash+bloody_fists+(bruise if heal else 0.0)<=0.0:
+		return
+	gash = 0.0
+	bloody_fists = 0.0
+	if heal:
+		bruise = 0.0
+	_show_marks()
+
+
+func _show_marks() -> void:
+	Marks.face(_head,gash,bruise)
+	for i in 2:
+		Marks.knuckles(_forearms[i],bloody_fists,Vector3(0,-0.262,-0.030),Vector3(0.100,0.050,0.115),3+i)
 
 
 var _dyes := {}
@@ -894,6 +930,19 @@ func _step_leg(index: int, reach: float, planted: float, crouch: float, upright:
 	return Vector3(atan2(-foot.z,-foot.y)+lead,asin(clampf(foot.x/far,-0.8,0.8)),bend-PI)
 
 
+## Die Hüfte hat sich nach animate() noch bewegt: Beide Füße bleiben, wo sie am Boden standen.
+func _plant_feet() -> void:
+	var upright := _hips.basis.inverse()
+	for index in 2:
+		var out := -1.0 if index==0 else 1.0
+		var foot := upright*(Vector3(out*0.128,-0.86,0.0)-_hips.position)-Vector3(out*0.09,-0.09,0)
+		var far := clampf(foot.length(),0.20,THIGH+SHIN-0.0015)
+		var bend := acos(clampf((THIGH*THIGH+SHIN*SHIN-far*far)/(2.0*THIGH*SHIN),-1.0,1.0))
+		var lead := acos(clampf((THIGH*THIGH+far*far-SHIN*SHIN)/(2.0*THIGH*far),-1.0,1.0))
+		_thighs[index].rotation = Vector3(atan2(-foot.z,-foot.y)+lead,0.0,asin(clampf(foot.x/far,-0.8,0.8)))
+		_shins[index].rotation.x = bend-PI
+
+
 var limp := 0.0
 ## Setzen Spieler und Polizisten vor animate(): liegen 0 bis 1, lehnen -2 (links, mit Ausfallschritt) bis 2.
 var prone := 0.0
@@ -940,6 +989,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_breath = fposmod(_breath + delta * 2.4, TAU)
 	var breathing := sin(_breath) * 0.007 * (1.0 - _walk_weight) * (1.0 - _air_weight)
 	_hips.position.y = -0.02 - _gait*lerpf(0.030,0.075,_run_weight)*(1.0-crouch)*(1.0-_air_weight) + absf(stride) * lerpf(-0.022,0.060,_run_weight) + breathing - lerpf(crouch * 0.36, 0.51, slide)
+	_hips.position.z = 0.0
 	_hips.rotation.z = -_step_direction.x * _walk_weight * lerpf(0.13, 0.045, _aim_weight)
 	_hips.rotation.x = lerpf(lerpf(_run_weight * -0.20 * (1.0 - seat) * (1.0 - _aim_weight), lerpf(-0.46,-0.29,_hold_weight), crouch), 0.23, slide)
 	_hips.rotation.y = 0.0
@@ -1098,8 +1148,13 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	elif servicing and service.y in [-9.0,-10.0]:
 		var reach := sin(PI*clampf(service.x*1.25,0.0,1.0))
 		var pocket := smoothstep(0.68,1.0,service.x)
+		# Bis zum Boden: in die Knie und aus der Hüfte beugen.
+		var low := 1.0 if service.y==-10.0 else 0.0
+		_hips.position.y -= reach*(0.33*low+0.03)
+		_hips.position.z += reach*(0.16*low+0.05)
 		_reach_hand(1,Vector3(lerpf(0.22,-0.08,service.x)+pocket*0.24,0.34-reach*(0.29 if service.y==-10.0 else 0.12)-pocket*0.19,-0.19-reach*0.40),0.94)
-		_hips.rotation.x = -reach*(0.54 if service.y==-10.0 else 0.26)
+		_hips.rotation.x = -reach*(0.98 if service.y==-10.0 else 0.26)
+		_plant_feet()
 		_head.rotation.x -= reach*0.37
 	elif servicing and service.y==-3.0:
 		var insert := smoothstep(0.03,0.50,service.x)

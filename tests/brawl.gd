@@ -103,6 +103,38 @@ func run() -> void:
 		still.call(); press(&"interact"); mouse(Vector2(-90,0)); b._set_beat(1,"wind",1,-1,0.8); await frames(44); await own("block_links"); await third("block_links3",foe); press(&"interact",false)
 		p._wants_crouch = true; press(&"interact"); mouse(Vector2(90,0)); b._set_beat(1,"wind",2,1,0.8); await frames(40); await own("block_bauch"); await third("block_bauch3",foe); press(&"interact",false); p._wants_crouch = false
 		b._set_beat(1,"wind",3,0,0.8); await frames(38); await own("von_oben"); await third("von_oben3",foe)
+	# Balance: voll geladen wirft der nächste Treffer um
+	entry.hp = 400.0; entry.most = 400.0; entry.tilt = 0.0; p.health = 100; p.godmode = true
+	var hits := 0
+	for i in 12:
+		still.call(); p.teleport_on_foot(foe.global_position+(p.global_position-foe.global_position).slide(Vector3.UP).normalized()*1.3+Vector3.UP*0.95); await frames(3)
+		b._swing = {}; b._wait = 0.0; b.stamina = 1.0; b.throw(1,i%2,1.0); await frames(24); hits += 1
+		if i==1: check(entry.tilt>0.3 and entry.tilt<0.7,"Treffer laden seine Balance (%.2f)" % entry.tilt); await own("balance")
+		if entry.beat.kind=="down": break
+	check(entry.beat.kind=="down" and hits>=4 and hits<=8,"voll: der nächste Treffer wirft ihn um (nach %d)" % hits)
+	await own("umgeworfen"); await third("umgeworfen3",foe); await frames(50); await own("liegt"); await third("liegt3",foe)
+	before = entry.hp; var kind: String = entry.beat.kind
+	p.teleport_on_foot(foe.global_position+(p.global_position-foe.global_position).slide(Vector3.UP).normalized()*1.1+Vector3.UP*0.95); await frames(3)
+	b._swing = {}; b._wait = 0.0; b.throw(2,0,1.0); await frames(12); await third("drauf3",foe); await frames(14); check(entry.hp<before-5.0 and kind=="down" and entry.beat.kind=="down","am Boden trifft man weiter (-%.0f)" % (before-entry.hp))
+	var hurt := false
+	for i in 60*4:
+		if entry.beat.kind=="wind": hurt = true
+		await physics_frame
+		if i==60: await third("aufstehen3",foe)
+		if entry.beat.kind!="down": break
+	check(not hurt and entry.beat.kind!="down" and b._dolls.is_empty() and foe.body.visible,"danach steht er wieder auf"); await frames(40); check(foe.low<0.05 and foe.global_position.y<p.global_position.y-0.5,"und steht richtig"); await third("steht3",foe)
+	# Ich selbst
+	p.godmode = false; p.health = 100; b.tilts = {}; still.call(); hits = 0
+	for i in 12:
+		p.health = 100; b._set_beat(1,"wind",1,-1,0.2); await frames(16); hits += 1
+		if b.floored(): break
+	check(b.floored() and hits>=4,"meine Balance ist voll, ich fliege um (nach %d)" % hits); await frames(30); await own("ich_liege")
+	b._set_beat(1,"rest",0,0,9.0); await frames(45); p.health = 100; b._set_beat(1,"wind",0,0,0.2); await frames(16); check(p.health<100,"am Boden bin ich wehrlos"); press(&"fire"); mouse(Vector2(0,-90)); press(&"fire",false); check(b._swing.is_empty(),"und kann nicht schlagen"); still.call()
+	for i in 60*5:
+		await physics_frame
+		if not b.floored(): break
+	check(not b.floored() and b.mine() and b.tilts[1]<0.1,"ich stehe wieder, der Kampf geht weiter"); await frames(40)
+	entry.hp = 60.0; entry.most = 60.0
 	# Er denkt selbst, und am Ende liegt er
 	b._set_beat(1,"rest",0,0,0.2); var kinds := {}; p.godmode = true
 	for i in 60*25:

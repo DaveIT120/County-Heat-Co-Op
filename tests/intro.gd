@@ -44,7 +44,10 @@ func run() -> void:
 	for at in [2.6,3.6,4.9,5.7,6.2,7.9,10.1,12.2,14.7,16.8,18.4,21.3]:
 		await until(at); await own("a%04.1f" % at)
 	check(p.velocity==Vector3.ZERO,"man schaut nur zu")
-	await until(22.2); for i in 10: await frames(1)
+	for i in 200:
+		if w.intro.phase=="fight": break
+		await physics_frame
+	await frames(8)
 	check(w.intro.phase=="fight" and w.brawl.mine() and w.brawl.fights[1].gentle and p.input_enabled,"dann der Kampf ums Geld")
 	await frames(30); await own("kampf1")
 	press(&"reload"); check(w.brawl.mine(),"weglaufen geht nicht")

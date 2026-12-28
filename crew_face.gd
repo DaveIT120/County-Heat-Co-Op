@@ -11,7 +11,7 @@ const IRIS := Vector3(0.016, 0.019, 0.007)
 const BROW := Vector3(0.049, 0.009, 0.009)
 const MOUTH := Vector3(0.061, 0.008, 0.007)
 const NOSE := Vector3(0.037, 0.041, 0.036)
-const MOODS := [&"neutral", &"smile", &"angry", &"fear", &"pain", &"sleep", &"dead"]
+const MOODS := [&"neutral", &"smile", &"angry", &"fear", &"pain", &"sleep", &"dead", &"grim", &"hurt"]
 ## Barttypen: 0 keiner, 1 Stoppeln, 2 Schnurrbart, 3 Vollbart, 4 Kinnbart.
 const BEARD_ODDS := [0.52, 0.14, 0.12, 0.13, 0.09]
 
@@ -222,6 +222,16 @@ func set_mood(next: StringName) -> void:
 			corner_down = true
 			open = true
 			mouth_up = 0.006
+		&"grim":
+			# Todernst: Brauen tief und fast gerade, Mund ein Strich
+			brow_angle = -0.24
+			_brow_lift = -0.0095
+			brow_scale *= 1.45
+		&"hurt":
+			# Angeschlagen und bedient
+			brow_angle = -0.16
+			_brow_lift = -0.0065
+			corner_down = true
 		&"dead":
 			brow_angle = 0.12
 			open = true
@@ -231,6 +241,8 @@ func set_mood(next: StringName) -> void:
 		brow.rotation.z = -side*brow_angle
 		brow.position.y = 0.201+_brow_lift
 		brow.scale.y = brow_scale
+	for eye in _whites+_irises:
+		eye.scale.y = float(detail.get("eye_height",1.0))*(0.62 if next==&"grim" else 0.74 if next==&"hurt" else 1.0)
 	for corner in _corners_up:
 		corner.visible = corner_up
 	for corner in _corners_down:

@@ -1974,6 +1974,8 @@ func _begin_guest(data: Dictionary,stock: Dictionary,locks: Dictionary) -> void:
 	run_name = str(data.get("run_name",""))
 	if data.has("position"):
 		Checkpoint.restore_character(players.get_node(str(peer)),data)
+	else:
+		starter.wake(players.get_node(str(peer)))
 	restore_progress(data.get("progress",{}))
 	status.text = "Crew: %d / %d" % [players.get_child_count(),MAX_PLAYERS]
 	_show_panel(null)

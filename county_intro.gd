@@ -14,7 +14,7 @@ const PRIZE := 1000
 const STAND := 0.84
 ## Wie stark der erste Gegner ist
 const RIVAL := 62.0
-const LINES := {"hallo":"Guten Abend, die Herren.","geld":"Tausend Dollar. Für den, der gleich noch steht.","ende":"Beeindruckend. Man wird sich bei dir melden.",
+const LINES := {"hallo":"Guten Abend, die Herren.","geld":"Tausend Dollar. Für den, der gleich noch steht.","ende":"Beeindruckend. Ich behalte dich im Auge.",
 	"meins":"Das Geld gehört mir, Kumpel!","liegen":"Bleib liegen!"}
 
 var world: Node3D
@@ -83,6 +83,10 @@ func setup(owner: Node3D) -> void:
 	world.brawl.lost.connect(_lost)
 
 
+## Geldbündel in der rechten Faust (am Unterarm).
+const IN_HAND := Transform3D(Basis(Vector3(0,0,0.85),Vector3(0,0.85,0),Vector3(-0.85,0,0)),Vector3(0.0,-0.36,-0.02))
+
+
 func reset_session() -> void:
 	_clear()
 	phase = ""
@@ -104,6 +108,15 @@ func _player() -> CharacterBody3D:
 func _find_place() -> Transform3D:
 	var town: Node3D = world.city.infill
 	var start := Vector2(-47.5,15.6)
+	# Am liebsten eine richtige Gasse mit einer Wand gegenüber, sonst irgendein freier Platz an einer Mauer.
+	for narrow in [true,false]:
+		var pose := _search(town,start,narrow)
+		if pose.origin.is_finite():
+			return pose
+	return Transform3D(Basis.IDENTITY,Vector3.INF)
+
+
+func _search(town: Node3D, start: Vector2, narrow: bool) -> Transform3D:
 	var best := INF
 	var pose := Transform3D(Basis.IDENTITY,Vector3.INF)
 	for spot in town.spots:
@@ -113,6 +126,8 @@ func _find_place() -> Transform3D:
 			continue
 		var out := Vector2(sin(float(spot[2])),cos(float(spot[2])))
 		var along := Vector2(out.y,-out.x)
+		if narrow and (town.clear(at+out*0.7,at+out*5.5) or town.clear(at+out*0.7+along*3.0,at+out*5.5+along*3.0)):
+			continue
 		var free := true
 		for row in [0.7,1.5,2.2]:
 			free = free and town.clear(at+out*row-along*1.6,at+out*row+along*(8.4 if row>2.0 else 5.4))
@@ -128,7 +143,7 @@ func start() -> void:
 	if not player or player.appearance.is_empty() or not place.origin.is_finite():
 		return
 	_clear()
-	world.extras.brains[&"intro"] = func(record, delta): world.extras.stand(record,delta,"Lauert")
+	world.extras.brains[&"intro"] = func(record, delta): world.extras.stand(record,delta,"Wartet",false)
 	phase = "alley"
 	time = 0.0
 	_done = {}
@@ -180,10 +195,16 @@ func start() -> void:
 		strip.rotation = Vector3(0.35,i*PI*0.5,0)
 	_me.set_meta("peel",peel)
 	_foe = _figure({"skin":2,"hair":4,"eyes":0,"face":1,"cut":1,"build":1,"shirt":5,"pants":3,"shoes":0,"style":1},{&"shirt":&"olive_tee",&"headwear":&"beanie",&"pants":&"dark_jeans"})
-	_man = _figure({"skin":1,"hair":1,"eyes":1,"face":1,"cut":1,"build":1,"shirt":5,"pants":1,"shoes":0,"style":2},{&"shirt":&"leather_jacket",&"pants":&"suit_pants",&"shoes":&"dress_shoes",&"headwear":&"fedora",&"eyewear":&"sunglasses",&"gloves":&"leather_gloves"})
+	_man = _figure({"skin":1,"hair":1,"eyes":1,"face":1,"cut":1,"build":1,"shirt":5,"pants":1,"shoes":0,"style":2},{&"shirt":&"leather_jacket",&"pants":&"suit_pants",&"shoes":&"dress_shoes",&"headwear":&"fedora",&"gloves":&"leather_gloves"})
+	_man.expression = &"grim"
+	_harden(_man)
+	_foe.expression = &"hurt"
+	_me.expression = &"hurt"
 	# Langer Mantel
 	for side in [-1,1]:
-		Props.box(_man._hips,Vector3(0.19,0.62,0.30),Vector3(side*0.105,-0.28,0.01),Props.material("#1c1a1b"))
+		# Schöße an den Oberschenkeln, damit sie beim Bücken mitgehen
+		Props.box(_man._thighs[0 if side<0 else 1],Vector3(0.215,0.44,0.27),Vector3(side*0.012,-0.215,0.008),Props.material("#1c1a1b"))
+		Props.box(_man._shins[0 if side<0 else 1],Vector3(0.205,0.17,0.25),Vector3(side*0.012,-0.075,0.006),Props.material("#1c1a1b"))
 	_man.position = Vector3(9.4,STAND,2.25)
 	_cash = Props.pivot(_stage,Vector3(2.8,0.02,1.42))
 	for i in 7:
@@ -201,6 +222,24 @@ func _figure(look: Dictionary, outfit: Dictionary, dyes := {}) -> Node3D:
 	body.build(preload("res://county_profiles.gd").color(look,"skin" if look.has("boxers") else "shirt"),false,"",look)
 	body.set_outfit(outfit,dyes)
 	return body
+
+
+## Hartes Gesicht: Zornesfalten, tiefe Falten um den Mund, eingefallene Wangen, Narbe.
+func _harden(body: Node3D) -> void:
+	var skin: Color = preload("res://county_profiles.gd").color({"skin":1},"skin")
+	var fold := Props.material(skin.darkened(0.42).to_html())
+	var hollow := Props.material(skin.darkened(0.20).to_html())
+	for side in [-1.0,1.0]:
+		var frown := Props.box(body._head,Vector3(0.0035,0.021,0.003),Vector3(side*0.0085,0.207,-0.1105),fold)
+		frown.rotation.z = side*0.18
+		var mouth := Props.box(body._head,Vector3(0.0040,0.045,0.003),Vector3(side*0.0400,0.107,-0.1112),fold)
+		mouth.rotation.z = side*0.34
+		var corner := Props.box(body._head,Vector3(0.0040,0.016,0.004),Vector3(side*0.0350,0.080,-0.1135),fold)
+		corner.rotation.z = side*0.16
+		Props.box(body._head,Vector3(0.026,0.040,0.002),Vector3(side*0.088,0.108,-0.1100),hollow)
+		Props.box(body._head,Vector3(0.046,0.005,0.002),Vector3(side*0.051,0.161,-0.1105),hollow)
+	var scar := Props.box(body._head,Vector3(0.0045,0.062,0.003),Vector3(-0.074,0.170,-0.1115),Props.material(skin.lightened(0.28).to_html()))
+	scar.rotation.z = -0.22
 
 
 func _view(on: bool) -> void:
@@ -260,6 +299,9 @@ func _process(delta: float) -> void:
 	if phase=="":
 		return
 	time += delta
+	if showing() and world.minimap.visible and _hint.visible:
+		world.minimap.hide()
+		world.hint.hide()
 	match phase:
 		"alley": _alley(delta)
 		"fight": _spectate(delta)
@@ -370,26 +412,40 @@ func _alley(delta: float) -> void:
 	var ready := Vector3(4.15,STAND,1.40)
 	_foe.position = sit.lerp(ready,stood)
 	_foe.rotation.y = lerp_angle(PI,PI*0.5,stood)
-	_foe.animate(delta,Vector2.ZERO,true,0.25*(1.0-stood),0.25*sin(time*0.9)*(1.0-stood),0.0,0,0.0,&"",0.0,-1.0,Vector3(0,0,0.5*smoothstep(19.6,20.4,time)))
+	_foe.animate(delta,Vector2.ZERO,true,0.25*(1.0-stood),0.25*sin(time*0.9)*(1.0-stood),0.0,0,0.0,&"",0.0,-1.0,Vector3(0,0,0.85*smoothstep(19.6,20.4,time)))
 	if stood<1.0:
 		for i in 2:
 			_foe._thighs[i].rotation.x = lerpf(1.50+0.12*i,_foe._thighs[i].rotation.x,stood)
 			_foe._shins[i].rotation.x = lerpf(-0.95-0.30*i,_foe._shins[i].rotation.x,stood)
 	# Der Mann im Mantel
 	if time>9.2 and time<13.6:
-		_walk(_man,Vector3(9.4,STAND,2.25),Vector3(2.85,STAND,2.28),(time-9.4)/4.1,delta)
+		_walk(_man,Vector3(9.4,STAND,2.25),Vector3(2.88,STAND,2.04),(time-9.4)/4.1,delta)
 		if floori(time*1.9)!=floori((time-delta)*1.9) and time<13.4:
 			Sounds.play_at(self,&"walk",_man.global_position,20.0,-7.0,0.85)
 	elif time>=13.6 and time<18.9:
 		_turn(_man,Vector3(2.8,0,1.0),delta)
-		var bend := clampf((time-14.0)/1.8,0.0,1.0)
-		_man.animate(delta,Vector2.ZERO,true,-0.05,0.35*sin(time*0.7) if time>16.0 else 0.0,0.0,0,0.0,&"",0.0,-1.0,Vector3.ZERO,Vector2(bend,-10) if bend>0.0 and bend<1.0 else Vector2(-1,0))
+		var bend := clampf((time-13.7)/2.5,0.0,1.0)
+		_man.animate(delta,Vector2.ZERO,true,-0.10,0.45*(smoothstep(16.9,17.3,time)-smoothstep(18.1,18.5,time)),0.0,0,0.0,&"",0.0,-1.0,Vector3.ZERO,Vector2(bend,-10) if bend>0.0 and bend<1.0 else Vector2(-1,0))
 	elif time>=18.9:
-		_walk(_man,Vector3(2.85,STAND,2.28),Vector3(6.9,STAND,2.30),(time-18.9)/2.6,delta)
+		_walk(_man,Vector3(2.88,STAND,2.04),Vector3(6.9,STAND,2.30),(time-18.9)/2.6,delta)
 	else:
 		_man.animate(delta,Vector2.ZERO,true,0.0,0.0,0.0)
-	if _once("geld",14.9):
+	# Das Bündel hat er von Anfang an in der Hand und legt es genau dort ab, wo die Hand hinkommt.
+	if _once("griff",9.0):
+		_cash.reparent(_man._forearms[1])
+		_cash.transform = IN_HAND
 		_cash.show()
+	if time>9.2 and time<14.70:
+		var bent := sin(PI*clampf((time-13.7)/2.5*1.25,0.0,1.0))
+		_man._reach_hand(1,Vector3(0.17,0.25,-0.34),1.0-smoothstep(0.0,0.5,bent))
+	if time>=14.70 and time<15.1:
+		if _cash.get_parent()!=_stage:
+			_cash.reparent(_stage)
+			_cash.set_meta("from",_cash.transform)
+		var from: Transform3D = _cash.get_meta("from")
+		var down := Transform3D(Basis(Vector3.UP,0.12),Vector3(from.origin.x,0.02,from.origin.z))
+		_cash.transform = Transform3D(from.basis.orthonormalized().slerp(down.basis,smoothstep(14.70,14.88,time)),from.origin.lerp(down.origin,smoothstep(14.70,14.88,time)))
+	if _once("geld",14.84):
 		Sounds.play_at(self,&"cloth",_cash.global_position,14.0,-2.0,0.9)
 	if _once("hallo",12.6): _speak(_man,"fremder","hallo")
 	if _once("preis",16.1): _speak(_man,"fremder","geld")
@@ -500,18 +556,26 @@ func _win(delta: float) -> void:
 		_view(true)
 		_me.show()
 		_me.set_outfit(_player().gear.outfit,_player().gear.dyes)
-		_me.position = Vector3(2.15,STAND,1.42)
+		_me.batter(maxf(_player().model.gash,0.86),0.85,0.7)
+		_me.stain(0.20)
+		_player().model.batter(0.86,0.85,0.7)
+		_me.position = Vector3(_cash.position.x-0.60,STAND,_cash.position.z-0.10)
 		_me.rotation.y = -PI*0.5
 	var t := time-1.3
-	var bend := clampf((t-0.4)/1.9,0.0,1.0)
-	_me.expression = &"smile"
-	_me.animate(delta,Vector2.ZERO,true,-0.35*smoothstep(2.4,3.0,t)*(1.0-smoothstep(3.8,4.6,t)),0.0,0.0,0,0.0,&"",0.0,-1.0,Vector3.ZERO,Vector2(bend,-10) if bend>0.0 and bend<1.0 else Vector2(-1,0))
-	if _once("nehmen",2.75):
+	var bend := clampf((t-0.4)/2.1,0.0,1.0)
+	_me.expression = &"hurt"
+	_me.animate(delta,Vector2.ZERO,true,-0.35*smoothstep(2.4,3.0,t)*(1.0-smoothstep(4.9,5.6,t)),0.10*sin(t*5.0)*smoothstep(4.6,5.0,t)*(1.0-smoothstep(5.6,6.4,t)),0.0,0,0.0,&"",0.0,-1.0,Vector3.ZERO,Vector2(bend,-10) if bend>0.0 and bend<1.0 else Vector2(-1,0))
+	if _once("nehmen",2.60):
 		_cash.reparent(_me._forearms[1])
-		_cash.transform = Transform3D(Basis.from_euler(Vector3(PI*0.5,0,0)).scaled(Vector3.ONE*0.8),Vector3(0,-0.26,-0.05))
+		_cash.transform = IN_HAND
 		Sounds.play_at(self,&"cloth",_me.global_position,14.0,-2.0,1.1)
 	if t>2.3:
 		_me._reach_hand(1,Vector3(0.10,0.30,-0.34),smoothstep(2.3,2.9,t))
+	# Mit dem Handrücken unter der Nase her, dann das Blut an der Hand ansehen
+	var wipe := smoothstep(2.9,3.4,t)*(1.0-smoothstep(5.3,6.0,t))
+	if wipe>0.0:
+		var look := smoothstep(3.9,4.4,t)
+		_me._reach_hand(0,Vector3(-0.02-0.10*smoothstep(3.4,3.9,t),0.60,-0.24).lerp(Vector3(-0.13,0.40,-0.36),look),wipe)
 	if _once("lob",4.4): _speak(_man,"fremder","ende")
 	_say(LINES.ende if time>4.4 and time<7.4 else "")
 	# Immer näher an das eigene Gesicht, während es dunkel wird
@@ -548,6 +612,10 @@ func _bed() -> void:
 	add_child(_stage)
 	_stage.global_transform = world.starter.bed(str(player.appearance.id))
 	_me = _figure(player.appearance,{},{})
+	# Gewaschen, aber das Auge bleibt blau
+	_me.batter(0.0,0.75)
+	player.model.stain(-1.0)
+	player.model.batter(0.0,0.75)
 	_view(true)
 
 
@@ -567,8 +635,8 @@ func _wake(delta: float) -> void:
 			_me._shins[i].rotation.x = -0.12*sit
 			_me._reach_hand(i,Vector3(-0.12 if i==0 else 0.12,0.62,-0.17),sin(clampf((time-6.6)/1.4,0.0,1.0)*PI))
 	if is_instance_valid(_me.face):
-		_me.face.set_mood(&"sleep" if time<4.2 else &"neutral")
-	_me.expression = &"sleep" if time<4.2 else &"neutral"
+		_me.face.set_mood(&"sleep" if time<4.2 else &"hurt")
+	_me.expression = &"sleep" if time<4.2 else &"hurt"
 	var turn := smoothstep(0.0,8.5,time)
 	_camera.fov = 58.0
 	_camera.look_at_from_position(_stage.to_global(Vector3(1.75,1.45,0.55).lerp(Vector3(1.55,1.30,0.95),turn)),_stage.to_global(Vector3(0.0,0.78,-0.55).lerp(Vector3(0.0,1.10,-0.25),sit)))

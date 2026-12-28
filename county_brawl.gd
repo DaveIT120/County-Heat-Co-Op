@@ -23,6 +23,11 @@ const FLICK_TIME := 0.10
 const SWING := 0.36
 const DODGE := 0.38
 const PARRY := 0.20
+## So viel Balance kostet ein Treffer je Art. Bei 1 wirft der nächste Treffer um.
+const SHOVE := [0.26,0.34,0.28,0.50]
+const DOWN_TIME := 3.6
+const RISE_TIME := 0.8
+const Ragdoll := preload("res://county_ragdoll.gd")
 
 signal won(peer: int)
 signal lost(peer: int)
@@ -49,6 +54,10 @@ var _raise := 0.0
 var _said := ""
 var _said_until := 0.0
 var _panel: Control
+## Balance: peer -> 0 bis 1 (die der Gegner steht in fights[…].tilt)
+var tilts := {}
+## Umgeworfene Gegner: Figur -> Puppe
+var _dolls := {}
 
 
 func setup(owner: Node3D) -> void:
@@ -168,7 +177,7 @@ func _begin(peer: int, path: NodePath, most := 0.0, skill := -1.0, gentle := fal
 				info.most = other.most
 				info.hp = other.hp
 		if not info.has("hp"):
-			info.most = most if most>0.0 else 170.0 if target.has_meta("boxer") else 95.0 if target.has_meta("gang") or target.has_meta("psycho") else 60.0
+			info.most = most if most>0.0 else 170.0 if target.has_meta("boxer") else 95.0 if target.has_meta("gang") or target.has_meta("psycho") else 75.0
 			info.hp = info.most
 		info.name = str(target.profile.get("owner","Gegner"))
 		info.held = fair(target)
@@ -239,6 +248,10 @@ func _clear(peer: int) -> void:
 	var entry: Dictionary = fights.get(peer,{})
 	fights.erase(peer)
 	if not entry.is_empty() and is_instance_valid(entry.get("foe")) and entry.foe is Citizen:
+		if not fights.values().any(func(other): return other.get("foe")==entry.foe):
+			if _dolls.has(entry.foe):
+				_lift(entry.foe)
+			entry.foe.low = 0.0
 		entry.foe.brawl = Vector3.ZERO
 		entry.foe.nameplate.show()
 		entry.foe.brawl_low = 0.0
@@ -254,7 +267,14 @@ func _now() -> float:
 
 # ---------------------------------------------------------------- Eingabe
 
+## Liegt der eigene Spieler gerade am Boden?
+func floored() -> bool:
+	return world.tumble.active(multiplayer.get_unique_id())
+
+
 func input(event: InputEvent, gear: Node) -> bool:
+	if mine() and floored():
+		return true
 	if not mine():
 		if event.is_action_pressed("reload") and gear._can_use_fists() and gear.held_item in [&"",&"brass_knuckles"]:
 			begin(gear.player)
@@ -369,10 +389,16 @@ func pose() -> Vector3:
 		return Vector3((-1.0 if _swing.hand==0 else 1.0)*CODE[_swing.type],maxf(0.004,out*(0.85+_swing.power*0.25)),0.30*(1.0-out))
 	if guard:
 		return Vector3(aim,0.0,1.0)
-	return Vector3(0.0,0.0,0.55)
+	return Vector3(0.0,0.0,0.6)
 
 
 func _physics_process(delta: float) -> void:
+	for actor in _dolls.keys():
+		if not is_instance_valid(actor) or actor.health<=0:
+			_lift(actor)
+	for peer in tilts.keys():
+		if not fights.has(peer):
+			tilts[peer] = maxf(0.0,tilts[peer]-delta*0.2)
 	if fights.is_empty() and not mine():
 		_shake = 0.0
 		stamina = minf(1.0,stamina+delta*0.25)
@@ -399,9 +425,15 @@ func _where(peer: int, at: Vector3) -> void:
 
 func _drive(delta: float) -> void:
 	var player := me()
+	if floored():
+		_swing = {}
+		grab = -1
+		drag = Vector2.ZERO
+		if guard:
+			_set_guard(false)
 	var entry: Dictionary = fights[multiplayer.get_unique_id()]
 	var foe: Node3D = _foe(entry)
-	if not player or not foe or not player.gear._can_use_fists():
+	if not player or not foe or not player.gear._can_use_fists() and not floored():
 		if player:
 			entry.gentle = false
 			leave(player)
@@ -414,12 +446,12 @@ func _drive(delta: float) -> void:
 		_set_guard(false)
 	stamina = minf(1.0,stamina+delta*(0.09 if guard else 0.20 if _swing.is_empty() else 0.0))
 	# Blick auf den Gegner
-	var chest: Vector3 = foe.global_position+Vector3.UP*(1.28-0.35*float(foe.brawl_low) if foe is Citizen else 0.42)
+	var chest: Vector3 = foe.global_position+Vector3.UP*(0.18 if foe_down(entry) and foe is Citizen else 1.28-0.35*float(foe.brawl_low) if foe is Citizen else -0.1 if foe_down(entry) else 0.42)
 	var eye: Vector3 = player.camera.global_position
 	var way := chest-eye
 	var share := 1.0-exp(-11.0*delta)
 	player._view_yaw = lerp_angle(player._view_yaw,atan2(-way.x,-way.z),share)
-	player.camera.rotation.x = lerpf(player.camera.rotation.x,clampf(atan2(way.y,Vector2(way.x,way.z).length()),-0.7,0.7)+sin(_shake*31.0)*0.03*_shake,share)
+	player.camera.rotation.x = lerpf(player.camera.rotation.x,clampf(atan2(way.y,Vector2(way.x,way.z).length()),-1.15,0.7)+sin(_shake*31.0)*0.03*_shake,share)
 	player._sync_cameras()
 	if not _swing.is_empty():
 		_swing.t += delta
@@ -454,6 +486,8 @@ func _drive(delta: float) -> void:
 
 ## Seite aus Sicht des Spielers: -1 von links, 1 von rechts, 0 gerade.
 func verdict(type: int, side: int, lean: float, low: bool) -> String:
+	if floored():
+		return "hit"
 	if dodge>0.0:
 		return "dodged"
 	match type:
@@ -489,6 +523,9 @@ func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: in
 				_fell()
 			else:
 				player.apply_damage(loss,foe.global_position,&"",&"torso" if type==BODY else &"head")
+			_bleed_me(type,side)
+			if _sway(type,1.0,player.global_position-foe.global_position):
+				return
 			_say(["Gerade kassiert","Haken kassiert – Block zur richtigen Seite führen","Bauchtreffer – ducken und zur richtigen Seite blocken","Von oben – ausweichen, Blocken hilft nicht"][type])
 		"blocked":
 			stamina = maxf(0.0,stamina-0.05)
@@ -503,6 +540,14 @@ func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: in
 			_answered(multiplayer.get_unique_id(),result=="dodged" or perfect)
 		else:
 			_ask_answered.rpc_id(1,result=="dodged" or perfect)
+
+
+## Der Schläger hat danach Blut an den Knöcheln.
+@rpc("any_peer","call_local","unreliable")
+func _red_fist(peer: int) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if player:
+		player.model.batter(0.0,0.0,player.model.bloody_fists+0.10)
 
 
 func _say(text: String) -> void:
@@ -524,7 +569,7 @@ func _ask_answered(open: bool) -> void:
 
 ## Danebengeschlagen oder perfekt geblockt: Der Gegner steht kurz offen.
 func _answered(peer: int, open: bool) -> void:
-	if open and fights.has(peer) and not fights[peer].has("rival"):
+	if open and fights.has(peer) and not fights[peer].has("rival") and fights[peer].beat.kind!="down":
 		_set_beat(peer,"stagger",0,0,0.75)
 
 
@@ -556,7 +601,8 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 		return
 	var actor := foe as Citizen
 	var beat: Dictionary = entry.beat
-	var stopped: bool = beat.kind!="stagger" and (entry.guard=="high" and type in [STRAIGHT,HOOK] or entry.guard=="low" and type==BODY)
+	var lying: bool = beat.kind=="down"
+	var stopped: bool = beat.kind not in ["stagger","down"] and (entry.guard=="high" and type in [STRAIGHT,HOOK] or entry.guard=="low" and type==BODY)
 	var missed: bool = beat.kind=="rest" and not stopped and randf()<float(entry.skill)*0.16 and type!=BODY
 	if missed:
 		_mark(peer,"missed",type,hand,entry.hp)
@@ -564,10 +610,14 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 	var loss: float = POWER[type]*power*(1.5 if knuckles else 1.0)
 	if stopped:
 		loss *= 0.15
-	elif beat.kind in ["wind","stagger"]:
+	elif beat.kind in ["wind","stagger","down"]:
 		loss *= 1.35
 	entry.hp = maxf(0.0,float(entry.hp)-loss)
-	actor.reaction = 0.30
+	actor.reaction = 0.0 if lying else 0.30
+	var tilt: float = entry.get("tilt",0.0)
+	var topples: bool = tilt>=1.0 and not stopped and not lying
+	if not lying:
+		entry.tilt = minf(1.0,tilt+SHOVE[type]*power*(0.2 if stopped else 1.0))
 	_mark(peer,"blocked" if stopped else "hit",type,hand,entry.hp)
 	if not stopped:
 		world.population.actor_hurt(actor,peer)
@@ -580,22 +630,34 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 			actor.knock = (actor.global_position-from).slide(Vector3.UP).normalized()*2.2
 			world.knockout.knock(actor,peer)
 			return
-		if beat.kind!="wind" or power*POWER[type]>9.5:
+		if topples:
+			var push: Vector3 = (actor.global_position-player.global_position).slide(Vector3.UP).normalized()
+			if type==HOOK:
+				push = (push+push.cross(Vector3.UP)*(0.6 if hand==0 else -0.6)).normalized()
+			_topple(actor,push*5.4+Vector3.UP*2.0)
+		elif not lying and (beat.kind!="wind" or power*POWER[type]>9.5):
 			_set_beat(peer,"stagger",0,0,0.22+0.10*power)
 
 
 func _mark(peer: int, kind: String, type: int, hand: int, hp: float) -> void:
-	_marked(peer,kind,type,hand,hp)
+	_marked(peer,kind,type,hand,hp,float(fights[peer].get("tilt",0.0)))
 	if not multiplayer.get_peers().is_empty():
-		_marked.rpc(peer,kind,type,hand,hp)
+		_marked.rpc(peer,kind,type,hand,hp,float(fights[peer].get("tilt",0.0)))
 
 
 @rpc("authority","call_remote","reliable")
-func _marked(peer: int, kind: String, type: int, hand: int, hp: float) -> void:
+func _marked(peer: int, kind: String, type: int, hand: int, hp: float, tilt: float) -> void:
 	var entry: Dictionary = fights.get(peer,{})
 	if entry.is_empty():
 		return
 	entry.hp = hp
+	entry.tilt = tilt
+	var doll: Variant = _dolls.get(entry.get("foe"))
+	if is_instance_valid(doll) and doll.torso():
+		# Schläge auf den Liegenden rütteln ihn durch.
+		var source := world.players.get_node_or_null(str(peer)) as Node3D
+		var shove: Vector3 = (doll.torso().global_position-source.global_position).slide(Vector3.UP).normalized()*1.1 if source else Vector3.ZERO
+		doll.torso().linear_velocity += shove+Vector3.UP*0.7
 	entry.jolt = {"type":type,"hand":hand,"since":_now(),"soft":kind!="hit"}
 	var foe: Node3D = _foe(entry)
 	if foe:
@@ -603,10 +665,199 @@ func _marked(peer: int, kind: String, type: int, hand: int, hp: float) -> void:
 			Sounds.play_at(world,&"swish",foe.global_position,9.0,-8.0,0.9)
 		else:
 			Sounds.play_at(world,&"object_impact" if kind=="blocked" else &"gore_hit" if type==OVER else &"object_impact",foe.global_position+Vector3.UP*1.4,14.0,-12.0 if kind=="blocked" else -3.0,1.7 if kind=="blocked" else randf_range(1.05,1.3))
+	if kind=="hit" and foe is Citizen:
+		_bleed_foe(peer,foe,type,hand,1.0-hp/maxf(1.0,float(entry.get("most",60.0))))
 	if peer==multiplayer.get_unique_id():
 		if kind=="hit":
 			world.field_site.hit_feedback(peer,&"melee")
-		_say({"hit":["Gerade!","Haken!","Körpertreffer!","Von oben!"][type],"blocked":"Er blockt","missed":"Er weicht aus"}[kind])
+		_say("Er liegt – drauf!" if foe_down(entry) else "Er taumelt – der nächste Treffer haut ihn um!" if kind=="hit" and tilt>=1.0 else {"hit":["Gerade!","Haken!","Körpertreffer!","Von oben!"][type],"blocked":"Er blockt","missed":"Er weicht aus"}[kind])
+
+
+# ---------------------------------------------------------------- Blut
+
+## Nur Bild, auf jedem Rechner. worn: wie viel Kraft der Gegner schon verloren hat.
+func _bleed_foe(peer: int, foe: Citizen, type: int, hand: int, worn: float) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if not player:
+		return
+	var way: Vector3 = (foe.global_position-player.global_position).slide(Vector3.UP).normalized()
+	if is_instance_valid(foe.body) and foe.body.has_method("batter"):
+		if type!=BODY:
+			foe.body.batter(clampf(0.10+worn*0.95,0.0,1.0),clampf(worn*1.1,0.0,1.0),0.35*worn)
+			player.model.batter(0.0,0.0,clampf(player.model.bloody_fists+0.09,0.0,1.0))
+		_spatter(foe.body._head,way,type,hand,worn)
+	if type!=BODY and worn>0.35:
+		foe.stain(0.03)
+
+
+# ---------------------------------------------------------------- Balance
+
+## Eigene Balance nach einem Treffer. Voll geladen wirft der nächste um: true.
+func _sway(type: int, power: float, way: Vector3) -> bool:
+	var peer := multiplayer.get_unique_id()
+	if floored() or me().health<=0:
+		return false
+	var tilt: float = tilts.get(peer,0.0)
+	var fell := tilt>=1.0
+	tilts[peer] = 0.0 if fell else minf(1.0,tilt+SHOVE[type]*power*0.75)
+	if not multiplayer.get_peers().is_empty():
+		_set_tilt.rpc(peer,tilts[peer])
+	if fell:
+		_say("Umgehauen!")
+		world.tumble.knock(way.slide(Vector3.UP).normalized()*5.2+Vector3.UP*1.9,0,&"",DOWN_TIME-1.0)
+	elif tilts[peer]>=1.0:
+		_say("Du taumelst – der nächste Treffer haut dich um!")
+		return true
+	return fell
+
+
+@rpc("any_peer","call_remote","reliable")
+func _set_tilt(peer: int, tilt: float) -> void:
+	var from := multiplayer.get_remote_sender_id()
+	if from==peer and is_finite(tilt):
+		tilts[peer] = clampf(tilt,0.0,1.0)
+
+
+func foe_down(entry: Dictionary) -> bool:
+	return world.tumble.active(int(entry.rival)) if entry.has("rival") else entry.beat.kind=="down"
+
+
+## Balance des Gegners, 0 bis 1.
+func foe_tilt(entry: Dictionary) -> float:
+	return float(tilts.get(int(entry.rival),0.0)) if entry.has("rival") else float(entry.get("tilt",0.0))
+
+
+## Host: Der Gegner fliegt um. Alle, die gegen ihn kämpfen, sehen ihn am Boden.
+func _topple(actor: Citizen, push: Vector3) -> void:
+	for peer in fights:
+		if fights[peer].get("foe")==actor:
+			fights[peer].tilt = 0.0
+			_set_beat(peer,"down",0,0,DOWN_TIME)
+	_fall(world.get_path_to(actor),push)
+	if not multiplayer.get_peers().is_empty():
+		_fall.rpc(world.get_path_to(actor),push)
+
+
+@rpc("authority","call_remote","reliable")
+func _fall(path: NodePath, push: Vector3) -> void:
+	var actor := world.get_node_or_null(path) as Citizen
+	if not actor or _dolls.has(actor) or not is_instance_valid(actor.body) or not push.is_finite():
+		return
+	actor.brawl = Vector3.ZERO
+	var doll := Ragdoll.new()
+	doll.set_meta("alive",true)
+	world.add_child(doll)
+	doll.top_level = true
+	doll.build(actor.global_position,actor.rotation.y,Color("#537686"),push,Vector3.INF,actor.body)
+	for body in doll._parts:
+		body.linear_velocity = push*randf_range(0.85,1.1)
+		body.continuous_cd = true
+	doll.torso().angular_velocity = Vector3.UP.cross(push.slide(Vector3.UP)).normalized()*4.5
+	actor.body.hide()
+	_dolls[actor] = doll
+	if mine() and fights[multiplayer.get_unique_id()].get("foe")==actor:
+		_say("Umgeworfen – jetzt drauf!")
+	Sounds.play_at(world,&"land",actor.global_position,18.0,-2.0,0.9)
+
+
+## Puppe weg, Figur wieder da.
+func _lift(actor: Variant) -> void:
+	var doll: Variant = _dolls.get(actor)
+	_dolls.erase(actor)
+	if is_instance_valid(actor):
+		if is_instance_valid(doll) and doll.torso() and multiplayer.is_server():
+			_put_down(actor,doll.torso().global_position)
+		if is_instance_valid(actor.body):
+			actor.body.show()
+	if is_instance_valid(doll):
+		doll.queue_free()
+
+
+## Auf den Boden unter der Stelle, aber nie durch eine Wand.
+func _put_down(actor: Citizen, at: Vector3) -> void:
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	var here := actor.global_position
+	var goal := at
+	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(here+Vector3.UP*0.4,Vector3(at.x,here.y+0.4,at.z),1))
+	if not wall.is_empty():
+		goal = wall.position+(here-at).slide(Vector3.UP).normalized()*0.35
+	var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(goal.x,here.y+0.6,goal.z),Vector3(goal.x,here.y-2.5,goal.z),1))
+	if not ground.is_empty():
+		actor.global_position = ground.position+Vector3.UP*0.02
+
+
+## Er liegt oder rappelt sich auf.
+func _lie(actor: Citizen, entry: Dictionary, past: float, delta: float) -> void:
+	actor.brawl = Vector3.ZERO
+	actor.brawl_low = 0.0
+	actor.nameplate.hide()
+	var doll: Variant = _dolls.get(actor)
+	if is_instance_valid(doll):
+		if past<DOWN_TIME-RISE_TIME:
+			if multiplayer.is_server():
+				_put_down(actor,doll.torso().global_position)
+			else:
+				actor.global_position = actor.global_position.lerp(entry.at,1.0-exp(-10.0*delta))
+				doll.torso().linear_velocity += (entry.at-doll.torso().global_position).slide(Vector3.UP)*minf(1.0,delta*8.0)
+			return
+		_lift(actor)
+	actor.low = 1.0-smoothstep(DOWN_TIME-RISE_TIME,DOWN_TIME,past)
+	actor.pose(delta,Vector3.ZERO,"Kämpft",false)
+
+
+## Vom getroffenen Kopf weg in Schlagrichtung; erst Tropfen, später richtig viel.
+func _spatter(head: Node3D, way: Vector3, type: int, hand: int, worn: float) -> void:
+	var side := way.cross(Vector3.UP).normalized()*(1.0 if hand==0 else -1.0)
+	var fly: Vector3 = way+Vector3.UP*0.25
+	if type==HOOK:
+		fly = way*0.45+side+Vector3.UP*0.2
+	elif type==OVER:
+		fly = way*0.7+Vector3.DOWN*0.4
+	elif type==BODY:
+		if worn<0.4:
+			return
+		fly = -way+Vector3.UP*0.1
+	var at: Vector3 = head.to_global(Vector3(0,0.11,-0.15))
+	world.gore._spray(at,fly,5+roundi(worn*12.0)+(5 if type==OVER else 0),1.5+worn)
+	if worn>0.15:
+		var spot: Vector3 = at+fly.slide(Vector3.UP).normalized()*randf_range(0.25,0.9)
+		world.gore.pool(Vector3(spot.x,head.global_position.y-1.3,spot.z),0.08+0.07*worn,1.5)
+
+
+## Ich habe etwas ins Gesicht bekommen: Alle sehen es.
+func _bleed_me(type: int, side: int) -> void:
+	var player := me()
+	if not player:
+		return
+	var more := 0.03 if type==BODY else 0.20 if type==OVER else 0.13
+	_paint_bleed(player.get_multiplayer_authority(),type,side,clampf(player.model.gash+more,0.0,1.0))
+	if not multiplayer.get_peers().is_empty():
+		_show_bleed.rpc(player.get_multiplayer_authority(),type,side,player.model.gash)
+
+
+@rpc("any_peer","call_remote","unreliable")
+func _show_bleed(peer: int, type: int, side: int, gash: float) -> void:
+	if multiplayer.get_remote_sender_id()==peer:
+		_paint_bleed(peer,type,side,gash)
+
+
+func _paint_bleed(peer: int, type: int, side: int, gash: float) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if not player or not is_finite(gash):
+		return
+	player.model.batter(gash,gash*0.9)
+	if type==BODY and gash<0.4:
+		return
+	if gash>0.3:
+		player.model.stain(0.02)
+	if peer==multiplayer.get_unique_id() and not player.third_person:
+		# Vor der eigenen Kamera nur ein paar Tropfen, unterhalb der Augen.
+		world.gore._spray(player.global_position+Vector3.UP*0.32-player.global_basis.z*0.42,-player.global_basis.z+Vector3.UP*0.1,4+roundi(gash*5.0),1.3)
+	else:
+		_spatter(player.model._head,player.model.global_basis.z,type if type!=BODY else STRAIGHT,0 if side>0 else 1,gash)
+	# Die Nase tropft weiter
+	if gash>0.25:
+		world.wounds._drips[peer] = {"until":Time.get_ticks_msec()+int(3000+9000*gash),"next":0,"at":Vector3.INF}
 
 
 ## Mitspieler schlägt mich.
@@ -621,6 +872,10 @@ func _struck(from: int, type: int, side: int, power: float) -> void:
 	if result=="hit":
 		_shake = 1.0
 		player.apply_damage(roundi(HURT[type]*power*1.2),other.global_position,&"",&"torso" if type==BODY else &"head")
+		_bleed_me(type,side)
+		_sway(type,power,player.global_position-other.global_position)
+		if type!=BODY:
+			_red_fist.rpc(from)
 		Sounds.play_effect(world,&"object_impact",-7.0,1.2)
 		if not mine():
 			player.gear.notice("%s will boxen: Fäuste heraus und R drücken!" % str(other.appearance.get("name","Mitspieler")))
@@ -683,6 +938,13 @@ func tend(actor: Citizen, delta: float) -> void:
 	var ahead := way/maxf(gap,0.01)
 	var beat: Dictionary = entry.beat
 	var past: float = _now()-float(beat.since)
+	if beat.kind=="down" and past<DOWN_TIME:
+		_lie(actor,entry,past,delta)
+		return
+	if _dolls.has(actor):
+		_lift(actor)
+	if actor.low>0.0:
+		actor.low = 0.0
 	var before := actor.global_position
 	if multiplayer.is_server():
 		_decide(peer,entry,gap,past)
@@ -698,12 +960,21 @@ func tend(actor: Citizen, delta: float) -> void:
 			step += ahead.cross(Vector3.UP)*float(entry.turn)*0.75
 		if step.length()>0.05:
 			actor.walk_to(actor.global_position+step,step.length(),delta)
+			# Niemand steigt beim Boxen auf Geländer oder Köpfe.
+			var ray := PhysicsRayQueryParameters3D.create(actor.global_position+Vector3.UP*0.6,actor.global_position+Vector3.DOWN*3.0,1)
+			ray.exclude = [actor.get_rid(),player.get_rid()]
+			var floor_hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(ray)
+			if not floor_hit.is_empty():
+				if floor_hit.position.y>before.y+0.45:
+					actor.global_position = before
+				else:
+					actor.global_position.y = move_toward(actor.global_position.y,floor_hit.position.y+0.02,delta*4.0)
 	else:
 		actor.global_position = before.lerp(entry.at,1.0-exp(-10.0*delta))
 	var moved := actor.global_position-before
 	moved.y = 0.0
 	# Haltung
-	var fists := Vector3(0,0,0.6)
+	var fists := Vector3(0,0,0.82)
 	var low := 0.0
 	if entry.guard=="high":
 		fists.z = 1.0
@@ -758,7 +1029,7 @@ func _decide(peer: int, entry: Dictionary, gap: float, past: float) -> void:
 	var skill: float = entry.skill
 	if past<float(beat.secs)+(0.42 if beat.kind=="wind" else 0.0):
 		return
-	if beat.kind=="wind" or beat.kind=="stagger" or gap>1.7:
+	if beat.kind=="wind" or beat.kind in ["stagger","down"] or gap>1.7:
 		# Pause: mal mit Deckung, mal offen
 		var cover := ""
 		if randf()<0.25+skill*0.45:
@@ -808,13 +1079,28 @@ func _paint() -> void:
 	_panel.draw_rect(Rect2(-131,90,262,12),Color("#10151acc"))
 	if entry.has("hp"):
 		_panel.draw_rect(Rect2(-129,92,258.0*clampf(float(entry.hp)/float(entry.most),0.0,1.0),8),Color("#d8483c"))
+	_balance(font,Vector2(-131,105),262.0,foe_tilt(entry),foe_down(entry))
 	var y := height*0.5+118.0
 	_panel.draw_rect(Rect2(-81,y,162,8),Color("#10151acc"))
 	_panel.draw_rect(Rect2(-79,y+2,158.0*stamina,4),Color("#f0c24a") if stamina>0.15 else Color("#ff6a3a"))
-	_ring(entry,Vector2(0,height*0.5),centred,height)
+	_balance(font,Vector2(-81,y+11),162.0,float(tilts.get(multiplayer.get_unique_id(),0.0)),floored())
+	if not floored():
+		_ring(entry,Vector2(0,height*0.5),centred,height)
 	if _now()<_said_until:
-		centred.call(_said,height*0.5+150.0,15,Color("#fff1d6"))
+		centred.call(_said,height*0.5+155.0,15,Color("#fff1d6"))
 	centred.call("Linke/rechte Maustaste halten und schwingen   ·   [%s] Block + Maus zur Seite des Schlags   ·   [Q]/[E]/[ALT] ausweichen   ·   [C]+[%s] Bauch schützen%s" % [Bindings.display_name(&"interact"),Bindings.display_name(&"interact"),"" if entry.get("gentle",false) else "   ·   [%s] beenden" % Bindings.display_name(&"reload")],height*0.5+172.0,11,Color("#d8dcd8"))
+
+
+## Balance-Balken: lädt sich mit jedem Treffer, voll blinkt er.
+func _balance(font: Font, at: Vector2, wide: float, share: float, down: bool) -> void:
+	_panel.draw_rect(Rect2(at.x,at.y,wide,11),Color("#10151acc"))
+	var tint := Color("#8fd0ff").lerp(Color("#ff8a2a"),share)
+	if share>=1.0:
+		tint = Color("#ff3a24").lerp(Color.WHITE,0.5+0.5*sin(_now()*16.0))
+	_panel.draw_rect(Rect2(at.x+2,at.y+2,(wide-4.0)*(1.0 if down else share),7),Color("#8a939a") if down else tint)
+	var text := "Am Boden" if down else "Balance"
+	_panel.draw_string_outline(font,at+Vector2(wide+7.0,10.0),text,HORIZONTAL_ALIGNMENT_LEFT,-1,13,5,Color("#10151a"))
+	_panel.draw_string(font,at+Vector2(wide+7.0,10.0),text,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("#f0f3f0"))
 
 
 ## Richtungsring um den Gegner: oben, links, rechts, unten links, unten rechts und die Mitte für die Gerade.

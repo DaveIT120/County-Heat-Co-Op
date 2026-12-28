@@ -513,6 +513,8 @@ func _unbake() -> void:
 
 func _settle() -> void:
 	await get_tree().create_timer(4.0).timeout
+	if has_meta("alive"):
+		return
 	if managed:
 		await get_tree().create_timer(SEVERED_LIFE-4.0).timeout
 		for body in _severed:

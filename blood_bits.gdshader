@@ -40,7 +40,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = tint;
+	ALBEDO = tint * mix(1.0, 0.72, wet);
 	ROUGHNESS = mix(0.8, 0.25, wet);
 	SPECULAR = 0.4;
 }

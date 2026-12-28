@@ -456,6 +456,7 @@ func _build_scene(peer: int, player: CharacterBody3D, state: Dictionary) -> void
 	body.set_outfit(player.gear.outfit if player.is_multiplayer_authority() else preload("res://outfit_catalog.gd").decode(maxi(0,player._remote_outfit)),player.gear.dyes if player.is_multiplayer_authority() else player._remote_dyes)
 	state.body = body
 	state.blood = _blood_of(player.model)
+	body.batter(player.model.gash,player.model.bruise,player.model.bloody_fists)
 	_bleed(body,state.blood)
 	if state.kind==&"sleep":
 		body.undress(true)
@@ -502,6 +503,8 @@ static func _bleed(model: Node3D, amount: float) -> void:
 	for key in ["crew_body","crew_body_female"]:
 		if model.has_meta(key):
 			model.get_meta(key).set_shader_parameter("blood",amount)
+	if amount<=0.02 and model.has_method("wipe_face"):
+		model.wipe_face(false)
 
 
 ## Freie Stelle für die Kamera rund um die Szene.
