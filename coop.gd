@@ -94,6 +94,8 @@ var wounds: Node3D
 var storage: Node3D
 var execution: Node3D
 var cover: Node
+var world_xp: Node
+var alleys: Node3D
 var knockout: Node
 var street_cops: Node
 var bodies: Node3D
@@ -211,6 +213,12 @@ func _ready() -> void:
 	quests = preload("res://county_quests.gd").new()
 	add_child(quests)
 	quests.setup(self)
+	world_xp = preload("res://county_world_xp.gd").new()
+	add_child(world_xp)
+	world_xp.setup(self)
+	alleys = preload("res://county_alleys.gd").new()
+	add_child(alleys)
+	alleys.setup(self)
 	tumble = preload("res://county_tumble.gd").new()
 	add_child(tumble)
 	tumble.setup(self)
@@ -797,6 +805,7 @@ func _process(delta: float) -> void:
 		player.hud.queue_redraw()
 	player.hud.county_money = market.account(multiplayer.get_unique_id()).money
 	player.hud.county_xp = int(market.account(multiplayer.get_unique_id()).xp)
+	player.hud.world_progress = world_xp.bar()
 	player.hud.update_county(clock.label(),title,difficulty,_active_panel == null,crime.can_change_mask(multiplayer.get_unique_id(),player))
 	var raiding: bool = crime.viable(building) and building.has_method("_load_upper_room") and building.pursuit_contains(player.global_position)
 	if raiding:
@@ -1573,6 +1582,8 @@ func _start_solo(message: String) -> void:
 	gangs.reset_session()
 	extras.reset_session()
 	quests.reset_session()
+	alleys.reset_session()
+	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()
@@ -1620,6 +1631,8 @@ func _host() -> void:
 	gangs.reset_session()
 	extras.reset_session()
 	quests.reset_session()
+	alleys.reset_session()
+	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()
@@ -1672,6 +1685,8 @@ func _join() -> void:
 	gangs.reset_session()
 	extras.reset_session()
 	quests.reset_session()
+	alleys.reset_session()
+	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()
 	wounds.reset_session()
@@ -1866,6 +1881,7 @@ func _roster_ready(roster: Array) -> void:
 			bar.cast.sync_peer(peer_id)
 		extras.sync_peer(peer_id)
 		quests.sync_peer(peer_id)
+		world_xp.sync_peer(peer_id)
 		gangs.sync_peer(peer_id)
 		races._share_heirs.rpc_id(peer_id,races.heirs)
 		military_base.sync_peer(peer_id)

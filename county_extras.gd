@@ -10,7 +10,7 @@ const OUTLINE := preload("res://outline.gdshader")
 const Voices := preload("res://voice_bank.gd")
 const SYNC := 0.12
 const TELL := 150.0
-const AMBIENT := [&"hero",&"influencer",&"rich",&"bodyguard",&"drunk",&"granny",&"thief",&"prophet",&"nerd",&"neighbor",&"jogger",&"tourist",&"geek"]
+const AMBIENT := [&"hero",&"influencer",&"rich",&"bodyguard",&"drunk",&"granny",&"thief",&"prophet",&"nerd",&"neighbor",&"jogger",&"tourist",&"geek",&"alley"]
 
 var world: Node3D
 ## id: {id, kind, actor, data (nur Host), label, look, net…}
@@ -83,6 +83,10 @@ func _build(id: int, kind: StringName, at: Vector3, yaw: float, look: Dictionary
 	actor.health = health
 	actor.set_meta("full_health",int(look.get("health",health)))
 	actor.set_meta("extra",id)
+	if look.has("seat"):
+		actor.chair_hip_height = float(look.seat)
+	if look.has("props"):
+		preload("res://county_alleys.gd").furnish(actor,look.props,look.furnish,float(look.get("flip",1.0)))
 	if look.has("reach"):
 		actor.detail_reach = float(look.reach)
 	for key in look.get("meta",{}):
@@ -330,6 +334,8 @@ func _voice(record: Dictionary) -> String:
 	var look: Dictionary = record.look
 	var seed_value := absi(int(look.get("seed",record.id)))
 	var worn: Dictionary = look.get("appearance",{})
+	if look.has("voice"):
+		return look.voice
 	match record.kind:
 		&"gang_boss",&"gang_double":
 			if worn.get("merchant",&"mix")!=&"mix":

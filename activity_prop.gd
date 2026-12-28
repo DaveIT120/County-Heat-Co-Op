@@ -39,6 +39,16 @@ static func build(root: Node3D, item: StringName) -> void:
 		&"water_bottle":
 			Props.cylinder(root,0.04,0.17,Vector3.ZERO,Props.material("#74b5cb"))
 			Props.cylinder(root,0.023,0.035,Vector3.UP*0.10,Props.material("#344b5a"))
+		&"beer_bottle":
+			Props.box(root,Vector3(0.066,0.17,0.066),Vector3(0,-0.02,0),Props.material("#5b3a1c",0.1,0.25))
+			Props.box(root,Vector3(0.030,0.10,0.030),Vector3(0,0.11,0),Props.material("#5b3a1c",0.1,0.25))
+			Props.box(root,Vector3(0.070,0.06,0.070),Vector3(0,-0.02,0),Props.material("#e2d3a0"))
+		&"spray_can":
+			Props.box(root,Vector3(0.062,0.17,0.062),Vector3.ZERO,Props.material("#d9566b",0.3,0.4))
+			Props.box(root,Vector3(0.040,0.035,0.040),Vector3(0,0.10,0),Props.material("#e8e4d8"))
+		&"coffee_cup":
+			Props.box(root,Vector3(0.075,0.11,0.075),Vector3.ZERO,Props.material("#e8e2d2"))
+			Props.box(root,Vector3(0.082,0.02,0.082),Vector3(0,0.06,0),Props.material("#3a2a20"))
 		&"park_book":
 			Props.box(root,Vector3(0.18,0.23,0.032),Vector3.ZERO,Props.material("#8c5154"))
 			Props.box(root,Vector3(0.16,0.20,0.036),Vector3(0.01,0,0),Props.material("#e6d9bb"))

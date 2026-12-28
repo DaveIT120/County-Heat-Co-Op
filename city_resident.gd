@@ -938,9 +938,25 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 			"Raucht einen Blunt":
 				mode = Vector2(fposmod(idle_time/8.0,1.0),-18)
 				prop = &"blunt"
-			"Trinkt Wasser","Trinkt Kaffee":
-				mode = Vector2(fposmod(idle_time*0.29,1.0),-6)
-				prop = &"water_bottle"
+			"Raucht":
+				mode = Vector2(fposmod(idle_time/8.0,1.0),-18)
+				prop = &"blunt"
+			"Trinkt Wasser","Trinkt Kaffee","Trinkt Bier":
+				mode = Vector2(fposmod(idle_time*0.29,1.0),-6) if activity=="Trinkt Wasser" else Vector2(fposmod(idle_time*0.14,1.0),-6)
+				prop = &"water_bottle" if activity=="Trinkt Wasser" else &"beer_bottle" if activity=="Trinkt Bier" else &"coffee_cup"
+			"Sprüht":
+				mode = Vector2(fposmod(idle_time*0.7,1.0),-4)
+				prop = &"spray_can"
+			"Telefoniert","Schaut aufs Handy","Macht Fotos":
+				mode = Vector2(0.5,-13)
+				prop = &"county_phone"
+			"Liest","Schaut in den Stadtplan","Spielt Karten":
+				mode = Vector2(fposmod(idle_time*0.13,1.0),-8)
+				prop = &"park_book"
+			"Unterhält sich","Verhandelt","Preist an","Schimpft","Redet mit der Wand","Singt":
+				mode = Vector2(fposmod(idle_time*(0.62 if activity=="Schimpft" else 0.34),1.0),-14)
+			"Wühlt im Müll","Schraubt am Rad","Sortiert Kisten","Räumt auf","Füttert die Katzen","Prüft das Gemüse","Trommelt","Wärmt sich","Sucht den Schlüssel":
+				mode = Vector2(fposmod(idle_time*(1.6 if activity=="Trommelt" else 0.36),1.0),-4)
 			"Dehnt sich":
 				mode = Vector2(fposmod(idle_time*0.19,1.0),-7)
 			"Liest auf der Bank","Liest am Regal":
@@ -959,6 +975,9 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 				prop = &"county_phone"
 		body.expression = _expression(activity,laying,surrender)
 		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,float(seated),duty_weapon,0.0,-1.0,Vector3(1.0,strike*2.7,0.0),mode,prop,Vector2.ZERO,0.0,false,0 if lost_arms==4 else 1)
+		if activity=="Schwankt" and not laying:
+			body._torso.rotation.z += sin(idle_time*1.3)*0.10
+			body._head.rotation.z = sin(idle_time*0.9)*0.12
 		if lost_arms!=0 and armed:
 			body.aim_one_handed(0 if lost_arms==4 else 1,gaze)
 		if surrender:

@@ -438,6 +438,9 @@ func _finish_off() -> bool:
 		if not piece.is_empty():
 			site.get_parent().furniture.start_moving(piece.key,piece.id)
 		return true
+	if _finisher==&"give":
+		site.get_parent().alleys.give(player)
+		return true
 	if _finisher==&"arrest":
 		site.get_parent().knockout.request(player)
 		return true
@@ -617,6 +620,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 			_partner = world.quests.partner(player)
 			if _partner!="":
 				list.append({"id":&"quest","key":use,"text":"Mit %s über Aufträge reden" % world.quests.person(_partner).name,"sign":"note"})
+		if free and player.input_enabled and world.alleys.beggar(player):
+			list.append({"id":&"give","key":use,"text":"$%d geben" % world.alleys.GIFT,"sign":"hand"})
 		if free and not world.home_use.movable.is_empty() and not world.furniture.placing():
 			list.append({"id":&"move_furniture","key":use,"text":"%s versetzen oder einlagern" % world.home_use.movable.label,"sign":"box"})
 		if _cleanable:

@@ -49,6 +49,7 @@ var _marker_time := 0.0
 var _marker_kind: StringName
 var county_time := ""
 var county_money := 200
+var world_progress := {}
 var county_xp := 0
 var property_label := ""
 var property_difficulty := ""
@@ -357,6 +358,13 @@ func _draw() -> void:
 		_label(Vector2(242,52),"Lv %d" % (county_xp/120),14,ACCENT,50)
 		_pen.draw_rect(Rect2(143,56,152,4),Color(1,1,1,0.13))
 		_pen.draw_rect(Rect2(143,56,152.0*float(county_xp%120)/120.0,4),Color("#7fd4ff"))
+		if not world_progress.is_empty():
+			# Weltfortschritt, für alle Spieler gemeinsam: Stufe und was als Nächstes aufgeht.
+			_pen.draw_rect(Rect2(Vector2(300,34),Vector2(168,26)), PANEL)
+			_label(Vector2(310,52),"Welt %d" % world_progress.level,14,Color("#a8e08a"),52)
+			_label(Vector2(364,51),str(world_progress.next),11,MUTED,100)
+			_pen.draw_rect(Rect2(300,56,168,4),Color(1,1,1,0.13))
+			_pen.draw_rect(Rect2(300,56,168.0*float(world_progress.share),4),Color("#8fd46a"))
 	if county_visible and not property_label.is_empty():
 		_pen.draw_rect(Rect2(Vector2(18,65),Vector2(330,45)), PANEL)
 		_label(Vector2(28,83),property_label,14,TEXT,280)

@@ -96,6 +96,12 @@ def main():
     for who, voices in {"neighbor": ("frau_1", "mann_2"), "jogger": ("frau_2",), "tourist": ("mann_1",), "geek": ("nerd",), "psycho": ("bande_3",), "crooked": ("bande_1",)}.items():
         for voice in voices:
             texts[voice] |= code.get(who, set())
+    for scene in json.load(open(os.path.join(ROOT, "assets", "street_talk.json"), encoding="utf-8")).values():
+        for block in scene["talk"]:
+            for who, line in block:
+                texts.setdefault(scene["roles"][who]["voice"], set()).add(line)
+        for role in scene["roles"]:
+            texts.setdefault(role["voice"], set()).update(role.get("beg", []))
     os.makedirs(OUT, exist_ok=True)
     loaded, table, joined, at = {}, {}, bytearray(), 0
     for who, lines in texts.items():

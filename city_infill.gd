@@ -11,6 +11,7 @@ extends Node3D
 const DATA := "res://assets/city_infill.json"
 const MAP := "res://assets/city_infill.png"
 const Props := preload("res://prop_mesh.gd")
+const Dressing := preload("res://alley_dressing.gd")
 const TILE := 64.0
 const NEAR := 190.0
 const CLOSE := 78.0
@@ -29,6 +30,10 @@ var houses: Array = []
 var homes: Array = []
 var lamps: Array = []
 var _lines: Array = []
+## Freie Plätze an den Hauswänden der Gassen: [x, z, Drehung, Breite, Thema] (county_alleys.gd)
+var spots: Array = []
+var _decor: Array = []
+var _art: Array = []
 var _solid := PackedByteArray()
 var _rows: Array[PackedInt32Array] = []
 var _wall: ShaderMaterial
@@ -47,6 +52,10 @@ func prepare(roads) -> void:
 	homes = data.homes
 	lamps = data.lamps
 	_lines = data.lines
+	var alleys: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Dressing.FILE))
+	_decor = alleys.decor
+	_art = alleys.art
+	spots = alleys.spots
 	var map: Image = (load(MAP) as Texture2D).get_image()
 	if map.is_compressed():
 		map.decompress()
@@ -55,6 +64,11 @@ func prepare(roads) -> void:
 	_solid.resize(SIZE.x*SIZE.y)
 	for i in _solid.size():
 		_solid[i] = 255 if bytes[i*3+1]>127 else 0
+	for thing in _decor:
+		# Wege führen um sperrige Dinge herum.
+		if Dressing.SOLID.has(int(thing[0])):
+			var block := Vector2i(floori(float(thing[1])+sin(float(thing[3]))*0.6),floori(float(thing[2])+cos(float(thing[3]))*0.6))-ORIGIN
+			_solid[block.y*SIZE.x+block.x] = 255
 	_index_rows()
 	# Bebaute Flächen: Hier wachsen keine Bäume, und die Karte zeigt Stadt.
 	var stamp := Image.create(SIZE.x,SIZE.y,false,Image.FORMAT_RGB8)
@@ -92,7 +106,7 @@ func build() -> void:
 	for house in houses:
 		var key := Vector2i(floori(float(house[0])/TILE),floori(float(house[1])/TILE))
 		if not tiles.has(key):
-			tiles[key] = {"walls":[],"flat":[],"gable":[],"trim":[],"lamps":[]}
+			tiles[key] = {"walls":[],"flat":[],"gable":[],"trim":[],"lamps":[],"art":[],"things":[]}
 		_house(tiles[key],house)
 	for line in _lines:
 		var key := Vector2i(floori(float(line[0])/TILE),floori(float(line[1])/TILE))
@@ -107,6 +121,26 @@ func build() -> void:
 			tiles[key].trim.append([Transform3D(turn*Basis.from_scale(Vector3(0.05,0.05,0.42)),at+way*0.21+Vector3.UP*0.16),Color("#24282b")])
 			tiles[key].trim.append([Transform3D(turn*Basis.from_scale(Vector3(0.24,0.06,0.24)),at+way*0.38+Vector3.UP*0.14),Color("#24282b")])
 			tiles[key].lamps.append([Transform3D(turn*Basis.from_scale(Vector3(0.17,0.22,0.17)),at+way*0.38),Color.WHITE])
+	for thing in _decor:
+		var key := Vector2i(floori(float(thing[1])/TILE),floori(float(thing[2])/TILE))
+		if tiles.has(key):
+			tiles[key].things.append(thing)
+			var turn := Basis(Vector3.UP,float(thing[3]))
+			var base := Vector3(float(thing[1]),0,float(thing[2]))
+			for part in Dressing.parts(int(thing[0]),int(thing[4])):
+				tiles[key].trim.append([Transform3D(turn*Basis.from_euler(part[3])*Basis.from_scale(part[1]),base+turn*part[0]),part[2]])
+	for sign in _art:
+		var key := Vector2i(floori(float(sign[1])/TILE),floori(float(sign[3])/TILE))
+		if tiles.has(key):
+			var flat := Basis(Vector3.UP,float(sign[4]))
+			if int(sign[6])==1:
+				flat = flat*Basis(Vector3.RIGHT,-PI*0.5)
+			var size := float(sign[5])
+			tiles[key].art.append([Transform3D(flat*Basis.from_scale(Vector3(size,size,1)),Vector3(float(sign[1]),float(sign[2]),float(sign[3]))),Color.WHITE,Color(float(sign[0]),0,0,0)])
+	var quad := QuadMesh.new()
+	var spray := ShaderMaterial.new()
+	spray.shader = preload("res://alley_art.gdshader")
+	spray.set_shader_parameter("sheet",load(Dressing.ART))
 	var cube := BoxMesh.new()
 	var prism := PrismMesh.new()
 	var all_walls := []
@@ -133,6 +167,18 @@ func build() -> void:
 		_batch(body,prism,plain,tile.gable,middle,NEAR,true)
 		_batch(body,cube,plain,tile.trim,middle,CLOSE,false)
 		_batch(body,cube,_lamp_paint,tile.lamps,middle,CLOSE+40.0,false)
+		_batch(body,quad,spray,tile.art,middle,CLOSE,false)
+		for thing in tile.things:
+			var block: Array = Dressing.SOLID.get(int(thing[0]),[])
+			if block.is_empty():
+				continue
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = block[1]
+			shape.shape = box
+			body.add_child(shape)
+			var turn := Basis(Vector3.UP,float(thing[3]))
+			shape.transform = Transform3D(turn,Vector3(float(thing[1]),0,float(thing[2]))-middle+turn*block[0])
 		all_walls.append_array(tile.walls)
 		all_flat.append_array(tile.flat)
 		all_gable.append_array(tile.gable)

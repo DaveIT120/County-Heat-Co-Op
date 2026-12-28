@@ -1,0 +1,3776 @@
+{
+"pause_bau": {
+"themes": [
+"baustelle",
+"werkstatt",
+"lager",
+"hinterhof"
+],
+"weight": 10,
+"roles": [
+{
+"title": "Maurer",
+"voice": "mann_1",
+"shirts": [
+"olive_tee",
+"white_tee",
+"flannel_shirt",
+"denim_jacket"
+],
+"acts": [
+"Raucht",
+"Raucht",
+"Macht Pause"
+],
+"at": [
+-0.7,
+0.55,
+20
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"beanie"
+],
+"shoes": "work_boots"
+},
+{
+"title": "Elektriker",
+"voice": "mann_2",
+"shirts": [
+"olive_tee",
+"white_tee",
+"flannel_shirt",
+"denim_jacket"
+],
+"acts": [
+"Trinkt Kaffee",
+"Macht Pause",
+"Trinkt Kaffee"
+],
+"at": [
+0.75,
+0.6,
+-25
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"shoes": "work_boots"
+},
+{
+"title": "Lehrling",
+"voice": "mann_1",
+"shirts": [
+"white_tee",
+"grey_hoodie"
+],
+"acts": [
+"Raucht",
+"Schaut aufs Handy"
+],
+"at": [
+0.2,
+1.9,
+175
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"red_cap",
+""
+],
+"shoes": "work_boots",
+"maybe": 0.6
+}
+],
+"talk": [
+[
+[
+0,
+"Zehn Minuten Pause, hat er gesagt."
+],
+[
+1,
+"Das war vor einer Stunde."
+],
+[
+0,
+"Dann läuft es doch."
+]
+],
+[
+[
+1,
+"Ich habe das blaue Kabel an das blaue Kabel gemacht."
+],
+[
+0,
+"Und?"
+],
+[
+1,
+"Jetzt geht im Nachbarhaus der Aufzug auf."
+]
+],
+[
+[
+0,
+"Die Wand ist schief."
+],
+[
+1,
+"Das Haus ist schief. Die Wand ist gerade."
+],
+[
+0,
+"Schreib das so in die Rechnung."
+]
+],
+[
+[
+0,
+"Was ist da drauf?"
+],
+[
+1,
+"Käse."
+],
+[
+0,
+"Und auf dem anderen?"
+],
+[
+1,
+"Hoffnung."
+]
+],
+[
+[
+0,
+"Mein Rücken ist zwanzig Jahre älter als ich."
+],
+[
+1,
+"Deiner redet wenigstens noch mit dir."
+]
+]
+],
+"when": ""
+},
+"raucher_kellner": {
+"themes": [
+"hinterhof",
+"muell",
+"lager",
+"markt",
+"sauber"
+],
+"weight": 9,
+"roles": [
+{
+"title": "Kellner",
+"voice": "mann_2",
+"shirts": [
+"white_shirt"
+],
+"acts": [
+"Raucht",
+"Raucht",
+"Schaut aufs Handy"
+],
+"at": [
+-0.1,
+0.42,
+0
+],
+"seat": "",
+"pants": [
+"suit_pants"
+],
+"head": [
+""
+],
+"shoes": "dress_shoes"
+}
+],
+"talk": [
+[
+[
+0,
+"Tisch vier will das Schnitzel ohne Schnitzel."
+]
+],
+[
+[
+0,
+"Eine noch, dann kündige ich. Sag ich seit neun Jahren."
+]
+],
+[
+[
+0,
+"Der Koch weint wieder. Diesmal nicht wegen der Zwiebeln."
+]
+],
+[
+[
+0,
+"Wenn der Chef fragt: Ich bringe den Müll raus."
+]
+]
+],
+"when": ""
+},
+"raucher_paar": {
+"themes": [
+"sauber",
+"hinterhof",
+"bunt",
+"raeder"
+],
+"weight": 7,
+"roles": [
+{
+"title": "Bürokraft",
+"voice": "frau_1",
+"shirts": [
+"white_shirt",
+"burgundy_tee"
+],
+"acts": [
+"Raucht",
+"Hört zu"
+],
+"at": [
+-0.5,
+0.5,
+60
+],
+"seat": "",
+"pants": [
+"suit_pants",
+"dark_jeans"
+],
+"head": [
+""
+]
+},
+{
+"title": "Kollege",
+"voice": "mann_1",
+"shirts": [
+"county_blazer",
+"white_shirt"
+],
+"acts": [
+"Raucht",
+"Trinkt Kaffee"
+],
+"at": [
+0.55,
+0.55,
+-60
+],
+"seat": "",
+"pants": [
+"suit_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Ich höre am Montag auf."
+],
+[
+1,
+"Mit dem Rauchen?"
+],
+[
+0,
+"Mit den Montagen."
+]
+],
+[
+[
+1,
+"Hast du die Mail vom Chef gelesen?"
+],
+[
+0,
+"Nur den Betreff. Der hat gereicht."
+]
+],
+[
+[
+0,
+"Im Drucker steckt wieder ein Butterbrot."
+],
+[
+1,
+"Belegt?"
+],
+[
+0,
+"Mit der Quartalsabrechnung."
+]
+],
+[
+[
+1,
+"Dieter hat heute gelächelt."
+],
+[
+0,
+"Ruf jemanden an."
+]
+]
+],
+"when": ""
+},
+"koeche": {
+"themes": [
+"hinterhof",
+"markt",
+"muell",
+"lager"
+],
+"weight": 7,
+"roles": [
+{
+"title": "Koch",
+"voice": "bande_2",
+"shirts": [
+"white_shirt",
+"white_tee"
+],
+"acts": [
+"Macht Pause",
+"Raucht"
+],
+"at": [
+-0.6,
+0.5,
+30
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"beanie"
+]
+},
+{
+"title": "Küchenhilfe",
+"voice": "frau_2",
+"shirts": [
+"white_tee"
+],
+"acts": [
+"Trinkt Wasser",
+"Dehnt sich"
+],
+"at": [
+0.7,
+0.8,
+-40
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie",
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Der Gast sagt, die Suppe ist zu heiß."
+],
+[
+1,
+"Und dann?"
+],
+[
+0,
+"Zu kalt. Ich habe gewartet, bis er weint."
+]
+],
+[
+[
+1,
+"Wie lange hält sich eigentlich Kartoffelsalat?"
+],
+[
+0,
+"Länger als deine letzte Beziehung."
+]
+],
+[
+[
+0,
+"Heute gibt es Resteessen."
+],
+[
+1,
+"Das hatten wir gestern."
+],
+[
+0,
+"Ja. Die Reste davon."
+]
+]
+],
+"when": ""
+},
+"obdach_nett": {
+"themes": [
+"obdach",
+"verlassen",
+"muell",
+"bunt",
+"trinker",
+"hinterhof"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Obdachloser",
+"voice": "prophet",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Sitzt da",
+"Sitzt da",
+"Trinkt Kaffee"
+],
+"at": [
+0,
+0.55,
+0
+],
+"seat": "pappe",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie",
+"",
+"bucket_hat"
+],
+"beard": true,
+"beg": [
+"Danke dir! Heute gibt es Suppe.",
+"Mensch, danke. Pass auf dich auf.",
+"Du bist einer von den Guten."
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Schönen Tag dir! Doch, ehrlich."
+]
+],
+[
+[
+0,
+"Du hast heute was Gutes vor. Ich sehe so was."
+]
+],
+[
+[
+0,
+"Hast du vielleicht ein bisschen Kleingeld?"
+]
+]
+],
+"when": ""
+},
+"obdach_muerrisch": {
+"themes": [
+"obdach",
+"verlassen",
+"muell",
+"bunt",
+"trinker",
+"hinterhof"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Obdachloser",
+"voice": "bande_1",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Sitzt da",
+"Raucht"
+],
+"at": [
+0,
+0.55,
+0
+],
+"seat": "pappe",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie",
+"",
+"bucket_hat"
+],
+"beard": true,
+"beg": [
+"Na also. Geht doch.",
+"Fünf? Wegen der Inflation nehme ich auch zehn.",
+"Hm. Danke. Und jetzt aus der Sonne."
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Du stehst mir in der Sonne."
+]
+],
+[
+[
+0,
+"Das ist mein Wohnzimmer. Schuhe aus!"
+]
+],
+[
+[
+0,
+"Noch so ein Tourist."
+]
+]
+],
+"when": ""
+},
+"obdach_weise": {
+"themes": [
+"obdach",
+"verlassen",
+"muell",
+"bunt",
+"trinker",
+"hinterhof"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Straßenphilosoph",
+"voice": "prophet",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Liest",
+"Sitzt da"
+],
+"at": [
+0,
+0.55,
+0
+],
+"seat": "pappe",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie",
+"",
+"bucket_hat"
+],
+"beard": true,
+"beg": [
+"Geben macht reicher. Frag mich nicht, wie.",
+"Ein Rat dafür: Traue keinem Mann mit zwei Uhren.",
+"Danke. Die Bosse dieser Stadt sind auch nur müde Männer."
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Wer nichts hat, dem kann keiner die Haustür eintreten."
+]
+],
+[
+[
+0,
+"Ich hatte drei Autos. Jetzt habe ich Ruhe."
+]
+],
+[
+[
+0,
+"Die Stadt schläft nie. Ich auch nicht. Es zieht."
+]
+]
+],
+"when": ""
+},
+"obdach_wirr": {
+"themes": [
+"obdach",
+"verlassen",
+"muell",
+"bunt",
+"trinker",
+"hinterhof"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Obdachlose",
+"voice": "granny",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Sitzt da",
+"Wühlt im Müll"
+],
+"at": [
+0,
+0.55,
+0
+],
+"seat": "pappe",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie",
+"",
+"bucket_hat"
+],
+"beard": true,
+"beg": [
+"Ein Schein! Der Hydrant wird neidisch sein.",
+"Ich ernenne dich zum Staatssekretär.",
+"Fünf Euro? Dollar? Muscheln? Ich nehme alles."
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Die Tauben haben heute Betriebsversammlung."
+]
+],
+[
+[
+0,
+"Pssst! Der Hydrant hört mit."
+]
+],
+[
+[
+0,
+"Ich war mal Ministerin für Knöpfe."
+]
+]
+],
+"when": ""
+},
+"obdach_schlaeft": {
+"themes": [
+"obdach",
+"verlassen",
+"muell",
+"bunt",
+"trinker",
+"hinterhof"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Obdachloser",
+"voice": "drunk",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Schläft"
+],
+"at": [
+0,
+0.62,
+90
+],
+"seat": "matte",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie",
+"",
+"bucket_hat"
+],
+"beard": true,
+"beg": [
+"Mmh … danke, Chef …",
+"… lassen Sie es auf dem Kopfkissen …"
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Noch fünf Minuten …"
+]
+],
+[
+[
+0,
+"Mama, ich will heute nicht zur Schule …"
+]
+]
+],
+"when": ""
+},
+"obdach_musik": {
+"themes": [
+"obdach",
+"verlassen",
+"muell",
+"bunt",
+"trinker",
+"hinterhof"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Straßenmusiker ohne Instrument",
+"voice": "drunk",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Singt",
+"Singt",
+"Trinkt Wasser"
+],
+"at": [
+0,
+0.55,
+0
+],
+"seat": "pappe",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie",
+"",
+"bucket_hat"
+],
+"beard": true,
+"beg": [
+"Der nächste Refrain ist für dich!",
+"Danke! Ich spare auf eine Gitarre. Oder ein Brötchen."
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Dumdidum. Den Rest habe ich verpfändet."
+]
+],
+[
+[
+0,
+"Das war mein größter Hit. Hat nur nie einer gehört."
+]
+],
+[
+[
+0,
+"Musikwünsche? Ich kann nur den einen."
+]
+]
+],
+"when": ""
+},
+"obdach_stolz": {
+"themes": [
+"obdach",
+"verlassen",
+"muell",
+"bunt",
+"trinker",
+"hinterhof"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Ehemaliger Koch",
+"voice": "mann_1",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Sitzt da",
+"Liest"
+],
+"at": [
+0,
+0.55,
+0
+],
+"seat": "pappe",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie",
+"",
+"bucket_hat"
+],
+"beard": true,
+"beg": [
+"Das zahle ich zurück. Ich schreibe es auf.",
+"Danke. Ich merke mir dein Gesicht."
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Ich will kein Mitleid. Kleingeld geht aber."
+]
+],
+[
+[
+0,
+"Früher habe ich für Minister gekocht. Die haben auch nicht bezahlt."
+]
+],
+[
+[
+0,
+"Morgen habe ich ein Vorstellungsgespräch. Wirklich."
+]
+]
+],
+"when": ""
+},
+"obdach_gruppe": {
+"themes": [
+"obdach",
+"verlassen",
+"trinker"
+],
+"weight": 6,
+"roles": [
+{
+"title": "Obdachloser",
+"voice": "prophet",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Wärmt sich",
+"Sitzt da"
+],
+"at": [
+-0.8,
+0.8,
+40
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"beard": true,
+"beg": [
+"Teilen wir durch drei!"
+]
+},
+{
+"title": "Obdachlose",
+"voice": "granny",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Wärmt sich",
+"Trinkt Kaffee"
+],
+"at": [
+0.8,
+0.8,
+-40
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"beg": [
+"Danke, Schatz."
+]
+},
+{
+"title": "Obdachloser",
+"voice": "drunk",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Wärmt sich"
+],
+"at": [
+0.1,
+2.2,
+180
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"beard": true
+}
+],
+"talk": [
+[
+[
+0,
+"Heute Nacht wird es kalt."
+],
+[
+1,
+"Das hast du im Juli auch gesagt."
+],
+[
+0,
+"Irgendwann stimmt es."
+]
+],
+[
+[
+1,
+"Wer hat meinen zweiten Handschuh?"
+],
+[
+2,
+"Du hattest nie einen zweiten."
+],
+[
+1,
+"Dann will ich ihn erst recht."
+]
+],
+[
+[
+2,
+"Wenn ich im Lotto gewinne, kaufe ich die ganze Gasse."
+],
+[
+0,
+"Und dann?"
+],
+[
+2,
+"Dann verlange ich Miete von dir."
+]
+]
+],
+"when": "",
+"prop": "tonne"
+},
+"trinker": {
+"themes": [
+"trinker",
+"verlassen",
+"bunt",
+"obdach",
+"hinterhof"
+],
+"weight": 9,
+"roles": [
+{
+"title": "Trinker",
+"voice": "drunk",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Trinkt Bier",
+"Trinkt Bier",
+"Schwankt"
+],
+"at": [
+-0.75,
+0.55,
+25
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"beard": true
+},
+{
+"title": "Trinker",
+"voice": "bande_1",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Trinkt Bier",
+"Lacht"
+],
+"at": [
+0.7,
+0.55,
+-25
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+]
+},
+{
+"title": "Trinker",
+"voice": "drunk",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Schwankt",
+"Trinkt Bier"
+],
+"at": [
+0.0,
+1.9,
+180
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"maybe": 0.6
+}
+],
+"talk": [
+[
+[
+0,
+"Ich trinke nur, wenn ich allein bin. Oder nicht allein."
+],
+[
+1,
+"Und sonst?"
+],
+[
+0,
+"Sonst auch."
+]
+],
+[
+[
+1,
+"Das ist mein letztes Bier."
+],
+[
+0,
+"Für heute?"
+],
+[
+1,
+"Für diese Minute."
+]
+],
+[
+[
+0,
+"Ich kann jederzeit aufhören."
+],
+[
+1,
+"Womit?"
+],
+[
+0,
+"Hab ich vergessen."
+]
+],
+[
+[
+1,
+"Wetten, ich kann auf einem Bein stehen?"
+],
+[
+0,
+"Du sitzt."
+],
+[
+1,
+"Dann habe ich schon gewonnen."
+]
+],
+[
+[
+0,
+"Prost auf Gerd."
+],
+[
+1,
+"Ist der gestorben?"
+],
+[
+0,
+"Nein. Umgezogen."
+]
+]
+],
+"when": ""
+},
+"trinker_solo": {
+"themes": [
+"trinker",
+"verlassen",
+"muell"
+],
+"weight": 6,
+"roles": [
+{
+"title": "Betrunkener",
+"voice": "drunk",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Schwankt",
+"Trinkt Bier",
+"Redet mit der Wand"
+],
+"at": [
+0,
+0.7,
+180
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Und du sagst auch nichts dazu, was, Wand?"
+]
+],
+[
+[
+0,
+"Diese Gasse war gestern noch breiter."
+]
+],
+[
+[
+0,
+"Ich bin nicht betrunken. Der Boden ist müde."
+]
+],
+[
+[
+0,
+"Entschuldigung, wohnen Sie hier? Wohne ICH hier?"
+]
+]
+],
+"when": ""
+},
+"deal": {
+"themes": [
+"bunt",
+"verlassen",
+"muell",
+"lager",
+"hinterhof",
+"trinker"
+],
+"weight": 8,
+"roles": [
+{
+"title": "Mann mit Kapuze",
+"voice": "bande_3",
+"shirts": [
+"black_hoodie"
+],
+"acts": [
+"Schaut sich um",
+"Verhandelt"
+],
+"at": [
+-0.4,
+0.6,
+70
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"black_cap",
+""
+],
+"shady": true,
+"loot": 1
+},
+{
+"title": "Kunde",
+"voice": "thief",
+"shirts": [
+"grey_hoodie",
+"track_jacket"
+],
+"acts": [
+"Verhandelt",
+"Schaut sich um"
+],
+"at": [
+0.5,
+0.7,
+-70
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"shady": true
+}
+],
+"talk": [
+[
+[
+0,
+"Hast du das Geld?"
+],
+[
+1,
+"Nimmst du Karte?"
+],
+[
+0,
+"Seh ich aus wie ein Supermarkt?"
+]
+],
+[
+[
+1,
+"Ist das auch gute Ware?"
+],
+[
+0,
+"Bio. Mein Vetter hat einen Balkon."
+]
+],
+[
+[
+0,
+"Nicht so laut."
+],
+[
+1,
+"Ich hab doch gar nichts gesagt."
+],
+[
+0,
+"Du atmest auffällig."
+]
+],
+[
+[
+1,
+"Das sind zwei Gramm weniger."
+],
+[
+0,
+"Das ist Luftfeuchtigkeit."
+]
+]
+],
+"when": "",
+"stay": 8
+},
+"paket": {
+"themes": [
+"lager",
+"werkstatt",
+"verlassen",
+"muell"
+],
+"weight": 6,
+"roles": [
+{
+"title": "Hehler",
+"voice": "bande_1",
+"shirts": [
+"leather_jacket",
+"track_jacket"
+],
+"acts": [
+"Verhandelt",
+"Schaut sich um"
+],
+"at": [
+-0.6,
+0.8,
+80
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"shady": true,
+"loot": 2
+},
+{
+"title": "Lieferant",
+"voice": "bande_2",
+"shirts": [
+"black_hoodie",
+"grey_hoodie",
+"track_jacket",
+"denim_jacket",
+"leather_jacket"
+],
+"acts": [
+"Verhandelt"
+],
+"at": [
+0.6,
+0.8,
+-80
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"shady": true
+},
+{
+"title": "Aufpasser",
+"voice": "bande_3",
+"shirts": [
+"black_hoodie",
+"grey_hoodie",
+"track_jacket",
+"denim_jacket",
+"leather_jacket"
+],
+"acts": [
+"Schaut sich um",
+"Raucht"
+],
+"at": [
+0.2,
+2.4,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"shady": true,
+"maybe": 0.5
+}
+],
+"talk": [
+[
+[
+0,
+"Vom Laster gefallen, ja?"
+],
+[
+1,
+"Mehrmals. Aus dem dritten Stock."
+]
+],
+[
+[
+1,
+"Zwanzig Fernseher."
+],
+[
+0,
+"Das sind Mikrowellen."
+],
+[
+1,
+"Mit kleinem Programm."
+]
+],
+[
+[
+0,
+"Keine Namen!"
+],
+[
+1,
+"Klar, Manfred."
+],
+[
+0,
+"Ich hasse dich."
+]
+]
+],
+"when": "",
+"stay": 8
+},
+"clique": {
+"themes": [
+"bunt",
+"trinker",
+"verlassen",
+"raeder",
+"werkstatt"
+],
+"weight": 9,
+"roles": [
+{
+"title": "Typ aus dem Block",
+"voice": "bande_2",
+"shirts": [
+"black_hoodie",
+"grey_hoodie",
+"track_jacket",
+"denim_jacket",
+"leather_jacket"
+],
+"acts": [
+"Hängt ab",
+"Raucht"
+],
+"at": [
+-0.9,
+0.42,
+25
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"shoes": "white_sneakers"
+},
+{
+"title": "Typ aus dem Block",
+"voice": "bande_3",
+"shirts": [
+"black_hoodie",
+"grey_hoodie",
+"track_jacket",
+"denim_jacket",
+"leather_jacket"
+],
+"acts": [
+"Hängt ab",
+"Schaut aufs Handy"
+],
+"at": [
+0.1,
+0.45,
+0
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"shoes": "red_sneakers"
+},
+{
+"title": "Typ aus dem Block",
+"voice": "bande_1",
+"shirts": [
+"black_hoodie",
+"grey_hoodie",
+"track_jacket",
+"denim_jacket",
+"leather_jacket"
+],
+"acts": [
+"Hängt ab",
+"Lacht"
+],
+"at": [
+0.95,
+1.3,
+-120
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"maybe": 0.7
+}
+],
+"talk": [
+[
+[
+0,
+"Das ist unsere Ecke."
+],
+[
+1,
+"Die gehört der Stadt."
+],
+[
+0,
+"Sag das nicht so laut."
+]
+],
+[
+[
+1,
+"Ich wurde heute respektiert."
+],
+[
+0,
+"Von wem?"
+],
+[
+1,
+"Von einer automatischen Tür."
+]
+],
+[
+[
+0,
+"Wer hat meine Chips gegessen?"
+],
+[
+1,
+"Welche Chips?"
+],
+[
+0,
+"Du hast Krümel im Gesicht, Bruder."
+]
+],
+[
+[
+0,
+"Morgen drehen wir ein Musikvideo."
+],
+[
+1,
+"Haben wir ein Lied?"
+],
+[
+0,
+"Wir haben ein Auto. Fast."
+]
+],
+[
+[
+1,
+"Meine Mutter ruft an."
+],
+[
+0,
+"Geh ran."
+],
+[
+1,
+"Hallo Mama. Ja. Ja, die Jacke hab ich an."
+]
+]
+],
+"when": ""
+},
+"sprayer": {
+"themes": [
+"bunt",
+"verlassen",
+"lager",
+"raeder"
+],
+"weight": 8,
+"roles": [
+{
+"title": "Sprayer",
+"voice": "nerd",
+"shirts": [
+"black_hoodie",
+"grey_hoodie"
+],
+"acts": [
+"Sprüht"
+],
+"at": [
+-0.2,
+0.75,
+180
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie",
+"black_cap"
+],
+"shady": true
+},
+{
+"title": "Steht Schmiere",
+"voice": "frau_2",
+"shirts": [
+"black_hoodie",
+"grey_hoodie",
+"track_jacket",
+"denim_jacket",
+"leather_jacket"
+],
+"acts": [
+"Schaut sich um"
+],
+"at": [
+1.3,
+1.4,
+60
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"shady": true,
+"maybe": 0.7
+}
+],
+"talk": [
+[
+[
+0,
+"Das wird ein Fuchs."
+],
+[
+1,
+"Das ist eine Kartoffel mit Ohren."
+]
+],
+[
+[
+1,
+"Beeil dich."
+],
+[
+0,
+"Kunst braucht Zeit."
+],
+[
+1,
+"Kunst braucht Beine, wenn die Streife kommt."
+]
+],
+[
+[
+0,
+"Schreibt man Freiheit mit einem oder zwei T?"
+],
+[
+1,
+"Mal einfach einen Vogel."
+]
+]
+],
+"when": ""
+},
+"nachbarn": {
+"themes": [
+"sauber",
+"garten",
+"hinterhof",
+"kinder",
+"raeder",
+"markt"
+],
+"weight": 12,
+"roles": [
+{
+"title": "Nachbarin",
+"voice": "frau_1",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Unterhält sich",
+"Hört zu"
+],
+"at": [
+-0.55,
+1.0,
+80
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+},
+{
+"title": "Nachbar",
+"voice": "mann_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Unterhält sich",
+"Hört zu"
+],
+"at": [
+0.55,
+1.0,
+-80
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"bucket_hat"
+]
+},
+{
+"title": "Nachbarin",
+"voice": "frau_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Hört zu"
+],
+"at": [
+0.1,
+2.0,
+180
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+],
+"maybe": 0.4
+}
+],
+"talk": [
+[
+[
+0,
+"Die im dritten Stock haben jetzt eine Trommel."
+],
+[
+1,
+"Ich weiß."
+],
+[
+0,
+"Und die Trommel hat Kinder."
+]
+],
+[
+[
+1,
+"Haben Sie meine Katze gesehen?"
+],
+[
+0,
+"Welche?"
+],
+[
+1,
+"Die, die mich ignoriert."
+],
+[
+0,
+"Also alle."
+]
+],
+[
+[
+0,
+"Früher konnte man hier parken."
+],
+[
+1,
+"Früher hatte hier keiner ein Auto."
+],
+[
+0,
+"Eben."
+]
+],
+[
+[
+1,
+"Schönes Wetter."
+],
+[
+0,
+"Kommt noch was."
+],
+[
+1,
+"Kommt immer was."
+]
+],
+[
+[
+0,
+"Bei Lehmanns brennt nachts immer Licht."
+],
+[
+1,
+"Vielleicht lesen die."
+],
+[
+0,
+"Lehmanns? Lesen?"
+]
+],
+[
+[
+1,
+"Ich habe Ihr Paket angenommen."
+],
+[
+0,
+"Welches?"
+],
+[
+1,
+"Das, in dem kein Kuchen mehr ist."
+]
+]
+],
+"when": ""
+},
+"paar": {
+"themes": [
+"sauber",
+"garten",
+"bunt",
+"raeder"
+],
+"weight": 6,
+"roles": [
+{
+"title": "Verliebte",
+"voice": "frau_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Lächelt",
+"Hört zu"
+],
+"at": [
+-0.35,
+0.8,
+85
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+},
+{
+"title": "Verliebter",
+"voice": "mann_1",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Lächelt",
+"Unterhält sich"
+],
+"at": [
+0.35,
+0.8,
+-85
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+1,
+"Du bist wie ein Sonnenaufgang."
+],
+[
+0,
+"Zu früh und zu hell?"
+],
+[
+1,
+"Genau."
+]
+],
+[
+[
+0,
+"Woran denkst du?"
+],
+[
+1,
+"An dich."
+],
+[
+0,
+"Und wirklich?"
+],
+[
+1,
+"An Döner."
+]
+],
+[
+[
+1,
+"Ich schreibe dir ein Gedicht."
+],
+[
+0,
+"Bitte nicht wieder eins über den Bus."
+]
+]
+],
+"when": ""
+},
+"streit": {
+"themes": [
+"hinterhof",
+"kinder",
+"bunt",
+"muell"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Wütende Frau",
+"voice": "frau_1",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Schimpft"
+],
+"at": [
+-0.6,
+1.0,
+85
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+},
+{
+"title": "Mann mit schlechtem Gewissen",
+"voice": "mann_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Hört zu",
+"Schaut auf den Boden"
+],
+"at": [
+0.6,
+1.0,
+-85
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Du hast meine Pflanze verkauft?"
+],
+[
+1,
+"Sie war am Sterben."
+],
+[
+0,
+"Das war ein Kaktus!"
+]
+],
+[
+[
+0,
+"Wo warst du gestern?"
+],
+[
+1,
+"Hier."
+],
+[
+0,
+"Ich war hier!"
+],
+[
+1,
+"Dann … woanders."
+]
+],
+[
+[
+0,
+"Drei Stunden, Klaus!"
+],
+[
+1,
+"Der Baumarkt war so schön."
+]
+]
+],
+"when": ""
+},
+"katzenfrau": {
+"themes": [
+"garten",
+"sauber",
+"kinder",
+"hinterhof"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Katzenfreundin",
+"voice": "granny",
+"shirts": [
+"brown_leather_jacket",
+"burgundy_tee"
+],
+"acts": [
+"Füttert die Katzen",
+"Lächelt"
+],
+"at": [
+0,
+0.9,
+200
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"bucket_hat",
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Komm, Bürgermeister. Es gibt Leber."
+]
+],
+[
+[
+0,
+"Die da heißt Finanzamt. Die nimmt immer alles."
+]
+],
+[
+[
+0,
+"Nicht drängeln! Der Reihe nach, wie beim Arzt."
+]
+]
+],
+"when": ""
+},
+"leser": {
+"themes": [
+"sauber",
+"garten",
+"raeder"
+],
+"weight": 6,
+"roles": [
+{
+"title": "Leser",
+"voice": "mann_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Liest"
+],
+"at": [
+0,
+0.5,
+0
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"beanie"
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Der Mörder ist der Gärtner. Steht hinten drauf."
+]
+],
+[
+[
+0,
+"Hier ist es ruhiger als in der Bücherei. Meistens."
+]
+]
+],
+"when": ""
+},
+"telefon": {
+"themes": [
+"sauber",
+"hinterhof",
+"raeder",
+"markt",
+"lager"
+],
+"weight": 8,
+"roles": [
+{
+"title": "Telefoniert",
+"voice": "mann_1",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee",
+"county_blazer"
+],
+"acts": [
+"Telefoniert",
+"Telefoniert",
+"Geht auf und ab"
+],
+"at": [
+0,
+0.9,
+30
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Nein. Nein. Ja. Nein. Was war die Frage?"
+]
+],
+[
+[
+0,
+"Ich bin in fünf Minuten da. Ich gehe jetzt los. Morgen."
+]
+],
+[
+[
+0,
+"Verkaufen! Alles! Auch den Goldfisch!"
+]
+],
+[
+[
+0,
+"Ich stehe im Funkloch. Doch, ich höre dich gut."
+]
+]
+],
+"when": ""
+},
+"telefon_f": {
+"themes": [
+"sauber",
+"hinterhof",
+"kinder",
+"garten"
+],
+"weight": 6,
+"roles": [
+{
+"title": "Telefoniert",
+"voice": "frau_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Telefoniert"
+],
+"at": [
+0,
+0.8,
+-20
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Und dann hat er mir einen Schraubenzieher geschenkt. Zum Jahrestag!"
+]
+],
+[
+[
+0,
+"Ich leg jetzt auf. Du auch. Du zuerst."
+]
+],
+[
+[
+0,
+"Er heißt Torsten. Ich weiß. Aber er kann nichts dafür."
+]
+]
+],
+"when": ""
+},
+"fahrrad": {
+"themes": [
+"raeder",
+"werkstatt",
+"hinterhof",
+"sauber"
+],
+"weight": 7,
+"roles": [
+{
+"title": "Fahrradbastler",
+"voice": "mann_2",
+"shirts": [
+"olive_tee",
+"white_tee",
+"flannel_shirt",
+"denim_jacket"
+],
+"acts": [
+"Schraubt am Rad"
+],
+"at": [
+-0.4,
+0.95,
+150
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+]
+},
+{
+"title": "Schaut zu",
+"voice": "frau_1",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Hört zu",
+"Trinkt Kaffee"
+],
+"at": [
+0.8,
+1.3,
+-120
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+],
+"maybe": 0.7
+}
+],
+"talk": [
+[
+[
+1,
+"Gehört das Rad dir?"
+],
+[
+0,
+"Das Vorderrad."
+]
+],
+[
+[
+0,
+"Fertig. Vier Teile sind übrig."
+],
+[
+1,
+"Ist das gut?"
+],
+[
+0,
+"Es ist leichter geworden."
+]
+],
+[
+[
+1,
+"Quietscht es noch?"
+],
+[
+0,
+"Nein. Jetzt schreit es."
+]
+]
+],
+"when": ""
+},
+"haendler": {
+"themes": [
+"markt",
+"lager",
+"garten"
+],
+"weight": 6,
+"roles": [
+{
+"title": "Markthändler",
+"voice": "bande_1",
+"shirts": [
+"flannel_shirt",
+"olive_tee"
+],
+"acts": [
+"Sortiert Kisten",
+"Preist an"
+],
+"at": [
+-0.5,
+0.7,
+40
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"bucket_hat",
+"red_cap"
+]
+},
+{
+"title": "Kundin",
+"voice": "granny",
+"shirts": [
+"burgundy_tee",
+"brown_leather_jacket"
+],
+"acts": [
+"Prüft das Gemüse"
+],
+"at": [
+0.6,
+1.2,
+-100
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Frische Tomaten! Gestern noch grün!"
+],
+[
+1,
+"Und vorgestern?"
+],
+[
+0,
+"Gurken."
+]
+],
+[
+[
+1,
+"Der Apfel hat ein Loch."
+],
+[
+0,
+"Das ist die Belüftung."
+]
+],
+[
+[
+1,
+"Was kosten die Eier?"
+],
+[
+0,
+"Die Hühner Überwindung."
+]
+]
+],
+"when": ""
+},
+"sport": {
+"themes": [
+"raeder",
+"sauber",
+"kinder",
+"garten"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Sportlerin",
+"voice": "frau_2",
+"shirts": [
+"white_tee",
+"red_track_jacket"
+],
+"acts": [
+"Dehnt sich",
+"Dehnt sich",
+"Trinkt Wasser"
+],
+"at": [
+0,
+0.9,
+0
+],
+"seat": "",
+"pants": [
+"track_pants"
+],
+"head": [
+""
+],
+"shoes": "white_sneakers"
+}
+],
+"talk": [
+[
+[
+0,
+"Noch vier Kilometer. Oder ich nehme den Bus."
+]
+],
+[
+[
+0,
+"Mein Trainer sagt, Schmerz ist nur Gefühl. Mein Trainer ist eine App."
+]
+]
+],
+"when": ""
+},
+"rentner": {
+"themes": [
+"sauber",
+"garten",
+"kinder",
+"hinterhof"
+],
+"weight": 7,
+"roles": [
+{
+"title": "Rentner",
+"voice": "schorsch",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket"
+],
+"acts": [
+"Schaut der Gasse zu"
+],
+"at": [
+-0.45,
+0.5,
+5
+],
+"seat": "bank",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"bucket_hat",
+"fedora"
+]
+},
+{
+"title": "Rentner",
+"voice": "egon",
+"shirts": [
+"flannel_shirt",
+"white_shirt"
+],
+"acts": [
+"Schaut der Gasse zu",
+"Liest"
+],
+"at": [
+0.45,
+0.5,
+-5
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"bucket_hat",
+""
+],
+"sit": true
+}
+],
+"talk": [
+[
+[
+0,
+"Da geht wieder einer."
+],
+[
+1,
+"Wohin?"
+],
+[
+0,
+"Vorbei."
+]
+],
+[
+[
+1,
+"Mein Knie sagt Regen."
+],
+[
+0,
+"Meins sagt gar nichts mehr."
+]
+],
+[
+[
+0,
+"Wir hatten ja nichts."
+],
+[
+1,
+"Doch. Rücken."
+]
+],
+[
+[
+1,
+"Kennst du den?"
+],
+[
+0,
+"Nein."
+],
+[
+1,
+"Dann ist er verdächtig."
+]
+]
+],
+"when": ""
+},
+"tourist": {
+"themes": [
+"sauber",
+"bunt",
+"markt",
+"garten"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Tourist",
+"voice": "mann_1",
+"shirts": [
+"hawaiian_shirt",
+"white_tee"
+],
+"acts": [
+"Macht Fotos",
+"Schaut in den Stadtplan"
+],
+"at": [
+-0.4,
+1.3,
+170
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"bucket_hat"
+]
+},
+{
+"title": "Touristin",
+"voice": "frau_1",
+"shirts": [
+"white_tee"
+],
+"acts": [
+"Schaut in den Stadtplan",
+"Hört zu"
+],
+"at": [
+0.5,
+1.4,
+-160
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"bucket_hat"
+],
+"maybe": 0.8
+}
+],
+"talk": [
+[
+[
+1,
+"Laut Plan stehen wir in einem Fluss."
+],
+[
+0,
+"Dann ist er tief."
+]
+],
+[
+[
+0,
+"Typisch! Eine echte Mülltonne!"
+],
+[
+1,
+"Mach eins mit mir davor."
+]
+],
+[
+[
+1,
+"Im Reiseführer steht: urig."
+],
+[
+0,
+"Ich dachte, das heißt sauber."
+]
+]
+],
+"when": ""
+},
+"muellmann": {
+"themes": [
+"muell",
+"hinterhof",
+"lager",
+"sauber"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Müllwerker",
+"voice": "bande_1",
+"shirts": [
+"olive_tee",
+"flannel_shirt"
+],
+"acts": [
+"Räumt auf",
+"Räumt auf",
+"Macht Pause"
+],
+"at": [
+0,
+0.8,
+170
+],
+"seat": "",
+"pants": [
+"cargo_pants"
+],
+"head": [
+"red_cap",
+"beanie"
+],
+"shoes": "work_boots"
+}
+],
+"talk": [
+[
+[
+0,
+"Gelber Sack in der braunen Tonne. Da kriegst du Tränen."
+]
+],
+[
+[
+0,
+"Was die Leute wegwerfen! Gestern ein ganzes Klavier. In Scheiben."
+]
+]
+],
+"when": ""
+},
+"karten": {
+"themes": [
+"trinker",
+"sauber",
+"hinterhof",
+"kinder"
+],
+"weight": 6,
+"roles": [
+{
+"title": "Kartenspieler",
+"voice": "bande_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Spielt Karten"
+],
+"at": [
+-0.6,
+0.8,
+85
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+]
+},
+{
+"title": "Kartenspieler",
+"voice": "mann_1",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Spielt Karten"
+],
+"at": [
+0.6,
+0.8,
+-85
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Ich habe vier Asse."
+],
+[
+1,
+"Ich auch."
+],
+[
+0,
+"Dann mischen wir wohl neu."
+]
+],
+[
+[
+1,
+"Wir spielen Skat."
+],
+[
+0,
+"Zu zweit?"
+],
+[
+1,
+"Der dritte zahlt nie."
+]
+],
+[
+[
+0,
+"Du schaust in meine Karten!"
+],
+[
+1,
+"Du hältst sie falsch herum."
+]
+]
+],
+"when": "",
+"prop": "kiste"
+},
+"umzug": {
+"themes": [
+"lager",
+"sauber",
+"hinterhof",
+"raeder"
+],
+"weight": 4,
+"roles": [
+{
+"title": "Umzugshelfer",
+"voice": "bande_1",
+"shirts": [
+"olive_tee",
+"white_tee",
+"flannel_shirt",
+"denim_jacket"
+],
+"acts": [
+"Sucht den Schlüssel",
+"Macht Pause"
+],
+"at": [
+-0.6,
+0.9,
+60
+],
+"seat": "",
+"pants": [
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+]
+},
+{
+"title": "Umzugshelfer",
+"voice": "mann_2",
+"shirts": [
+"olive_tee",
+"white_tee",
+"flannel_shirt",
+"denim_jacket"
+],
+"acts": [
+"Macht Pause",
+"Trinkt Wasser"
+],
+"at": [
+0.7,
+0.9,
+-60
+],
+"seat": "karton",
+"pants": [
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Welcher Stock?"
+],
+[
+1,
+"Der fünfte."
+],
+[
+0,
+"Aufzug?"
+],
+[
+1,
+"Du bist der Aufzug."
+]
+],
+[
+[
+1,
+"In der Kiste klappert was."
+],
+[
+0,
+"Vorher nicht."
+],
+[
+1,
+"Eben."
+]
+]
+],
+"when": "",
+"prop": "karton"
+},
+"wartet": {
+"themes": [
+"sauber",
+"bunt",
+"lager",
+"verlassen",
+"kinder"
+],
+"weight": 6,
+"roles": [
+{
+"title": "Wartet auf jemanden",
+"voice": "frau_1",
+"shirts": [
+"black_hoodie",
+"grey_hoodie",
+"track_jacket",
+"denim_jacket",
+"leather_jacket",
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Schaut aufs Handy",
+"Schaut sich um",
+"Raucht"
+],
+"at": [
+0,
+0.42,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"beanie"
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Er wollte um drei hier sein. Um drei gestern."
+]
+],
+[
+[
+0,
+"Wenn du vom Dating-Portal bist: Du siehst anders aus."
+]
+],
+[
+[
+0,
+"Ich stehe hier nur. Das ist erlaubt."
+]
+]
+],
+"when": ""
+},
+"musiker": {
+"themes": [
+"bunt",
+"sauber",
+"markt",
+"trinker"
+],
+"weight": 5,
+"roles": [
+{
+"title": "Trommler auf Eimern",
+"voice": "drunk",
+"shirts": [
+"hawaiian_shirt",
+"olive_tee"
+],
+"acts": [
+"Trommelt"
+],
+"at": [
+0,
+0.7,
+0
+],
+"seat": "kiste",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"bucket_hat",
+"beanie"
+],
+"beg": [
+"Yeah! Danke!",
+"Das war der Applaus, den ich gebraucht habe."
+]
+}
+],
+"talk": [
+[
+[
+0,
+"Takt habe ich. Eimer auch. Fehlt nur Publikum."
+]
+],
+[
+[
+0,
+"Der nächste Song heißt: Eimer Nummer zwei."
+]
+]
+],
+"when": ""
+},
+"geht_bummler": {
+"themes": [
+"sauber",
+"muell",
+"werkstatt",
+"bunt",
+"markt",
+"baustelle",
+"raeder",
+"garten",
+"verlassen",
+"obdach",
+"trinker",
+"kinder",
+"hinterhof",
+"lager"
+],
+"weight": 7,
+"roles": [
+{
+"title": "Spaziergänger",
+"voice": "mann_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Geht spazieren"
+],
+"at": [
+0,
+1.4,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"bucket_hat"
+],
+"walk": 1.4
+}
+],
+"talk": [
+[
+[
+0,
+"Hier war ich noch nie. Glaube ich."
+]
+],
+[
+[
+0,
+"Abkürzung! Hoffentlich."
+]
+]
+],
+"when": ""
+},
+"geht_bummlerin": {
+"themes": [
+"sauber",
+"muell",
+"werkstatt",
+"bunt",
+"markt",
+"baustelle",
+"raeder",
+"garten",
+"verlassen",
+"obdach",
+"trinker",
+"kinder",
+"hinterhof",
+"lager"
+],
+"weight": 7,
+"roles": [
+{
+"title": "Spaziergängerin",
+"voice": "frau_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Geht spazieren"
+],
+"at": [
+0,
+1.4,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"bucket_hat"
+],
+"walk": 1.4
+}
+],
+"talk": [
+[
+[
+0,
+"Hübsch hier. Bis auf alles."
+]
+],
+[
+[
+0,
+"Hier riecht es nach Waschmittel und Ärger."
+]
+]
+],
+"when": ""
+},
+"geht_oma": {
+"themes": [
+"sauber",
+"muell",
+"werkstatt",
+"bunt",
+"markt",
+"baustelle",
+"raeder",
+"garten",
+"verlassen",
+"obdach",
+"trinker",
+"kinder",
+"hinterhof",
+"lager"
+],
+"weight": 7,
+"roles": [
+{
+"title": "Oma mit Einkauf",
+"voice": "granny",
+"shirts": [
+"burgundy_tee",
+"brown_leather_jacket"
+],
+"acts": [
+"Geht spazieren"
+],
+"at": [
+0,
+1.4,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"bucket_hat"
+],
+"walk": 1.15
+}
+],
+"talk": [
+[
+[
+0,
+"Durch die Gasse bin ich schneller. Und keiner grüßt."
+]
+],
+[
+[
+0,
+"Junger Mann, Rücken gerade!"
+]
+]
+],
+"when": ""
+},
+"geht_paar": {
+"themes": [
+"sauber",
+"garten",
+"kinder",
+"markt",
+"raeder",
+"hinterhof",
+"bunt"
+],
+"weight": 6,
+"roles": [
+{
+"title": "Spaziergänger",
+"voice": "mann_1",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Geht spazieren"
+],
+"at": [
+-0.4,
+1.3,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+],
+"walk": 1.25
+},
+{
+"title": "Spaziergängerin",
+"voice": "frau_1",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Geht spazieren"
+],
+"at": [
+0.5,
+1.4,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+],
+"walk": 1.25,
+"follow": true
+}
+],
+"talk": [
+[
+[
+1,
+"Du hast gesagt, das ist eine Abkürzung."
+],
+[
+0,
+"Es ist eine. Nur länger."
+]
+],
+[
+[
+0,
+"Links oder rechts?"
+],
+[
+1,
+"Ja."
+]
+]
+],
+"when": ""
+}
+}
