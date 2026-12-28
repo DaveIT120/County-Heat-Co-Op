@@ -3772,5 +3772,635 @@
 ]
 ],
 "when": ""
+},
+"ev_ueberfall": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Räuber",
+"voice": "bande_3",
+"shirts": [
+"black_hoodie",
+"leather_jacket"
+],
+"acts": [
+"Bedroht"
+],
+"at": [
+-0.5,
+1.0,
+85
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"black_cap",
+"beanie"
+],
+"criminal": true,
+"says": {
+"weg": [
+"Misch dich nicht ein, sonst bist du dran!",
+"Weitergehen! Hier gibt es nichts zu sehen!"
+],
+"waffe": [
+"Waffe? Ich bin raus!",
+"Okay, okay! Ich geh ja schon!"
+]
+}
+},
+{
+"title": "Opfer",
+"voice": "frau_1",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Hat Angst"
+],
+"at": [
+0.5,
+0.8,
+-85
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+],
+"says": {
+"danke": [
+"Danke! Ohne dich wäre mein Handy weg.",
+"Du kamst genau richtig! Hier, nimm das.",
+"Mein Held! Ich zittere immer noch."
+]
+}
+}
+],
+"talk": [
+[
+[
+0,
+"Geld her, aber zackig!"
+],
+[
+1,
+"Ich habe nur Pfandflaschen!"
+]
+],
+[
+[
+1,
+"Hilfe! Überfall!"
+],
+[
+0,
+"Schrei leiser!"
+]
+]
+],
+"when": "",
+"event": true,
+"prop": ""
+},
+"ev_handtasche": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Handtaschendieb",
+"voice": "thief",
+"shirts": [
+"grey_hoodie",
+"track_jacket"
+],
+"acts": [
+"Flieht mit der Handtasche"
+],
+"at": [
+-1.0,
+1.6,
+90
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"black_cap"
+],
+"criminal": true,
+"says": {
+"erwischt": [
+"Au! Behalt die blöde Tasche!",
+"Da ist sowieso nur Hustenbonbon drin!"
+]
+}
+},
+{
+"title": "Rentnerin",
+"voice": "granny",
+"shirts": [
+"burgundy_tee",
+"brown_leather_jacket"
+],
+"acts": [
+"Ruft um Hilfe"
+],
+"at": [
+0.6,
+1.0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"bucket_hat"
+],
+"says": {
+"danke": [
+"Meine Tasche! Du guter Junge. Hier, für ein Eis.",
+"Danke! Da war mein Gebiss drin!"
+],
+"schade": [
+"Er ist weg. Und mit ihm meine Hustenbonbons."
+]
+}
+}
+],
+"talk": [
+[
+[
+1,
+"Haltet den Dieb! Meine Handtasche!"
+]
+]
+],
+"when": "",
+"event": true,
+"prop": ""
+},
+"ev_schlaegerei": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Streithahn",
+"voice": "drunk",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Prügelt sich"
+],
+"at": [
+-0.45,
+1.3,
+90
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"beard": true,
+"says": {
+"schluss": [
+"Na gut. Er hat angefangen.",
+"Worum ging es eigentlich?"
+],
+"klappe": [
+"Halt dich da raus!"
+]
+}
+},
+{
+"title": "Streithahn",
+"voice": "bande_1",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Prügelt sich"
+],
+"at": [
+0.45,
+1.3,
+-90
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"says": {
+"schluss": [
+"Komm, wir trinken eins.",
+"Der hat meinen Stuhl beleidigt!"
+]
+}
+}
+],
+"talk": [
+[
+[
+0,
+"Das ist MEINE Pfandflasche!"
+],
+[
+1,
+"Die hat mir zugezwinkert!"
+]
+],
+[
+[
+1,
+"Sag das noch mal!"
+],
+[
+0,
+"Ich hab's vergessen!"
+]
+]
+],
+"when": "",
+"event": true,
+"prop": ""
+},
+"ev_verletzt": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Verletzter Kurier",
+"voice": "mann_1",
+"shirts": [
+"olive_tee",
+"white_tee"
+],
+"acts": [
+"Verletzt am Boden"
+],
+"at": [
+0,
+0.8,
+90
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"says": {
+"danke": [
+"Danke … mein Rad hat gewonnen, ich nicht.",
+"Du hast mir das Leben gerettet. Oder zumindest das Knie."
+],
+"anruf": [
+"Danke für den Anruf. Ich zähle solange die Tauben."
+]
+}
+}
+],
+"talk": [
+[
+[
+0,
+"Hallo? Kann mir jemand helfen?"
+]
+],
+[
+[
+0,
+"Ich glaube, mein Bein zeigt in die falsche Richtung."
+]
+]
+],
+"when": "",
+"event": true,
+"prop": ""
+},
+"ev_geldsack": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Glückspilz",
+"voice": "influencer",
+"shirts": [
+"black_hoodie",
+"grey_hoodie",
+"track_jacket",
+"denim_jacket",
+"leather_jacket"
+],
+"acts": [
+"Sammelt Geld ein"
+],
+"at": [
+-0.8,
+1.6,
+200
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"says": {}
+},
+{
+"title": "Glückspilz",
+"voice": "nerd",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Sammelt Geld ein"
+],
+"at": [
+0.9,
+1.4,
+170
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"says": {},
+"maybe": 0.7
+}
+],
+"talk": [
+[
+[
+0,
+"Da ist ein Geldsack vom Laster gefallen! Das ist kein Diebstahl, das ist Physik!"
+]
+],
+[
+[
+0,
+"Einer für mich, noch einer für mich …"
+]
+]
+],
+"when": "",
+"event": true,
+"prop": ""
+},
+"ev_haendler": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Mann mit langem Mantel",
+"voice": "prophet",
+"shirts": [
+"leather_jacket",
+"county_blazer"
+],
+"acts": [
+"Schaut sich um",
+"Verhandelt"
+],
+"at": [
+0,
+0.6,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"fedora"
+],
+"says": {
+"kauf": [
+"Du hast mich nie gesehen.",
+"Gute Wahl. Keine Rückgabe."
+]
+}
+}
+],
+"talk": [
+[
+[
+0,
+"Psst. Du siehst aus wie jemand mit Geschmack."
+]
+],
+[
+[
+0,
+"Nur heute, nur hier, nur mit Bargeld."
+]
+]
+],
+"when": "",
+"event": true,
+"prop": ""
+},
+"ev_wettlauf": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Läuferin",
+"voice": "frau_2",
+"shirts": [
+"red_track_jacket",
+"white_tee"
+],
+"acts": [
+"Dehnt sich"
+],
+"at": [
+0,
+1.2,
+0
+],
+"seat": "",
+"pants": [
+"track_pants"
+],
+"head": [
+"",
+"red_cap"
+],
+"shoes": "red_sneakers",
+"says": {
+"los": [
+"Auf die Plätze, fertig, los!"
+],
+"sieg": [
+"Schneller geworden? Nein? Ich schon.",
+"Danke fürs Mitlaufen. Und für das Geld."
+],
+"pleite": [
+"Respekt! Hier ist dein Gewinn.",
+"Du hast doch Räder unter den Schuhen!"
+]
+}
+}
+],
+"talk": [
+[
+[
+0,
+"Wer zuerst am Ziel ist! Traust du dich?"
+]
+],
+[
+[
+0,
+"Fünfzig Dollar, dass du mich nicht kriegst."
+]
+]
+],
+"when": "",
+"event": true,
+"prop": ""
+},
+"ev_katze": {
+"themes": [],
+"weight": 0,
+"roles": [
+{
+"title": "Katzenbesitzer",
+"voice": "mann_2",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Sucht die Katze"
+],
+"at": [
+0,
+1.2,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"",
+"",
+"beanie",
+"black_cap",
+"red_cap"
+],
+"says": {
+"danke": [
+"Horst! Da bist du ja! Danke, danke, danke!",
+"Er tut so, als wäre nichts gewesen. Danke dir!"
+],
+"bitte": [
+"Meine Katze Horst ist weg! Er hockt bestimmt hier in einer der Gassen."
+]
+}
+}
+],
+"talk": [
+[
+[
+0,
+"Hoooorst! Leberwurst!"
+]
+],
+[
+[
+0,
+"Hast du eine Katze gesehen? Guckt beleidigt, heißt Horst."
+]
+]
+],
+"when": "",
+"event": true,
+"prop": ""
 }
 }

@@ -113,7 +113,7 @@ func _physics_process(delta: float) -> void:
 
 func _criminal(actor: Citizen) -> bool:
 	var record: Dictionary = world.extras.record_of(actor)
-	return not record.is_empty() and record.kind in CRIMINALS
+	return not record.is_empty() and (record.kind in CRIMINALS or record.data.get("role",{}).get("criminal",false))
 
 
 ## true, wenn die Sache erledigt ist.

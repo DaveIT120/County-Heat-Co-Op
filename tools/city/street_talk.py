@@ -174,5 +174,28 @@ for key, title, voice, shirts, lines in [("bummler", "Spaziergänger", "mann_2",
 scene("geht_paar", "sauber garten kinder markt raeder hinterhof bunt", 6, [
     role("Spaziergänger", "mann_1", NICE, ["Geht spazieren"], (-0.4, 1.3, 0), head=[""], walk=1.25), role("Spaziergängerin", "frau_1", NICE, ["Geht spazieren"], (0.5, 1.4, 0), head=[""], walk=1.25, follow=True)],
     [[[1, "Du hast gesagt, das ist eine Abkürzung."], [0, "Es ist eine. Nur länger."]], [[0, "Links oder rechts?"], [1, "Ja."]]])
+# ------------------------------------------------------------------ Ereignisse der offenen Welt (county_events.gd)
+def event(key, roles, talk, prop=""):
+    scene("ev_" + key, "", 0, roles, talk, event=True, prop=prop)
+event("ueberfall", [role("Räuber", "bande_3", ["black_hoodie", "leather_jacket"], ["Bedroht"], (-0.5, 1.0, 85), head=["black_cap", "beanie"], criminal=True,
+                         says={"weg": ["Misch dich nicht ein, sonst bist du dran!", "Weitergehen! Hier gibt es nichts zu sehen!"], "waffe": ["Waffe? Ich bin raus!", "Okay, okay! Ich geh ja schon!"]}),
+                    role("Opfer", "frau_1", NICE, ["Hat Angst"], (0.5, 0.8, -85), head=[""], says={"danke": ["Danke! Ohne dich wäre mein Handy weg.", "Du kamst genau richtig! Hier, nimm das.", "Mein Held! Ich zittere immer noch."]})],
+      [[[0, "Geld her, aber zackig!"], [1, "Ich habe nur Pfandflaschen!"]], [[1, "Hilfe! Überfall!"], [0, "Schrei leiser!"]]])
+event("handtasche", [role("Handtaschendieb", "thief", ["grey_hoodie", "track_jacket"], ["Flieht mit der Handtasche"], (-1.0, 1.6, 90), head=["black_cap"], criminal=True, says={"erwischt": ["Au! Behalt die blöde Tasche!", "Da ist sowieso nur Hustenbonbon drin!"]}),
+                     role("Rentnerin", "granny", ["burgundy_tee", "brown_leather_jacket"], ["Ruft um Hilfe"], (0.6, 1.0, 0), head=["", "bucket_hat"], says={"danke": ["Meine Tasche! Du guter Junge. Hier, für ein Eis.", "Danke! Da war mein Gebiss drin!"], "schade": ["Er ist weg. Und mit ihm meine Hustenbonbons."]})],
+      [[[1, "Haltet den Dieb! Meine Handtasche!"]]])
+event("schlaegerei", [role("Streithahn", "drunk", OLD, ["Prügelt sich"], (-0.45, 1.3, 90), beard=True, says={"schluss": ["Na gut. Er hat angefangen.", "Worum ging es eigentlich?"], "klappe": ["Halt dich da raus!"]}),
+                      role("Streithahn", "bande_1", OLD, ["Prügelt sich"], (0.45, 1.3, -90), says={"schluss": ["Komm, wir trinken eins.", "Der hat meinen Stuhl beleidigt!"]})],
+      [[[0, "Das ist MEINE Pfandflasche!"], [1, "Die hat mir zugezwinkert!"]], [[1, "Sag das noch mal!"], [0, "Ich hab's vergessen!"]]])
+event("verletzt", [role("Verletzter Kurier", "mann_1", ["olive_tee", "white_tee"], ["Verletzt am Boden"], (0, 0.8, 90), says={"danke": ["Danke … mein Rad hat gewonnen, ich nicht.", "Du hast mir das Leben gerettet. Oder zumindest das Knie."], "anruf": ["Danke für den Anruf. Ich zähle solange die Tauben."]})],
+      [[[0, "Hallo? Kann mir jemand helfen?"]], [[0, "Ich glaube, mein Bein zeigt in die falsche Richtung."]]])
+event("geldsack", [role("Glückspilz", "influencer", STREET, ["Sammelt Geld ein"], (-0.8, 1.6, 200), says={}), role("Glückspilz", "nerd", NICE, ["Sammelt Geld ein"], (0.9, 1.4, 170), says={}, maybe=.7)],
+      [[[0, "Da ist ein Geldsack vom Laster gefallen! Das ist kein Diebstahl, das ist Physik!"]], [[0, "Einer für mich, noch einer für mich …"]]])
+event("haendler", [role("Mann mit langem Mantel", "prophet", ["leather_jacket", "county_blazer"], ["Schaut sich um", "Verhandelt"], (0, 0.6, 0), head=["fedora"], says={"kauf": ["Du hast mich nie gesehen.", "Gute Wahl. Keine Rückgabe."]})],
+      [[[0, "Psst. Du siehst aus wie jemand mit Geschmack."]], [[0, "Nur heute, nur hier, nur mit Bargeld."]]])
+event("wettlauf", [role("Läuferin", "frau_2", ["red_track_jacket", "white_tee"], ["Dehnt sich"], (0, 1.2, 0), pants=["track_pants"], shoes="red_sneakers", head=["", "red_cap"], says={"los": ["Auf die Plätze, fertig, los!"], "sieg": ["Schneller geworden? Nein? Ich schon.", "Danke fürs Mitlaufen. Und für das Geld."], "pleite": ["Respekt! Hier ist dein Gewinn.", "Du hast doch Räder unter den Schuhen!"]})],
+      [[[0, "Wer zuerst am Ziel ist! Traust du dich?"]], [[0, "Fünfzig Dollar, dass du mich nicht kriegst."]]])
+event("katze", [role("Katzenbesitzer", "mann_2", NICE, ["Sucht die Katze"], (0, 1.2, 0), says={"danke": ["Horst! Da bist du ja! Danke, danke, danke!", "Er tut so, als wäre nichts gewesen. Danke dir!"], "bitte": ["Meine Katze Horst ist weg! Er hockt bestimmt hier in einer der Gassen."]})],
+      [[[0, "Hoooorst! Leberwurst!"]], [[0, "Hast du eine Katze gesehen? Guckt beleidigt, heißt Horst."]]])
 json.dump(S, open(os.path.join(ROOT, "assets", "street_talk.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(len(S), "Szenen,", sum(len(s["talk"]) for s in S.values()), "Gespräche,", len({(s["roles"][q[0]]["voice"], q[1]) for s in S.values() for t in s["talk"] for q in t}), "Sätze")

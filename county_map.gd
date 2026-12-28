@@ -1232,6 +1232,15 @@ func _sign(at: Vector2, text: String, big := false) -> void:
 	_overlay.draw_string(ThemeDB.fallback_font,at+Vector2(-radius,5.0 if not big else 6.0),text,HORIZONTAL_ALIGNMENT_CENTER,radius*2.0,14 if not big else 18,Color("#17130a") if text=="!" else yellow)
 
 
+## Blauer Stern: Ereignis der offenen Welt
+func _star(at: Vector2) -> void:
+	var points := PackedVector2Array()
+	for i in 10:
+		points.append(at+Vector2.from_angle(-PI*0.5+i*PI/5.0)*(10.0 if i%2==0 else 4.4))
+	_overlay.draw_circle(at,11.5,Color("#0d1a22"))
+	_overlay.draw_colored_polygon(points,Color("#7fd4ff"))
+
+
 func _draw_quests(chart: Rect2) -> void:
 	var quests: Node3D = world.quests
 	var book: RefCounted = quests.bonds()
@@ -1253,6 +1262,15 @@ func _draw_quests(chart: Rect2) -> void:
 			_sign(at,"?")
 			if at.distance_to(cursor)<12.0:
 				caption = ", ".join(used[cell])
+	for event in world.events.active.values():
+		if event.phase=="over":
+			continue
+		var at := chart.get_center()+(Vector2(event.x,event.z)-_center)*chart.size.x/_span
+		if not chart.grow(-10).has_point(at):
+			continue
+		_star(at)
+		if expanded and at.distance_to(cursor)<13.0:
+			caption = "Ereignis: %s" % world.events.KINDS[event.type][0]
 	for id: String in quests.active:
 		var quest: Dictionary = quests.active[id]
 		var goal: Vector2 = quests.whereabouts(id) if quest.ready else Vector2(quest.x,quest.z)

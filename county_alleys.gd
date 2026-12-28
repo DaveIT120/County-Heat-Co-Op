@@ -248,6 +248,8 @@ func _think(record: Dictionary, delta: float) -> void:
 	var actor: Node3D = record.actor
 	var role: Dictionary = data.role
 	var now: float = world.clock.seconds()
+	if data.has("event") and world.events.drive(record,delta):
+		return
 	if world.characters._flees(record,delta):
 		data.phase = "gone"
 		return

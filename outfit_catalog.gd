@@ -83,6 +83,9 @@ const ITEMS := {
 	&"heavy_vest": {"name": "Schwere Schutzweste", "slot": &"vest", "color": "#41484a", "speed": 0.88,
 		"protection": [0.70, 0.66, 0.60, 0.55, 0.28], "armor": 100, "run": 0.70},
 	# Geschenke der besonderen Figuren, je eines für die erste volle Zuneigung (friend_rewards.gd). Nirgends zu kaufen.
+	&"event_jacket":{"name":"Jacke „Held der Gasse“","slot":&"shirt","color":"#2f7fb8","cut":&"long","rarity":4,"friend":true},
+	&"event_cap":{"name":"Kappe „Zur richtigen Zeit“","slot":&"headwear","color":"#3fa7d6","rarity":4,"form":&"cap","friend":true},
+	&"event_sneakers":{"name":"Sneaker „Gassensprinter“","slot":&"shoes","color":"#7fd4ff","rarity":4,"sole":"#f4f1e8","friend":true},
 	&"friend_crow_hat":{"name":"Nachtweyhs Krähenhut","slot":&"headwear","color":"#141318","rarity":4,"friend":true,"form":&"fedora"},
 	&"friend_moth_cardigan":{"name":"Mutter Mottes Strickjacke","slot":&"shirt","color":"#8d7f9c","rarity":4,"friend":true,"cut":&"long"},
 	&"friend_lab_coat":{"name":"Doktor Qualms Laborkittel","slot":&"shirt","color":"#d9ead2","rarity":4,"friend":true,"cut":&"long"},

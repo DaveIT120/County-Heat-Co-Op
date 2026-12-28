@@ -96,6 +96,7 @@ var execution: Node3D
 var cover: Node
 var world_xp: Node
 var alleys: Node3D
+var events: Node3D
 var knockout: Node
 var street_cops: Node
 var bodies: Node3D
@@ -219,6 +220,9 @@ func _ready() -> void:
 	alleys = preload("res://county_alleys.gd").new()
 	add_child(alleys)
 	alleys.setup(self)
+	events = preload("res://county_events.gd").new()
+	add_child(events)
+	events.setup(self)
 	tumble = preload("res://county_tumble.gd").new()
 	add_child(tumble)
 	tumble.setup(self)
@@ -1583,6 +1587,7 @@ func _start_solo(message: String) -> void:
 	extras.reset_session()
 	quests.reset_session()
 	alleys.reset_session()
+	events.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()
@@ -1632,6 +1637,7 @@ func _host() -> void:
 	extras.reset_session()
 	quests.reset_session()
 	alleys.reset_session()
+	events.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()
@@ -1686,6 +1692,7 @@ func _join() -> void:
 	extras.reset_session()
 	quests.reset_session()
 	alleys.reset_session()
+	events.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()
@@ -1882,6 +1889,7 @@ func _roster_ready(roster: Array) -> void:
 		extras.sync_peer(peer_id)
 		quests.sync_peer(peer_id)
 		world_xp.sync_peer(peer_id)
+		events.sync_peer(peer_id)
 		gangs.sync_peer(peer_id)
 		races._share_heirs.rpc_id(peer_id,races.heirs)
 		military_base.sync_peer(peer_id)

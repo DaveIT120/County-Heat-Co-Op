@@ -2,3117 +2,4157 @@
 "achsbruch": {
 "Auto kaputt? Ich hebe. Du schraubst. Nein. Ich mache beides.": [
 0.0,
-4.126
+4.478
 ],
 "Gut. Fahr. Nicht gegen Wand.": [
-4.426,
-1.913
+4.778,
+1.829
 ],
 "Jetzt Iwan ist traurig. Das ist schlecht für dich.": [
-6.639,
-2.55
+6.907,
+2.805
 ],
 "Kein Geld. Dann trägst du Motor. Bis Abend.": [
-9.489,
-2.709
+10.013,
+2.799
 ],
 "Kleine Reparatur. Große Rechnung. So ist Leben.": [
-12.498,
-3.201
+13.111,
+2.987
 ],
 "Reifen ist wie Brot. Rund. Schwarz. Gesund.": [
-15.999,
-3.422
+16.399,
+3.046
 ],
 "Stark. Wie Iwan.": [
-19.721,
-1.403
+19.744,
+1.392
 ]
 },
 "bande_1": {
+"Aufzug?": [
+1484.167,
+0.565
+],
 "Ausweis dabei?": [
-1299.559,
-1.059
+1485.032,
+1.049
 ],
 "Bist du taub? Raus aus unserem Viertel!": [
-1300.919,
-1.896
+1486.381,
+1.862
 ],
 "Bürger, bitte gehen Sie weiter.": [
-1303.114,
-1.504
+1488.543,
+1.539
 ],
 "Dann eben so.": [
-1304.918,
-0.81
+1490.383,
+0.776
+],
+"Dann habe ich schon gewonnen.": [
+1491.459,
+1.055
 ],
 "Das hier ist privat. Geh weiter.": [
-1306.028,
-1.835
+1492.814,
+1.852
+],
+"Das ist die Belüftung.": [
+1494.966,
+1.05
+],
+"Das ist mein Wohnzimmer. Schuhe aus!": [
+1496.316,
+1.888
+],
+"Das ist mein letztes Bier.": [
+1498.504,
+1.196
+],
+"Das sind Mikrowellen.": [
+1500.0,
+1.014
 ],
 "Der klaut bei UNS?!": [
-1308.162,
-1.192
+1501.314,
+1.188
+],
+"Die Hühner Überwindung.": [
+1502.801,
+1.106
 ],
 "Die legen uns um! Kommt her!": [
-1309.655,
-1.991
+1504.207,
+1.801
+],
+"Du stehst mir in der Sonne.": [
+1506.308,
+1.078
 ],
 "Falsches Haus, Freundchen!": [
-1311.946,
-1.574
+1507.686,
+1.402
+],
+"Frische Tomaten! Gestern noch grün!": [
+1509.388,
+1.849
+],
+"Fünf? Wegen der Inflation nehme ich auch zehn.": [
+1511.537,
+2.828
+],
+"Für diese Minute.": [
+1514.664,
+0.828
+],
+"Gelber Sack in der braunen Tonne. Da kriegst du Tränen.": [
+1515.792,
+2.701
 ],
 "Glaubst du, dir hilft hier jemand?": [
-1313.821,
-1.569
+1518.793,
+1.879
+],
+"Gurken.": [
+1520.973,
+0.509
 ],
 "Hast du dich verlaufen?": [
-1315.689,
-1.042
+1521.782,
+0.918
 ],
 "Hey. Falsche Straße.": [
-1317.032,
-1.726
+1523.0,
+1.62
 ],
 "Hier wird EINGEBROCHEN!": [
-1319.058,
-0.99
+1524.92,
+1.039
+],
+"Hm. Danke. Und jetzt aus der Sonne.": [
+1526.258,
+2.404
 ],
 "Ich fang gerade erst an!": [
-1320.347,
-1.26
+1528.962,
+1.182
 ],
-"Ich sag's nur noch einmal: Verzieh dich.": [
-1321.908,
-1.999
-],
-"Ich zähl nicht gern. Geld. Jetzt.": [
-1324.207,
-1.992
-],
-"Im Bericht steht dann: Er hat zuerst gezogen.": [
-1326.499,
-2.288
-],
-"Jetzt reicht es mir!": [
-1329.087,
-1.023
-],
-"LETZTE WARNUNG!": [
-1330.411,
-0.879
-],
-"LETZTE WARNUNG! Hände sichtbar!": [
-1331.59,
-1.938
-],
-"Letzte Chance, Kleiner.": [
-1333.828,
-1.533
-],
-"Na, wen haben wir denn da? Maske auf, Geld raus.": [
-1335.661,
-3.007
-],
-"Noch ein Schritt und du liegst da!": [
-1338.968,
-1.644
-],
-"Schöne Maske. Das kostet extra.": [
-1340.912,
-2.229
-],
-"Selber schuld!": [
-1343.442,
-0.805
-],
-"Verstärkung! SOFORT!": [
-1344.547,
-1.437
-],
-"War das alles?": [
-1346.284,
+"Ich hasse dich.": [
+1530.444,
 0.79
 ],
+"Ich sag's nur noch einmal: Verzieh dich.": [
+1531.534,
+1.914
+],
+"Ich zähl nicht gern. Geld. Jetzt.": [
+1533.748,
+2.048
+],
+"Im Bericht steht dann: Er hat zuerst gezogen.": [
+1536.096,
+2.312
+],
+"Ist der gestorben?": [
+1538.708,
+0.897
+],
+"Jetzt reicht es mir!": [
+1539.905,
+0.996
+],
+"Keine Namen!": [
+1541.201,
+0.729
+],
+"LETZTE WARNUNG!": [
+1542.23,
+0.769
+],
+"LETZTE WARNUNG! Hände sichtbar!": [
+1543.299,
+1.746
+],
+"Letzte Chance, Kleiner.": [
+1545.345,
+1.459
+],
+"Na also. Geht doch.": [
+1547.103,
+1.448
+],
+"Na, wen haben wir denn da? Maske auf, Geld raus.": [
+1548.852,
+2.969
+],
+"Noch ein Schritt und du liegst da!": [
+1552.121,
+1.778
+],
+"Noch so ein Tourist.": [
+1554.2,
+0.855
+],
+"Schöne Maske. Das kostet extra.": [
+1555.354,
+2.252
+],
+"Selber schuld!": [
+1557.906,
+0.811
+],
+"Und sonst?": [
+1559.017,
+0.636
+],
+"Verstärkung! SOFORT!": [
+1559.953,
+1.278
+],
+"Vom Laster gefallen, ja?": [
+1561.531,
+1.63
+],
+"Vorher nicht.": [
+1563.461,
+0.603
+],
+"War das alles?": [
+1564.364,
+0.912
+],
+"Was die Leute wegwerfen! Gestern ein ganzes Klavier. In Scheiben.": [
+1565.576,
+3.32
+],
+"Welcher Stock?": [
+1569.195,
+0.768
+],
+"Wetten, ich kann auf einem Bein stehen?": [
+1570.264,
+1.854
+],
 "Wir werden angegriffen! Schickt alle!": [
-1347.374,
-1.876
+1572.418,
+1.956
+],
+"Womit?": [
+1574.674,
+0.524
 ],
 "Zurücktreten! Das ist eine Anweisung!": [
-1349.55,
-2.397
+1575.498,
+2.266
 ]
 },
 "bande_2": {
 "Ausweis dabei?": [
-1352.246,
-0.975
+1578.064,
+1.006
 ],
 "Bist du taub? Raus aus unserem Viertel!": [
-1353.522,
-2.277
+1579.37,
+2.551
 ],
 "Bürger, bitte gehen Sie weiter.": [
-1356.099,
-1.809
+1582.221,
+1.532
+],
+"Dann mischen wir wohl neu.": [
+1584.053,
+1.175
 ],
 "Das hier ist privat. Geh weiter.": [
-1358.208,
-1.954
+1585.528,
+2.138
+],
+"Das ist unsere Ecke.": [
+1587.966,
+1.075
+],
+"Der Gast sagt, die Suppe ist zu heiß.": [
+1589.341,
+2.21
 ],
 "Der klaut bei UNS?!": [
-1360.462,
-1.259
+1591.85,
+1.294
 ],
 "Die legen uns um! Kommt her!": [
-1362.021,
-1.668
+1593.444,
+1.741
+],
+"Du hast Krümel im Gesicht, Bruder.": [
+1595.485,
+1.905
+],
+"Du schaust in meine Karten!": [
+1597.69,
+1.495
 ],
 "Falsches Haus, Freundchen!": [
-1363.989,
-1.544
+1599.485,
+1.554
+],
+"Geh ran.": [
+1601.339,
+0.633
 ],
 "Hast du dich verlaufen?": [
-1365.834,
-1.045
+1602.272,
+1.12
+],
+"Heute gibt es Resteessen.": [
+1603.692,
+1.32
 ],
 "Hey. Falsche Straße.": [
-1367.179,
-1.39
+1605.312,
+1.524
 ],
 "Hier wird EINGEBROCHEN!": [
-1368.869,
-1.123
+1607.136,
+1.155
 ],
 "Ich fang gerade erst an!": [
-1370.291,
-1.202
+1608.591,
+1.363
+],
+"Ich habe vier Asse.": [
+1610.254,
+1.151
 ],
 "Ich sag's nur noch einmal: Verzieh dich.": [
-1371.794,
-1.681
+1611.705,
+1.731
+],
+"Ja. Die Reste davon.": [
+1613.736,
+1.579
 ],
 "Jetzt reicht es mir!": [
-1373.775,
-1.293
+1615.615,
+1.244
+],
+"Klar, Manfred.": [
+1617.159,
+1.271
 ],
 "LETZTE WARNUNG!": [
-1375.368,
-1.024
+1618.73,
+0.818
 ],
 "LETZTE WARNUNG! Hände sichtbar!": [
-1376.691,
-2.259
+1619.848,
+2.11
+],
+"Länger als deine letzte Beziehung.": [
+1622.258,
+1.938
+],
+"Mehrmals. Aus dem dritten Stock.": [
+1624.496,
+2.146
+],
+"Mit kleinem Programm.": [
+1626.943,
+1.136
+],
+"Morgen drehen wir ein Musikvideo.": [
+1628.379,
+1.931
 ],
 "Noch ein Schritt und du liegst da!": [
-1379.25,
-1.558
-],
-"Verstärkung! SOFORT!": [
-1381.108,
+1630.61,
 1.52
 ],
+"Sag das nicht so laut.": [
+1632.43,
+1.266
+],
+"Verstärkung! SOFORT!": [
+1633.997,
+1.442
+],
+"Von wem?": [
+1635.739,
+0.63
+],
 "War das alles?": [
-1382.928,
-1.016
+1636.668,
+1.074
+],
+"Wer hat meine Chips gegessen?": [
+1638.042,
+1.47
+],
+"Wir haben ein Auto. Fast.": [
+1639.813,
+1.475
 ],
 "Wir werden angegriffen! Schickt alle!": [
-1384.244,
-2.011
+1641.588,
+1.99
+],
+"Zu kalt. Ich habe gewartet, bis er weint.": [
+1643.877,
+2.732
+],
+"Zu zweit?": [
+1646.909,
+0.787
 ],
 "Zurücktreten! Das ist eine Anweisung!": [
-1386.554,
-2.315
+1647.996,
+2.429
+],
+"Zwanzig Fernseher.": [
+1650.725,
+1.209
 ]
 },
 "bande_3": {
 "Ausweis dabei?": [
-1389.169,
-1.121
+1652.234,
+1.018
+],
+"Bio. Mein Vetter hat einen Balkon.": [
+1653.552,
+1.759
 ],
 "Bist du taub? Raus aus unserem Viertel!": [
-1390.59,
-1.894
+1655.611,
+1.932
 ],
 "Bleib stehen. Es dauert nicht lang.": [
-1392.784,
-1.752
+1657.843,
+1.755
 ],
 "Bürger, bitte gehen Sie weiter.": [
-1394.837,
-1.504
+1659.898,
+1.553
 ],
 "Das hier ist privat. Geh weiter.": [
-1396.64,
-1.838
+1661.751,
+1.719
+],
+"Das ist Luftfeuchtigkeit.": [
+1663.769,
+1.397
 ],
 "Der klaut bei UNS?!": [
-1398.778,
-1.225
+1665.466,
+1.175
+],
+"Die gehört der Stadt.": [
+1666.941,
+0.85
 ],
 "Die legen uns um! Kommt her!": [
-1400.303,
-1.839
+1668.091,
+1.711
+],
+"Du atmest auffällig.": [
+1670.103,
+1.126
 ],
 "Du siehst weich aus.": [
-1402.441,
-1.036
+1671.529,
+0.974
 ],
 "Falsches Haus, Freundchen!": [
-1403.778,
-1.456
+1672.803,
+1.44
+],
+"Haben wir ein Lied?": [
+1674.543,
+0.855
+],
+"Hallo Mama. Ja. Ja, die Jacke hab ich an.": [
+1675.698,
+2.418
+],
+"Hast du das Geld?": [
+1678.416,
+0.85
 ],
 "Hast du dich verlaufen?": [
-1405.534,
-1.01
+1679.566,
+0.953
 ],
 "Hey. Falsche Straße.": [
-1406.844,
-1.558
+1680.819,
+1.47
 ],
 "Hier wird EINGEBROCHEN!": [
-1408.702,
-0.97
+1682.59,
+1.123
 ],
 "Ich fang gerade erst an!": [
-1409.972,
-1.22
+1684.013,
+1.144
 ],
 "Ich sag's nur noch einmal: Verzieh dich.": [
-1411.492,
-1.838
+1685.457,
+1.887
+],
+"Ich wurde heute respektiert.": [
+1687.644,
+1.483
 ],
 "Jetzt reicht es mir!": [
-1413.63,
-1.052
+1689.427,
+0.927
 ],
 "LETZTE WARNUNG!": [
-1414.982,
-0.827
+1690.654,
+0.832
 ],
 "LETZTE WARNUNG! Hände sichtbar!": [
-1416.109,
-1.919
+1691.786,
+1.633
+],
+"Meine Mutter ruft an.": [
+1693.719,
+0.934
+],
+"Nicht so laut.": [
+1694.953,
+0.728
 ],
 "Noch ein Schritt und du liegst da!": [
-1418.327,
-1.653
+1695.981,
+1.559
 ],
 "Schöne Maske. Meine ist besser.": [
-1420.28,
-1.738
+1697.84,
+1.756
+],
+"Seh ich aus wie ein Supermarkt?": [
+1699.896,
+1.337
 ],
 "Verstärkung! SOFORT!": [
-1422.318,
-1.424
+1701.533,
+1.235
+],
+"Von einer automatischen Tür.": [
+1703.068,
+1.588
 ],
 "War das alles?": [
-1424.042,
-0.786
+1704.956,
+0.7
+],
+"Welche Chips?": [
+1705.955,
+0.698
 ],
 "Wir werden angegriffen! Schickt alle!": [
-1425.128,
-1.948
+1706.953,
+1.91
 ],
 "Zurücktreten! Das ist eine Anweisung!": [
-1427.377,
-2.027
+1709.163,
+2.217
 ]
 },
 "beton": {
 "Du wirst ein schönes Fundament.": [
-21.424,
-1.843
+21.436,
+1.878
 ],
 "ERDBEBEN!": [
-23.566,
-0.624
+23.614,
+0.699
 ],
 "Ich bin keine Mauer. Mauern kann man überwinden.": [
-24.491,
-2.686
+24.613,
+2.744
 ],
 "Runter auf den Boden!": [
-27.477,
-1.042
+27.657,
+1.276
 ]
 },
 "blattgold": {
 "Alles hat einen Preis. Deiner ist gerade gefallen.": [
-28.819,
-2.956
+29.233,
+3.248
 ],
 "Hundert Mille für den, der ihn trifft!": [
-32.075,
-1.758
+32.781,
+1.722
 ],
 "Nicht das Jackett! Das ist aus einem Kirchturm!": [
-34.133,
-2.749
+34.802,
+2.729
 ],
 "Personal! PERSONAL!": [
-37.183,
-1.743
+37.832,
+1.774
 ]
 },
 "bodyguard": {
 "Hinter mich, Boss!": [
-922.622,
-1.163
+943.362,
+1.178
 ],
 "Kontakt!": [
-924.085,
-0.687
+944.84,
+0.605
 ],
 "Letzte Warnung.": [
-925.073,
-0.906
+945.744,
+0.834
 ],
 "Runter, Chef!": [
-926.279,
-1.196
+946.879,
+1.332
 ],
 "Waffe runter!": [
-927.775,
-0.839
+948.511,
+0.778
 ],
 "Weg mit der Waffe. Sofort.": [
-928.913,
-1.737
+949.589,
+1.855
 ]
 },
 "bolle": {
 "Erledigt. Fahr vorsichtig. Haha. Nein, im Ernst.": [
-39.225,
-3.409
+39.906,
+3.496
 ],
 "Fertig. Das Klappern jetzt ist Absicht.": [
-42.934,
-2.481
+43.702,
+2.729
 ],
 "Finger weg, das ist heiß. Das auch.": [
-45.714,
-2.061
+46.731,
+2.157
 ],
 "Ich bin nur der Mechaniker!": [
-48.075,
-1.066
+49.188,
+1.095
 ],
 "Läuft wie geschmiert. Ist auch frisch geschmiert.": [
-49.441,
-2.46
+50.582,
+2.709
 ],
 "Nicht reden, ich höre dem Motor zu.": [
-52.202,
-1.849
+53.592,
+2.011
 ],
 "So. Die Schraube hier war übrig. Schenk ich dir.": [
-54.351,
-3.146
+55.903,
+2.771
 ],
 "Umsonst mach ich nur Geräusche.": [
-57.797,
-1.514
+58.974,
+1.539
 ]
 },
 "boss_1": {
 "Alle Mann hierher!": [
-996.702,
-0.869
+1184.2,
+0.953
 ],
 "Alles hat einen Preis. Deiner ist gerade gefallen.": [
-997.871,
-3.08
+1185.453,
+2.935
 ],
 "Augen zu!": [
-1001.251,
-0.72
+1188.687,
+0.665
 ],
 "Brenn!": [
-1002.271,
-0.591
+1189.652,
+0.559
 ],
 "Das wird langsam. Ich hab Zeit.": [
-1003.161,
-2.265
+1190.511,
+2.333
 ],
 "Das … war mein … Viertel …": [
-1005.726,
-1.14
+1193.144,
+1.082
 ],
 "Dieses Viertel gehört mir. Die Luft auch.": [
-1007.166,
-2.266
+1194.525,
+2.245
 ],
 "Du bist nicht der Erste, der hier liegen bleibt.": [
-1009.731,
-2.233
+1197.071,
+2.308
 ],
 "Du siehst mich nicht kommen.": [
-1012.265,
-1.179
+1199.678,
+1.182
 ],
 "Du … wirst … dich noch umsehen …": [
-1013.744,
-1.214
+1201.161,
+1.112
 ],
 "Endlich … Feierabend …": [
-1015.258,
-1.101
+1202.573,
+1.047
 ],
 "Endlich. Ich hab mich so gelangweilt.": [
-1016.659,
-2.208
+1203.92,
+1.998
 ],
 "Fang!": [
-1019.166,
-0.48
+1206.218,
+0.494
 ],
 "Früher hat man angeklopft, bevor man Leute erschießt.": [
-1019.947,
-2.987
+1207.011,
+2.995
 ],
 "Genug. Meine Zeit ist kostbar. Deine auch: Sie vergeht jetzt sehr, sehr langsam.": [
-1023.234,
-5.344
+1210.307,
+5.259
 ],
 "Halt still, dann ist es schneller vorbei. Vielleicht.": [
-1028.878,
-2.787
+1215.866,
+2.765
 ],
 "Hier endet die Fahrt.": [
-1031.965,
-1.204
+1218.931,
+1.196
 ],
 "Hörst du das? Nein? Ich höre es immer.": [
-1033.469,
-2.591
+1220.427,
+2.664
 ],
 "Ich fang gerade erst an!": [
-1036.36,
-1.264
+1223.391,
+1.281
 ],
 "Ich hab Kriege überlebt. Du bist ein Dienstag.": [
-1037.923,
-2.573
+1224.972,
+2.242
 ],
 "Ich kaufe die Polizei. Und danach dich.": [
-1040.797,
-2.912
+1227.514,
+2.807
 ],
 "Ich zähle bis drei. Zwei hab ich schon.": [
-1044.008,
-2.32
+1230.621,
+2.456
 ],
 "Ihr habt meine Leute umgelegt. Jetzt grabe ich euch ein.": [
-1046.629,
-3.217
+1233.377,
+3.015
 ],
 "Jetzt gehörst du mir!": [
-1050.145,
-1.043
+1236.692,
+1.122
 ],
 "Jetzt reicht es mir!": [
-1051.488,
-1.153
+1238.114,
+1.088
 ],
 "Kein Bericht heute. Nur du und ich.": [
-1052.941,
-2.48
+1239.502,
+2.582
 ],
 "Nicht … so …": [
-1055.721,
-0.892
+1242.384,
+0.867
 ],
 "Räumt das weg.": [
-1056.913,
-0.904
+1243.551,
+0.814
 ],
 "Sag meiner Mutter … gar nichts.": [
-1058.117,
-1.316
+1244.665,
+1.301
 ],
 "WER WAGT ES?! In MEINEM Viertel!": [
-1059.733,
-1.997
+1246.266,
+1.988
 ],
 "War das alles?": [
-1062.031,
-0.821
+1248.554,
+0.98
 ],
 "Zugriff. Keine Gefangenen.": [
-1063.151,
-1.697
+1249.834,
+1.683
 ],
 "Zwanzig Dienstjahre. Und dann kommst du.": [
-1065.148,
-2.497
+1251.817,
+2.519
 ]
 },
 "boss_2": {
 "Alle Mann hierher!": [
-1067.945,
-1.272
+1254.636,
+0.929
 ],
 "Alles hat einen Preis. Deiner ist gerade gefallen.": [
-1069.517,
-3.272
+1255.864,
+3.019
 ],
 "Augen zu!": [
-1073.09,
-0.969
+1259.184,
+0.67
 ],
 "Brenn!": [
-1074.358,
-0.339
+1260.154,
+0.321
 ],
 "Das wird langsam. Ich hab Zeit.": [
-1074.997,
-2.32
+1260.775,
+2.333
 ],
 "Das … war mein … Viertel …": [
-1077.617,
-1.247
+1263.408,
+1.31
 ],
 "Dieses Viertel gehört mir. Die Luft auch.": [
-1079.163,
-3.225
+1265.018,
+2.873
 ],
 "Du bist nicht der Erste, der hier liegen bleibt.": [
-1082.688,
-2.6
+1268.191,
+2.669
 ],
 "Du siehst mich nicht kommen.": [
-1085.588,
-1.396
+1271.16,
+1.326
 ],
 "Du … wirst … dich noch umsehen …": [
-1087.283,
-1.333
+1272.786,
+1.409
 ],
 "Endlich … Feierabend …": [
-1088.917,
-1.558
+1274.496,
+1.513
 ],
 "Endlich. Ich hab mich so gelangweilt.": [
-1090.775,
-2.412
+1276.309,
+2.573
 ],
 "Fang!": [
-1093.486,
-0.462
+1279.182,
+0.367
 ],
 "Früher hat man angeklopft, bevor man Leute erschießt.": [
-1094.249,
-3.166
+1279.849,
+3.312
 ],
 "Genug. Meine Zeit ist kostbar. Deine auch: Sie vergeht jetzt sehr, sehr langsam.": [
-1097.715,
-6.795
+1283.461,
+6.633
 ],
 "Halt still, dann ist es schneller vorbei. Vielleicht.": [
-1104.81,
-3.456
+1290.395,
+2.979
 ],
 "Hier endet die Fahrt.": [
-1108.567,
-1.354
+1293.673,
+1.218
 ],
 "Hörst du das? Nein? Ich höre es immer.": [
-1110.221,
-3.087
+1295.191,
+3.148
 ],
 "Ich fang gerade erst an!": [
-1113.608,
-1.37
+1298.639,
+1.422
 ],
 "Ich hab Kriege überlebt. Du bist ein Dienstag.": [
-1115.279,
-2.481
+1300.361,
+2.641
 ],
 "Ich kaufe die Polizei. Und danach dich.": [
-1118.059,
-2.597
+1303.302,
+2.36
 ],
 "Ich zähle bis drei. Zwei hab ich schon.": [
-1120.956,
-2.917
+1305.962,
+2.548
 ],
 "Ihr habt meine Leute umgelegt. Jetzt grabe ich euch ein.": [
-1124.173,
-3.484
+1308.81,
+3.796
 ],
 "Jetzt gehörst du mir!": [
-1127.958,
-1.341
+1312.906,
+1.343
 ],
 "Jetzt reicht es mir!": [
-1129.598,
-1.237
+1314.549,
+1.349
 ],
 "Kein Bericht heute. Nur du und ich.": [
-1131.135,
-2.832
+1316.198,
+3.199
 ],
 "Nicht … so …": [
-1134.267,
-0.85
+1319.697,
+0.846
 ],
 "Räumt das weg.": [
-1135.417,
-1.086
+1320.842,
+1.045
 ],
 "Sag meiner Mutter … gar nichts.": [
-1136.803,
-1.862
+1322.187,
+1.615
 ],
 "WER WAGT ES?! In MEINEM Viertel!": [
-1138.966,
-2.802
+1324.102,
+2.797
 ],
 "War das alles?": [
-1142.067,
-1.114
+1327.199,
+1.049
 ],
 "Zugriff. Keine Gefangenen.": [
-1143.481,
-1.978
+1328.548,
+2.04
 ],
 "Zwanzig Dienstjahre. Und dann kommst du.": [
-1145.759,
-2.281
+1330.888,
+2.557
 ]
 },
 "boss_3": {
 "Alle Mann hierher!": [
-1148.339,
-1.199
+1333.745,
+1.105
 ],
 "Alles hat einen Preis. Deiner ist gerade gefallen.": [
-1149.838,
-3.094
+1335.151,
+3.232
 ],
 "Augen zu!": [
-1153.232,
-0.817
+1338.683,
+0.784
 ],
 "Brenn!": [
-1154.349,
-0.267
+1339.767,
+0.391
 ],
 "Das wird langsam. Ich hab Zeit.": [
-1154.916,
-2.019
+1340.458,
+2.027
 ],
 "Das … war mein … Viertel …": [
-1157.235,
-1.414
-],
-"Dieses Viertel gehört mir. Die Luft auch.": [
-1158.949,
-2.924
-],
-"Du bist nicht der Erste, der hier liegen bleibt.": [
-1162.173,
-2.462
-],
-"Du siehst mich nicht kommen.": [
-1164.935,
-1.117
-],
-"Du … wirst … dich noch umsehen …": [
-1166.353,
-1.22
-],
-"Endlich … Feierabend …": [
-1167.872,
-1.357
-],
-"Endlich. Ich hab mich so gelangweilt.": [
-1169.53,
-2.353
-],
-"Fang!": [
-1172.183,
-0.401
-],
-"Früher hat man angeklopft, bevor man Leute erschießt.": [
-1172.884,
-3.2
-],
-"Genug. Meine Zeit ist kostbar. Deine auch: Sie vergeht jetzt sehr, sehr langsam.": [
-1176.384,
-5.876
-],
-"Halt still, dann ist es schneller vorbei. Vielleicht.": [
-1182.56,
-3.375
-],
-"Hier endet die Fahrt.": [
-1186.235,
+1342.786,
 1.142
 ],
+"Dieses Viertel gehört mir. Die Luft auch.": [
+1344.228,
+2.757
+],
+"Du bist nicht der Erste, der hier liegen bleibt.": [
+1347.285,
+2.394
+],
+"Du siehst mich nicht kommen.": [
+1349.979,
+1.172
+],
+"Du … wirst … dich noch umsehen …": [
+1351.451,
+1.268
+],
+"Endlich … Feierabend …": [
+1353.019,
+1.484
+],
+"Endlich. Ich hab mich so gelangweilt.": [
+1354.803,
+2.581
+],
+"Fang!": [
+1357.683,
+0.333
+],
+"Früher hat man angeklopft, bevor man Leute erschießt.": [
+1358.316,
+2.96
+],
+"Genug. Meine Zeit ist kostbar. Deine auch: Sie vergeht jetzt sehr, sehr langsam.": [
+1361.577,
+6.195
+],
+"Halt still, dann ist es schneller vorbei. Vielleicht.": [
+1368.072,
+3.206
+],
+"Hier endet die Fahrt.": [
+1371.578,
+1.243
+],
 "Hörst du das? Nein? Ich höre es immer.": [
-1187.677,
-2.949
+1373.121,
+2.672
 ],
 "Ich fang gerade erst an!": [
-1190.926,
-1.451
+1376.093,
+1.45
 ],
 "Ich hab Kriege überlebt. Du bist ein Dienstag.": [
-1192.677,
-2.444
+1377.843,
+2.441
 ],
 "Ich kaufe die Polizei. Und danach dich.": [
-1195.421,
-2.339
+1380.584,
+2.474
 ],
 "Ich zähle bis drei. Zwei hab ich schon.": [
-1198.06,
-2.454
+1383.359,
+2.496
 ],
 "Ihr habt meine Leute umgelegt. Jetzt grabe ich euch ein.": [
-1200.814,
-3.359
+1386.155,
+3.284
 ],
 "Jetzt gehörst du mir!": [
-1204.473,
-1.242
+1389.739,
+1.381
 ],
 "Jetzt reicht es mir!": [
-1206.015,
-1.229
+1391.42,
+1.476
 ],
 "Kein Bericht heute. Nur du und ich.": [
-1207.544,
-2.599
+1393.195,
+2.506
 ],
 "Nicht … so …": [
-1210.443,
-0.682
+1396.002,
+0.684
 ],
 "Räumt das weg.": [
-1211.426,
-1.149
+1396.986,
+0.953
 ],
 "Sag meiner Mutter … gar nichts.": [
-1212.875,
-1.854
+1398.239,
+1.946
 ],
 "WER WAGT ES?! In MEINEM Viertel!": [
-1215.029,
-2.155
+1400.485,
+2.355
 ],
 "War das alles?": [
-1217.484,
-0.959
+1403.14,
+0.977
 ],
 "Zugriff. Keine Gefangenen.": [
-1218.743,
-1.855
+1404.416,
+1.793
 ],
 "Zwanzig Dienstjahre. Und dann kommst du.": [
-1220.898,
-2.308
+1406.509,
+2.585
 ]
 },
 "boss_f": {
 "Alle Mann hierher!": [
-1223.506,
-1.086
+1409.394,
+1.025
 ],
 "Alles hat einen Preis. Deiner ist gerade gefallen.": [
-1224.892,
-2.606
+1410.719,
+2.997
 ],
 "Augen zu!": [
-1227.798,
-0.752
+1414.016,
+0.973
 ],
 "Brenn!": [
-1228.849,
-0.276
+1415.289,
+0.585
 ],
 "Das wird langsam. Ich hab Zeit.": [
-1229.425,
-2.304
+1416.174,
+2.372
 ],
 "Das … war mein … Viertel …": [
-1232.03,
-1.707
+1418.846,
+1.34
 ],
 "Dieses Viertel gehört mir. Die Luft auch.": [
-1234.036,
-3.044
+1420.486,
+2.479
 ],
 "Du bist nicht der Erste, der hier liegen bleibt.": [
-1237.381,
-3.103
+1423.266,
+2.895
 ],
 "Du siehst mich nicht kommen.": [
-1240.784,
-1.348
+1426.461,
+1.225
 ],
 "Du … wirst … dich noch umsehen …": [
-1242.432,
-1.285
+1427.986,
+1.265
 ],
 "Endlich … Feierabend …": [
-1244.018,
-1.523
+1429.551,
+1.502
 ],
 "Endlich. Ich hab mich so gelangweilt.": [
-1245.841,
-2.864
+1431.353,
+2.276
 ],
 "Fang!": [
-1249.005,
-0.419
+1433.929,
+0.399
 ],
 "Früher hat man angeklopft, bevor man Leute erschießt.": [
-1249.724,
-3.07
+1434.628,
+3.462
 ],
 "Genug. Meine Zeit ist kostbar. Deine auch: Sie vergeht jetzt sehr, sehr langsam.": [
-1253.094,
-4.923
+1438.39,
+5.433
 ],
 "Halt still, dann ist es schneller vorbei. Vielleicht.": [
-1258.317,
-3.014
+1444.123,
+3.281
 ],
 "Hier endet die Fahrt.": [
-1261.632,
-1.181
+1447.704,
+1.289
 ],
 "Hörst du das? Nein? Ich höre es immer.": [
-1263.112,
-3.084
+1449.293,
+2.651
 ],
 "Ich fang gerade erst an!": [
-1266.496,
-1.433
+1452.244,
+1.176
 ],
 "Ich hab Kriege überlebt. Du bist ein Dienstag.": [
-1268.229,
-2.772
+1453.72,
+2.661
 ],
 "Ich kaufe die Polizei. Und danach dich.": [
-1271.301,
-2.194
+1456.681,
+1.877
 ],
 "Ich zähle bis drei. Zwei hab ich schon.": [
-1273.795,
-2.373
+1458.858,
+2.32
 ],
 "Ihr habt meine Leute umgelegt. Jetzt grabe ich euch ein.": [
-1276.468,
-3.273
+1461.478,
+3.21
 ],
 "Jetzt gehörst du mir!": [
-1280.041,
-1.26
+1464.988,
+1.243
 ],
 "Jetzt reicht es mir!": [
-1281.601,
-1.22
+1466.531,
+1.189
 ],
 "Kein Bericht heute. Nur du und ich.": [
-1283.122,
-2.301
+1468.02,
+2.473
 ],
 "Nicht … so …": [
-1285.723,
-0.801
+1470.792,
+0.934
 ],
 "Räumt das weg.": [
-1286.824,
-1.261
+1472.027,
+1.024
 ],
 "Sag meiner Mutter … gar nichts.": [
-1288.385,
-1.412
+1473.351,
+1.783
 ],
 "WER WAGT ES?! In MEINEM Viertel!": [
-1290.097,
-2.686
+1475.434,
+1.975
 ],
 "War das alles?": [
-1293.083,
-1.149
+1477.709,
+1.074
 ],
 "Zugriff. Keine Gefangenen.": [
-1294.532,
-1.875
+1479.083,
+1.803
 ],
 "Zwanzig Dienstjahre. Und dann kommst du.": [
-1296.707,
-2.553
+1481.186,
+2.681
 ]
 },
 "bulldogge": {
 "AUS! PLATZ! Das war ein BEFEHL!": [
-59.61,
-1.862
+60.813,
+1.889
 ],
 "FASS!": [
-61.772,
-0.42
+63.001,
+0.425
 ],
 "ICH KOMM DURCH!": [
-62.491,
-0.755
+63.726,
+0.681
 ],
 "Ich habe drei Türen heute. Du bist die vierte.": [
-63.546,
-2.372
+64.707,
+2.345
 ]
 },
 "chrom": {
 "Baby, dieser Wagen hat auf dich gewartet. Seit 1974.": [
-66.219,
-4.71
+67.353,
+4.387
 ],
 "Ein Vorbesitzer. Rentner. Fuhr nur nachts vor der Polizei weg.": [
-71.229,
-3.611
+72.04,
+3.42
 ],
 "Ja! JA! Hüftschwung! Verkauft!": [
-75.14,
-2.62
+75.76,
+2.41
 ],
 "Nicht die Haare! Alles, nur nicht die Haare!": [
-78.059,
-2.373
+78.471,
+2.355
 ],
 "Raten, Baby! Es gibt immer Raten!": [
-80.732,
-2.443
+81.126,
+2.13
 ],
 "Setz dich rein. Riechst du das? Das ist Freiheit. Und ein bisschen Fisch.": [
-83.475,
-4.03
+83.556,
+4.098
 ],
 "Willkommen in der Familie, Baby.": [
-87.806,
-1.871
+87.953,
+1.876
 ]
 },
 "contessa": {
 "Attila hat seit Dienstag nichts gegessen. Armer Schatz.": [
-89.976,
-3.623
+90.129,
+3.663
 ],
 "Attila! Mittagessen!": [
-93.9,
-1.729
+94.092,
+1.646
 ],
 "Ihr Lieben, FASS!": [
-95.929,
-1.105
+96.038,
+1.003
 ],
 "Weißt du, was ein Teppich kostet, auf dem Blut war?": [
-97.334,
-3.356
+97.341,
+3.48
 ]
 },
 "disko": {
 "Diese Nummer widme ich dir. Sie heißt STILLE.": [
-100.99,
-2.72
+101.121,
+2.652
 ],
 "Hände hoch! Nein, nicht deshalb. Zum BEAT!": [
-104.01,
-2.783
+104.073,
+2.858
 ],
 "Jetzt kommt der DROP!": [
-107.094,
-1.035
+107.231,
+1.072
 ],
 "LICHTSHOW!": [
-108.428,
-0.632
+108.603,
+0.788
 ]
 },
 "doerte": {
 "Bockwurst ist von heute. Welches Heute, sag ich nicht.": [
-109.361,
-2.598
+109.691,
+2.809
 ],
 "Dann putz die Scheiben.": [
-112.259,
-1.124
+112.8,
+1.175
 ],
 "Fahr, als hättest du geklaut. Hast du ja.": [
-113.683,
-2.41
+114.274,
+2.441
 ],
 "Meine Maschine steht draußen. Schau sie an und du zahlst.": [
-116.393,
-3.871
+117.015,
+3.336
 ],
 "Mädels! Wir haben hier ein Problem!": [
-120.564,
-1.969
+120.651,
+1.873
 ],
 "Na, Süßer? Falscher Fahrstreifen oder richtiger Hunger?": [
-122.833,
-3.285
+122.824,
+2.78
 ],
 "Rein damit und Gas.": [
-126.419,
-1.282
+125.904,
+1.148
 ]
 },
 "donnerhall": {
 "DAS hast du nicht wirklich gerade gemacht!": [
-128.001,
-1.656
+127.353,
+1.642
 ],
 "Dafür kriegst du bei mir einen Händedruck. Mit dem Stahlarm.": [
-129.957,
-2.668
+129.295,
+2.662
 ],
 "Den Arm? Selbst gebaut. Der alte war langsamer beim Nachladen.": [
-132.925,
-3.464
+132.257,
+3.629
 ],
 "Gute Wahl! Laut ist sie auch!": [
-136.689,
-1.775
+136.186,
+1.557
 ],
 "HA! Kundschaft! Fass an, was schießt. Nur nicht in meine Richtung.": [
-138.764,
-3.68
+138.043,
+4.264
 ],
 "Leise Waffen verkaufe ich auch. Aber ich verachte sie.": [
-142.744,
-2.681
+142.608,
+2.792
 ],
 "Pfleg sie gut. Sonst komme ich vorbei.": [
-145.725,
-1.963
+145.7,
+1.997
 ]
 },
 "drunk": {
 "DU! Du bist mein bester Freund!": [
-930.95,
-2.145
+951.744,
+2.033
+],
+"Danke! Ich spare auf eine Gitarre. Oder ein Brötchen.": [
+954.077,
+3.827
+],
+"Dann verlange ich Miete von dir.": [
+958.204,
+1.572
+],
+"Das war der Applaus, den ich gebraucht habe.": [
+960.076,
+2.675
+],
+"Das war mein größter Hit. Hat nur nie einer gehört.": [
+963.051,
+2.865
 ],
 "Der Boden hat angefangen!": [
-933.394,
-1.577
+966.216,
+1.444
+],
+"Der nächste Refrain ist für dich!": [
+967.96,
+1.718
+],
+"Der nächste Song heißt: Eimer Nummer zwei.": [
+969.978,
+2.966
+],
+"Diese Gasse war gestern noch breiter.": [
+973.244,
+2.249
+],
+"Du hattest nie einen zweiten.": [
+975.793,
+1.672
+],
+"Du sitzt.": [
+977.765,
+0.561
+],
+"Dumdidum. Den Rest habe ich verpfändet.": [
+978.626,
+2.741
+],
+"Entschuldigung, wohnen Sie hier? Wohne ICH hier?": [
+981.666,
+3.54
+],
+"Für heute?": [
+985.506,
+1.033
+],
+"Hab ich vergessen.": [
+986.839,
+1.042
 ],
 "Hicks! Tanzen wir?": [
-935.272,
-1.805
+988.181,
+1.583
+],
+"Ich bin nicht betrunken. Der Boden ist müde.": [
+990.065,
+2.892
+],
+"Ich kann jederzeit aufhören.": [
+993.257,
+1.855
 ],
 "Ich liebe dich, Mann. Wie heißt du?": [
-937.377,
-2.321
+995.413,
+2.175
+],
+"Ich trinke nur, wenn ich allein bin. Oder nicht allein.": [
+997.888,
+3.333
 ],
 "Komm mal her, Kollege!": [
-939.998,
-1.782
+1001.521,
+1.974
 ],
 "Kurz … ausruhen …": [
-942.08,
-1.317
+1003.795,
+1.292
+],
+"Mama, ich will heute nicht zur Schule …": [
+1005.387,
+1.975
+],
+"Mmh … danke, Chef …": [
+1007.662,
+1.771
+],
+"Musikwünsche? Ich kann nur den einen.": [
+1009.733,
+2.531
+],
+"Nein. Umgezogen.": [
+1012.564,
+1.586
+],
+"Noch fünf Minuten …": [
+1014.45,
+1.182
+],
+"Prost auf Gerd.": [
+1015.932,
+1.076
+],
+"Sonst auch.": [
+1017.307,
+0.919
+],
+"Takt habe ich. Eimer auch. Fehlt nur Publikum.": [
+1018.527,
+3.234
+],
+"Und du sagst auch nichts dazu, was, Wand?": [
+1022.061,
+2.854
+],
+"Wenn ich im Lotto gewinne, kaufe ich die ganze Gasse.": [
+1025.215,
+3.212
+],
+"Yeah! Danke!": [
+1028.727,
+1.566
+],
+"… lassen Sie es auf dem Kopfkissen …": [
+1030.593,
+1.716
 ]
 },
 "egon": {
+"Dann ist er verdächtig.": [
+147.997,
+0.956
+],
+"Doch. Rücken.": [
+149.253,
+1.133
+],
 "Ich bin nur der Elektriker! ICH BIN NUR DER ELEKTRIKER!": [
-147.989,
-2.629
+150.686,
+2.43
 ],
 "Keine Sorge. Mich hat's erst elfmal erwischt.": [
-150.918,
-2.362
+153.416,
+2.283
+],
+"Kennst du den?": [
+155.999,
+0.567
+],
+"Mein Knie sagt Regen.": [
+156.866,
+1.202
 ],
 "Ohne Strom keine Musik. Ohne Geld kein Strom.": [
-153.579,
-2.547
+158.368,
+2.542
 ],
 "Rot auf Rot, Schwarz auf … ups.": [
-156.427,
-1.699
+161.21,
+1.664
 ],
 "So. Licht an. Rechnung kommt.": [
-158.425,
-2.121
+163.174,
+1.966
 ],
 "Wer hat denn hier wieder am Kasten gespielt?": [
-160.847,
-1.966
+165.44,
+2.046
+],
+"Wohin?": [
+167.786,
+0.53
 ]
 },
 "eisenzoll": {
 "Das kommt auch ins Buch!": [
-163.113,
-1.254
+168.616,
+1.494
 ],
 "Du bist drei Minuten zu spät. Ich habe es aufgeschrieben.": [
-164.666,
-3.035
+170.411,
+2.913
 ],
 "Ein leerer Laderaum ist kein Geschäft.": [
-168.001,
-2.316
+173.623,
+2.425
 ],
 "Ich nehme Gebühr. Wer fragt, zahlt doppelt.": [
-170.617,
-2.507
+176.348,
+2.377
 ],
 "Sauber gearbeitet. Das kommt nicht oft vor.": [
-173.424,
-2.798
+179.025,
+2.787
 ],
 "Verbucht. Der Nächste.": [
-176.522,
-1.362
+182.112,
+1.369
 ],
 "Ware hinten rein, Klappe halten. Dann rechnen wir.": [
-178.184,
-2.847
+183.781,
+3.87
 ]
 },
 "enzo": {
 "Dann riech wenigstens dran. Gratis.": [
-181.332,
-2.225
+187.951,
+2.385
 ],
 "Dieser Kaffee hat schon Tote geweckt. Zweimal.": [
-183.857,
-2.664
+190.636,
+2.959
 ],
 "Espresso. Es gibt keine andere Antwort. Nächste Frage.": [
-186.82,
-3.448
+193.895,
+3.363
 ],
 "Milch? Nach elf Uhr? Raus. Nein, bleib. Aber schäm dich.": [
-190.569,
-3.944
+197.557,
+4.049
 ],
 "Pass auf die Maschine auf! Die ist älter als du!": [
-194.813,
-2.806
+201.906,
+2.685
 ],
 "Perfetto. Weinen ist erlaubt.": [
-197.919,
-2.123
+204.891,
+1.803
 ],
 "Trinken Sie im Stehen. Wie ein Mensch.": [
-200.342,
-1.879
+206.994,
+2.101
 ]
 },
 "frau_1": {
+"Also alle.": [
+2075.519,
+0.57
+],
+"Bei Lehmanns brennt nachts immer Licht.": [
+2076.388,
+2.343
+],
 "Bitte nicht ansprechen.": [
-1662.443,
-1.48
+2079.031,
+1.33
 ],
 "Darf ich dir meinen Podcast empfehlen? Folge eins bis vierhundert.": [
-1664.224,
-4.27
+2080.661,
+4.366
+],
+"Das war ein Kaktus!": [
+2085.327,
+1.636
 ],
 "Der Asphalt, grau. Mein Herz, auch grau. Mein Brot: vergessen.": [
-1668.793,
-4.201
+2087.263,
+4.238
 ],
 "Der Supermarkt? Gibt's gar nicht. Denk mal drüber nach.": [
-1673.295,
-3.557
+2091.801,
+3.738
 ],
 "Die Kinder lieben den Park da hinten.": [
-1677.152,
-2.065
+2095.838,
+1.98
 ],
 "Die Tauben laden sich auf den Stromleitungen auf.": [
-1679.517,
-2.488
+2098.118,
+2.878
+],
+"Die im dritten Stock haben jetzt eine Trommel.": [
+2101.297,
+2.483
 ],
 "Drei Ampeln, alle rot. Zufall? ICH GLAUBE NICHT.": [
-1682.305,
-3.016
+2104.08,
+2.932
+],
+"Drei Stunden, Klaus!": [
+2107.311,
+1.732
 ],
 "Du bist auch einer von denen. Zwinker zweimal.": [
-1685.621,
-2.991
+2109.343,
+2.784
 ],
-"Ein Vogel. Oder ein Gedicht. Vermutlich ein Vogel.": [
-1688.912,
-3.621
+"Du hast gesagt, das ist eine Abkürzung.": [
+2112.427,
+3.01
 ],
-"Ey! Ey! Ey du! Ey! … Ach, verwechselt.": [
-1692.833,
-2.374
+"Du hast meine Pflanze verkauft?": [
+2115.737,
+2.125
 ],
-"Früher war mehr Platz auf dem Gehweg.": [
-1695.506,
-2.182
-],
-"Geh weiter.": [
-1697.989,
-0.583
-],
-"Grüß dich! Alles gut bei dir?": [
-1698.872,
-1.751
-],
-"Guten Tag! Steht Ihnen gut, das Oberteil.": [
-1700.923,
-3.091
-],
-"Haben Sie das auch gehört?": [
-1704.314,
-1.447
-],
-"Haben Sie heute schon gelächelt?": [
-1706.061,
-1.588
-],
-"Hallo! Neu hier in der Gasse?": [
-1707.949,
-1.781
-],
-"Hallo.": [
-1710.03,
+"Eben.": [
+2118.162,
 0.261
 ],
+"Ein Vogel. Oder ein Gedicht. Vermutlich ein Vogel.": [
+2118.723,
+3.702
+],
+"Er wollte um drei hier sein. Um drei gestern.": [
+2122.726,
+2.897
+],
+"Ey! Ey! Ey du! Ey! … Ach, verwechselt.": [
+2125.923,
+2.504
+],
+"Früher konnte man hier parken.": [
+2128.727,
+2.016
+],
+"Früher war mehr Platz auf dem Gehweg.": [
+2131.043,
+2.324
+],
+"Geh weiter.": [
+2133.667,
+0.659
+],
+"Gehört das Rad dir?": [
+2134.627,
+1.182
+],
+"Grüß dich! Alles gut bei dir?": [
+2136.108,
+2.19
+],
+"Guten Tag! Steht Ihnen gut, das Oberteil.": [
+2138.598,
+3.185
+],
+"Haben Sie das auch gehört?": [
+2142.083,
+1.37
+],
+"Haben Sie heute schon gelächelt?": [
+2143.753,
+1.601
+],
+"Hallo! Neu hier in der Gasse?": [
+2145.654,
+1.767
+],
+"Hallo.": [
+2147.722,
+0.309
+],
 "Hast du mal Feuer? Rauchst du? Rauchen ist ungesund. Hast du mal Feuer?": [
-1710.592,
-4.254
+2148.33,
+4.229
 ],
 "Ich hab heute 200 gedrückt. Türen.": [
-1715.146,
-2.268
+2152.859,
+2.431
 ],
 "Ich hab meinem Hamster beigebracht zu schweigen. Er hat es sofort verstanden.": [
-1717.714,
-4.19
+2155.59,
+4.546
 ],
 "Ich hab nichts gesehen. Noch nicht mal Sie.": [
-1722.204,
-2.597
+2160.436,
+2.602
+],
+"Ich höre am Montag auf.": [
+2163.338,
+1.958
+],
+"Ich stehe hier nur. Das ist erlaubt.": [
+2165.596,
+2.153
+],
+"Ich war hier!": [
+2168.05,
+0.703
+],
+"Im Drucker steckt wieder ein Butterbrot.": [
+2169.052,
+2.14
+],
+"Im Reiseführer steht: urig.": [
+2171.493,
+2.004
+],
+"Ist das gut?": [
+2173.797,
+0.598
+],
+"Ja.": [
+2174.695,
+0.235
 ],
 "Kennen Sie den Unterschied zwischen Schrauben und Bolzen? Setzen Sie sich.": [
-1725.1,
-3.765
+2175.23,
+3.623
 ],
 "Kommen Sie gut nach Hause!": [
-1729.165,
-1.921
+2179.153,
+1.915
+],
+"Kommt noch was.": [
+2181.368,
+1.004
+],
+"Laut Plan stehen wir in einem Fluss.": [
+2182.672,
+1.963
+],
+"Lehmanns? Lesen?": [
+2184.935,
+0.739
+],
+"Mach eins mit mir davor.": [
+2185.974,
+1.334
 ],
 "Mein Auto ist schneller. Ich hab nur keins dabei.": [
-1731.386,
-2.96
+2187.609,
+3.1
 ],
 "Meine Schwägerin, also die Gerda, nicht die andere, die hat jetzt Laminat. LAMINAT!": [
-1734.646,
-5.47
+2191.008,
+5.697
 ],
 "Meine Uhr? Kennst du eh nicht.": [
-1740.416,
-1.547
+2197.005,
+1.782
+],
+"Mit den Montagen.": [
+2199.087,
+1.573
+],
+"Mit der Quartalsabrechnung.": [
+2200.96,
+1.591
 ],
 "Moin.": [
-1742.262,
-0.293
+2202.852,
+0.294
 ],
 "Na, auch unterwegs? Schön.": [
-1742.855,
-1.419
+2203.446,
+1.398
+],
+"Nur den Betreff. Der hat gereicht.": [
+2205.144,
+2.36
 ],
 "Pass auf dich auf, ja?": [
-1744.574,
-1.509
+2207.804,
+1.35
+],
+"Quietscht es noch?": [
+2209.454,
+0.856
 ],
 "Rate mal, was ich heute gefrühstückt habe. Los, rate!": [
-1746.383,
-3.351
+2210.61,
+3.446
 ],
 "Riechen Sie das? Der Bäcker hat auf.": [
-1750.035,
-1.993
+2214.356,
+1.948
+],
+"Ruf jemanden an.": [
+2216.604,
+1.283
 ],
 "Ruhestörung! Schon dein Gang ist laut.": [
-1752.328,
-2.086
+2218.187,
+2.17
 ],
 "Schönen Tag noch.": [
-1754.714,
-1.244
+2220.658,
+0.994
 ],
 "Schöner Tag, oder?": [
-1756.258,
-1.155
+2221.952,
+1.283
 ],
 "Schönes Wetter für einen Spaziergang.": [
-1757.713,
-1.956
+2223.535,
+2.085
 ],
 "Tach auch.": [
-1759.969,
-0.449
+2225.92,
+0.441
 ],
 "Und dann sag ich: Horst, sag ich. Und der Horst: Was? Und ich: Horst!": [
-1760.718,
-4.538
+2226.661,
+4.42
+],
+"Und die Trommel hat Kinder.": [
+2231.38,
+1.765
 ],
 "Vorsicht, die Stufe da ist locker.": [
-1765.556,
-2.55
+2233.445,
+2.391
 ],
 "Was glotzt du so?": [
-1768.406,
-1.172
+2236.136,
+1.031
 ],
 "Weißt du, was witzig ist? Nein? Ich auch nicht.": [
-1769.878,
-2.326
+2237.467,
+2.286
+],
+"Welche?": [
+2240.053,
+0.261
+],
+"Welches?": [
+2240.614,
+0.31
 ],
 "Wenn Sie Hilfe brauchen, ich wohne gleich da vorn!": [
-1772.504,
-2.408
+2241.224,
+2.297
 ],
 "Wenn du Zucker brauchst, einfach klingeln.": [
-1775.211,
-2.029
+2243.821,
+2.106
+],
+"Wenn du vom Dating-Portal bist: Du siehst anders aus.": [
+2246.226,
+3.096
+],
+"Wo warst du gestern?": [
+2249.623,
+1.185
 ]
 },
 "frau_2": {
+"Beeil dich.": [
+2251.108,
+1.105
+],
 "Bitte nicht ansprechen.": [
-1777.54,
-1.517
+2252.513,
+1.555
+],
+"Bitte nicht wieder eins über den Bus.": [
+2254.367,
+2.265
 ],
 "Darf ich dir meinen Podcast empfehlen? Folge eins bis vierhundert.": [
-1779.357,
-4.106
+2256.932,
+4.917
+],
+"Das hatten wir gestern.": [
+2262.15,
+1.449
+],
+"Das ist eine Kartoffel mit Ohren.": [
+2263.899,
+2.549
 ],
 "Der Asphalt, grau. Mein Herz, auch grau. Mein Brot: vergessen.": [
-1783.762,
-6.347
+2266.748,
+6.634
 ],
 "Der Supermarkt? Gibt's gar nicht. Denk mal drüber nach.": [
-1790.409,
-4.476
+2273.681,
+4.087
 ],
 "Die Tauben laden sich auf den Stromleitungen auf.": [
-1795.185,
-2.837
+2278.069,
+2.928
 ],
 "Drei Ampeln, alle rot. Zufall? ICH GLAUBE NICHT.": [
-1798.322,
-4.672
+2281.297,
+4.343
 ],
 "Du bist auch einer von denen. Zwinker zweimal.": [
-1803.294,
-3.544
+2285.94,
+3.297
 ],
 "Ein Vogel. Oder ein Gedicht. Vermutlich ein Vogel.": [
-1807.139,
-4.936
+2289.537,
+4.413
+],
+"Er heißt Torsten. Ich weiß. Aber er kann nichts dafür.": [
+2294.25,
+6.212
 ],
 "Ey! Ey! Ey du! Ey! … Ach, verwechselt.": [
-1812.375,
-5.287
+2300.762,
+4.328
 ],
 "Früher war mehr Platz auf dem Gehweg.": [
-1817.962,
-2.147
+2305.39,
+2.272
 ],
 "Geh weiter.": [
-1820.409,
-1.158
+2307.962,
+1.483
 ],
 "Guten Tag! Steht Ihnen gut, das Oberteil.": [
-1821.867,
-3.112
+2309.745,
+3.588
 ],
 "Haben Sie das auch gehört?": [
-1825.279,
-2.029
+2313.633,
+1.623
 ],
 "Haben Sie heute schon gelächelt?": [
-1827.608,
-1.811
+2315.556,
+1.713
 ],
 "Hallo.": [
-1829.719,
-1.152
+2317.569,
+0.843
 ],
 "Hast du mal Feuer? Rauchst du? Rauchen ist ungesund. Hast du mal Feuer?": [
-1831.171,
-5.816
+2318.713,
+5.284
+],
+"Hier riecht es nach Waschmittel und Ärger.": [
+2324.297,
+2.342
+],
+"Hübsch hier. Bis auf alles.": [
+2326.939,
+3.66
 ],
 "Ich hab heute 200 gedrückt. Türen.": [
-1837.287,
-2.864
+2330.899,
+3.195
 ],
 "Ich hab meinem Hamster beigebracht zu schweigen. Er hat es sofort verstanden.": [
-1840.451,
-4.652
+2334.395,
+4.685
 ],
 "Ich hab nichts gesehen. Noch nicht mal Sie.": [
-1845.403,
-2.712
+2339.38,
+2.955
+],
+"Ich leg jetzt auf. Du auch. Du zuerst.": [
+2342.635,
+3.142
 ],
 "Kennen Sie den Unterschied zwischen Schrauben und Bolzen? Setzen Sie sich.": [
-1848.415,
-4.436
+2346.077,
+4.322
 ],
 "Kommen Sie gut nach Hause!": [
-1853.151,
-1.67
+2350.7,
+1.7
+],
+"Kunst braucht Beine, wenn die Streife kommt.": [
+2352.7,
+2.436
 ],
 "Links vorbei! Danke!": [
-1855.121,
-2.224
+2355.436,
+2.275
+],
+"Mal einfach einen Vogel.": [
+2358.011,
+2.627
 ],
 "Mein Auto ist schneller. Ich hab nur keins dabei.": [
-1857.645,
-3.694
+2360.938,
+4.518
+],
+"Mein Trainer sagt, Schmerz ist nur Gefühl. Mein Trainer ist eine App.": [
+2365.756,
+5.463
 ],
 "Meine Schwägerin, also die Gerda, nicht die andere, die hat jetzt Laminat. LAMINAT!": [
-1861.64,
-5.85
+2371.518,
+6.402
 ],
 "Meine Uhr? Kennst du eh nicht.": [
-1867.79,
-2.686
+2378.22,
+3.178
 ],
 "Moin.": [
-1870.775,
-0.544
+2381.698,
+1.122
 ],
 "Na, auch unterwegs? Schön.": [
-1871.619,
-2.803
+2383.12,
+2.569
 ],
 "Noch drei Runden!": [
-1874.722,
-1.574
+2385.99,
+1.528
+],
+"Noch vier Kilometer. Oder ich nehme den Bus.": [
+2387.818,
+3.722
 ],
 "Puh, morgen spür ich das.": [
-1876.596,
-2.126
+2391.839,
+2.367
 ],
 "Rate mal, was ich heute gefrühstückt habe. Los, rate!": [
-1879.022,
-4.515
+2394.507,
+4.299
 ],
 "Riechen Sie das? Der Bäcker hat auf.": [
-1883.837,
-3.234
+2399.106,
+3.317
 ],
 "Ruhestörung! Schon dein Gang ist laut.": [
-1887.371,
-2.948
+2402.723,
+3.815
 ],
 "Schönen Tag noch.": [
-1890.619,
-1.329
+2406.837,
+1.367
 ],
 "Schöner Tag, oder?": [
-1892.248,
-1.379
+2408.504,
+1.678
 ],
 "Tach auch.": [
-1893.927,
-0.825
+2410.482,
+0.943
+],
+"Und dann hat er mir einen Schraubenzieher geschenkt. Zum Jahrestag!": [
+2411.726,
+3.9
 ],
 "Und dann sag ich: Horst, sag ich. Und der Horst: Was? Und ich: Horst!": [
-1895.052,
-7.149
+2415.925,
+8.301
+],
+"Und dann?": [
+2424.526,
+0.815
+],
+"Und wirklich?": [
+2425.642,
+1.454
 ],
 "Vorsicht, die Stufe da ist locker.": [
-1902.502,
-2.718
+2427.396,
+2.389
 ],
 "Was glotzt du so?": [
-1905.519,
-1.33
+2430.085,
+1.417
 ],
 "Weißt du, was witzig ist? Nein? Ich auch nicht.": [
-1907.149,
-4.456
+2431.802,
+4.57
 ],
 "Wenn Sie Hilfe brauchen, ich wohne gleich da vorn!": [
-1911.905,
-2.871
+2436.672,
+3.641
+],
+"Wie lange hält sich eigentlich Kartoffelsalat?": [
+2440.613,
+2.918
+],
+"Woran denkst du?": [
+2443.831,
+1.212
+],
+"Zu früh und zu hell?": [
+2445.343,
+1.489
 ]
 },
 "fritzi": {
 "Das war MEIN Lieblingsschlüssel!": [
-202.521,
-1.594
+209.395,
+1.399
 ],
 "Der Motor kann mehr. Er weiß es nur noch nicht.": [
-204.415,
-2.505
+211.094,
+2.291
 ],
 "Hi! Nichts anfassen! Doch, das! Nein! ZU SPÄT!": [
-207.219,
-3.221
+213.685,
+3.058
 ],
 "Knall rechnet man nicht zurück!": [
-210.741,
-1.9
+217.043,
+1.561
 ],
 "Och. Und ich hatte schon so eine Idee!": [
-212.941,
-1.881
+218.903,
+1.758
 ],
 "Wenn es raucht, ist es glücklich!": [
-215.121,
-1.855
+220.961,
+1.923
 ],
 "Zack! Plus dreißig Pferde! Vielleicht zweiunddreißig!": [
-217.276,
-3.416
+223.184,
+3.196
 ]
 },
 "frost": {
 "Einfrieren!": [
-220.992,
-1.036
+226.68,
+1.146
 ],
 "Ich zähle bis drei. Zwei hab ich schon.": [
-222.328,
-3.415
+228.126,
+4.513
 ],
 "Keine Bewegung.": [
-226.044,
-1.225
+232.939,
+1.148
 ],
 "Sie haben das Recht zu frieren.": [
-227.569,
-1.941
+234.387,
+1.769
 ]
 },
 "granny": {
+"Danke, Schatz.": [
+1032.609,
+1.065
+],
+"Dann will ich ihn erst recht.": [
+1033.974,
+1.471
+],
+"Das hast du im Juli auch gesagt.": [
+1035.746,
+1.83
+],
+"Der Apfel hat ein Loch.": [
+1037.875,
+1.067
+],
+"Die Tauben haben heute Betriebsversammlung.": [
+1039.242,
+2.032
+],
+"Die da heißt Finanzamt. Die nimmt immer alles.": [
+1041.574,
+2.323
+],
 "Dir zieh ich die Ohren lang!": [
-943.697,
-1.545
+1044.197,
+1.5
+],
+"Durch die Gasse bin ich schneller. Und keiner grüßt.": [
+1045.997,
+2.726
+],
+"Ein Schein! Der Hydrant wird neidisch sein.": [
+1049.023,
+2.756
+],
+"Fünf Euro? Dollar? Muscheln? Ich nehme alles.": [
+1052.079,
+4.397
 ],
 "Haben Sie meinen Enkel gesehen? Der ist zweiundvierzig.": [
-945.542,
-3.242
+1056.777,
+3.511
+],
+"Ich ernenne dich zum Staatssekretär.": [
+1060.588,
+2.366
+],
+"Ich war mal Ministerin für Knöpfe.": [
+1063.254,
+1.728
+],
+"Junger Mann, Rücken gerade!": [
+1065.282,
+1.472
 ],
 "Kind, zieh dir was an, es wird kalt.": [
-949.084,
-2.08
+1067.054,
+2.422
+],
+"Komm, Bürgermeister. Es gibt Leber.": [
+1069.776,
+2.306
 ],
 "Maske ab, wenn ich mit dir rede!": [
-951.463,
-1.673
+1072.382,
+2.213
+],
+"Nicht drängeln! Der Reihe nach, wie beim Arzt.": [
+1074.895,
+3.373
+],
+"Pssst! Der Hydrant hört mit.": [
+1078.568,
+2.467
 ],
 "Schämen Sie sich!": [
-953.436,
-0.725
+1081.335,
+1.168
+],
+"Und vorgestern?": [
+1082.803,
+1.214
+],
+"Was kosten die Eier?": [
+1084.316,
+1.441
+],
+"Wer hat meinen zweiten Handschuh?": [
+1086.058,
+1.788
 ],
 "Zu meiner Zeit hätte man dir den Hintern versohlt!": [
-954.461,
-2.852
+1088.146,
+2.461
 ]
 },
 "hero": {
 "Halt! Keinen Schritt weiter!": [
-851.406,
-1.722
+871.327,
+1.559
 ],
 "Heldentum hat Grenzen!": [
-853.428,
-1.406
+873.186,
+1.336
 ],
 "Ich hab einen gelben Gürtel. Fast grün!": [
-855.134,
-2.324
+874.822,
+2.156
 ],
 "Ich hab nichts gesagt!": [
-857.758,
-1.116
+877.278,
+1.076
 ],
 "Ich ruf jetzt die Polizei! Gleich! Von weiter weg!": [
-859.174,
-3.088
+878.654,
+3.059
 ],
 "Leg dich mit jemandem in deiner Größe an!": [
-862.561,
-2.157
+882.013,
+2.239
 ],
 "Nicht in MEINER Straße!": [
-865.018,
-1.209
+884.552,
+1.354
 ],
 "Oh. OH. Eine Waffe.": [
-866.527,
-1.582
+886.206,
+1.706
 ],
 "So. Gerechtigkeit.": [
-868.409,
-1.251
+888.212,
+1.296
 ],
 "Und Strom!": [
-869.959,
-0.606
+889.808,
+0.733
 ],
 "Und lass dich hier nie wieder blicken!": [
-870.865,
-1.57
+890.841,
+1.61
 ],
 "Waffe?! Das war so nicht abgemacht!": [
-872.735,
-2.132
+892.751,
+2.093
 ],
 "Zapp!": [
-875.167,
-0.434
+895.144,
+0.423
 ]
 },
 "imkerin": {
 "Fliegt, meine Schönen!": [
-229.81,
-1.734
+236.456,
+2.234
 ],
 "Holt euch den Nektar!": [
-231.844,
-1.95
+238.99,
+2.289
 ],
 "Meine Mädchen haben Hunger. Und du riechst so süß.": [
-234.094,
-4.567
+241.579,
+4.311
 ],
 "Pssst. Hörst du sie summen? Sie summen deinen Namen.": [
-238.961,
-4.837
+246.189,
+4.007
 ]
 },
 "influencer": {
 "Bitte liken!": [
-875.901,
-0.825
+895.867,
+1.084
 ],
 "Chat, ich glaub, wir sind im True Crime!": [
-877.026,
-3.08
+897.251,
+2.866
 ],
 "Chat, was mach ich?!": [
-880.406,
-2.049
+900.417,
+1.908
 ],
 "Das geht viral! HILFE!": [
-882.756,
-1.906
+902.625,
+2.016
 ],
 "Hey Leute, heute folge ich einem Fremden!": [
-884.962,
-2.374
+904.941,
+2.328
 ],
 "Leute, der trägt eine MASKE! Live!": [
-887.636,
-2.917
+907.569,
+2.815
 ],
 "Nicht das Handy!": [
-890.853,
-1.35
+910.684,
+1.249
 ],
 "Okay, langweilig. Tschüss, Leute!": [
-892.503,
-3.031
+912.233,
+3.326
 ],
 "Prank! War kein Prank. Oder doch?": [
-895.834,
-2.953
+915.86,
+2.812
 ],
 "Reagier mal natürlicher!": [
-899.088,
-1.66
+918.972,
+2.091
 ],
 "Sag mal was in die Kamera!": [
-901.048,
-1.612
+921.363,
+1.509
 ],
 "Und ich hab es alles auf Video!": [
-902.96,
-2.787
+923.172,
+2.117
 ],
 "Wie viele Follower hast du? Null? Süß.": [
-906.047,
-2.747
+925.589,
+3.403
 ]
 },
 "kalle": {
 "Ey! Nicht den Kolben!": [
-244.098,
-1.698
+250.496,
+1.352
 ],
 "Hör mal hin. Das ist kein Klappern, das ist Vorfreude.": [
-246.096,
-2.913
+252.148,
+2.967
 ],
 "Meine Mudda hat mich im dritten Gang geboren.": [
-249.308,
-1.785
+255.415,
+1.849
 ],
 "Muss an den Zündkerzen liegen. Muss.": [
-251.394,
-1.975
+257.564,
+2.127
 ],
 "Respekt. Den Umschlag hast du dir verdient.": [
-253.669,
-2.412
+259.992,
+2.35
 ],
 "So macht man das mit Hubraum!": [
-256.381,
-1.543
+262.642,
+1.393
 ],
 "Von hier bis da hinten. Verlierer geht zu Fuß. Symbolisch.": [
-258.224,
-3.197
+264.335,
+3.277
 ],
 "Weine ruhig. Aber nicht auf den Lack.": [
-261.721,
-1.836
+267.912,
+2.062
 ]
 },
 "karat": {
 "Ein Stück Ewigkeit. Keine Rücknahme.": [
-263.857,
-2.382
+270.274,
+2.454
 ],
 "Es steht Ihnen. Fast so gut wie mir.": [
-266.539,
-2.525
+273.028,
+2.832
 ],
 "Ich sehe zwei Dinge sofort: Fälschungen und Leute, die nicht zahlen.": [
-269.364,
-3.412
+276.16,
+3.474
 ],
 "Nicht das Gesicht! Und nicht die Vitrine!": [
-273.076,
-2.572
+279.933,
+2.604
 ],
 "Nichts anfassen. Atmen kostet auch.": [
-275.948,
-2.686
+282.837,
+2.613
 ],
 "Treten Sie ein, funkeln Sie mit.": [
-278.935,
-2.34
+285.751,
+1.857
 ],
 "Vielleicht versuchen Sie es mit Glas.": [
-281.575,
-1.905
+287.907,
+1.78
 ]
 },
 "kassandra": {
 "Behalte ihn. Du wirst ihn umtauschen wollen.": [
-283.78,
-2.739
+289.987,
+2.65
 ],
 "Den Teil habe ich leider übersprungen.": [
-286.819,
-2.644
+292.938,
+2.523
 ],
 "Die Karten sagen: Turm, Tod, zwei Euro neunundneunzig.": [
-289.762,
-4.754
+295.761,
+4.629
 ],
 "Es stand geschrieben. Auf dem Bon.": [
-294.817,
-2.14
+300.69,
+2.361
 ],
 "Hast du eine Kundenkarte? Nein. Das habe ich gesehen.": [
-297.257,
-3.358
+303.351,
+3.58
 ],
 "Ich sehe … nichts. In deinem Geldbeutel.": [
-300.914,
-2.664
+307.231,
+2.339
 ],
 "Ich wusste, dass du kommst. Du nimmst Kaugummi.": [
-303.878,
-2.925
+309.87,
+3.21
 ]
 },
 "kohlhammer": {
 "Finger weg vom Obst! Erst kaufen, dann drücken.": [
-307.103,
-2.683
+313.38,
+2.45
 ],
 "Iss mal was Ordentliches, du siehst aus wie eine Quittung.": [
-310.086,
-2.488
+316.13,
+2.298
 ],
 "Kein Geld, kein Kohl.": [
-312.874,
-1.71
+318.728,
+1.731
 ],
 "Mit Liebe geklopft.": [
-314.884,
-0.995
+320.759,
+0.912
 ],
 "Na warte, wenn ich meinen Hammer finde!": [
-316.179,
-1.867
+321.971,
+1.587
 ],
 "Passt so. Und grüß deine Mutter.": [
-318.345,
-2.041
+323.858,
+1.735
 ],
 "Wer klaut, wird mariniert. Schönen guten Tag.": [
-320.686,
-2.595
+325.893,
+2.708
 ]
 },
 "konserven": {
 "Das Radio sagt, alles sei gut. Genau DAS macht mir Sorgen.": [
-323.581,
-3.219
+328.901,
+3.485
 ],
 "Eine Dose mehr zwischen dir und dem Abgrund.": [
-327.099,
-2.479
+332.686,
+2.393
 ],
 "Es geht los! ES GEHT LOS!": [
-329.878,
-1.697
+335.38,
+1.744
 ],
 "Geld ist bald wertlos. Aber heute noch nicht.": [
-331.875,
-2.554
+337.424,
+2.342
 ],
 "Haltbar bis zum Ende. Und zwei Jahre darüber hinaus.": [
-334.729,
-2.863
+340.065,
+3.138
 ],
 "Kluger Mensch. Du kommst mit in den Bunker.": [
-337.891,
-2.021
+343.504,
+2.053
 ],
 "Psst. Kauf Bohnen. Viele Bohnen. Du wirst schon sehen.": [
-340.212,
-3.465
+345.857,
+3.893
 ]
 },
 "kraehe": {
 "Eine weise Wahl. Die Krähen nicken.": [
-343.977,
-2.683
+350.05,
+2.732
 ],
 "Flieg, alter Vogel, flieg!": [
-346.961,
-1.652
+353.081,
+1.8
 ],
 "Krah … Ich rieche Geld. Und Regen. Vor allem Geld.": [
-348.912,
-3.857
+355.181,
+3.768
 ],
 "Mit leeren Taschen krächzt es sich schlecht.": [
-353.07,
-2.417
+359.25,
+2.533
 ],
 "Nimm es. Du hast mich nie gesehen.": [
-355.786,
-2.273
+362.083,
+2.078
 ],
 "Tritt näher, Fremder. Mein Rucksack ist schwer und die Nacht ist kurz.": [
-358.36,
-4.748
+364.461,
+5.171
 ],
 "Was suchst du? Ich hab es. Und wenn nicht, hat es bald jemand verloren.": [
-363.408,
-4.595
+369.931,
+4.696
 ]
 },
 "mann_1": {
+"An Döner.": [
+1711.679,
+0.607
+],
+"An dich.": [
+1712.586,
+0.568
+],
+"Belegt?": [
+1713.454,
+0.497
+],
 "Bitte nicht ansprechen.": [
-1429.703,
-1.086
+1714.251,
+1.073
 ],
 "Bringt mich hier weg!": [
-1431.089,
-0.881
+1715.624,
+0.969
+],
+"Danke. Ich merke mir dein Gesicht.": [
+1716.893,
+1.823
+],
+"Dann ist er tief.": [
+1719.017,
+0.861
+],
+"Dann läuft es doch.": [
+1720.177,
+0.925
 ],
 "Darf ich dir meinen Podcast empfehlen? Folge eins bis vierhundert.": [
-1432.27,
-3.364
+1721.402,
+3.442
+],
+"Das zahle ich zurück. Ich schreibe es auf.": [
+1725.144,
+2.154
 ],
 "Der Asphalt, grau. Mein Herz, auch grau. Mein Brot: vergessen.": [
-1435.934,
-4.029
+1727.598,
+4.042
 ],
 "Der Supermarkt? Gibt's gar nicht. Denk mal drüber nach.": [
-1440.263,
-2.819
+1731.94,
+2.809
+],
+"Der dritte zahlt nie.": [
+1735.049,
+1.075
 ],
 "Der will mich umbringen!": [
-1443.382,
-1.22
+1736.424,
+1.053
 ],
 "Die Tauben laden sich auf den Stromleitungen auf.": [
-1444.903,
-2.308
+1737.777,
+2.336
+],
+"Die Wand ist schief.": [
+1740.413,
+1.077
+],
+"Dieter hat heute gelächelt.": [
+1741.79,
+1.317
 ],
 "Drei Ampeln, alle rot. Zufall? ICH GLAUBE NICHT.": [
-1447.511,
-3.009
+1743.406,
+3.255
 ],
 "Du bist auch einer von denen. Zwinker zweimal.": [
-1450.82,
-2.341
+1746.961,
+2.301
+],
+"Du bist wie ein Sonnenaufgang.": [
+1749.562,
+1.395
+],
+"Du hältst sie falsch herum.": [
+1751.258,
+1.185
 ],
 "Ein Vogel. Oder ein Gedicht. Vermutlich ein Vogel.": [
-1453.461,
-2.738
+1752.742,
+2.682
 ],
 "Entschuldigung, wo geht es zum Bahnhof?": [
-1456.499,
-1.974
+1755.725,
+1.905
+],
+"Es ist eine. Nur länger.": [
+1757.93,
+1.511
 ],
 "Ey! Ey! Ey du! Ey! … Ach, verwechselt.": [
-1458.772,
-3.181
+1759.74,
+2.871
+],
+"Früher habe ich für Minister gekocht. Die haben auch nicht bezahlt.": [
+1762.911,
+3.229
 ],
 "Früher war mehr Platz auf dem Gehweg.": [
-1462.254,
-1.861
+1766.44,
+1.737
 ],
 "Geh weiter.": [
-1464.415,
-0.651
+1768.477,
+0.648
+],
+"Genau.": [
+1769.425,
+0.503
 ],
 "Guten Tag! Steht Ihnen gut, das Oberteil.": [
-1465.367,
-2.87
+1770.228,
+2.896
 ],
 "Haben Sie das auch gehört?": [
-1468.536,
-1.238
+1773.424,
+1.146
 ],
 "Haben Sie heute schon gelächelt?": [
-1470.074,
-1.346
+1774.87,
+1.33
 ],
 "Hallo.": [
-1471.72,
-0.461
+1776.5,
+0.469
+],
+"Hast du die Mail vom Chef gelesen?": [
+1777.269,
+1.679
 ],
 "Hast du mal Feuer? Rauchst du? Rauchen ist ungesund. Hast du mal Feuer?": [
-1472.481,
-4.304
+1779.248,
+4.174
 ],
 "Hierher! Schnell!": [
-1477.085,
-1.031
+1783.722,
+1.174
 ],
 "Hinter mich, Boss!": [
-1478.416,
-1.242
+1785.196,
+1.205
+],
+"Ich auch.": [
+1786.701,
+0.463
+],
+"Ich bin in fünf Minuten da. Ich gehe jetzt los. Morgen.": [
+1787.465,
+3.207
+],
+"Ich dachte, das heißt sauber.": [
+1790.971,
+1.514
 ],
 "Ich hab heute 200 gedrückt. Türen.": [
-1479.958,
-2.283
+1792.786,
+2.692
 ],
 "Ich hab meinem Hamster beigebracht zu schweigen. Er hat es sofort verstanden.": [
-1482.541,
-3.792
+1795.777,
+3.787
 ],
 "Ich hab nichts gesehen. Noch nicht mal Sie.": [
-1486.633,
-2.144
+1799.864,
+2.211
+],
+"Ich schreibe dir ein Gedicht.": [
+1802.375,
+1.275
+],
+"Ich stehe im Funkloch. Doch, ich höre dich gut.": [
+1803.95,
+2.583
+],
+"Ich will kein Mitleid. Kleingeld geht aber.": [
+1806.833,
+2.497
 ],
 "Kennen Sie den Unterschied zwischen Schrauben und Bolzen? Setzen Sie sich.": [
-1489.077,
-3.454
+1809.63,
+3.293
 ],
 "Kommen Sie gut nach Hause!": [
-1492.831,
-1.179
+1813.223,
+1.148
 ],
 "Kontakt!": [
-1494.31,
-0.533
+1814.671,
+0.589
 ],
 "Können Sie ein Foto von mir machen? Ach, ich hab gar kein Stativ.": [
-1495.143,
-3.374
+1815.56,
+3.508
 ],
 "Laut Karte ist hier eine Kirche. Laut Karte.": [
-1498.817,
-2.565
+1819.369,
+2.47
+],
+"Links oder rechts?": [
+1822.139,
+1.005
 ],
 "Mein Auto ist schneller. Ich hab nur keins dabei.": [
-1501.682,
-2.546
+1823.444,
+2.669
+],
+"Mein Rücken ist zwanzig Jahre älter als ich.": [
+1826.413,
+2.403
 ],
 "Meine Schwägerin, also die Gerda, nicht die andere, die hat jetzt Laminat. LAMINAT!": [
-1504.528,
-5.047
+1829.117,
+5.095
 ],
 "Meine Uhr? Kennst du eh nicht.": [
-1509.875,
-1.576
+1834.512,
+1.615
+],
+"Mit dem Rauchen?": [
+1836.427,
+0.797
 ],
 "Moin.": [
-1511.751,
-0.528
+1837.525,
+0.66
+],
+"Morgen habe ich ein Vorstellungsgespräch. Wirklich.": [
+1838.485,
+2.827
 ],
 "Na, auch unterwegs? Schön.": [
-1512.58,
-2.084
+1841.612,
+2.127
+],
+"Nein. Nein. Ja. Nein. Was war die Frage?": [
+1844.04,
+3.123
 ],
 "Polizei! HILFE!": [
-1514.963,
-1.515
+1847.463,
+1.47
 ],
 "Rate mal, was ich heute gefrühstückt habe. Los, rate!": [
-1516.779,
-3.543
+1849.233,
+3.313
 ],
 "Riechen Sie das? Der Bäcker hat auf.": [
-1520.621,
-1.898
+1852.846,
+1.754
 ],
 "Ruhestörung! Schon dein Gang ist laut.": [
-1522.819,
-1.9
+1854.9,
+2.035
+],
+"Schreib das so in die Rechnung.": [
+1857.234,
+1.346
 ],
 "Schönen Tag noch.": [
-1525.02,
-0.864
+1858.881,
+0.97
 ],
 "Schöner Tag, oder?": [
-1526.184,
-1.436
+1860.151,
+1.376
 ],
 "Tach auch.": [
-1527.921,
-0.517
+1861.827,
+0.478
+],
+"Typisch! Eine echte Mülltonne!": [
+1862.604,
+1.731
+],
+"Und auf dem anderen?": [
+1864.635,
+1.077
 ],
 "Und dann sag ich: Horst, sag ich. Und der Horst: Was? Und ich: Horst!": [
-1528.737,
-4.823
+1866.012,
+4.819
+],
+"Und?": [
+1871.131,
+0.443
+],
+"Verkaufen! Alles! Auch den Goldfisch!": [
+1871.874,
+2.601
 ],
 "Vorsicht, die Stufe da ist locker.": [
-1533.86,
-1.928
+1874.775,
+1.892
 ],
 "Waffe runter!": [
-1536.088,
-0.805
+1876.967,
+0.833
 ],
 "Was für süße kleine Gassen!": [
-1537.193,
-1.427
+1878.1,
+1.43
 ],
 "Was glotzt du so?": [
-1538.92,
-0.902
+1879.831,
+0.845
+],
+"Was ist da drauf?": [
+1880.976,
+0.847
 ],
 "Weißt du, was witzig ist? Nein? Ich auch nicht.": [
-1540.122,
-3.426
+1882.123,
+2.925
 ],
 "Wenn Sie Hilfe brauchen, ich wohne gleich da vorn!": [
-1543.848,
-2.686
+1885.348,
+2.674
+],
+"Wir spielen Skat.": [
+1888.323,
+1.016
+],
+"Zehn Minuten Pause, hat er gesagt.": [
+1889.638,
+2.06
 ]
 },
 "mann_2": {
+"Abkürzung! Hoffentlich.": [
+1891.998,
+1.539
+],
 "Bitte nicht ansprechen.": [
-1546.835,
-1.303
+1893.837,
+1.235
+],
+"Dann … woanders.": [
+1895.372,
+0.844
 ],
 "Darf ich dir meinen Podcast empfehlen? Folge eins bis vierhundert.": [
-1548.437,
-3.526
+1896.516,
+3.538
+],
+"Das Haus ist schief. Die Wand ist gerade.": [
+1900.354,
+2.207
+],
+"Das Vorderrad.": [
+1902.86,
+0.857
+],
+"Das war vor einer Stunde.": [
+1904.017,
+1.596
+],
+"Das, in dem kein Kuchen mehr ist.": [
+1905.913,
+1.666
+],
+"Deiner redet wenigstens noch mit dir.": [
+1907.879,
+2.093
 ],
 "Der Asphalt, grau. Mein Herz, auch grau. Mein Brot: vergessen.": [
-1552.263,
-3.744
+1910.272,
+3.583
+],
+"Der Baumarkt war so schön.": [
+1914.155,
+1.451
+],
+"Der Koch weint wieder. Diesmal nicht wegen der Zwiebeln.": [
+1915.907,
+3.262
+],
+"Der Mörder ist der Gärtner. Steht hinten drauf.": [
+1919.468,
+2.546
 ],
 "Der Supermarkt? Gibt's gar nicht. Denk mal drüber nach.": [
-1556.307,
-3.436
+1922.314,
+3.517
+],
+"Der fünfte.": [
+1926.131,
+0.713
 ],
 "Die Kinder lieben den Park da hinten.": [
-1560.043,
-2.004
+1927.144,
+1.88
 ],
 "Die Tauben laden sich auf den Stromleitungen auf.": [
-1562.347,
-2.348
+1929.325,
+2.339
+],
+"Die, die mich ignoriert.": [
+1931.964,
+1.442
 ],
 "Drei Ampeln, alle rot. Zufall? ICH GLAUBE NICHT.": [
-1564.995,
-3.052
+1933.706,
+3.681
 ],
 "Du bist auch einer von denen. Zwinker zweimal.": [
-1568.347,
-2.932
+1937.687,
+2.72
+],
+"Du bist der Aufzug.": [
+1940.707,
+0.986
+],
+"Eben.": [
+1941.993,
+0.445
 ],
 "Ein Vogel. Oder ein Gedicht. Vermutlich ein Vogel.": [
-1571.579,
-3.143
+1942.737,
+3.181
+],
+"Eine noch, dann kündige ich. Sag ich seit neun Jahren.": [
+1946.219,
+2.947
+],
+"Es ist leichter geworden.": [
+1949.466,
+1.439
 ],
 "Ey! Ey! Ey du! Ey! … Ach, verwechselt.": [
-1575.022,
-3.086
+1951.205,
+2.842
+],
+"Fertig. Vier Teile sind übrig.": [
+1954.347,
+2.279
+],
+"Früher hatte hier keiner ein Auto.": [
+1956.926,
+1.827
 ],
 "Früher war mehr Platz auf dem Gehweg.": [
-1578.408,
-1.938
+1959.054,
+1.828
 ],
 "Geh weiter.": [
-1580.646,
-0.742
-],
-"Grüß dich! Alles gut bei dir?": [
-1581.687,
-2.361
-],
-"Guten Tag! Steht Ihnen gut, das Oberteil.": [
-1584.349,
-2.86
-],
-"Haben Sie das auch gehört?": [
-1587.509,
-1.359
-],
-"Haben Sie heute schon gelächelt?": [
-1589.168,
-1.514
-],
-"Hallo! Neu hier in der Gasse?": [
-1590.982,
-1.812
-],
-"Hallo.": [
-1593.095,
-0.536
-],
-"Hast du mal Feuer? Rauchst du? Rauchen ist ungesund. Hast du mal Feuer?": [
-1593.93,
-4.435
-],
-"Ich hab heute 200 gedrückt. Türen.": [
-1598.665,
-2.673
-],
-"Ich hab meinem Hamster beigebracht zu schweigen. Er hat es sofort verstanden.": [
-1601.639,
-4.128
-],
-"Ich hab nichts gesehen. Noch nicht mal Sie.": [
-1606.067,
-2.269
-],
-"Kennen Sie den Unterschied zwischen Schrauben und Bolzen? Setzen Sie sich.": [
-1608.636,
-3.541
-],
-"Kommen Sie gut nach Hause!": [
-1612.477,
-1.216
-],
-"Mein Auto ist schneller. Ich hab nur keins dabei.": [
-1613.993,
-3.241
-],
-"Meine Schwägerin, also die Gerda, nicht die andere, die hat jetzt Laminat. LAMINAT!": [
-1617.534,
-5.958
-],
-"Meine Uhr? Kennst du eh nicht.": [
-1623.792,
-1.811
-],
-"Moin.": [
-1625.903,
-0.53
-],
-"Na, auch unterwegs? Schön.": [
-1626.733,
-2.061
-],
-"Pass auf dich auf, ja?": [
-1629.093,
-1.017
-],
-"Rate mal, was ich heute gefrühstückt habe. Los, rate!": [
-1630.41,
-3.409
-],
-"Riechen Sie das? Der Bäcker hat auf.": [
-1634.119,
-1.935
-],
-"Ruhestörung! Schon dein Gang ist laut.": [
-1636.354,
-2.285
-],
-"Schönen Tag noch.": [
-1638.939,
-1.104
-],
-"Schöner Tag, oder?": [
-1640.343,
-1.339
-],
-"Schönes Wetter für einen Spaziergang.": [
-1641.982,
-2.091
-],
-"Tach auch.": [
-1644.373,
+1961.182,
 0.685
 ],
+"Grüß dich! Alles gut bei dir?": [
+1962.166,
+2.13
+],
+"Guten Tag! Steht Ihnen gut, das Oberteil.": [
+1964.596,
+2.839
+],
+"Haben Sie das auch gehört?": [
+1967.735,
+1.367
+],
+"Haben Sie heute schon gelächelt?": [
+1969.402,
+1.463
+],
+"Haben Sie meine Katze gesehen?": [
+1971.165,
+1.638
+],
+"Hallo! Neu hier in der Gasse?": [
+1973.103,
+1.584
+],
+"Hallo.": [
+1974.987,
+0.404
+],
+"Hast du mal Feuer? Rauchst du? Rauchen ist ungesund. Hast du mal Feuer?": [
+1975.691,
+4.831
+],
+"Hier ist es ruhiger als in der Bücherei. Meistens.": [
+1980.822,
+3.107
+],
+"Hier war ich noch nie. Glaube ich.": [
+1984.229,
+2.044
+],
+"Hier.": [
+1986.574,
+0.292
+],
+"Hoffnung.": [
+1987.166,
+0.711
+],
+"Ich hab heute 200 gedrückt. Türen.": [
+1988.177,
+2.48
+],
+"Ich hab meinem Hamster beigebracht zu schweigen. Er hat es sofort verstanden.": [
+1990.957,
+4.205
+],
+"Ich hab nichts gesehen. Noch nicht mal Sie.": [
+1995.463,
+2.273
+],
+"Ich habe Ihr Paket angenommen.": [
+1998.036,
+1.572
+],
+"Ich habe das blaue Kabel an das blaue Kabel gemacht.": [
+1999.908,
+3.839
+],
+"Ich weiß.": [
+2004.047,
+0.567
+],
+"In der Kiste klappert was.": [
+2004.914,
+1.271
+],
+"Jetzt geht im Nachbarhaus der Aufzug auf.": [
+2006.485,
+2.132
+],
+"Kennen Sie den Unterschied zwischen Schrauben und Bolzen? Setzen Sie sich.": [
+2008.917,
+3.742
+],
+"Kommen Sie gut nach Hause!": [
+2012.959,
+1.171
+],
+"Kommt immer was.": [
+2014.43,
+0.919
+],
+"Käse.": [
+2015.649,
+0.515
+],
+"Mein Auto ist schneller. Ich hab nur keins dabei.": [
+2016.465,
+3.022
+],
+"Meine Schwägerin, also die Gerda, nicht die andere, die hat jetzt Laminat. LAMINAT!": [
+2019.787,
+5.064
+],
+"Meine Uhr? Kennst du eh nicht.": [
+2025.151,
+1.74
+],
+"Moin.": [
+2027.191,
+0.549
+],
+"Na, auch unterwegs? Schön.": [
+2028.04,
+2.105
+],
+"Nein. Jetzt schreit es.": [
+2030.445,
+1.785
+],
+"Pass auf dich auf, ja?": [
+2032.529,
+0.91
+],
+"Rate mal, was ich heute gefrühstückt habe. Los, rate!": [
+2033.739,
+3.729
+],
+"Riechen Sie das? Der Bäcker hat auf.": [
+2037.769,
+2.048
+],
+"Ruhestörung! Schon dein Gang ist laut.": [
+2040.116,
+2.15
+],
+"Schönen Tag noch.": [
+2042.567,
+1.161
+],
+"Schöner Tag, oder?": [
+2044.028,
+1.623
+],
+"Schönes Wetter für einen Spaziergang.": [
+2045.951,
+1.957
+],
+"Schönes Wetter.": [
+2048.208,
+0.844
+],
+"Sie war am Sterben.": [
+2049.353,
+1.144
+],
+"Tach auch.": [
+2050.797,
+0.646
+],
+"Tisch vier will das Schnitzel ohne Schnitzel.": [
+2051.742,
+2.334
+],
 "Und dann sag ich: Horst, sag ich. Und der Horst: Was? Und ich: Horst!": [
-1645.358,
-4.67
+2054.376,
+4.24
+],
+"Vielleicht lesen die.": [
+2058.917,
+1.338
 ],
 "Vorsicht, die Stufe da ist locker.": [
-1650.328,
-1.963
+2060.555,
+2.0
 ],
 "Was glotzt du so?": [
-1652.591,
-1.008
+2062.854,
+1.21
 ],
 "Weißt du, was witzig ist? Nein? Ich auch nicht.": [
-1653.899,
-2.868
+2064.364,
+3.003
 ],
 "Wenn Sie Hilfe brauchen, ich wohne gleich da vorn!": [
-1657.067,
-2.639
+2067.667,
+2.703
+],
+"Wenn der Chef fragt: Ich bringe den Müll raus.": [
+2070.671,
+2.205
 ],
 "Wenn du Zucker brauchst, einfach klingeln.": [
-1660.006,
-2.138
+2073.176,
+2.043
 ]
 },
 "metzger": {
 "An den Haken mit dir!": [
-368.303,
-1.262
+374.927,
+1.32
 ],
 "Darf es ein bisschen mehr sein?": [
-369.865,
-1.508
+376.547,
+1.677
 ],
 "Ich rieche Filet.": [
-371.673,
-1.084
+378.525,
+0.936
 ],
 "Komm mal an die Theke!": [
-373.057,
-1.296
+379.761,
+1.499
 ]
 },
 "motte": {
 "Ach, mein Kleines. Komm ins Licht, da sehe ich dich besser.": [
-374.653,
-3.342
+381.56,
+4.424
 ],
 "Hast du gegessen? Nein? Dann nimm wenigstens etwas gegen die Nerven.": [
-378.294,
-3.89
+386.284,
+4.15
 ],
 "Kein Geld? Ich nehme auch Pullover.": [
-382.484,
-1.964
+390.734,
+2.216
 ],
 "Meine Lieben flattern schon ganz aufgeregt. Sie mögen dich.": [
-384.749,
-3.473
+393.25,
+3.603
 ],
 "Meine Motten! Du trittst auf meine Motten!": [
-388.522,
-2.489
+397.153,
+2.609
 ],
 "Schön langsam nehmen, Schätzchen.": [
-391.311,
-1.888
+400.061,
+1.776
 ],
 "So ein braves Kind. Bezahlt sogar.": [
-393.499,
-2.798
+402.138,
+2.556
 ]
 },
 "napalm": {
 "Der Ofen ist vorgeheizt!": [
-396.597,
-1.202
+404.993,
+1.522
 ],
 "Kind, du siehst ja ganz durchgefroren aus. Das haben wir gleich.": [
-398.099,
-3.476
+406.815,
+3.241
 ],
 "Vorsicht, heiß und fettig!": [
-401.874,
-1.42
+410.356,
+1.659
 ],
 "Wer nicht aufisst, wird aufgewärmt!": [
-403.594,
-1.871
+412.315,
+1.791
 ]
 },
 "nele": {
 "Anschnallen, Süßer. Nicht für dich. Für dein Ego.": [
-405.765,
-3.172
+414.406,
+3.15
 ],
 "Bleib dran! Ach nein, konntest du ja nicht.": [
-409.237,
-2.588
+417.857,
+2.574
 ],
 "Du hast geschummelt. Ich weiß nur noch nicht, wie.": [
-412.125,
-2.76
+420.731,
+2.424
 ],
 "Finger weg von meiner Lachgasflasche!": [
-415.185,
-1.891
+423.454,
+1.889
 ],
 "Grün heißt los. Gelb heißt auch los.": [
-417.376,
-2.42
+425.643,
+2.367
 ],
 "Ich hab hinten extra ein Rücklicht für dich.": [
-420.097,
-1.974
+428.31,
+2.101
 ],
 "Okay. OKAY. Das war sauber. Nimm das Geld, bevor ich heule.": [
-422.371,
-3.422
+430.712,
+3.56
 ],
 "Schöne Karre. Fährt die auch, oder steht die nur?": [
-426.093,
-2.398
+434.571,
+2.283
 ]
 },
 "neonfuchs": {
 "Die Bullen suchen ein rotes Auto? Dann ist deins jetzt türkis.": [
-428.791,
-4.199
+437.154,
+4.406
 ],
 "Fahr rein. Licht an, Welt aus.": [
-433.29,
-2.086
+441.86,
+2.123
 ],
 "Frisch wie der Morgen nach dem Bruch.": [
-435.676,
-1.813
+444.283,
+1.891
 ],
 "Grau ist keine Farbe. Grau ist Aufgeben.": [
-437.789,
-3.326
+446.474,
+3.356
 ],
 "Nicht anfassen. Zehn Minuten. Mindestens.": [
-441.415,
-2.715
+450.13,
+2.59
 ],
 "Ohne Kohle nur Grundierung.": [
-444.43,
-1.842
+453.02,
+1.871
 ],
 "Schuss auf Sprühdosen? Kreativ. Dumm, aber kreativ.": [
-446.572,
+455.191,
 3.84
 ]
 },
 "nerd": {
+"Das wird ein Fuchs.": [
+1157.986,
+0.781
+],
 "Die Sonne ist heller als in der Vorschau.": [
-975.021,
-1.617
+1159.068,
+1.666
 ],
 "Gibt es hier irgendwo WLAN?": [
-976.938,
-1.428
+1161.033,
+1.32
 ],
 "Hey! Die Kamera war teuer!": [
-978.667,
-1.608
+1162.653,
+1.841
 ],
 "Ich wollte nur kurz Energydrinks holen.": [
-980.574,
-1.906
+1164.794,
+1.928
+],
+"Kunst braucht Zeit.": [
+1167.022,
+1.017
 ],
 "MEIN LAPTOP! Sechs Jahre Spielstand!": [
-982.78,
-2.01
+1168.339,
+1.982
 ],
 "Moment, letzte Runde!": [
-985.09,
-1.376
+1170.621,
+1.268
 ],
 "NEIN! Kein Backup!": [
-986.766,
-1.316
+1172.188,
+1.246
 ],
 "Noch ein Kompilierfehler und ich werde Gärtner.": [
-988.382,
-2.016
+1173.734,
+1.894
 ],
 "Rüdiger! Die haben Rüdiger erschossen!": [
-990.698,
-1.948
+1175.928,
+1.792
 ],
 "Rüdiger, Patrouille starten!": [
-992.946,
-1.551
+1178.021,
+1.682
+],
+"Schreibt man Freiheit mit einem oder zwei T?": [
+1180.003,
+2.116
 ],
 "Wer hat das WLAN angefasst?": [
-994.797,
-1.605
+1182.419,
+1.481
 ]
 },
 "oktan": {
 "Früher hat der Liter nix gekostet. Und wir waren trotzdem pleite.": [
-450.712,
-3.554
+459.331,
+3.365
 ],
 "Gute Fahrt. Bremsen nicht vergessen.": [
-454.567,
-2.11
+462.996,
+2.131
 ],
 "Nicht schießen! Hier ist ALLES Benzin!": [
-456.977,
-2.162
+465.427,
+2.087
 ],
 "Passt. Und lass den Deckel nicht aufm Dach.": [
-459.439,
-2.145
+467.814,
+2.16
 ],
 "Rauchen verboten. Ich darf das. Ich kenn mich aus.": [
-461.884,
-2.82
+470.274,
+2.868
 ],
 "Schieben ist gesund.": [
-465.004,
-1.064
+473.442,
+1.141
 ],
 "Volltanken? Oder nur gucken, wie die Zahlen steigen?": [
-466.368,
-2.945
+474.883,
+2.867
 ]
 },
 "opalia": {
 "Armut ist ansteckend. Abstand, bitte.": [
-469.614,
-3.651
+478.049,
+3.665
 ],
 "Dieses Collier trug meine Urgroßmutter. Bis zum Schafott.": [
-473.564,
-4.539
+482.014,
+4.348
 ],
 "Es verlässt nun die Familie. Schnell, bevor ich es mir anders überlege.": [
-478.404,
-6.014
+486.662,
+5.739
 ],
 "Man hat Sie nicht angekündigt. Wie erfrischend. Wie lästig.": [
-484.717,
-4.878
+492.701,
+5.802
 ],
 "Sprechen Sie leise. Die Smaragde schlafen.": [
-489.895,
-3.884
+498.803,
+4.764
 ],
 "Wachen! Ach ja. Entlassen. 1789.": [
-494.079,
-6.866
+503.867,
+6.992
 ],
 "Wir sind entzückt. Mäßig.": [
-501.245,
-2.557
+511.159,
+2.386
 ]
 },
 "prophet": {
+"Danke dir! Heute gibt es Suppe.": [
+1100.723,
+2.167
+],
+"Danke. Die Bosse dieser Stadt sind auch nur müde Männer.": [
+1103.189,
+3.316
+],
 "Das Ende ist nah! Der Bus auch! Linie drei!": [
-961.626,
-3.789
+1106.805,
+3.874
+],
+"Die Stadt schläft nie. Ich auch nicht. Es zieht.": [
+1110.979,
+3.102
+],
+"Du bist einer von den Guten.": [
+1114.381,
+1.48
+],
+"Du hast heute was Gutes vor. Ich sehe so was.": [
+1116.161,
+3.136
+],
+"Ein Rat dafür: Traue keinem Mann mit zwei Uhren.": [
+1119.597,
+3.487
 ],
 "Folgt dem Licht! Nein, dem anderen Licht!": [
-965.715,
-2.905
+1123.384,
+3.044
+],
+"Geben macht reicher. Frag mich nicht, wie.": [
+1126.728,
+2.848
+],
+"Hast du vielleicht ein bisschen Kleingeld?": [
+1129.876,
+2.186
+],
+"Heute Nacht wird es kalt.": [
+1132.362,
+1.786
 ],
 "Ich habe es gesehen! Es war eckig!": [
-968.92,
-2.648
+1134.448,
+2.282
+],
+"Ich hatte drei Autos. Jetzt habe ich Ruhe.": [
+1137.03,
+3.294
+],
+"Irgendwann stimmt es.": [
+1140.624,
+1.289
+],
+"Mensch, danke. Pass auf dich auf.": [
+1142.213,
+2.536
+],
+"Schönen Tag dir! Doch, ehrlich.": [
+1145.048,
+2.645
 ],
 "Sie kontrollieren das Wetter! Und die Parkuhren!": [
-971.868,
-2.853
+1147.994,
+3.362
+],
+"Teilen wir durch drei!": [
+1151.656,
+1.433
+],
+"Und dann?": [
+1153.389,
+0.835
+],
+"Wer nichts hat, dem kann keiner die Haustür eintreten.": [
+1154.524,
+3.162
 ]
 },
 "puppe": {
 "Du bewegst dich so hölzern. Darf ich?": [
-504.102,
-2.43
+513.845,
+2.559
 ],
 "Such mich!": [
-506.832,
-0.722
+516.704,
+0.832
 ],
 "Vorhang auf!": [
-507.854,
-0.841
+517.836,
+0.72
 ],
 "Welcher von uns ist echt? Ich vergesse es selbst manchmal.": [
-508.995,
-3.554
+518.857,
+3.926
 ]
 },
 "qualm": {
 "Allergien? Nein? Jetzt schon? Notiert.": [
-512.849,
-2.435
+523.083,
+2.599
 ],
 "Alles frisch gekocht. Bis auf das grüne. Das grüne lebt.": [
-515.583,
-2.899
+525.982,
+3.021
 ],
 "Hff … Die Wissenschaft dankt.": [
-518.783,
-1.454
+529.303,
+1.383
 ],
 "Hff … Perfekt! Eine Versuchsperson! Ich meine: Kundschaft!": [
-520.537,
-3.392
+530.986,
+3.512
 ],
 "Nebenwirkungen bitte schriftlich!": [
-524.229,
-1.483
+534.798,
+1.439
 ],
 "Nicht die Kanister! NICHT DIE KANISTER!": [
-526.013,
-1.738
+536.537,
+1.744
 ],
 "Ohne Fördermittel keine Forschung!": [
-528.051,
-1.471
+538.581,
+1.472
 ]
 },
 "rabatt": {
 "Abschluss! Nächster!": [
-529.822,
-1.6
+540.353,
+1.828
 ],
 "Dann reden wir über Ihre Niere. Finanziell, meine ich.": [
-531.721,
-3.289
+542.482,
+3.007
 ],
 "Das wird eine sehr schlechte Bewertung!": [
-535.31,
-2.156
+545.789,
+2.811
 ],
 "Glückwunsch. Umtausch ausgeschlossen, Fußnote sieben.": [
-537.766,
-4.028
+548.899,
+3.289
 ],
 "Minus zwanzig Prozent auf alles, was plus dreißig war!": [
-542.094,
-3.36
+552.489,
+3.273
 ],
 "Nur heute! Nur jetzt! Nur Sie! Moment, ich habe noch einen in der Leitung.": [
-545.755,
-5.903
+556.062,
+5.408
 ],
 "Sie zögern. Ich höre das. Unterschreiben Sie, dann hört es auf.": [
-551.957,
-4.456
+561.77,
+4.494
 ]
 },
 "ratten": {
 "Fresst, meine Kinder!": [
-556.713,
-1.325
+566.564,
+1.388
 ],
 "Friedhelm, FASS!": [
-558.338,
-1.207
+568.252,
+1.282
 ],
 "Hihihi … Friedhelm hier mag am liebsten Ohren.": [
-559.845,
-2.987
+569.834,
+2.904
 ],
 "Meine Kinder haben deine Schuhe schon gefressen. Schau runter.": [
-563.132,
-3.526
+573.038,
+3.287
 ]
 },
 "rich": {
 "Abstand. Das ist Kaschmir.": [
-909.094,
-2.114
+929.293,
+2.249
 ],
 "Geld macht nicht glücklich. Aber mich schon.": [
-911.508,
-2.798
+931.841,
+2.809
 ],
 "Ich kaufe hier alles. Auch die Straße.": [
-914.606,
-2.4
+934.951,
+2.592
 ],
 "Ich zahle! Ich zahle das Doppelte!": [
-917.306,
-2.532
+937.843,
+2.584
 ],
 "Tut doch was, dafür bezahl ich euch!": [
-920.139,
-2.183
+940.727,
+2.335
 ]
 },
 "ruth": {
 "Atme aus, dann drück ab. Gern geschehen.": [
-566.958,
-2.702
+576.625,
+3.036
 ],
 "Die passt zu dir. Traurig, aber wahr.": [
-569.96,
-2.421
+579.96,
+2.333
 ],
 "Dreihundert Meter, Gegenwind, Münze. Das war ein Dienstag.": [
-572.682,
-4.111
+582.593,
+4.355
 ],
 "Ich frage nicht, wofür. Ich frage nur, welches Kaliber.": [
-577.092,
-3.826
+587.248,
+3.917
 ],
 "Kindchen, ich habe dich schon vor der Tür gezählt.": [
-581.218,
-2.91
+591.465,
+3.001
 ],
 "Spar dir das Geld zusammen und die Ausrede gleich mit.": [
-584.429,
-2.765
+594.767,
+2.934
 ],
 "Tür zu, es zieht. Und nimm den Finger vom Abzug.": [
-587.493,
-3.306
+598.001,
+3.224
 ]
 },
 "schorsch": {
+"Da geht wieder einer.": [
+601.524,
+1.11
+],
 "Das hält. Und wenn nicht, war es das Teil daneben.": [
-591.099,
-3.135
+602.934,
+2.749
 ],
 "Fertig. Zwei Schrauben sind übrig, das ist normal.": [
-594.534,
-3.077
+605.983,
+3.595
 ],
 "Fährt wieder. Bremst fast.": [
-597.912,
-1.783
+609.878,
+1.871
 ],
 "Für das Geld schaue ich es böse an.": [
-599.995,
-2.006
+612.049,
+1.982
 ],
 "Hmm. Klingt teuer. Hat er überhaupt schon ein Geräusch gemacht?": [
-602.301,
-3.432
+614.332,
+3.803
 ],
 "Leg das weg! Das ist kalibriert!": [
-606.033,
-2.324
+618.435,
+2.199
+],
+"Meins sagt gar nichts mehr.": [
+620.934,
+1.256
+],
+"Nein.": [
+622.491,
+0.784
+],
+"Vorbei.": [
+623.574,
+0.681
 ],
 "Wer hat DAS denn repariert? Ach so. Ich.": [
-608.657,
-2.566
+624.555,
+2.537
+],
+"Wir hatten ja nichts.": [
+627.392,
+0.906
 ]
 },
 "schrott": {
 "Dein Auto? Meins. Deine Schuhe? Meine. Du? Würfel.": [
-611.523,
-3.962
+628.598,
+3.994
 ],
 "Fang die Batterie!": [
-615.785,
-0.835
+632.892,
+0.909
 ],
 "Knie nieder vor der Krone! SIE IST AUS EDELSTAHL!": [
-616.92,
-2.517
+634.101,
+2.534
 ],
 "Rückruf-Aktion!": [
-619.736,
-1.044
+636.934,
+1.093
 ]
 },
 "seidenstich": {
 "Bitte nicht darin sterben. Der Stoff ist nicht von hier.": [
-621.08,
-3.601
+638.328,
+3.602
 ],
 "Eleganz auf Kredit? Nein.": [
-624.982,
-2.803
+642.23,
+3.715
 ],
 "Endlich sehen Sie aus wie jemand, vor dem man flieht.": [
-628.085,
-3.166
+646.246,
+3.59
 ],
 "Meine Seide! Barbar!": [
-631.551,
-2.306
+650.135,
+2.488
 ],
 "Mon dieu. Wer hat Ihnen das angetan? Und warum tragen Sie es noch?": [
-634.157,
-6.858
+652.923,
+6.841
 ],
 "Schwarz verzeiht alles. Blut zum Beispiel.": [
-641.314,
-3.055
+660.064,
+3.537
 ],
 "Stillhalten. Ich messe nur. Die Nadel ist für die Unhöflichen.": [
-644.669,
-4.672
+663.901,
+5.625
 ]
 },
 "shogun": {
 "Du hast mir die Vorfahrt genommen. Dafür gibt es nur eine Strafe.": [
-649.642,
-3.848
+669.826,
+3.599
 ],
 "Mein Schwert ist aus einem Stoppschild. Halte dich daran.": [
-653.789,
-3.068
+673.725,
+2.987
 ],
 "STOPP!": [
-657.157,
-0.485
+677.012,
+0.403
 ],
 "Vorfahrt ACHTEN!": [
-657.942,
-1.055
+677.715,
+1.069
 ]
 },
 "silas": {
 "Alles echt. Fast alles. Das meiste.": [
-659.298,
-2.502
+679.084,
+2.622
 ],
 "Ein Vergnügen! Zähl ruhig nach. Deine Finger, meine ich.": [
-662.099,
-3.283
+682.006,
+3.401
 ],
 "Freund! Bruder! Wie spät ist es? Egal, ich hab eine Uhr für dich.": [
-665.683,
-4.272
+685.707,
+4.695
 ],
 "Für dich fast geschenkt. Fast.": [
-670.255,
-1.487
+690.703,
+1.572
 ],
 "Kein Geld? Schöne Uhr hast du da …": [
-672.042,
-1.974
+692.575,
+2.142
 ],
 "Ruhig, Freund! Wir finden einen Preis!": [
-674.315,
-2.68
+695.017,
+2.703
 ],
 "Zehn Finger hatte ich mal. Drei hab ich gut verkauft.": [
-677.296,
-3.044
+698.019,
+3.101
 ]
 },
 "splitter": {
 "Artillerie! Köpfe runter!": [
-680.64,
-1.872
+701.421,
+1.615
 ],
 "Feuer auf meine Koordinaten!": [
-682.812,
-1.446
+703.336,
+1.435
 ],
 "Frühstück um sechs. Artillerie um sieben. Es ist sieben.": [
-684.558,
-3.325
+705.071,
+3.105
 ],
 "Rekrut! Du stehst auf meinem Zielkreuz.": [
-688.183,
-2.493
+708.476,
+2.439
 ]
 },
 "taucher": {
 "Alle Mann unter Wasser!": [
-690.976,
-1.333
+711.215,
+1.436
 ],
 "Da unten ist es still. Ich zeig es dir.": [
-692.608,
-2.435
+712.951,
+2.601
 ],
 "Mein Tintenfisch mag dich nicht. Er heißt Uwe.": [
-695.343,
-2.807
+715.852,
+3.002
 ],
 "Uwe, TINTE!": [
-698.45,
-1.158
+719.154,
+1.138
 ]
 },
 "thief": {
 "Au! Hier, nimm, nimm!": [
-957.613,
-1.421
+1090.908,
+1.562
+],
+"Das sind zwei Gramm weniger.": [
+1092.77,
+1.376
 ],
 "Hoppla, Verzeihung!": [
-959.334,
-1.12
+1094.446,
+0.997
+],
+"Ich hab doch gar nichts gesagt.": [
+1095.743,
+1.31
+],
+"Ist das auch gute Ware?": [
+1097.353,
+1.132
+],
+"Nimmst du Karte?": [
+1098.785,
+0.823
 ],
 "Tschuldigung!": [
-960.753,
-0.573
+1099.908,
+0.515
 ]
 },
 "toni": {
 "Ciao Bello! Siehst du die Brille? Darin siehst du dich verlieren.": [
-699.908,
-3.565
+720.592,
+3.724
 ],
 "Ciao ciao, Schnecke!": [
-703.773,
-1.045
+724.615,
+1.05
 ],
 "Der Turbo grüßt. Von ganz weit vorn.": [
-705.118,
-2.212
+725.966,
+2.088
 ],
 "Die Pasta ist jetzt auch verkocht.": [
-707.63,
-1.662
+728.353,
+1.723
 ],
 "Ich fahre nicht schnell. Die Stadt ist nur sehr langsam.": [
-709.592,
-2.929
+730.376,
+2.645
 ],
 "Kleines Rennen? Ich hab noch Pasta auf dem Herd.": [
-712.821,
-2.524
+733.322,
+2.443
 ],
 "Madonna! Nimm, nimm! Und sag es nicht meiner Mutter.": [
-715.645,
-2.747
+736.065,
+2.995
 ],
 "Nicht das Hemd! Das ist Leopard! Fast!": [
-718.692,
-2.439
+739.36,
+2.528
 ]
 },
 "tornado": {
 "Der Gürtel bleibt hier. Du auch.": [
-721.431,
-1.665
+742.188,
+1.768
 ],
 "OLÉ! In der linken Ecke: ICH! In der rechten Ecke: DEIN GRAB!": [
-723.396,
-3.375
+744.256,
+3.601
 ],
 "TORNADOOOO!": [
-727.071,
-0.542
+748.157,
+0.631
 ],
 "Vom obersten Seil!": [
-727.913,
-1.084
+749.088,
+0.992
 ]
 },
 "treibjagd": {
 "Aufs Geweih!": [
-729.297,
-0.795
+750.38,
+0.817
 ],
 "HALALI!": [
-730.392,
-0.744
+751.497,
+0.674
 ],
 "Lauf. Bitte. Sonst ist es kein Sport.": [
-731.436,
-2.841
+752.471,
+2.986
 ],
 "Über meinem Kamin ist noch genau ein Platz frei.": [
-734.577,
-2.827
+755.758,
+2.772
 ]
 },
 "valentina": {
 "Entkoffeiniert? Ist das ein Schimpfwort?": [
-737.704,
-2.788
+758.829,
+2.612
 ],
 "Festhalten. Der kickt.": [
-740.792,
-1.693
+761.742,
+1.876
 ],
 "Luft gibt's umsonst. Dampf nicht.": [
-742.785,
-2.658
+763.918,
+2.475
 ],
 "Läuft. Buchstäblich.": [
-745.744,
-1.4
+766.692,
+1.762
 ],
 "Neun Bar auf dem Rücken, null Geduld. Was darf's sein?": [
-747.444,
-4.083
+768.754,
+4.273
 ],
 "Wenn es pfeift, duck dich. Wenn nicht, bestell.": [
-751.827,
-3.756
+773.327,
+3.655
 ],
 "Willst du wirklich auf den Kessel schießen?!": [
-755.882,
-2.183
+777.282,
+2.151
 ]
 },
 "vera": {
 "Behalte das Geld. Die Krone bleibt hier.": [
-758.365,
-2.444
+779.733,
+2.283
 ],
 "Deine Rückleuchten hätte ich gern mal gesehen. Von vorn.": [
-761.109,
-3.703
+782.316,
+2.876
 ],
 "Du darfst neben mir halten. Das ist schon eine Ehre.": [
-765.112,
-2.882
+785.492,
+2.861
 ],
 "Eine Königin bremst nicht. Sie lässt bremsen.": [
-768.294,
-3.024
+788.653,
+2.946
 ],
 "Einmal. Das passiert genau einmal.": [
-771.619,
-2.268
+791.899,
+2.054
 ],
 "Knie nieder oder gib Gas.": [
-774.187,
-2.561
+794.253,
+1.896
 ],
 "Man fasst eine Königin nicht an!": [
-777.048,
-1.608
+796.449,
+1.565
 ],
 "Untertan.": [
-778.956,
-0.76
+798.314,
+0.924
 ]
 },
 "vito": {
 "Du kommst mit leeren Händen? Zu mir?": [
-780.016,
-2.588
+799.538,
+2.448
 ],
 "Ein Handschlag, ein Geschäft. So macht man das.": [
-782.904,
-2.304
+802.286,
+2.366
 ],
 "Kauf dir was Schönes. Und einen Anzug.": [
-785.508,
-2.499
+804.952,
+2.423
 ],
 "Meine Mutter fragt nach dir. Sie fragt auch nach dem Gold.": [
-788.307,
-3.246
+807.675,
+3.058
 ],
 "Setz dich nicht. Steh da gut. Was hast du mir mitgebracht?": [
-791.853,
-3.452
+811.033,
+3.456
 ],
 "Weißt du eigentlich, wer ich bin?": [
-795.605,
-1.853
+814.789,
+2.276
 ],
 "Wir sind Familie. Familie bekommt fünf Prozent weniger.": [
-797.757,
-4.036
+817.365,
+3.814
 ]
 },
 "zahnarzt": {
 "Einmal AAAAH sagen!": [
-802.093,
-1.695
+821.479,
+1.812
 ],
 "Mund auf. Das wird jetzt GANZ schrecklich wehtun.": [
-804.088,
-3.345
+823.591,
+3.436
 ],
 "Wann waren Sie zuletzt bei der Vorsorge? Zu spät.": [
-807.732,
-3.045
+827.327,
+3.145
 ],
 "Weit aufmachen!": [
-811.077,
-1.101
+830.772,
+1.154
 ]
 },
 "zimt": {
 "Aufessen. Ich sehe alles.": [
-812.479,
-1.628
+832.227,
+1.467
 ],
 "Dann spülst du ab.": [
-814.407,
-1.091
+833.994,
+1.107
 ],
 "Hände gewaschen? Zeig her. Die andere auch.": [
-815.798,
-2.83
+835.401,
+2.952
 ],
 "In meinem Café wird nicht geflucht. Verdammt noch mal.": [
-818.928,
-3.261
+838.653,
+3.52
 ],
 "Junger Mensch! Das gibt eine Woche Nachsitzen!": [
-822.489,
-3.129
+842.473,
+2.802
 ],
 "Nimm noch ein Stück. Das war keine Bitte.": [
-825.918,
-2.878
+845.575,
+2.853
 ],
 "So ist es brav.": [
-829.096,
-1.151
+848.728,
+1.072
 ]
 },
 "zwirn": {
 "Bravo! Drehen Sie sich! Noch mal! Bravo!": [
-830.547,
-2.55
+850.1,
+2.846
 ],
 "Dieser Knopf hier? Hat zwei Kriege überlebt. Drei, wenn man meine Schwiegermutter mitzählt.": [
-833.398,
-4.381
+853.245,
+4.635
 ],
 "Farbe! Sie brauchen Farbe! Oder wenigstens ein Taschentuch!": [
-838.079,
-2.926
+858.18,
+2.936
 ],
 "Ich habe von Ihnen geträumt. In Orange.": [
-841.304,
-2.151
+861.417,
+2.372
 ],
 "Kunst ist unbezahlbar. Das hier kostet trotzdem.": [
-843.755,
-2.933
+864.089,
+2.607
 ],
 "Nicht das Nadelkissen! Au! AU!": [
-846.988,
-1.865
+866.995,
+1.887
 ],
 "Sie weinen? Nein? Ich schon.": [
-849.153,
-1.953
+869.182,
+1.845
 ]
 }
 }
