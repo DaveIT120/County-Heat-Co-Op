@@ -322,7 +322,7 @@ func _crew() -> Array[int]:
 
 
 func _end(id: String) -> void:
-	for record in world.extras.all.values():
+	for record in world.extras.live():
 		if record.data.get("giver","")==id and record.actor.health>0:
 			world.extras.remove(record.id)
 	active.erase(id)
@@ -568,7 +568,7 @@ func _place_target(id: String, quest: Dictionary, at: Vector3) -> void:
 
 
 func _clear_target(id: String) -> void:
-	for record in world.extras.all.values():
+	for record in world.extras.live():
 		if record.data.get("giver","")==id:
 			world.extras.remove(record.id)
 
@@ -659,6 +659,13 @@ func _think_target(record: Dictionary, delta: float) -> void:
 		if not car or car.wrecked or not crew or not unit in world.population._dispatches:
 			_get_out(record,car)
 			return
+		if car.global_position.distance_to(unit.get("fleeing",car.global_position))<30.0 and world.clock.seconds()>float(data.get("onward",0.0)):
+			# Angekommen, aber noch nicht weit genug weg: weiter zum nächsten Ziel.
+			data.onward = world.clock.seconds()+4.0
+			var onward := _way_out(car.global_position)
+			world.population._send_medics_off(unit.serial,onward)
+			if not multiplayer.get_peers().is_empty():
+				world.population._send_medics_off.rpc(unit.serial,onward)
 		if not world.extras.nearest_player(car.global_position,ESCAPED):
 			var id: String = data.giver
 			world.population._dismiss(unit)
@@ -691,11 +698,31 @@ func _rescue(at: Vector3) -> Dictionary:
 	return best
 
 
+## Straße weit weg von allen Spielern.
+func _way_out(at: Vector3) -> Vector3:
+	var best := at
+	var rating := -INF
+	for i in 14:
+		var edge: Dictionary = world.population.roads.travel.start_edge(_flat(at)+Vector2.from_angle(TAU*i/14.0)*330.0)
+		if edge.is_empty():
+			continue
+		var spot: Vector2 = edge.at
+		var value := spot.distance_to(_flat(at))*0.4
+		var near := INF
+		for player in world.players.get_children():
+			near = minf(near,spot.distance_to(_flat(player.global_position)))
+		value += minf(near,600.0)
+		if value>rating:
+			rating = value
+			best = world.population._ground(spot)
+	return best
+
+
 ## Auf die Rückbank, dann fährt die Streife weg.
 func _board(record: Dictionary, unit: Dictionary) -> void:
 	record.data.phase = "driven"
 	record.data.unit = unit
-	var away: Vector3 = world.population._medic_retreat(unit.car.global_position)
+	var away := _way_out(unit.car.global_position)
 	_ride(record.id,unit.serial,true)
 	world.population._send_medics_off(unit.serial,away)
 	if not multiplayer.get_peers().is_empty():

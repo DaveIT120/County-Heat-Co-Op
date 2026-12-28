@@ -394,6 +394,8 @@ func is_injured() -> bool:
 ## Ein sonst tödlicher Körpertreffer mit leichter Waffe lässt manche Figuren verletzt zurück.
 func _may_be_injured() -> bool:
 	# Schrot und schwere Gewehre lassen nur Treffer am Körper überleben, Explosionen nie jemanden.
+	if has_meta("boss"):
+		return false
 	var headless := wound_power==3 and wound_point.is_finite() and to_local(wound_point).y>1.31
 	if lost_arms!=0 or injured_until>=0.0 or wound_power not in [1,2,3] or headless or is_instance_valid(seated_car) or has_method("patrol"):
 		return false
@@ -416,6 +418,9 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 	if (injured_until>=0.0 or lost_arms!=0) and get_parent().get("clock") and get_parent().clock.seconds()<_spared_until:
 		return false
 	var damage := maxi(1,roundi(amount*0.65)) if has_meta("armor") else amount
+	if has_meta("front_shield") and (-global_basis.z).dot(global_position.direction_to(from).slide(Vector3.UP).normalized())>0.35:
+		# Schilde und Panzerplatten vorn: von hinten oder von der Seite treffen.
+		damage = maxi(1,roundi(damage*0.35))
 	var arm := _arm_hit() if multiplayer.is_server() else 0
 	if arm!=0:
 		damage = mini(damage,health-1)
@@ -454,7 +459,7 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 ## Reißt dieser Treffer einen Arm ab, ohne gleich zu töten? 0 oder das Bit des Arms.
 func _arm_hit() -> int:
 	const Gore := preload("res://county_gore.gd")
-	if by_hand or wound_power not in [1,2,3] or not wound_point.is_finite() or is_instance_valid(seated_car) or impact_left>0.0 or has_method("patrol") or not get_parent().has_method("_publish_corpse"):
+	if has_meta("boss") or by_hand or wound_power not in [1,2,3] or not wound_point.is_finite() or is_instance_valid(seated_car) or impact_left>0.0 or has_method("patrol") or not get_parent().has_method("_publish_corpse"):
 		return 0
 	var at := to_local(wound_point)
 	if absf(at.x)<0.17 or absf(at.x)>0.9 or absf(at.z)>0.9 or at.y<0.72 or at.y>1.42:
@@ -566,7 +571,7 @@ func take_death_items() -> Array:
 
 
 func reports_to_police() -> bool:
-	return response_uniform!="mafia" and not has_meta("shady_dealer") and not has_meta("stash_guard")
+	return response_uniform!="mafia" and not has_meta("shady_dealer") and not has_meta("stash_guard") and not has_meta("gang")
 
 
 func hit_by_vehicle(car: PhysicsBody3D, direction: Vector3, speed: float) -> bool:
@@ -580,7 +585,7 @@ func hit_by_vehicle(car: PhysicsBody3D, direction: Vector3, speed: float) -> boo
 	impact_length = clampf(0.40+force*0.105,0.55,2.7)
 	impact_left = impact_length
 	impact_velocity = heading*force*0.52 + Vector3.UP*minf(2.6,force*0.14)
-	var fatal := speed*3.6>=50.0
+	var fatal := speed*3.6>=50.0 and not has_meta("boss")
 	if fatal:
 		fatal_point = global_position+Vector3.UP*0.68
 		fatal_impulse = heading*minf(15.0,speed*0.69)+Vector3.UP*minf(4.8,speed*0.23)
@@ -592,7 +597,7 @@ func hit_by_vehicle(car: PhysicsBody3D, direction: Vector3, speed: float) -> boo
 	set_physics_process(true)
 	wound_power = 3 if speed>17.0 else 0
 	wound_point = global_position+Vector3.UP*0.5+global_basis.x*(0.1 if get_instance_id()%2 else -0.1)
-	suffer(health if fatal else roundi(force*2.7),car.global_position,int(car.get("driver_id")),0)
+	suffer(health if fatal else roundi(force*(7.0 if has_meta("boss") else 2.7)),car.global_position,int(car.get("driver_id")),0)
 	if reports_to_police():
 		var population = get_parent()
 		population.actor_hurt(self,car.driver_id)

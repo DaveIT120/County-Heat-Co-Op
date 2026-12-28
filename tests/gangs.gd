@@ -72,10 +72,26 @@ func run() -> void:
 	var money: int = w.market.account(1).money
 	one.actor.suffer(9999,p.global_position,1); await frames(3)
 	check(int(area.alive)==0 or int(g.areas[index].alive)==int(g.areas[index].total)-1 and w.market.account(1).money>money,"Abschuss zählt und bringt Geld")
-	g.areas[index].alive = ceili(g.areas[index].total*0.35)
+	# Entdeckt: Anruf, Trupp, am Ende der Boss. Keine Polizei, keine Sanitäter
 	for r in g.members(index): w.extras.remove(r.id)
-	check(await until(func(): return not g.boss_of(index).is_empty(),3000),"Boss tritt an")
+	w.crime.set_masked(1,true) if w.crime.has_method("set_masked") else null
+	g._alarm.clear(); g._dead.clear(); g._heat.clear()
+	g.areas[index].alive = 7
+	var near: Dictionary = g.enlist(index,p.global_position-Vector3.UP*0.85+Vector3(0,0,-9)); near.actor.rotation.y = PI
+	var other: Dictionary = g.enlist(index,p.global_position-Vector3.UP*0.85+Vector3(2,0,-10)); other.actor.rotation.y = PI
+	near.actor.suffer(9999,p.global_position,1)
+	check(await until(func(): return int(g._alarm.get(index,{}).get("caller",0))==other.id,300),"der andere ruft an")
+	await shot("anruf",other.actor.global_position+Vector3(1.6,1.7,2.4),other.actor.global_position+Vector3.UP*1.3)
+	check(await until(func(): return g.members(index).size()>=4,600),"Trupp rückt an: %d" % g.members(index).size())
+	check(w.crime.wanted(1)==0 and not w.population._pending_units.any(func(u): return u.role in ["medical","police"]) and w.gore._scenes.is_empty(),"weder Polizei noch Sanitäter noch Tatort")
+	check(g.war_zone(p.global_position,1),"Umstehende mischen sich nicht ein")
+	for i in 90:
+		for r in g.members(index): r.actor.suffer(9999,p.global_position,1)
+		await frames(20)
+		if g.areas[index].phase!="held": break
+	check(await until(func(): return not g.boss_of(index).is_empty(),3000),"alle weg: Boss tritt an")
 	var boss: Dictionary = g.boss_of(index)
+	if boss.is_empty(): quit(1); return
 	check(g._show>=0.0 and g._cam.current and w.execution.protects(1),"kurze Szene, Spieler ist geschützt")
 	await until(func(): return g._show>1.2,200); await shot("szene_a")
 	await until(func(): return g._show>3.4,300); await shot("szene_b")
@@ -92,5 +108,44 @@ func run() -> void:
 	g.areas[index].until = 0.0
 	check(await until(func(): return g.areas[index].phase=="held",200),"später übernimmt: %s" % g.areas[index].title)
 	g.restore(state); check(g.areas[index].phase=="free" and g.areas.size()==9,"Speichern und Laden")
+	# Seltener Boss mit passenden Leuten und Beute; Fähigkeiten laufen alle durch
+	g.areas[index].phase = "held"
+	print("  ",g.cheat_boss(&"metzger",p))
+	check(g.areas[index].boss.get("id","")==&"metzger" and g.members(index).all(func(r): return r.look.has("appearance") and r.look.appearance.sets==["m_metzger"]),"Metzger mit Leuten in passender Kleidung")
+	await until(func(): return g._show>1.4,300); await shot("metzger_a"); await until(func(): return g._show>3.2,300); await shot("metzger_b")
+	await until(func(): return g._show<0.0,500)
+	boss = g.boss_of(index)
+	for r in g.members(index): w.extras.remove(r.id)
+	boss.actor.suffer(9999,p.global_position,1); await frames(20)
+	check(w.field_site._pickups.values().any(func(x): return x.item==&"trophy_metzger"),"Schweinsmaske liegt da")
+	for power in g.powers.SPEC:
+		for r in w.extras.all.values(): w.extras.remove(r.id)
+		g.areas[index].phase = "held"; g.areas[index].alive = 6
+		p.teleport_on_foot(spot.at+Vector3.UP*0.95); await frames(3)
+		g.enter_boss(index,w.population._ground(Vector2(p.global_position.x,p.global_position.z)+Vector2(0,-6)),p)
+		boss = g.boss_of(index); g._end_show()
+		boss.data.power = power; boss.data.since = -99.0; boss.data.power_at = 0.0
+		for r in g.members(index): w.extras.remove(r.id)
+		var ran := await until(func(): return int(boss.data.get("act",{}).get("stage",0))==1,400)
+		await frames(26); await shot("kraft_"+power,p.global_position+Vector3(5,2.6,3.5),p.global_position+Vector3(0,0.3,-3))
+		check(ran and await until(func(): return boss.data.get("act",{}).is_empty(),400),"Fähigkeit "+power)
+		await frames(200)
+	# Krieg und Nachwuchs
+	for r in w.extras.all.values(): w.extras.remove(r.id)
+	g.found_all(77)
+	var front: Array = g._fronts.filter(func(f): return g._rivals(f[0],f[1]))[0]
+	var made := false
+	for at in front[2]:
+		p.teleport_on_foot(w.population._ground(at)+Vector3(0,0.95,0)); await frames(30)
+		made = g.skirmish(front[0],front[1],at,w.clock.seconds())
+		if made: break
+	check(made,"zwei Trupps an der Grenze")
+	var before: int = g.areas[front[0]].alive+g.areas[front[1]].alive
+	await frames(200); await shot("bandenkrieg")
+	check(await until(func(): return g.areas[front[0]].alive+g.areas[front[1]].alive<before,3000),"sie schießen sich gegenseitig ab")
+	g.areas[index].alive = 5; g.areas[index].erase("hunted")
+	for i in 60:
+		g._join_tick = 0.0; g._wage_war(w.clock.seconds())
+	check(g.areas[index].alive>5,"Nachwuchs: jetzt %d" % g.areas[index].alive)
 	print("failures ",failures)
 	quit(failures)

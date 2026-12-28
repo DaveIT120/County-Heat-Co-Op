@@ -127,7 +127,7 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung"])
+	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
@@ -141,6 +141,7 @@ func _suggest(value: String) -> void:
 				if player and player.field_site.get_parent().heist:
 					candidates.append("vesper_van")
 			"/heist": candidates = PackedStringArray(["go","inside","unlock","start","stage","alarm","boss","drill","cine","reset"])
+			"/boss": candidates = PackedStringArray(["zufall"]+preload("res://bosses.gd").PEOPLE.keys().map(func(id): return str(id)))
 			"/time": candidates = PackedStringArray(["day","night"])
 			"/spielstand": candidates = PackedStringArray(["liste","speichern","laden","neu","name","löschen"])
 			"/zuneigung":
@@ -228,6 +229,15 @@ func _submit(value: String) -> void:
 	elif not words.is_empty() and words[0]=="/heist":
 		var heist: Node3D = player.field_site.get_parent().heist
 		result = heist.debug(words.slice(1),player) if heist else "Das Zentralamt-Paket fehlt."
+	elif not words.is_empty() and words[0]=="/boss":
+		var gangs: Node3D = player.field_site.get_parent().gangs
+		var known: Dictionary = preload("res://bosses.gd").PEOPLE
+		if words.size()!=2 or words[1]!="zufall" and not known.has(StringName(words[1])):
+			result = "/boss zufall  ·  "+"  ·  ".join(known.keys())
+		elif not multiplayer.is_server():
+			result = "Das kann nur der Host."
+		else:
+			result = gangs.cheat_boss(StringName(words[1]),player)
 	elif not words.is_empty() and words[0]=="/spawn":
 		var model := car_key(words[1]) if words.size()==2 else ""
 		if model=="sport":

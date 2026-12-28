@@ -1941,6 +1941,8 @@ func _intimidate(target: Citizen, peer: int) -> void:
 	if is_instance_valid(vendor):
 		vendor._rob(peer,false)
 		return
+	if target.has_meta("boss"):
+		return
 	if target is BankGuard:
 		world.population.vision_alert(target,peer,target.global_position,true)
 		return

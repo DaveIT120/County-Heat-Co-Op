@@ -28,7 +28,7 @@ func run() -> void:
 	seed(4)
 	w = load("res://world.tscn").instantiate()
 	root.add_child(w); current_scene = w
-	w._start_solo("Test"); w.in_game = true; w._show_panel(null)
+	w._start_solo("Test"); w.in_game = true; w.gangs.set_physics_process(false); w.characters._cast_tick = INF; w._show_panel(null)
 	w.clock.set_period("day")
 	w.profiles.active_id = "qa_quests"
 	p = w.players.get_node("1"); p.godmode = true; q = w.quests

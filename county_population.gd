@@ -1997,7 +1997,7 @@ func investigate(actor: Citizen, delta: float) -> bool:
 
 ## Lauter Schuss (nur Host): Unbewaffnete Zivilisten in Hörweite laufen vor dem Schützen weg.
 func gunshot(at: Vector3, peer: int) -> void:
-	if not multiplayer.is_server() or not world.crime.masked(peer):
+	if not multiplayer.is_server() or not world.crime.masked(peer) or world.gangs.war_zone(at,peer):
 		return
 	road_traffic.scare(at)
 	var now: float = clock.seconds()
@@ -2919,14 +2919,18 @@ func publish_actor(actor: Citizen) -> void:
 			if civilian_report:
 				world.field_site.tag_civilian_evidence(drop)
 		# Niemand ruft von allein an: Erst wer das Blut findet, holt die Polizei (county_gore.gd).
-		if (actor.wound&128)==0:
+		# Um Bandenleute kümmert sich niemand.
+		var body_id: String = world.bodies.new_id(actor)
+		if actor.has_meta("gang"):
+			world.bodies.quiet[body_id] = true
+		elif (actor.wound&128)==0:
 			world.gore.add_scene(actor.global_position,actor.last_attacker)
 		# Wer im Wagen stirbt, fällt aus der Tür. Mitten in der Karosserie hinge die Leiche fest.
 		var fallen := actor.global_position
 		if is_instance_valid(actor.seated_car) and actor.seated_car is Vehicle:
 			fallen = _response_door(actor.seated_car,actor.seat_side)
 		_publish_corpse(fallen,actor.rotation.y,actor._jacket,
-			actor.fatal_impulse if actor.fatal_point.is_finite() else actor.knock,0,actor.fatal_point,path,actor.wound,world.bodies.new_id(actor),actor.last_attacker)
+			actor.fatal_impulse if actor.fatal_point.is_finite() else actor.knock,0,actor.fatal_point,path,actor.wound,body_id,actor.last_attacker)
 		actor.hide()
 	if actor.injured_until>=0.0 and actor.health>0:
 		if actor.health>1:

@@ -117,6 +117,16 @@ static func hat(root: Node3D, id: StringName, dyes := {}) -> void:
 			Props.cylinder(root,0.196,0.012,Vector3(0,0.270,0),cloth)
 			Props.taper(root,0.130,0.108,0.105,1.0,Vector3(0,0.326,0.004),cloth)
 			Props.cylinder(root,0.131,0.026,Vector3(0,0.290,0.004),Props.material("#8a2f34"))
+		&"trophy":
+			var worn := MeshInstance3D.new()
+			worn.mesh = load("res://merchant_rig.gd").trophy(Outfits.item(id).boss)
+			worn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			worn.set_meta("keep_live",true)
+			root.add_child(worn)
+			if Outfits.item(id).boss in [&"metzger",&"tornado"]:
+				# Vollmasken sitzen über den Haaren.
+				worn.scale = Vector3.ONE*1.12
+				worn.position.y = -0.018
 		&"crown":
 			var gold := Props.material(tint.to_html(false),0.55,0.35)
 			Props.cylinder(root,0.140,0.040,Vector3(0,0.278,0.004),gold)

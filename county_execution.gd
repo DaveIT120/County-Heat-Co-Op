@@ -200,7 +200,7 @@ static func _at_register(actor: Node3D) -> bool:
 
 ## Eingeschüchtert: Hände hoch, an der Kasse oder in der Ecke. Den kann man immer hinrichten, von jeder Seite.
 func cowed(actor: Citizen) -> bool:
-	if not actor or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null or is_instance_valid(actor.seated_car):
+	if not actor or actor.has_meta("boss") or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null or is_instance_valid(actor.seated_car):
 		return false
 	return actor.maimed() or world.security.is_subdued(actor) or actor.panic_cower>world.clock.seconds() or int(world.security._register_display.get(String(actor.name),-1))>=0
 
@@ -245,7 +245,7 @@ func stealth_target(player: CharacterBody3D) -> Citizen:
 
 
 func _can_choke(player: CharacterBody3D, actor: Citizen, slack: float) -> bool:
-	if not actor or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null \
+	if not actor or actor.has_meta("boss") or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null \
 		or is_instance_valid(actor.seated_car) or actor.resting or actor.has_meta("casino_owner") or actor.seated_at.is_finite():
 		return false
 	# Bemerkt: ruft an, flieht, wehrt sich, zielt oder sucht schon.

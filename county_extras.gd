@@ -7,6 +7,7 @@ const Citizen := preload("res://city_resident.gd")
 const Property := preload("res://property_profile.gd")
 const SimLod := preload("res://sim_lod.gd")
 const OUTLINE := preload("res://outline.gdshader")
+const Voices := preload("res://voice_bank.gd")
 const SYNC := 0.12
 const TELL := 150.0
 
@@ -35,8 +36,13 @@ func record_of(actor: Node) -> Dictionary:
 	return all.get(actor.get_meta("extra",-1),{}) if is_instance_valid(actor) else {}
 
 
+## Alle, deren Figur es noch gibt.
+func live() -> Array:
+	return all.values().filter(func(record): return is_instance_valid(record.actor))
+
+
 func of(kind: StringName) -> Array:
-	return all.values().filter(func(record): return record.kind==kind)
+	return all.values().filter(func(record): return record.kind==kind and is_instance_valid(record.actor))
 
 
 ## Nur Host. look: name, title, seed, sidearm, appearance, outfit, dyes, uniform, uniform_color, health, meta {…}
@@ -311,6 +317,23 @@ func _say(id: int, text: String, seconds: float) -> void:
 	bubble.text = "„%s“" % text
 	bubble.show()
 	record.hush = seconds
+	Voices.speak(record.actor,_voice(record),text)
+
+
+## Wer spricht: eigene Stimme für seltene Bosse und besondere Leute, sonst eine passende aus dem Vorrat.
+func _voice(record: Dictionary) -> String:
+	var look: Dictionary = record.look
+	var seed_value := absi(int(look.get("seed",record.id)))
+	var worn: Dictionary = look.get("appearance",{})
+	match record.kind:
+		&"gang_boss",&"gang_double":
+			if worn.get("merchant",&"mix")!=&"mix":
+				return str(worn.merchant)
+			return "boss_f" if str(worn.get("sets",[""])[0]) in preload("res://gang_looks.gd").WOMEN else "boss_%d" % (seed_value%3+1)
+		&"gang": return "bande_%d" % (seed_value%3+1)
+		&"target": return "mann_1"
+		&"target_guard": return "bodyguard"
+	return str(record.kind)
 
 
 # ---------------------------------------------------------------- Ablauf
@@ -320,10 +343,10 @@ func _physics_process(delta: float) -> void:
 		return
 	var host := multiplayer.is_server()
 	for record in all.values():
-		var actor: Citizen = record.actor
-		if not is_instance_valid(actor):
+		if not is_instance_valid(record.actor):
 			all.erase(record.id)
 			continue
+		var actor: Citizen = record.actor
 		if float(record.get("hush",0.0))>0.0:
 			record.hush -= delta
 			if record.hush<=0.0 and actor.has_node("Blase"):
@@ -365,6 +388,8 @@ func _send() -> void:
 	if multiplayer.get_peers().is_empty():
 		return
 	for record in all.values():
+		if not is_instance_valid(record.actor):
+			continue
 		var actor: Citizen = record.actor
 		if actor.health<=0 or is_instance_valid(actor.seated_car):
 			continue
@@ -401,6 +426,6 @@ func _follow(record: Dictionary, delta: float) -> void:
 	if moved.length()<0.004:
 		moved = Vector3.ZERO
 		actor.rotation.y = lerp_angle(actor.rotation.y,record.yaw,1.0-exp(-9.0*delta))
-	actor.armed = record.armed
+	actor.armed = record.armed and record.aim.is_finite()
 	actor.response_look = record.aim
 	actor.pose(delta,moved,record.label,record.lying,record.seated)

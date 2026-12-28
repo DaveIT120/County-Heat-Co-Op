@@ -6,7 +6,13 @@ extends Node3D
 const Merchants := preload("res://merchants.gd")
 const Fabric := preload("res://character_skin.gd")
 const Face := preload("res://crew_face.gd")
+const Voices := preload("res://voice_bank.gd")
 const FILE := "res://models/merchants.glb"
+## Bosse der Viertel, gleicher Aufbau. Ihre Teile werden erst verbacken, wenn sie gebraucht werden.
+const BOSS_FILE := "res://models/bosses.glb"
+const GANG_FILE := "res://models/gangs.glb"
+## Platzhalterfarben im Baukasten (art/blender/gangs.py).
+const DYES := {"010203":"skin","020304":"hair","030405":"gang","040506":"dark"}
 const LAYERS := {"skin":1,"hair":2,"cotton":3,"denim":4,"wool":5,"leather":6,"nylon":7,"rubber":8,"knit":9,"neutral":0,"metal":20,"gloss":30,"glow":40}
 const JOINTS := ["Becken","Rumpf","Kopf","OberarmL","OberarmR","UnterarmL","UnterarmR","OberschenkelL","OberschenkelR","SchienbeinL","SchienbeinR"]
 const TAIL_AT := Vector3(0.10,0.070,0.146)
@@ -14,6 +20,7 @@ const GREET_RANGE := 4.2
 const QUIET := 38.0
 
 static var _parts := {}
+static var _raw := {}
 static var _skin: ShaderMaterial
 static var _loaded := false
 ## Nur einer redet auf einmal.
@@ -30,6 +37,9 @@ var _last := Vector3.INF
 var _speed := Vector3.ZERO
 var _near := false
 var _afraid := false
+var _boss := false
+var _sets: Array = []
+var _tints := {}
 
 
 static func available() -> bool:
@@ -41,33 +51,69 @@ static func available() -> bool:
 
 
 static func _read() -> void:
-	var packed := load(FILE) as PackedScene
-	if not packed:
-		return
 	_skin = ShaderMaterial.new()
 	_skin.shader = Fabric.SURFACE
 	_skin.set_shader_parameter("char_detail",Fabric.DETAIL)
 	_skin.set_shader_parameter("char_normal",Fabric.NORMAL)
 	_skin.set_shader_parameter("srgb_vertex",true)
+	_open(FILE,func(label: String, mesh: Mesh, at: Transform3D): _parts[label] = _bake(mesh,at))
+
+
+static func _open(file: String, take: Callable) -> void:
+	var packed := load(file) as PackedScene
+	if not packed:
+		return
 	var root := packed.instantiate()
 	for node: MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
-		_parts[str(node.get_parent().name) if node.get_parent()!=root else str(node.name).trim_suffix("_Mesh")] = _bake(node)
+		take.call(str(node.get_parent().name) if node.get_parent()!=root else str(node.name).trim_suffix("_Mesh"),node.mesh,node.transform)
 	root.free()
 
 
-static func _bake(node: MeshInstance3D) -> ArrayMesh:
+## Beim Laden der Welt vorab öffnen, damit der erste Auftritt nicht ruckelt.
+static func warm() -> void:
+	_fetch()
+
+
+## Ein Teil der Bosse oder des Baukastens, bei Bedarf verbacken und umgefärbt.
+static func _special(label: String, tints := {}) -> ArrayMesh:
+	if not available():
+		return null
+	_fetch()
+	if not _raw.has(label):
+		return null
+	var key := label+"|"+str(tints.get("skin",""))+str(tints.get("hair",""))+str(tints.get("gang","")) if not tints.is_empty() else label
+	if not _parts.has(key):
+		_parts[key] = _bake(_raw[label][0],_raw[label][1],tints)
+	return _parts[key]
+
+
+static func _fetch() -> void:
+	if not _raw.is_empty():
+		return
+	for file in [BOSS_FILE,GANG_FILE]:
+		if ResourceLoader.exists(file):
+			_open(file,func(piece: String, mesh: Mesh, at: Transform3D): _raw[piece] = [mesh,at])
+
+
+## Kopfschmuck eines seltenen Bosses zum Selbertragen, Ursprung im Kopfgelenk.
+static func trophy(boss: StringName) -> ArrayMesh:
+	return _special(str(boss)+"_Beute")
+
+
+static func _bake(source: Mesh, at: Transform3D, tints := {}) -> ArrayMesh:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var turn := node.transform.basis.inverse().transposed()
-	for surface in node.mesh.get_surface_count():
-		var data := node.mesh.surface_get_arrays(surface)
-		var label := node.mesh.surface_get_material(surface).resource_name.get_slice(".",0)
-		var tint := Color("#"+label.get_slice("#",1))
+	var turn := at.basis.inverse().transposed()
+	for surface in source.get_surface_count():
+		var data := source.surface_get_arrays(surface)
+		var label := source.surface_get_material(surface).resource_name.get_slice(".",0)
+		var paint_code := label.get_slice("#",1)
+		var tint := Color(str(tints[DYES[paint_code]])) if DYES.has(paint_code) and tints.has(DYES[paint_code]) else Color("#"+paint_code)
 		tint.a = float(LAYERS.get(label.get_slice("#",0),0))/255.0
 		var first := points.size()
-		points.append_array(node.transform*(data[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+		points.append_array(at*(data[Mesh.ARRAY_VERTEX] as PackedVector3Array))
 		for normal: Vector3 in data[Mesh.ARRAY_NORMAL]:
 			normals.append((turn*normal).normalized())
 		var paint := PackedColorArray()
@@ -89,13 +135,18 @@ static func _bake(node: MeshInstance3D) -> ArrayMesh:
 
 
 ## Auf eine fertig gebaute Figur anwenden, vor dem Zusammenfassen der Boxen.
-func dress(model: Node3D, merchant: StringName) -> void:
+func dress(model: Node3D, merchant: StringName, appearance := {}) -> void:
 	figure = model
+	_sets = appearance.get("sets",[str(merchant)])
+	_tints = appearance.get("tints",{})
 	id = merchant
 	name = "MerchantRig"
 	set_meta("keep_live",true)
 	model.add_child(self)
-	add_to_group("merchant")
+	if id==&"mix" or Merchants.Bosses.PEOPLE.has(id):
+		_boss = true
+	else:
+		add_to_group("merchant")
 	var keep: Array[Node] = [model._held_pistol,model._carry_anchor,model._service_anchor,model.face]
 	for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 		if keep.any(func(anchor: Node): return is_instance_valid(anchor) and anchor.is_ancestor_of(mesh)):
@@ -123,9 +174,15 @@ func dress(model: Node3D, merchant: StringName) -> void:
 
 
 func _attach(piece: String, parent: Node3D, at := Vector3.ZERO) -> MeshInstance3D:
-	var mesh: ArrayMesh = _parts.get("%s_%s" % [id,piece])
-	if not mesh:
-		return null
+	var made: MeshInstance3D = null
+	for set_name: String in _sets:
+		var mesh: ArrayMesh = _special("%s_%s" % [set_name,piece],_tints) if _boss else _parts.get("%s_%s" % [set_name,piece])
+		if mesh:
+			made = _hang(mesh,piece,parent,at)
+	return made
+
+
+func _hang(mesh: ArrayMesh, piece: String, parent: Node3D, at: Vector3) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = piece
 	part.mesh = mesh
@@ -151,6 +208,8 @@ func _process(delta: float) -> void:
 			_talk = 0.0
 			_bubble.hide()
 	_hush -= delta
+	if _boss:
+		return
 	_look -= delta
 	if _look<=0.0:
 		_look = 0.3
@@ -201,6 +260,7 @@ func speak(mood: String) -> void:
 		_bubble.visibility_range_end = 12.0
 		add_child(_bubble)
 	_speaker = self
+	Voices.speak(self,str(id),text,0.7)
 	_bubble.text = text
 	_bubble.show()
 	_talk = clampf(1.4+text.length()*0.055,2.4,6.5)

@@ -33,7 +33,7 @@ func show_area(index: int) -> void:
 		child.queue_free()
 	var data: Dictionary = world.gangs.areas[index]
 	var tint := Color(data.color)
-	(get_theme_stylebox("panel") as StyleBoxFlat).border_color = tint
+	(get_theme_stylebox("panel") as StyleBoxFlat).border_color = Color(Gangs.RARE_GOLD) if data.boss.has("id") and data.phase!="free" else tint
 	_text(data.name,14,Color("#a9bab8"))
 	if data.phase=="free":
 		_text("Niemandsland",22,Color("#d5ddd8"))
@@ -54,9 +54,9 @@ func show_area(index: int) -> void:
 	_body = Crew.new()
 	view.add_child(_body)
 	var boss: Dictionary = data.boss
-	var looks: Dictionary = preload("res://county_profiles.gd").appearance(int(boss.seed))
-	_body.build(Color("#354e75") if boss.get("police",false) and str(boss.get("uniform",""))=="" else preload("res://county_profiles.gd").color(looks,"shirt"),bool(boss.get("police",false)) and str(boss.get("uniform",""))=="",str(boss.get("uniform","")),looks)
-	if not boss.outfit.is_empty():
+	var looks: Dictionary = boss.appearance if boss.has("appearance") else preload("res://county_profiles.gd").appearance(int(boss.seed))
+	_body.build(Color("#354e75") if boss.get("police",false) and str(boss.get("uniform",""))=="" else preload("res://county_profiles.gd").color(looks,"shirt"),bool(boss.get("police",false)) and str(boss.get("uniform",""))=="" and not boss.has("appearance"),str(boss.get("uniform","")),looks)
+	if not boss.get("outfit",{}).is_empty():
 		_body.set_outfit(boss.outfit,{})
 	_body.rotation.y = 0.0
 	for spec in [[Vector3(-35,155,0),1.0],[Vector3(15,-153,0),0.62],[Vector3(-10,20,0),0.4]]:
@@ -71,13 +71,15 @@ func show_area(index: int) -> void:
 	camera.look_at_from_position(Vector3(0,0.10,-3.6),Vector3(0,0.10,0))
 	camera.make_current()
 	_text(boss.name,18,Color("#f0efe6"))
-	_text(boss.title,13,Color("#a9bab8"))
+	_text(boss.title,13,Color(Gangs.RARE_GOLD) if boss.has("id") else Color("#a9bab8"))
 	if data.kind=="uhrwerk":
 		_text("Sein Reich ist das Zentralamt. Frag Vesper nach einem besonderen Auftrag.",12,Color("#a9bab8"))
 	else:
 		_text("Leute: %d von %d" % [data.alive,data.total],14,Color("#f0efe6"))
 	_text("Bewaffnung: ???",12,Color("#8b9a9a"))
 	_text("Panzerung: ???",12,Color("#8b9a9a"))
+	if data.has("foe") and float(data.get("foe_until",0.0))>world.clock.seconds():
+		_text("Im Krieg mit: %s" % data.foe,13,Color("#ff8a6a"))
 	show()
 
 

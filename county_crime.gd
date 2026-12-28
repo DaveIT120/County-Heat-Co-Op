@@ -284,6 +284,9 @@ func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked
 		return
 	if is_instance_valid(witness) and ((witness is Citizen and not witness.reports_to_police()) or witness.has_meta("cashier") or world.security.is_subdued(witness)):
 		return
+	if wanted(peer)==0 and world.gangs.war_zone(at,peer) and not _saw_murder(peer,witness):
+		# Bandenkrieg: Niemand mischt sich ein, solange kein Unbeteiligter stirbt.
+		return
 	if wanted(peer)>0:
 		spot(peer,at)
 		if police and nonlethal(peer) and _saw_murder(peer,witness):
@@ -381,7 +384,7 @@ func vehicle_alarm(peer: int, at: Vector3) -> void:
 
 
 func killed(peer: int, was_police: bool, at: Vector3) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or world.gangs.fallen_here(at):
 		return
 	var state := _state(peer)
 	state.kill_at = at

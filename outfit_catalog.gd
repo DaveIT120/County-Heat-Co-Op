@@ -121,6 +121,25 @@ const ITEMS := {
 	&"friend_guard_vest":{"name":"Ronjas Leibwächterweste","slot":&"vest","color":"#7a1626","rarity":4,"friend":true,"speed":0.97,"protection":[0.62,0.55,0.38,0.22,0.08],"armor":60,"run":0.92},
 	&"friend_key_watch":{"name":"Rosalies Schlüsseluhr","slot":&"watch","color":"#e59ac0","rarity":4,"friend":true,"dial":"#fff0f6","form":&"round","strap":&"leather","value":0},
 	&"friend_safe_glasses":{"name":"Margots Tresorbrille","slot":&"eyewear","color":"#8f1426","rarity":4,"friend":true,"form":&"round"},
+	# Kopfschmuck der seltenen Bosse (bosses.gd), fällt nur bei ihnen.
+	&"trophy_zahnarzt":{"name":"Stahlgebiss mit Stirnspiegel","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"zahnarzt"},
+	&"trophy_napalm":{"name":"Tante Napalms Lockenwickler","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"napalm"},
+	&"trophy_beton":{"name":"Kegelkrone der Lady Beton","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"beton"},
+	&"trophy_schrott":{"name":"Krone des Schrottkönigs","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"schrott"},
+	&"trophy_disko":{"name":"Afro mit Spiegelkugel","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"disko"},
+	&"trophy_metzger":{"name":"Schweinsmaske von Block 9","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"metzger"},
+	&"trophy_imkerin":{"name":"Schleierhut der Imkerin","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"imkerin"},
+	&"trophy_puppe":{"name":"Gesicht des Puppenspielers","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"puppe"},
+	&"trophy_taucher":{"name":"Tiefseehelm","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"taucher"},
+	&"trophy_shogun":{"name":"Helm von Reihe 3","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"shogun"},
+	&"trophy_tornado":{"name":"Maske von El Tornado","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"tornado"},
+	&"trophy_ratten":{"name":"Kerzenkrone der Kaiserin","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"ratten"},
+	&"trophy_bulldogge":{"name":"Bulldoggen-Helm","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"bulldogge"},
+	&"trophy_splitter":{"name":"Oberst Splitters Mütze","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"splitter"},
+	&"trophy_frost":{"name":"Frosts Hut","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"frost"},
+	&"trophy_blattgold":{"name":"Münzzylinder","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"blattgold"},
+	&"trophy_contessa":{"name":"Diadem der Contessa","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"contessa"},
+	&"trophy_treibjagd":{"name":"Geweih des Grafen","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"treibjagd"},
 }
 
 const AMMO_GROUPS := [

@@ -24,6 +24,7 @@ const PLACES := {
 	"electrician":[&"egon"],
 }
 const HIPS := "Becken"
+const Bosses := preload("res://bosses.gd")
 const PEOPLE := {
 	&"kraehe":{"name":"Corvus Nachtweyh","title":"„Die Krähe“ · Schwarzmarkt","skin":"#b98a6b","hair":"#1a1716","eyes":"#d9a441",
 		"swing":{"Laterne":["Rumpf",Vector3(0.33,0.74,0.10)]},
@@ -153,7 +154,12 @@ static func at_work(place: String, ordinal: int, day: int) -> StringName:
 
 
 static func person(id: StringName) -> Dictionary:
-	return PEOPLE.get(id,{})
+	return PEOPLE[id] if PEOPLE.has(id) else Bosses.person(id)
+
+
+## Haut, Haare und Augen einer Figur mit eigenem Modell (Baukasten: gang_looks.gd).
+static func face(appearance: Dictionary) -> Dictionary:
+	return appearance.tints if appearance.has("tints") else person(appearance.merchant)
 
 
 static func line(id: StringName, mood: String) -> String:

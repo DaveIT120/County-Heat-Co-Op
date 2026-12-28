@@ -294,6 +294,8 @@ func explode(at: Vector3, reach: float, peer: int, normal := Vector3.UP, power :
 				world.population.air_hit(unit,99)
 	if world.get("tanks"):
 		world.tanks.blast(at,reach,peer,direct,power)
+	if world.get("gangs"):
+		world.gangs.powers.blast(at,reach)
 	for i in 2+randi()%3:
 		var spot := at+Vector3(randf_range(-1,1),0.4,randf_range(-1,1))*reach*0.45
 		if randf()<0.7:
@@ -405,7 +407,7 @@ func _bang(at: Vector3, peer: int) -> void:
 	if not multiplayer.is_server():
 		return
 	for actor in get_tree().get_nodes_in_group("county_actor"):
-		if actor.health>0 and actor.global_position.distance_squared_to(at)<13.0*13.0 and _open(at,actor.global_position+Vector3.UP*1.4):
+		if actor.health>0 and actor.global_position.distance_squared_to(at)<13.0*13.0 and not actor.has_meta("boss") and _open(at,actor.global_position+Vector3.UP*1.4):
 			_all(_stun,[actor.get_path(),randf_range(4.0,6.0)])
 	world.population.gunshot(at,peer)
 	world.security.hear(at,45.0,peer)
@@ -503,6 +505,10 @@ func _scald(seconds: float) -> void:
 func burn_actor(actor: Node3D, peer: int) -> void:
 	var path := actor.get_path()
 	if not multiplayer.is_server() or _burning.has(path) or actor.health<=0 or is_instance_valid(actor.get("seated_car")) or actor.get("combat_phase")!=null or actor.has_meta("fireproof"):
+		return
+	if actor.has_meta("boss"):
+		# Bosse rennen nicht brennend davon, es tut ihnen nur weh.
+		actor.suffer(5,actor.global_position,peer,0.0)
 		return
 	_all(_set_alight,[path,randf()<ROLL_CHANCE,randi(),peer])
 

@@ -108,6 +108,9 @@ func bubble(actor: Node3D, text: String) -> void:
 		label.visibility_range_end = 14.0
 	label.text = "„%s“" % text
 	label.show()
+	var pick := absi(hash(str(actor.name)))%2+1
+	var lady: bool = actor.has_method("appearance_choices") and actor.appearance_choices().has("women_style")
+	preload("res://voice_bank.gd").speak(actor,("frau_%d" if lady else "mann_%d") % pick,text)
 	var shown := label.text
 	get_tree().create_timer(2.6+text.length()*0.035).timeout.connect(func():
 		if is_instance_valid(label) and label.text==shown:
@@ -141,14 +144,14 @@ func _physics_process(delta: float) -> void:
 		if player.health<=0 or world.bar.contains(player.global_position) or world.heist and world.heist.controls(player):
 			continue
 		var near := 0
-		for record in world.extras.all.values():
+		for record in world.extras.live():
 			near += int(KINDS.has(record.kind) and record.actor.global_position.distance_squared_to(player.global_position)<120.0*120.0)
 		if near<LIMIT and randf()<0.55:
 			_cast(player)
 
 
 func _clean_up() -> void:
-	for record in world.extras.all.values():
+	for record in world.extras.live():
 		if (KINDS.has(record.kind) or record.kind==&"bodyguard") and record.actor.health>0 and not world.extras.nearest_player(record.actor.global_position,140.0):
 			if record.actor.call_progress<0.0:
 				world.extras.remove(record.id)
@@ -252,7 +255,9 @@ static func armed(player: CharacterBody3D) -> bool:
 func _wander(record: Dictionary, delta: float, speed: float, label: String) -> void:
 	var data: Dictionary = record.data
 	var now: float = world.clock.seconds()
-	if now<float(data.pause):
+	if not data.has("goal"):
+		data.goal = record.actor.global_position
+	if now<float(data.get("pause",0.0)):
 		world.extras.stand(record,delta,label)
 		return
 	var actor: Citizen = record.actor
@@ -828,7 +833,7 @@ func _tick_gadgets(delta: float) -> void:
 	for key in _nerds:
 		var home: Dictionary = _nerds[key]
 		var record: Dictionary = {}
-		for candidate in world.extras.all.values():
+		for candidate in world.extras.live():
 			if candidate.kind==&"nerd" and candidate.actor.global_position.distance_squared_to(home.at)<900.0:
 				record = candidate
 				break

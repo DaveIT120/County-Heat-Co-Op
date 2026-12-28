@@ -143,3 +143,41 @@ static func _next(player: AudioStreamPlayer) -> void:
 			player.stream = stream
 			player.play()
 			return
+
+
+# ---------------------------------------------------------------- Händler, Bosse, Banden, Passanten
+
+## Je Stimme eine Datei mit allen Zeilen, der Plan sagt, wo welche beginnt (tools/voices/make_figures.py).
+const FIGURES := "res://assets/voice/figuren/"
+static var _plan := {}
+static var _planned := false
+
+
+## Spricht die Zeile räumlich am Ort der Figur. Ohne Aufnahme bleibt es still.
+static func speak(at: Node3D, voice: String, text: String, height := 1.55) -> void:
+	if not _planned:
+		_planned = true
+		var file := FileAccess.open(FIGURES+"zeilen.json",FileAccess.READ)
+		if file:
+			_plan = JSON.parse_string(file.get_as_text())
+	var clean := text.trim_prefix("„").trim_suffix("“").strip_edges()
+	var spot: Array = _plan.get(voice,{}).get(clean,[])
+	if spot.is_empty() or not is_instance_valid(at) or not at.is_inside_tree() or not ResourceLoader.exists(FIGURES+voice+".ogg"):
+		return
+	var player := at.get_node_or_null("Stimme3D") as AudioStreamPlayer3D
+	if not player:
+		player = AudioStreamPlayer3D.new()
+		player.name = "Stimme3D"
+		player.bus = BUS if AudioServer.get_bus_index(BUS)>=0 else &"Master"
+		player.max_distance = 30.0
+		player.unit_size = 5.0
+		player.volume_db = 2.0
+		player.position.y = height
+		at.add_child(player)
+	player.stream = load(FIGURES+voice+".ogg")
+	player.play(float(spot[0]))
+	var token := randi()
+	player.set_meta("token",token)
+	at.get_tree().create_timer(float(spot[1])+0.05).timeout.connect(func():
+		if is_instance_valid(player) and player.get_meta("token")==token:
+			player.stop())

@@ -59,6 +59,10 @@ func new_id(actor: Node) -> String:
 	return _latest
 
 
+## Leichen, nach denen kein Hahn kräht (Bandenleute).
+var quiet := {}
+
+
 func latest() -> String:
 	return _latest
 
@@ -70,7 +74,8 @@ func adopt(id: String, corpse: Node3D, killer: int) -> void:
 	corpse.rested.connect(_rested.bind(id))
 	_bodies[id] = {"corpse":corpse,"carrier":0,"killer":killer,"share":0.0,"stride":0.0}
 	if multiplayer.is_server():
-		world.gore.add_scene(corpse.resting_place(),killer,id)
+		if not quiet.has(id):
+			world.gore.add_scene(corpse.resting_place(),killer,id)
 		_make_room()
 
 
@@ -303,7 +308,8 @@ func _landed(at: Vector3, speed: float, id: String) -> void:
 	Sounds.play_at(self,&"object_impact",at,40.0,-2.0,0.6)
 	if multiplayer.is_server():
 		var killer: int = _bodies[id].killer if _bodies.has(id) else 0
-		world.gore.add_scene(at,killer)
+		if not quiet.has(id):
+			world.gore.add_scene(at,killer)
 		world.security.hear(at,16.0,killer)
 
 

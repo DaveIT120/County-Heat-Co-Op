@@ -61,16 +61,37 @@ class Figure:
     def box(self, part, size, at, m, bevel=0.006, rot=None):
         return self._turn(box(self._id(part), (size[0], size[2], size[1]), gd(*at), m, self.root(part), C, bevel=bevel), rot)
 
+    # Nichts Rundes: Alle Figuren sind eckig wie der Rest des Spiels. ball, cyl, ring, rod und cone bauen Kästen,
+    # Rahmen und Pyramiden. Nur Sechsecke (seg=6: Schrauben, Waben) bleiben.
     def cyl(self, part, r, depth, at, m, axis='Y', seg=12, r2=None, rot=None):
-        return self._turn(cyl(self._id(part), r, depth, gd(*at), m, self.root(part), C,
-                              axis={'X': 'X', 'Y': 'Z', 'Z': 'Y'}[axis], seg=seg, r2=r2), rot)
+        if seg == 6:
+            return self._turn(cyl(self._id(part), r, depth, gd(*at), m, self.root(part), C,
+                                  axis={'X': 'X', 'Y': 'Z', 'Z': 'Y'}[axis], seg=seg, r2=r2), rot)
+        w = (r + r2) if r2 else 2 * r
+        w *= 0.90
+        size = {'X': (depth, w, w), 'Y': (w, depth, w), 'Z': (w, w, depth)}[axis]
+        return self.box(part, size, at, m, min(0.008, min(size) * 0.16), rot)
 
     def ball(self, part, radii, at, m, seg=12, rings=8, rot=None):
-        return self._turn(sphere(self._id(part), (radii[0], radii[2], radii[1]), gd(*at), m, self.root(part), C, seg=seg, rings=rings), rot)
+        size = [r * 1.74 for r in radii]
+        return self.box(part, size, at, m, min(0.014, min(size) * 0.18), rot)
 
     def ring(self, part, major, minor, at, m, axis='Z', seg=16, mseg=6, rot=None):
-        return self._turn(torus(self._id(part), major, minor, gd(*at), m, self.root(part), C,
-                                axis={'X': 'X', 'Y': 'Z', 'Z': 'Y'}[axis], seg=seg, mseg=mseg), rot)
+        """Eckiger Rahmen aus vier Leisten."""
+        from mathutils import Euler
+        w, r = minor * 1.7, major * 0.92
+        for along, side in ((0, -1), (0, 1), (1, -1), (1, 1)):
+            long = 2 * r + (w if along == 0 else -w)
+            u, v = (0, side * r) if along == 0 else (side * r, 0)
+            su, sv = (long, w) if along == 0 else (w, long)
+            off = {'X': (0, u, v), 'Y': (u, 0, v), 'Z': (u, v, 0)}[axis]
+            size = {'X': (w, su, sv), 'Y': (su, w, sv), 'Z': (su, sv, w)}[axis]
+            if rot:
+                turned = gd(*off)
+                turned.rotate(Euler((rot[0], -rot[2], rot[1])))
+                off = (turned.x, turned.z, -turned.y)
+            o = self.box(part, size, [at[i] + off[i] for i in range(3)], m, 0.0, rot)
+        return o
 
     def plate(self, part, pts, depth, z, m, bevel=0.0):
         """Vieleck in der XY-Ebene von Godot."""
@@ -84,11 +105,13 @@ class Figure:
         return beam_between(self._id(part), gd(*a), gd(*b), w, d, m, self.root(part), C)
 
     def rod(self, part, a, b, r, m, seg=8):
-        return rod_between(self._id(part), gd(*a), gd(*b), r, m, self.root(part), C, seg=seg)
+        return beam_between(self._id(part), gd(*a), gd(*b), r * 1.8, r * 1.8, m, self.root(part), C)
 
     def cone(self, part, pts, at, m, seg=14):
-        """Drehkörper um Y: [(Radius, Höhe)]."""
-        return lathe(self._id(part), pts, gd(*at), m, self.root(part), C, seg=seg)
+        """Vierkantkörper um Y: [(halbe Breite, Höhe)]."""
+        o = lathe(self._id(part), [(r * 1.27, y) for r, y in pts], gd(*at), m, self.root(part), C, seg=4, smooth=False)
+        o.rotation_euler = (0, 0, math.pi / 4)
+        return o
 
     # ---------------------------------------------------------------- Grundkörper
     def body(self, skin, top, pants, boots, under=None, sleeve="long", glove=None, belly=0.0, wide=0.0, belt=None, cuff=None, shin=None):

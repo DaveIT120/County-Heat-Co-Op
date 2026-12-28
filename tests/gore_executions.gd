@@ -71,6 +71,7 @@ func run() -> void:
 	current_scene = w
 	w._start_solo("GORE")
 	w.in_game = true
+	w.gangs.set_physics_process(false); w.characters._cast_tick = INF
 	w._show_panel(null)
 	await wait(1.0)
 	p = w.players.get_node("1")

@@ -115,7 +115,7 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 
 	var merchant: StringName = appearance.get("merchant",&"")
 	if merchant!=&"":
-		skin.albedo_color = Color(Merchants.person(merchant).skin)
+		skin.albedo_color = Color(Merchants.face(appearance).skin)
 
 	_hips = _pivot(self, Vector3(0, -0.02, 0))
 	_torso = _pivot(_hips, Vector3.ZERO)
@@ -196,7 +196,7 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		_style_woman(int(appearance.women_style))
 	var dressed: bool = merchant!=&"" and MerchantRig.available()
 	if dressed:
-		MerchantRig.new().dress(self,merchant)
+		MerchantRig.new().dress(self,merchant,appearance)
 	elif not defer_texture:
 		CrewBody.dress(self)
 	if npc_render:
@@ -353,7 +353,7 @@ func _build_face(skin: StandardMaterial3D, police: bool, appearance: Dictionary)
 		iris.albedo_color = Profiles.color(appearance,"eyes")
 		warm_skin.albedo_color = skin.albedo_color.darkened(0.13)
 		if appearance.has("merchant"):
-			var who: Dictionary = Merchants.person(appearance.merchant)
+			var who: Dictionary = Merchants.face(appearance)
 			hair.albedo_color = Color(who.hair)
 			iris.albedo_color = Color(who.eyes)
 		_head.scale.x = [1.0,0.9,1.08][int(appearance.get("face",0))]
