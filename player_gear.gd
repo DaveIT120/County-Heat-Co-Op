@@ -439,6 +439,7 @@ func _finish_off() -> bool:
 		site.get_parent().execution.request(player,_finisher)
 		return true
 	if _finisher==&"quest":
+		site.get_parent().quests.spoken_to(player)
 		site.get_parent().open_contact(_partner)
 		return true
 	if String(_finisher).begins_with("under:"):

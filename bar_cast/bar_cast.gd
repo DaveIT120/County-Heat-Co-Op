@@ -265,8 +265,6 @@ func _process(delta: float) -> void:
 		figure.tick(delta, players, now)
 		if Engine.get_process_frames()%20==0:
 			world.quests.badge(figure, id, 2.35)
-			if viewer.global_position.distance_to(figure.global_position)<4.5:
-				world.quests.meet(id, figure.global_position)
 
 
 func _dress_lounge(room: Node3D) -> void:

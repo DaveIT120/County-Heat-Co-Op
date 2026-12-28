@@ -49,10 +49,14 @@ func run() -> void:
 		if not rig or r.global_position.distance_to(p.global_position)<rig.global_position.distance_to(p.global_position): rig = r
 	p.teleport_on_foot(rig.figure.global_position+rig.figure.global_basis*Vector3(0,0.1,-2.3)); await frames(90)
 	var id := str(rig.id)
-	check(book.met.has(id),"%s ist jetzt ein Kontakt" % id)
+	check(not book.met.has(id),"Vorbeigehen macht noch keinen Kontakt")
 	p._view_yaw = rig.figure.global_rotation.y+PI; p.rotation.y = p._view_yaw; await frames(20)
 	check(q.partner(p)==id and p.gear._options.any(func(row): return row.id==&"quest"),"am Tresen kann man über Aufträge reden")
 	check(rig.has_node("Auftragszeichen") and rig.get_node("Auftragszeichen").text=="?","Fragezeichen über dem Kopf")
+	var clerk: Node3D = rig.figure.get_parent(); p._crouched = true
+	check(load("res://county_execution.gd").spared(clerk) and w.execution.target(p)==null and w.execution.stealth_target(p)==null,"Auftraggeber kann man nicht hinrichten"); p._crouched = false
+	p.gear._finisher = &"quest"; p.gear._partner = id; p.gear._finish_off(); await frames(3); w._show_panel(null)
+	check(book.met.has(id),"%s ist nach dem Ansprechen ein Kontakt" % id)
 	await shot("frage")
 	w.open_contact(id); await frames(5)
 	check(q.offers[id].size()==(3 if load("res://county_stories.gd").SIDE.has(id) else 2) and w.phone._people.person==id,"Handy zeigt Person mit zwei Aufträgen")

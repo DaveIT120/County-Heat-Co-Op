@@ -4,6 +4,7 @@ extends Node3D
 ## hier nichts.
 
 const Citizen := preload("res://city_resident.gd")
+const Quests := preload("res://county_quests.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Gore := preload("res://county_gore.gd")
 const Sounds := preload("res://field_audio.gd")
@@ -194,7 +195,7 @@ func target(player: CharacterBody3D) -> Citizen:
 	var nearest := REACH
 	var facing := Vector3.FORWARD.rotated(Vector3.UP,player.facing_heading())
 	for actor in _injured:
-		if not is_instance_valid(actor) or not actor.is_injured() or not actor.visible or actor.execution_pose.x>=0.0:
+		if not is_instance_valid(actor) or not actor.is_injured() or spared(actor) or not actor.visible or actor.execution_pose.x>=0.0:
 			continue
 		var offset := actor.global_position-(player.global_position-Vector3.UP*0.8)
 		if absf(offset.y)>0.6:
@@ -210,9 +211,14 @@ func target(player: CharacterBody3D) -> Citizen:
 	return best if best else _cowed_target(player,facing)
 
 
+## Bosse, Auftraggeber und Zielpersonen richtet man nicht hin.
+static func spared(actor: Node3D) -> bool:
+	return actor.has_meta("boss") or Quests.protected(actor)
+
+
 ## Liegt am Boden und lebt: bewusstlos, festgenommen oder ein Polizist in Bauchlage.
 static func floored(actor: Node3D) -> bool:
-	return actor!=null and actor.health>0 and actor.visible and not actor.has_meta("boss") and (actor.ko!=0 or actor.low>0.5) and actor.execution_pose.x<0.0
+	return actor!=null and actor.health>0 and actor.visible and not spared(actor) and (actor.ko!=0 or actor.low>0.5) and actor.execution_pose.x<0.0
 
 
 var _floor_tick := 0
@@ -238,12 +244,12 @@ func _floor_target(player: CharacterBody3D, facing: Vector3) -> Citizen:
 
 ## Jemand an der Kasse: den kann man jederzeit hinrichten, auch bevor er eingeschüchtert ist.
 static func _at_register(actor: Node3D) -> bool:
-	return actor!=null and actor.has_meta("cashier") and actor.health>0 and actor.visible
+	return actor!=null and actor.has_meta("cashier") and not spared(actor) and actor.health>0 and actor.visible
 
 
 ## Eingeschüchtert: Hände hoch, an der Kasse oder in der Ecke. Den kann man immer hinrichten, von jeder Seite.
 func cowed(actor: Citizen) -> bool:
-	if not actor or actor.has_meta("boss") or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null or is_instance_valid(actor.seated_car):
+	if not actor or spared(actor) or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null or is_instance_valid(actor.seated_car):
 		return false
 	return actor.maimed() or world.security.is_subdued(actor) or actor.panic_cower>world.clock.seconds() or int(world.security._register_display.get(String(actor.name),-1))>=0
 
@@ -288,7 +294,7 @@ func stealth_target(player: CharacterBody3D) -> Citizen:
 
 
 func _can_choke(player: CharacterBody3D, actor: Citizen, slack: float) -> bool:
-	if not actor or actor.has_meta("boss") or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null \
+	if not actor or spared(actor) or actor.health<=0 or not actor.visible or actor.is_injured() or actor.get("combat_phase")!=null \
 		or is_instance_valid(actor.seated_car) or actor.resting or actor.has_meta("casino_owner") or actor.seated_at.is_finite():
 		return false
 	# Bemerkt: ruft an, flieht, wehrt sich, zielt oder sucht schon.
@@ -350,7 +356,7 @@ func _ask(path: NodePath, loaded: bool, quiet: bool, silent: bool, hands: bool) 
 func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool, silent: bool, hands := false) -> void:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	var victim := world.population.get_node_or_null(path) as Citizen
-	if not player or not victim or _active.has(peer) or victim.health<=0 or victim.execution_pose.x>=0.0 or player.car_pose>0.03 \
+	if not player or not victim or _active.has(peer) or victim.health<=0 or spared(victim) or victim.execution_pose.x>=0.0 or player.car_pose>0.03 \
 		or player.global_position.distance_to(victim.global_position)>REACH+1.6:
 		return
 	var weapon: StringName = player.gear.weapon_id if player.is_multiplayer_authority() else player._remote_weapon

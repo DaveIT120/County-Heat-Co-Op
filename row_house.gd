@@ -7,7 +7,7 @@ extends "res://county_building.gd"
 
 const WALL := 0.15
 const DOORS := ["#5b3a28","#2f4a3f","#6b2a24","#2d3b52","#7a5a34","#3a3a3a"]
-enum {FAMILY, STAIRWELL, FLAT, SHED}
+enum {FAMILY, STAIRWELL, NARROW, FLAT, SHED}
 var style := FLAT
 ## Treppe quer an der Rückwand statt längs an der rechten Seite
 var turned := false
@@ -19,7 +19,7 @@ var number := 0
 
 ## Was in einen Würfel dieser Größe passt.
 static func style_for(w: float, d: float, levels: int) -> Array:
-	if minf(w,d)<3.4:
+	if minf(w,d)<3.4 and levels<2:
 		return [SHED,false]
 	if levels>=2:
 		if w>=10.1 and d>=8.2:
@@ -28,9 +28,17 @@ static func style_for(w: float, d: float, levels: int) -> Array:
 			return [STAIRWELL,false]
 		if w>=7.0 and d>=5.0:
 			return [STAIRWELL,true]
+		if climbable(w,d):
+			# Schmales Haus: ein Haushalt über alle Etagen, steile Treppe an der Seite oder hinten quer.
+			return [NARROW,w>d]
 	elif w>=8.2 and d>=8.2:
 		return [FAMILY,false]
 	return [FLAT,false]
+
+
+## Passt eine Treppe hinein? Sonst baut city_infill.gd das Haus nur einstöckig: Kein Haus ist höher, als man kommt.
+static func climbable(w: float, d: float) -> bool:
+	return maxf(w,d)>=4.6 and minf(w,d)>=2.9
 
 
 func prepare(house: Array, height: float) -> void:
@@ -44,19 +52,24 @@ func prepare(house: Array, height: float) -> void:
 	set_meta("row",true)
 	profile = Property.make(absi(String(name).hash())+number,kind)
 	if style!=FAMILY:
-		profile.title = {STAIRWELL:"Treppenhaus Nr. %d",FLAT:"Kleine Wohnung Nr. %d",SHED:"Schuppen Nr. %d"}[style] % (number%190+1)
+		profile.title = {STAIRWELL:"Treppenhaus Nr. %d",FLAT:"Kleine Wohnung Nr. %d",SHED:"Schuppen Nr. %d",NARROW:"Schmales Haus Nr. %d"}[style] % (number%190+1)
 		# Kleine Wohnungen haben selten teure Technik.
-		profile.difficulty = minf(profile.difficulty,[10.0,7.0,4.5,2.5][style])
+		profile.difficulty = minf(profile.difficulty,[10.0,7.0,6.0,4.5,2.5][style])
 	interior_seed = number
 	footprint = Vector2(float(house[2])-WALL*2.0,float(house[3])-WALL*2.0)
 	room_size = footprint
 	storeys = 0 if style>=FLAT else maxi(1,floori((high-2.75)/STOREY))
 	base_height = clampf(high-storeys*STOREY,2.7,3.9 if storeys>0 else 3.1)
 	ground_height = base_height
+	if style==NARROW:
+		base_height = clampf(high-storeys*STOREY,2.7,3.1)
+		ground_height = base_height
 	var across := footprint.y if turned else footprint.x
 	if style==STAIRWELL:
 		stair = clampf(across*0.24,1.10,1.9)
 		hall = 1.05 if across<7.5 else 1.3
+	elif style==NARROW:
+		stair = clampf(across*0.27,0.80,1.15)
 	_plan = {"floors":[],"rear":0.0,"hall_x":0.0,"landing":0.0}
 	_wall_color = ["#ded3bd","#c9d2c6","#d9c3b0","#cfd3d8","#e0d9c4"][number%5]
 
@@ -71,7 +84,7 @@ func _along() -> float:
 
 
 func stair_run() -> float:
-	return minf(RUN,_along()-2.4)
+	return minf(RUN,_along()-(1.7 if style==NARROW else 2.4))
 
 
 ## Vom gedachten Grundriss (Treppe rechts) in das gebaute Haus.
@@ -161,12 +174,12 @@ func _flights() -> void:
 		var rise := y-lower
 		var steps := ceili(rise/0.19)
 		for i in steps:
-			_put(Vector3(lane,lower+(i+1)*rise/steps-0.085,run*(0.5-(i+0.5)/steps)),Vector3(stair,0.17,run/steps+0.015),"#9a7a5c" if style==STAIRWELL else "#aa9279")
+			_put(Vector3(lane,lower+(i+1)*rise/steps-0.085,run*(0.5-(i+0.5)/steps)),Vector3(stair,0.17,run/steps+0.015),"#9a7a5c" if style!=FAMILY else "#aa9279")
 		var slope := Basis(Vector3.RIGHT,atan2(rise,run))
 		var middle := Vector3(lane,(lower+y)*0.5,0)
 		var ramp := Transform3D(spin,Vector3.ZERO)*Transform3D(slope,middle-slope.y*0.08)
 		_solid(ramp,Vector3(stair,0.16,Vector2(run,rise).length()))
-		if style==STAIRWELL:
+		if style in [STAIRWELL,NARROW]:
 			# Geländer am Loch im Boden; im Familienhaus stehen dort Wände.
 			var edge := u*0.5-stair-0.03
 			_put(Vector3(edge,y+0.92,0),Vector3(0.07,0.07,run),"#5b4634")
@@ -226,6 +239,8 @@ func _make_generated_floor(index: int) -> Dictionary:
 	var rooms: Array[Dictionary] = []
 	if storeys==0:
 		_one_flat(rooms)
+	elif style==NARROW:
+		_narrow_floor(rooms,rng,index)
 	elif index==0:
 		_entrance_floor(rooms,rng)
 	else:
@@ -274,6 +289,25 @@ func _flat(rooms: Array[Dictionary], area: Rect2, away: Vector2, flat: int, rng:
 		rooms.append({"rect":far,"use":second,"flat":flat,"inner":true})
 	else:
 		rooms.append({"rect":area,"use":"lounge" if rng.randf()<0.75 else "bedroom","flat":flat})
+
+
+## Eine Etage im schmalen Haus: neben der Treppe ein Zimmer, bei genug Tiefe zwei hintereinander.
+func _narrow_floor(rooms: Array[Dictionary], rng: RandomNumberGenerator, index: int) -> void:
+	var u := _across()
+	var v := _along()
+	var wide := u-stair
+	var use: String = ["lounge" if index==0 else "bedroom","kitchen" if index==1 else "lounge","study","guest"][rng.randi_range(0,3) if index>1 else 0 if index==0 else 1]
+	var second: String = ["kitchen","washroom","bedroom"][mini(index,2)]
+	if v>=6.6 and wide>=2.0:
+		# Vorn (Haustür) und hinten; beide liegen an einem Podest.
+		var cut := clampf(v*0.42,2.4,3.6)
+		rooms.append({"rect":Rect2(-u*0.5,-v*0.5+cut,wide,v-cut),"use":use,"flat":1})
+		rooms.append({"rect":Rect2(-u*0.5,-v*0.5,wide,cut),"use":second,"flat":1,"inner":true})
+	else:
+		rooms.append({"rect":Rect2(-u*0.5,-v*0.5,wide,v),"use":use,"flat":1})
+	_landings(rooms)
+	if index==0:
+		rooms.pop_back()
 
 
 func _landings(rooms: Array[Dictionary]) -> void:
@@ -334,7 +368,8 @@ func _connect(rooms: Array[Dictionary], index: int) -> Dictionary:
 			var both: bool = rooms[a].flat==0 and rooms[b].flat==0
 			var same: bool = rooms[a].flat!=0 and rooms[a].flat==rooms[b].flat
 			var enters: bool = rooms[a].flat==0 and rooms[b].flat!=0 and not rooms[b].has("inner") and not served.has(rooms[b].flat)
-			if both and length>0.75:
+			var steps_in: bool = style==NARROW and rooms[a].flat!=rooms[b].flat
+			if (both or steps_in) and length>0.75 or steps_in and length>0.6:
 				edge.kind = "open"
 				edge.width = length-0.06
 			elif (same or enters) and length>=1.35:
@@ -343,7 +378,7 @@ func _connect(rooms: Array[Dictionary], index: int) -> Dictionary:
 				if enters:
 					served[rooms[b].flat] = true
 			walls.append(edge)
-	if index==0 and storeys>0 and not turned:
+	if index==0 and storeys>0 and not turned and style!=NARROW or index==0 and style==NARROW:
 		# Wand zwischen Wohnung und Treppenlauf
 		var x := _across()*0.5-stair
 		walls.append({"from":Vector2(x,-_along()*0.5),"to":Vector2(x,stair_run()*0.5),"kind":"wall"})
@@ -360,7 +395,7 @@ func _connect(rooms: Array[Dictionary], index: int) -> Dictionary:
 # ---------------------------------------------------------------- Wege für Polizei und Bewohner
 
 func tower_flight(_index: int) -> Dictionary:
-	var lane := _across()*0.5-(stair if style==STAIRWELL else STAIR_WIDTH)*0.5
+	var lane := _across()*0.5-(STAIR_WIDTH if style==FAMILY else stair)*0.5
 	var reach := stair_run()*0.5
 	var start := _to_house(Vector2(lane,reach))
 	var finish := _to_house(Vector2(lane,-reach))

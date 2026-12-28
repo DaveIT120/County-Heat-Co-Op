@@ -66,6 +66,10 @@ func prepare(roads) -> void:
 	_lines = data.lines
 	var alleys: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Dressing.FILE))
 	_decor = alleys.decor
+	for house in houses:
+		# Zu klein für eine Treppe: dann auch nur ein Stockwerk hoch.
+		if int(house[5])>=2 and not Row.climbable(float(house[2]),float(house[3])):
+			house[5] = 1
 	_art = alleys.art
 	spots = alleys.spots
 	var map: Image = (load(MAP) as Texture2D).get_image()
@@ -259,7 +263,7 @@ func _house(tile: Dictionary, house: Array, slot: Dictionary) -> void:
 	var number := int(house[6])
 	var turn := Basis(Vector3.UP,yaw)
 	var base := Vector3(float(house[0]),0,float(house[1]))
-	var shed := minf(w,d)<3.4
+	var shed := minf(w,d)<3.4 and levels<2
 	var high := (2.6 if shed else levels*STOREY+0.35)+float(number%7)*0.09
 	slot.high = high
 	slot.wall = tile.walls.size()

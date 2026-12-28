@@ -79,6 +79,14 @@ func person(id: String) -> Dictionary:
 	return {"name":world.races.name_of(StringName(id)) if place=="racer" else who.name,"title":who.title,"place":place}
 
 
+## Auftraggeber und Zielpersonen: Man kann sie anschießen und schlagen, aber nicht hinrichten oder lautlos töten.
+static func protected(actor: Node3D) -> bool:
+	if actor.has_meta("quest_target"):
+		return true
+	var worn: StringName = actor.profile.get("merchant",&"") if "profile" in actor else &""
+	return worn!=&"" and worn!=&"mix" and not Merchants.Bosses.PEOPLE.has(worn)
+
+
 const HINTS := {"bar":"In der Underground Bar","black":"Handelt nachts mit heißer Ware","van":"Kauft Beute aus einem Lieferwagen","guns":"In einem Waffenladen","clothing":"Bei County Clothing",
 	"market":"In einem Supermarkt","cafe":"In einem Café","jeweler":"Bei einem Juwelier","fuel":"An einer Tankstelle","garage":"In einer Werkstatt","dealer":"Im Autohaus","paint":"In der Lackierwerkstatt",
 	"mechanic":"Baut in Werkstätten ein","racer":"Fährt Straßenrennen","electrician":"Kommt, wenn der Strom weg ist"}
@@ -100,7 +108,20 @@ func met(id: String) -> bool:
 	return book!=null and book.met.has(id)
 
 
-## Der eigene Spieler ist dieser Figur begegnet. at: wo (für Figuren ohne festen Laden).
+## Der Spieler hat jemanden angesprochen: über Aufträge geredet oder etwas bei ihm gekauft. Erst dann ist es ein Kontakt.
+func spoken_to(player: Node3D) -> void:
+	var best: Node3D
+	var nearest := 4.5
+	for rig: Node3D in get_tree().get_nodes_in_group("merchant"):
+		var gap: float = rig.global_position.distance_to(player.global_position)
+		if gap<nearest and rig.is_visible_in_tree():
+			nearest = gap
+			best = rig
+	if best:
+		meet(str(best.id),best.global_position)
+
+
+## at: wo man sich getroffen hat (für Figuren ohne festen Laden).
 func meet(id: String, at: Vector3) -> void:
 	var book := bonds()
 	if not book or person(id).is_empty():
@@ -804,11 +825,19 @@ func _place_target(id: String, quest: Dictionary, at: Vector3) -> void:
 	var home := world.city.get_node_or_null(NodePath(quest.id)) as Node3D if int(quest.get("floor",-1))>=0 else null
 	if home:
 		at = world.security._staff_spot(home,int(quest.floor),int(quest.seed)%97,0)
+	if home:
+		# Zimmer jetzt bauen, damit der Platz zwischen den Möbeln stimmt.
+		if int(quest.floor)==0:
+			home.ensure_ground_room()
+		else:
+			home._load_upper_room(int(quest.floor)-1)
+	at = world.extras.fit(at,home)
+	look.meta = {"quest_target":true}
 	var record: Dictionary = world.extras.spawn(&"target",at,randf()*TAU,look,{"giver":id,"home":at,"phase":"calm","pause":0.0,"goal":at,"site":home,"floor":int(quest.get("floor",-1))})
 	for i in int(quest.stars)-1:
 		var side := Vector3(1.4 if i==0 else -1.4,0,0.8)
-		world.extras.spawn(&"target_guard",at+side*0.7 if home else world.population._ground(_flat(at+side)),0.0,{"title":"Leibwächter","seed":int(quest.seed)+91+i,"sidearm":&"heavy_pistol","health":150,
-			"outfit":{&"shirt":&"navy_suit",&"eyewear":&"sunglasses",&"pants":&"suit_pants"},"meta":{"stash_guard":true}},{"giver":id,"boss":record.id,"side":side})
+		world.extras.spawn(&"target_guard",world.extras.fit(at+side*0.7 if home else world.population._ground(_flat(at+side)),home),0.0,{"title":"Leibwächter","seed":int(quest.seed)+91+i,"sidearm":&"heavy_pistol","health":150,
+			"outfit":{&"shirt":&"navy_suit",&"eyewear":&"sunglasses",&"pants":&"suit_pants"},"meta":{"stash_guard":true,"quest_target":true}},{"giver":id,"boss":record.id,"side":side})
 
 
 func _clear_target(id: String) -> void:

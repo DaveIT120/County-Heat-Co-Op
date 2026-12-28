@@ -411,6 +411,7 @@ func go_home(player: CharacterBody3D) -> String:
 
 
 func open_clothing(dyeing := false) -> void:
+	quests.spoken_to(players.get_node(str(multiplayer.get_unique_id())))
 	const Boutique := preload("res://clothing_shop_panel.gd")
 	var player := players.get_node_or_null(str(multiplayer.get_unique_id()))
 	if not player:
@@ -1388,12 +1389,14 @@ func open_glovebox(gear: Node, vehicle: Node = null) -> void:
 
 ## Werkstatt: Fahrzeugansicht mit den Preisen des Mechanikers.
 func open_workshop(gear: Node, action: StringName) -> void:
+	quests.spoken_to(gear.player)
 	field_menu.open(gear,false)
 	field_menu.show_vehicle(null,action)
 	_show_panel(field_menu)
 
 
 func open_market(gear: Node, action: StringName) -> void:
+	quests.spoken_to(gear.player)
 	if action in [&"gun_shop",&"gun_paint"]:
 		if not market.keeper_alive():
 			gear.notice("Hier bedient dich niemand mehr.")

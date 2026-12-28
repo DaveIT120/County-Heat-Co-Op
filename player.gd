@@ -171,6 +171,8 @@ func update_appearance(profile: Dictionary) -> void:
 
 func _ready() -> void:
 	_reset_body_health()
+	# Steile Treppen in schmalen Häusern (row_house.gd).
+	floor_max_angle = deg_to_rad(55.0)
 	# Sample the seat after vehicles have moved for this physics tick.
 	process_physics_priority = 1
 	collision_mask |= 16

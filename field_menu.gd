@@ -292,6 +292,7 @@ func open_shady(next_gear: Node, vendor: Node3D) -> void:
 	shady = vendor
 	_shady_selling = false
 	shady.request(&"open")
+	get_tree().current_scene.quests.spoken_to(gear.player)
 	_populate()
 
 

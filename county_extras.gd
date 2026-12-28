@@ -95,6 +95,37 @@ func _build(id: int, kind: StringName, at: Vector3, yaw: float, look: Dictionary
 		"to":at,"yaw":yaw,"aim":Vector3.INF,"armed":false,"lag":0.0,"dead":-1.0}
 
 
+## Freier Stehplatz bei at: Boden darunter, nichts im Weg, kein Schacht und keine Wand. site = Haus, wenn die Person drinnen steht.
+func fit(at: Vector3, site: Node3D = null) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var probe := PhysicsShapeQueryParameters3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.38
+	shape.height = 1.5
+	probe.shape = shape
+	probe.collision_mask = 1
+	for ring in 9:
+		for step in (1 if ring==0 else 10):
+			var spot := at+Vector3.FORWARD.rotated(Vector3.UP,TAU*step/10.0+ring*0.3)*ring*0.65
+			if not site:
+				spot.y = world.population._ground(Vector2(spot.x,spot.z)).y
+			probe.transform.origin = spot+Vector3.UP*1.0
+			if not space.intersect_shape(probe,1).is_empty():
+				continue
+			var chest := spot+Vector3.UP*1.0
+			if site:
+				if not site.inside_footprint(chest,-0.3) or space.intersect_ray(PhysicsRayQueryParameters3D.create(chest,spot-Vector3.UP*0.25,1)).is_empty():
+					continue
+			elif not space.intersect_ray(PhysicsRayQueryParameters3D.create(chest+Vector3.UP*40.0,chest,1)).is_empty():
+				continue
+			var free := 0
+			for i in 8:
+				free += int(space.intersect_ray(PhysicsRayQueryParameters3D.create(chest,chest+Vector3.FORWARD.rotated(Vector3.UP,TAU*i/8.0)*1.7,1)).is_empty())
+			if free>=3:
+				return spot
+	return at
+
+
 func remove(id: int) -> void:
 	if not multiplayer.is_server() or not all.has(id):
 		return
