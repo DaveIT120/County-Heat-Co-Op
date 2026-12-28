@@ -50,8 +50,8 @@ var expanded := false
 var transit_mode := false
 var estates_mode := false
 ## Große Karte: Landkreis, Underground Bar oder Banden.
-enum View { COUNTY, BAR, GANGS }
-const VIEW_NAMES := ["Landkreis","Underground Bar","Banden"]
+enum View { COUNTY, BAR, GANGS, UNDER }
+const VIEW_NAMES := ["Landkreis","Underground Bar","Banden","Unterstadt"]
 var view := View.COUNTY
 var taxi_mode := false
 var taxi_destination := Vector2.INF
@@ -224,7 +224,7 @@ func _process(delta: float) -> void:
 						var shape := room.shape_owner_get_shape(id,i) as BoxShape3D
 						if shape and shape.size.y>1.0 and minf(shape.size.x,shape.size.z)<0.3:
 							_map_ground.append([site.to_local(room.to_global(pose.origin)),shape.size])
-	var flat := _interior!=null or expanded and not transit_mode and view==View.BAR
+	var flat := _interior!=null or expanded and not transit_mode and view in [View.BAR,View.UNDER] or _below()
 	_surface.visible = not flat
 	if not expanded and player != null:
 		_center = _xz(_spot(player))
@@ -262,8 +262,14 @@ func _draw_overlay() -> void:
 		_draw_shady_dealers(chart,_local_player())
 		_draw_remains(chart)
 		return
+	if not expanded and _below():
+		_draw_under(chart)
+		return
 	if expanded and not transit_mode:
 		_draw_tabs(chart)
+		if view==View.UNDER:
+			_draw_under(chart)
+			return
 		if view==View.BAR:
 			_draw_bar(chart)
 			return
@@ -1125,7 +1131,7 @@ func _gui_input(event: InputEvent) -> void:
 					show_view(i)
 					accept_event()
 					return
-		if view==View.BAR and not transit_mode:
+		if view in [View.BAR,View.UNDER] and not transit_mode:
 			accept_event()
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -1362,6 +1368,69 @@ func _pick_area(at: Vector2) -> void:
 	_gang_panel.show_area(index)
 	_gang_panel.reset_size()
 	_gang_panel.position = Vector2(minf(_chart.end.x+14.0,size.x-264.0),_chart.position.y)
+
+
+## Steht der Spieler in der Unterstadt? Dann zeigt die kleine Karte deren Plan.
+func _below() -> bool:
+	var player := _local_player()
+	return not expanded and player!=null and world.undercity!=null and world.undercity.contains(player.global_position)
+
+
+## Plan der Unterstadt: Marktstraße, Ringhalle, Kai, Händler. Klein folgt er dem Spieler, groß zeigt er alles.
+func _draw_under(chart: Rect2) -> void:
+	var under: Node3D = world.undercity
+	_overlay.draw_rect(chart,Color("#17131a"))
+	var player := _local_player()
+	var inside: bool = player!=null and under.contains(player.global_position)
+	var here: Vector3 = player.global_position-under.CELL if inside else Vector3.ZERO
+	var ratio := chart.size.y/88.0 if expanded else chart.size.x/34.0
+	var middle := Vector2.ZERO if expanded else Vector2(here.x,here.z)
+	var place := func(at: Vector2) -> Vector2: return chart.get_center()+(at-middle)*ratio
+	var room := func(area: Rect2, tint: Color, line := Color("#8d7a5a")) -> void:
+		var box := Rect2(place.call(area.position),area.size*ratio).intersection(chart)
+		if box.has_area():
+			_overlay.draw_rect(box,tint)
+			_overlay.draw_rect(box,line,false,1.4)
+	var kai_open: bool = world.world_xp.unlocked("Schmugglerkai")
+	room.call(Rect2(-9.4,-41,18.8,16.4),Color("#3b2526"))
+	room.call(Rect2(-5.6,-24.2,11.2,48.4),Color("#3a343d"))
+	room.call(Rect2(-9.4,24.6,18.8,16.4),Color("#2c3438") if kai_open else Color("#221f25"))
+	if kai_open:
+		room.call(Rect2(-1.2,25.0,9.8,15.8),Color("#1f4a55"),Color("#4f8a94"))
+	room.call(Rect2(-4,-36,8,8),Color("#8a4a40"),Color("#e0605a"))
+	for side in [-1,1]:
+		room.call(Rect2(side*7.0-1.2,-35.9,2.4,8.6),Color("#54402f"),Color("#54402f"))
+	room.call(Rect2(-1.3,-24.7,2.6,0.7),Accent,Accent)
+	room.call(Rect2(-5.8,12.0,0.7,1.5),Color("#8ee0ad"),Color("#8ee0ad"))
+	var label := func(at: Vector2, text: String, tint: Color) -> void:
+		var spot: Vector2 = place.call(at)
+		if chart.grow(-6).has_point(spot):
+			var wide := ThemeDB.fallback_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x
+			_overlay.draw_string(ThemeDB.fallback_font,Vector2(clampf(spot.x-wide*0.5,chart.position.x+3,chart.end.x-wide-3),spot.y),text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,tint)
+	label.call(Vector2(0,-31.6),"BOXRING",Color("#ffd9c0"))
+	label.call(Vector2(0,33) if not kai_open else Vector2(-5.0,39.6),"KAI" if kai_open else "Kai · ab Weltstufe 2",Color("#a9d3dc"))
+	label.call(Vector2(-3.6,14.6),"AUSGANG",Color("#8ee0ad"))
+	var names := {"waffen":"Waffen","stoffe":"Kleidung","krimskrams":"Ausrüstung","schmuggler":"Schmuggler"}
+	for key: String in under.STALLS:
+		if key=="schmuggler" and not kai_open:
+			continue
+		var at := Vector2(under.STALLS[key][0].x,under.STALLS[key][0].z)
+		var spot: Vector2 = place.call(at)
+		if chart.grow(-4).has_point(spot):
+			_overlay.draw_rect(Rect2(spot-Vector2(4,4),Vector2(8,8)),Accent)
+			label.call(at+Vector2(0,2.4),names[key],Ink)
+	for other in world.players.get_children():
+		if under.contains(other.global_position):
+			var local: Vector3 = other.global_position-under.CELL
+			var spot: Vector2 = place.call(Vector2(local.x,local.z))
+			if chart.has_point(spot):
+				var tint := Accent if other==player else Ally
+				_overlay.draw_circle(spot,5.5,tint)
+				var ahead := Vector3.FORWARD.rotated(Vector3.UP,other.facing_heading())
+				_overlay.draw_line(spot,spot+Vector2(ahead.x,ahead.z)*11.0,tint,2.4)
+	_overlay.draw_rect(chart,Color("#8d7a5a"),false,1.0)
+	if expanded and not inside:
+		_text(chart.position+Vector2(10,chart.size.y-10),"Eingang im Landkreis: das grüne U in der Altstadt" if world.world_xp.unlocked("Unterstadt") else "Verschlossen bis Weltstufe 1. Eingang: das U in der Altstadt",12,Color("#b8a9b2"))
 
 
 ## Grundriss der Underground Bar mit allen Leuten, die gerade da sind.

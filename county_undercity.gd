@@ -46,11 +46,17 @@ var _far := Vector2(4000,4000)
 ## Kampf: {peer, round, id, since}, Lieferung: {peer, x, z, until}. Der Host schickt Änderungen an alle.
 var bout := {}
 var run := {}
+var ring: Node3D
+var _shown := ""
 
 
 func setup(owner: Node3D) -> void:
 	world = owner
 	name = "Undercity"
+	ring = preload("res://undercity_ring.gd").new()
+	add_child(ring)
+	ring.setup(world)
+	world.brawl.lost.connect(_knocked_out)
 	world.extras.brains[&"under"] = _think
 	_environment.background_mode = Environment.BG_COLOR
 	_environment.background_color = Color("#0b0a0d")
@@ -75,6 +81,8 @@ func reset_session() -> void:
 	bout = {}
 	run = {}
 	_staff.clear()
+	_shown = ""
+	ring.finish()
 
 
 func contains(at: Vector3) -> bool:
@@ -253,8 +261,7 @@ func _build() -> void:
 		for x in [-4.0,4.0]:
 			rock.append([RING+Vector3(x,h,0),Vector3(0.05,0.05,8.0),Color("#c9473b")])
 		rock.append([RING+Vector3(0,h,-4.0),Vector3(8.0,0.05,0.05),Color("#c9473b")])
-	for x in [-7.2,7.2]:
-		wall.call(RING+Vector3(x,0.24,0),Vector3(0.8,0.48,7.0),Color("#5c4634"))
+	ring.build(_root,rock,glow,wall)
 	glow.append([RING+Vector3(0,5.6,0),Vector3(1.8,0.10,1.8),Color("#fff0cf")])
 	# Kai: Wasser, Steg, Boot
 	rock.append([KAI+Vector3(3.6,0.02,0),Vector3(9.8,0.03,16.4),Color("#1f4a55")])
@@ -280,7 +287,7 @@ func _build() -> void:
 		light.shadow_enabled = false
 		_root.add_child(light)
 		_lamps.append(light)
-	for text in [["ZUM RING",Vector3(0,4.6,-LONG+0.4),0.0],["SCHMUGGLERKAI",Vector3(0,4.6,LONG-0.4),PI],["AUSGANG",Vector3(-HALF+0.12,3.05,12.7),PI*0.5]]:
+	for text in [["ZUM RING",Vector3(0,3.95,-LONG+0.05),0.0],["SCHMUGGLERKAI",Vector3(0,4.6,LONG-0.4),PI],["AUSGANG",Vector3(-HALF+0.12,3.05,12.7),PI*0.5]]:
 		var label := Label3D.new()
 		label.text = text[0]
 		label.font_size = 72
@@ -372,7 +379,6 @@ func view(player: Node3D) -> bool:
 	if inside:
 		player.camera.environment = _environment
 		player.third_person_camera.environment = _environment
-		world.minimap.hide()
 	return inside
 
 
@@ -423,8 +429,14 @@ func offers(player: CharacterBody3D) -> Array:
 			for i in goods.size():
 				rows.append({"id":"buy/%s/%d" % [key,i],"text":"%s · $%d" % [str(Catalog.item(goods[i][0]).get("name",goods[i][0])),goods[i][1]],"sign":"note"})
 			return rows
-	if bout.is_empty() and local.distance_to(RING+Vector3(0,0.9,5.6))<3.2:
-		return [{"id":"fight","text":"In den Ring · Einsatz $%d" % STAKE,"sign":"alert"}]
+	if local.distance_to(ring.DOOR+Vector3(0,0.9,1.0))<2.6 and local.z>ring.DOOR.z:
+		var rows := []
+		if bout.is_empty():
+			rows.append({"id":"fight","text":"Durch die Tür in den Ring · Einsatz $%d" % STAKE,"sign":"alert"})
+		rows.append({"id":"watch","text":"Nur zuschauen","sign":"hand"})
+		return rows
+	if local.distance_to(ring.DOOR+Vector3(0,0.9,-1.0))<2.4 and int(bout.get("peer",0))!=player.get_multiplayer_authority():
+		return [{"id":"watch","text":"Zurück auf den Markt","sign":"hand"}]
 	return []
 
 
@@ -442,6 +454,8 @@ func act(player: CharacterBody3D, id: String) -> void:
 				_travel(player,true)
 		"up":
 			_travel(player,false)
+		"watch":
+			ring.pass_through()
 		_:
 			if multiplayer.is_server():
 				_serve(multiplayer.get_unique_id(),id)
@@ -526,6 +540,7 @@ func sync_peer(peer: int) -> void:
 func _physics_process(delta: float) -> void:
 	if not world.in_game:
 		return
+	_watch_show()
 	_tick -= delta
 	if _tick>0.0:
 		return
@@ -567,7 +582,10 @@ func _fill() -> void:
 		wanted[key] = [STALLS[key][0],float(STALLS[key][1])]
 	if not world.world_xp.unlocked("Schmugglerkai"):
 		wanted.erase("schmuggler")
-	wanted["ringrichter"] = [RING+Vector3(1.6,0,5.4),PI]
+	wanted["ringrichter"] = [RING+Vector3(2.9,0.2,-2.2),PI-0.9]
+	for i in 8:
+		var side := -1.0 if i%2==0 else 1.0
+		wanted["fan%d" % i] = [RING+Vector3(side*(6.4+(i/2%2)*1.2),0.44+(i/2%2)*0.56,-2.9+i*0.85),side*PI*0.5]
 	for i in GUESTS.size():
 		wanted["gast%d" % (i+1)] = GUESTS[i]
 	for key: String in wanted:
@@ -578,10 +596,15 @@ func _fill() -> void:
 
 
 func _person(key: String, at: Vector3, yaw: float, health: int) -> int:
-	var role: Dictionary = world.alleys.talk["un_"+key].roles[0]
+	var role: Dictionary = world.alleys.talk["un_gast%d" % (int(key)%5+1) if key.begins_with("fan") else "un_"+key].roles[0]
 	var look := {"seed":randi(),"title":role.title,"voice":role.voice,"outfit":world.alleys._dress(role),"health":health,"meta":{}}
 	if role.voice in ["frau_1","frau_2","granny"]:
 		look.appearance = {"women_style":randi()%3,"cut":0,"hair":4 if role.voice=="granny" else randi()%4,"skin":randi()%4,"pants":1,"face":1}
+	if key.begins_with("boxer"):
+		# Nackter Oberkörper und Boxershorts, jeder Gegner breiter als der letzte.
+		var rank := int(key)
+		look.appearance = {"skin":[2,0,1][rank%3],"hair":[1,4,0][rank%3],"cut":[0,1,2][rank%3],"face":1,"build":1,"shirt":5,"pants":1,"shoes":0,"style":0,"boxers":rank%3}
+		look.outfit = {}
 	return world.extras.spawn(&"under",CELL+at,yaw,look,{"role":role,"key":key,"yaw":yaw,"act":0,"until":0.0,"next":0.0}).id
 
 
@@ -593,7 +616,7 @@ func _speak(key: String, what: String) -> void:
 
 func _small_talk(crowd: Array) -> void:
 	for record in world.extras.of(&"under"):
-		if record.data.key.begins_with("boxer") or world.clock.seconds()<float(record.data.get("talk",0.0)):
+		if record.data.key.begins_with("boxer") or record.data.key.begins_with("fan") or not bout.is_empty() or world.clock.seconds()<float(record.data.get("talk",0.0)):
 			continue
 		if crowd.any(func(player): return player.global_position.distance_to(record.actor.global_position)<5.5) and Voices.may_talk(record.actor.global_position,4.0,false):
 			record.data.talk = world.clock.seconds()+randf_range(22.0,40.0)
@@ -609,7 +632,7 @@ func _think(record: Dictionary, delta: float) -> void:
 		if now>float(data.until):
 			data.act = randi()%data.role.acts.size()
 			data.until = now+randf_range(6.0,14.0)
-		record.label = str(data.role.acts[data.act])
+		record.label = "Feuert an" if data.key.begins_with("fan") else str(data.role.acts[data.act])
 		var guest: CharacterBody3D = world.extras.nearest_player(actor.global_position,4.5)
 		actor.response_look = guest.global_position if guest else Vector3.INF
 		if not guest:
@@ -620,30 +643,18 @@ func _think(record: Dictionary, delta: float) -> void:
 	if not foe:
 		world.extras.stand(record,delta,"Lauert")
 		return
+	# Gekämpft wird nur im Faustkampf-Modus: county_brawl.gd führt ihn, sobald die Szene vorbei ist.
 	actor.response_look = foe.global_position
-	var foot: Vector3 = foe.global_position-Vector3.UP*0.92
-	var way: Vector3 = (foot-actor.global_position).slide(Vector3.UP)
-	if now-float(bout.since)<2.2:
-		world.extras.stand(record,delta,"Lauert")
-	elif way.length()<1.4:
-		var level := int(bout.round)
-		world.characters._hit(record,foe,[8,11,16][level],[1.35,1.1,0.95][level])
-		world.extras.stand(record,delta,"Kämpft")
-	else:
-		var step := way.limit_length(minf(way.length()-1.2,[2.7,3.2,3.6][int(bout.round)]*delta))
-		actor.move_and_collide(step)
-		record.label = "Kämpft"
-		actor.pose(delta,step,"Kämpft",false)
+	world.extras.stand(record,delta,"Lauert")
 
 
 ## Der Boxer steckt mehrere Schläge ein, bevor er liegen bleibt (city_resident.gd fragt).
 func _round(peer: int, number: int) -> void:
 	bout = {"peer":peer,"round":number,"since":world.clock.seconds()}
-	var id := _person("boxer%d" % (number+1),RING+Vector3(0,0.2,-2.6),PI,FIGHTER[number])
+	var id := _person("boxer%d" % (number+1),RING+Vector3(0,0.2,-1.3),PI,FIGHTER[number])
 	bout.id = id
 	world.extras.all[id].actor.set_meta("boxer",true)
 	_share()
-	world.extras.say(world.extras.all[id],world.extras.all[id].data.role.says.gruss[0],3.0)
 	world.quests._tell(peer,"Runde %d von 3 · Gewinn $%d" % [number+1,PRIZE[number]])
 
 
@@ -657,8 +668,17 @@ func _watch_bout() -> void:
 			world.quests._tell(int(bout.peer),"Den Ring verlassen: Einsatz verloren.")
 		_end_bout()
 		return
+	if not record.is_empty() and record.actor.ko==0 and record.actor.health>0:
+		# Nach der Szene (und falls der Modus je abbricht): zwei gegeneinander, keiner kommt raus.
+		var number := int(bout.round)
+		if world.clock.seconds()-float(bout.since)>(ring.FULL if number==0 else ring.SHORT)+0.5 and not world.brawl.fights.has(int(bout.peer)):
+			world.brawl._begin(int(bout.peer),world.get_path_to(record.actor),float(FIGHTER[number])*float(bout.get("left",1.0)),[0.42,0.62,0.82][number],true)
+		return
 	if record.is_empty() or record.actor.health<=0 or record.actor.ko!=0:
 		if not bout.has("won"):
+			_cheer()
+			if not multiplayer.get_peers().is_empty():
+				_cheer.rpc()
 			bout.won = world.clock.seconds()
 			world.market.reward(int(bout.peer),PRIZE[int(bout.round)],[10,18,30][int(bout.round)],"Runde %d gewonnen" % (int(bout.round)+1))
 			world.world_xp.gain([5,8,14][int(bout.round)],"Faustkampf gewonnen")
@@ -672,6 +692,70 @@ func _watch_bout() -> void:
 				bout = {}
 				_share()
 				world.quests._tell(peer,"Champion der Unterstadt!")
+
+
+@rpc("authority","call_remote","unreliable")
+func _cheer() -> void:
+	if _inside:
+		ring.ring_bell()
+		ring.cheer()
+		var record: Dictionary = world.extras.all.get(_staff.get("ringrichter",-1),{})
+		if not record.is_empty():
+			Voices.speak(record.actor,"bande_2",ring.WON)
+
+
+## Verloren (nur Host): Man wird auf den Markt hinausgetragen, der Einsatz ist weg.
+func _knocked_out(peer: int) -> void:
+	if not multiplayer.is_server() or int(bout.get("peer",0))!=peer:
+		return
+	world.quests._tell(peer,"K. o.! Einsatz verloren.")
+	_end_bout()
+	if peer==multiplayer.get_unique_id():
+		_carried_out()
+	else:
+		_carried_out.rpc_id(peer)
+
+
+@rpc("authority","call_remote","reliable")
+func _carried_out() -> void:
+	var player := _me()
+	if not player or _moving:
+		return
+	_moving = true
+	ring.ring_bell()
+	player.input_enabled = false
+	var tween := create_tween()
+	tween.tween_property(_fade,"color",Color.BLACK,0.7)
+	tween.tween_callback(func():
+		if is_instance_valid(player) and player.health>0:
+			player.teleport_on_foot(CELL+ring.DOOR+Vector3(1.2,0.95,3.0))
+			player._view_yaw = PI
+			player.rotation.y = PI)
+	tween.tween_interval(0.9)
+	tween.tween_property(_fade,"color",Color.TRANSPARENT,0.9)
+	tween.tween_callback(func():
+		_moving = false
+		if is_instance_valid(player):
+			player.input_enabled = world._active_panel==null)
+
+
+## Neue Runde: Beim Kämpfer läuft die Szene.
+func _watch_show() -> void:
+	var token := "" if bout.is_empty() else "%s/%s/%s" % [bout.peer,bout.round,bout.id]
+	if token==_shown:
+		return
+	if token=="":
+		_shown = ""
+		return
+	if int(bout.peer)!=multiplayer.get_unique_id():
+		_shown = token
+		return
+	var record: Dictionary = world.extras.all.get(int(bout.id),{})
+	if record.is_empty() or not is_instance_valid(record.actor):
+		return
+	_shown = token
+	var judge: Dictionary = world.extras.all.get(_staff.get("ringrichter",-1),{})
+	ring.play(int(bout.round),record.actor,record.actor if judge.is_empty() else judge.actor,str(record.data.role.title))
 
 
 func _end_bout() -> void:

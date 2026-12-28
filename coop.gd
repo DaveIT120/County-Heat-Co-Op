@@ -1226,6 +1226,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("world_map"):
+			if undercity.contains(local_player.global_position):
+				world_map.show_view(world_map.View.UNDER)
+			elif world_map.view==world_map.View.UNDER:
+				world_map.show_view(world_map.View.COUNTY)
+				world_map.show_county_view = false
 			_show_panel(world_map)
 			get_viewport().set_input_as_handled()
 			return
@@ -1334,7 +1339,7 @@ func _show_panel(panel: Control) -> void:
 	terminal.visible = panel == terminal
 	phone.visible = panel == phone
 	transit.wagon_dialog.visible = panel == transit.wagon_dialog
-	minimap.visible = panel == null and not furniture.placing() and not train_view and not _local_in_bar()
+	minimap.visible = panel == null and not furniture.placing() and not train_view and not _local_in_bar() and not undercity.ring.showing()
 	if panel != chat:
 		chat.hide()
 		chat.player = null
@@ -1350,13 +1355,13 @@ func _show_panel(panel: Control) -> void:
 
 func _local_in_bar() -> bool:
 	var player := players.get_node_or_null(str(multiplayer.get_unique_id())) as Node3D
-	return player!=null and (bar.contains(player.global_position) or undercity!=null and undercity.contains(player.global_position))
+	return player!=null and bar.contains(player.global_position)
 
 
 func set_scope_only(active: bool) -> void:
 	active = active or resting!=null and resting.filming()
 	hint.visible = _active_panel == null and not active and not train_view
-	minimap.visible = _active_panel == null and not active and not train_view and not _local_in_bar()
+	minimap.visible = _active_panel == null and not active and not train_view and not _local_in_bar() and not undercity.ring.showing()
 
 
 func set_train_view(active: bool) -> void:

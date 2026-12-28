@@ -324,7 +324,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	rig.hold_out(site.get_parent().execution.held_body(player) if site and not player.third_person else null,player.camera)
 	rig.lean = player.tilt
 	rig.redden(player.model.bloody_fists if player.model else 0.0)
-	rig.update_view(delta, site.get_parent().gangs._show<0.0 and not site.get_parent().intro.showing() and not player.at_terminal and (not player.third_person or customizing) and (not driving or player.phone_raised or player.lean>0.12), planar_speed, grounded, player.running,
+	rig.update_view(delta, site.get_parent().gangs._show<0.0 and not site.get_parent().intro.showing() and not site.get_parent().undercity.ring.showing() and not player.at_terminal and (not player.third_person or customizing) and (not driving or player.phone_raised or player.lean>0.12), planar_speed, grounded, player.running,
 		first_person_aim,throw_charge,magnification,fists.pose,activity_pose(),activity_tool(),player._posture,
 		smoothstep(0.02,0.43,deployment_time))
 	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0

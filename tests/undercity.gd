@@ -45,8 +45,8 @@ func run() -> void:
 	w.crime._state(1).stars = 1; u.act(p,"down"); await frames(90); check(not u.contains(p.global_position),"mit Stern kein Einlass"); w.crime._state(1).stars = 0
 	var t0 := Time.get_ticks_msec(); u.act(p,"down"); print("DBG bauen ",Time.get_ticks_msec()-t0," ms")
 	check(await until(func(): return u.contains(p.global_position) and not u._moving,200),"unten angekommen"); await frames(60)
-	check(p.is_on_floor() and p.camera.environment==u._environment and not w.minimap.visible,"steht auf dem Boden, eigenes Licht, keine Karte")
-	check(w.extras.of(&"under").size()==9,"Händler, Ringrichter und Gäste (%d)" % w.extras.of(&"under").size())
+	check(p.is_on_floor() and p.camera.environment==u._environment,"steht auf dem Boden, eigenes Licht")
+	check(w.extras.of(&"under").size()==17,"Händler, Ringrichter und Gäste (%d)" % w.extras.of(&"under").size())
 	if shots: RenderingServer.render_loop_enabled = true; for i in 3: await process_frame
 	print("DBG draws ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)); if shots: RenderingServer.render_loop_enabled = false
 	var c: Vector3 = u.CELL
@@ -58,18 +58,35 @@ func run() -> void:
 		check(offer.size()==3 and p.gear._options.filter(func(r): return str(r.id).begins_with("under:")).size()==3,"%s: %s" % [key,", ".join(offer.map(func(r): return r.text))])
 		u.act(p,offer[0].id); await frames(3); check(w.market.account(1).money==money-goods[0][1] and p.gear.inventory.count(goods[0][0])>=1,"gekauft: %s" % goods[0][0])
 	await shot("stand",c+Vector3(1.5,1.7,6.5),c+Vector3(4.6,1.2,3))
+	# Karte
+	check(w.minimap.visible and w.minimap._below(),"Minikarte zeigt die Unterstadt"); w.world_map.show_view(3); check(w.world_map.view==3,"eigene Ansicht auf der großen Karte"); if shots: w._show_panel(w.world_map); await frames(20); RenderingServer.render_loop_enabled = true; for i in 8: await process_frame
+	if shots: root.get_texture().get_image().save_png("/tmp/perf/x_karte.png"); RenderingServer.render_loop_enabled = false; w._show_panel(null)
 	# Ring
-	await stand(u.RING+Vector3(0,0,5.4)); check(rows()==["fight"],"Kampf wird angeboten"); u.act(p,"fight"); await frames(4)
-	var before: int = w.market.account(1).money
-	await stand(u.RING+Vector3(0,0.2,1.0))
+	await stand(u.ring.DOOR+Vector3(0,0,1.1)); check(rows()==["fight","watch"],"Kampf und Zuschauen an der Tür"); await shot("tuer",c+Vector3(2.4,1.8,-17.5),c+u.ring.DOOR+Vector3(0,1.9,0))
+	Input.action_press("move_forward"); p._view_yaw = 0.0; await frames(60); Input.action_release("move_forward"); check(p.global_position.z-c.z>-24.4,"Tür ist zu"); await stand(u.ring.DOOR+Vector3(0,0,1.1))
+	u.act(p,"fight"); await frames(4)
+	var before: int = w.market.account(1).money; p.godmode = false
+	check(u.ring.showing() and not p.input_enabled,"Szene läuft")
+	for at in [0.6,1.9,3.4,4.8,6.6,7.4,9.2]:
+		await until(func(): return u.ring.time>=at,400)
+		if shots:
+			RenderingServer.render_loop_enabled = true
+			for i in 4: await process_frame
+			root.get_texture().get_image().save_png("/tmp/perf/x_szene%.1f.png" % at); RenderingServer.render_loop_enabled = false
 	for round in 3:
-		check(await until(func(): return not u.bout.is_empty() and u.bout.round==round and w.extras.all.has(u.bout.id),400),"Runde %d" % (round+1)); await frames(150)
-		var foe: Node3D = w.extras.all[u.bout.id].actor
-		if round==0: await shot("ring",c+u.RING+Vector3(5.4,2.6,5.6),c+u.RING+Vector3(0,0.9,-0.5)); check(foe.global_position.distance_to(p.global_position-Vector3.UP*0.9)<2.4,"Gegner kommt heran (%.1f m)" % foe.global_position.distance_to(p.global_position-Vector3.UP*0.9))
+		check(await until(func(): return not u.bout.is_empty() and u.bout.round==round and w.brawl.mine() and not u.ring.showing(),900),"Runde %d: Faustkampf-Modus" % (round+1)); await frames(20)
+		var foe: Node3D = w.brawl.fights[1].foe
+		if round==0:
+			var e := InputEventAction.new(); e.action = &"reload"; e.pressed = true; p.gear.handle_input(e); await frames(3); check(w.brawl.mine(),"R kommt hier nicht heraus")
+			Input.action_press("move_back"); await frames(100); Input.action_release("move_back"); check(p.global_position.distance_to(c+u.RING)<9.0,"man bleibt beim Ring"); await shot("ring",c+u.RING+Vector3(5.4,2.6,5.6),c+u.RING+Vector3(0,0.9,-0.5))
 		var blows := 0
-		while foe.ko==0 and blows<20: foe.receive_strike(34,p.global_position,1,1.0); blows += 1; await frames(8)
-		check(blows>=3,"hält %d Schläge aus" % blows)
+		while foe.ko==0 and blows<60:
+			p.health = 100; p.teleport_on_foot(foe.global_position+Vector3(0,0.95,1.2)); w.brawl._swing = {}; w.brawl._wait = 0.0; w.brawl.stamina = 1.0; w.brawl.throw([1,0,2,3][blows%4],blows%2,1.2); blows += 1; await frames(20)
+		check(blows>=6 and foe.ko==1,"hält %d Schläge aus" % blows)
 	await frames(330); check(u.bout.is_empty() and w.market.account(1).money==before+1170,"drei Kämpfe gewonnen, $%d" % (w.market.account(1).money-before))
+	# Verlieren
+	await stand(u.ring.DOOR+Vector3(0,0,1.1)); u.act(p,"fight"); check(await until(func(): return w.brawl.mine(),900),"noch ein Kampf"); p.health = 4; w.brawl._incoming(p,w.brawl.fights[1].foe,w.brawl.fights[1],1,1) if (w.brawl.fights[1].foe.global_position-p.global_position).slide(Vector3.UP).length()<1.9 else w.brawl._fell()
+	check(await until(func(): return u.bout.is_empty() and p.global_position.z-c.z>-23.0 and not u._moving,400) and p.health>0,"verloren: auf den Markt getragen, nicht gestorben"); p.godmode = true; p.health = 100
 	# Tor
 	p.teleport_on_foot(c+Vector3(0,0.95,22)); Input.action_press("move_back"); p._view_yaw = 0.0
 	w.world_xp.points = 130; w.world_xp.changed.emit(); await frames(5); check(u._gate.visible,"Kai noch zu"); await frames(90); check(p.global_position.z-c.z<24.2,"Tor hält auf"); Input.action_release("move_back")
