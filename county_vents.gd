@@ -576,14 +576,20 @@ func hold(player: CharacterBody3D) -> void:
 	player._prone_held = true
 	player._wants_crouch = true
 	player.prone = 1.0
+	player.flatten(true)
 	player._prone_heading = player._view_yaw
 
 
 ## Kameras auf das Licht im Schacht umstellen. true = der Spieler ist hier.
+var _arms_off := false
+
+
 func view(player: Node3D) -> bool:
 	var here := inside(player.global_position)
 	if here!=_inside:
 		_inside = here
+		if not here:
+			player.flatten(false)
 		if here:
 			_was_third = player.third_person
 			if _was_third:
@@ -593,7 +599,12 @@ func view(player: Node3D) -> bool:
 			player.third_person_camera.environment = null
 			if _was_third:
 				player._set_third_person(true)
-	_lamp.visible = here and (act.is_empty() or act.kind!="peek")
+	var peeking: bool = here and not act.is_empty() and act.kind=="peek"
+	if peeking!=_arms_off:
+		# Die Kamera schaut durchs Gitter, die eigenen Hände sind dabei nicht im Bild.
+		_arms_off = peeking
+		player.gear.rig.visible = not peeking
+	_lamp.visible = here and not peeking
 	if here:
 		player.camera.environment = _environment
 		player.third_person_camera.environment = _environment

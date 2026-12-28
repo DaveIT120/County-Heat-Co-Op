@@ -94,6 +94,15 @@ func _fill() -> void:
 		var open: bool = market.clothing_unlocked(wallet,id)
 		var price: String = "Färben · $%d" % market.DYE_PRICE if tab=="Färben" else "Erst verdienen" if not open else "gratis" if Outfits.STORE[id]==0 else "$%d" % Outfits.STORE[id]
 		var card := Card.new()
+		if tab!="Färben" and not open:
+			# Noch nicht verdient: nichts verraten, weder Name noch Bild.
+			card.build(id,"????","????",Color("#5a666a"),true,"Erst freischalten")
+			card.riddle()
+			card.pressed.connect(func():
+				chosen = id
+				_show())
+			_grid.add_child(card)
+			continue
 		card.build(id,Outfits.item(id).name,Catalog.RARITY_NAMES[rarity-1],Catalog.rarity_color(rarity) if open or tab=="Färben" else Catalog.rarity_color(rarity).darkened(0.45),false,price)
 		card.pressed.connect(func():
 			chosen = id
@@ -109,6 +118,11 @@ func _show() -> void:
 	if chosen==&"":
 		_view.wear_trial({},{})
 		_text(_detail,"Such dir etwas aus. Die Puppe links zieht es sofort an." if tab!="Färben" else "Wähle ein Stück, das du trägst oder dabeihast.",13,Color("#a9b6b9"),true)
+		return
+	if tab!="Färben" and not market.clothing_unlocked(market.account(multiplayer.get_unique_id()),chosen):
+		_view.wear_trial({},{})
+		_text(_detail,"????",18,Color("#8fa3a5"),true)
+		_text(_detail,"Dieses Stück musst du dir erst verdienen. Was es ist, siehst du, wenn du es freigeschaltet hast.",13,Color("#a9b6b9"),true)
 		return
 	var data := Outfits.item(chosen)
 	var rarity := int(data.get("rarity",1))

@@ -69,7 +69,9 @@ func _process(delta: float) -> void:
 				burst.append(TIRES[i])
 				fresh = fresh or _tires[i]>0.0
 		if fresh:
-			_warn("⚠ Alle Reifen geplatzt!" if burst.size()==4 else "⚠ Reifen %s geplatzt!" % " und ".join(burst))
+			if car.is_in_group("two_wheeler"):
+				_warn("⚠ Reifen geplatzt!")
+			else: _warn("⚠ Alle Reifen geplatzt!" if burst.size()==4 else "⚠ Reifen %s geplatzt!" % " und ".join(burst))
 	_tires = now
 	_blink = not _blink if now.has(0.0) else false
 	var state := str([car.condition.round(),roundi(car.fuel/4.0),now,car.wrecked,car.burning,_blink,car.civilian_style])
@@ -149,6 +151,25 @@ static func _sedan() -> Array:
 	return faces
 
 
+## Zweirad von der Seite: zwei Räder, Rahmen, Lenker, Sattel.
+func _draw_bike(center: Vector2) -> void:
+	var body := BAD if car.wrecked else shade(car.condition.x)
+	var motor := body if car.pedal or car.wrecked else shade(minf(car.condition.y,minf(car.condition.z,car.condition.w)))
+	var at := func(z: float, y: float) -> Vector2: return center+Vector2(z,-(y-0.55))*46.0
+	var wide: float = 0.56 if car.pedal else 0.75
+	for wheel in 2:
+		var tire := BAD if car.wrecked else shade(minf(car.wheel_entities[wheel].health,car.wheel_entities[wheel+2].health))
+		var middle: Vector2 = at.call(-wide if wheel==0 else wide,0.34)
+		draw_arc(middle,15.0,0,TAU,26,Color(0,0,0,0.45),4.0)
+		draw_arc(middle,15.0,0,TAU,26,tire,1.7,true)
+	var frame := [[Vector2(-wide,0.34),Vector2(-wide*0.62,1.05)],[Vector2(-wide*0.62,1.05),Vector2(-wide*0.38,1.12)],[Vector2(-wide*0.66,0.86),Vector2(0.02,0.34)],[Vector2(-wide*0.66,0.86),Vector2(0.24,0.86)],[Vector2(0.02,0.34),Vector2(0.24,0.92)],[Vector2(0.24,0.86),Vector2(wide,0.34)],[Vector2(0.02,0.34),Vector2(wide,0.34)],[Vector2(0.10,0.94),Vector2(0.40 if car.pedal else 0.85,0.94)]]
+	for line in frame:
+		draw_line(at.call(line[0].x,line[0].y),at.call(line[1].x,line[1].y),body,1.7,true)
+	if not car.pedal:
+		var low: Vector2 = at.call(-0.18,0.66)
+		draw_rect(Rect2(low,Vector2(17,15)),motor,false,1.7)
+
+
 static func _view() -> Basis:
 	return Basis(Vector3.RIGHT,0.92)*Basis(Vector3.UP,-0.55)
 
@@ -162,6 +183,9 @@ func _draw() -> void:
 	if not is_instance_valid(car):
 		return
 	var center := Vector2(84,-172)
+	if car.is_in_group("two_wheeler"):
+		_draw_bike(center)
+		return
 	var engine: float = minf(car.condition.y,minf(car.condition.z,car.condition.w))
 	var tones := [shade(car.condition.x),shade(engine)]
 	if car.wrecked:

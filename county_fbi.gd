@@ -132,10 +132,10 @@ func _think(record: Dictionary, delta: float) -> void:
 		_stomp(record,delta,player,gap,now)
 		return
 	if data.get("floored",false):
-		# Er steht langsam auf: gleich in den Faustkampf.
+		# Er steht langsam auf: gleich mit den Fäusten weiter. In den Kampfmodus geht der Spieler nur selbst.
 		data.floored = false
 		if gap<4.5 and actor.lost_arms==0 and not world.brawl.fights.has(peer) and player.car_pose<0.03:
-			world.brawl._begin(peer,world.get_path_to(actor),135.0,0.74,false)
+			world.brawl._begin(peer,world.get_path_to(actor),135.0,0.74,false,true)
 			world.extras.say(record,LINES[2])
 			data.kick = now+14.0
 			return

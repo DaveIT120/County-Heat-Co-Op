@@ -227,7 +227,7 @@ func _fill_shelf() -> void:
 		_shelf.add_child(row)
 		var title := Label.new()
 		var reason: String = world.furniture.blocked(multiplayer.get_unique_id(),item)
-		title.text = "%s · %s" % [stock[item][0],"$%d" % stock[item][1] if reason.is_empty() else reason]
+		title.text = "%s · %s" % ["????" if reason.begins_with("erst ") else stock[item][0],"$%d" % stock[item][1] if reason.is_empty() else reason]
 		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		title.tooltip_text = title.text
 		title.mouse_filter = Control.MOUSE_FILTER_PASS

@@ -261,31 +261,57 @@ func _drive(delta: float) -> void:
 		fuel = 100.0
 
 
+func model_title() -> String:
+	return "Fahrrad" if pedal else "Motorrad"
+
+
 func _update_damage_state(delta: float) -> void:
 	if not pedal:
 		super._update_damage_state(delta)
+	elif condition.x<=0.0 and not wrecked:
+		# Ein Fahrrad brennt und explodiert nicht, es bricht zusammen.
+		if driver_id!=0:
+			_throw_riders(-global_basis.z*2.0+Vector3.UP*2.2)
+		wrecked = true
+		speed = 0.0
+		_publish_state()
+		_publish_condition()
 
 
+## Kleiner als ein Auto: Ein Treffer am Rahmen richtet mehr an, ein geplatzter Reifen wirft in voller Fahrt um.
 func receive_bullet_damage(body_hits: int, wheels: Array[int], weapon: StringName) -> void:
-	if not pedal:
-		super.receive_bullet_damage(body_hits,wheels,weapon)
+	if not multiplayer.is_server() or wrecked:
+		return
+	super.receive_bullet_damage(body_hits*2,wheels,weapon)
+	for index in wheels:
+		if index<wheel_entities.size() and wheel_entities[index].health<=0.0:
+			# Vorn und hinten gibt es je zwei Radstellen für ein sichtbares Rad.
+			wheel_entities[(index+2)%4].set_health(0.0)
+			if absf(speed)>7.0 and driver_id!=0:
+				_throw_riders(-global_basis.z*minf(absf(speed)*0.45,8.0)+Vector3.UP*3.0)
+	if pedal and condition.x<=0.0:
+		_update_damage_state(0.0)
 
 
 func _damage(impact: float, front: float) -> void:
 	if not pedal:
 		super._damage(impact,front)
 	if impact>THROW and driver_id!=0 and multiplayer.is_server():
-		var push := -global_basis.z*minf(impact*0.55,9.0)+Vector3.UP*3.4
-		for peer in [driver_id,passenger_id]:
-			if peer==0:
-				continue
-			if peer==multiplayer.get_unique_id():
-				_thrown(push)
-			else:
-				_thrown.rpc_id(peer,push)
-		passenger_id = 0
-		_set_driver(0)
-		_door_time = 0.0
+		_throw_riders(-global_basis.z*minf(impact*0.55,9.0)+Vector3.UP*3.4)
+
+
+## Host: Alle vom Sattel.
+func _throw_riders(push: Vector3) -> void:
+	for peer in [driver_id,passenger_id]:
+		if peer==0:
+			continue
+		if peer==multiplayer.get_unique_id():
+			_thrown(push)
+		else:
+			_thrown.rpc_id(peer,push)
+	passenger_id = 0
+	_set_driver(0)
+	_door_time = 0.0
 
 
 ## Beim Fahrer: sofort vom Sitz und als Ragdoll davon.

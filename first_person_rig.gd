@@ -288,7 +288,11 @@ var armless := false
 func _connect_arms(spread: float) -> void:
 	if one_handed and (armless or action==&""):
 		_left.position = Vector3(-0.34,-1.5,-0.1)
-	_keep_apart(spread)
+	# Beide Hände an einem Griff liegen absichtlich dicht beieinander.
+	if _both_hands:
+		_both_hands = false
+	else:
+		_keep_apart(spread)
 	var hands := [_left, _right]
 	for index in hands.size():
 		var joints := _joints(hands[index],-1.0 if index==0 else 1.0,spread)
@@ -1072,6 +1076,22 @@ func _update_service_prop(item: StringName) -> void:
 		preload("res://activity_prop.gd").build(_service_prop,item)
 
 
+var _both_hands := false
+
+
+## Faust um einen Griff: Der Griff geht oben und unten aus der Faust, der Unterarm zeigt zum Ellbogen.
+func _fist(at: Vector3, grip: Vector3, side: float) -> Basis:
+	var back := (Vector3(side*0.34,-0.46,-0.10)-at).normalized()
+	var up := grip.normalized()
+	# Zeigt die Waffe nach vorn, verlängert sie den Arm: Die Faust knickt nur so weit, wie ein Handgelenk kann.
+	var flat := back.slide(up)
+	if flat.length()<0.55:
+		up = (up-back*up.dot(back)*0.75).normalized()
+		flat = back.slide(up)
+	back = flat.normalized()
+	return Basis(up.cross(back),up,back)
+
+
 ## Nahkampfwaffe in der Hand: Haltungen in melee_input.gd.
 func _pose_melee(fists: Vector3, executing: bool) -> void:
 	var sway := Vector3(sin(_phase)*0.010,cos(_phase*2.0)*0.007,0.0)*_motion
@@ -1093,9 +1113,17 @@ func _pose_melee(fists: Vector3, executing: bool) -> void:
 	_right.position = held[0]+sway
 	_right.rotation = Vector3(lerpf(0.95,0.35,clampf(fists.y,0.0,1.0)),-0.12,0.10)
 	_carried.position = _right.position
-	_carried.basis = Basis.looking_at(held[1],Vector3.BACK if absf(held[1].z)<0.93 else Vector3.UP)
+	_carried.basis = Melee.hold(_carried_id,held[1])
+	_both_hands = false
+	if not Melee.GRIPS.has(_carried_id):
+		_right.basis = _fist(_right.position,held[1],1.0)
 	# Die linke Hand bleibt offen vor dem Körper; bei der Hinrichtung packt sie das Opfer.
 	_left.position = Vector3(-0.23,-0.24,-0.52).lerp(Vector3(-0.12,-0.09,-0.43),fists.z)-sway
+	if Melee.two_handed(_carried_id) and not left_blow and not executing:
+		_both_hands = true
+		_carried.position = _right.position-held[1]*0.045
+		_left.position = _right.position-held[1]*Melee.SPACING
+		_left.basis = _fist(_left.position,held[1],-1.0)
 	if executing:
 		_left.position = Vector3(-0.13,-0.20,-0.68)
 	_left.rotation = Vector3(0.40,0.22,-0.25)

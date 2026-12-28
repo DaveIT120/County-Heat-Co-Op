@@ -163,7 +163,7 @@ func run() -> void:
 	for id in Book.all():
 		if Catalog.item(id).is_empty() or not Catalog.item(id).has("name"): broken.append(id)
 	check(broken.is_empty(),"Alle %d Einträge gültig %s" % [Book.all().size(),broken])
-	check(Book.entries("Fahrzeugteile").size()==7,"Jedes Fahrzeugteil steht nur einmal da")
+	check(Book.entries("Fahrzeugteile").size()==load("res://vehicle_parts.gd").PARTS.size(),"Jedes Fahrzeugteil steht nur einmal da")
 	check(GOLD in Book.entries("Waffen") and GOLD in Book.entries("Sammlerstücke") and &"vespers_hat" in Book.entries("Kleidung") and &"vespers_hat" in Book.entries("Sammlerstücke"),"Sammlerstücke stehen in beiden Reitern")
 	check(Catalog.item(&"vespers_hat").rarity==Catalog.COLLECTOR and Book.status(&"vespers_hat",market,1).state==Book.State.MISSING,"Vespers Zylinder ist ein Sammlerstück")
 	p.gear.receive_stack(&"vespers_hat",1,{}); p.gear.receive_stack(&"tires_l2",1,{}); p.gear.receive_stack(&"tires_l4",1,{})

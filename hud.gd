@@ -360,11 +360,15 @@ func _draw() -> void:
 		_pen.draw_rect(Rect2(143,56,152.0*float(county_xp%120)/120.0,4),Color("#7fd4ff"))
 		if not world_progress.is_empty():
 			# Weltfortschritt, für alle Spieler gemeinsam: Stufe und was als Nächstes aufgeht.
-			_pen.draw_rect(Rect2(Vector2(300,34),Vector2(168,26)), PANEL)
+			var nav: Node3D = player.field_site.get_parent().waypoints if is_instance_valid(player) and player.field_site else null
+			# Mit Wegpunkt steht der Kompass in der Mitte: dann nur so breit, wie links davon Platz ist.
+			var wide := minf(168.0,area.x*0.5-126.0-306.0) if nav and nav.marker.is_finite() else 168.0
+			_pen.draw_rect(Rect2(Vector2(300,34),Vector2(wide,26)), PANEL)
 			_label(Vector2(310,52),"Welt %d" % world_progress.level,14,Color("#a8e08a"),52)
-			_label(Vector2(364,51),str(world_progress.next),11,MUTED,100)
-			_pen.draw_rect(Rect2(300,56,168,4),Color(1,1,1,0.13))
-			_pen.draw_rect(Rect2(300,56,168.0*float(world_progress.share),4),Color("#8fd46a"))
+			if wide>160.0:
+				_label(Vector2(364,51),str(world_progress.next),11,MUTED,100)
+			_pen.draw_rect(Rect2(300,56,wide,4),Color(1,1,1,0.13))
+			_pen.draw_rect(Rect2(300,56,wide*float(world_progress.share),4),Color("#8fd46a"))
 	if county_visible and not property_label.is_empty():
 		_pen.draw_rect(Rect2(Vector2(18,65),Vector2(330,45)), PANEL)
 		_label(Vector2(28,83),property_label,14,TEXT,280)

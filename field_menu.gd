@@ -319,6 +319,9 @@ func _sell_drug(item: StringName) -> void:
 
 
 func _populate() -> void:
+	# Kommt auch verzögert an, wenn das Menü schon wieder zu ist.
+	if not is_instance_valid(gear):
+		return
 	_grids.clear()
 	for child in _content.get_children():
 		_content.remove_child(child)

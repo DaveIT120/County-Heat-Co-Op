@@ -200,6 +200,9 @@ func _find_doors() -> void:
 		if is_instance_valid(room):
 			sources.append(room)
 	for source in sources:
+		for gap: Dictionary in source.get_meta("wall_gaps",[]):
+			var at: Vector3 = detail.to_local(source.to_global(gap.at))
+			_place_gate(null,at,(detail.global_basis.inverse()*(source.global_basis*(gap.way as Vector3))).normalized(),gap.width,2.6,1.0)
 		for node in source.get_children():
 			var kind: String = str(node.get("kind"))
 			if kind!="door" or not node.get("doorway_width"):
@@ -240,11 +243,38 @@ func _find_arches() -> void:
 	if not detail.has_method("generated_floor"):
 		return
 	for level in range(_detail_levels.x,_detail_levels.y+1):
+		if detail.has_method("open_floor") and detail.open_floor(level):
+			_open_stairs(level)
 		for edge in detail.generated_floor(level).get("walls",[]):
 			if edge.kind=="open":
 				var middle: Vector2 = (edge.from as Vector2).lerp(edge.to,0.5)
 				var along: Vector2 = (edge.from as Vector2).direction_to(edge.to)
 				_place_gate(null,Vector3(middle.x,detail.floor_height(level),middle.y),Vector3(-along.y,0,along.x),float(edge.get("width",edge.from.distance_to(edge.to))),2.3,1.0)
+
+
+## Schmales Haus: Über der Treppe grenzen Zimmer ohne Wand aneinander, und durch das Loch im Boden scheint es
+## von der einen Etage in die andere (Abglanz rund um das Loch, ohne Richtung).
+func _open_stairs(level: int) -> void:
+	var hole: Vector2 = detail.stair_hole()
+	var deck: float = detail.floor_height(level)
+	var rooms: Array = []
+	for i in _detail_rooms.size():
+		if deck+1.0>_detail_rooms[i].bottom and deck+1.0<_detail_rooms[i].top:
+			rooms.append(i)
+	if rooms.size()==2:
+		var a: Rect2 = _detail_rooms[rooms[0]].rect
+		var b: Rect2 = _detail_rooms[rooms[1]].rect
+		if detail.turned:
+			var cut := a.end.x if absf(a.end.x-b.position.x)<0.05 else a.position.x
+			_place_gate(null,Vector3(cut,deck,hole.y),Vector3(1,0,0),detail.stair,2.9,1.0)
+		else:
+			var cut := a.end.y if absf(a.end.y-b.position.y)<0.05 else a.position.y
+			_place_gate(null,Vector3(hole.x,deck,cut),Vector3(0,0,1),detail.stair,2.9,1.0)
+	var over := detail_room(detail.to_global(Vector3(hole.x,deck+0.6,hole.y)))
+	var under := detail_room(detail.to_global(Vector3(hole.x,deck-0.8,hole.y)))
+	if over>=0 and under>=0 and _detail_rooms[over].lit!=_detail_rooms[under].lit:
+		_doors.append({"node":null,"at":Vector3(hole.x,deck-1.0,hole.y),"way":Vector3.ZERO,"width":1.0,"height":1.0,
+			"dark":under if _detail_rooms[over].lit else over,"lamp":Vector3(hole.x,deck,hole.y),"open":2.4})
 
 
 func _watch_doors(delta: float) -> void:

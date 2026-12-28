@@ -100,8 +100,13 @@ func me() -> CharacterBody3D:
 	return world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
 
 
+## Ist der eigene Spieler im Kampfmodus? Schlägt ihn nur jemand, bleibt er frei (Eintrag mit "loose").
 func mine() -> bool:
-	return fights.has(multiplayer.get_unique_id())
+	return locked(multiplayer.get_unique_id())
+
+
+func locked(peer: int) -> bool:
+	return fights.has(peer) and not fights[peer].get("loose",false)
 
 
 func fight_of(player: Node) -> Dictionary:
@@ -168,14 +173,22 @@ func _ask_begin(path: NodePath) -> void:
 
 
 ## most: Kraft des Gegners, gentle: Der Spieler kann hier nicht sterben (Intro).
-func _begin(peer: int, path: NodePath, most := 0.0, skill := -1.0, gentle := false) -> void:
+## loose: Der Gegner geht auf den Spieler los, der bleibt aber frei. In den Kampfmodus kommt er nur, wenn er selbst
+## zuschlägt oder R drückt.
+func _begin(peer: int, path: NodePath, most := 0.0, skill := -1.0, gentle := false, loose := false) -> void:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	var target := world.get_node_or_null(path) as CharacterBody3D
 	if not player or player.health<=0 or not target or target.health<=0 or target.global_position.distance_to(player.global_position)>REACH+2.0:
 		return
-	if fights.has(peer):
+	var before: Dictionary = fights.get(peer,{})
+	if not before.is_empty() and (loose or before.get("foe")!=target):
+		if loose:
+			return
 		_end(peer,"")
-	var info := {"gentle":gentle}
+	var info := {"gentle":gentle,"loose":loose}
+	if before.get("foe")==target and before.has("hp"):
+		info.hp = before.hp
+		info.most = before.most
 	if target is Citizen:
 		for other in fights.values():
 			if other.get("foe")==target:
@@ -208,7 +221,9 @@ func _open(peer: int, path: NodePath, info: Dictionary) -> void:
 	entry.turn = 1.0
 	entry.at = target.global_position
 	fights[peer] = entry
-	if peer==multiplayer.get_unique_id():
+	if peer==multiplayer.get_unique_id() and info.get("loose",false):
+		me().gear.notice("Du wirst angegriffen: Schlag zurück oder drück [%s] für den Kampfmodus." % Bindings.display_name(&"reload"))
+	elif peer==multiplayer.get_unique_id():
 		_idle()
 		stamina = maxf(stamina,0.6)
 		Sounds.play_effect(world,&"cloth",-8.0,0.8)
@@ -227,12 +242,11 @@ func open_with(peer: int, actor: Citizen, heavy: bool, item: StringName) -> void
 	world.population.actor_hurt(actor,peer)
 
 
-## Host: Zwei Spieler geraten aneinander, beide sind sofort im Kampfmodus.
+## Host: Ein Spieler schlägt einen anderen. Nur wer zuschlägt, ist im Kampfmodus.
 func square_off(one: CharacterBody3D, two: CharacterBody3D) -> void:
-	for pair in [[one,two],[two,one]]:
-		var peer: int = pair[0].get_multiplayer_authority()
-		if not fights.has(peer) and pair[0].car_pose<0.03 and pair[1].health>0:
-			_begin(peer,world.get_path_to(pair[1]))
+	var peer: int = one.get_multiplayer_authority()
+	if not locked(peer) and one.car_pose<0.03 and two.health>0:
+		_begin(peer,world.get_path_to(two))
 
 
 ## Was der Spieler gerade in der Hand hat.
@@ -306,6 +320,9 @@ func floored() -> bool:
 
 func input(event: InputEvent, gear: Node) -> bool:
 	if mine() and floored():
+		# Raus geht es immer, auch wenn man gerade einsteckt oder liegt.
+		if event.is_action_pressed("reload"):
+			leave(gear.player)
 		return true
 	if not mine():
 		if event.is_action_pressed("reload") and gear._can_use_fists() and (gear.held_item==&"" or Arms.has(gear.held_item)):
@@ -439,6 +456,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if mine():
 		_drive(delta)
+	elif fights.has(multiplayer.get_unique_id()):
+		_endure(delta)
 	if multiplayer.is_server():
 		for peer in fights.keys():
 			_referee(peer)
@@ -455,6 +474,25 @@ func _physics_process(delta: float) -> void:
 func _where(peer: int, at: Vector3) -> void:
 	if fights.has(peer) and at.is_finite():
 		fights[peer].at = at
+
+
+## Jemand schlägt auf den eigenen Spieler ein, ohne dass der im Kampfmodus ist.
+func _endure(delta: float) -> void:
+	var player := me()
+	var entry: Dictionary = fights[multiplayer.get_unique_id()]
+	var foe: Node3D = _foe(entry)
+	stamina = minf(1.0,stamina+delta*0.12)
+	_shake = 0.0
+	if player and foe:
+		_arrive(player,foe,entry)
+
+
+## Schlag des Gegners kommt an.
+func _arrive(player: CharacterBody3D, foe: Node3D, entry: Dictionary) -> void:
+	var beat: Dictionary = entry.beat
+	if beat.kind=="wind" and not beat.get("done",false) and _now()-float(beat.since)>=float(beat.secs):
+		beat.done = true
+		_incoming(player,foe,entry,int(beat.type),int(beat.side))
 
 
 func _drive(delta: float) -> void:
@@ -510,11 +548,7 @@ func _drive(delta: float) -> void:
 		pass
 	else:
 		drag = drag.lerp(Vector2.ZERO,1.0-exp(-9.0*delta))
-	# Schlag des Gegners kommt an
-	var beat: Dictionary = entry.beat
-	if beat.kind=="wind" and not beat.get("done",false) and _now()-float(beat.since)>=float(beat.secs):
-		beat.done = true
-		_incoming(player,foe,entry,int(beat.type),int(beat.side))
+	_arrive(player,foe,entry)
 	_panel.queue_redraw()
 
 
@@ -544,6 +578,9 @@ func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: in
 	if (foe.global_position-player.global_position).slide(Vector3.UP).length()>RANGE:
 		return
 	var result := verdict(type,side,player.tilt)
+	if result=="hit" and not mine() and not floored() and player.gear.fists._guard:
+		# Außerhalb des Kampfmodus: der einfache Block mit der rechten Maustaste.
+		result = "blocked"
 	var perfect := result=="blocked" and _now()-_guard_since<PARRY
 	match result:
 		"hit":
@@ -1000,6 +1037,8 @@ func _referee(peer: int) -> void:
 		_end(peer,"lost")
 	elif not foe or foe.health<=0 or foe is Citizen and (foe.ko!=0 or is_instance_valid(foe.seated_car)):
 		_end(peer,"won" if foe and foe.health>0 else "")
+	elif entry.get("loose",false) and (foe.global_position.distance_to(player.global_position)>3.6 or player.has_drawn_firearm() or player.car_pose>0.03):
+		_end(peer,"")
 	elif foe.global_position.distance_to(player.global_position)>LEAVE+(20.0 if entry.get("gentle",false) else 0.0) or player.car_pose>0.03:
 		_end(peer,"")
 

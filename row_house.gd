@@ -206,6 +206,22 @@ func _flights() -> void:
 				_put(Vector3(x,1.45,v*0.5-0.05),Vector3(0.26,0.34,0.09),["#8d9aa0","#a05a4a","#5f7f6a"][i%3])
 
 
+## Im schmalen Haus trennt oben nur ein Geländer das Zimmer von der Treppe: für das Licht ein einziger Raum.
+func open_floor(level: int) -> bool:
+	return style==NARROW and level>0
+
+
+## Ein Zimmer bis über die Treppe hinweg verlängert.
+func over_stairs(r: Rect2) -> Rect2:
+	var half := footprint*0.5
+	return Rect2(r.position.x,-half.y,r.size.x,r.end.y+half.y) if turned else Rect2(r.position.x,r.position.y,half.x-r.position.x,r.size.y)
+
+
+## Mitte des Treppenlochs.
+func stair_hole() -> Vector2:
+	return _to_house(Vector2(_across()*0.5-stair*0.5,0))
+
+
 # ---------------------------------------------------------------- Grundriss
 
 func uses_generated_rooms() -> bool:

@@ -5,6 +5,8 @@ extends Node3D
 
 const Crew := preload("res://crew_model.gd")
 const Props := preload("res://prop_mesh.gd")
+const Pickup := preload("res://field_pickup.gd")
+const Fixture := preload("res://city_fixture.gd")
 const Bindings := preload("res://keybindings.gd")
 const Sounds := preload("res://field_audio.gd")
 const REACH := 2.4
@@ -151,12 +153,31 @@ func find(player: CharacterBody3D) -> Dictionary:
 	if prop.has_meta("furniture_item"):
 		if world.home_use.find_entry(str(prop.get_meta("furniture_key","")),int(prop.get_meta("furniture_id"))).get("raw",false):
 			return {}
-		return _furniture(prop,str(prop.get_meta("furniture_item")),hit.position)
+		var place := _furniture(prop,str(prop.get_meta("furniture_item")),hit.position)
+		return {} if not place.is_empty() and place.kind==&"sit" and taken(place,space,player) else place
 	for bed: Node3D in get_tree().get_nodes_in_group("house_bed"):
 		var local := bed.to_local(hit.position)
 		if absf(local.x)<1.05 and absf(local.z)<1.45 and local.y>-0.3 and local.y<1.7:
 			return {"kind":&"sleep","pose":bed.global_transform,"top":float(bed.get_meta("rest_top"))}
-	return _any_seat(player,hit,space)
+	var seat := _any_seat(player,hit,space)
+	return {} if not seat.is_empty() and taken(seat,space,player) else seat
+
+
+## Liegt etwas auf der Sitzfläche? Dann erst aufheben, vorher setzt sich niemand darauf.
+func taken(place: Dictionary, space: PhysicsDirectSpaceState3D, player: CharacterBody3D) -> bool:
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.40,0.30,0.40)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.transform = Transform3D((place.pose as Transform3D).basis.orthonormalized(),(place.pose as Transform3D).origin+Vector3.UP*(float(place.top)+0.19))
+	query.collision_mask = 2 | 4
+	query.collide_with_areas = true
+	query.exclude = [player.get_rid()]
+	for touch in space.intersect_shape(query,12):
+		var node: Node = touch.collider
+		if node is Pickup or node.get_parent() is Pickup or node.get_parent() is Fixture and node.get_parent().kind=="loose" and not node.get_parent().opened:
+			return true
+	return false
 
 
 func _furniture(prop: Node3D, item: String, at: Vector3) -> Dictionary:

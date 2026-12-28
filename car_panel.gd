@@ -177,7 +177,7 @@ func _refresh() -> void:
 		_model.remove_child(child)
 		child.queue_free()
 	_copy(car,Transform3D.IDENTITY)
-	var kind: String = preload("res://citizen_car.gd").MODEL_NAMES.get(car.civilian_style,"Limousine")
+	var kind: String = car.model_title()
 	_stats.text = "%s\nTank %d %%  ·  Drift +%d %%  ·  Haltbarkeit +%d %%%s" % [kind,roundi(car.fuel),roundi(car._drift_bonus*100),roundi(car._durability*100),"\nAusgebrannt" if car.wrecked else "\nBrennt!" if car.burning else ""]
 	for child in _slots.get_children():
 		_slots.remove_child(child)

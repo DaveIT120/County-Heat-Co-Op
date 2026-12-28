@@ -1010,7 +1010,15 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_run_weight = move_toward(_run_weight, smoothstep(6.1, 9.5, speed), delta * 6.8)
 	_air_weight = move_toward(_air_weight, 0.0 if grounded else 1.0, delta * 8.0)
 	_turn_weight = move_toward(_turn_weight, clampf(absf(turn_rate) / 5.0, 0.0, 1.0), delta * 9.0)
-	_hold_weight = move_toward(_hold_weight, float((kit & 1) != 0 or _carried_id != &""), delta * 8.0)
+	# Spieler tragen die Waffe locker und schwingen die Arme wie sonst. Angelegt wird nur beim Zielen, Schießen,
+	# Nachladen und Ansehen.
+	var busy_hands: bool = (kit & (14 | Catalog.AIM_KIT))!=0 or passenger_aim or seat>0.04 or charge>=0.0
+	_loose_gun = relaxed and (kit & 1)!=0 and _carried_id==&"" and not busy_hands
+	var idle_melee: bool = relaxed and _carried_id in Catalog.Valuables.MELEE and absf(fists.y)<0.003 and fists.z<0.003 and charge<0.0 and service.x<0.0
+	_melee_ready = move_toward(_melee_ready,float(not idle_melee),delta*9.0)
+	_hold_weight = move_toward(_hold_weight, float(((kit & 1) != 0 or _carried_id != &"") and not _loose_gun and not idle_melee), delta * (14.0 if relaxed else 8.0))
+	if quick and not _loose_gun and (kit & 1)!=0:
+		_hold_weight = 1.0
 	_aim_weight = move_toward(_aim_weight, float((kit & Catalog.AIM_KIT) != 0), delta * 9.0)
 	_mask.visible = _mask_equipped
 	var executing := service.x>=0.0 and service.y<=-20.0
@@ -1050,7 +1058,10 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_torso.rotation.y += sway
 	_head.rotation.x = clampf(pitch-_hips.rotation.x*0.6*maxf(crouch,_run_weight*(1.0-seat)), -0.65, 0.65)
 	var seated_head := clampf(car_look - _torso.rotation.y, -1.53, 1.53)
-	_head.rotation.y = move_toward(_head.rotation.y, lerpf(head_yaw-sway, seated_head, seat), delta * 13.0)
+	# Eigener Wert statt _head.rotation.y: Was andere nach animate() dazudrehen (Treffer, Gesten), darf sich nicht aufsummieren.
+	_head_turn = move_toward(_head_turn, lerpf(head_yaw-sway, seated_head, seat), delta * 13.0)
+	_head.rotation.y = _head_turn
+	_head.rotation.z = 0.0
 	if tilt!=0.0 or _far_lean!=0.0:
 		var near := clampf(tilt,-1.0,1.0)
 		_far_lean = tilt-near
@@ -1105,7 +1116,9 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 			_twin.visible = not executing and not (passenger_aim and seat>0.5)
 			if (kit & 12)==0:
 				_twin.rotation = _held_pistol.rotation*Vector3(1,-1,-1)
-		if _weapon_style==&"revolver" and (kit & 14)==0 and seat<0.04 and not executing and slide<0.2:
+		if relaxed and seat<0.04 and not executing and prone<=0.0 and _hold_weight<1.0:
+			_carry_low(1.0-_hold_weight,stride)
+		if _weapon_style==&"revolver" and not _loose_gun and (kit & 14)==0 and seat<0.04 and not executing and slide<0.2:
 			_raise_revolver(stride)
 	else:
 		if is_instance_valid(_twin):
@@ -1528,8 +1541,47 @@ func _set_service_item(item: StringName) -> void:
 		preload("res://activity_prop.gd").build(_service_model,item)
 
 
+## Setzt player.gd: Diese Figur trägt Waffen locker, solange sie nichts damit tut.
+var relaxed := false
+## Setzt player.gd beim Schuss: ohne Übergang anlegen, sonst käme die Leuchtspur aus der hängenden Hand.
+var quick := false
+var _loose_gun := false
+var _melee_ready := 1.0
+
+
+## Lange Waffen quer vor dem Körper, Mündung schräg nach unten; Pistolen hängen in der schwingenden Hand.
+func _carry_low(share: float, stride: float) -> void:
+	if is_instance_valid(_twin) or _weapon_style in [&"pistol",&"revolver"]:
+		return
+	var bob := Vector3(-stride*0.035,absf(stride)*0.022,-stride*0.030)
+	var way := Vector3(-0.60,-0.46+stride*0.05,-0.62).normalized()
+	_reach_hand(1,Vector3(0.20,0.10,-0.20)+bob,share)
+	var frame := _torso.global_basis.orthonormalized()*Basis.looking_at(way,Vector3.UP)
+	_held_pistol.global_basis = _held_pistol.global_basis.orthonormalized().slerp(frame,share)
+	_reach_hand(0,_torso.to_local(_held_pistol.to_global(_held_parts.support)),share)
+
+
 ## Nahkampfwaffe: Haltungen in melee_input.gd.
 func _pose_melee(fists: Vector3) -> void:
+	if _melee_ready>=1.0:
+		_ready_melee(fists)
+		return
+	# Locker in der Hand: Die Arme schwingen beim Gehen, die Waffe hängt nach vorn unten.
+	var swing := [_arms[0].basis,_arms[1].basis,_forearms[0].basis,_forearms[1].basis]
+	var turned := _hips.rotation
+	_ready_melee(fists)
+	var share := smoothstep(0.0,1.0,_melee_ready)
+	var raised := _carry_anchor.global_basis.orthonormalized()
+	var joints := [_arms[0],_arms[1],_forearms[0],_forearms[1]]
+	for i in 4:
+		joints[i].basis = (swing[i] as Basis).orthonormalized().slerp(joints[i].basis.orthonormalized(),share)
+	_hips.rotation = turned.lerp(_hips.rotation,share)
+	if _carried_id!=&"brass_knuckles":
+		var hanging := _forearms[1].global_basis.orthonormalized()*Basis(Vector3.RIGHT,-1.12)
+		_carry_anchor.global_basis = hanging.slerp(raised,share)
+
+
+func _ready_melee(fists: Vector3) -> void:
 	const Melee := preload("res://melee_input.gd")
 	if _carried_id==&"brass_knuckles":
 		for index in 2:
@@ -1539,15 +1591,17 @@ func _pose_melee(fists: Vector3) -> void:
 	var left_blow := fists.x<0.0 and fists.y!=0.0
 	var held := Melee.grip(_carried_id,Vector3(0,0,fists.z) if left_blow else fists,true)
 	_reach_hand(1,held[0],1.0)
+	var toward: Vector3 = held[1]
 	if left_blow:
 		if fists.y>0.0 and absf(fists.x)<0.95:
 			_swing_arm(0,-1.0,minf(1.0,fists.y),absf(fists.x))
 		else:
 			_reach_hand(0,Vector3(-0.16+maxf(0.0,fists.y)*0.11,0.50,-0.28-maxf(0.0,fists.y)*0.26-minf(0.0,fists.y)*0.14),1.0)
+	elif Melee.two_handed(_carried_id):
+		_reach_hand(0,held[0]-toward*Melee.SPACING,1.0)
 	else:
 		_reach_hand(0,Vector3(-0.21,0.20,-0.30).lerp(Vector3(-0.12,0.42,-0.30),fists.z),0.85)
-	var toward: Vector3 = held[1]
-	_carry_anchor.global_basis = _torso.global_basis.orthonormalized()*Basis.looking_at(toward,Vector3.BACK if absf(toward.z)<0.93 else Vector3.UP)
+	_carry_anchor.global_basis = _torso.global_basis.orthonormalized()*Melee.hold(_carried_id,toward)
 	_hips.rotation.y = -fists.y*0.22
 	_hips.rotation.x -= maxf(0.0,fists.y)*0.14
 
@@ -1568,6 +1622,9 @@ func _pose_fists(fists: Vector3, crouch := 0.0) -> void:
 			var held := fists.x * 0.13 if fists.y == 0.0 and fists.z > 0.9 else 0.0
 			_reach_hand(index, Vector3(side * 0.14 + held, 0.595 + side * 0.028 - crouch * 0.12 - maxf(0.0,_guard_lift) * 0.42 - minf(0.0,_guard_lift) * 0.16, -0.21 - absf(_guard_lift) * 0.08), fists.z)
 	_hips.rotation.y = -fists.x * fists.y * 0.18
+
+
+var _head_turn := 0.0
 
 
 ## Faustkampf (county_brawl.gd CODE): Haken von der Seite, Schlag in den Bauch, Schlag von oben.

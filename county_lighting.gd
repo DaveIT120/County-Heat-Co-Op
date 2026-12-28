@@ -215,7 +215,11 @@ func _floor_rooms(site: Node3D, level: int) -> Array:
 			shafts[side] = (shafts[side] as Rect2).merge(spec.rect) if shafts.has(side) else spec.rect
 		for side in shafts:
 			result.append({"rect":shafts[side],"use":"stairs","side":1.0 if site.has_meta("row") else signf(shafts[side].get_center().x)})
-		if site.has_meta("row"):
+		if site.has_meta("row") and site.open_floor(level):
+			result = result.filter(func(room): return room.use!="stairs")
+			for room in result:
+				room.rect = site.over_stairs(room.rect)
+		elif site.has_meta("row"):
 			result.append_array(_open_shafts(result,half))
 	elif level>0 and not site._plan.is_empty() and level<site._plan.floors.size():
 		var wall: float = site._hall_partition()
@@ -232,6 +236,9 @@ func _floor_rooms(site: Node3D, level: int) -> Array:
 		room.stable = "%s/%d/stairs%d" % [site.name,site.room_generation(),int(room.side)] if room.has("side") else "%s/%d/%d/%d" % [site.name,site.room_generation(),level,index]
 		room.usual = owned or (level==0 and is_shop(site)) or absi(hash("%s/%d" % [room.key,site.layout_seed()]))%100<int(LIT_CHANCE.get(room.use,30))
 		room.lit = world.power.lit(site,level,room,room.usual) if world.power else room.usual
+		if level==0 and room.use=="stairs" and not room.lit and site.has_meta("row") and site.storeys>0 and site.open_floor(1):
+			# Von oben fällt das Licht bis auf die unterste Stufe.
+			room.lit = _floor_rooms(site,1).any(func(above): return above.lit)
 	_rooms[key] = result
 	return result
 

@@ -52,7 +52,8 @@ func run() -> void:
 	w.city.set_physics_process(false)
 	for i in [0,3,60,200,350,500,650,narrow.size()-1]:
 		var row: Node3D = town.open(w.city,narrow[i],w.clock.layout_epoch()); row.ensure_ground_room(); for l in row.storeys: row._load_upper_room(l)
-		await frames(3); tried += 1; up += int(await climb(row))
+		await frames(3); for c in get_nodes_in_group("county_actor"): if c.global_position.distance_to(row.global_position)<12.0: c.global_position.y -= 60.0
+		tried += 1; up += int(await climb(row))
 		if i in [0,350]: p._view_yaw += PI*0.75; await frames(12); await own("oben%d" % i)
 	check(up==tried,"Treppen hoch bis ganz oben (%d von %d)" % [up,tried])
 	p.appearance = preload("res://county_profiles.gd").sanitize({"id":"a".repeat(32),"name":"Test"}); w.starter.grant(1); w.starter.wake(p); await frames(60)

@@ -1445,6 +1445,10 @@ func interrupt(event: InputEvent) -> bool:
 	if not pressed or not site:
 		return false
 	if rig.action==&"inspect":
+		# Beim Ansehen darf man sich frei bewegen, umschauen und die Lampe schalten.
+		for free: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"jump",&"crouch",&"fly_down",&"fly_boost",&"lean_left",&"lean_right",&"lean_far",&"toggle_camera",&"cycle_camera_view",&"toggle_flashlight",&"zoom_in",&"zoom_out",&"property_info"]:
+			if event.is_action(free):
+				return false
 		rig.cancel_action()
 		return event.is_action("inspect_weapon")
 	if site.get_parent().gore.clean_progress(player.get_multiplayer_authority())>=0.0:

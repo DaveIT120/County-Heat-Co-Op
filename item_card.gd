@@ -108,3 +108,17 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
 		pressed.emit()
 		accept_event()
+
+
+## Statt des Umrisses nur ein Fragezeichen.
+func riddle() -> void:
+	_picture.modulate = Color.TRANSPARENT
+	var mark := Label.new()
+	mark.text = "?"
+	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	mark.add_theme_font_size_override("font_size",44)
+	mark.add_theme_color_override("font_color",Color("#1b272b"))
+	mark.mouse_filter = MOUSE_FILTER_IGNORE
+	_picture.get_parent().add_child(mark)
+	mark.set_anchors_and_offsets_preset(PRESET_FULL_RECT)

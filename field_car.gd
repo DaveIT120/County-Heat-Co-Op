@@ -1346,6 +1346,11 @@ func _wheel_parts() -> Array[StringName]:
 	return values
 
 
+## Name des Modells für Anzeigen.
+func model_title() -> String:
+	return preload("res://citizen_car.gd").MODEL_NAMES.get(civilian_style,"Limousine")
+
+
 func receive_bullet_damage(body_hits: int, wheels: Array[int], weapon: StringName) -> void:
 	if not multiplayer.is_server() or wrecked:
 		return

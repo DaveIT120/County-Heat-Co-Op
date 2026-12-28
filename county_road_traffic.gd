@@ -57,6 +57,14 @@ var _closed_roads := {}
 var _left_cars: Array[Dictionary] = []
 var _people := PackedVector2Array()
 var _vehicles: Array[Node3D] = []
+
+
+## Die Liste ist bis zu ein paar Bilder alt: Der Wagen kann inzwischen weg oder aus der Welt genommen sein.
+static func _gone(car: Variant) -> bool:
+	return not is_instance_valid(car) or not car.is_inside_tree()
+
+
+
 var _people_tick := 0.0
 var _scared_until := -1.0
 var _scared_at := Vector3.ZERO
@@ -647,7 +655,7 @@ func _on_junction(at: Vector2) -> bool:
 
 func _occupied(at: Vector2) -> bool:
 	for car in _vehicles:
-		if is_instance_valid(car) and _xz(car.global_position).distance_squared_to(at)<13.0*13.0:
+		if not _gone(car) and _xz(car.global_position).distance_squared_to(at)<13.0*13.0:
 			return true
 	return world.transit.vehicle_ahead(Vector3(at.x,land._ground_y(at.x,at.y),at.y),Vector2.RIGHT,9.0)
 
@@ -857,7 +865,7 @@ func _try_turn(id: int, ride: Dictionary) -> void:
 		bow.append(_bow(at,way,across,at+across*LANE*2.0-way*1.5,share/8.0))
 	bow.append(at+across*LANE*2.0-way*5.0)
 	for other in _vehicles:
-		if other!=car and is_instance_valid(other) and _touch(bow,0.0,other,_half_length(other)+1.3)<INF:
+		if other!=car and not _gone(other) and _touch(bow,0.0,other,_half_length(other)+1.3)<INF:
 			return
 	ride.turned = true
 	var next := _next_node(edge[1],edge[0])
@@ -1291,7 +1299,7 @@ func _decide(ride: Dictionary, delta: float) -> void:
 	var free := INF
 	ride.waiting = ride.red
 	for other in _vehicles:
-		if other==car or not is_instance_valid(other) or absf(other.global_position.y-height)>2.2:
+		if other==car or _gone(other) or absf(other.global_position.y-height)>2.2:
 			continue
 		var offset := _xz(other.global_position)-at
 		if offset.length_squared()>34.0*34.0:
@@ -1337,7 +1345,7 @@ func _decide(ride: Dictionary, delta: float) -> void:
 				ride.ignore_until = now+4.0
 	# Kommt mir jemand auf meiner Spur entgegen: hart bremsen und nach rechts ausweichen.
 	for other in _vehicles:
-		if other==car or not is_instance_valid(other) or absf(other.speed)<1.5 or other.has_meta("ride") or absf(other.global_position.y-height)>2.2:
+		if other==car or _gone(other) or absf(other.speed)<1.5 or other.has_meta("ride") or absf(other.global_position.y-height)>2.2:
 			continue
 		var offset := _xz(other.global_position)-at
 		var along := offset.dot(way)
@@ -1513,14 +1521,14 @@ func _may_enter(ride: Dictionary, own: float, now: float) -> bool:
 	# Hinter der Kreuzung staut es sich: davor warten, statt sie zu blockieren.
 	exit = _trail(ride,float(joint[1])-ride.gone+own*2.0+1.5,float(joint[1])-ride.gone)
 	for other in _vehicles:
-		if other!=ride.car and is_instance_valid(other) and absf(other.speed)<1.2 and _xz(other.global_position).distance_squared_to(exit[0] if not exit.is_empty() else Vector2.INF)<12.0*12.0 and _touch(exit,0.0,other,_half_length(other))<INF:
+		if other!=ride.car and not _gone(other) and absf(other.speed)<1.2 and _xz(other.global_position).distance_squared_to(exit[0] if not exit.is_empty() else Vector2.INF)<12.0*12.0 and _touch(exit,0.0,other,_half_length(other))<INF:
 			return false
 	return true
 
 
 func _oncoming(car: Node3D, at: Vector2, way: Vector2) -> bool:
 	for other in _vehicles:
-		if other==car or not is_instance_valid(other) or absf(other.speed)<1.0 or _xz(-other.global_basis.z).dot(way)> -0.6:
+		if other==car or _gone(other) or absf(other.speed)<1.0 or _xz(-other.global_basis.z).dot(way)> -0.6:
 			continue
 		var offset := _xz(other.global_position)-at
 		var along := offset.dot(way)
@@ -1533,7 +1541,7 @@ func _oncoming(car: Node3D, at: Vector2, way: Vector2) -> bool:
 ## Links vorbei: Kommt auf der Gegenspur jemand?
 func _oncoming_clear(car: Node3D, at: Vector2, way: Vector2) -> bool:
 	for other in _vehicles:
-		if other==car or not is_instance_valid(other):
+		if other==car or _gone(other):
 			continue
 		var offset := _xz(other.global_position)-at
 		var along := offset.dot(way)

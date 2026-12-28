@@ -43,7 +43,7 @@ func run() -> void:
 	check(await until(func(): return w.tumble.active(1),1.5),"Spieler fliegt als Ragdoll"); await frames(20); await shot("ragdoll",(actor.global_position+p.global_position)*0.5+side.cross(Vector3.UP)*3.6+Vector3.UP*1.2,(actor.global_position+p.global_position)*0.5+Vector3.UP*0.2)
 	p.godmode = false; p.health = 100; agent.data.beat = 0.0; var low := [100]; print("  Abstand ",actor.global_position.distance_to(p.global_position)," ",agent.data)
 	check(await until(func(): low[0] = mini(low[0],p.health); return not w.tumble.active(1),9.0) ,"steht wieder auf"); check(low[0]<100,"tritt auf den Liegenden ein (%d)" % low[0]); p.godmode = true
-	check(await until(func(): return w.brawl.fights.has(1) and w.brawl.fights[1].foe==actor,3.0),"zwingt in den Faustkampf"); await frames(50); await shot("kampf",(actor.global_position+p.global_position)*0.5+side.cross(Vector3.UP)*3.2+Vector3.UP*0.7,(actor.global_position+p.global_position)*0.5+Vector3.UP*0.3)
+	check(await until(func(): return w.brawl.fights.has(1) and w.brawl.fights[1].foe==actor and not w.brawl.mine(),3.0),"prügelt weiter, der Spieler bleibt frei"); await frames(50); await shot("kampf",(actor.global_position+p.global_position)*0.5+side.cross(Vector3.UP)*3.2+Vector3.UP*0.7,(actor.global_position+p.global_position)*0.5+Vector3.UP*0.3)
 	# Arm: zwei Treffer
 	w.brawl._end(1,""); var bit := 0
 	actor.wound_power = 1; actor.wound_point = actor.to_global(Vector3(0.27,1.1,0)); actor.suffer(20,p.global_position,1); check(actor.lost_arms==0,"erster Armtreffer hält"); actor.wound_point = actor.to_global(Vector3(0.27,1.1,0)); actor.suffer(20,p.global_position,1); check(actor.lost_arms!=0,"zweiter reißt ihn ab (Leben %d)" % actor.health)

@@ -76,7 +76,7 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 	var ring: Node = site.get_parent().brawl
 	if target != null:
 		_hit_player(peer, player, target, heavy, now,not using_tool)
-		if not ring.fights.has(peer):
+		if not ring.locked(peer):
 			ring.square_off(player,target)
 		return
 	# Durch das Fenster auf den, der im Auto sitzt. Auf Höhe der Scheiben trifft der Strahl kein Blech.
@@ -98,7 +98,7 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 		if not using_tool:
 			_feedback(peer,5,from,&"glass")
 		site.hit_feedback(peer,&"melee")
-	elif collider.is_in_group("county_actor") and not ring.fights.has(peer) and ring.fair(collider):
+	elif collider.is_in_group("county_actor") and not ring.locked(peer) and ring.fair(collider):
 		# Der erste Schlag tut kaum weh, er eröffnet den Kampf.
 		ring.open_with(peer,collider,heavy,held)
 		if population != null and collider.health>0 and not collider.uniform and site.get_parent().crime.masked(peer):

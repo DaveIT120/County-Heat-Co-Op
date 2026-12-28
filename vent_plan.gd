@@ -5,9 +5,9 @@ extends RefCounted
 ##
 ## Knoten liegen auf einem Raster (i,j) im Grundriss des Hauses. Alle Maße in Metern, Orte im Haus als (x,z).
 
-const WIDE := 0.80
-const HIGH := 0.74
-const RISE := 1.36
+const WIDE := 0.94
+const HIGH := 0.82
+const RISE := 1.24
 const LOW_SIZE := Vector2(0.86,0.66)
 const TOP_SIZE := Vector2(0.66,0.36)
 const TOP_AT := 2.34
@@ -50,7 +50,7 @@ static func ramp(site: Node3D, level: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([_book(site).key[0],level,"rampe"])
 	var column := 0 if level%2==0 else int(raster.count.x)-1
-	var span := mini(ceili(2.1/raster.step.y),int(raster.count.y)-1)
+	var span := mini(ceili(2.7/raster.step.y),int(raster.count.y)-1)
 	var from := rng.randi_range(0,int(raster.count.y)-1-span)
 	var nodes: Array[Vector2i] = []
 	for i in span+1:

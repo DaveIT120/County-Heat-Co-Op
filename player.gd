@@ -26,7 +26,6 @@ const CAMERA_OFFSETS := [
 ]
 const AIM_OFFSET := Vector3(0.50, 0.15, 1.12)
 const MODEL_NEAR := 0.62
-const OWN_BACK := 0.26
 const CAR_VIEW_DISTANCE := [0.82, 0.66, 1.2]
 const SYNC_INTERVAL_MS := 50
 const MAX_PREDICTION := 0.10
@@ -311,29 +310,33 @@ func _set_third_person(enabled: bool) -> void:
 	_show_body()
 
 
-## Kopf und Arme der eigenen Figur liegen auf dieser Ebene, die Ich-Kamera sieht sie nicht: Die Arme dort sind
-## eigene (first_person_rig.gd). Rumpf, Beine und der ganze Schatten bleiben sichtbar.
+## In der Ich-Ansicht ist die eigene Figur unsichtbar. Nur auf Zweirädern sieht man ihre Arme am Lenker: Alles
+## andere liegt so lange auf dieser Ebene, die die Ich-Kamera nicht zeichnet.
 const OWN_LAYER := 1<<18
 var _own_tick := 0
+var _own_arms := false
 
 
 func _show_body() -> void:
-	if third_person:
-		model.visible = camera_arm.get_hit_length() > MODEL_NEAR
-		model.position.z = 0.0
+	var riding: bool = not third_person and is_instance_valid(vehicle) and vehicle.is_in_group("two_wheeler") and car_pose>0.3
+	model.visible = camera_arm.get_hit_length()>MODEL_NEAR if third_person else riding and health>0
+	if riding==_own_arms and not riding:
 		return
-	model.visible = health>0
-	# Die Augen sitzen vor dem Hals, sonst schaut man in die eigene Brust.
-	model.position.z = lerpf(OWN_BACK,0.02,maxf(prone,car_pose))
 	_own_tick -= 1
-	if _own_tick<=0:
-		_own_tick = 15
-		# Auf Zweirädern sieht man die eigenen Arme am Lenker.
-		var riding := is_instance_valid(vehicle) and vehicle.is_in_group("two_wheeler") and car_pose>0.3
-		for root: Node3D in [model._head,model._arms[0],model._arms[1]]:
-			for mesh: VisualInstance3D in root.find_children("*","VisualInstance3D",true,false):
-				if not mesh is Light3D:
-					mesh.layers = 1 if riding and root!=model._head else OWN_LAYER
+	if riding==_own_arms and _own_tick>0:
+		return
+	_own_tick = 15
+	_own_arms = riding
+	for mesh: VisualInstance3D in model.find_children("*","VisualInstance3D",true,false):
+		if mesh is Light3D:
+			continue
+		if not riding:
+			if mesh.has_meta("own_layers"):
+				mesh.layers = mesh.get_meta("own_layers")
+				mesh.remove_meta("own_layers")
+		elif not mesh.has_meta("own_layers") and not model._arms[0].is_ancestor_of(mesh) and not model._arms[1].is_ancestor_of(mesh):
+			mesh.set_meta("own_layers",mesh.layers)
+			mesh.layers = OWN_LAYER
 
 
 func _wanted_offset() -> Vector3:
@@ -679,6 +682,7 @@ func _physics_process(delta: float) -> void:
 		_car_look_yaw = lerpf(_car_look_yaw, _remote_car_look, blend)
 		lean = move_toward(lean,float((_remote_kit & Catalog.AIM_KIT)!=0 and _remote_seat>0.95 and is_instance_valid(vehicle) and vehicle.get("glass")!=null),delta*5.0)
 		_action_progress = lerpf(_action_progress, _remote_action_progress, blend)
+		model.relaxed = true
 		model.limp = _limp_side()
 		model.animate(delta, _remote_motion, _remote_grounded, _remote_pitch, _remote_head_yaw, turn_rate, _remote_kit, car_pose, _remote_weapon, _action_progress, _remote_throw_charge,
 			_remote_fists, _remote_service, _remote_service_item, _posture, _pose_lean(_car_look_yaw), lean>0.3)
@@ -1324,6 +1328,16 @@ func _set_collider_crouched(active: bool) -> void:
 	_crouched = active
 
 
+## In der Lüftung liegt der Körper flach, sonst stößt der Kopf an die Kante über dem Anfang einer Rampe.
+func flatten(active: bool) -> void:
+	var capsule := collider.shape as CapsuleShape3D
+	var height := capsule.radius*2.0+0.02 if active else CROUCH_HEIGHT if _crouched else _standing_capsule.height
+	if is_equal_approx(capsule.height,height):
+		return
+	capsule.height = height
+	collider.position = _capsule_offset+Vector3.UP*(height-_standing_capsule.height)*0.5
+
+
 func _reset_posture() -> void:
 	_wants_crouch = false
 	_slide_remaining = 0.0
@@ -1373,6 +1387,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		kit |= Catalog.LIGHT_KIT
 	if _body_mask()!=0 and Time.get_ticks_msec()-_body_sent>6000:
 		_share_body()
+	model.relaxed = true
 	model.limp = _limp_side()
 	model.prone = prone
 	model.tilt = tilt
@@ -1387,6 +1402,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	model.set_finish(paint)
 	gear.rig.soak(model.soaked)
 	_share_finish(paint)
+	model.quick = shot_pose_active()
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge,
 		gear.fists.pose,interaction,tool,_posture,_pose_lean(_car_look_yaw) if car_pose>0.0 else 0.0,lean>0.3)
 	_pose_heist_extras(delta)

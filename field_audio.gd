@@ -26,6 +26,8 @@ const CLIPS := {
 	&"reload":["reload"],
 	&"repair":["repair"],
 	&"glass":["glass"],
+	&"unlock":["unlock"],
+	&"unlock_big":["unlock_big"],
 	&"engine":["engine"],
 	&"siren":["siren"],
 	&"tire_squeal":["tire_squeal"],

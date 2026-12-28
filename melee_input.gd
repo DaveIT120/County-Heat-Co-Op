@@ -15,7 +15,36 @@ const GRIPS := {
 			[Vector3(0.03,-0.14,-0.78),Vector3(-0.22,-0.35,-0.90)],[Vector3(0.11,-0.04,-0.46),Vector3(-0.95,0.25,-0.20)]],
 		[[Vector3(0.31,0.46,-0.24),Vector3(0.0,0.0,-1.0)],[Vector3(0.29,0.78,-0.05),Vector3(0.0,0.75,-0.66)],
 			[Vector3(0.04,0.24,-0.46),Vector3(-0.20,-0.35,-0.90)],[Vector3(0.05,0.50,-0.31),Vector3(-0.95,0.25,-0.20)]]],
+	# Hammer, Beil, Schlagstock, Brechstange, Machete: aufrecht in der Faust, Kopf oben, Schlag nach vorn unten.
+	&"club":[
+		[[Vector3(0.235,-0.185,-0.52),Vector3(-0.16,0.90,-0.40)],[Vector3(0.29,0.00,-0.44),Vector3(0.12,0.86,0.50)],
+			[Vector3(0.05,-0.13,-0.70),Vector3(-0.30,0.46,-0.84)],[Vector3(0.17,-0.13,-0.47),Vector3(-0.72,0.66,-0.22)]],
+		[[Vector3(0.25,0.24,-0.31),Vector3(-0.08,0.90,-0.42)],[Vector3(0.31,0.62,-0.10),Vector3(0.10,0.80,0.58)],
+			[Vector3(0.06,0.30,-0.47),Vector3(-0.22,0.36,-0.91)],[Vector3(0.14,0.40,-0.33),Vector3(-0.75,0.62,-0.20)]]],
+	# Baseballschläger und Katana: beide Hände am Griff.
+	&"two":[
+		[[Vector3(0.155,-0.200,-0.50),Vector3(0.10,0.88,-0.46)],[Vector3(0.255,-0.05,-0.43),Vector3(0.42,0.74,0.52)],
+			[Vector3(0.04,-0.15,-0.62),Vector3(-0.60,0.28,-0.75)],[Vector3(0.12,-0.17,-0.46),Vector3(-0.80,0.56,-0.20)]],
+		[[Vector3(0.13,0.24,-0.33),Vector3(0.16,0.90,-0.40)],[Vector3(0.24,0.44,-0.18),Vector3(0.40,0.74,0.54)],
+			[Vector3(0.02,0.28,-0.42),Vector3(-0.62,0.20,-0.76)],[Vector3(0.10,0.34,-0.32),Vector3(-0.80,0.56,-0.20)]]],
 }
+## Abstand der linken Hand von der rechten am Griff
+const SPACING := 0.098
+
+
+static func two_handed(item: StringName) -> bool:
+	return item in [&"bat",&"katana"]
+
+
+static func _family(item: StringName) -> StringName:
+	return item if GRIPS.has(item) else &"two" if two_handed(item) else &"club"
+
+
+## Wie die Waffe um ihre Achse gedreht ist: Hammerkopf und Schneide zeigen immer in Schlagrichtung.
+static func hold(item: StringName, toward: Vector3) -> Basis:
+	if GRIPS.has(item):
+		return Basis.looking_at(toward,Vector3.BACK if absf(toward.z)<0.93 else Vector3.UP)
+	return Basis.looking_at(toward,Vector3(0.0,-toward.z,toward.y))
 
 var pose := Vector3.ZERO
 var _charge := -1.0
@@ -31,7 +60,7 @@ var _stun := 0.0
 
 ## Ort und Richtung für die aktuelle Bewegung (pose: Hand, Reichweite, Deckung).
 static func grip(item: StringName, fists: Vector3, third: bool) -> Array:
-	var keys: Array = GRIPS.get(item,GRIPS[&"flashlight"])[int(third)]
+	var keys: Array = GRIPS[_family(item)][int(third)]
 	var at: Vector3 = keys[0][0]
 	var toward: Vector3 = keys[0][1]
 	var stage: Array = keys[1] if fists.y<0.0 else keys[2]

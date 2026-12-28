@@ -3655,7 +3655,8 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 			data.target = data.crew.front().global_position
 			return
 		car.siren_on = not mafia and not data.role.begins_with("patrol")
-		if alley and not garage and not data.has("ram_since") and _xy(car.global_position).distance_to(_xy(lead))<ALLEY_RANGE:
+		if alley and not garage and _xy(car.global_position).distance_to(_xy(lead))<ALLEY_RANGE:
+			data.erase("ram_since")
 			car.speed = 0.0
 			_disembark(data)
 			return
@@ -4458,6 +4459,11 @@ func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: 
 	var at: Vector3 = waypoint.p
 	var distance := _xy(actor.global_position).distance_to(_xy(at))
 	var door: Node3D = waypoint.door if is_instance_valid(waypoint.door) else null
+	if waypoint.has("tower") and not is_instance_valid(waypoint.tower):
+		# Das Haus der Altstadt ist inzwischen abgebaut (city_infill.gd). Ein Aufruf darauf stürzt ohne Debugger ab.
+		actor.navigation.clear()
+		actor.nav_retry = 0.0
+		return Vector3.ZERO
 	if waypoint.has("tower") and distance<3.0:
 		door = waypoint.tower.tower_door(waypoint.floor,waypoint.key)
 	var has_door := is_instance_valid(door)
@@ -4699,7 +4705,7 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 			if assignment in ["","breach"] and not post.is_finite() and officer.global_position.distance_to(target)<5.4 and _pursuit_same_area(officer.global_position,target):
 				target = officer.global_position
 			if multiplayer.is_server() and _baton_range(officer,suspect,data.peer,gentle,now):
-				world.brawl._begin(data.peer,world.get_path_to(officer))
+				world.brawl._begin(data.peer,world.get_path_to(officer),0.0,-1.0,false,true)
 			elif gentle:
 				if multiplayer.is_server():
 					world.traffic_stops.tase(data.peer,data,officer,suspect,world.field_site.occupied_car(data.peer),7.5,now,delta)

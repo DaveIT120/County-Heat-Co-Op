@@ -967,7 +967,7 @@ func _open_doorway(player: CharacterBody3D) -> StringName:
 	var until := mini(_doors_wait+380,_doors_all.size())
 	while _doors_wait<until:
 		var door: Variant = _doors_all[_doors_wait]
-		if is_instance_valid(door) and door.global_position.distance_squared_to(here)<20.0:
+		if is_instance_valid(door) and door.is_inside_tree() and door.global_position.distance_squared_to(here)<20.0:
 			_doors_found.append(door)
 			if door not in _doors_near:
 				_doors_near.append(door)
@@ -975,7 +975,7 @@ func _open_doorway(player: CharacterBody3D) -> StringName:
 	var best := 2.7
 	var result := &""
 	for door in _doors_near:
-		if not is_instance_valid(door) or not door.opened or door.has_meta("casino_entrance"):
+		if not is_instance_valid(door) or not door.is_inside_tree() or not door.opened or door.has_meta("casino_entrance"):
 			continue
 		var from: Vector3 = door.to_local(eye)
 		var way: Vector3 = door.global_basis.inverse()*-view.global_basis.z
@@ -1613,7 +1613,12 @@ func _through_glass(from: Vector3, to: Vector3, weapon: StringName, skip: Node3D
 ## Spieler im Auto: getroffen wird, wer sich hinauslehnt oder hinter einer kaputten Scheibe sitzt.
 func _riding_player_impact(player: CharacterBody3D, from: Vector3, to: Vector3) -> Vector3:
 	var car := player.vehicle as Car
-	if not is_instance_valid(car) or player.car_pose<0.95 or car.is_in_group("player_helicopter") or car.is_in_group("two_wheeler") or car.is_in_group("player_fighter"):
+	if is_instance_valid(car) and car.is_in_group("two_wheeler") and player.car_pose>0.6:
+		# Auf dem Zweirad schützt nichts: vom Sattel bis zum Kopf. Der Strahl endet oft schon am Rahmen, daher etwas weiter.
+		var saddle: Vector3 = player.global_position
+		var chest := Geometry3D.get_closest_points_between_segments(from,to+from.direction_to(to)*0.45,saddle-car.global_basis.y*0.12,saddle+car.global_basis.y*0.55)
+		return chest[0] if chest[0].distance_squared_to(chest[1])<=0.29*0.29 else Vector3.INF
+	if not is_instance_valid(car) or player.car_pose<0.95 or car.is_in_group("player_helicopter") or car.is_in_group("player_fighter"):
 		return Vector3.INF
 	var center: Vector3 = player.lean_point() if player.lean>0.5 else car.to_global(car.to_local(player.global_position)+Vector3(0,0.42,0))
 	# Beim großen Transporter endet der Strahl schon am Blech, die Kugel fliegt durch die offene Scheibe weiter.

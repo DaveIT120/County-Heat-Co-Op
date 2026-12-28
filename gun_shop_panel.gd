@@ -85,6 +85,8 @@ func _fill() -> void:
 		var line := "Lackieren · $%d" % market.GUN_PAINT if tab=="Lackieren" else locked if not locked.is_empty() else "$%d%s" % [market.price(id)," · %d Stück" % market.stock_quantity(id) if market.stock_quantity(id)>1 else ""]
 		var unseen: bool = Catalog.COLLECTORS.has(id) and not Book.found(id)
 		card.build(id,"???" if unseen else str(spec.name),"Sammlerstück" if unseen else Catalog.RARITY_NAMES[rarity-1],Catalog.rarity_color(rarity) if locked.is_empty() or unseen else Catalog.rarity_color(rarity).darkened(0.45),unseen,line)
+		if unseen:
+			card.riddle()
 		card.pressed.connect(func():
 			chosen = id
 			_show())

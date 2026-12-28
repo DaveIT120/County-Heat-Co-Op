@@ -38,7 +38,7 @@ func run() -> void:
 		check(worn.gloves==id and rig._right.get_meta("palm").material_override==rig._glove and rig._glove.albedo_color==Color(Outfits.item(id).color),"%s: angezogen, übertragen, in der Ich-Ansicht" % Outfits.item(id).name)
 		var hand := slots(player.model.get_meta("arm_parts")[1][1].mesh)
 		check(hand.has(Body.GLOVE) and not hand.has(Body.SKIN_DARK),"%s: an der Figur" % Outfits.item(id).name)
-	check(player.arm_tints()[0]==Color(Outfits.item(&"tactical_gloves").color),"am Lenkrad: Handschuhfarbe")
+	check(player.arm_tints()[0]==Color(Outfits.item(gear.outfit.gloves).color),"am Lenkrad: Handschuhfarbe")
 	gear.remove_outfit_item(&"gloves")
 	check(gear.inventory.count(&"tactical_gloves")==1 and rig._right.get_meta("palm").material_override!=rig._glove,"ausgezogen: wieder im Inventar")
 	player.update_appearance({"id":"0".repeat(32),"name":"T","style":2})

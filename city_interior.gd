@@ -140,6 +140,13 @@ func _generated_wall(from: Vector2,to: Vector2,height: float,lower: float,along_
 					remaining.append(Vector2(span.x,minf(span.y,clear_low)))
 				if span.y>clear_high:
 					remaining.append(Vector2(maxf(span.x,clear_high),span.y))
+				var open := Vector2(maxf(span.x,clear_low),minf(span.y,clear_high))
+				if lower<0.3 and open.y-open.x>0.2:
+					# Hier endet die Wand vor einer Außentür: Durch die Lücke fällt auch Licht (county_light_volumes.gd).
+					var gaps: Array = room.get_meta("wall_gaps",[])
+					var place := (open.x+open.y)*0.5
+					gaps.append({"at":Vector3(place,lower,fixed) if along_x else Vector3(fixed,lower,place),"way":Vector3.BACK if along_x else Vector3.RIGHT,"width":open.y-open.x})
+					room.set_meta("wall_gaps",gaps)
 			ranges = remaining
 	for span in ranges:
 		if span.y-span.x<=.025:

@@ -60,7 +60,7 @@ func run() -> void:
 		if not drinks.playing():
 			break
 	print("bars ", drinks._top.size, " ", drinks._bottom.size, " ", drinks._bottom.position)
-	check(max_bar>20.0 and is_equal_approx(drinks._bottom.size.y, drinks._top.size.y), "schwarze Balken oben und unten wie bei den anderen Cinematics (%.0f px)" % max_bar)
+	check(max_bar>get_root().get_visible_rect().size.y*0.09 and is_equal_approx(drinks._bottom.size.y, drinks._top.size.y), "schwarze Balken oben und unten wie bei den anderen Cinematics (%.0f px)" % max_bar)
 	check(saw_glass and saw_sip, "Glas gleitet über die Theke, Figur trinkt")
 	check(not drinks.playing() and player.input_enabled and not world.train_view, "Cinematic endet, Steuerung zurück")
 	var cam := get_root().get_camera_3d()

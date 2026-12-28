@@ -766,9 +766,12 @@ func _sell(peer: int, action: StringName) -> void:
 	_merchant_says(peer,"sale")
 	wallet.xp += offer.xp
 	var unlocked: Array = wallet.get("wardrobe",[])
+	var fresh := []
 	for id in offer.unlocks:
 		if not id in unlocked:
 			unlocked.append(id)
+			fresh.append(id)
+	offer.fresh = fresh
 	wallet.wardrobe = unlocked
 	_publish(peer,wallet)
 	van.trunk._publish()
@@ -785,6 +788,8 @@ func _complete_sale(peer: int, action: StringName, receipt: Dictionary) -> void:
 	van.close_after_sale()
 	if peer==multiplayer.get_unique_id():
 		world.field_menu.complete_trade(van,receipt)
+		for id: StringName in receipt.get("fresh",[]):
+			preload("res://unlock_popup.gd").show_unlock(self,id,"Im Katalog freigeschaltet · ab jetzt im Kleidungsladen")
 
 
 ## Belohnung mit Meldung (Host): Geld, Erfahrung und wofür.

@@ -62,4 +62,20 @@ func run() -> void:
 	check(there>=9,"%d von 14 geparkten Rädern tauchen auf" % there)
 	var record: Dictionary = fleet._records[parked.filter(func(id): return is_instance_valid(fleet._records[id].car))[-1]]; p.teleport_on_foot(record.pose.origin+record.pose.basis.x*3.0+Vector3.UP); check(await until(func(): return is_instance_valid(record.car),6.0),"geparktes Rad taucht auf"); await frames(30)
 	if is_instance_valid(record.car): await shot("geparkt",record.car.global_position+record.pose.basis.x*-2.6+Vector3.UP*1.4+record.pose.basis.z*1.3,record.car.global_position+Vector3.UP*0.5)
+	# Beschuss
+	for model in ["motorbike","bicycle"]:
+		p.teleport_on_foot(Vector3(3,1.05,14)); await frames(20); fleet.cheat_spawn(1,model); await frames(40); var mine: Node3D = get_nodes_in_group("two_wheeler").filter(func(b): return b.name.contains("Cheat") and not b.wrecked and b.pedal==(model=="bicycle"))[-1]
+		p.teleport_on_foot(mine.door_position()); await frames(20); mine.request_control(&"enter_car"); check(await until(func(): return p.car_pose>0.95,5.0),"%s: aufgestiegen" % model)
+		check(mine.model_title()==("Fahrrad" if model=="bicycle" else "Motorrad"),mine.model_title()); await shot("status_"+model)
+		w.population._spawn_cheat_npc(66,"police",Transform3D(Basis.IDENTITY,mine.global_position+mine.global_basis.x*7.0),100); await frames(8); var cop: Node3D = w.population._cheat_npcs[66]; cop.global_position = mine.global_position+mine.global_basis.x*7.0
+		p.godmode = false; p.health = 100; var hits := 0; var whole: float = mine.condition.x
+		for i in 14:
+			var had: int = p.health; w.field_site.police_shot(cop,p.global_position+Vector3.UP*0.2,p,null,3); await frames(2); hits += int(p.health<had)
+		check(hits>=5,"%s: %d von 14 Schüssen treffen den Fahrer" % [model,hits]); p.godmode = true; p.health = 100
+		for i in 12:
+			if mine.wrecked: break
+			w.field_site.police_shot(cop,mine.global_position+Vector3.UP*0.6,p,null,3); await frames(2)
+		check(mine.condition.x<whole,"%s nimmt Schaden (%.0f auf %.0f)" % [model,whole,mine.condition.x])
+		if not mine.wrecked: mine.receive_bullet_damage(12,[] as Array[int],&"pistol"); await frames(30); check(mine.wrecked or mine.burning,"%s geht kaputt" % model)
+		w.population._remove_cheat_npc(66); await until(func(): return not w.tumble.active(1),8.0); if p.car_pose>0.1: mine._set_driver(0); await frames(90)
 	print("failures: %d" % failures); quit(failures)

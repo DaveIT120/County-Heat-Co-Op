@@ -83,7 +83,7 @@ func run() -> void:
 		if host: w.crime._confirm(guest,crawler.global_position)
 		return w.tumble.active(guest)
 	check(await until(marked,20.0),"Sprungtritt wirft den Gast auf beiden Seiten um")
-	check(await until(func(): return w.brawl.fights.has(guest),15.0),"danach Faustkampf auf beiden Seiten"); await create_timer(0.8).timeout
+	check(await until(func(): return w.brawl.fights.has(guest),15.0),"danach schlägt er auf beiden Seiten sichtbar zu"); await create_timer(0.8).timeout
 	if host:
 		w.brawl._end(guest,""); for r in w.extras.of(&"fbi_ghost"): w.extras.remove(r.id)
 		w.crime._state(guest).stars = 0

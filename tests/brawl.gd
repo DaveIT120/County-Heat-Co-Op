@@ -145,7 +145,7 @@ func run() -> void:
 	for i in 40:
 		if (foe.global_position-p.global_position).slide(Vector3.UP).length()<1.5: break
 		p.global_position += (foe.global_position-p.global_position).slide(Vector3.UP).normalized()*0.1; await frames(1)
-	b.stamina = 1.0; press(&"fire"); mouse(Vector2(0,-90)); await frames(30); press(&"fire",false)
+	b.stamina = 1.0; press(&"fire"); mouse(Vector2(0,-90)); await frames(30); press(&"fire",false); print("  zuletzt ",entry.hp," ",entry.beat," gap ",(foe.global_position-p.global_position).length()," ",b._said," boden ",b.floored()," wait ",b._wait," kampf ",b.fights.keys())
 	check(foe.ko==1 and foe.health>0 and not b.mine(),"ohne Kraft geht er k. o., der Kampf ist vorbei")
 	var other := person(p.global_position-Vector3.UP*0.9+Vector3.FORWARD.rotated(Vector3.UP,p.facing_heading())*2.0,71); await frames(5)
 	press(&"reload"); press(&"reload",false); await frames(5); check(b.mine(),"nächster Gegner")
