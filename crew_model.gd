@@ -1129,7 +1129,7 @@ func _lie_down(amount: float, pitch: float, yaw: float, speed: float, delta: flo
 	_hips.rotation = _hips.rotation.lerp(Vector3(-1.50,0,stroke*0.10*moving),share)
 	_torso.rotation = _torso.rotation.lerp(Vector3(0.34+pitch*0.15,0,-stroke*0.12*moving),share)
 	var turned := yaw*lerpf(0.55,1.0,_aim_weight)*share
-	_torso.basis = _hips.basis.inverse()*Basis(Vector3.UP,turned)*_hips.basis*_torso.basis
+	_torso.basis = (_hips.basis.inverse()*Basis(Vector3.UP,turned)*_hips.basis*_torso.basis).orthonormalized()
 	var chest := _hips.basis*_torso.basis
 	_head.basis = _head.basis.orthonormalized().slerp((chest.inverse()*Basis.from_euler(Vector3(clampf(pitch,-0.4,0.9),yaw,0))).orthonormalized(),share)
 	var upper := (_hips.transform*_torso.transform).affine_inverse()
@@ -1607,8 +1607,8 @@ func _reach_hand(index: int, target: Vector3, weight: float) -> void:
 	var elbow := shoulder + inward * projection + out * sqrt(maxf(0.0, upper_length * upper_length - projection * projection))
 	var shoulder_pose := _arm_basis(elbow - shoulder)
 	var forearm_pose := _arm_basis(shoulder + inward * distance - elbow)
-	arm.basis = arm.basis.slerp(shoulder_pose, weight)
-	forearm.basis = forearm.basis.slerp(shoulder_pose.inverse() * forearm_pose, weight)
+	arm.basis = arm.basis.orthonormalized().slerp(shoulder_pose, weight)
+	forearm.basis = forearm.basis.orthonormalized().slerp(shoulder_pose.inverse() * forearm_pose, weight)
 
 
 ## Nur noch ein Arm: ausgestreckt zielen, ohne stützende Hand.

@@ -84,6 +84,7 @@ var _wants_crouch := false
 ## Liegen (0 bis 1) und seitlich lehnen: -1 links bis 1 rechts, mit Ausfallschritt bis 2.
 var prone := 0.0
 var tilt := 0.0
+var _tilted := false
 var _prone_held := false
 var _prone_heading := 0.0
 var _duck_time := -1.0
@@ -317,7 +318,8 @@ func _sync_cameras() -> void:
 	camera.position = _eye_offset + Vector3(0.23 * over_shoulder, 0.035 * over_shoulder - drop, 0.035 * over_shoulder)
 	camera_arm.position.y = _arm_height - drop
 	camera.rotation.y = angle_difference(rotation.y, _view_yaw)
-	if tilt!=0.0 or camera.rotation.z!=0.0:
+	if tilt!=0.0 or _tilted:
+		_tilted = tilt!=0.0
 		var aside := Basis(Vector3.UP,camera.rotation.y)*_lean_shift(tilt)
 		camera.position += aside
 		camera.rotation.z = -tilt*0.10

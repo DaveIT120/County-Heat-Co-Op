@@ -11,14 +11,14 @@ The game runs in Godot 4.3 or later with the Compatibility renderer. Open `proje
 | Toggle crouch / slide in the current movement direction | C / Ctrl |
 | Open or close the county map | M |
 | Open the phone and view transit lines, stops and live arrivals | P |
-| Board or leave a stopped bus or tram | E at the open door |
+| Board or leave a stopped bus or tram | F at the open door |
 | Show the nearby property's loot pool, or the property under the map cursor | L |
 | Put on or remove the mask | Hold N |
 | Aim through the sights | Hold right mouse |
 | Increase or decrease optic magnification while aiming | Mouse wheel up or down |
 | First / third person, shoulder view | V, B |
 | Main menu, co-op menu, command chat | Esc, Tab, T or / |
-| Use the object under the crosshair | E |
+| Use the object under the crosshair | F |
 | Inventory, draw or stow pistol | I, H |
 | Clothing and equipment | O |
 | Primary, secondary, throwable, melee weapon and fists | 1, 2, 3, 4, 5 |
@@ -37,7 +37,7 @@ Use **Einstellungen → Tastenbelegung** to change defaults. `keybindings.gd` re
 
 Press **P** to raise the phone and select **Öffentlicher Verkehr**. Click a stop or right-click a destination. Pan and zoom with the county map controls. The journey planner shows walking distance to the recommended stop, estimated wait, travel time and total distance. Some journeys change services at Hauptbahnhof. Choosing a destination places a waypoint at the recommended boarding stop.
 
-County transit includes city lines 11–20, trams T1–T4, the regional bus corridors, four regional trains and two express routes. City and regional buses pull into roadside bays with a raised waiting area. Press **E** by the open door to board for **$2**, then press **E** at a stop to step out onto the platform or curb. The host manages seats and fares in co-op. At Hauptbahnhof, take the central descent from the glass hall or enter through the automatic doors of the south pavilion. Six platform ramps connect the lower concourse with the train platforms on level −2. The four side stairways connect level 0 with the pedestrian deck over the streets. When boarding a train, select a wagon before paying. Regional trains have three or four wagons and express trains have seven to nine. The transit app shows the next in-game departure time and any delay. Trains stay at Hauptbahnhof for at least **22 seconds** and at outside stops for at least **11 seconds**. Cinematic sequences follow you to your seat and out onto the platform. During the ride, the banner shows the departure, next stop and estimated arrival, or the station you have reached. The chosen wagon has four to seven animated passengers in varied seats.
+County transit includes city lines 11–20, trams T1–T4, the regional bus corridors, four regional trains and two express routes. City and regional buses pull into roadside bays with a raised waiting area. Press **F** by the open door to board for **$2**, then press **F** at a stop to step out onto the platform or curb. The host manages seats and fares in co-op. At Hauptbahnhof, take the central descent from the glass hall or enter through the automatic doors of the south pavilion. Six platform ramps connect the lower concourse with the train platforms on level −2. The four side stairways connect level 0 with the pedestrian deck over the streets. When boarding a train, select a wagon before paying. Regional trains have three or four wagons and express trains have seven to nine. The transit app shows the next in-game departure time and any delay. Trains stay at Hauptbahnhof for at least **22 seconds** and at outside stops for at least **11 seconds**. Cinematic sequences follow you to your seat and out onto the platform. During the ride, the banner shows the departure, next stop and estimated arrival, or the station you have reached. The chosen wagon has four to seven animated passengers in varied seats.
 
 The county map shows transit routes, H stop symbols, emergency vehicles and transit vehicle headings. The minimap highlights the central bridge in grey. Stops have mounted nameplates and benches. City sidewalks follow both sides of the road as continuous physical meshes with lowered curbs at pedestrian crossings. They share the asphalt material settings and use a lighter color. NPC drivers reserve underground spaces and use separate lanes on the widened ramps. The station and the regional road portals use the same physical road and track geometry as their map positions. [FHWA pavement-marking conventions](https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/mutcd11thedition.pdf#page=580) · [FHWA stop-line placement](https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/mutcd11thedition.pdf#page=613)
 
@@ -121,7 +121,7 @@ The range has 15 dummies arranged at three distances, three steel plates, and a 
 
 Third-person firing uses the muzzle position on the active world weapon model. When the character is facing away from the crosshair, the shot waits briefly for the turn while movement remains camera-relative. The host checks for cover between the player and the muzzle. First-person shots use the existing eye-relative origin.
 
-The Heavy Machine Gun can be picked up and carried. Press fire or aim while stationary on the ground to crouch and open its bipod. The field of fire is 90° to either side of the deployment heading. Use **E** or move to pack up. Spent casings and dropped magazines land in the shared scene and last up to 42 and 60 seconds respectively. The oldest debris is cleared first when the scene reaches its debris limit.
+The Heavy Machine Gun can be picked up and carried. Press fire or aim while stationary on the ground to crouch and open its bipod. The field of fire is 90° to either side of the deployment heading. Use **F** or move to pack up. Spent casings and dropped magazines land in the shared scene and last up to 42 and 60 seconds respectively. The oldest debris is cleared first when the scene reaches its debris limit.
 
 `melee_input.gd` animates the guard and alternates the punching hand. Holding the block control raises both forearms in front of the face in both views. Holding the attack control charges a heavy punch. `melee_world.gd` resolves range, cover and guard timing on the host. A front-facing guard reduces damage. A guard raised in the 185 ms window before impact parries the strike and staggers the attacker. Confirmed strikes and shots on targets produce a hit marker. Player punches can be blocked and parried in co-op.
 
@@ -129,7 +129,7 @@ A nearby unobstructed shot triggers an amber HUD arc pointing toward the shooter
 
 ## Vehicle template
 
-`field_car.gd` is the County Sedan reference. Place vehicle geometry and collision near ground level, then author a driver door pivot, a seated camera point, and entry, exit and dashboard targets. The shared interaction action runs from the crosshair and verifies the hit is within reach. Point at the ignition, lights, radio or inside handle and use **E**. The first-person cabin has lit instruments, animated steering and hands, engine audio, two music loops and an off position.
+`field_car.gd` is the County Sedan reference. Place vehicle geometry and collision near ground level, then author a driver door pivot, a seated camera point, and entry, exit and dashboard targets. The shared interaction action runs from the crosshair and verifies the hit is within reach. Point at the ignition, lights, radio or inside handle and use **F**. The first-person cabin has lit instruments, animated steering and hands, engine audio, two music loops and an off position.
 
 The driver follows a curved route through the swinging door on entry and exit, blending the player's seated pose throughout. The host owns the vehicle transform, validates driver ownership and seat availability, and accepts driving input only from the current driver. Vehicle state and steering effects update for the other peer. The driver must stop before getting out, and leaving the session releases the seat. The prototype sedan has one usable driver seat.
 
@@ -141,11 +141,11 @@ The sedan can step over low obstacles when the chassis has clearance. A hard wal
 
 The dashboard displays body and fuel levels. At 10% body condition the car catches fire and loses health until repaired or destroyed. At 0% the explosion ejects the driver. The wreck blocks the road for ten seconds and then despawns. Wall impacts still rebound and their damage scales with impact speed and installed part durability.
 
-Bullets damage the body or the individual tire they strike. Each wheel has its own shot collider, condition and installed part. A burst tire reduces grip and speed. Replace each damaged tire individually by selecting the wheel with **E** while holding a spare or by using the spare from your inventory beside that wheel.
+Bullets damage the body or the individual tire they strike. Each wheel has its own shot collider, condition and installed part. A burst tire reduces grip and speed. Replace each damaged tire individually by selecting the wheel with **F** while holding a spare or by using the spare from your inventory beside that wheel.
 
 Open the driver's inventory or interact with the glovebox on the dashboard to see the sedan and its installed parts, including the condition, level and rarity of each wheel. The glovebox has room for three 1×1 items. Open the trunk from behind the sedan to see the same preview alongside your inventory and the separate trunk grid.
 
-Take standard parts from the **WERKSTATT** pallet next to the spawn car and higher tiers from the vehicle-part benches at the range. Open the hood with **E** for engine-bay work or stand beside a wheel for tires. Choose **Am Auto nutzen** or hold the matching part and interact with the hood or wheel. The part's dialog uses clicks, timing, holds, or a cross pattern for wheel bolts. You stay in the current camera perspective while the character works. Canceling keeps the item. On completion the host checks the service location and availability before installing the part. Each installed part consumes one inventory unit. Upgraded parts change durability and drift handling. Brake while steering at speed to initiate a drift.
+Take standard parts from the **WERKSTATT** pallet next to the spawn car and higher tiers from the vehicle-part benches at the range. Open the hood with **F** for engine-bay work or stand beside a wheel for tires. Choose **Am Auto nutzen** or hold the matching part and interact with the hood or wheel. The part's dialog uses clicks, timing, holds, or a cross pattern for wheel bolts. You stay in the current camera perspective while the character works. Canceling keeps the item. On completion the host checks the service location and availability before installing the part. Each installed part consumes one inventory unit. Upgraded parts change durability and drift handling. Brake while steering at speed to initiate a drift.
 
 ## World, HUD, and multiplayer
 
@@ -159,13 +159,13 @@ Take standard parts from the **WERKSTATT** pallet next to the spawn car and high
 
 Parking garages are marked **P** on the county map. The three garages have three, five, and seven decks connected by ramps. The tallest buildings are offices or hotels. Hotels marked **H** have guest rooms and a rooftop spa reached by the main stairs. Most houses have a garage with a car and a door into the house. Residential interiors include a bedroom, bathroom, kitchen and living area. Gardens and some lots have pools.
 
-Use **E** to search closets for reusable safe keys, use a lockpick, unlock safes, unhook paintings, or break vases. Collect revealed items with **E**. Rarity-colored beams mark valuables on the ground. Vases and windows break when struck or shot. Hitting a window with bare fists costs 5 HP. Slot 4 equips an available knife or brass knuckles.
+Use **F** to search closets for reusable safe keys, use a lockpick, unlock safes, unhook paintings, or break vases. Collect revealed items with **F**. Rarity-colored beams mark valuables on the ground. Vases and windows break when struck or shot. Hitting a window with bare fists costs 5 HP. Slot 4 equips an available knife or brass knuckles.
 
 Only ammunition and lockpicks stack. Paintings, briefcases, and mantel clocks occupy both hands and can be dropped with **G** or thrown by holding and releasing right mouse. They travel less far than a small item. Pressing a numbered slot puts away the held item when it fits. Heavy cargo goes on the ground if the bag is full.
 
 The inventory and outfit menus show the character and the condition of six body regions. A hard landing injures the legs. Dead characters ragdoll with crossed eyes and drop their items. Players respawn without the equipment they dropped.
 
-At the rear of a stopped County Sedan, press **E** to open its shared 6×4 trunk. Store hand-carried cargo with the button, or click a backpack stack to deposit it. Click a trunk stack to unload it behind the sedan, where either player can pick it up. Loot and trunk contents last for the current session.
+At the rear of a stopped County Sedan, press **F** to open its shared 6×4 trunk. Store hand-carried cargo with the button, or click a backpack stack to deposit it. Click a trunk stack to unload it behind the sedan, where either player can pick it up. Loot and trunk contents last for the current session.
 
 ## County clock, residents and traffic
 
@@ -175,7 +175,7 @@ Near a property, the HUD shows its name and difficulty from 0.1 to 10. Press **L
 
 Each residence has a seeded owner and a daily schedule. Residents can sleep, use the bathroom, go to work, cook, shop, walk to parks and drive to parking garages. Office shifts last for three to four in-game hours, and cooking lasts roughly two. Distant residents and vehicle trips advance from the schedule without a full model. Moving between floors keeps the staff on their existing shift.
 
-Drivers keep right, indicate turns, and yield to crossing pedestrians. Destinations reserve a free parking bay before residents leave. Public lots and garages share the same reservation system. Traffic cars use the County Sedan's controls, storage, and damage system. Use **E** at a stopped or slow car's driver door to take it, ejecting its visible driver if occupied. Distant sedan models are replaced by full vehicles as players approach. The county runs up to 16 civilian actors, 12 full civilian sedans and 6 active civilian trips.
+Drivers keep right, indicate turns, and yield to crossing pedestrians. Destinations reserve a free parking bay before residents leave. Public lots and garages share the same reservation system. Traffic cars use the County Sedan's controls, storage, and damage system. Use **F** at a stopped or slow car's driver door to take it, ejecting its visible driver if occupied. Distant sedan models are replaced by full vehicles as players approach. The county runs up to 16 civilian actors, 12 full civilian sedans and 6 active civilian trips.
 
 Through traffic (`county_road_traffic.gd`) fills the streets around each player: up to 14 cars in town by day, 8 at night, 7 in the country and 6 during a chase from two stars. Cars appear out of sight and leave the world past 80 m, or 98 m while a player is looking at them. They obey signals, give way, pass standing vehicles, honk at players in their way and pull over for sirens. A driver who makes no progress for 13 seconds tries to turn around and disappears after 30. The host decides; other players receive the list of junctions and the progress.
 
@@ -197,13 +197,13 @@ Officers finish the current flight of stairs before following a changed lead. Wh
 
 Units responding to the same incident look for separate roadside stops. Drivers check for wrecks ahead and can take a clear path around them before returning to their lane. Officers approach doorways in line with the opening and use the balcony door to reach suspects on a balcony.
 
-Nearby floors load their staff, cameras and lasers according to property difficulty. Press **E** on a secured door or container, then time **Space** with the green band. Distant actors use simple models, while detailed character meshes load locally nearby.
+Nearby floors load their staff, cameras and lasers according to property difficulty. Press **F** on a secured door or container, then time **Space** with the green band. Distant actors use simple models, while detailed character meshes load locally nearby.
 
 While the player is masked and has zero stars, red cones show where witnesses and sweeping security cameras can see. A masked player who enters a cone can trigger an emergency call, armed self-defense or an alarm. The map and minimap display the current floor inside a building. Police officers and patrol cars update their map positions as they move.
 
 Homes, apartments, offices, hotels, workshops and dealerships use seeded rectangular rooms with shared doors and physical ventilation openings. The floor map uses the same generation data. Workshops have work and storage spaces, and dealerships have a showroom, sales office and staff kitchenette. Open both grilles to travel between floors through a shaft. Crouch inside and use the Jump and Slide bindings to climb or descend. Stairs and connected doors remain the standard route. Banks retain their dedicated vault and locker layouts. Use **/testsite** near a property to set its difficulty to **2.5** for the session.
 
-Large offices, apartments and hotels have connected rooms, alternate corridors and stair flights that can change location and direction by floor. The floor map shows walls, doors, stairs and marked vent openings. Use **E** on a vent cover, then crouch through the actual opening. Taking property loot leaves its occupants in place while the site is occupied. Sight, including sight of a masked intruder, triggers witness calls.
+Large offices, apartments and hotels have connected rooms, alternate corridors and stair flights that can change location and direction by floor. The floor map shows walls, doors, stairs and marked vent openings. Use **F** on a vent cover, then crouch through the actual opening. Taking property loot leaves its occupants in place while the site is occupied. Sight, including sight of a masked intruder, triggers witness calls.
 
 ## Raids, trade, and witnesses
 
@@ -217,9 +217,9 @@ Resident trips shift property difficulty by 0.5 per occupant relative to the sit
 
 Change **Gesamtlautstärke**, **Spieleffekte** and **Sirenen** independently under **Einstellungen**. Recorded footsteps vary with pace and surface. Pistols, rifles, shotguns and suppressed weapons use separate recordings. On Windows, run `& '.\Start Game.bat' --shortcut` in PowerShell from the project directory to create a desktop shortcut with the game icon. The Windows Desktop export produces `bin/County Heat Co-Op.exe`. The start batch prefers that executable when it exists.
 
-The mask comes off on death. A fatal fist strike triggers the mask animation if the player is unmasked. The same hand animation is visible from both camera perspectives. Lockpicking, opening cabinets and cutting security cables show animated previews and progress. Movement and sprint keys leave the action running. Other keys cancel it. Space advances the lockpicking and vehicle service stages. The **Interact** binding (**E** by default) cancels either minigame.
+The mask comes off on death. A fatal fist strike triggers the mask animation if the player is unmasked. The same hand animation is visible from both camera perspectives. Lockpicking, opening cabinets and cutting security cables show animated previews and progress. Movement and sprint keys leave the action running. Other keys cancel it. Space advances the lockpicking and vehicle service stages. The **Interact** binding (**F** by default) cancels either minigame.
 
-While wearing the mask, aim at a camera housing or a laser emitter and press **E** to disable it. Press **E** again to cancel the action. Tampering is suspicious. A disabled device has a 55-second backup timer. A nearby civilian who sees the disabled equipment can repair it sooner. Solid security windows in some tower rooms allow sight through the glass.
+While wearing the mask, aim at a camera housing or a laser emitter and press **F** to disable it. Press **F** again to cancel the action. Tampering is suspicious. A disabled device has a 55-second backup timer. A nearby civilian who sees the disabled equipment can repair it sooner. Solid security windows in some tower rooms allow sight through the glass.
 
 Set or remove a waypoint by right-clicking on the county map. The compass shows its bearing and distance. In a car, the blue road guide follows the route. With the engine running, press **J** to follow the route automatically. Entering a driving input turns the autopilot off. The last waypoint is on the closest connected road. Use **Tab** from an indoor floor plan to switch the full map to the county view.
 
@@ -247,7 +247,7 @@ Cafés have a stockroom behind the dining area. Searchable cupboards, drawers, s
 
 ## Traffic stops and the blue star
 
-Patrol cars wait at junctions. Drive past a red light in front of one and it follows with blue lights: stop, stay in the car, and an officer walks to the window. **E** pays the $120 fine, **F** refuses. Refusing, driving off or not stopping gives one **blue star**: police only want to arrest you and use tasers. A hit means arrest: you wake up in the police station, lose up to $240, and your car is parked nearby.
+Patrol cars wait at junctions. Drive past a red light in front of one and it follows with blue lights: stop, stay in the car, and an officer walks to the window. **F** pays the $120 fine, **F** refuses. Refusing, driving off or not stopping gives one **blue star**: police only want to arrest you and use tasers. A hit means arrest: you wake up in the police station, lose up to $240, and your car is parked nearby.
 
 A break-in also starts with a blue star. It turns yellow (guns) as soon as there is proof that someone was killed: a body or blood is reported, a witness saw it, or an officer dies.
 
@@ -255,7 +255,7 @@ Crashed cars stay with hazard lights until an officer has looked at them. After 
 
 ## Hiding bodies
 
-Carry a body to a container and press **E**. Dumpsters (two bodies) and bins stand beside buildings; freezers, laundry baskets, trunks, lockers and wardrobes stand inside. Manholes near junctions take any number, but what goes in is gone for good. Nobody finds a body in a closed container. Press **E** again to take it out; a wardrobe has to be opened first, and while it is open the body can be seen.
+Carry a body to a container and press **F**. Dumpsters (two bodies) and bins stand beside buildings; freezers, laundry baskets, trunks, lockers and wardrobes stand inside. Manholes near junctions take any number, but what goes in is gone for good. Nobody finds a body in a closed container. Press **F** again to take it out; a wardrobe has to be opened first, and while it is open the body can be seen.
 
 Intimidated people (hands up, at the till, cowering) can be executed at any time, from any side and with any weapon, even while the police are after you.
 
@@ -349,3 +349,15 @@ Everyone who sells something is a character of their own (`merchants.gd`): 26 pe
 ## Chat commands
 
 - Commands use the names shown in the game: `/give dietrich 3`, `/give keilriemen stufe 2`, `/spawn sportwagen`. Suggestions match anywhere in the word (`/give ietri` finds "dietrich"); Tab completes, and Enter takes the best match. The old English ids still work.
+
+## Controls since the street-life update
+
+- **F** use, **X** inspect / wipe blood / intimidate, **Z** flashlight, **Space** handbrake and drift. Saved key files from before are moved to the new defaults once (`keybindings.gd`, `LAYOUT`).
+- **Q / E** lean, **ALT** leans further with a side step. Tap **CTRL** to crouch, hold it to go prone (crawl, 180° aim, release to crouch). Sprint + **CTRL** slides.
+- Police take cover and lean out, or lie down on open ground (`county_cover.gd`).
+
+## Street life, events and world progress
+
+- `county_alleys.gd` stages the people in the alleys from `assets/street_talk.json` (`tools/city/street_talk.py`); `alley_dressing.gd` and `assets/alleys.json` (`tools/city/make_alleys.py`) hold the clutter and graffiti.
+- `county_events.gd` runs the open-world events, `county_stories.gd` the side and relationship quests, `county_world_xp.gd` the shared world XP, `county_undercity.gd` the Unterstadt map (world level 1) and its quay (level 2).
+- Test commands (host): `/ereignis [kind]`, `/gasse <scene>`, `/weltxp <points>`.

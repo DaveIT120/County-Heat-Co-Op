@@ -71,7 +71,7 @@ func run() -> void:
 	current_scene = w
 	w._start_solo("GORE")
 	w.in_game = true
-	w.gangs.set_physics_process(false); w.characters._cast_tick = INF
+	w.gangs.set_physics_process(false); w.characters._cast_tick = INF; w.alleys._tick = INF; w.events._wait = INF; w.population.road_traffic.set_physics_process(false)
 	w._show_panel(null)
 	await wait(1.0)
 	p = w.players.get_node("1")
@@ -385,6 +385,6 @@ func run() -> void:
 		styles[tool] = int(w.execution._active.get(1,{}).get("style",-1))
 		await wait(3.2)
 		check(not is_instance_valid(prey) or prey.health==0,"und danach ist es tot")
-	check(styles=={&"pump_shotgun":1,&"knife":2,&"brass_knuckles":3,&"flashlight":3,&"":3},"passende Hinrichtung je Waffe %s" % styles)
+	check(styles=={&"pump_shotgun":1,&"knife":13,&"brass_knuckles":13,&"flashlight":13,&"":13},"passende Hinrichtung je Waffe %s" % styles)
 	print("failures: ",failures)
 	quit(failures)

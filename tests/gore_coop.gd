@@ -44,7 +44,7 @@ func run() -> void:
 	await create_timer(1.5).timeout
 	var population: Node3D = w.population
 	preload("res://city_resident.gd").injure_chance = 1.0
-	population.road_traffic.set_physics_process(false)
+	population.road_traffic.set_physics_process(false); w.characters._cast_tick = INF; w.alleys._tick = INF; w.events._wait = INF
 	if host:
 		w.crime.put_on_mask(guest)
 		var pose := Transform3D(Basis.IDENTITY,Vector3(3,0.1,12.4))
