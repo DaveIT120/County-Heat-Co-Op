@@ -137,7 +137,7 @@ func _own_car() -> Node3D:
 	if not player or player.health<=0 or not is_instance_valid(player.vehicle) or player.car_pose<0.9:
 		return null
 	var car: Node3D = player.vehicle
-	return car if car.get("driver_id")==multiplayer.get_unique_id() and car.get("civilian_style")!=null and not car.is_in_group("player_helicopter") and not car.is_in_group("player_fighter") else null
+	return car if car.get("driver_id")==multiplayer.get_unique_id() and car.get("civilian_style")!=null and not car.is_in_group("player_helicopter") and not car.is_in_group("two_wheeler") and not car.is_in_group("player_fighter") else null
 
 
 ## Rennfahrer neben diesem Wagen, 0 = keiner.

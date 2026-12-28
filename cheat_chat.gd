@@ -15,7 +15,7 @@ var selected := 0
 ## Was man eintippt (Name aus dem Spiel, klein geschrieben) → Kennung des Gegenstands.
 static var _items := {}
 const CAR_NAMES := {"sedan":"limousine","sportscar":"sportwagen","offroad":"geländewagen","van":"transporter","bigvan":"großraumtransporter",
-	"hatchback":"kleinwagen","wagon":"kombi","muscle":"muscle-car","helicopter":"hubschrauber","fighterjet":"kampfjet",
+	"hatchback":"kleinwagen","wagon":"kombi","muscle":"muscle-car","helicopter":"hubschrauber","fighterjet":"kampfjet","motorbike":"motorrad","bicycle":"fahrrad",
 	"military_jeep":"militärjeep","military_truck":"militärlaster"}
 
 

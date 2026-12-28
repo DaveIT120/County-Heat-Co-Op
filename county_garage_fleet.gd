@@ -5,6 +5,9 @@ const Car := preload("res://field_car.gd")
 const Helicopter := preload("res://field_helicopter.gd")
 const Fighter := preload("res://field_fighter.gd")
 const FIGHTER_SEED := -2
+const Bike := preload("res://field_bike.gd")
+const MOTORBIKE_SEED := -3
+const BICYCLE_SEED := -4
 const Space := preload("res://vehicle_spawn_space.gd")
 const CAR_LIMIT := 16
 const LOAD_DISTANCE := 92.0
@@ -12,7 +15,7 @@ const UNLOAD_DISTANCE := 128.0
 const HELICOPTER_SEED := -1
 const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"rambo":5,"bigvan":9,
 	"hatchback":6,"wagon":7,"muscle":8,"taxi":Sedan.TAXI_SEED,
-	"helicopter":HELICOPTER_SEED,"fighterjet":FIGHTER_SEED,"military_jeep":Sedan.ARMY_JEEP_SEED,"military_truck":Sedan.ARMY_TRUCK_SEED}
+	"helicopter":HELICOPTER_SEED,"fighterjet":FIGHTER_SEED,"motorbike":MOTORBIKE_SEED,"bicycle":BICYCLE_SEED,"military_jeep":Sedan.ARMY_JEEP_SEED,"military_truck":Sedan.ARMY_TRUCK_SEED}
 var _cheat_serial := 0
 
 var world: Node3D
@@ -50,6 +53,24 @@ func setup(host: Node3D, homes: Array[Dictionary]) -> void:
 				_register(id,pose,seed_value,null,dealership)
 				if site.has_meta("stash_tier"):
 					_records[id].stash_site = site
+	_park_two_wheelers()
+
+
+## An Hauswänden der Altstadt lehnen Fahrräder, seltener ein Motorrad. Auf allen Rechnern dieselben.
+func _park_two_wheelers() -> void:
+	var infill: Node3D = world.city.get("infill")
+	if not infill:
+		return
+	for i in range(11,infill.spots.size(),23):
+		var spot: Array = infill.spots[i]
+		if float(spot[3])<2.4:
+			continue
+		var turn := float(spot[2])
+		var out := Vector2(sin(turn),cos(turn))
+		var flat := Vector2(float(spot[0]),float(spot[1]))+out*0.55
+		var motor := absi(hash([i,"zweirad"]))%4==0
+		var pose := Transform3D(Basis(Vector3.UP,turn+PI*0.5),world.population._ground(flat+out*(0.35 if motor else 0.0)))
+		_register("Zweirad_%d" % i,pose,MOTORBIKE_SEED if motor else BICYCLE_SEED,null)
 
 
 func _register(id: String, pose: Transform3D, seed_value: int, home: Node3D, dealership := false) -> void:
@@ -67,10 +88,13 @@ func _make_vehicle(data: Dictionary) -> Node:
 		_register(data.home,data.pose,data.cheat_seed,null)
 		_records[data.home].cheat_id = data.home
 	var record: Dictionary = _records[data.home]
-	var car: Car = Fighter.new() if fighter else Helicopter.new() if aircraft else Sedan.new()
-	if not aircraft:
+	var bike: bool = int(record.seed) in [MOTORBIKE_SEED,BICYCLE_SEED]
+	var car: Car = Fighter.new() if fighter else Helicopter.new() if aircraft else Bike.new() if bike else Sedan.new()
+	if bike:
+		car.pedal = int(record.seed)==BICYCLE_SEED
+	elif not aircraft:
 		car.civilian_style = Sedan.civilian_variant(record.seed)
-	car.name = ("Fighter_" if fighter else "Helicopter_" if aircraft else "Sedan_")+data.home
+	car.name = ("Fighter_" if fighter else "Helicopter_" if aircraft else "Bike_" if bike else "Sedan_")+data.home
 	car.set_meta("fleet_record",data.home)
 	if record.has("stash_site"):
 		car.set_meta("stash_site",record.stash_site)
@@ -176,7 +200,7 @@ func update(visitors: PackedVector3Array, actors: Dictionary, projected := {}) -
 			break
 		var id: String = candidate[1]
 		var record: Dictionary = _records[id]
-		if not Space.clear_at(self,record.pose,world.players,null,record.large):
+		if not (Space.slim_at(self,record.pose,world.players) if int(record.seed) in [MOTORBIKE_SEED,BICYCLE_SEED] else Space.clear_at(self,record.pose,world.players,null,record.large)):
 			continue
 		if occupied >= CAR_LIMIT:
 			var distant: Array = optional.pop_back()

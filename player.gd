@@ -328,10 +328,12 @@ func _show_body() -> void:
 	_own_tick -= 1
 	if _own_tick<=0:
 		_own_tick = 15
+		# Auf Zweirädern sieht man die eigenen Arme am Lenker.
+		var riding := is_instance_valid(vehicle) and vehicle.is_in_group("two_wheeler") and car_pose>0.3
 		for root: Node3D in [model._head,model._arms[0],model._arms[1]]:
 			for mesh: VisualInstance3D in root.find_children("*","VisualInstance3D",true,false):
 				if not mesh is Light3D:
-					mesh.layers = OWN_LAYER
+					mesh.layers = 1 if riding and root!=model._head else OWN_LAYER
 
 
 func _wanted_offset() -> Vector3:
@@ -506,7 +508,7 @@ func lean_point() -> Vector3:
 
 
 func _can_lean() -> bool:
-	if not _seat_engaged or car_pose<0.999 or not is_instance_valid(vehicle) or vehicle.get("glass")==null or vehicle.is_in_group("player_helicopter") or vehicle.is_in_group("player_fighter") \
+	if not _seat_engaged or car_pose<0.999 or not is_instance_valid(vehicle) or vehicle.get("glass")==null or vehicle.is_in_group("player_helicopter") or vehicle.is_in_group("two_wheeler") or vehicle.is_in_group("player_fighter") \
 		or not input_enabled or phone_raised or at_terminal or health<=0 or is_downed() or gear.locked() or not Input.is_action_pressed("aim_weapon"):
 		return false
 	return true

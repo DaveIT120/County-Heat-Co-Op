@@ -1597,7 +1597,7 @@ func _through_glass(from: Vector3, to: Vector3, weapon: StringName, skip: Node3D
 ## Spieler im Auto: getroffen wird, wer sich hinauslehnt oder hinter einer kaputten Scheibe sitzt.
 func _riding_player_impact(player: CharacterBody3D, from: Vector3, to: Vector3) -> Vector3:
 	var car := player.vehicle as Car
-	if not is_instance_valid(car) or player.car_pose<0.95 or car.is_in_group("player_helicopter") or car.is_in_group("player_fighter"):
+	if not is_instance_valid(car) or player.car_pose<0.95 or car.is_in_group("player_helicopter") or car.is_in_group("two_wheeler") or car.is_in_group("player_fighter"):
 		return Vector3.INF
 	var center: Vector3 = player.lean_point() if player.lean>0.5 else car.to_global(car.to_local(player.global_position)+Vector3(0,0.42,0))
 	# Beim großen Transporter endet der Strahl schon am Blech, die Kugel fliegt durch die offene Scheibe weiter.

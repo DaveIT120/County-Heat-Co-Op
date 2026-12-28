@@ -3,6 +3,22 @@ extends RefCounted
 static var bounds := BoxShape3D.new()
 
 
+## Platz für ein geparktes Zweirad, auch dicht an der Wand.
+static func slim_at(context: Node3D, pose: Transform3D, players: Node3D) -> bool:
+	bounds.size = Vector3(0.36,0.90,1.70)
+	var box := PhysicsShapeQueryParameters3D.new()
+	box.shape = bounds
+	box.transform = pose.translated_local(Vector3.UP*0.72)
+	box.collision_mask = 1 | 16
+	if not context.get_world_3d().direct_space_state.intersect_shape(box,1).is_empty():
+		return false
+	for group: Node in [players]+context.get_tree().get_nodes_in_group("county_vehicle"):
+		for body in (group.get_children() if group==players else [group]):
+			if body is Node3D and body.global_position.distance_to(pose.origin)<(1.2 if group==players else 1.7):
+				return false
+	return true
+
+
 static func clear_at(context: Node3D, pose: Transform3D, players: Node3D, ignored: PhysicsBody3D = null, large := false, aircraft := false, fighter := false) -> bool:
 	bounds.size = Vector3(2.48,2.50,5.60) if large else Vector3(2.28,1.60,4.36)
 	var center := Vector3(0,1.33,0.39) if large else Vector3.UP*0.88

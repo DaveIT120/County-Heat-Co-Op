@@ -57,7 +57,7 @@ func _physics_process(delta: float) -> void:
 		var peer: int = player.get_multiplayer_authority()
 		var car: Node3D = world.field_site.occupied_car(peer)
 		var stars: int = world.crime.wanted(peer)
-		if stars<2 or not car or car.wrecked or absf(car.speed)<9.0 or car.is_in_group("player_helicopter") or car.is_in_group("player_fighter"):
+		if stars<2 or not car or car.wrecked or absf(car.speed)<9.0 or car.is_in_group("player_helicopter") or car.is_in_group("two_wheeler") or car.is_in_group("player_fighter"):
 			_fast_since.erase(peer)
 			continue
 		if not _fast_since.has(peer):
