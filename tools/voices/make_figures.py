@@ -70,6 +70,8 @@ def inline():
     # Eigene Listen: korrupte Polizisten, letzte Worte, Launen der Passanten
     text = open(os.path.join(ROOT, "street_cops.gd"), encoding="utf-8").read()
     found["crooked"] = set(strings(text[text.index("const GREED"):text.index("func _think_crooked")])) | {"Dann eben so.", "Selber schuld!"}
+    text = open(os.path.join(ROOT, "county_fbi.gd"), encoding="utf-8").read()
+    found["fbi"] = set(strings(text[text.index("const LINES"):text.index("var world")]))
     text = open(os.path.join(ROOT, "county_gangs.gd"), encoding="utf-8").read()
     found["boss"] = set(strings(text[text.index("const LAST_WORDS"):text.index("func _finale")]))
     text = open(os.path.join(ROOT, "county_characters.gd"), encoding="utf-8").read()
@@ -94,7 +96,7 @@ def main():
         texts[n] = set(data["_gang"]["lines"]) | code["bande"]
     for n in ("mann_1", "mann_2", "frau_1", "frau_2"):
         texts[n] = code["mood"] | (code["ziel"] if n == "mann_1" else set())
-    for who, voices in {"neighbor": ("frau_1", "mann_2"), "jogger": ("frau_2",), "tourist": ("mann_1",), "geek": ("nerd",), "psycho": ("bande_3",), "crooked": ("bande_1",)}.items():
+    for who, voices in {"neighbor": ("frau_1", "mann_2"), "jogger": ("frau_2",), "tourist": ("mann_1",), "geek": ("nerd",), "psycho": ("bande_3",), "crooked": ("bande_1",), "fbi": ("bodyguard",)}.items():
         for voice in voices:
             texts[voice] |= code.get(who, set())
     for scene in json.load(open(os.path.join(ROOT, "assets", "street_talk.json"), encoding="utf-8")).values():

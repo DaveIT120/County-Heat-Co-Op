@@ -94,7 +94,7 @@ func send(player: CharacterBody3D) -> Dictionary:
 
 
 func spawn(at: Vector3, player: CharacterBody3D) -> Dictionary:
-	var record: Dictionary = world.extras.spawn(KIND,at,randf()*TAU,{"title":"FBI","name":"Unbekannt","police":true,"uniform":"ghost","sidearm":&"pistol","seed":randi(),"health":HEALTH,"voice":"mann_1",
+	var record: Dictionary = world.extras.spawn(KIND,at,randf()*TAU,{"title":"FBI","name":"Unbekannt","police":true,"uniform":"ghost","sidearm":&"pistol","seed":randi(),"health":HEALTH,"voice":"bodyguard",
 		"meta":{"ghost":true,"silenced":true,"no_outline":true}},{"peer":player.get_multiplayer_authority(),"kick":0.0,"shot":0.0,"seen":0.0,"beat":0.0})
 	return record
 
