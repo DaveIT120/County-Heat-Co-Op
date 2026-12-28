@@ -23,18 +23,25 @@ func setup(host: Node3D, city: Node3D) -> void:
 	for site in city.get_children():
 		if site.get("footprint") is Vector2 and site.get_meta("kind","")!="park":
 			_add_building(site)
+	if city.infill:
+		for house in city.infill.houses:
+			_add_box(Transform3D(Basis(Vector3.UP,float(house[4])),Vector3(float(house[0]),0,float(house[1]))),Vector2(float(house[2]),float(house[3])))
 
 
 func _add_building(site: Node3D) -> void:
-	var half: Vector2 = site.footprint*0.5+Vector2.ONE*1.5
+	_add_box(site.global_transform,site.footprint)
+
+
+func _add_box(pose: Transform3D, footprint: Vector2) -> void:
+	var half: Vector2 = footprint*0.5+Vector2.ONE*1.5
 	var radius := half.length()
-	var at := Vector2(site.global_position.x,site.global_position.z)
-	var inverse := site.global_transform.affine_inverse()
+	var at := Vector2(pose.origin.x,pose.origin.z)
+	var inverse := pose.affine_inverse()
 	var low := Vector2i(((at-Vector2.ONE*radius)/CELL).floor())
 	var high := Vector2i(((at+Vector2.ONE*radius)/CELL).ceil())
 	for x in range(low.x,high.x+1):
 		for y in range(low.y,high.y+1):
-			var local: Vector3 = inverse*Vector3(x*CELL,site.global_position.y,y*CELL)
+			var local: Vector3 = inverse*Vector3(x*CELL,pose.origin.y,y*CELL)
 			if absf(local.x)<=half.x and absf(local.z)<=half.y:
 				_block(Vector2i(x,y))
 

@@ -248,6 +248,7 @@ func _build_ground() -> void:
 			relief.set_pixel(x,z,Color(clampf(altitude / 115.0,0.0,1.0),0,0))
 	map_relief = ImageTexture.create_from_image(relief)
 	grass.set_shader_parameter("road_atlas", road_texture)
+	preload("res://city_infill.gd").pave(grass)
 	if heist_layout:
 		var yard: Rect2 = heist_layout.SITE
 		grass.set_shader_parameter("mown_bounds",Vector4(yard.position.x,yard.position.y,yard.end.x,yard.end.y))

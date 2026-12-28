@@ -11,6 +11,9 @@ const HEADS := {"gang":["h_schaedel","h_haube","h_stahl","h_klappe","h_tuch","h_
 	"police":["h_swat","h_veteran","h_visier","h_swat"],"rich":["h_pate","h_silber","h_dame","h_grinsen"]}
 const BODIES := {"gang":["b_leder","b_tank","b_mantel","b_weste","b_kutte","b_pelz","b_anzug","b_daune"],"police":["b_swat","b_streife"],"rich":["b_smoking","b_samt"]}
 const GEAR := ["x_schlaeger","x_axt","x_macheten","x_kette","x_knochen","x_patronen","x_schal",""]
+## Gemeinsame Maske einer Bande und offene Gesichter für den Rest.
+const SIGNS := ["h_tuch","h_schaedel","h_haube","h_gas","h_eisen","h_binden"]
+const FACES := ["h_klappe","h_stahl","h_irokese","h_zopf","h_moni","h_tuch"]
 const WOMEN := ["h_witwe","h_moni","h_dame"]
 ## Passt nicht zusammen (Kapuze über Pelzkragen und Ähnliches).
 const CLASH := {"h_brand":["b_pelz","b_daune"],"h_gas":["b_pelz","b_daune"],"h_kiefer":["b_pelz","b_daune"]}

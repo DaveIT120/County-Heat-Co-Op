@@ -384,6 +384,10 @@ func vehicle_alarm(peer: int, at: Vector3) -> void:
 
 
 func killed(peer: int, was_police: bool, at: Vector3) -> void:
+	if multiplayer.is_server():
+		world.street_cops.lost(at)
+		if was_police and not world.gangs.fallen_here(at):
+			world.gangs.police_down(at)
 	if not multiplayer.is_server() or world.gangs.fallen_here(at):
 		return
 	var state := _state(peer)

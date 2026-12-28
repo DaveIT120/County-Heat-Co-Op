@@ -433,6 +433,9 @@ func _finish_off() -> bool:
 	if _finisher==&"quest":
 		site.get_parent().open_contact(_partner)
 		return true
+	if _finisher==&"arrest":
+		site.get_parent().knockout.request(player)
+		return true
 	if _finisher==&"intimidate":
 		site.get_parent().security.try_intimidate(player)
 		return true
@@ -581,6 +584,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 		var victim: Node3D = world.execution.target(player) if can_execute() else null
 		var urgent: bool = victim!=null and (victim.is_injured() or world.execution.cowed(victim))
 		var kill := {"id":&"execute","key":use,"text":"Hinrichten","sign":"skull"}
+		if free and world.knockout.target(player):
+			list.append({"id":&"arrest","key":use,"text":"Festnehmen","sign":"hand"})
 		if urgent:
 			list.append(kill)
 		if free and world.execution.stealth_target(player):

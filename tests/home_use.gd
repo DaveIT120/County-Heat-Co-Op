@@ -100,7 +100,7 @@ func run() -> void:
 		for item in ["shower","washing_machine"]:
 			var show := Game.new(); root.add_child(show); show.setup(f,item); show.open(w); show.position = Vector2(100,20)
 			await frames(10); await shot("spiel_"+item)
-			while show._phase in ["place","bolt"]: show.skip_step()
+			while not show._phase in ["Wasser","Strom","end"]: show.skip_step()
 			show._grab = Vector2(380,200); show._link = 0; await frames(4); await shot(item+"_anschluss")
 			if item=="shower": show._start_leaks(); await create_timer(2.0).timeout; await shot("leck")
 			else: show._linked["Wasser"] = true; show._connect_up(); await frames(3); await shot("strom")

@@ -108,7 +108,7 @@ func receive_shot(amount: int, from: Vector3, attacker: int, shove: float, point
 	return suffer(roundi(amount*multiplier),from,attacker,shove)
 
 
-func receive_strike(amount: int,from: Vector3,attacker: int,shove: float,heavy := false) -> bool:
+func receive_strike(amount: int,from: Vector3,attacker: int,shove: float,heavy := false, _blade := false) -> bool:
 	return suffer(roundi(amount*(0.64 if heavy else 0.40)),from,attacker,shove)
 
 

@@ -323,6 +323,8 @@ func _physics_process(delta: float) -> void:
 		var avatar: Citizen = data.avatar
 		# Simulationsweite (sim_lod.gd): nah jeder Schritt, mittel jeder 4., weit jeder 12. –
 		# gemessen an allen Spielern, nicht nur an der eigenen Kamera.
+		if SimLod.held(avatar.global_position):
+			continue
 		var tier := SimLod.tier(avatar.global_position, close_distance, 130.0)
 		var elapsed := float(data.get("update_elapsed",0.0))+delta
 		if tier>0 and not is_instance_valid(data.car) and avatar.call_progress<0.0 and avatar.panic_until<0.0:
@@ -333,7 +335,7 @@ func _physics_process(delta: float) -> void:
 		_update_resident(data,elapsed,crossing_people)
 	_update_station_people(delta)
 	for actor: Citizen in _cheat_npcs.values():
-		if actor.health<=0:
+		if actor.health<=0 or SimLod.held(actor.global_position):
 			continue
 		var model: String = actor.get_meta("cheat_npc")
 		if model=="police":
@@ -349,6 +351,8 @@ func _physics_process(delta: float) -> void:
 		var unit_car: Node3D = data.get("car") if is_instance_valid(data.get("car")) else null
 		var unit_delta := delta
 		if unit_car:
+			if SimLod.held(unit_car.global_position):
+				continue
 			unit_delta = SimLod.step(unit_car,delta,80.0,200.0,&"_lod_dispatch")
 			if unit_delta<=0.0:
 				continue
@@ -2791,7 +2795,12 @@ func _pump_dispatches() -> void:
 			# Unfälle und Schlägereien: Eine Streife aus der Gegend, sonst ist alles vorbei, bis sie da ist.
 			pose = _reinforcement_spawn_pose(request.at)
 		elif request.station:
-			pose = _emergency_spawn_pose(request.station)
+			# Im Polizeirevier steht immer schon ein Wagen um die Ecke.
+			var block: int = world.gangs.area_at(request.at) if request.role=="police" else -1
+			if block>=0 and block<world.gangs.areas.size() and world.gangs.areas[block].kind=="police":
+				pose = _reinforcement_spawn_pose(request.at)
+			if not pose.origin.is_finite():
+				pose = _emergency_spawn_pose(request.station)
 		if not pose.origin.is_finite() and request.peer>0:
 			var suspect := world.players.get_node_or_null(str(request.peer)) as CharacterBody3D
 			if request.role=="mafia" and (not suspect or suspect.health<=0):
@@ -2906,7 +2915,7 @@ func publish_actor(actor: Citizen) -> void:
 	if not multiplayer.is_server():
 		return
 	var path := get_path_to(actor)
-	if actor.health==0 or actor.injured_until>=0.0:
+	if actor.health==0 or actor.injured_until>=0.0 or actor.ko!=0:
 		world.security.watcher_down(actor)
 	if actor.health == 0 and int(_actor_states.get(path,{}).get("health",100)) > 0:
 		newcomers.died(actor.global_position)
@@ -2938,6 +2947,8 @@ func publish_actor(actor: Citizen) -> void:
 		else:
 			world.execution.watch(actor)
 	var state := {"health":actor.health,"reaction":actor.reaction,"knock":actor.knock,"injured":actor.injured_until}
+	if actor.ko!=0:
+		state["ko"] = actor.ko
 	if actor.lost_arms!=0:
 		state["arms"] = actor.lost_arms
 		state["bleed"] = actor.bleed_until
@@ -2960,6 +2971,7 @@ func _receive_actor(path: NodePath, state: Dictionary) -> void:
 		actor.reaction = state.reaction
 		actor.knock = state.knock
 		actor.injured_until = state.get("injured",-1.0)
+		actor.ko = int(state.get("ko",0))
 		if int(state.get("arms",0))!=actor.lost_arms and actor.health>0:
 			actor.maim(state.arms,state.bleed,state.from,state.by)
 		if actor.injured_until>=0.0 and actor.health>0:
@@ -3160,6 +3172,10 @@ func _suspect_sight(officer: Citizen, suspect: CharacterBody3D, suspect_car: Nod
 	if is_instance_valid(suspect):
 		# Im dunklen Zimmer entdeckt einen nur, wer eine Lampe hat oder direkt davor steht.
 		reach = minf(reach,world.lighting.sight_limit(officer,suspect.get_multiplayer_authority()))
+	if officer.uniform:
+		var rival: Node3D = world.gangs.rival_of_police(officer)
+		if rival:
+			return rival.global_position+Vector3.UP*1.1
 	if not is_instance_valid(suspect) or suspect.global_position.distance_squared_to(officer.global_position)>reach*reach:
 		return Vector3.INF
 	var from := officer.global_position+Vector3.UP*1.35
@@ -3168,7 +3184,7 @@ func _suspect_sight(officer: Citizen, suspect: CharacterBody3D, suspect_car: Nod
 		var escort := officer.seated_car as Vehicle
 		from = escort.to_global(Vector3(0,1.39,-0.65))
 		excluded.append(escort.get_rid())
-	if world.ordnance and world.ordnance.smoked(from,suspect.global_position):
+	if world.ordnance and world.ordnance.smoked(from,suspect.global_position,officer.has_meta("gang")):
 		return Vector3.INF
 	var center: Vector3 = suspect.tracer_eye_origin() if officer.has_meta("cashier") else suspect.collider.global_position
 	if is_instance_valid(suspect_car):
@@ -4374,6 +4390,17 @@ func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: 
 			actor.navigation.append_array(building.pursuit_route(actor.global_position,goal))
 		else:
 			actor.navigation.append({"p":goal,"door":null,"outdoor":true})
+		# In der Altstadt außen herum statt gegen die Hauswand.
+		var start: Dictionary = actor.navigation.front() if not actor.navigation.is_empty() else {}
+		if start.get("outdoor",false) and city.infill:
+			var bends: PackedVector2Array = city.infill.route(_xy(actor.global_position),_xy(start.p))
+			for i in range(bends.size()-1,-1,-1):
+				actor.navigation.push_front({"p":_ground(bends[i]),"door":null,"outdoor":true})
+		if actor.navigation.size()>2 and actor.navigation.back().get("outdoor",false) and origin and city.infill:
+			var out: Vector3 = actor.navigation[-2].p
+			var bends: PackedVector2Array = city.infill.route(_xy(out),_xy(goal))
+			for spot in bends:
+				actor.navigation.insert(actor.navigation.size()-1,{"p":_ground(spot),"door":null,"outdoor":true})
 		actor.nav_target = goal
 		actor.nav_retry = now+0.65
 		actor.nav_blocked = 0.0

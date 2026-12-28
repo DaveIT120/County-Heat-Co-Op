@@ -93,6 +93,8 @@ var sleep_picker: Control
 var wounds: Node3D
 var storage: Node3D
 var execution: Node3D
+var knockout: Node
+var street_cops: Node
 var bodies: Node3D
 var lock_dialog: CountyLockDialog
 var property_panel: PanelContainer
@@ -169,6 +171,13 @@ func _ready() -> void:
 	execution.name = "Execution"
 	add_child(execution)
 	execution.setup(self)
+	knockout = preload("res://county_knockout.gd").new()
+	knockout.name = "Knockout"
+	add_child(knockout)
+	knockout.setup(self)
+	street_cops = preload("res://street_cops.gd").new()
+	street_cops.name = "StreetCops"
+	add_child(street_cops)
 	bodies = preload("res://county_bodies.gd").new()
 	bodies.name = "Bodies"
 	add_child(bodies)
@@ -192,6 +201,7 @@ func _ready() -> void:
 	characters.setup(self)
 	gangs = preload("res://county_gangs.gd").new()
 	add_child(gangs)
+	street_cops.setup(self)
 	gangs.setup(self)
 	quests = preload("res://county_quests.gd").new()
 	add_child(quests)
@@ -1548,6 +1558,8 @@ func _start_solo(message: String) -> void:
 	workshop.reset_session()
 	storage.reset_session()
 	execution.reset_session()
+	knockout.reset_session()
+	street_cops.reset_session()
 	bodies.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
@@ -1592,6 +1604,8 @@ func _host() -> void:
 	workshop.reset_session()
 	storage.reset_session()
 	execution.reset_session()
+	knockout.reset_session()
+	street_cops.reset_session()
 	bodies.reset_session()
 	transit.reset_session()
 	military_base.reset_session()
@@ -1641,6 +1655,8 @@ func _join() -> void:
 	workshop.reset_session()
 	storage.reset_session()
 	execution.reset_session()
+	knockout.reset_session()
+	street_cops.reset_session()
 	bodies.reset_session()
 	transit.reset_session()
 	military_base.reset_session()

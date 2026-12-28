@@ -1327,8 +1327,10 @@ func queue_police_shot(officer: CharacterBody3D, target: Vector3, player: Charac
 
 
 func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, escort: Car = null, damage := 24, origin := Vector3.INF) -> void:
-	if get_tree().paused or not multiplayer.is_server():
+	if get_tree().paused or not multiplayer.is_server() or officer.get("ko"):
 		return
+	if player and officer.get("uniform") and get_parent().gangs.rival_of_police(officer):
+		player = null
 	var from := origin if origin.is_finite() else officer.global_position+Vector3.UP*1.35
 	var excluded: Array[RID] = [officer.get_rid()]
 	var rail := bool(escort and escort.has_method("has_mafia_rails") and escort.has_mafia_rails() and officer.is_mafia_rider())

@@ -255,7 +255,7 @@ func _go_off(shot: Dictionary) -> void:
 			if multiplayer.is_server():
 				explode(shot.at+Vector3.UP*0.12,6.5,shot.peer,Vector3.UP,0.8)
 		&"smoke_grenade":
-			_smokes.append({"at":shot.at+Vector3.UP*1.3,"until":now+SMOKE_TIME,"next":0.0,"since":now})
+			_smokes.append({"at":shot.at+Vector3.UP*1.3,"until":now+SMOKE_TIME,"next":0.0,"since":now,"peer":shot.peer})
 			Sounds.play_at(self,&"heist_drill_stop",shot.at,26.0,-10.0,1.7)
 		&"flashbang": _bang(shot.at+Vector3.UP*0.15,shot.peer)
 
@@ -421,8 +421,11 @@ func _stun(path: NodePath, seconds: float) -> void:
 # ---------------------------------------------------------------- Rauch
 
 ## Liegt zwischen den Punkten dichter Rauch?
-func smoked(from: Vector3, to: Vector3) -> bool:
+## enemy: Bosse und ihre Leute lassen sich vom eigenen Rauch nicht verwirren.
+func smoked(from: Vector3, to: Vector3, enemy := false) -> bool:
 	for cloud in _smokes:
+		if enemy and int(cloud.get("peer",0))==0:
+			continue
 		if now-cloud.since>1.2 and now<cloud.until-2.0 and Geometry3D.get_closest_point_to_segment(cloud.at,from,to).distance_squared_to(cloud.at)<SMOKE_RADIUS*SMOKE_RADIUS*0.72:
 			return true
 	return false

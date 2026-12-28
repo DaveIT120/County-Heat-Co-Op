@@ -1,18 +1,27 @@
 extends Node3D
-## Wem welcher Teil der Stadt gehört: zufällige Banden mit eigenem Namen, eigener Farbe und eigenem Boss, dazu
-## Reviere der Polizei, reiche Leute mit Wachdienst und das Uhrwerk. Mitglieder warnen mehrmals, bevor sie
-## schießen, und rufen Verstärkung, solange noch Leute da sind. Kommt keiner mehr, tritt der Boss mit kurzem Auftritt an. Ist das Viertel geräumt, gibt es Geld und XP,
-## und nach einer Weile übernimmt jemand anderes. Der Host verwaltet alles, die Karte zeigt es (gang_panel.gd).
+## Kleine Reviere, über die man eher stolpert: ein paar Häuserblocks gehören zufälligen Banden mit eigenem Namen,
+## eigener Farbe und eigenem Boss, dazu ein Polizeirevier, ein Privatbesitz und das Umfeld des Uhrwerks. Niemand
+## wird von sich aus aggressiv: Erst wer sie angreift (oder ihr Haus ausraubt), bekommt es mit dieser Bande zu tun,
+## die anderen halten sich heraus. Ab und zu besucht eine Bande die nächste, um dort Ärger zu machen. Oben im Bild zählt dann ein Totenkopf (gang_sign.gd), am Ende tritt der Boss an. Danach
+## übernimmt irgendwann jemand anderes. Der Host verwaltet alles, die Karte zeigt es (gang_panel.gd).
 
 const Sounds := preload("res://field_audio.gd")
 const Crew := preload("res://crew_model.gd")
-const CELL := 48.0
+const CELL := 24.0
+## Nur ein paar Häuser rund um die Mitte gehören dazu.
+const BLOCK := 50.0
+const BLOCK_CLOCK := 92.0
+## Gelände des Zentralamts, die Wachen stehen draußen davor.
+const CLOCK_SITE := Rect2(-640,-665,250,140)
+## Ein angefangener Kampf ist nach dieser Zeit ohne neuen Toten vergessen.
+const FORGET := 240.0
+const VERSION := 2
 const AREAS := 9
-const WARNINGS := 3
+const WARNINGS := 0
 ## Verstärkung: so lange dauert der Anruf, so groß ist ein Trupp.
 const CALL_TIME := 3.2
 const WAVE := 4
-const NEAR := 5
+const NEAR := 3
 const TAKEOVER := Vector2(420.0,900.0)
 const FIRST := ["Rostige","Schwarze","Blutige","Goldene","Stille","Wilde","Kalte","Brennende","Letzte","Verlorene","Eiserne","Giftige","Müde","Namenlose","Hungrige"]
 const SECOND := ["Wölfe","Kobras","Krähen","Könige","Brüder","Hunde","Skorpione","Ratten","Klingen","Teufel","Haie","Engel","Bastarde","Schakale","Hyänen"]
@@ -28,7 +37,7 @@ const TRAITS := {"":"","armor":"gepanzert","quick":"rastlos","guards":"mit Leibw
 ## Krieg an den Grenzen: so viele bleiben einer Bande mindestens, so weit wächst sie höchstens über ihre Größe hinaus.
 const LEAST := 4
 const GROWTH := 1.35
-const FRONT := 105.0
+const FRONT := 85.0
 
 var world: Node3D
 ## Vom Host: Viertel mit Besitzer. {name, center, kind, title, color, boss {…}, total, alive, phase, until}
@@ -37,10 +46,11 @@ var areas: Array = []
 var cells := {}
 var _centers: Array[Vector2] = []
 var _names: Array[String] = []
+## Viertel mit der Polizeiwache, -1 ohne.
+var _station := -1
 var _tick := 0.0
 ## Viertel: {peer: {level, next}}
 var _heat := {}
-var _here := -1
 var _show := -1.0
 var _show_actor: Node3D
 var _cam := Camera3D.new()
@@ -50,9 +60,10 @@ var _under := Label.new()
 var powers: Node3D
 ## Grenzen: [Viertel, Viertel, Orte …] aus dem Raster.
 var _fronts: Array = []
-var _war_tick := 20.0
-var _join_tick := 30.0
-var _skirmish := 35.0
+var _war_tick := 60.0
+var _join_tick := 60.0
+var _skirmish := 300.0
+var _sign: Control
 ## Seltene Bosse, die zuletzt da waren.
 var _recent: Array = []
 ## Viertel: {peer, caller, done, next, at}. Wer den Spieler verrät, ruft an; danach kommt ein Trupp.
@@ -86,18 +97,24 @@ func setup(owner: Node3D) -> void:
 	world.extras.brains[&"gang_double"] = powers.think_double
 	world.extras.deaths[&"gang_double"] = powers.double_dead
 	preload("res://merchant_rig.gd").warm()
+	var sign_layer := CanvasLayer.new()
+	sign_layer.layer = 4
+	add_child(sign_layer)
+	_sign = preload("res://gang_sign.gd").new()
+	_sign.world = world
+	sign_layer.add_child(_sign)
 
 
 func reset_session() -> void:
 	areas = []
 	_heat.clear()
-	_here = -1
 	_recent.clear()
 	_alarm.clear()
 	_dead.clear()
-	_war_tick = 20.0
-	_join_tick = 30.0
-	_skirmish = 35.0
+	_homes.clear()
+	_war_tick = 60.0
+	_join_tick = 60.0
+	_skirmish = 300.0
 	powers.reset_session()
 	_end_show()
 
@@ -140,24 +157,48 @@ func _survey() -> void:
 		for i in AREAS:
 			if counts[i]>0:
 				_centers[i] = sums[i]/counts[i]
-	for spot in spots:
+	var clock_home := _clock_home()
+	var stations: Array = world.city.buildings.filter(func(site): return site.get_meta("kind","")=="police").map(func(site): return Vector2(site.global_position.x,site.global_position.z))
+	var clockwork := _nearest(clock_home)
+	_centers[clockwork] = clock_home
+	var taken_station := false
+	for i in AREAS:
+		if i==clockwork:
+			continue
+		# Mitte auf ein Haus legen, damit der Block wirklich aus Häusern besteht. Eines bekommt die Wache.
+		var best := _centers[i]
+		var gap := INF
+		for spot in spots:
+			if spot.distance_squared_to(_centers[i])<gap and spot.distance_to(clock_home)>BLOCK_CLOCK+BLOCK*1.6:
+				gap = spot.distance_squared_to(_centers[i])
+				best = spot
+		_centers[i] = best
+	for station: Vector2 in stations:
+		var near := _nearest(station)
+		if near!=clockwork and not taken_station:
+			taken_station = true
+			_centers[near] = station
+			_station = near
+	for spot in spots+[clock_home]:
 		var middle := Vector2i((spot/CELL).floor())
-		for x in range(-1,2):
-			for y in range(-1,2):
+		for x in range(-2,3):
+			for y in range(-2,3):
 				var cell := middle+Vector2i(x,y)
-				if not cells.has(cell):
-					cells[cell] = _nearest((Vector2(cell)+Vector2(0.5,0.5))*CELL)
-	var pairs := {}
-	for cell: Vector2i in cells:
-		for step in [Vector2i(1,0),Vector2i(0,1)]:
-			var other: int = cells.get(cell+step,-1)
-			if other>=0 and other!=cells[cell]:
-				var key := Vector2i(mini(other,cells[cell]),maxi(other,cells[cell]))
-				if not pairs.has(key):
-					pairs[key] = []
-				pairs[key].append((Vector2(cell)+Vector2(0.5,0.5)+Vector2(step)*0.5)*CELL)
-	for key: Vector2i in pairs:
-		_fronts.append([key.x,key.y,pairs[key]])
+				var at := (Vector2(cell)+Vector2(0.5,0.5))*CELL
+				var area := _nearest(at)
+				if not cells.has(cell) and at.distance_to(_centers[area])<(BLOCK_CLOCK if area==clockwork else BLOCK):
+					cells[cell] = area
+	var grounds := CLOCK_SITE.grow(34.0)
+	for x in range(floori(grounds.position.x/CELL),ceili(grounds.end.x/CELL)):
+		for y in range(floori(grounds.position.y/CELL),ceili(grounds.end.y/CELL)):
+			cells[Vector2i(x,y)] = clockwork
+	# Nachbarn, die sich auf dem Weg zueinander begegnen können.
+	for i in AREAS:
+		var other := -1
+		for k in AREAS:
+			if k!=i and (other<0 or _centers[k].distance_squared_to(_centers[i])<_centers[other].distance_squared_to(_centers[i])):
+				other = k
+		_fronts.append([i,other,[_centers[i]+(_centers[other]-_centers[i]).normalized()*BLOCK]])
 	var middle_of_town := Vector2.ZERO
 	for center in _centers:
 		middle_of_town += center/AREAS
@@ -173,6 +214,11 @@ func _survey() -> void:
 			word = {"Altstadt":"Neustadt","Ostend":"Osthafen","Südkai":"Südstadt","Westhang":"Westring","Nordhafen":"Nordviertel"}.get(word,"Außen-"+word)
 		used[word] = true
 		_names.append(word)
+
+
+func _clock_home() -> Vector2:
+	var layout: Script = world.get_node("Landscape").heist_layout
+	return layout.BUILDING.get_center() if layout else Vector2(-515,-604)
 
 
 func _nearest(at: Vector2) -> int:
@@ -192,7 +238,7 @@ func _found(kind: String, area: int, rng: RandomNumberGenerator) -> Dictionary:
 	var color := Color.WHITE
 	var title := ""
 	var boss := {}
-	var total := rng.randi_range(9,16)
+	var total := rng.randi_range(8,14)
 	match kind:
 		"gang":
 			var taken := areas.map(func(entry): return entry.get("title",""))
@@ -215,7 +261,7 @@ func _found(kind: String, area: int, rng: RandomNumberGenerator) -> Dictionary:
 			title = "Das Uhrwerk"
 			color = Color("#c98a3a")
 			boss = {"name":"Direktor Aurel Kranich","title":"Hüter der gezählten Stunden","temper":"kalt","lines":[],"uniform":"kranich","gun":&"gold_revolvers","outfit":{}}
-			total = 0
+			total = 12
 	if kind!="uhrwerk":
 		var rare := _free_rare(kind,area)
 		if not rare.is_empty() and rng.randf()<RARE:
@@ -230,7 +276,15 @@ func _found(kind: String, area: int, rng: RandomNumberGenerator) -> Dictionary:
 		boss.title = ("Seltener Boss · " if boss.has("id") else "Boss · " if kind=="gang" else "Revierleiter · " if kind=="police" else "Eigentümer · ")+str(boss.get("title",title))
 		boss.police = kind=="police"
 	boss.seed = rng.randi()
-	return {"name":_names[area],"center":_centers[area],"kind":kind,"title":title,"color":color,"boss":boss,"total":total,"alive":total,"phase":"held","until":0.0}
+	return {"name":_names[area],"center":_centers[area],"kind":kind,"title":title,"color":color,"boss":boss,"total":total,"alive":total,"phase":"held","until":0.0,"fallen":0,"v":VERSION,"style":_style(boss,rng)}
+
+
+## Woran man die Leute erkennt: Jacke wie der Boss, dazu eine gemeinsame Maske als Bandenzeichen.
+func _style(boss: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var sets: Array = boss.get("appearance",{}).get("sets",[])
+	if sets.size()<2:
+		return {}
+	return {"body":sets[1],"sign":Looks.SIGNS[rng.randi_range(0,Looks.SIGNS.size()-1)]}
 
 
 ## Seltene Bosse, die gerade kein Viertel führen und nicht eben erst da waren.
@@ -277,24 +331,17 @@ func found_all(seed_value := 0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value if seed_value!=0 else randi()
 	areas = []
-	var clock_home := Vector2(-515,-604)
-	var layout: Script = world.get_node("Landscape").heist_layout
-	if layout:
-		clock_home = layout.BUILDING.get_center()
-	var stations: Array = world.city.buildings.filter(func(site): return site.get_meta("kind","")=="police").map(func(site): return _nearest(Vector2(site.global_position.x,site.global_position.z)))
 	var villas := []
 	villas.resize(AREAS)
 	villas.fill(0)
 	for home in world.city.residences:
 		if home.get_meta("kind","")=="villa":
 			villas[_nearest(Vector2(home.global_position.x,home.global_position.z))] += 1
-	var clockwork := _nearest(clock_home)
+	var clockwork := _nearest(_clock_home())
 	var kinds := {}
 	kinds[clockwork] = "uhrwerk"
-	for station: int in stations:
-		if not kinds.has(station):
-			kinds[station] = "police"
-			break
+	if _station>=0:
+		kinds[_station] = "police"
 	var posh := -1
 	for i in AREAS:
 		if not kinds.has(i) and (posh<0 or villas[i]>villas[posh]):
@@ -328,12 +375,15 @@ func export_state() -> Array:
 			area.phase = "held"
 		for key in ["foe","foe_until","hunted","boss_at"]:
 			area.erase(key)
+		if area.phase=="held" and int(area.fallen)>0:
+			area.alive = int(area.alive)+int(area.fallen)
+			area.fallen = 0
 	return state
 
 
 func restore(state: Array) -> void:
 	_survey()
-	if state.size()!=AREAS or state.any(func(area): return area.kind!="uhrwerk" and not area.boss.has("appearance")):
+	if state.size()!=AREAS or state.any(func(area): return int(area.get("v",0))!=VERSION):
 		found_all()
 		return
 	areas = state.duplicate(true)
@@ -358,7 +408,6 @@ func _physics_process(delta: float) -> void:
 		if multiplayer.is_server():
 			found_all()
 		return
-	_announce_area()
 	if not multiplayer.is_server():
 		return
 	var now: float = world.clock.seconds()
@@ -368,14 +417,17 @@ func _physics_process(delta: float) -> void:
 		if area.phase=="free" and now>float(area.until):
 			_take_over(i)
 	for record in world.extras.live():
-		if record.kind in [&"gang",&"gang_double"] and record.actor.health>0 and not world.extras.nearest_player(record.actor.global_position,125.0):
+		if record.kind in [&"gang",&"gang_double",&"officer"] and record.actor.health>0 and not world.extras.nearest_player(record.actor.global_position,95.0):
 			world.extras.remove(record.id)
 	for player in world.players.get_children():
 		if player.health<=0 or world.bar.contains(player.global_position) or world.heist and world.heist.controls(player):
 			continue
 		var index := area_at(player.global_position)
-		if index>=0 and areas[index].kind!="uhrwerk" and areas[index].phase!="free":
+		if index>=0 and areas[index].phase!="free" and not (areas[index].kind=="uhrwerk" and _clock_done()):
 			_populate(index,player)
+			_house_members(index,player,now)
+	for i in areas.size():
+		_follow_fight(i,now)
 
 
 # --- Krieg an den Grenzen, Nachwuchs ---
@@ -383,6 +435,9 @@ func _physics_process(delta: float) -> void:
 func _rivals(a: int, b: int) -> bool:
 	var one: Dictionary = areas[a]
 	var two: Dictionary = areas[b]
+	# Ums Polizeirevier machen Banden einen Bogen.
+	if one.kind=="police" or two.kind=="police":
+		return false
 	# Polizei und Wachdienst lassen sich gegenseitig in Ruhe.
 	return a!=b and (one.kind=="gang" or two.kind=="gang") and one.kind!="uhrwerk" and two.kind!="uhrwerk" and one.phase=="held" and two.phase=="held" and int(one.alive)>0 and int(two.alive)>0
 
@@ -394,7 +449,7 @@ func _wage_war(now: float) -> void:
 	var changed := false
 	if _war_tick<=0.0:
 		# Fern der Spieler nur als Zahlen: Zwei Nachbarn geraten aneinander, der Schwächere verliert eher mehr.
-		_war_tick = randf_range(28.0,50.0)
+		_war_tick = randf_range(70.0,130.0)
 		var open := _fronts.filter(func(front): return _rivals(front[0],front[1]))
 		if not open.is_empty():
 			var front: Array = open.pick_random()
@@ -409,8 +464,8 @@ func _wage_war(now: float) -> void:
 				pair[0].foe = pair[1].title
 				pair[0].foe_until = now+150.0
 	if _join_tick<=0.0:
-		_join_tick = randf_range(16.0,30.0)
-		var growing := areas.filter(func(area): return area.kind!="uhrwerk" and area.phase=="held" and int(area.alive)<roundi(int(area.get("base",area.total))*GROWTH) and now>float(area.get("hunted",-INF)))
+		_join_tick = randf_range(40.0,80.0)
+		var growing := areas.filter(func(area): return area.kind!="uhrwerk" and area.phase=="held" and not area.has("hunted") and int(area.alive)<roundi(int(area.get("base",area.total))*GROWTH) and now>float(area.get("hunted",-INF)))
 		if not growing.is_empty():
 			var area: Dictionary = growing.pick_random()
 			if not area.has("base"):
@@ -421,7 +476,7 @@ func _wage_war(now: float) -> void:
 	if _skirmish<=0.0:
 		_skirmish = 9.0
 		if _start_skirmish(now):
-			_skirmish = randf_range(80.0,150.0)
+			_skirmish = randf_range(420.0,800.0)
 	if changed:
 		_publish()
 
@@ -435,11 +490,9 @@ func _start_skirmish(now: float) -> bool:
 		for front in _fronts:
 			if not _rivals(front[0],front[1]):
 				continue
-			for at: Vector2 in front[2]:
-				var gap := at.distance_to(here)
-				if gap<30.0 or gap>FRONT:
-					continue
-				if skirmish(front[0],front[1],at,now):
+			for pair in [[front[0],front[1]],[front[1],front[0]]]:
+				var gap := _centers[pair[1]].distance_to(here)
+				if gap>18.0 and gap<FRONT and _visit(pair[0],pair[1],player,now):
 					return true
 	return false
 
@@ -465,11 +518,6 @@ func skirmish(a: int, b: int, at: Vector2, now: float) -> bool:
 	for index: int in [a,b]:
 		areas[index].foe = areas[b if index==a else a].title
 		areas[index].foe_until = now+150.0
-	if made[a]>0 and made[b]>0:
-		for player in world.players.get_children():
-			if player.global_position.distance_to(middle.at)<130.0:
-				_tell_all("%s und %s schießen sich an der Grenze!" % [areas[a].title,areas[b].title])
-				break
 	return made[a]>0 and made[b]>0
 
 
@@ -525,27 +573,12 @@ func _fight(record: Dictionary, foe: Dictionary, delta: float) -> bool:
 	return true
 
 
-## Beim Betreten kurz anzeigen, wem das Viertel gehört.
-func _announce_area() -> void:
-	var player := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
-	if not player or player.health<=0:
-		return
-	var index := area_at(player.global_position)
-	if index==_here:
-		return
-	_here = index
-	if index>=0 and index<areas.size() and areas[index].phase!="free":
-		var area: Dictionary = areas[index]
-		player.gear.notice("%s · %s%s" % [area.name,area.title," · %d Leute" % area.alive if area.alive>0 else ""])
-
-
 func _take_over(index: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var kind: String = ["gang","gang","gang","police","rich"][rng.randi_range(0,4)]
 	areas[index] = _found(kind,index,rng)
 	_publish()
-	_tell_all("%s gehört jetzt: %s" % [areas[index].name,areas[index].title])
 
 
 func _tell_all(text: String) -> void:
@@ -561,21 +594,68 @@ func _news(text: String) -> void:
 		player.gear.notice(text)
 
 
+## Der Kampf läuft weiter, auch wenn er aus dem kleinen Block herausgetragen wird.
+func _follow_fight(index: int, now: float) -> void:
+	var area: Dictionary = areas[index]
+	if area.phase!="held" or not area.has("hunted"):
+		return
+	if now>float(area.hunted)+FORGET-100.0:
+		# Lange nichts passiert: Es wird wieder aufgefüllt und vergessen.
+		area.alive = int(area.alive)+int(area.fallen)
+		area.fallen = 0
+		for key in ["hunted","boss_at"]:
+			area.erase(key)
+		_alarm.erase(index)
+		_heat.erase(index)
+		_publish()
+		return
+	var best: CharacterBody3D = null
+	var gap := 170.0
+	for player in world.players.get_children():
+		var there := Vector2(player.global_position.x,player.global_position.z).distance_to(_centers[index])
+		if player.health>0 and there<gap and not world.bar.contains(player.global_position):
+			gap = there
+			best = player
+	if best:
+		_run_alarm(index,best)
+
+
+## So viele müssen fallen, bis der Boss kommt.
+static func quota(area: Dictionary) -> int:
+	return int(area.fallen)+int(area.alive)
+
+
 func members(index: int) -> Array:
-	return world.extras.of(&"gang").filter(func(record): return record.data.area==index and record.actor.health>0)
+	return world.extras.of(&"gang").filter(func(record): return record.data.area==index and record.actor.health>0 and record.actor.ko==0)
+
+
+## Posten außen am Gelände des Zentralamts, möglichst nah am Spieler.
+func _clock_post(here: Vector2) -> Dictionary:
+	if world.heist and world.heist.phase_is_active():
+		return {}
+	var best := {}
+	var gap := INF
+	for i in 5:
+		var at := Vector2(randf_range(CLOCK_SITE.position.x+4.0,CLOCK_SITE.end.x-4.0),CLOCK_SITE.end.y+randf_range(5.0,16.0)) if randf()<0.7 else Vector2(CLOCK_SITE.position.x-randf_range(5.0,14.0),randf_range(CLOCK_SITE.position.y+20.0,CLOCK_SITE.end.y))
+		if at.distance_to(here)<gap and at.distance_to(here)>24.0:
+			gap = at.distance_to(here)
+			best = {"at":world.population._ground(at)}
+	return best
 
 
 func _populate(index: int, player: CharacterBody3D) -> void:
 	var area: Dictionary = areas[index]
-	var around := members(index)
-	if area.phase=="held" and area.alive>0 and not _alarm.has(index) and around.size()<mini(NEAR,area.alive):
+	var around: Array = members(index).filter(func(record): return not record.data.has("home")) if area.kind!="police" else world.extras.of(&"officer").filter(func(record): return record.data.area==index and record.actor.health>0)
+	if area.phase=="held" and area.alive>0 and not _alarm.has(index) and around.size()<mini(NEAR if area.kind in ["gang","uhrwerk"] else NEAR+(3 if world.street_cops.uneasy(index) else 2),area.alive):
 		var here := Vector2(player.global_position.x,player.global_position.z)
-		var wish := here+Vector2.from_angle(randf()*TAU)*randf_range(30.0,58.0)
-		var spot: Dictionary = world.characters.sidewalk(wish,1.0 if randf()<0.5 else -1.0)
-		if not spot.is_empty() and area_at(spot.at)==index and spot.at.distance_to(player.global_position)>24.0 and spot.at.distance_to(player.global_position)<90.0 \
+		var wish := here+Vector2.from_angle(randf()*TAU)*randf_range(26.0,50.0)
+		var spot: Dictionary = world.characters.sidewalk(wish,1.0 if randf()<0.5 else -1.0) if area.kind!="uhrwerk" else _clock_post(here)
+		if not spot.is_empty() and area_at(spot.at)==index and spot.at.distance_to(player.global_position)>24.0 and spot.at.distance_to(player.global_position)<75.0 \
 			and absf(spot.at.y-player.global_position.y)<6.0 and not world.characters._blocked(spot.at):
-			enlist(index,spot.at)
-	_run_alarm(index,player)
+			if area.kind=="police":
+				world.street_cops.officer(index,spot.at)
+			else:
+				enlist(index,spot.at)
 
 
 # --- Entdeckt: Anruf, Trupps, am Ende der Boss ---
@@ -644,7 +724,8 @@ func _send_backup(index: int, peer: int, player: CharacterBody3D) -> void:
 			break
 		if attempt%8==7:
 			way = Vector2.from_angle(randf()*TAU)
-		var spot: Dictionary = world.characters.sidewalk(here+way*randf_range(26.0,42.0)+Vector2(randf_range(-6,6),randf_range(-6,6)),1.0 if attempt%2==0 else -1.0)
+		var wish := here+way*randf_range(26.0,42.0)+Vector2(randf_range(-6,6),randf_range(-6,6))
+		var spot: Dictionary = world.characters.sidewalk(wish,1.0 if attempt%2==0 else -1.0) if area.kind!="uhrwerk" or attempt%3==2 else {"at":world.population._ground(wish)}
 		if spot.is_empty() or spot.at.distance_to(foe.global_position)<20.0 or spot.at.distance_to(foe.global_position)>75.0 or absf(spot.at.y-foe.global_position.y)>8.0 or world.characters._blocked(spot.at):
 			continue
 		var record := enlist(index,spot.at,true)
@@ -652,8 +733,6 @@ func _send_backup(index: int, peer: int, player: CharacterBody3D) -> void:
 		record.data.raid = world.clock.seconds()+45.0
 		world.extras.attack(record.actor,peer,40.0)
 		sent += 1
-	if sent>0:
-		_tell_all("%s: Verstärkung ist da! (noch %d)" % [area.title,int(area.alive)])
 
 
 ## Findet jemand die Leiche eines Kumpels, weiß er Bescheid.
@@ -674,14 +753,14 @@ func war_zone(at: Vector3, peer: int) -> bool:
 	for kind in [&"gang",&"gang_boss",&"gang_double"]:
 		for record in world.extras.of(kind):
 			var gap: float = record.actor.global_position.distance_to(at)
-			if gap<70.0 and (record.actor.health<=0 or kind!=&"gang" or hostile(record.data.area,peer) or gap<25.0):
+			if gap<70.0 and (record.actor.health<=0 or kind!=&"gang" or hostile(record.data.area,peer)):
 				return true
 	var index := area_at(at)
-	return index>=0 and index<areas.size() and float(areas[index].get("hunted",-INF))-85.0>world.clock.seconds()
+	return index>=0 and index<areas.size() and areas[index].kind!="police" and float(areas[index].get("hunted",-INF))-85.0>world.clock.seconds()
 
 
 func fallen_here(at: Vector3) -> bool:
-	for kind in [&"gang",&"gang_boss",&"gang_double"]:
+	for kind in [&"gang",&"gang_boss",&"gang_double",&"crooked"]:
 		for record in world.extras.of(kind):
 			if record.actor.health<=0 and record.actor.global_position.distance_to(at)<2.5:
 				return true
@@ -702,11 +781,14 @@ func enlist(index: int, at: Vector3, guard := false) -> Dictionary:
 		return _place_member(index,at,look,guard)
 	match area.kind:
 		"gang":
-			var shirt: StringName = [&"grey_hoodie",&"black_hoodie",&"track_jacket",&"white_tee"][seed_value%4]
-			var hat: StringName = [&"black_cap",&"beanie",&"",&"bucket_hat"][(seed_value/7)%4]
-			look.merge({"title":area.title,"sidearm":[&"pistol",&"pistol",&"machine_pistol",&"heavy_pistol",&"pump_shotgun"][seed_value%5],
-				"outfit":{&"shirt":shirt,&"headwear":hat,&"mask":&"red_bandana" if seed_value%3==0 else &"",&"pants":[&"cargo_pants",&"dark_jeans",&"track_pants"][seed_value%3]},
-				"dyes":{shirt:tint,hat:tint,&"red_bandana":tint}},true)
+			var style: Dictionary = area.get("style",{})
+			var head: String = style.get("sign","h_tuch") if seed_value%5<3 else Looks.FACES[(seed_value/5)%Looks.FACES.size()]
+			var sets := [head,style.get("body","b_daune")]
+			if (seed_value/11)%3==0:
+				sets.append("x_schal")
+			look.merge({"title":area.title,"sidearm":[&"pistol",&"pistol",&"machine_pistol",&"heavy_pistol",&"pump_shotgun"][seed_value%5],"appearance":Looks.mix(sets,seed_value,area.color)},true)
+		"uhrwerk":
+			look.merge({"title":"Uhrwerk-Wache","uniform":["office_guard","office_guard","office_supervisor"][seed_value%3],"sidearm":[&"pistol",&"heavy_pistol",&"machine_pistol"][seed_value%3]},true)
 		"police":
 			look.merge({"title":"Fußstreife","police":true,"sidearm":&"pistol","meta":{"gang":index}},true)
 			look.meta = {"gang":index}
@@ -738,8 +820,146 @@ func _provoke(index: int, peer: int) -> void:
 	_temper(index,peer).calm = world.clock.seconds()+75.0
 
 
-const WARN := [["Hey. Falsche Straße.","Hast du dich verlaufen?","Das hier ist privat. Geh weiter."],["Ich sag's nur noch einmal: Verzieh dich.","Bist du taub? Raus aus unserem Viertel!"],["LETZTE WARNUNG!","Noch ein Schritt und du liegst da!"]]
-const WARN_COPS := [["Bürger, bitte gehen Sie weiter.","Ausweis dabei?"],["Zurücktreten! Das ist eine Anweisung!"],["LETZTE WARNUNG! Hände sichtbar!"]]
+## Hostile Bandenleute und Polizei beschießen sich zuerst gegenseitig, bevor sie sich um den Spieler kümmern.
+func rival_of_police(officer: Node3D) -> Node3D:
+	if areas.is_empty() or not officer.get("uniform") or officer.has_meta("gang"):
+		return null
+	var now := Time.get_ticks_msec()
+	var known: Array = officer.get_meta("gang_rival",[0,null])
+	if now<int(known[0]):
+		return known[1] if is_instance_valid(known[1]) and known[1].health>0 and known[1].ko==0 else null
+	var best: Node3D = null
+	var gap := 30.0
+	for kind in [&"gang",&"gang_boss"]:
+		for record in world.extras.of(kind):
+			var actor: Node3D = record.actor
+			if actor.health<=0 or actor.ko!=0 or actor.defense_peer==0 and actor.last_attacker==0:
+				continue
+			var there: float = actor.global_position.distance_to(officer.global_position)
+			if there<gap and world.population._can_see(officer,actor.global_position+Vector3.UP*1.1):
+				gap = there
+				best = actor
+	officer.set_meta("gang_rival",[now+350+randi()%150,best])
+	return best
+
+
+func _cop_near(record: Dictionary) -> Dictionary:
+	var data: Dictionary = record.data
+	var now: float = world.clock.seconds()
+	if now>float(data.get("cop_next",0.0)):
+		data.cop_next = now+0.5
+		data.cop = null
+		var gap := 27.0
+		for body in get_tree().get_nodes_in_group("county_actor"):
+			if body.get("uniform") and body.health>0 and body.ko==0 and body.visible and not body.has_meta("gang") and not is_instance_valid(body.seated_car):
+				var there: float = body.global_position.distance_to(record.actor.global_position)
+				if there<gap and world.population._can_see(record.actor,body.global_position+Vector3.UP*1.1):
+					gap = there
+					data.cop = body
+	var cop: Variant = data.get("cop")
+	return {"actor":cop} if is_instance_valid(cop) and cop.health>0 and cop.ko==0 else {}
+
+
+## Leute im Haus: gehen durch die Zimmer. Wer hier mit Maske einbricht, hat den Streit angefangen.
+func _at_home(record: Dictionary, delta: float, player: CharacterBody3D) -> void:
+	var data: Dictionary = record.data
+	var actor: Node3D = record.actor
+	var now: float = world.clock.seconds()
+	var site: Node3D = data.home
+	if player and site.inside_footprint(player.global_position,0.2) and world.crime.masked(player.get_multiplayer_authority()) and world.extras.sees(actor,player,14.0):
+		world.extras.say(record,["Hier wird EINGEBROCHEN!","Falsches Haus, Freundchen!","Der klaut bei UNS?!"].pick_random())
+		_provoke(record.data.area,player.get_multiplayer_authority())
+		return
+	if now<float(data.get("pause",0.0)):
+		world.extras.stand(record,delta,"Zu Hause")
+	elif world.extras.go(record,delta,data.goal,1.2,"Zu Hause") or actor.nav_blocked>2.0:
+		actor.nav_blocked = 0.0
+		data.pause = now+randf_range(4.0,12.0)
+		data.goal = world.security._staff_spot(site,int(data.floor),randi()%97,0)
+
+
+## Wohnungen im Bandenblock sind bewohnt: Beim Einbrechen trifft man auf mehrere von ihnen.
+var _homes := {}
+const HOME_KINDS := ["house","villa","terrace","apartment"]
+
+
+func _house_members(index: int, player: CharacterBody3D, now: float) -> void:
+	var area: Dictionary = areas[index]
+	if area.kind not in ["gang","rich"] or area.phase!="held":
+		return
+	var site: Node3D = world.city.nearest_building(player.global_position,12.0)
+	if not site or not str(site.get_meta("kind","")) in HOME_KINDS or not site.uses_generated_rooms() or world.property_owners.has(str(site.name)) or now<float(_homes.get(site.name,-1.0)) \
+		or site.get_meta("underground_bar",false):
+		return
+	_homes[site.name] = now+300.0
+	if randf()>0.80:
+		return
+	var free := int(area.alive)-members(index).size()
+	for i in mini(randi_range(2,4),free):
+		var level := randi()%mini(3,maxi(1,site.storeys+1))
+		var at: Vector3 = world.security._staff_spot(site,level,randi()%97,0)
+		if at.distance_to(player.global_position)<4.0 or world.extras.of(&"gang").any(func(other): return other.actor.global_position.distance_to(at)<1.2):
+			continue
+		var record := enlist(index,at)
+		record.data.home = site
+		record.data.floor = level
+
+
+## Schießerei im Block: Ein Trupp der Nachbarn taucht absichtlich im fremden Viertel auf.
+func _visit(a: int, b: int, player: CharacterBody3D, now: float) -> bool:
+	var made := 0
+	var home := _centers[b]
+	var way := (_centers[a]-home).normalized()
+	var goal: Dictionary = world.characters.sidewalk(home+way*14.0,1.0)
+	if goal.is_empty():
+		return false
+	for i in 14:
+		if made>=mini(3,int(areas[a].alive)) or world.extras.of(&"gang").size()>=16:
+			break
+		var spot: Dictionary = world.characters.sidewalk(home+way*randf_range(38.0,56.0)+Vector2(randf_range(-12,12),randf_range(-12,12)),1.0 if i%2==0 else -1.0)
+		if spot.is_empty() or spot.at.distance_to(player.global_position)<20.0 or spot.at.distance_to(player.global_position)>110.0 or world.characters._blocked(spot.at):
+			continue
+		var record := enlist(a,spot.at)
+		record.data.goal = goal.at
+		record.data.raid = now+70.0
+		made += 1
+	for i in 10:
+		if members(b).size()>=mini(4,int(areas[b].alive)):
+			break
+		var spot: Dictionary = world.characters.sidewalk(home+Vector2(randf_range(-22,22),randf_range(-22,22)),1.0 if i%2==0 else -1.0)
+		if not spot.is_empty() and spot.at.distance_to(player.global_position)>14.0 and not world.characters._blocked(spot.at):
+			enlist(b,spot.at)
+	if made>0:
+		for index: int in [a,b]:
+			areas[index].foe = areas[b if index==a else a].title
+			areas[index].foe_until = now+150.0
+	return made>0
+
+
+## Jemand liegt k. o. am Boden: zählt als Angriff, und wer es sieht, schlägt Alarm.
+func knocked(actor: Node3D, peer: int) -> void:
+	var index := int(actor.get_meta("gang"))
+	if index<areas.size() and peer>0 and areas[index].kind!="police":
+		areas[index].hunted = world.clock.seconds()+100.0
+		_dead.append({"area":index,"at":actor.global_position,"killer":peer,"until":world.clock.seconds()+60.0})
+
+
+func arrested(actor: Node3D, peer: int) -> void:
+	var record: Dictionary = world.extras.record_of(actor)
+	if not record.is_empty() and record.kind==&"gang" and not record.data.get("counted",false):
+		_member_dead(record,peer)
+		record.data.counted = true
+
+
+## Toter Polizist im Polizeirevier (Host): Genug davon, und der Revierleiter kommt selbst.
+func police_down(at: Vector3) -> void:
+	var index := area_at(at)
+	if index<0 or index>=areas.size() or areas[index].kind!="police" or areas[index].phase!="held" or int(areas[index].alive)<=0:
+		return
+	areas[index].alive = int(areas[index].alive)-1
+	areas[index].fallen = int(areas[index].fallen)+1
+	areas[index].hunted = world.clock.seconds()+100.0
+	_publish()
 
 
 func _think_member(record: Dictionary, delta: float) -> void:
@@ -765,32 +985,17 @@ func _think_member(record: Dictionary, delta: float) -> void:
 			return
 		_notice_dead(record,index)
 		if int(mood.level)>WARNINGS:
-			if world.extras.sees(actor,player,30.0,true):
-				_raise_alarm(index,record,peer)
 			if now>float(mood.calm) and actor.defense_peer==0:
 				mood.level = 0
 			elif world.extras.sees(actor,player,30.0,true):
+				_raise_alarm(index,record,peer)
 				mood.calm = now+40.0
 				world.extras.attack(actor,peer,14.0)
-		else:
-			var gap := actor.global_position.distance_to(player.global_position)
-			var reach := 11.0 if area.kind!="police" else 5.0
-			var drawn: bool = world.characters.armed(player) and world.extras.sees(actor,player,18.0)
-			if (gap<reach or drawn) and world.extras.sees(actor,player,18.0,gap<5.0):
-				actor.response_look = player.global_position
-				if now>float(mood.next):
-					mood.next = now+(3.2 if drawn else 5.0)
-					mood.level = int(mood.level)+1
-					mood.calm = now+30.0
-					if int(mood.level)<=WARNINGS:
-						world.extras.say(record,(WARN_COPS if area.kind=="police" else WARN)[int(mood.level)-1].pick_random())
-					else:
-						world.extras.say(record,["Das reicht!","Macht ihn fertig!","Du wolltest es so!"].pick_random())
-						_provoke(index,peer)
-				world.extras.stand(record,delta,"Warnt dich")
-				return
-			if int(mood.level)>0 and now>float(mood.calm):
-				mood.level = 0
+	if area.has("hunted") or actor.defense_peer!=0:
+		# Polizei und Bande beschießen sich zuerst gegenseitig.
+		var cop := _cop_near(record)
+		if not cop.is_empty() and _fight(record,cop,delta):
+			return
 	if world.population.react_with_sidearm(actor,delta,true):
 		record.label = "Greift an"
 		return
@@ -804,16 +1009,23 @@ func _think_member(record: Dictionary, delta: float) -> void:
 		if world.extras.go(record,delta,record.data.goal,3.0,"Zieht los"):
 			record.data.raid = 0.0
 		return
+	if is_instance_valid(record.data.get("home")):
+		_at_home(record,delta,player)
+		return
+	if area.kind=="rich" and world.street_cops.check_house(record,delta,index):
+		return
 	world.characters._wander(record,delta,1.15,area.title)
 
 
 func _member_dead(record: Dictionary, killer: int) -> void:
 	var index: int = record.data.area
-	if index>=areas.size() or areas[index].phase=="free":
+	if index>=areas.size() or areas[index].phase=="free" or record.data.get("counted",false):
 		return
 	var area: Dictionary = areas[index]
 	area.alive = maxi(0,int(area.alive)-1)
 	if killer>0:
+		if area.phase=="held":
+			area.fallen = int(area.fallen)+1
 		area.hunted = world.clock.seconds()+100.0
 		# Nur wer es mitbekommt, schlägt Alarm. Leise und allein erwischt bleibt es erst einmal unbemerkt.
 		var spot: Vector3 = record.actor.global_position
@@ -833,14 +1045,15 @@ func boss_of(index: int) -> Dictionary:
 
 
 func _call_boss(index: int, player: CharacterBody3D) -> void:
+	if world.city.nearest_building(player.global_position,0.0):
+		# Solange der Spieler drinnen ist, wartet der Boss draußen.
+		return
 	var here := Vector2(player.global_position.x,player.global_position.z)
-	for attempt in 14:
-		var spot: Dictionary = world.characters.sidewalk(here+Vector2.from_angle(randf()*TAU)*randf_range(13.0,26.0),1.0 if attempt%2==0 else -1.0)
+	for attempt in 16:
+		var wish := here+Vector2.from_angle(randf()*TAU)*randf_range(13.0,24.0)
+		var spot: Dictionary = world.characters.sidewalk(wish,1.0 if attempt%2==0 else -1.0) if attempt<10 and areas[index].kind!="uhrwerk" else {"at":world.population._ground(wish)}
 		if spot.is_empty() or spot.at.distance_to(player.global_position)<10.0 or spot.at.distance_to(player.global_position)>38.0 or absf(spot.at.y-player.global_position.y)>4.0 or world.characters._blocked(spot.at):
 			continue
-		if world.city.nearest_building(player.global_position,0.0) and attempt<13:
-			# Solange der Spieler drinnen ist, wartet der Boss draußen.
-			return
 		enter_boss(index,spot.at,player)
 		return
 
@@ -851,47 +1064,77 @@ func enter_boss(index: int, at: Vector3, player: CharacterBody3D) -> void:
 	area.phase = "boss"
 	area.erase("boss_at")
 	_alarm.erase(index)
-	var strength: float = float(boss.health)*(1.35 if boss.trait=="tough" else 1.0)
-	var look := {"name":boss.name,"title":boss.title,"seed":int(boss.seed),"sidearm":boss.gun,"health":roundi(strength),"reach":60.0,"appearance":boss.appearance,
+	# Ein Boss hält richtig was aus, mit jedem Mitspieler in der Nähe mehr.
+	var crew: int = world.players.get_children().filter(func(other): return other.health>0 and other.global_position.distance_to(at)<90.0).size()
+	var strength: float = float(boss.get("health",340))*TOUGH*(1.35 if boss.get("trait","")=="tough" else 1.0)*(1.0+0.55*maxi(0,crew-1))
+	var look := {"name":boss.name,"title":boss.title,"seed":int(boss.seed),"sidearm":boss.gun,"health":roundi(strength),"reach":60.0,
 		"tint":"#"+Color(area.color).to_html(false),"meta":{"gang":index,"boss":true,"stash_guard":true}}
-	if boss.trait=="armor":
+	if boss.has("appearance"):
+		look.appearance = boss.appearance
+	else:
+		look.uniform = boss.uniform
+	if boss.get("trait","")=="armor":
 		look.meta.armor = true
-	if boss.power=="charge":
+	if boss.get("power","")=="charge":
 		look.meta.front_shield = true
 	var yaw := atan2(at.x-player.global_position.x,at.z-player.global_position.z)
 	var record: Dictionary = world.extras.spawn(&"gang_boss",at,yaw,look,{"area":index,"since":world.clock.seconds(),"line":boss.lines.pick_random() if not boss.lines.is_empty() else "",
-		"power":boss.power,"cry":boss.get("cry",[]),"haste":0.65 if boss.trait=="quick" else 1.0})
-	for i in 4 if boss.trait=="guards" else 2:
-		if int(area.alive)>i:
-			enlist(index,world.population._ground(Vector2(at.x,at.z)+Vector2(cos(yaw),-sin(yaw))*(1.6 if i%2==0 else -1.6)*(1.0+floorf(i/2.0))),true)
+		"power":boss.get("power",""),"cry":boss.get("cry",[]),"haste":0.65 if boss.get("trait","")=="quick" else 1.0,"rage":0})
+	for i in 3 if boss.get("trait","")=="guards" else 0:
+		area.alive = int(area.alive)+1
+		enlist(index,world.population._ground(Vector2(at.x,at.z)+Vector2(cos(yaw),-sin(yaw))*(1.6 if i%2==0 else -1.6)*(1.0+floorf(i/2.0))),true)
 	_publish()
+	_show_all(record,"",str(record.data.line),SHOW_TIME)
+
+
+## Szene für alle, die nah genug sind; rundherum bleibt so lange alles stehen. Wer weit weg ist, merkt nichts davon.
+func _show_all(record: Dictionary, mode: String, line: String, seconds: float) -> void:
+	var at: Vector3 = record.actor.global_position
+	var index: int = record.data.area
+	_hold(at,seconds)
+	if not multiplayer.get_peers().is_empty():
+		_hold.rpc(at,seconds)
 	for other in world.players.get_children():
-		if other.health>0 and other.global_position.distance_to(at)<70.0:
+		if other.health>0 and other.global_position.distance_to(at)<STAGE:
 			var peer: int = other.get_multiplayer_authority()
 			_provoke(index,peer)
-			world.execution._protected[peer] = Time.get_ticks_msec()+6200
+			world.execution._protected[peer] = Time.get_ticks_msec()+roundi(seconds*1000.0)+1200
 			if peer==multiplayer.get_unique_id():
-				_present(record.id,index,record.data.line)
+				_present(record.id,index,line,mode)
 			else:
-				_present.rpc_id(peer,record.id,index,record.data.line)
+				_present.rpc_id(peer,record.id,index,line,mode)
+
+
+@rpc("authority","call_remote","reliable")
+func _hold(at: Vector3, seconds: float) -> void:
+	preload("res://sim_lod.gd").hold(at,STAGE,seconds)
 
 
 ## Kurzer Auftritt: Kamera fährt auf den Boss zu, Name groß im Bild.
 @rpc("authority","call_remote","reliable")
-func _present(id: int, index: int, line: String) -> void:
+func _present(id: int, index: int, line: String, mode := "") -> void:
 	var record: Dictionary = world.extras.all.get(id,{})
 	var player := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
-	if record.is_empty() or not player or index>=areas.size() or player.phone_raised or world._active_panel!=null or player.tumbling():
+	if record.is_empty() or not player or index>=areas.size() or world._active_panel!=null or player.tumbling():
 		return
 	world.execution._protected[multiplayer.get_unique_id()] = Time.get_ticks_msec()+6200
 	_show_actor = record.actor
 	_show_actor.always_detailed = true
 	_show = 0.0
+	_mode = mode
+	if player.phone_raised and world.phone:
+		world.phone.hide()
 	var area: Dictionary = areas[index]
 	_title.text = str(area.boss.name).to_upper()
 	_title.add_theme_color_override("font_color",Color(RARE_GOLD) if area.boss.has("id") else Color(area.color))
 	_under.text = "%s%s\n%s · %s" % [area.boss.title,", "+str(TRAITS[area.boss.trait]) if area.boss.get("trait","")!="" else "",area.title,area.name]
 	_under.set_meta("line",line)
+	if mode=="tod":
+		_title.text = "%s IST GEFALLEN" % str(area.boss.name).to_upper()
+		_under.text = area.title
+	elif mode=="münze":
+		_title.text = "DIE ZEIT GEHÖRT MIR"
+		_under.text = "Direktor Aurel Kranich"
 	_layer.show()
 	_title.modulate.a = 0.0
 	_under.modulate.a = 0.0
@@ -909,11 +1152,100 @@ func _present(id: int, index: int, line: String) -> void:
 
 
 const SHOW_TIME := 5.0
+const COIN_TIME := 6.0
+## So nah muss man sein, um eine Szene mitzuerleben. Im selben Umkreis steht alles still.
+const STAGE := 60.0
+const TOUGH := 3.1
+var _mode := ""
+var _coin: MeshInstance3D
+
+
+## Er taumelt, geht in die Knie, sagt ein letztes Wort und kippt um.
+func _film_death(actor: Node3D, front: Vector3, side: Vector3, foot: Vector3) -> void:
+	var body: Node3D = actor.body
+	var orbit := lerpf(-0.7,0.9,smoothstep(0.0,SHOW_TIME,_show))
+	var low := smoothstep(1.0,2.0,_show)
+	_place_cam(foot+front.rotated(Vector3.UP,orbit)*lerpf(2.9,2.1,smoothstep(0.0,3.4,_show))+Vector3.UP*lerpf(1.45,0.7,low),foot+Vector3.UP*lerpf(1.30,0.62,low)+front*0.3*smoothstep(3.2,4.0,_show))
+	if _show>1.9 and _under.get_meta("line","")!="":
+		world.extras._say(actor.get_meta("extra"),str(_under.get_meta("line")),1.8)
+		_under.set_meta("line","")
+	if is_instance_valid(body):
+		fall(body,_show)
+
+
+static func fall(body: Node3D, time: float) -> void:
+	var knees := smoothstep(0.9,1.7,time)
+	var drop := smoothstep(3.3,3.9,time)
+	if not body.has_meta("fall_y"):
+		body.set_meta("fall_y",body.position.y)
+	body.position.y = float(body.get_meta("fall_y"))-0.40*knees-0.34*drop
+	body.rotation.x = -1.38*drop
+	body._reach_hand(1,Vector3(0.05,0.24,-0.20),1.0-drop)
+	body._reach_hand(0,Vector3(-0.20,-0.02,-0.12),1.0-drop)
+	body._head.rotation.x = -0.30*knees+sin(time*3.0)*0.05*(1.0-drop)
+	body._torso.rotation.x = -0.18*smoothstep(0.0,0.4,time)
+	body._torso.rotation.z = sin(time*5.0)*0.07*(1.0-knees)
+	for i in 2:
+		body._thighs[i].rotation.x = lerpf(body._thighs[i].rotation.x,0.0,knees)
+		body._shins[i].rotation.x = lerpf(body._shins[i].rotation.x,-1.45,knees*(1.0-drop))
+
+
+## Kranich schnippt eine Münze: Sie trifft, die Zeit zieht sich, und er ist weg.
+func _film_coin(actor: Node3D, front: Vector3, side: Vector3, foot: Vector3) -> void:
+	var body: Node3D = actor.body
+	var player := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
+	if not player:
+		return
+	var hand := foot+Vector3.UP*1.32+front*0.42+side*0.20
+	if not is_instance_valid(_coin):
+		_coin = MeshInstance3D.new()
+		var shape := BoxMesh.new()
+		shape.size = Vector3(0.075,0.075,0.014)
+		_coin.mesh = shape
+		var gold := StandardMaterial3D.new()
+		gold.albedo_color = Color("#ffd76a")
+		gold.emission_enabled = true
+		gold.emission = Color("#63e3ff")
+		gold.emission_energy_multiplier = 0.7
+		_coin.material_override = gold
+		add_child(_coin)
+	var chest: Vector3 = player.global_position+Vector3.UP*0.25
+	_coin.rotation = Vector3(_show*23.0,_show*7.0,0)
+	if _show<2.6:
+		var flip := clampf((_show-1.7)/0.9,0.0,1.0)
+		_coin.global_position = hand+Vector3.UP*sin(flip*PI)*0.75
+		_place_cam(foot+front*lerpf(2.2,1.5,_show/2.6)-side*0.5+Vector3.UP*1.45,foot+Vector3.UP*1.42)
+		if _show>0.5 and _under.get_meta("line","")!="":
+			world.extras._say(actor.get_meta("extra"),str(_under.get_meta("line")),2.4)
+			_under.set_meta("line","")
+	elif _show<3.7:
+		var fly := (_show-2.6)/1.1
+		_coin.global_position = hand.lerp(chest,fly)+Vector3.UP*sin(fly*PI)*0.4
+		var way := hand.direction_to(chest)
+		_place_cam(_coin.global_position-way*0.75+Vector3.UP*0.16,chest)
+	else:
+		if _coin.visible:
+			_coin.hide()
+			if world.heist:
+				world.heist.roof_coin_burst(chest,true,3.4)
+				world.heist._time_effect(0.38,6.5)
+			Sounds.play_effect(player,&"heist_time_stop",-3.0)
+		_place_cam(foot+front*2.6+side*1.1+Vector3.UP*1.2,foot+Vector3.UP*1.2)
+	if is_instance_valid(body):
+		body._reach_hand(1,Vector3(0.17,0.46+0.10*sin(clampf((_show-1.7)/0.4,0.0,1.0)*PI),-0.38),smoothstep(0.7,1.3,_show))
+		body._reach_hand(0,Vector3(-0.21,0.02,0.05),1.0)
+		body._head.rotation.x = 0.10
+	if _show>4.5 and not actor.has_meta("vanished"):
+		actor.set_meta("vanished",true)
+		powers._sign("puff",foot,foot)
+		Sounds.play_at(self,&"heist_time_field",foot,40.0,0.0,1.3)
+		if is_instance_valid(body):
+			body.hide()
 
 
 func _film(delta: float) -> void:
 	_show += delta
-	if _show>=SHOW_TIME or not is_instance_valid(_show_actor) or _show_actor.health<=0:
+	if _show>=(SHOW_TIME if _mode!="münze" else COIN_TIME) or not is_instance_valid(_show_actor) or _show_actor.health<=0 and _mode!="tod":
 		_end_show()
 		return
 	var actor := _show_actor
@@ -924,7 +1256,11 @@ func _film(delta: float) -> void:
 	for other in world.extras.live():
 		if is_instance_valid(other.actor) and other.actor.global_position.distance_to(actor.global_position)<16.0:
 			other.actor.nameplate.hide()
-	if _show<2.1:
+	if _mode=="tod":
+		_film_death(actor,front,side,foot)
+	elif _mode=="münze":
+		_film_coin(actor,front,side,foot)
+	elif _show<2.1:
 		# Tief von unten, langsam heran.
 		var t := _show/2.1
 		_place_cam(foot+front*lerpf(4.6,3.1,t)+side*lerpf(-1.5,-0.7,t)+Vector3.UP*0.45,foot+Vector3.UP*1.15)
@@ -940,7 +1276,7 @@ func _film(delta: float) -> void:
 	var shown := smoothstep(2.2,2.6,_show)*(1.0-smoothstep(SHOW_TIME-0.4,SHOW_TIME,_show))
 	_title.modulate.a = shown
 	_under.modulate.a = shown
-	if is_instance_valid(actor.body):
+	if is_instance_valid(actor.body) and _mode=="":
 		_perform(actor.body,_show)
 	if not _cam.current:
 		_cam.make_current()
@@ -1034,6 +1370,10 @@ func _end_show() -> void:
 	if _show<0.0:
 		return
 	_show = -1.0
+	_mode = ""
+	if is_instance_valid(_coin):
+		_coin.queue_free()
+		_coin = null
 	_layer.hide()
 	world.execution._bars.hide()
 	world.set_scope_only(false)
@@ -1046,6 +1386,7 @@ func _end_show() -> void:
 		player.input_enabled = world._active_panel==null
 		player._set_third_person(player.third_person)
 	_show_actor = null
+	world.minimap.visible = not world._local_in_bar()
 
 
 func _think_boss(record: Dictionary, delta: float) -> void:
@@ -1057,21 +1398,122 @@ func _think_boss(record: Dictionary, delta: float) -> void:
 			actor.response_look = player.global_position
 		world.extras.stand(record,delta,"Tritt auf")
 		return
+	if actor.has_meta("dying"):
+		if not record.data.has("last"):
+			record.data.last = now
+			_finale(record)
+		elif now-float(record.data.last)>(COIN_TIME if record.data.get("escape",false) else SHOW_TIME)-0.25:
+			_finish(record)
+		elif now-float(record.data.last)>0.1:
+			actor.armed = false
+			actor.response_look = Vector3.INF
+		return
 	if player and not world.crime.hidden_in_bar(player.get_multiplayer_authority()):
 		world.extras.attack(actor,player.get_multiplayer_authority(),12.0)
 	if not player:
 		# Niemand mehr da: Er zieht sich zurück und kommt beim nächsten Mal wieder.
 		areas[record.data.area].phase = "held"
+		areas[record.data.area].hunted = now+100.0
 		world.extras.remove(record.id)
 		_publish()
 		return
+	_rage(record,player)
 	if powers.think(record,delta,player):
 		record.label = "Boss"
+		return
+	if _dodge(record,delta,player,now):
 		return
 	if world.population.react_with_sidearm(actor,delta,true):
 		record.label = "Boss"
 		return
 	world.extras.go(record,delta,player.global_position-Vector3.UP*0.85,3.4,"Boss")
+
+
+## Bei zwei Dritteln und einem Drittel dreht er auf: Fähigkeit sofort wieder da und zwei Getreue an seiner Seite.
+func _rage(record: Dictionary, player: CharacterBody3D) -> void:
+	var share: float = record.actor.health/float(record.look.health)
+	var step := 2 if share<0.34 else 1 if share<0.67 else 0
+	var index: int = record.data.area
+	if step<=int(record.data.rage) or areas[index].kind=="uhrwerk":
+		return
+	record.data.rage = step
+	record.data.power_at = 0.0
+	world.extras.say(record,["Jetzt reicht es mir!","War das alles?","Ich fang gerade erst an!"].pick_random(),2.4)
+	var here: Vector3 = record.actor.global_position
+	for i in 2:
+		var spot: Dictionary = world.characters.sidewalk(Vector2(here.x,here.z)+Vector2.from_angle(randf()*TAU)*randf_range(8.0,16.0),1.0 if i==0 else -1.0)
+		if spot.is_empty() or spot.at.distance_to(here)>30.0 or world.characters._blocked(spot.at):
+			continue
+		areas[index].alive = int(areas[index].alive)+1
+		var helper := enlist(index,spot.at,true)
+		helper.data.goal = player.global_position-Vector3.UP*0.85
+		helper.data.raid = world.clock.seconds()+30.0
+
+
+## Bleibt nicht stehen, sondern wechselt zwischen den Schüssen die Stellung.
+func _dodge(record: Dictionary, delta: float, player: CharacterBody3D, now: float) -> bool:
+	var data: Dictionary = record.data
+	var actor: Node3D = record.actor
+	if now>float(data.get("step_at",now+1.5)) and not data.has("step_to"):
+		var way: Vector3 = actor.global_position.direction_to(player.global_position).slide(Vector3.UP).normalized()
+		var goal: Vector3 = actor.global_position+way.cross(Vector3.UP)*(1.0 if randf()<0.5 else -1.0)*randf_range(3.5,6.0)+way*randf_range(-1.0,2.5)
+		var spot: Vector3 = world.population._ground(Vector2(goal.x,goal.z))
+		if absf(spot.y-actor.global_position.y)<1.0 and not world.characters._blocked(spot):
+			data.step_to = spot
+			data.step_end = now+1.1
+	if not data.has("step_at"):
+		data.step_at = now+1.5
+	if data.has("step_to"):
+		actor.response_look = player.global_position
+		if world.extras.go(record,delta,data.step_to,6.2,"Boss") or now>float(data.step_end):
+			data.erase("step_to")
+			data.step_at = now+randf_range(1.6,3.2)
+		return true
+	return false
+
+
+const LAST_WORDS := ["Das … war mein … Viertel …","Nicht … so …","Du … wirst … dich noch umsehen …","Sag meiner Mutter … gar nichts.","Endlich … Feierabend …"]
+const CLOCK_WORDS := ["Genug. Meine Zeit ist kostbar. Deine auch: Sie vergeht jetzt sehr, sehr langsam."]
+
+
+func _finale(record: Dictionary) -> void:
+	var index: int = record.data.area
+	record.data.escape = areas[index].kind=="uhrwerk"
+	for old in world.extras.of(&"gang_double"):
+		world.extras.remove(old.id)
+	record.actor.armed = false
+	_show_all(record,"münze" if record.data.escape else "tod",(CLOCK_WORDS if record.data.escape else LAST_WORDS).pick_random(),COIN_TIME if record.data.escape else SHOW_TIME)
+
+
+func _finish(record: Dictionary) -> void:
+	var actor: Node3D = record.actor
+	if not record.data.escape:
+		actor.remove_meta("dying")
+		actor.set_meta("finished",true)
+		actor.suffer(99999,actor.global_position-actor.global_basis.z,int(actor.last_attacker),0.4)
+		return
+	var index: int = record.data.area
+	world.extras.remove(record.id)
+	areas[index].done = true
+	areas[index].phase = "free"
+	areas[index].until = INF
+	for rest in members(index):
+		world.extras.remove(rest.id)
+	areas[index].alive = 0
+	areas[index].erase("hunted")
+	for peer in world.quests._crew():
+		world.market.reward(peer,2500,150,"Kranich vertrieben")
+	_publish()
+	_tell_all("Kranich ist geflohen. Vesper hat jetzt einen besonderen Auftrag für dich.")
+
+
+## Letzte Bedingung für den Uhrwerk-Auftrag: Kranichs Leute rund ums Zentralamt sind weg und er selbst ist geflohen.
+func _clock_done() -> bool:
+	return areas.any(func(area): return area.kind=="uhrwerk" and area.get("done",false))
+
+
+func clock_open() -> bool:
+	return _clock_done() or areas.is_empty() or world.heist and int(world.heist._save_data().get("completed_count",0))>0
 
 
 func _boss_dead(record: Dictionary, killer: int) -> void:
@@ -1112,4 +1554,4 @@ func _check_clear(index: int) -> void:
 	for peer in world.quests._crew():
 		world.market.reward(peer,1500+int(area.total)*90,120,"%s geräumt" % area.name)
 	_publish()
-	_tell_all("%s gibt es nicht mehr. %s ist frei!" % [area.title,area.name])
+	_tell_all("%s gibt es nicht mehr." % area.title)

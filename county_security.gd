@@ -1018,7 +1018,7 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 
 func _can_watch(source: Node) -> bool:
 	var actor := source as Citizen
-	return not actor or actor.health>0 and not actor.is_injured()
+	return not actor or actor.health>0 and actor.ko==0 and not actor.is_injured()
 
 
 func _send_awareness(peer: int, questions: Array[NodePath]) -> void:
@@ -1981,7 +1981,7 @@ func _subdue(id: String, deadline: float) -> void:
 
 
 func is_subdued(actor: Node3D) -> bool:
-	if actor is Citizen and actor.is_injured():
+	if actor is Citizen and (actor.ko!=0 or actor.is_injured()):
 		return true
 	return float(subdued_until.get(String(actor.name),-1.0))>world.clock.seconds()
 
@@ -1996,6 +1996,9 @@ func pose_subdued(actor: Citizen, delta: float) -> bool:
 		return true
 	if actor.health<=0 or not is_subdued(actor):
 		return false
+	if actor.ko!=0:
+		actor.pose_out(delta)
+		return true
 	actor.armed = false
 	actor.defense_peer = 0
 	actor.response_look = Vector3.INF

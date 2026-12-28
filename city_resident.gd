@@ -14,7 +14,13 @@ var health := 100
 var uniform := false
 var armed := false:
 	set(value):
-		armed = value and not _helpless()
+		armed = value and ko==0 and not _helpless()
+## 0 wach, 1 bewusstlos, 2 festgenommen (county_knockout.gd). Liegt am Boden und tut nichts.
+var ko := 0:
+	set(value):
+		if value!=ko:
+			ko = value
+			_lay_down()
 ## Abgeschossene Arme (Bits wie Gore.ARM). Bewaffnete kämpfen mit dem anderen Arm und einer Pistole weiter; wer
 ## beide verliert (oder unbewaffnet ist), rennt weg. Verbluten tun alle, Kämpfer langsamer.
 var lost_arms := 0
@@ -351,17 +357,26 @@ func investigation_marker() -> Vector3:
 	return global_position+Vector3.UP*1.95
 
 
-func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, heavy := false) -> bool:
+## blade: Messer. Alles andere schlägt nur k. o.; wer schon liegt, stirbt am nächsten Schlag.
+func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, heavy := false, blade := false) -> bool:
+	if get("combat_phase")==null and not has_meta("boss") and ko==0 and not blade and health>0 and visible and execution_pose.x<0.0 and injured_until<0.0 \
+		and (attacker>0 or maxi(amount,34)>=health) and get_parent().get("world") and get_parent().world.get("knockout"):
+		reaction = 0.63
+		last_attacker = attacker
+		knock = (global_position-from).slide(Vector3.UP).normalized()*shove*0.5
+		get_parent().world.knockout.knock(self,attacker)
+		return true
 	wound_power = 1
 	wound_point = Vector3.INF
 	by_hand = true
-	var struck := suffer(amount if uniform else 100 if heavy else maxi(amount,34),from,attacker,shove)
+	var struck := suffer(health if ko!=0 else amount if uniform or has_meta("boss") else 100 if heavy else maxi(amount,34),from,attacker,shove)
 	by_hand = false
 	return struck
 
 
 func receive_shot(amount: int, from: Vector3, attacker: int, shove: float, point := Vector3.INF) -> bool:
-	var damage := amount if uniform or response_uniform=="security" else health
+	# Bosse kippen nicht nach einem Treffer um wie Zivilisten, und kein einzelner Schuss nimmt ihnen zu viel.
+	var damage := mini(amount,65) if has_meta("boss") else amount if uniform or response_uniform=="security" else health
 	if damage>=health:
 		fatal_point = point
 		var hit := point if point.is_finite() else global_position+Vector3.UP*1.1
@@ -397,7 +412,7 @@ func _may_be_injured() -> bool:
 	if has_meta("boss"):
 		return false
 	var headless := wound_power==3 and wound_point.is_finite() and to_local(wound_point).y>1.31
-	if lost_arms!=0 or injured_until>=0.0 or wound_power not in [1,2,3] or headless or is_instance_valid(seated_car) or has_method("patrol"):
+	if ko!=0 or lost_arms!=0 or injured_until>=0.0 or wound_power not in [1,2,3] or headless or is_instance_valid(seated_car) or has_method("patrol"):
 		return false
 	var population := get_parent()
 	return population.has_method("_publish_corpse") and impact_left<=0.0 and randf()<(injure_chance*1.6 if by_hand else injure_chance)
@@ -412,7 +427,7 @@ func _fatal_wound() -> int:
 
 
 func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
-	if health <= 0 or not visible or execution_pose.x>=0.0:
+	if health <= 0 or not visible or execution_pose.x>=0.0 or has_meta("dying"):
 		return false
 	# Die übrigen Schrotkugeln desselben Schusses töten den eben Verletzten nicht.
 	if (injured_until>=0.0 or lost_arms!=0) and get_parent().get("clock") and get_parent().clock.seconds()<_spared_until:
@@ -421,6 +436,12 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 	if has_meta("front_shield") and (-global_basis.z).dot(global_position.direction_to(from).slide(Vector3.UP).normalized())>0.35:
 		# Schilde und Panzerplatten vorn: von hinten oder von der Seite treffen.
 		damage = maxi(1,roundi(damage*0.35))
+	if has_meta("boss") and not has_meta("finished") and multiplayer.is_server():
+		# Bosse sterben nicht einfach so, sie bekommen ihre Szene (county_gangs.gd). Kranich haut vorher ab.
+		var floor_health := roundi(float(get_meta("full_health",health))*0.45) if response_uniform=="kranich" else 1
+		if damage>=health-floor_health:
+			damage = maxi(0,health-floor_health)
+			set_meta("dying",true)
 	var arm := _arm_hit() if multiplayer.is_server() else 0
 	if arm!=0:
 		damage = mini(damage,health-1)
@@ -625,7 +646,7 @@ func _physics_process(delta: float) -> void:
 func walk_to(destination: Vector3, speed: float, delta: float) -> Vector3:
 	var before := global_position
 	if health > 0 and visible:
-		if reaction > 0.34 or impact_left > 0 or is_injured():
+		if reaction > 0.34 or impact_left > 0 or ko!=0 or is_injured():
 			return Vector3.ZERO
 		var target := before.move_toward(destination, speed*delta)
 		var motion := target-before
@@ -685,6 +706,69 @@ func pose_injured(delta: float) -> void:
 		nameplate.text = caption
 
 
+## Bewusstlos auf dem Bauch; festgenommen mit den Händen auf dem Rücken.
+func pose_out(delta: float) -> void:
+	_select_detail(delta)
+	idle_time += delta
+	reaction = maxf(0.0,reaction-delta)
+	armed = false
+	resting = true
+	response_look = Vector3.INF
+	if knock.length_squared()>0.01 and visible:
+		move_and_collide(knock*delta)
+		knock = knock.move_toward(Vector3.ZERO,delta*8.0)
+	_proxy.position = Vector3.ZERO
+	_proxy.scale.y = 1.0
+	_proxy.rotation.x = -PI/2.0
+	if is_instance_valid(_holster):
+		_holster.visible = true
+	if is_instance_valid(body) and body.visible and (_on_screen() or absf(body.rotation.x+PI/2.0)>0.02):
+		body.expression = &"fear" if ko==2 else &"pain"
+		body.animate(delta,Vector2.ZERO,true,0.0,0.35,0.0,0,0.0,duty_weapon,0.0,-1.0,Vector3(1,0,0),Vector2(-1,0),&"",Vector2.ZERO,0.0,false,1)
+		if ko==2:
+			for i in 2:
+				body._reach_hand(i,Vector3(-0.05 if i==0 else 0.05,0.02,0.17),1.0)
+		else:
+			body._reach_hand(0,Vector3(-0.36,0.46,-0.06),1.0)
+			body._reach_hand(1,Vector3(0.34,0.10,-0.05),1.0)
+		_cuffs(ko==2)
+		body.rotation.x = lerpf(body.rotation.x,-PI/2.0,1.0-exp(-9.0*delta))
+		body.position = Vector3(0,lerpf(body.position.y,0.17,1.0-exp(-9.0*delta)),0)
+	var caption := "Festgenommen" if ko==2 else "Bewusstlos"
+	if nameplate.text!=caption:
+		nameplate.text = caption
+
+
+func _cuffs(on: bool) -> void:
+	var ring := body._torso.get_node_or_null("Handschellen") as Node3D
+	if on and not ring:
+		const Props := preload("res://prop_mesh.gd")
+		ring = Node3D.new()
+		ring.name = "Handschellen"
+		body._torso.add_child(ring)
+		var steel := Props.material("#aeb6bd",0.8,0.3)
+		for x in [-0.05,0.05]:
+			Props.box(ring,Vector3(0.075,0.035,0.085),Vector3(x,0.0,0.0),steel)
+		Props.box(ring,Vector3(0.05,0.012,0.012),Vector3.ZERO,steel)
+		ring.position = Vector3(0,0.02,0.17)
+	if ring:
+		ring.visible = on
+
+
+## Die Trefferfläche liegt mit am Boden.
+func _lay_down() -> void:
+	for child in get_children():
+		if child is CollisionShape3D:
+			child.rotation.x = -PI/2.0 if ko!=0 else 0.0
+			child.position.y = 0.30 if ko!=0 else 0.84
+	if ko!=0:
+		armed = false
+		return
+	resting = false
+	if is_instance_valid(body) and not body._torso==null:
+		_cuffs(false)
+
+
 func head_position() -> Vector3:
 	if is_instance_valid(body) and body.visible:
 		return body._head.to_global(Vector3.UP*0.12)
@@ -692,7 +776,7 @@ func head_position() -> Vector3:
 
 
 func _keep_distance(delta: float) -> Vector3:
-	if not visible or health<=0 or resting or is_instance_valid(seated_car) or impact_left>0.0 or reaction>0.3:
+	if not visible or health<=0 or ko!=0 or resting or is_instance_valid(seated_car) or impact_left>0.0 or reaction>0.3:
 		return Vector3.ZERO
 	_spacing_tick -= delta
 	if _spacing_tick<=0.0:
@@ -736,6 +820,9 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 		return
 	if is_injured():
 		pose_injured(delta)
+		return
+	if ko!=0 and health>0:
+		pose_out(delta)
 		return
 	_select_detail(delta)
 	if lost_arms!=0:

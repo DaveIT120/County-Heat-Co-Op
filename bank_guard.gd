@@ -32,6 +32,9 @@ func patrol(seconds: float, delta: float) -> void:
 	if is_injured():
 		pose_injured(delta)
 		return
+	if ko!=0:
+		pose_out(delta)
+		return
 	var next := patrol_position(seconds)
 	var movement := next-global_position
 	global_position = next

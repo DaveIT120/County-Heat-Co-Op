@@ -1,7 +1,8 @@
 extends "res://car_games/car_game.gd"
-## Möbel aufbauen: das echte Modell in Einzelteilen. Teil an seinen blauen Umriss ziehen, Schrauben anziehen.
-## Einfache Möbel haben höchstens fünf Teile und drei Schrauben. Technik kommt verdreht aus dem Karton und braucht am
-## Ende Wasser und/oder Strom: Schläuche und Kabel richtig anschließen, undichte Stellen zudrehen.
+## Möbel aufbauen: das echte Modell in Einzelteilen. Teil an seinen blauen Umriss ziehen, es rastet ein.
+## Einfache Möbel werden nur gesteckt, ohne Schrauben. Technik kommt verdreht aus dem Karton und hat Arbeitsschritte, die
+## zum Gerät passen (WORK): Wandhalter schrauben, Transportsicherung lösen, mit der Wasserwaage ausrichten, Fugen mit
+## Silikon ziehen, Steckteile einrasten, Kabel verlegen, Folie abziehen. Danach Wasser und/oder Strom.
 
 const Props := preload("res://prop_mesh.gd")
 const Pictures := preload("res://item_pictures.gd")
@@ -10,6 +11,14 @@ const READY_MADE := ["rug","planter","ottoman","light_switch"]
 const WATER := ["shower","bath","basin","toilet","kitchen_sink","washing_machine","dishwasher"]
 const POWER := ["fridge","oven","dryer","washing_machine","dishwasher","tv","computer","ceiling_lamp"]
 const SIZE := Vector2(720,380)
+## Gerät: [Schritt nach der Hälfte der Teile, Schritte am Ende]. Geschraubt wird nur, was wirklich an Wand, Decke oder
+## Boden hängt.
+const WORK := {
+	"shower":["bolt",["silicone"]],"bath":["",["level","silicone"]],"basin":["bolt",["silicone"]],"toilet":["",["bolt","silicone"]],
+	"kitchen_sink":["clips",["silicone"]],"washing_machine":["unbolt",["level"]],"dishwasher":["clips",["level"]],
+	"fridge":["clips",["level","foil"]],"oven":["clips",["foil"]],"dryer":["",["level"]],"tv":["bolt",["cable","foil"]],
+	"computer":["clips",["cable"]],"ceiling_lamp":["bolt",[]]}
+const NAMES := {"bolt":"Befestigen","unbolt":"Sicherung lösen","level":"Ausrichten","silicone":"Abdichten","clips":"Einrasten","cable":"Kabel","foil":"Folie"}
 const WIRES := [["L  Phase",Color("#8a5230")],["N  Neutral",Color("#2f6fd6")],["PE  Erde",Color("#7fc23a")]]
 const HOSES := [["KALT",Color("#3f8ff0")],["WARM",Color("#e2492f")]]
 
@@ -32,6 +41,17 @@ var _leaks: Array = []
 var _fixed := 0
 var _calm := 0.0
 var _plan: Array = []
+## Arbeitsschritt, der gerade läuft, und was danach noch kommt.
+var _queue: Array = []
+var _half_done := false
+var _tilt := 0.0
+var _screw := 0.0
+var _still := 0.0
+var _path := PackedVector2Array()
+var _along := 0.0
+var _clips: Array = []
+var _next_clip := 0
+var _peel := {}
 var _blue: StandardMaterial3D
 var _bright: StandardMaterial3D
 
@@ -57,7 +77,11 @@ func setup(host: Node3D, item_of: String) -> void:
 
 
 func _begin() -> void:
-	_plan = ["Teile","Schrauben"]
+	_plan = ["Teile"]
+	var work: Array = WORK.get(kind,["",[]])
+	for step: String in [work[0]]+work[1]:
+		if step!="":
+			_plan.append(NAMES[step])
 	if kind in WATER:
 		_plan.append("Wasser")
 	if kind in POWER:
@@ -134,8 +158,16 @@ func _next_piece() -> void:
 	_phase = "place"
 	_hold = false
 	_bolts.clear()
+	var work: Array = WORK.get(kind,["",[]])
+	if not _half_done and _at>=ceili(_pieces.size()*0.5):
+		_half_done = true
+		if work[0]!="":
+			_queue = [work[0]]
+			_next_work()
+			return
 	if _at>=_pieces.size():
-		_connect_up()
+		_queue = work[1].duplicate()
+		_next_work()
 		return
 	var piece: Dictionary = _pieces[_at]
 	piece.node.show()
@@ -165,23 +197,251 @@ func _seat() -> void:
 	piece.ghost.hide()
 	good(_spot(piece.home))
 	sound(&"heist_plug",-8.0)
-	var tech := technical(kind)
-	# Einfache Möbel: nur jedes zweite Teil wird geschraubt.
-	var count := (2 if tech else 1) if tech or _at%2==1 or _pieces.size()<3 else 0
-	if count==0:
-		_at += 1
-		_next_piece()
+	_at += 1
+	_next_piece()
+
+
+# --- Arbeitsschritte ---
+
+func _next_work() -> void:
+	if _queue.is_empty():
+		if _at>=_pieces.size():
+			_connect_up()
+		else:
+			_next_piece()
 		return
-	_phase = "bolt"
-	_bolts.clear()
-	var box: AABB = Pictures.measure(piece.node)
-	for i in count:
-		var place: Vector3 = piece.home+box.get_center()+Vector3(box.size.x*(0.36 if i==0 else -0.36),box.size.y*0.30*(1.0 if i==0 else -1.0),-box.size.z*0.5)
-		_bolts.append({"at":_spot(place).clamp(Vector2(40,60),SIZE-Vector2(150,40)),"done":false,"angle":0.0})
-	_bolt = -1
-	_turn = 0.0
-	say("Festschrauben: halten und im grünen Bereich loslassen.")
-	hint.text = "[Maus halten] oder [Leertaste halten] Schraube drehen"
+	_phase = _queue.pop_front()
+	_hold = false
+	_still = 0.0
+	var middle := Vector2(SIZE.x*0.40,SIZE.y*0.52)
+	match _phase:
+		"bolt","unbolt":
+			_bolts.clear()
+			for i in 4 if _phase=="unbolt" else 2:
+				var at := middle+(Vector2(-95 if i%2==0 else 95,-62 if i<2 else 62) if _phase=="unbolt" else Vector2(-90 if i==0 else 90,-30))
+				_bolts.append({"at":at,"done":false,"angle":0.0})
+			_bolt = -1
+			_turn = 0.0
+			if _phase=="bolt":
+				say({"ceiling_lamp":"Deckenhalter festschrauben","toilet":"Am Boden festschrauben"}.get(kind,"Wandhalter festschrauben")+": halten und im grünen Bereich loslassen.")
+				hint.text = "[Maus halten] oder [Leertaste halten] Schraube drehen"
+			else:
+				say("Transportsicherung raus! Sonst wandert die Maschine beim Schleudern durchs Haus.")
+				hint.text = "[Maus halten] oder [Leertaste halten] Schraube ganz herausdrehen"
+		"level":
+			_tilt = [-1.0,1.0].pick_random()*randf_range(0.55,0.9)
+			_screw = 0.0
+			say("Mit der Wasserwaage ausrichten: Blase in der Mitte halten.")
+			hint.text = "[Mausrad] oder [A / D] Füße verstellen"
+		"silicone":
+			_path = PackedVector2Array()
+			for i in 41:
+				var t := i/40.0
+				_path.append(Vector2(110+t*430,SIZE.y*0.52+sin(t*PI*2.0)*(34.0+20.0*float(kind=="bath"))))
+			_along = 0.0
+			say("Fuge abdichten: gleichmäßig der Linie nach ziehen, nicht zu schnell.")
+			hint.text = "[Maus halten] am orangen Punkt und die Fuge entlangfahren"
+		"cable":
+			_path = PackedVector2Array([Vector2(90,90),Vector2(230,90),Vector2(230,250),Vector2(380,250),Vector2(380,130),Vector2(520,130),Vector2(520,300),Vector2(600,300)])
+			_along = 0.0
+			say("Kabel durch den Kanal ziehen, ohne es einzuklemmen.")
+			hint.text = "[Maus halten] am Stecker und durch den Kanal führen"
+		"clips":
+			_clips.clear()
+			_next_clip = 0
+			var names: Array = {"computer":["Speicher","Grafikkarte","Lüfter","Festplatte"],"fridge":["Fach oben","Fach Mitte","Gemüsefach","Türfach"],"oven":["Blech","Rost","Schiene L","Schiene R"],
+				"dishwasher":["Korb oben","Korb unten","Besteck","Sieb"]}.get(kind,["Clip 1","Clip 2","Clip 3","Clip 4"])
+			var order := range(4)
+			order.shuffle()
+			for i in 4:
+				_clips.append({"at":Vector2(130+order[i]*130,SIZE.y*0.40+(44.0 if order[i]%2==0 else -26.0)),"name":names[i],"in":0.0,"done":false})
+			say("Der Reihe nach einrasten: halten, bis es klickt.")
+			hint.text = "[Maus halten] auf dem leuchtenden Teil"
+		"foil":
+			_peel.clear()
+			say("Und jetzt das Schönste: Schutzfolie abziehen.")
+			hint.text = "[Maus halten] und über die ganze Fläche ziehen"
+
+
+func _work_done(at: Vector2) -> void:
+	good(at)
+	sound(&"heist_plug",-7.0)
+	_next_work()
+
+
+func _path_length() -> float:
+	var total := 0.0
+	for i in _path.size()-1:
+		total += _path[i].distance_to(_path[i+1])
+	return total
+
+
+func _path_at(along: float) -> Vector2:
+	for i in _path.size()-1:
+		var part := _path[i].distance_to(_path[i+1])
+		if along<=part:
+			return _path[i].lerp(_path[i+1],along/maxf(part,0.01))
+		along -= part
+	return _path[-1]
+
+
+func _work_tick(delta: float) -> void:
+	match _phase:
+		"unbolt":
+			if _bolt>=0:
+				_turn += delta*0.85
+				_bolts[_bolt].angle -= delta*11.0
+				if _quiet<=0.0:
+					_quiet = 0.12
+					sound(&"heist_ratchet",-14.0,1.5-_turn*0.4)
+				if _turn>=1.0:
+					_bolts[_bolt].done = true
+					good(_bolts[_bolt].at)
+					_bolt = -1
+					_turn = 0.0
+					if _bolts.all(func(bolt): return bolt.done):
+						_work_done(SIZE*0.5)
+		"level":
+			_screw += Input.get_axis("move_left","move_right")*delta*0.55
+			var off := _tilt+_screw
+			_still = _still+delta if absf(off)<0.10 else 0.0
+			if _still>1.1:
+				_work_done(Vector2(SIZE.x*0.4,SIZE.y*0.5))
+		"silicone","cable":
+			if not _hold:
+				return
+			var goal := _path_at(_along)
+			var gap := _grab.distance_to(goal)
+			var ahead := _path_at(minf(_along+6.0,_path_length()))
+			var pull := (_grab-goal).dot(goal.direction_to(ahead))
+			var limit := 150.0 if _phase=="silicone" else 260.0
+			if pull>0.0:
+				_along = minf(_along+minf(pull,limit*delta),_path_length())
+				if _quiet<=0.0:
+					_quiet = 0.22
+					sound(&"cloth",-20.0,1.4)
+			if gap>(74.0 if _phase=="silicone" else 46.0):
+				bad("Die Raupe ist abgerissen. Von hier weiter, langsamer." if _phase=="silicone" else "Hängen geblieben. Stecker noch mal greifen.")
+				_hold = false
+			if _along>=_path_length()-1.0:
+				_work_done(_path[-1])
+		"clips":
+			if _hold and _next_clip<_clips.size():
+				var clip: Dictionary = _clips[_next_clip]
+				if clip.at.distance_to(_grab)<46.0:
+					clip.in += delta*1.7
+					if clip.in>=1.0:
+						clip.done = true
+						good(clip.at)
+						sound(&"heist_plug",-9.0,1.2)
+						_hold = false
+						_next_clip += 1
+						if _next_clip>=_clips.size():
+							_work_done(clip.at)
+
+
+const FOIL := Rect2(120,90,380,220)
+const FOIL_GRID := Vector2i(10,6)
+
+
+func _work_input(event: InputEvent, mouse: Vector2) -> void:
+	match _phase:
+		"level":
+			if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				_screw += 0.055 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -0.055
+				sound(&"heist_ratchet",-16.0,1.4)
+		"unbolt":
+			if pressed(event):
+				for i in _bolts.size():
+					if not _bolts[i].done and (event is InputEventKey or _bolts[i].at.distance_to(mouse)<34.0):
+						_bolt = i
+						_turn = 0.0
+						break
+			elif released(event):
+				_bolt = -1
+		"silicone","cable","clips","foil":
+			if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+				_grab = mouse
+				_hold = event.pressed and (_phase in ["clips","foil"] or mouse.distance_to(_path_at(_along))<40.0)
+				if _hold and _phase=="clips" and _next_clip<_clips.size() and _clips[_next_clip].at.distance_to(mouse)>=46.0:
+					_hold = false
+					if _clips.any(func(clip): return clip.at.distance_to(mouse)<46.0):
+						bad("Das geht erst später rein.")
+			elif event is InputEventMouseMotion:
+				_grab = mouse
+				if _phase=="foil" and _hold:
+					var cell := Vector2i(((mouse-FOIL.position)/FOIL.size*Vector2(FOIL_GRID)).floor())
+					for step: Vector2i in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]:
+						var at := cell+step
+						if at.x>=0 and at.y>=0 and at.x<FOIL_GRID.x and at.y<FOIL_GRID.y and not _peel.has(at):
+							_peel[at] = true
+							if _quiet<=0.0:
+								_quiet = 0.10
+								sound(&"cloth",-12.0,1.7)
+					if _peel.size()>=FOIL_GRID.x*FOIL_GRID.y-3:
+						_work_done(FOIL.get_center())
+
+
+func _paint_work(c: Control) -> void:
+	match _phase:
+		"unbolt":
+			for bolt: Dictionary in _bolts:
+				if bolt.done:
+					c.draw_circle(bolt.at,9,Color("#05080a"))
+					continue
+				var out: float = _turn*14.0 if _bolts.find(bolt)==_bolt else 0.0
+				c.draw_circle(bolt.at,15,Color(0.05,0.07,0.08,0.85))
+				draw_bolt(c,bolt.at-Vector2(0,out),10+out*0.2,bolt.angle,DANGER)
+		"level":
+			var middle := Vector2(SIZE.x*0.40,SIZE.y*0.52)
+			var off := clampf(_tilt+_screw,-1.2,1.2)
+			c.draw_set_transform(middle,off*0.12)
+			c.draw_rect(Rect2(-230,-34,460,68),Color("#d9a92e"))
+			c.draw_rect(Rect2(-230,-34,460,68),Color("#5a4310"),false,3.0)
+			c.draw_rect(Rect2(-110,-19,220,38),Color("#b9e08a"))
+			c.draw_rect(Rect2(-110,-19,220,38),DARK,false,2.0)
+			for x in [-24,24]:
+				c.draw_line(Vector2(x,-19),Vector2(x,19),DARK,2.0)
+			var bubble := clampf(-off*105.0,-92.0,92.0)
+			c.draw_rect(Rect2(bubble-17,-12,34,24),Color("#f3ffe0"))
+			c.draw_rect(Rect2(bubble-17,-12,34,24),GOOD if absf(off)<0.10 else DARK,false,3.0)
+			c.draw_set_transform(Vector2.ZERO)
+			label(c,middle+Vector2(0,88),"Gerade! Halten …" if absf(off)<0.10 else "Schief",GOOD if absf(off)<0.10 else ORANGE,17)
+		"silicone","cable":
+			var wide := 8.0 if _phase=="silicone" else 40.0
+			c.draw_polyline(_path,Color("#2a3a44"),wide+6.0,true)
+			c.draw_polyline(_path,Color("#0c1418") if _phase=="cable" else Color("#6a7a84"),wide,true)
+			var laid := PackedVector2Array()
+			var steps_of := maxi(2,ceili(_along/8.0))
+			for i in steps_of+1:
+				laid.append(_path_at(_along*i/steps_of))
+			c.draw_polyline(laid,Color("#f2f4f2") if _phase=="silicone" else Color("#e08a3a"),9.0,true)
+			var tip := _path_at(_along)
+			c.draw_circle(tip,13,ORANGE)
+			c.draw_arc(tip,20.0+sin(time*6.0)*2.0,0,TAU,24,ORANGE,2.0,true)
+			if _phase=="silicone":
+				c.draw_line(tip,tip+Vector2(46,-64),Color("#d8dde0"),15.0,true)
+				c.draw_line(tip,tip+Vector2(14,-20),Color("#e2492f"),7.0,true)
+		"clips":
+			for i in _clips.size():
+				var clip: Dictionary = _clips[i]
+				var tint: Color = GOOD if clip.done else ORANGE if i==_next_clip else METAL
+				var push := (1.0-clampf(clip.in,0.0,1.0))*16.0
+				c.draw_rect(Rect2(clip.at-Vector2(50,30),Vector2(100,60)),Color("#0d1418e0"))
+				c.draw_rect(Rect2(clip.at-Vector2(38,18+push),Vector2(76,36)),tint.darkened(0.25))
+				c.draw_rect(Rect2(clip.at-Vector2(50,30),Vector2(100,60)),tint,false,3.0)
+				label(c,clip.at+Vector2(0,50),clip.name,Color("#e8eef0"),14)
+				label(c,clip.at+Vector2(0,6-push),str(i+1),Color.WHITE,17)
+		"foil":
+			c.draw_rect(FOIL,Color("#1b2126"))
+			c.draw_line(FOIL.position+Vector2(30,FOIL.size.y-20),FOIL.position+Vector2(170,20),Color(1,1,1,0.10),26.0,true)
+			var cell := FOIL.size/Vector2(FOIL_GRID)
+			for x in FOIL_GRID.x:
+				for y in FOIL_GRID.y:
+					if not _peel.has(Vector2i(x,y)):
+						c.draw_rect(Rect2(FOIL.position+Vector2(x,y)*cell,cell),Color(0.55,0.75,0.95,0.62+0.10*float((x+y)%2)))
+			c.draw_rect(FOIL,METAL,false,3.0)
+			label(c,FOIL.get_center()+Vector2(0,FOIL.size.y*0.5+28),"%d %%" % roundi(_peel.size()*100.0/(FOIL_GRID.x*FOIL_GRID.y)),GOOD,17)
 
 
 func _connect_up() -> void:
@@ -195,7 +455,7 @@ func _connect_up() -> void:
 		say("Sicherung ist raus, hoffentlich. Jede Ader an ihre Klemme.")
 	else:
 		_phase = "end"
-		win("Steht. Und es sind sogar nur zwei Schrauben übrig.")
+		win("Steht, läuft, ist dicht." if technical(kind) else "Steht. Ganz ohne Schrauben.")
 		return
 	hint.text = "[Maus] Ende ziehen und auf den passenden Anschluss legen"
 
@@ -227,8 +487,9 @@ func _start_leaks() -> void:
 
 func _tick(delta: float) -> void:
 	_quiet -= delta
-	var steps_all := float(_pieces.size()*2+_plan.size())
-	meter.value = clampf((_at*2+(1 if _phase=="bolt" else 0)+_linked.size()*2)/steps_all,0.0,0.97)
+	var steps_all := float(_pieces.size()+_plan.size()*2-2)
+	meter.value = clampf((_at+maxi(0,_stage())*2)/maxf(1.0,steps_all),0.0,0.97)
+	_work_tick(delta)
 	match _phase:
 		"place":
 			if not _hold:
@@ -266,6 +527,9 @@ func _tick(delta: float) -> void:
 
 func _input_game(event: InputEvent) -> void:
 	var mouse := local_mouse(event)
+	if _phase in ["unbolt","level","silicone","cable","clips","foil"]:
+		_work_input(event,mouse)
+		return
 	match _phase:
 		"place":
 			var piece: Dictionary = _pieces[_at]
@@ -306,8 +570,7 @@ func _input_game(event: InputEvent) -> void:
 				_bolt = -1
 				_turn = 0.0
 				if _bolts.all(func(bolt): return bolt.done):
-					_at += 1
-					_next_piece()
+					_next_work()
 		"Wasser","Strom":
 			if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 				if event.pressed:
@@ -360,6 +623,14 @@ func _plug(mouse: Vector2) -> void:
 			_connect_up()
 
 
+func _stage() -> int:
+	if _phase=="place":
+		return 0
+	if NAMES.has(_phase):
+		return _plan.find(NAMES[_phase])
+	return _plan.find("Wasser") if _phase in ["Wasser","leak"] else _plan.find("Strom") if _phase=="Strom" else _plan.size()
+
+
 func _paint(c: Control, size: Vector2) -> void:
 	# Blaupause im Hintergrund.
 	c.draw_rect(Rect2(Vector2.ZERO,size),Color("#12263a"))
@@ -368,9 +639,9 @@ func _paint(c: Control, size: Vector2) -> void:
 	for y in range(0,int(size.y),24):
 		c.draw_line(Vector2(0,y),Vector2(size.x,y),Color(0.55,0.78,1.0,0.10 if y%96 else 0.20),1.0)
 	if is_instance_valid(_view):
-		c.draw_texture_rect(_view.get_texture(),Rect2(Vector2.ZERO,SIZE),false,Color.WHITE if _phase in ["place","bolt","end"] else Color(1,1,1,0.28))
-	var stage := 0 if _phase=="place" else 1 if _phase=="bolt" else _plan.find("Wasser") if _phase in ["Wasser","leak"] else _plan.find("Strom") if _phase=="Strom" else _plan.size()
-	steps(c,size,_plan,stage)
+		c.draw_texture_rect(_view.get_texture(),Rect2(Vector2.ZERO,SIZE),false,Color.WHITE if _phase in ["place","bolt","unbolt","end"] else Color(1,1,1,0.28))
+	steps(c,size,_plan,_stage())
+	_paint_work(c)
 	match _phase:
 		"place":
 			var goal := _spot(_pieces[_at].home)
@@ -424,9 +695,8 @@ func skip_step() -> void:
 		"place":
 			_pieces[_at].turn = 0
 			_seat()
-		"bolt":
-			_at += 1
-			_next_piece()
+		"bolt","unbolt","level","silicone","cable","clips","foil":
+			_next_work()
 		"Wasser":
 			_linked["Wasser"] = true
 			_connect_up()

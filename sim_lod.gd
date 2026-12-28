@@ -20,6 +20,8 @@ const SPECK_BATCH := 600
 
 static var focus := PackedVector3Array()
 static var tick := 0
+## Während einer Szene stehen Figuren und Autos rund um diesen Ort still: {at, reach, until (ms)}
+static var _held := {}
 var _unsized: Array[WeakRef] = []
 
 
@@ -97,6 +99,18 @@ func _physics_process(_delta: float) -> void:
 	if camera:
 		points.append(camera.global_position)
 	focus = points
+
+
+static func hold(at: Vector3, reach: float, seconds: float) -> void:
+	_held = {"at":at,"reach":reach*reach,"until":Time.get_ticks_msec()+roundi(seconds*1000.0)}
+
+
+static func release() -> void:
+	_held = {}
+
+
+static func held(at: Vector3) -> bool:
+	return not _held.is_empty() and Time.get_ticks_msec()<int(_held.until) and at.distance_squared_to(_held.at)<float(_held.reach)
 
 
 static func distance_squared(at: Vector3) -> float:

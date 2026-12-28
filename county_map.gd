@@ -345,7 +345,16 @@ func _build_footprints() -> void:
 	batch.use_colors = true
 	batch.mesh = mesh
 	var layout: Script = world.get_node("Landscape").heist_layout
-	batch.instance_count = buildings.size()+(2 if layout else 0)
+	var old_town: Array = world.city.infill.houses if world.city.infill else []
+	var first_old: int = buildings.size()+(2 if layout else 0)
+	batch.instance_count = first_old+old_town.size()
+	for i in old_town.size():
+		var house: Array = old_town[i]
+		var turn := Transform2D(-float(house[4]),Vector2(float(house[0]),float(house[1])))
+		turn.x *= float(house[2])
+		turn.y *= float(house[3])
+		batch.set_instance_transform_2d(first_old+i,turn)
+		batch.set_instance_color(first_old+i,Color("#a9a08c"))
 	for i in buildings.size():
 		var site := buildings[i] as Node3D
 		var dimensions: Vector2 = site.footprint

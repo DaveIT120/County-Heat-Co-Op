@@ -1,0 +1,216 @@
+extends Node
+## Faustschläge töten nicht mehr: Der erste Treffer schlägt jeden k. o. (außer Bosse). Wer am Boden liegt, kann
+## festgenommen, liegen gelassen oder umgebracht werden (noch ein Schlag oder Hinrichten). Findet ihn jemand, ruft er
+## die Polizei: Unbeteiligte macht sie los, Diebe, Mörder und Bandenleute nimmt sie mit.
+
+const Citizen := preload("res://city_resident.gd")
+const Sounds := preload("res://field_audio.gd")
+const OUT := Vector2(38.0,55.0)
+## Festgenommene wartet so lange auf die Polizei, danach löst sich das von selbst.
+const PATIENCE := 240.0
+const REACH := 2.1
+const SIGHT := 20.0
+const CRIMINALS := [&"thief",&"psycho",&"gang",&"crooked"]
+
+var world: Node3D
+## Nur Host: {actor, at, until, by, called, freed, caller, ring}
+var fallen: Array = []
+var _tick := 0.0
+
+
+func setup(owner: Node3D) -> void:
+	world = owner
+
+
+func reset_session() -> void:
+	fallen.clear()
+
+
+## Vom Host aufgerufen, wenn eine Faust jemanden getroffen hat.
+func knock(actor: Citizen, peer: int) -> void:
+	if not multiplayer.is_server() or actor.ko!=0 or actor.health<=0:
+		return
+	actor.ko = 1
+	actor.call_progress = -1.0
+	actor.defense_peer = 0
+	actor.panic_until = -1.0
+	world.population.publish_actor(actor)
+	fallen.append({"actor":actor,"until":world.clock.seconds()+randf_range(OUT.x,OUT.y),"by":peer,"called":0.0,"freed":0.0,"next":world.clock.seconds()+2.0})
+	if actor.has_meta("gang"):
+		world.gangs.knocked(actor,peer)
+
+
+## Bewusstloser direkt vor dem Spieler, den man festnehmen kann.
+func target(player: CharacterBody3D) -> Citizen:
+	var best: Citizen = null
+	var gap := REACH
+	for body in get_tree().get_nodes_in_group("county_actor"):
+		if body is Citizen and body.ko==1 and body.health>0 and body.visible:
+			var there: float = body.global_position.distance_to(player.global_position-Vector3.UP*0.8)
+			if there<gap:
+				gap = there
+				best = body
+	return best
+
+
+func request(player: CharacterBody3D) -> void:
+	var victim := target(player)
+	if not victim:
+		return
+	if multiplayer.is_server():
+		_arrest(multiplayer.get_unique_id(),world.population.get_path_to(victim))
+	else:
+		_ask.rpc_id(1,world.population.get_path_to(victim))
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask(path: NodePath) -> void:
+	if multiplayer.is_server():
+		_arrest(multiplayer.get_remote_sender_id(),path)
+
+
+func _arrest(peer: int, path: NodePath) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	var actor := world.population.get_node_or_null(path) as Citizen
+	if not player or player.health<=0 or not actor or actor.ko!=1 or actor.health<=0 or actor.global_position.distance_to(player.global_position)>REACH+1.4:
+		return
+	actor.ko = 2
+	world.population.publish_actor(actor)
+	for entry in fallen:
+		if entry.actor==actor:
+			entry.until = world.clock.seconds()+PATIENCE
+			entry.by = peer
+	if actor.has_meta("gang"):
+		# Verhaftet zählt wie ausgeschaltet.
+		world.gangs.arrested(actor,peer)
+	_click(actor.global_position)
+	if not multiplayer.get_peers().is_empty():
+		_click.rpc(actor.global_position)
+
+
+@rpc("authority","call_remote","unreliable")
+func _click(at: Vector3) -> void:
+	Sounds.play_at(world,&"magazine_in",at+Vector3.UP*0.4,14.0,0.0,1.25)
+
+
+func _physics_process(delta: float) -> void:
+	if fallen.is_empty() or not world.in_game or not multiplayer.is_server():
+		return
+	_tick -= delta
+	if _tick>0.0:
+		return
+	_tick = 0.5
+	var now: float = world.clock.seconds()
+	for i in range(fallen.size()-1,-1,-1):
+		var entry: Dictionary = fallen[i]
+		var actor: Variant = entry.actor
+		if not is_instance_valid(actor) or actor.health<=0 or actor.ko==0:
+			fallen.remove_at(i)
+			continue
+		if _handled(entry,actor,now):
+			fallen.remove_at(i)
+
+
+func _criminal(actor: Citizen) -> bool:
+	var record: Dictionary = world.extras.record_of(actor)
+	return not record.is_empty() and record.kind in CRIMINALS
+
+
+## true, wenn die Sache erledigt ist.
+func _handled(entry: Dictionary, actor: Citizen, now: float) -> bool:
+	if actor.execution_pose.x>=0.0:
+		return false
+	var officer := _officer_near(actor)
+	if officer:
+		if float(entry.freed)<=0.0:
+			entry.freed = now+3.0
+		elif now>float(entry.freed):
+			_resolve(entry,actor)
+			return true
+	else:
+		entry.freed = 0.0
+	if now>float(entry.until):
+		if actor.ko==2 and _criminal(actor):
+			if world.extras.nearest_player(actor.global_position,45.0):
+				return false
+			world.extras.remove(int(actor.get_meta("extra")))
+			return true
+		_wake(entry,actor,true)
+		return true
+	if float(entry.called)<=0.0 and now>float(entry.next):
+		entry.next = now+1.5
+		var witness := _witness(actor)
+		if witness:
+			entry.called = now
+			entry.caller = witness
+			entry.ring = now+3.0
+	elif is_instance_valid(entry.get("caller")):
+		var caller: Citizen = entry.caller
+		if caller.health<=0 or caller.ko!=0 or world.security.is_subdued(caller) or caller.panic_until>=0.0:
+			# Anruf verhindert: Vielleicht findet ihn noch jemand.
+			caller.call_progress = -1.0
+			entry.called = 0.0
+			entry.next = now+6.0
+			entry.erase("caller")
+		elif now<float(entry.ring):
+			caller.response_look = actor.global_position
+			caller.call_progress = clampf(1.0-(float(entry.ring)-now)/3.0,0.0,1.0)
+		else:
+			caller.call_progress = -1.0
+			caller.response_look = Vector3.INF
+			entry.erase("caller")
+			entry.until = maxf(float(entry.until),now+(PATIENCE if actor.ko==2 else 30.0))
+			world.population._report_incident(actor.global_position,0,false)
+	elif float(entry.called)>0.0 and now-float(entry.called)>90.0:
+		entry.called = 0.0
+	return false
+
+
+func _officer_near(actor: Citizen) -> Citizen:
+	for body in get_tree().get_nodes_in_group("county_actor"):
+		if body is Citizen and body!=actor and body.uniform and body.health>0 and body.ko==0 and body.visible and not is_instance_valid(body.seated_car) \
+			and body.global_position.distance_squared_to(actor.global_position)<7.0*7.0 and absf(body.global_position.y-actor.global_position.y)<2.0 and body.defense_peer==0:
+			return body
+	return null
+
+
+func _witness(actor: Citizen) -> Citizen:
+	var chest := actor.global_position+Vector3.UP*0.5
+	for body in get_tree().get_nodes_in_group("county_actor"):
+		if body is Citizen and body!=actor and not body.uniform and body.health>0 and body.ko==0 and body.visible and not is_instance_valid(body.seated_car) and not body.resting \
+			and body.reports_to_police() and body.call_progress<0.0 and body.panic_until<0.0 and not body.has_meta("cashier") and not world.security.is_subdued(body) \
+			and body.global_position.distance_squared_to(chest)<SIGHT*SIGHT and not world.extras.record_of(body).get("kind",&"") in CRIMINALS and world.population._can_see(body,chest):
+			return body
+	return null
+
+
+## Die Polizei ist da.
+func _resolve(entry: Dictionary, actor: Citizen) -> void:
+	if _criminal(actor):
+		var kind: StringName = world.extras.record_of(actor).kind
+		if kind==&"thief":
+			world.characters._give_back(world.extras.record_of(actor))
+		if kind!=&"gang" and int(entry.by)>0 and world.players.has_node(str(entry.by)):
+			world.market.reward(int(entry.by),{&"thief":80,&"psycho":400,&"crooked":250}.get(kind,60),20,{&"thief":"Dieb festgenommen",&"psycho":"Mörder gefasst",&"crooked":"Korrupten Polizisten überführt"}.get(kind,"Festnahme"))
+		world.extras.remove(int(actor.get_meta("extra")))
+		return
+	_wake(entry,actor,false)
+
+
+func _wake(entry: Dictionary, actor: Citizen, scared: bool) -> void:
+	actor.ko = 0
+	actor.health = maxi(actor.health,70)
+	world.population.publish_actor(actor)
+	if actor.has_meta("gang"):
+		world.gangs._provoke(int(actor.get_meta("gang")),int(entry.by))
+	elif scared and not actor.uniform and actor.reports_to_police():
+		var player := world.players.get_node_or_null(str(entry.by)) as Node3D
+		var now: float = world.clock.seconds()
+		actor.panic_until = now+12.0
+		actor.panic_since = now
+		actor.panic_peer = int(entry.by)
+		actor.panic_at = player.global_position if player else actor.global_position
+		actor.panic_saw = false
+		actor.panic_goal = Vector3.INF
+		actor.panic_check = INF
+		actor.navigation.clear()

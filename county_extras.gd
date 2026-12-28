@@ -80,6 +80,7 @@ func _build(id: int, kind: StringName, at: Vector3, yaw: float, look: Dictionary
 	actor.global_position = at
 	actor.rotation.y = yaw
 	actor.health = health
+	actor.set_meta("full_health",int(look.get("health",health)))
 	actor.set_meta("extra",id)
 	if look.has("reach"):
 		actor.detail_reach = float(look.reach)
@@ -180,7 +181,7 @@ func sees(actor: Node3D, player: CharacterBody3D, reach: float, wide := false) -
 	if is_instance_valid(player.vehicle):
 		ignored.append(player.vehicle.get_rid())
 	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye,target,1,ignored)).is_empty() \
-		and not world.ordnance.smoked(eye,target)
+		and not world.ordnance.smoked(eye,target,actor.has_meta("gang"))
 
 
 func nearest_player(at: Vector3, reach := INF) -> CharacterBody3D:
@@ -361,6 +362,8 @@ func _physics_process(delta: float) -> void:
 			record.dead += delta
 			if host and record.dead>3.0:
 				remove(record.id)
+			continue
+		if SimLod.held(actor.global_position) and not actor.has_meta("boss"):
 			continue
 		var step := SimLod.step(actor,delta,70.0,170.0,&"_lod_extra")
 		if step<=0.0:
