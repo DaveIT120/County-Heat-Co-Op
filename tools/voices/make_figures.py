@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Stimmen für Händler, Bosse, Banden, besondere Zivilisten und Passanten (Piper, siehe make_voices.py).
 
-Je Stimme entsteht EINE Datei assets/voice/figuren/<stimme>.ogg mit allen Zeilen hintereinander; wo welche Zeile
-steht, sagt assets/voice/figuren/zeilen.json {stimme: {zeile: [Beginn, Länge]}}. voice_bank.gd spielt nur den Abschnitt.
+Alle Zeilen aller Stimmen liegen hintereinander in assets/voice/figuren.ogg; wo welche Zeile steht, sagt
+assets/voice/figuren.json {stimme: {zeile: [Beginn, Länge]}}. voice_bank.gd spielt nur den Abschnitt.
 
 Aufruf: python tools/voices/make_figures.py --voices <Ordner mit voice-de-*> --lines <lines.json>
 lines.json = {figur: {"lines": [...]}} aus merchants.gd, bosses.gd, gang_looks.gd, boss_powers.gd, county_gangs.gd,
@@ -14,7 +14,7 @@ import make_voices as base
 from piper import PiperVoice
 
 ROOT = base.ROOT
-OUT = os.path.join(ROOT, "assets", "voice", "figuren")
+OUT = os.path.join(ROOT, "assets", "voice")
 T, K, L, E, R = "thorsten-low", "kerstin-low", "karlsson-low", "eva_k-x-low", "ramona-low"
 RAU = "bass=g=6:f=130,acrusher=bits=11:mode=log:mix=0.25"
 MASKE = "highpass=f=260,lowpass=f=2600,volume=1.4"
@@ -87,13 +87,13 @@ def main():
     for n in ("mann_1", "mann_2", "frau_1", "frau_2"):
         texts[n] = set(data["_civil"]["lines"]) | (code["ziel"] if n == "mann_1" else set())
     os.makedirs(OUT, exist_ok=True)
-    loaded, table = {}, {}
+    loaded, table, joined, at = {}, {}, bytearray(), 0
     for who, lines in texts.items():
         name = SPEAKERS[who][0]
         if name not in loaded:
             loaded[name] = PiperVoice.load(os.path.join(args.voices, f"voice-de-{name}", f"de-{name}.onnx"))
         base.SPEAKERS[who] = SPEAKERS[who]
-        joined, table[who], at = bytearray(), {}, 0
+        table[who] = {}
         for line in sorted(lines):
             clip = tempfile.mktemp(suffix=".wav")
             base.render(loaded[name], line.replace("HALALI", "Halali"), who, clip)
@@ -104,13 +104,13 @@ def main():
             table[who][line] = [round(at / 22050, 3), round(count / 22050, 3)]
             joined += frames + b"\0\0" * 6615
             at += count + 6615
-        whole = tempfile.mktemp(suffix=".wav")
-        with wave.open(whole, "wb") as handle:
-            handle.setnchannels(1); handle.setsampwidth(2); handle.setframerate(22050); handle.writeframes(bytes(joined))
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", whole, "-map_metadata", "-1", "-c:a", "libvorbis", "-q:a", "2", os.path.join(OUT, who + ".ogg")], check=True)
-        os.remove(whole)
         print(who, len(lines), flush=True)
-    json.dump(table, open(os.path.join(OUT, "zeilen.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0, sort_keys=True)
+    whole = tempfile.mktemp(suffix=".wav")
+    with wave.open(whole, "wb") as handle:
+        handle.setnchannels(1); handle.setsampwidth(2); handle.setframerate(22050); handle.writeframes(bytes(joined))
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", whole, "-map_metadata", "-1", "-c:a", "libvorbis", "-q:a", "2", os.path.join(OUT, "figuren.ogg")], check=True)
+    os.remove(whole)
+    json.dump(table, open(os.path.join(OUT, "figuren.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0, sort_keys=True)
 
 
 if __name__ == "__main__":

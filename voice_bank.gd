@@ -147,8 +147,8 @@ static func _next(player: AudioStreamPlayer) -> void:
 
 # ---------------------------------------------------------------- Händler, Bosse, Banden, Passanten
 
-## Je Stimme eine Datei mit allen Zeilen, der Plan sagt, wo welche beginnt (tools/voices/make_figures.py).
-const FIGURES := "res://assets/voice/figuren/"
+## Eine Datei mit allen Zeilen aller Stimmen, der Plan sagt, wo welche beginnt (tools/voices/make_figures.py).
+const FIGURES := "res://assets/voice/figuren"
 static var _plan := {}
 static var _planned := false
 
@@ -157,12 +157,12 @@ static var _planned := false
 static func speak(at: Node3D, voice: String, text: String, height := 1.55) -> void:
 	if not _planned:
 		_planned = true
-		var file := FileAccess.open(FIGURES+"zeilen.json",FileAccess.READ)
+		var file := FileAccess.open(FIGURES+".json",FileAccess.READ)
 		if file:
 			_plan = JSON.parse_string(file.get_as_text())
 	var clean := text.trim_prefix("„").trim_suffix("“").strip_edges()
 	var spot: Array = _plan.get(voice,{}).get(clean,[])
-	if spot.is_empty() or not is_instance_valid(at) or not at.is_inside_tree() or not ResourceLoader.exists(FIGURES+voice+".ogg"):
+	if spot.is_empty() or not is_instance_valid(at) or not at.is_inside_tree() or not ResourceLoader.exists(FIGURES+".ogg"):
 		return
 	var player := at.get_node_or_null("Stimme3D") as AudioStreamPlayer3D
 	if not player:
@@ -174,7 +174,7 @@ static func speak(at: Node3D, voice: String, text: String, height := 1.55) -> vo
 		player.volume_db = 2.0
 		player.position.y = height
 		at.add_child(player)
-	player.stream = load(FIGURES+voice+".ogg")
+	player.stream = load(FIGURES+".ogg")
 	player.play(float(spot[0]))
 	var token := randi()
 	player.set_meta("token",token)
