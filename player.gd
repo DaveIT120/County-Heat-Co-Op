@@ -209,6 +209,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority() or not input_enabled or health <= 0 or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
+	if gear.interrupt(event):
+		return
 	if is_instance_valid(vehicle) and vehicle.driver_id==multiplayer.get_unique_id() and event.is_action_pressed("vehicle_autopilot"):
 		field_site.get_parent().waypoints.toggle_drive(self)
 		get_viewport().set_input_as_handled()

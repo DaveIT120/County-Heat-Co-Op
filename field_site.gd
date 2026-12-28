@@ -941,6 +941,41 @@ static func wound_power(weapon: StringName, distance: float) -> int:
 
 
 func looked_at(player: CharacterBody3D) -> StringName:
+	var found := _looked_at(player)
+	return found if found!=&"" or player.car_pose>0.03 else _open_doorway(player)
+
+
+var _doors_near: Array = []
+var _doors_wait := 0
+
+## Offene Türen verschwinden oft in der Wand oder hinter Möbeln. Darum reicht zum Schließen ein Blick in die Öffnung.
+func _open_doorway(player: CharacterBody3D) -> StringName:
+	var view := get_viewport().get_camera_3d()
+	if not view:
+		return &""
+	var eye := view.global_position
+	_doors_wait -= 1
+	if _doors_wait<=0:
+		_doors_wait = 12
+		_doors_near = get_tree().get_nodes_in_group("room_door").filter(func(door): return door.global_position.distance_squared_to(player.global_position)<16.0)
+	var best := 2.7
+	var result := &""
+	for door in _doors_near:
+		if not is_instance_valid(door) or not door.opened or door.has_meta("casino_entrance"):
+			continue
+		var from: Vector3 = door.to_local(eye)
+		var way: Vector3 = door.global_basis.inverse()*-view.global_basis.z
+		if absf(way.z)<0.05:
+			continue
+		var reach := -from.z/way.z
+		var at := from+way*reach
+		if reach>0.05 and reach<best and absf(at.x)<door.doorway_width*0.5+0.12 and at.y>0.0 and at.y<float(door.get_meta("door_height",2.3))+0.1:
+			best = reach
+			result = door.action
+	return result
+
+
+func _looked_at(player: CharacterBody3D) -> StringName:
 	focused_car = player.vehicle if is_instance_valid(player.vehicle) else car
 	var view := get_viewport().get_camera_3d()
 	if not view:

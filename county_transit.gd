@@ -619,6 +619,12 @@ func vehicle_ahead(at: Vector3, direction: Vector2, reach: float) -> bool:
 	return false
 
 
+func _at_station() -> bool:
+	var view := get_viewport().get_camera_3d()
+	const Station := preload("res://county_station.gd")
+	return view!=null and view.global_position.y<-3.0 and Station.HALL.grow(14.0).has_point(Vector2(view.global_position.x,view.global_position.z))
+
+
 func _rail_sound(line: Dictionary,nearby: bool) -> void:
 	var state: int = line.stop
 	var previous: int = line.get("sound_stop",-2)
@@ -628,7 +634,8 @@ func _rail_sound(line: Dictionary,nearby: bool) -> void:
 	line.sound_closing = closing
 	var train: Node3D = line.car
 	var exterior: float = 1.0-cinematic.cabin_mix(train)
-	var audible: bool = nearby and world.in_game and exterior>0.015
+	# Zu hören ist die Bahn nur unten am Hauptbahnhof, nicht in der ganzen Stadt.
+	var audible: bool = nearby and world.in_game and exterior>0.015 and _at_station()
 	var roll: AudioStreamPlayer3D = line.get("roll_audio")
 	var cue: AudioStreamPlayer3D = line.get("exterior_cue")
 	var running: bool = audible and state<0 and line.speed>1.3

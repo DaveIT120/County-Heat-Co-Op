@@ -265,13 +265,24 @@ func can_fire(peer: int, at: Vector3) -> bool:
 func spot(peer: int, at: Vector3, contact := true) -> void:
 	if multiplayer.is_server() and wanted(peer) > 0:
 		var state := _state(peer)
-		state.position = at
+		if not contact and world.lighting.hidden(peer):
+			# Im Dunkeln verborgen: Gemeldet wird nur die Gegend. Genaueres weiß erst, wer ihn wirklich sieht.
+			if not state.position.is_finite() or state.stars<=1 and world.clock.seconds()-float(state.last_seen)>20.0:
+				state.position = _vague(at)
+		else:
+			state.position = at
+		at = state.position
 		state.last_seen = world.clock.seconds()
 		state.lead_time = state.last_seen
 		state.engaged = state.engaged or contact
 		if state.last_seen >= float(state.get("next_lead",0.0)) and not multiplayer.get_peers().is_empty():
 			state.next_lead = state.last_seen+0.40
 			_receive_lead.rpc(peer,at,state.last_seen)
+
+
+func _vague(at: Vector3) -> Vector3:
+	var off := Vector2.from_angle(randf()*TAU)*randf_range(16.0,28.0)
+	return at+Vector3(off.x,0,off.y)
 
 
 @rpc("authority","call_remote","unreliable_ordered")
@@ -728,7 +739,9 @@ func _guess_area(peer: int, player: Node3D, now: float) -> void:
 	state.next_area = now+AREA_INTERVAL
 	var error := minf(AREA_ERROR+(now-float(state.escape_start))*AREA_ERROR_GROWTH,AREA_ERROR_MAX)
 	var offset := Vector2.from_angle(randf()*TAU)*error*randf_range(0.45,1.0)
-	var at := player.global_position+Vector3(offset.x,0,offset.y)
+	# Wer im Dunkeln verborgen ist, wird dort vermutet, wo er zuletzt gesehen wurde.
+	var middle: Vector3 = state.position if world.lighting.hidden(peer) and Vector3(state.position).is_finite() else player.global_position
+	var at := middle+Vector3(offset.x,0,offset.y)
 	_receive_area(peer,at)
 	if not multiplayer.get_peers().is_empty():
 		_receive_area.rpc(peer,at)

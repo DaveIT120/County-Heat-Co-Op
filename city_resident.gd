@@ -715,8 +715,14 @@ func pose_injured(delta: float) -> void:
 		nameplate.text = caption
 
 
+## county_knockout.gd: Bewusstlose liegen als Ragdoll da. true, solange die Puppe zu sehen ist.
+static var sprawl := Callable()
+
+
 ## Bewusstlos auf dem Bauch; festgenommen mit den Händen auf dem Rücken.
 func pose_out(delta: float) -> void:
+	if sprawl.is_valid() and sprawl.call(self,delta):
+		return
 	_select_detail(delta)
 	idle_time += delta
 	reaction = maxf(0.0,reaction-delta)

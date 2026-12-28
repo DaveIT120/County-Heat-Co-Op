@@ -615,6 +615,27 @@ func _ask_clean(id: int) -> void:
 		_begin_clean(multiplayer.get_remote_sender_id(),id)
 
 
+## Wischen abbrechen.
+func request_stop() -> void:
+	if multiplayer.is_server():
+		_stop_clean(multiplayer.get_unique_id())
+	else:
+		_ask_stop.rpc_id(1)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_stop() -> void:
+	if multiplayer.is_server():
+		_stop_clean(multiplayer.get_remote_sender_id())
+
+
+func _stop_clean(peer: int) -> void:
+	if _jobs.erase(peer):
+		_show_clean(peer,0,-1.0)
+		if not multiplayer.get_peers().is_empty():
+			_show_clean.rpc(peer,0,-1.0)
+
+
 func _begin_clean(peer: int, id: int) -> void:
 	var player := world.players.get_node_or_null(str(peer)) as Node3D
 	var place := scene(id)

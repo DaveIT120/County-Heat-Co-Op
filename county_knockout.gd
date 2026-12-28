@@ -20,6 +20,7 @@ var _tick := 0.0
 
 func setup(owner: Node3D) -> void:
 	world = owner
+	Citizen.sprawl = sprawl
 
 
 func reset_session() -> void:
@@ -38,6 +39,118 @@ func knock(actor: Citizen, peer: int) -> void:
 	fallen.append({"actor":actor,"until":world.clock.seconds()+randf_range(OUT.x,OUT.y),"by":peer,"called":0.0,"freed":0.0,"next":world.clock.seconds()+2.0})
 	if actor.has_meta("gang"):
 		world.gangs.knocked(actor,peer)
+
+
+## Bewusstlose sind schlaffe Puppen. Erst beim Festnehmen (oder Hinrichten) liegt wieder die Figur da.
+func sprawl(actor: Citizen, delta: float) -> bool:
+	var brawl: Node = world.brawl
+	if actor.ko!=1 or actor.health<=0 or actor.execution_pose.x>=0.0:
+		if brawl._dolls.has(actor):
+			_settle(actor)
+		return false
+	if not brawl._dolls.has(actor):
+		if not is_instance_valid(actor.body) or not actor.body.visible or not actor.visible or actor.has_meta("sprawled"):
+			return false
+		actor.set_meta("sprawled",true)
+		brawl.drop(actor,actor.knock.limit_length(3.5)*1.25+Vector3.UP*0.9)
+	var doll: Variant = brawl._dolls.get(actor)
+	if not is_instance_valid(doll) or not doll.torso():
+		return false
+	actor.set_meta("sprawled",true)
+	actor.knock = Vector3.ZERO
+	actor.reaction = 0.0
+	actor.body.hide()
+	actor.rotation.y = brawl.heading(doll)
+	if multiplayer.is_server():
+		if doll.is_physics_processing():
+			brawl._put_down(actor,doll.torso().global_position)
+	else:
+		doll.torso().linear_velocity += (actor.global_position-doll.torso().global_position).slide(Vector3.UP)*minf(1.0,delta*4.0)
+	if actor.nameplate.text!="Bewusstlos":
+		actor.nameplate.text = "Bewusstlos"
+	return true
+
+
+func _settle(actor: Citizen) -> void:
+	var doll: Variant = world.brawl._dolls.get(actor)
+	if is_instance_valid(doll) and doll.torso():
+		actor.rotation.y = world.brawl.heading(doll)
+	world.brawl._lift(actor)
+	if is_instance_valid(actor.body):
+		actor.body.rotation.x = -PI/2.0
+		actor.body.position.y = 0.17
+
+
+# ---------------------------------------------------------------- Festgenommene wegtragen
+
+## Festgenommener direkt vor dem Spieler.
+func captive(player: CharacterBody3D) -> Citizen:
+	var best: Citizen = null
+	var gap := REACH
+	for body in get_tree().get_nodes_in_group("county_actor"):
+		if body is Citizen and body.ko==2 and body.health>0 and body.visible and body.execution_pose.x<0.0:
+			var there: float = body.global_position.distance_to(player.global_position-Vector3.UP*0.8)
+			if there<gap:
+				gap = there
+				best = body
+	return best
+
+
+func request_carry(player: CharacterBody3D) -> void:
+	var victim := captive(player)
+	if not victim:
+		return
+	if multiplayer.is_server():
+		_bundle(multiplayer.get_unique_id(),world.population.get_path_to(victim))
+	else:
+		_ask_carry.rpc_id(1,world.population.get_path_to(victim))
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_carry(path: NodePath) -> void:
+	if multiplayer.is_server():
+		_bundle(multiplayer.get_remote_sender_id(),path)
+
+
+## Aus dem Festgenommenen wird ein Bündel, das sich wie eine Leiche tragen und verstecken lässt. Er lebt noch:
+## kein Blut, kein Tatort, kein Mord.
+func _bundle(peer: int, path: NodePath) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	var actor := world.population.get_node_or_null(path) as Citizen
+	if not player or player.health<=0 or not actor or actor.ko!=2 or actor.health<=0 or actor.global_position.distance_to(player.global_position)>REACH+1.6 or world.bodies.carrying(peer):
+		return
+	var id: String = world.bodies.new_id(actor)
+	_tie(path,id,peer)
+	if not multiplayer.get_peers().is_empty():
+		_tie.rpc(path,id,peer)
+	for i in range(fallen.size()-1,-1,-1):
+		if fallen[i].actor==actor:
+			fallen.remove_at(i)
+	world.population.newcomers.died(actor.global_position)
+	world.security.watcher_down(actor)
+	# Er ist aus dem Haus verschwunden, aber nicht tot: Zustand still umstellen.
+	world.population._actor_states[path] = {"health":0,"reaction":0.0,"knock":Vector3.ZERO,"injured":-1.0}
+	actor.health = 0
+	world.bodies.grab(peer,id)
+
+
+@rpc("authority","call_remote","reliable")
+func _tie(path: NodePath, id: String, killer: int) -> void:
+	var actor := world.population.get_node_or_null(path) as Citizen
+	if not actor or not is_instance_valid(actor.body):
+		return
+	var bundle := preload("res://county_ragdoll.gd").new()
+	world.population.add_child(bundle)
+	bundle.add_to_group("county_corpses")
+	bundle.build(actor.global_position,actor.rotation.y,Color("#537686"),Vector3.ZERO,Vector3.INF,actor.body)
+	bundle.set_meta("alive",true)
+	world.bodies.quiet[id] = true
+	world.bodies.adopt(id,bundle,killer)
+	actor.hide()
+	actor.collision_layer = 0
+	actor.nameplate.hide()
+	if not multiplayer.is_server():
+		actor.health = 0
 
 
 ## Bewusstloser direkt vor dem Spieler, den man festnehmen kann.
@@ -90,10 +203,19 @@ func _arrest(peer: int, path: NodePath) -> void:
 
 @rpc("authority","call_remote","unreliable")
 func _click(at: Vector3) -> void:
-	Sounds.play_at(world,&"magazine_in",at+Vector3.UP*0.4,14.0,0.0,1.25)
+	Sounds.play_at(world,&"latch",at+Vector3.UP*0.4,14.0,0.0,1.25)
 
 
 func _physics_process(delta: float) -> void:
+	if world and world.brawl:
+		for actor in world.brawl._dolls.keys():
+			if is_instance_valid(actor) and actor.ko==0 and actor.health>0 and not world.brawl.holds(actor) and actor.has_meta("sprawled"):
+				# Aufgewacht: rappelt sich vom Boden hoch.
+				_settle(actor)
+				actor.body.rotation.x = 0.0
+				actor.body.position.y = 0.84
+				actor.low = 1.0
+				actor.remove_meta("sprawled")
 	if fallen.is_empty() or not world.in_game or not multiplayer.is_server():
 		return
 	_tick -= delta

@@ -3032,6 +3032,8 @@ func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer :
 			temporary = not is_instance_valid(actor.get("body"))
 			source = actor.corpse_model()
 	corpse.build(at,yaw,jacket,push,point,source,wound)
+	if not actor_path.is_empty() and get_node_or_null(actor_path):
+		world.brawl.hand_over(get_node(actor_path),corpse)
 	world.gore.death(point if point.is_finite() else at+Vector3.UP*1.1,push,wound,corpse.skin_color,corpse.hair_color)
 	if (wound&128)==0:
 		world.gore.pool_under(corpse.torso(),randf_range(0.75,1.10))

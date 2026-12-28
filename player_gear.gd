@@ -453,6 +453,9 @@ func _finish_off() -> bool:
 	if _finisher==&"give":
 		site.get_parent().alleys.give(player)
 		return true
+	if _finisher==&"carry_captive":
+		site.get_parent().knockout.request_carry(player)
+		return true
 	if _finisher==&"arrest":
 		site.get_parent().knockout.request(player)
 		return true
@@ -595,7 +598,7 @@ func _gather_options(available: bool, driving: bool) -> void:
 		var box: Node3D = world.storage.near(player,true)
 		if box:
 			var name_text: String = world.storage.label(box)
-			list.append({"id":&"stow_body","key":use,"text":"%s ist voll" % name_text if world.storage.full(box) else "Leiche verstecken (%s)" % name_text,"sign":"box"})
+			list.append({"id":&"stow_body","key":use,"text":"%s ist voll" % name_text if world.storage.full(box) else ("Festgenommenen verstecken (%s)" if world.bodies.alive(world.bodies.carried_by(multiplayer.get_unique_id())) else "Leiche verstecken (%s)") % name_text,"sign":"box"})
 		list.append({"id":&"drop_body","key":use,"text":"Ablegen","sign":"down"})
 		list.append({"id":&"","key":Bindings.display_name(&"fire"),"text":"Darüber werfen" if world.bodies.railing(player)>0.0 else "Werfen","sign":"throw"})
 	elif available and not driving:
@@ -605,6 +608,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 		var kill := {"id":&"execute","key":use,"text":"Hinrichten","sign":"skull"}
 		if free and world.knockout.target(player):
 			list.append({"id":&"arrest","key":use,"text":"Festnehmen","sign":"hand"})
+		if free and world.knockout.captive(player):
+			list.append({"id":&"carry_captive","key":use,"text":"Festgenommenen tragen","sign":"body"})
 		if urgent:
 			list.append(kill)
 		if free and world.execution.stealth_target(player):
@@ -624,9 +629,9 @@ func _gather_options(available: bool, driving: bool) -> void:
 		if free:
 			var hidden: Node3D = world.storage.near(player,false)
 			if hidden:
-				list.append({"id":&"take_body","key":use,"text":"Leiche herausholen (%s)" % world.storage.label(hidden),"sign":"body"})
+				list.append({"id":&"take_body","key":use,"text":("Festgenommenen herausholen (%s)" if world.storage.inside(world.storage.key_of(hidden)).any(world.bodies.alive) else "Leiche herausholen (%s)") % world.storage.label(hidden),"sign":"body"})
 			if world.bodies.reachable(player)!="":
-				list.append({"id":&"grab_body","key":use,"text":"Leiche tragen","sign":"body"})
+				list.append({"id":&"grab_body","key":use,"text":"Festgenommenen tragen" if world.bodies.alive(world.bodies.reachable(player)) else "Leiche tragen","sign":"body"})
 		if free and player.input_enabled:
 			_partner = world.quests.partner(player)
 			if _partner!="":
@@ -839,7 +844,8 @@ func use_medicine(index := -1) -> bool:
 	service_item = item
 	_refresh()
 	_play_sound(&"cloth")
-	var animation := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	var animation := create_tween()
+	_care = animation.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	animation.tween_property(self,"service_pose:x",1.0,2.4 if item==&"bandage" else 4.2)
 	animation.tween_callback(func():
 		end_service_pose()
@@ -1422,6 +1428,30 @@ func reload() -> void:
 			rig.play_action(&"reload_shell")
 		else:
 			_start_action(&"reload")
+
+
+var _care: Tween
+
+## Jede Taste bricht ab, was nur Animation ist: Blut wischen, Waffe ansehen, Verband anlegen.
+## true: Die Taste ist damit verbraucht (sonst finge das Wischen gleich wieder an).
+func interrupt(event: InputEvent) -> bool:
+	var pressed: bool = (event is InputEventKey and not event.echo or event is InputEventMouseButton or event is InputEventJoypadButton) and event.is_pressed()
+	if not pressed or not site:
+		return false
+	if rig.action==&"inspect":
+		rig.cancel_action()
+		return event.is_action("inspect_weapon")
+	if site.get_parent().gore.clean_progress(player.get_multiplayer_authority())>=0.0:
+		site.get_parent().gore.request_stop()
+		return event.is_action("interact")
+	if _care and _care.is_running() and service_pose.y in [-14.0,-17.0]:
+		_care.kill()
+		if service_pose.y==-14.0 and service_item!=&"":
+			inventory.add(service_item,1)
+		end_service_pose()
+		_refresh()
+		return event.is_action("use_medicine")
+	return false
 
 
 func inspect() -> void:

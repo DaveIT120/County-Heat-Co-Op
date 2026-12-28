@@ -1391,6 +1391,15 @@ func _finish_action(finished: StringName) -> void:
 	action_finished.emit(finished)
 
 
+func cancel_action() -> void:
+	if _timeline:
+		_timeline.kill()
+	action = &""
+	for bar in _letterbox:
+		bar.hide()
+	_reset_weapon_pose()
+
+
 func cancel_shell_reload() -> void:
 	if action!=&"reload_shell":
 		return

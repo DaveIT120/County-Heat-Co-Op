@@ -251,7 +251,7 @@ func _clear(peer: int) -> void:
 	fights.erase(peer)
 	if not entry.is_empty() and is_instance_valid(entry.get("foe")) and entry.foe is Citizen:
 		if not fights.values().any(func(other): return other.get("foe")==entry.foe):
-			if _dolls.has(entry.foe):
+			if _dolls.has(entry.foe) and float(entry.get("hp",1.0))>0.0:
 				_lift(entry.foe)
 			entry.foe.low = 0.0
 		entry.foe.brawl = Vector3.ZERO
@@ -746,7 +746,13 @@ func _topple(actor: Citizen, push: Vector3) -> void:
 @rpc("authority","call_remote","reliable")
 func _fall(path: NodePath, push: Vector3) -> void:
 	var actor := world.get_node_or_null(path) as Citizen
-	if not actor or _dolls.has(actor) or not is_instance_valid(actor.body) or not push.is_finite():
+	if actor and push.is_finite():
+		drop(actor,push)
+
+
+## Auf diesem Rechner: Aus der Figur wird eine Ragdoll, bis _lift() sie wieder aufhebt.
+func drop(actor: Citizen, push: Vector3) -> void:
+	if _dolls.has(actor) or not is_instance_valid(actor.body):
 		return
 	actor.brawl = Vector3.ZERO
 	var doll := Ragdoll.new()
@@ -757,6 +763,8 @@ func _fall(path: NodePath, push: Vector3) -> void:
 	for body in doll._parts:
 		body.linear_velocity = push*randf_range(0.85,1.1)
 		body.continuous_cd = true
+		body.linear_damp = 0.12
+		body.angular_damp = 0.7
 	doll.torso().angular_velocity = Vector3.UP.cross(push.slide(Vector3.UP)).normalized()*4.5
 	actor.body.hide()
 	_dolls[actor] = doll
@@ -776,6 +784,28 @@ func _lift(actor: Variant) -> void:
 			actor.body.show()
 	if is_instance_valid(doll):
 		doll.queue_free()
+
+
+## Richtung, in die der Kopf der Puppe zeigt: So dreht sich auch die liegende Figur.
+static func heading(doll: Node3D) -> float:
+	var up: Vector3 = doll.torso().global_basis.y.slide(Vector3.UP)
+	return atan2(-up.x,-up.z) if up.length()>0.05 else 0.0
+
+
+## Die Leiche übernimmt die Lage der Puppe, statt aus dem Stand umzufallen.
+func hand_over(actor: Node3D, corpse: Node3D) -> void:
+	var doll: Variant = _dolls.get(actor)
+	if not is_instance_valid(doll):
+		return
+	var frames := {}
+	for part in doll._parts:
+		frames[part.get_meta("slot","")] = part.global_transform
+	for part in corpse._parts:
+		if frames.has(part.get_meta("slot","-")):
+			part.global_transform = frames[part.get_meta("slot")]
+			part.linear_velocity *= 0.25
+			part.angular_velocity *= 0.2
+	_lift(actor)
 
 
 ## Auf den Boden unter der Stelle, aber nie durch eine Wand.

@@ -21,6 +21,8 @@ func build_door(width: float, height: float, season := 0) -> void:
 	var cell := Vector3i((global_position*10).round())
 	action = StringName("interior_door_%d_%d_%d_%d" % [cell.x,cell.y,cell.z,season])
 	add_to_group(action)
+	add_to_group("room_door")
+	set_meta("door_height",height)
 	door = Props.pivot(self, Vector3(-width/2, 0, 0))
 	_swing = StaticBody3D.new()
 	_swing.set_meta("interaction", action)
