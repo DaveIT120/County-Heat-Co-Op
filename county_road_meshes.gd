@@ -65,8 +65,8 @@ func build(land: Node3D, roads: Node3D) -> void:
 		_commit(root, tile.paint, paint, "Markings")
 		_commit(root, tile.walk, _walk_surface, "CountySidewalk")
 		_commit_pavement(root,tile.walk_collision)
-	# Je 384 m ein Mesh pro Material statt drei Meshes je 128-m-Kachel (Aussehen unverändert).
-	preload("res://static_merge.gd").merge(root,[],384.0)
+	# Je 256 m ein Mesh pro Material statt drei Meshes je 128-m-Kachel (Aussehen unverändert).
+	preload("res://static_merge.gd").merge(root,[],256.0)
 
 
 func _bus_bay(bay: Dictionary) -> void:
@@ -344,4 +344,6 @@ func _commit(parent: Node3D, surface: SurfaceTool, material: Material, label: St
 	instance.mesh = surface.commit()
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Bordsteine und Linien sind vom Boden aus ab hier dünner als ein Pixel (aus der Luft: county_city.gd).
+	instance.visibility_range_end = {"CountySidewalk":430.0,"Markings":330.0}.get(label,0.0)
 	parent.add_child(instance, true)

@@ -947,6 +947,8 @@ func looked_at(player: CharacterBody3D) -> StringName:
 
 
 var _doors_near: Array = []
+var _doors_all: Array = []
+var _doors_found: Array = []
 var _doors_wait := 0
 
 ## Offene Türen verschwinden oft in der Wand oder hinter Möbeln. Darum reicht zum Schließen ein Blick in die Öffnung.
@@ -955,10 +957,19 @@ func _open_doorway(player: CharacterBody3D) -> StringName:
 	if not view:
 		return &""
 	var eye := view.global_position
-	_doors_wait -= 1
-	if _doors_wait<=0:
-		_doors_wait = 12
-		_doors_near = get_tree().get_nodes_in_group("room_door").filter(func(door): return door.global_position.distance_squared_to(player.global_position)<16.0)
+	# Reihum ein Stück der Liste je Bild: Alle Türen im Landkreis auf einmal wären ein Ruckler.
+	if _doors_wait>=_doors_all.size():
+		_doors_near = _doors_found
+		_doors_found = []
+		_doors_all = get_tree().get_nodes_in_group("room_door")
+		_doors_wait = 0
+	var here := player.global_position
+	var until := mini(_doors_wait+190,_doors_all.size())
+	while _doors_wait<until:
+		var door: Variant = _doors_all[_doors_wait]
+		if is_instance_valid(door) and door.global_position.distance_squared_to(here)<20.0:
+			_doors_found.append(door)
+		_doors_wait += 1
 	var best := 2.7
 	var result := &""
 	for door in _doors_near:

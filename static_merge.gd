@@ -100,7 +100,8 @@ static func _take(root: Node3D, part: MeshInstance3D, groups: Dictionary, origin
 	while walk != root:
 		pose = (walk as Node3D).transform * pose
 		walk = walk.get_parent()
-	var at := pose.origin
+	# Mitte des Meshes, nicht des Knotens: Straßenstücke liegen alle im Ursprung und tragen Weltkoordinaten.
+	var at := pose*mesh.get_aabb().get_center()
 	var cell_key := Vector2i(floori(at.x / cell), floori(at.z / cell))
 	var took := false
 	for surface in mesh.get_surface_count():

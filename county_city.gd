@@ -345,10 +345,29 @@ func _layout_visitors() -> PackedVector3Array:
 	return visitors
 
 
+var _far_roads := false
+
+
+## Aus der Luft sieht man Gehwege und Linien viel weiter als von der Straße.
+func _show_far_roads(on: bool) -> void:
+	if on==_far_roads:
+		return
+	_far_roads = on
+	var roads := get_parent().get_node_or_null("RoadGeometry")
+	if not roads:
+		return
+	for piece in roads.get_children():
+		if piece is MeshInstance3D and (piece.visibility_range_end>0.0 or piece.has_meta("near_range")):
+			if not piece.has_meta("near_range"):
+				piece.set_meta("near_range",piece.visibility_range_end)
+			piece.visibility_range_end = 0.0 if on else piece.get_meta("near_range")
+
+
 func _update_render_distance() -> void:
 	var camera := get_viewport().get_camera_3d()
 	if not camera:
 		return
+	_show_far_roads(camera.global_position.y>40.0)
 	var camera_at := Vector2(camera.global_position.x,camera.global_position.z)
 	var clock = get_parent().get_parent().clock
 	var crowded: bool = is_instance_valid(clock) and clock.crowded_combat

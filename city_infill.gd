@@ -209,13 +209,14 @@ func build() -> void:
 		slot.shape = tile.shapes[slot.wall]
 		slot.wall_batch = tile.wall_batch
 		slot.trim_batch = tile.trim_batch
-	# Ferne: die ganze Altstadt in drei Aufrufen, nah liegende Kacheln blendet der Shader aus.
+	# Ferne: jedes Viertel der Altstadt in drei Aufrufen, was hinter der Kamera liegt, fällt weg. Nahe Kacheln blendet der Shader aus.
 	var far_roof := ShaderMaterial.new()
 	far_roof.shader = preload("res://infill_roof.gdshader")
 	far_roof.set_shader_parameter("beyond",NEAR-6.0)
 	far_roof.set_shader_parameter("tile",TILE)
 	for set_of in [[cube,_far,all_walls],[cube,far_roof,all_flat],[prism,far_roof,all_gable]]:
-		_batch(self,set_of[0],set_of[1],set_of[2],Vector3.ZERO,0.0,false)
+		for part in 4:
+			_batch(self,set_of[0],set_of[1],set_of[2].filter(func(entry): return int(entry[0].origin.x>0.0)+2*int(entry[0].origin.z>0.0)==part),Vector3.ZERO,0.0,false)
 	for i in LAMPS:
 		var light := OmniLight3D.new()
 		light.light_color = Color("#ffcf94")
