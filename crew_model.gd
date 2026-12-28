@@ -553,6 +553,8 @@ func _build_uniform() -> void:
 	var navy := Props.material("#202c3a")
 	var badge := Props.material("#e6bc72", 0.55)
 	Props.box(_hips, Vector3(0.345, 0.041, 0.24), Vector3(0, 0.005, 0), navy)
+	# Schlagstock am Gürtel
+	Props.box(_hips, Vector3(0.030, 0.300, 0.030), Vector3(-0.185, -0.130, 0.030), Props.material("#15171a"))
 	var chest_badge := Props.box(_torso, Vector3(0.045, 0.056, 0.010), Vector3(-0.102, 0.312, -0.117), badge)
 	chest_badge.rotation.z = PI * 0.25
 	var cap := Props.pivot(_head, Vector3.ZERO)
@@ -1534,9 +1536,16 @@ func _pose_melee(fists: Vector3) -> void:
 			_reach_hand(index,Melee.boxing(-1.0 if index==0 else 1.0,fists,true),1.0)
 		_hips.rotation.y = -fists.x*fists.y*0.30
 		return
-	var held := Melee.grip(_carried_id,fists,true)
+	var left_blow := fists.x<0.0 and fists.y!=0.0
+	var held := Melee.grip(_carried_id,Vector3(0,0,fists.z) if left_blow else fists,true)
 	_reach_hand(1,held[0],1.0)
-	_reach_hand(0,Vector3(-0.21,0.20,-0.30).lerp(Vector3(-0.12,0.42,-0.30),fists.z),0.85)
+	if left_blow:
+		if fists.y>0.0 and absf(fists.x)<0.95:
+			_swing_arm(0,-1.0,minf(1.0,fists.y),absf(fists.x))
+		else:
+			_reach_hand(0,Vector3(-0.16+maxf(0.0,fists.y)*0.11,0.50,-0.28-maxf(0.0,fists.y)*0.26-minf(0.0,fists.y)*0.14),1.0)
+	else:
+		_reach_hand(0,Vector3(-0.21,0.20,-0.30).lerp(Vector3(-0.12,0.42,-0.30),fists.z),0.85)
 	var toward: Vector3 = held[1]
 	_carry_anchor.global_basis = _torso.global_basis.orthonormalized()*Basis.looking_at(toward,Vector3.BACK if absf(toward.z)<0.93 else Vector3.UP)
 	_hips.rotation.y = -fists.y*0.22

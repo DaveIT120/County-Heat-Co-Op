@@ -31,13 +31,18 @@ var _stun := 0.0
 
 ## Ort und Richtung für die aktuelle Bewegung (pose: Hand, Reichweite, Deckung).
 static func grip(item: StringName, fists: Vector3, third: bool) -> Array:
-	var keys: Array = GRIPS[item][int(third)]
+	var keys: Array = GRIPS.get(item,GRIPS[&"flashlight"])[int(third)]
 	var at: Vector3 = keys[0][0]
 	var toward: Vector3 = keys[0][1]
 	var stage: Array = keys[1] if fists.y<0.0 else keys[2]
 	var share := smoothstep(0.0,0.62,-fists.y) if fists.y<0.0 else minf(1.0,fists.y)
 	at = at.lerp(stage[0],share)+Vector3.UP*(0.07*sin(PI*share) if fists.y>0.0 else 0.0)
 	toward = toward.lerp(stage[1],share).lerp(keys[3][1],fists.z).normalized()
+	var kind := absf(fists.x)
+	if fists.y>0.0 and kind>0.3 and kind<0.95:
+		# Faustkampf (county_brawl.gd CODE): Haken von außen, Körper tief, von oben mit weitem Bogen.
+		var arc := sin(PI*minf(1.0,fists.y))
+		at += Vector3(0.24*arc,0.02,0.0) if kind>0.7 else Vector3(0.02,-0.20*share,-0.04*share) if kind>0.5 else Vector3(0,0.24*arc,0.04*arc)
 	return [at.lerp(keys[3][0],fists.z)+Vector3(0,-0.05,-0.05)*maxf(0.0,fists.y-1.0),toward]
 
 
@@ -85,7 +90,8 @@ func update(delta: float, gear: Node, active: bool) -> void:
 			_heavy = _charge >= HEAVY_TIME
 			_duration = 0.61 if _heavy else 0.36
 			_swing = _duration
-			_hand = -_hand
+			# Eine Waffe liegt immer rechts, nur Fäuste und Schlagring wechseln sich ab.
+			_hand = -_hand if gear.held_item in [&"",&"brass_knuckles"] else 1.0
 			_strike_sent = false
 			_charge = -1.0
 			_released = false

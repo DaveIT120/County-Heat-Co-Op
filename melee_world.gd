@@ -5,6 +5,7 @@ const Car := preload("res://field_car.gd")
 
 const REACH := 2.15
 const Valuables := preload("res://city_valuables.gd")
+const Arms := preload("res://melee_arms.gd")
 const PARRY_MS := 185
 var _guards: Dictionary = {}
 var _next_strike: Dictionary = {}
@@ -72,8 +73,11 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 	var stop: Vector3 = hit.get("position", to)
 	var target := _nearby_peer(peer, from, stop)
 	var population = site.get_parent().population
+	var ring: Node = site.get_parent().brawl
 	if target != null:
 		_hit_player(peer, player, target, heavy, now,not using_tool)
+		if not ring.fights.has(peer):
+			ring.square_off(player,target)
 		return
 	# Durch das Fenster auf den, der im Auto sitzt. Auf Höhe der Scheiben trifft der Strahl kein Blech.
 	if population!=null and (hit.is_empty() or hit.collider is Car):
@@ -94,9 +98,14 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 		if not using_tool:
 			_feedback(peer,5,from,&"glass")
 		site.hit_feedback(peer,&"melee")
+	elif collider.is_in_group("county_actor") and not ring.fights.has(peer) and ring.fair(collider):
+		# Der erste Schlag tut kaum weh, er eröffnet den Kampf.
+		ring.open_with(peer,collider,heavy,held)
+		if population != null and collider.health>0 and not collider.uniform and site.get_parent().crime.masked(peer):
+			population.vision_alert(collider,peer,from,true)
 	elif collider.is_in_group("county_actor"):
 		var damage := (22 if heavy else 10) + (11 if using_tool else 0)
-		if collider.receive_strike(damage,from,peer,3.8 if heavy else 2.4,heavy,held==&"knife"):
+		if collider.receive_strike(damage,from,peer,3.8 if heavy else 2.4,heavy,Arms.blade(held)):
 			site.hit_feedback(peer,&"melee")
 			if population != null:
 				population.actor_hurt(collider,peer)
@@ -146,7 +155,7 @@ func _hit_player(attacker: int, source: CharacterBody3D, target: CharacterBody3D
 	else:
 		if fists:
 			_last_fist_hit[peer] = {"attacker":attacker,"expires":now+550}
-		_feedback(peer,20 if heavy else 9,source.global_position,&"fists_damage" if fists else &"")
+		_feedback(peer,7 if heavy else 4,source.global_position,&"fists_damage" if fists else &"")
 		site.hit_feedback(attacker, &"melee")
 
 

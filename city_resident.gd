@@ -587,6 +587,8 @@ func take_death_items() -> Array:
 		items.append({"id":&"light_vest" if response_uniform in ["military","fbi","ghost"] else &"heavy_vest","quantity":1})
 		if absi(hash(String(name)+"/handschuhe"))%3==0:
 			items.append({"id":&"tactical_gloves","quantity":1})
+	elif uniform and response_uniform=="" and absi(hash(String(name)+"/stock"))%5<3:
+		items.append({"id":&"baton","quantity":1})
 	elif response_uniform=="mafia":
 		items.append({"id":&"cash_bundle","quantity":1})
 		if absi(hash(String(name)+"/handschuhe"))%3==0:

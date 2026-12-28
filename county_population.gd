@@ -4591,6 +4591,17 @@ func _balcony_assignment(data: Dictionary, index: int, site: Node3D) -> String:
 	return "entrance"
 
 
+## Nah genug für den Schlagstock? Bei Leuten ohne Tote immer, sonst nur, wenn der andere keine Waffe zieht.
+func _baton_range(officer: Citizen, suspect: CharacterBody3D, peer: int, gentle: bool, now: float) -> bool:
+	if not suspect or world.brawl.fights.has(peer) or world.tumble.active(peer) or suspect.car_pose>0.03 or suspect.health<=0 or not world.brawl.fair(officer) \
+		or officer.global_position.distance_to(suspect.global_position-Vector3.UP*0.85)>2.1 or not gentle and suspect.has_drawn_firearm():
+		return false
+	if now<float(officer.get_meta("baton_at",0.0)):
+		return false
+	officer.set_meta("baton_at",now+1.1)
+	return randf()<(0.8 if gentle else 0.4)
+
+
 func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta: float) -> void:
 	if officer.health<=0 or officer.impact_left>0.0:
 		officer.armed = false
@@ -4687,7 +4698,9 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 		if officer.armed:
 			if assignment in ["","breach"] and not post.is_finite() and officer.global_position.distance_to(target)<5.4 and _pursuit_same_area(officer.global_position,target):
 				target = officer.global_position
-			if gentle:
+			if multiplayer.is_server() and _baton_range(officer,suspect,data.peer,gentle,now):
+				world.brawl._begin(data.peer,world.get_path_to(officer))
+			elif gentle:
 				if multiplayer.is_server():
 					world.traffic_stops.tase(data.peer,data,officer,suspect,world.field_site.occupied_car(data.peer),7.5,now,delta)
 			elif multiplayer.is_server() and visible_point.is_finite() and world.cover.ready_to_fire(officer) and officer.can_fire_on_sight(suspect.get_instance_id() if suspect else subject.get_instance_id(), now) and now >= officer.next_response_action:

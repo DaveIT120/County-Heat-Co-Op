@@ -577,6 +577,9 @@ func _update_staff(delta: float) -> void:
 	var frame_delta := delta
 	for actor: Citizen in _staff.values():
 		delta = frame_delta
+		if world.brawl.holds(actor):
+			world.brawl.tend(actor,delta)
+			continue
 		if actor.has_meta("stash_guard"):
 			_update_stash_guard(actor,delta)
 			continue

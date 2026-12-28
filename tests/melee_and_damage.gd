@@ -56,20 +56,29 @@ func run() -> void:
 			if quiet:
 				w.execution.request(p)
 				check(w.execution._active.has(1) and (int(w.execution._active[1].style)==item[1] or item[0]==&"knife" and int(w.execution._active[1].style)==11),"%s: eigener lautloser Mord" % item[0])
+				if not w.execution._active.has(1): print("  Ziel ",w.execution.stealth_target(p)," Sterne ",w.crime.wanted(1)," duckt ",p._crouched," Opfer ",victim.health," ",victim.ko," ",victim.global_position," p ",p.global_position," kampf ",w.brawl.fights.keys()," tumble ",w.tumble.active(1)," alarm ",victim.call_progress," ",victim.panic_until," ",victim.armed)
 				await frames(200)
 				check(not is_instance_valid(victim) or victim.health<=0,"%s: Opfer tot" % item[0])
 			else:
 				victim.health = 1
 				victim.injure_chance = 0.0
 				w.field_site.melee._next_strike.clear()
+				victim.health = 100
 				w.field_site.melee._resolve(1,(victim.global_position+Vector3.UP*1.2-(p.global_position+Vector3.UP*0.44)).normalized(),true)
-				if item[0]!=&"knife":
-					check(victim.ko==1 and victim.health>0,"%s: erster Schlag nur k. o." % item[0])
-					w.field_site.melee._next_strike.clear()
-					w.field_site.melee._resolve(1,(victim.global_position+Vector3.UP*0.25-(p.global_position+Vector3.UP*0.44)).normalized(),true)
-				check(victim.health<=0 or victim.is_injured(),"%s: erschlagen" % item[0])
+				check(w.brawl.fights.has(1) and victim.health==100 and victim.ko==0 and w.brawl.fights[1].hp>w.brawl.fights[1].most*0.8,"%s: erster Schlag eröffnet nur den Kampf" % item[0])
+				var blows := 0
+				while w.brawl.fights.has(1) and blows<40:
+					blows += 1
+					w.brawl.fights[1].guard = ""
+					w.brawl._land(1,1,1,1.0)
+					await frames(4)
+				print("  %d Schläge" % blows," ",victim.health," ",victim.ko," inj ",victim.is_injured())
+				check(victim.health<=0 if item[0]==&"knife" else victim.ko==1 and victim.health>0,"%s: %s" % [item[0],"erstochen" if item[0]==&"knife" else "k. o."])
 				await frames(700)
-			check(w.crime.masked(1),"%s: Maske auf (%s)" % [item[0],"leise" if quiet else "Schlag"])
+			if quiet or item[0]==&"knife":
+				check(w.crime.masked(1),"%s: Maske auf (%s)" % [item[0],"leise" if quiet else "Schlag"])
+			w.brawl._end(1,"")
+			w.knockout.fallen.clear(); w.population._remove_cheat_npc(serial)
 			if w.bodies.carrying(1):
 				w.bodies._let_go(1,false)
 			p._wants_crouch = false

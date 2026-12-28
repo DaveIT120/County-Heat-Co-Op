@@ -74,7 +74,7 @@ static func entries(tab: String) -> Array[StringName]:
 		"Sammlerstücke": result.assign(Catalog.COLLECTORS.keys()+Catalog.KEEPSAKES.keys())
 		"Waffen":
 			result.assign(Catalog.WEAPONS.keys())
-			result.append_array([&"knife",&"brass_knuckles",&"flashlight"]+Catalog.THROWN.keys())
+			result.append_array(Catalog.Valuables.MELEE+Catalog.THROWN.keys())
 			_by_rarity(result)
 		"Aufsätze": result.assign(Catalog.PARTS.keys())
 		"Munition": result.assign(Catalog.AMMO.keys())

@@ -6,6 +6,7 @@ extends Node
 ##
 ## Der Host lenkt den Gegner und zählt dessen Kraft. Ob ein Schlag den Spieler trifft, entscheidet sein eigener Rechner.
 
+const Arms := preload("res://melee_arms.gd")
 const Citizen := preload("res://city_resident.gd")
 const Sounds := preload("res://field_audio.gd")
 const Bindings := preload("res://keybindings.gd")
@@ -113,12 +114,12 @@ func _foe(entry: Dictionary) -> Node3D:
 	return entry.foe if is_instance_valid(entry.get("foe")) else null
 
 
-## Wer stellt sich mit den Fäusten? Bewaffnete, Polizei und Bosse nicht, die wehren sich auf ihre Art.
+## Wer stellt sich? Fast alle, Polizisten mit dem Schlagstock. Bosse, Kassierer und Tresorwachen wehren sich auf ihre Art.
 func fair(actor: Citizen) -> bool:
 	if actor.has_meta("ghost"):
 		return not actor.armed and not actor.is_injured() and actor.lost_arms==0
-	return not actor.uniform and not actor.armed and not actor.has_meta("boss") and not actor.has_meta("cashier") and not actor.has_meta("security_guard") \
-		and actor.response_uniform=="" and not actor.is_injured() and not actor.maimed() and actor.defense_peer==0
+	return not actor.has_meta("boss") and not actor.has_meta("cashier") and not actor.has_meta("security_guard") and not actor.has_method("patrol") \
+		and actor.health>0 and actor.ko==0 and not actor.is_injured() and not actor.maimed() and not is_instance_valid(actor.seated_car) and actor.execution_pose.x<0.0
 
 
 func seek(player: CharacterBody3D) -> Node3D:
@@ -181,11 +182,11 @@ func _begin(peer: int, path: NodePath, most := 0.0, skill := -1.0, gentle := fal
 				info.most = other.most
 				info.hp = other.hp
 		if not info.has("hp"):
-			info.most = most if most>0.0 else 170.0 if target.has_meta("boxer") else 95.0 if target.has_meta("gang") or target.has_meta("psycho") else 75.0
+			info.most = most if most>0.0 else 170.0 if target.has_meta("boxer") else 95.0 if target.has_meta("gang") or target.has_meta("psycho") else 120.0 if target.response_uniform in ["swat","military","fbi"] else 92.0 if target.uniform else 75.0
 			info.hp = info.most
 		info.name = str(target.profile.get("owner","Gegner"))
 		info.held = fair(target)
-		info.skill = skill if skill>=0.0 else 0.85 if target.has_meta("boxer") else 0.55 if target.has_meta("gang") else 0.25+0.02*float(posmod(target.get_instance_id(),10))
+		info.skill = skill if skill>=0.0 else 0.85 if target.has_meta("boxer") else 0.55 if target.has_meta("gang") else 0.66 if target.response_uniform in ["swat","military","fbi"] else 0.48 if target.uniform else 0.25+0.02*float(posmod(target.get_instance_id(),10))
 	else:
 		info.name = str(target.appearance.get("name","Mitspieler"))
 		info.held = false
@@ -212,6 +213,31 @@ func _open(peer: int, path: NodePath, info: Dictionary) -> void:
 		stamina = maxf(stamina,0.6)
 		Sounds.play_effect(world,&"cloth",-8.0,0.8)
 		_panel.show()
+
+
+## Host: Der erste Schlag außerhalb des Kampfmodus. Er kostet den Gegner fast nichts und eröffnet den Kampf.
+func open_with(peer: int, actor: Citizen, heavy: bool, item: StringName) -> void:
+	_begin(peer,world.get_path_to(actor))
+	if not fights.has(peer) or fights[peer].get("foe")!=actor:
+		return
+	var entry: Dictionary = fights[peer]
+	entry.hp = maxf(1.0,float(entry.hp)-(6.0 if heavy else 3.5)*minf(1.6,Arms.boost(item,1,STRAIGHT)))
+	_mark(peer,"hit",OVER if heavy else STRAIGHT,1,entry.hp)
+	_set_beat(peer,"stagger",0,0,0.45 if heavy else 0.25)
+	world.population.actor_hurt(actor,peer)
+
+
+## Host: Zwei Spieler geraten aneinander, beide sind sofort im Kampfmodus.
+func square_off(one: CharacterBody3D, two: CharacterBody3D) -> void:
+	for pair in [[one,two],[two,one]]:
+		var peer: int = pair[0].get_multiplayer_authority()
+		if not fights.has(peer) and pair[0].car_pose<0.03 and pair[1].health>0:
+			_begin(peer,world.get_path_to(pair[1]))
+
+
+## Was der Spieler gerade in der Hand hat.
+static func _held(player: Node3D) -> StringName:
+	return player.gear.held_item if is_instance_valid(player.gear) else player.model._carried_id
 
 
 func leave(player: CharacterBody3D) -> void:
@@ -256,6 +282,8 @@ func _clear(peer: int) -> void:
 			if _dolls.has(entry.foe) and float(entry.get("hp",1.0))>0.0:
 				_lift(entry.foe)
 			entry.foe.low = 0.0
+			if is_instance_valid(entry.foe.body) and Arms.of_actor(entry.foe)!=&"":
+				entry.foe.body.set_carried_item(&"")
 		entry.foe.brawl = Vector3.ZERO
 		entry.foe.nameplate.show()
 		entry.foe.brawl_low = 0.0
@@ -280,7 +308,7 @@ func input(event: InputEvent, gear: Node) -> bool:
 	if mine() and floored():
 		return true
 	if not mine():
-		if event.is_action_pressed("reload") and gear._can_use_fists() and gear.held_item in [&"",&"brass_knuckles"]:
+		if event.is_action_pressed("reload") and gear._can_use_fists() and (gear.held_item==&"" or Arms.has(gear.held_item)):
 			begin(gear.player)
 			return true
 		return false
@@ -346,8 +374,9 @@ func throw(type: int, hand: int, power: float) -> void:
 		return
 	if stamina<0.12:
 		power *= 0.5
-	stamina = maxf(0.0,stamina-COST[type]*(0.7+power*0.3))
-	_swing = {"type":type,"hand":hand,"t":0.0,"secs":SWING*(1.25 if type==OVER else 1.0),"power":power,"sent":false}
+	var item := _held(me())
+	stamina = maxf(0.0,stamina-COST[type]*(0.7+power*0.3)*Arms.value(item,hand,"cost"))
+	_swing = {"type":type,"hand":hand,"t":0.0,"secs":SWING*(1.25 if type==OVER else 1.0)*Arms.value(item,hand,"pace"),"power":power,"sent":false}
 	grab = -1
 	_trail.clear()
 	_raise = 0.0
@@ -523,7 +552,8 @@ func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: in
 			_swing = {}
 			_wait = 0.18
 			grab = -1
-			var loss: int = HURT[type]
+			var arm: StringName = Arms.of_actor(foe) if foe is Citizen else &""
+			var loss := roundi(HURT[type]*(1.0+(Arms.boost(arm,1,type)-1.0)*0.55))
 			Sounds.play_effect(world,&"gore_hit" if type==OVER else &"object_impact",-7.0,randf_range(1.1,1.35))
 			if entry.get("gentle",false) and player.health-loss<14:
 				player.hud.show_hit(loss,foe.global_position,0)
@@ -531,7 +561,7 @@ func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: in
 			else:
 				player.apply_damage(loss,foe.global_position,&"",&"torso" if type==BODY else &"head")
 			_bleed_me(type,side)
-			if _sway(type,1.0,player.global_position-foe.global_position):
+			if _sway(type,Arms.value(arm,1,"shove") if arm!=&"" else 1.0,player.global_position-foe.global_position):
 				return
 			_say(["Gerade kassiert","Haken kassiert – Block zur richtigen Seite führen","Bauchtreffer – Block nach unten führen","Von oben – Block nach oben führen oder ausweichen"][type])
 		"blocked":
@@ -594,16 +624,17 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 	if entry.is_empty() or not player:
 		return
 	var foe: Node3D = _foe(entry)
-	if not foe or (foe.global_position-player.global_position).slide(Vector3.UP).length()>RANGE+0.15:
+	var item := _held(player)
+	if not foe or (foe.global_position-player.global_position).slide(Vector3.UP).length()>RANGE+0.15+Arms.value(item,hand,"reach",0.0):
 		return
-	var knuckles: bool = (player.gear.held_item if is_instance_valid(player.gear) else player.model._carried_id)==&"brass_knuckles"
+	var boost := Arms.boost(item,hand,type)
 	if entry.has("rival"):
 		# Linke Hand kommt beim Gegenüber von rechts.
 		var side := 0 if type==STRAIGHT else (1 if hand==0 else -1)
 		if int(entry.rival)==multiplayer.get_unique_id():
-			_struck(peer,type,side,power)
+			_struck(peer,type,side,power*boost)
 		else:
-			_struck.rpc_id(int(entry.rival),peer,type,side,power)
+			_struck.rpc_id(int(entry.rival),peer,type,side,power*boost)
 		world.field_site.melee._last_fist_hit[int(entry.rival)] = {"attacker":peer,"expires":Time.get_ticks_msec()+700}
 		return
 	var actor := foe as Citizen
@@ -614,7 +645,7 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 	if missed:
 		_mark(peer,"missed",type,hand,entry.hp)
 		return
-	var loss: float = POWER[type]*power*(1.5 if knuckles else 1.0)
+	var loss: float = POWER[type]*power*boost
 	if stopped:
 		loss *= 0.15
 	elif beat.kind in ["wind","stagger","down"]:
@@ -624,7 +655,7 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 	var tilt: float = entry.get("tilt",0.0)
 	var topples: bool = tilt>=1.0 and not stopped and not lying
 	if not lying:
-		entry.tilt = minf(1.0,tilt+SHOVE[type]*power*(0.2 if stopped else 1.0))
+		entry.tilt = minf(1.0,tilt+SHOVE[type]*power*Arms.value(item,hand,"shove")*(0.2 if stopped else 1.0))
 	_mark(peer,"blocked" if stopped else "hit",type,hand,entry.hp)
 	if not stopped:
 		world.population.actor_hurt(actor,peer)
@@ -635,8 +666,15 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 			actor.last_attacker = peer
 			actor.reaction = 0.63
 			actor.knock = (actor.global_position-from).slide(Vector3.UP).normalized()*2.2
-			world.knockout.knock(actor,peer)
+			if Arms.blade(item,hand) and not actor.has_meta("boxer"):
+				_stab(actor,peer,from)
+			else:
+				world.knockout.knock(actor,peer)
 			return
+		if Arms.blade(item,hand):
+			_cut(world.get_path_to(actor),0.05)
+			if not multiplayer.get_peers().is_empty():
+				_cut.rpc(world.get_path_to(actor),0.05)
 		if topples:
 			var push: Vector3 = (actor.global_position-player.global_position).slide(Vector3.UP).normalized()
 			if type==HOOK:
@@ -644,6 +682,28 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 			_topple(actor,push*5.4+Vector3.UP*2.0)
 		elif not lying and (beat.kind!="wind" or power*POWER[type]>9.5):
 			_set_beat(peer,"stagger",0,0,0.22+0.10*power)
+
+
+## Mit der Klinge endet es nicht mit einer Ohnmacht.
+func _stab(actor: Citizen, peer: int, from: Vector3) -> void:
+	actor.wound_power = 1
+	actor.wound_point = actor.global_position+Vector3.UP*1.12
+	actor.by_hand = true
+	actor.suffer(maxi(actor.health,200),from,peer,1.6)
+	actor.by_hand = false
+	world.field_site.hit_feedback(peer,&"melee")
+	if actor.health==0:
+		world.crime.force_mask(peer)
+		world.crime.killed(peer,actor.uniform,actor.global_position)
+
+
+## Schnitt: mehr Blut als bei einer Faust.
+@rpc("authority","call_remote","unreliable")
+func _cut(path: NodePath, amount: float) -> void:
+	var actor := world.get_node_or_null(path) as Citizen
+	if actor:
+		actor.stain(amount)
+		world.gore.hit(actor.global_position+Vector3.UP*1.15,-actor.global_basis.z,1)
 
 
 func _mark(peer: int, kind: String, type: int, hand: int, hp: float) -> void:
@@ -908,14 +968,14 @@ func _struck(from: int, type: int, side: int, power: float) -> void:
 	var result := verdict(type,side,player.tilt) if facing>0.2 else "hit"
 	if result=="hit":
 		_shake = 1.0
-		player.apply_damage(roundi(HURT[type]*power*1.2),other.global_position,&"",&"torso" if type==BODY else &"head")
+		player.apply_damage(roundi(HURT[type]*minf(power,2.6)*1.2),other.global_position,&"",&"torso" if type==BODY else &"head")
 		_bleed_me(type,side)
 		_sway(type,power,player.global_position-other.global_position)
 		if type!=BODY:
 			_red_fist.rpc(from)
 		Sounds.play_effect(world,&"object_impact",-7.0,1.2)
 		if not mine():
-			player.gear.notice("%s will boxen: Fäuste heraus und R drücken!" % str(other.appearance.get("name","Mitspieler")))
+			player.gear.notice("%s geht auf dich los: R startet den Kampfmodus!" % str(other.appearance.get("name","Mitspieler")))
 	elif result=="blocked":
 		Sounds.play_effect(world,&"object_impact",-13.0,1.7)
 		player.hud.confirm_hit(&"blocked")
@@ -1021,7 +1081,7 @@ func tend(actor: Citizen, delta: float) -> void:
 	match beat.kind:
 		"wind":
 			var share := past/float(beat.secs)
-			var hand := -float(beat.side) if int(beat.side)!=0 else float(entry.turn)
+			var hand := -float(beat.side) if int(beat.side)!=0 else 1.0 if Arms.of_actor(actor) not in [&"",&"brass_knuckles"] else float(entry.turn)
 			var reach := -smoothstep(0.0,0.72,share)*0.9 if share<0.78 else lerpf(-0.9,1.05,smoothstep(0.78,1.0,share)) if share<1.0 else 1.05*(1.0-smoothstep(1.12,1.75,share))
 			fists = Vector3(hand*CODE[int(beat.type)],reach if absf(reach)>0.004 else 0.004,0.0)
 			low = 0.45*sin(PI*clampf(share*0.8,0.0,1.0)) if int(beat.type)==BODY else 0.0
@@ -1037,6 +1097,8 @@ func tend(actor: Citizen, delta: float) -> void:
 	actor.call_progress = -1.0
 	actor.keep_facing = true
 	actor.nameplate.hide()
+	if is_instance_valid(actor.body):
+		actor.body.set_carried_item(Arms.of_actor(actor))
 	actor.pose(delta,moved,"Kämpft",false)
 	actor.keep_facing = false
 	var jolt: Dictionary = entry.get("jolt",{})

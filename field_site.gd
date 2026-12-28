@@ -165,9 +165,10 @@ func _build_start_court() -> void:
 
 func _build_melee_loot() -> void:
 	var table := _bench(Vector3(-42.6,0.12,4.6),1.75,0.75)
-	for index in 5:
-		var item: StringName = [&"knife",&"brass_knuckles",&"flashlight",&"lockpick",&"boltcutter"][index]
-		var at := Vector3((index-2.0)*0.35,0.97,0.04)
+	var tray := [&"knife",&"brass_knuckles",&"flashlight",&"lockpick",&"boltcutter",&"baton",&"bat",&"machete"]
+	for index in tray.size():
+		var item: StringName = tray[index]
+		var at := Vector3((index-2.0)*0.35,0.97,0.04) if index<5 else Vector3((index-6.0)*0.52,0.97,-0.26)
 		var prop := Props.pivot(table,at)
 		Items.build(prop,item)
 		_add_loot(table,prop,item,item,3 if item == &"lockpick" else 1,at,Vector3(0.32,0.19,0.32))

@@ -6,7 +6,8 @@ const DRINK_CASES := {
 	&"whisky_case":["WHISKY","#a35526","#9b5722"],
 	&"champagne_case":["CHAMPAGNER","#285343","#214334"]
 }
-const MELEE := [&"knife", &"brass_knuckles", &"flashlight"]
+const Arms := preload("res://melee_arms.gd")
+const MELEE := [&"knife", &"brass_knuckles", &"flashlight", &"baton", &"bat", &"crowbar", &"hammer", &"hatchet", &"machete", &"katana"]
 # Display name, stack, trunk footprint, rarity, description, average value.
 const ITEMS := {
 	&"bandage":["Verband",5,Vector2i.ONE,1,"Heilt einen gebrochenen Knochen und 30 Gesundheit.",15],
@@ -23,7 +24,14 @@ const ITEMS := {
 	&"lockpick":["Dietrich",8,Vector2i.ONE,2,"Kleiner Dietrich für Schlösser aller Art.",15],
 	&"knife":["Messer",1,Vector2i.ONE,2,"Nahkampfwaffe für Slot 4.",35],
 	&"flashlight":["Taschenlampe",1,Vector2i.ONE,1,"Schwere Metalllampe für Slot 4. Leuchtet und schlägt zu.",30],
-	&"brass_knuckles":["Schlagring",1,Vector2i.ONE,2,"Nahkampfwaffe für Slot 4.",25],
+	&"brass_knuckles":["Schlagring",1,Vector2i.ONE,2,"Nahkampfwaffe für Slot 4. Sitzt an beiden Händen und macht jeden Schlag härter.",25],
+	&"baton":["Schlagstock",1,Vector2i.ONE,2,"Nahkampfwaffe für Slot 4. Schnell, bringt Gegner aus der Balance.",45],
+	&"bat":["Baseballschläger",1,Vector2i(2,1),2,"Nahkampfwaffe für Slot 4. Langsam, aber ein Haken damit haut fast jeden um.",55],
+	&"crowbar":["Brechstange",1,Vector2i(2,1),1,"Nahkampfwaffe für Slot 4. Schwer und hart, gut von oben.",40],
+	&"hammer":["Hammer",1,Vector2i.ONE,1,"Nahkampfwaffe für Slot 4. Kurze Reichweite, von oben verheerend.",25],
+	&"hatchet":["Beil",1,Vector2i.ONE,3,"Nahkampfwaffe für Slot 4. Klinge, von oben am stärksten.",70],
+	&"machete":["Machete",1,Vector2i(2,1),3,"Nahkampfwaffe für Slot 4. Lange Klinge, stark beim Haken.",95],
+	&"katana":["Katana",1,Vector2i(2,1),5,"Nahkampfwaffe für Slot 4. Die schärfste Klinge im Landkreis, mit großer Reichweite.",900],
 	&"antique_clock":["Kaminuhr",1,Vector2i(2,2),3,"Schwere Sammleruhr. Braucht beide Hände.",125],
 	&"gold_watch":["Goldene Armbanduhr",1,Vector2i.ONE,3,"Elegante Herrenuhr mit goldenem Gehäuse, weißem Zifferblatt und braunem Lederarmband, leicht glänzend",650],
 	&"jewelry_box":["Schmuckkästchen",1,Vector2i.ONE,2,"Kleine Holzschatulle mit Samtinnenfutter, Messingverschluss, halb offen mit Ketten und Ringen",180],
@@ -178,6 +186,8 @@ static func model(root: Node3D,id: StringName) -> void:
 			var lens := Props.cylinder(root,0.032,0.005,Vector3(0,0,-0.160),Props.material("#eef4ff"))
 			lens.rotation.x = PI*0.5
 			Props.box(root,Vector3(0.010,0.006,0.024),Vector3(0,0.022,-0.045),brass)
+		&"baton",&"bat",&"crowbar",&"hammer",&"hatchet",&"machete",&"katana":
+			Arms.model(root,id)
 		&"brass_knuckles":
 			# Vier Ringe über den Knöcheln, davor die Schlagkante.
 			Props.box(root,Vector3(0.104,0.034,0.016),Vector3(0,0,-0.004),brass)

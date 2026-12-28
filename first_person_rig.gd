@@ -1085,7 +1085,11 @@ func _pose_melee(fists: Vector3, executing: bool) -> void:
 			var ring := _carried_twin if index==0 else _carried
 			ring.transform = hand.transform*Transform3D(Basis.IDENTITY,Vector3(0,0.010,-0.052))
 		return
-	var held := Melee.grip(_carried_id,fists,false)
+	# Im Faustkampf schlägt auch die leere linke Hand.
+	var left_blow := fists.x<0.0 and fists.y!=0.0
+	var held := Melee.grip(_carried_id,Vector3(0,0,fists.z) if left_blow else fists,false)
+	if hand_drag.x>0.0:
+		held[0] += Vector3(hand_drag.y*0.17,-hand_drag.z*0.17,0.05)
 	_right.position = held[0]+sway
 	_right.rotation = Vector3(lerpf(0.95,0.35,clampf(fists.y,0.0,1.0)),-0.12,0.10)
 	_carried.position = _right.position
@@ -1095,6 +1099,13 @@ func _pose_melee(fists: Vector3, executing: bool) -> void:
 	if executing:
 		_left.position = Vector3(-0.13,-0.20,-0.68)
 	_left.rotation = Vector3(0.40,0.22,-0.25)
+	if left_blow:
+		if fists.y>0.0 and absf(fists.x)<0.95:
+			_swing_hand(_left,-1.0,fists.y,absf(fists.x))
+		else:
+			_left.position = Vector3(-0.21+maxf(0.0,fists.y)*0.13,-0.17+maxf(0.0,fists.y)*0.05,-0.50-maxf(0.0,fists.y)*0.42-minf(0.0,fists.y)*0.20)
+	elif hand_drag.x<0.0:
+		_left.position += Vector3(hand_drag.y*0.17,-hand_drag.z*0.17,0.05)
 
 
 ## Lautlos von hinten: Messer am Hals, Schlagring in Niere und Schläfe, Taschenlampe auf den Hinterkopf.

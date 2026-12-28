@@ -5,6 +5,7 @@ extends Node3D
 
 const Citizen := preload("res://city_resident.gd")
 const Quests := preload("res://county_quests.gd")
+const Arms := preload("res://melee_arms.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Gore := preload("res://county_gore.gd")
 const Sounds := preload("res://field_audio.gd")
@@ -316,7 +317,7 @@ func _style(player: CharacterBody3D, loaded: bool) -> int:
 		var weapon: StringName = player.gear.weapon_id if player.is_multiplayer_authority() else player._remote_weapon
 		return PISTOL if Catalog.weapon(weapon).style in [&"pistol",&"revolver",&"smg"] else LONG
 	var held: StringName = player.gear.held_item if player.is_multiplayer_authority() else player.model._carried_id
-	return KNIFE if held==&"knife" else FISTS
+	return KNIFE if Arms.blade(held) else FISTS
 
 
 ## Art des lautlosen Mords, je nachdem, was man in der Hand hat.
@@ -324,7 +325,7 @@ func stealth_style(player: CharacterBody3D) -> int:
 	if player.has_drawn_firearm():
 		return CHOKE
 	var held: StringName = player.gear.held_item if player.is_multiplayer_authority() else player.model._carried_id
-	return {&"knife":SLIT,&"brass_knuckles":CRACK,&"flashlight":CLUB}.get(held,CHOKE)
+	return SLIT if Arms.blade(held) else CRACK if held==&"brass_knuckles" else CLUB if Arms.has(held) else CHOKE
 
 
 ## how: &"execute", &"choke", &"strangle" (mit bloßen Händen trotz Waffe) oder leer für das, was gerade geht.
