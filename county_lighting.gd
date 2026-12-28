@@ -76,6 +76,8 @@ func setup(host: Node3D) -> void:
 	_torch_reach.resize(TORCHES)
 	_torch_reach.fill(TORCH_REACH)
 	_own = _spot(Color("#f3f6ff"),12.0,48.0,25.0)
+	# Die eigenen Arme halten die Lampe, sie werfen darin keinen Schatten.
+	_own.shadow_caster_mask &= ~(1<<18)
 	_volumes = preload("res://county_light_volumes.gd").new()
 	add_child(_volumes)
 	_shop_lights = preload("res://shop_lights.gd").new()

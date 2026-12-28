@@ -593,7 +593,11 @@ func _dress_cut(outfit: Dictionary) -> void:
 
 
 ## Blut am Körper mehren; negativ: abwaschen.
+var soaked := 0.0
+
+
 func stain(amount: float) -> void:
+	soaked = 0.0 if amount<0.0 else minf(0.62,maxf(0.16,soaked)+amount)
 	for key in ["crew_body","crew_body_female"]:
 		if amount<0.0:
 			wipe_face()

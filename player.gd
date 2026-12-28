@@ -26,6 +26,7 @@ const CAMERA_OFFSETS := [
 ]
 const AIM_OFFSET := Vector3(0.50, 0.15, 1.12)
 const MODEL_NEAR := 0.62
+const OWN_BACK := 0.26
 const CAR_VIEW_DISTANCE := [0.82, 0.66, 1.2]
 const SYNC_INTERVAL_MS := 50
 const MAX_PREDICTION := 0.10
@@ -184,6 +185,7 @@ func _ready() -> void:
 	if is_multiplayer_authority():
 		camera_arm.add_excluded_object(get_rid())
 		_sync_cameras()
+		camera.cull_mask &= ~OWN_LAYER
 		camera.make_current()
 		model.hide()
 		var layer := CanvasLayer.new()
@@ -306,7 +308,30 @@ func _set_third_person(enabled: bool) -> void:
 		third_person_camera.make_current()
 	else:
 		camera.make_current()
-	model.visible = third_person and camera_arm.get_hit_length() > MODEL_NEAR
+	_show_body()
+
+
+## Kopf und Arme der eigenen Figur liegen auf dieser Ebene, die Ich-Kamera sieht sie nicht: Die Arme dort sind
+## eigene (first_person_rig.gd). Rumpf, Beine und der ganze Schatten bleiben sichtbar.
+const OWN_LAYER := 1<<18
+var _own_tick := 0
+
+
+func _show_body() -> void:
+	if third_person:
+		model.visible = camera_arm.get_hit_length() > MODEL_NEAR
+		model.position.z = 0.0
+		return
+	model.visible = health>0
+	# Die Augen sitzen vor dem Hals, sonst schaut man in die eigene Brust.
+	model.position.z = lerpf(OWN_BACK,0.02,maxf(prone,car_pose))
+	_own_tick -= 1
+	if _own_tick<=0:
+		_own_tick = 15
+		for root: Node3D in [model._head,model._arms[0],model._arms[1]]:
+			for mesh: VisualInstance3D in root.find_children("*","VisualInstance3D",true,false):
+				if not mesh is Light3D:
+					mesh.layers = OWN_LAYER
 
 
 func _wanted_offset() -> Vector3:
@@ -398,8 +423,7 @@ func _measure_vehicle(ridden: Car) -> void:
 func _follow_vehicle(ridden: Car, delta: float) -> void:
 	if _chased==ridden:
 		_chase_heading = lerp_angle(_chase_heading,ridden.horizontal_heading(),1.0-exp(-6.0*delta))
-	if third_person:
-		model.visible = camera_arm.get_hit_length()>MODEL_NEAR
+	_show_body()
 
 
 func _leave_chase_camera() -> void:
@@ -1165,8 +1189,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	var body_velocity := transform.basis.inverse() * traveled_velocity
 	var planar_motion := Vector2(body_velocity.x, body_velocity.z)
 	var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
-	if third_person:
-		model.visible = camera_arm.get_hit_length() > MODEL_NEAR
+	_show_body()
 	_render_and_sync(delta, planar_motion, is_on_floor(), turn_rate)
 
 
@@ -1373,6 +1396,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		tool = &""
 	var paint: Dictionary = gear.finish(gear.weapon_id)
 	model.set_finish(paint)
+	gear.rig.soak(model.soaked)
 	_share_finish(paint)
 	model.animate(delta, planar_motion, grounded, camera.rotation.x, _head_yaw(), turn_rate, kit, car_pose, gear.weapon_id, progress, gear.throw_charge,
 		gear.fists.pose,interaction,tool,_posture,_pose_lean(_car_look_yaw) if car_pose>0.0 else 0.0,lean>0.3)

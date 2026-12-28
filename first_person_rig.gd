@@ -373,6 +373,23 @@ func redden(amount: float) -> void:
 		preload("res://fight_marks.gd").knuckles(hand,amount,Vector3(0,0.012,-0.036),Vector3(0.090,0.054,0.030),5 if hand==_left else 9,(hand.get_meta("palm") as MeshInstance3D).layers)
 
 
+## So blutig wie der Körper (crew_model.stain) sind auch die eigenen Hände und Ärmel.
+var _soak: ShaderMaterial
+var _soaked := 0.0
+
+
+func soak(amount: float) -> void:
+	if is_equal_approx(amount,_soaked):
+		return
+	_soaked = amount
+	if not _soak:
+		_soak = ShaderMaterial.new()
+		_soak.shader = preload("res://arm_blood.gdshader")
+	_soak.set_shader_parameter("blood",amount)
+	for paint: StandardMaterial3D in _skin+[_sleeve,_glove,_band]:
+		paint.next_pass = _soak if amount>0.0 else null
+
+
 func set_skin(tint: Color) -> void:
 	for material in _skin:
 		material.albedo_color = tint

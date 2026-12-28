@@ -106,6 +106,6 @@ func run() -> void:
 		await snap("8sauber"+item)
 		while w.resting.busy(1): await process_frame
 		await frames(5)
-		check(w.resting._blood_of(p.model)<0.01 and p.model.visible==p.third_person,"sauber und angezogen")
+		check(w.resting._blood_of(p.model)<0.01 and p.model.visible,"sauber und angezogen")
 	print("failures: ",failures)
 	quit(failures)
