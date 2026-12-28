@@ -37,8 +37,6 @@ const REST := {"oven":90.0,"toilet":60.0,"dryer":60.0}
 var world: Node3D
 var _boxes := {}
 var _aim := {}
-## Möbel im eigenen Haus, auf das man gerade schaut: {key, id, label}. Kann man versetzen.
-var movable := {}
 var _wait := 0.0
 var _tick := 0.0
 var _game: Control
@@ -100,13 +98,11 @@ func prompt(player: CharacterBody3D) -> String:
 	_wait -= get_physics_process_delta_time()
 	if _wait<=0.0:
 		_wait = 0.12
-		movable = {}
 		_aim = {} if is_instance_valid(_game) or player.gear.busy() or player.gear._focus!=&"" or world.furniture.placing() or world.resting.busy(multiplayer.get_unique_id()) else _find(player)
 	return str(_aim.get("text",""))
 
 
 func _find(player: CharacterBody3D) -> Dictionary:
-	movable = {}
 	var eye: Vector3 = player.camera.global_position
 	var way: Vector3 = -player.camera.global_basis.z
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye,eye+way*REACH,1,[player.get_rid()]))
@@ -120,8 +116,6 @@ func _find(player: CharacterBody3D) -> Dictionary:
 		return {}
 	var aim := {"key":key,"id":int(entry.id),"item":item,"at":prop.to_local(hit.position),"prop":prop}
 	var label := str(world.furniture.STOCK[item][0])
-	if world.furniture.home_for(multiplayer.get_unique_id())==key:
-		movable = {"key":key,"id":int(entry.id),"label":label}
 	if entry.get("raw",false):
 		aim.act = "build"
 		aim.text = "%s aufbauen" % label

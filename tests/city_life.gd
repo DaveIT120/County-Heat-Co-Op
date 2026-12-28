@@ -133,7 +133,7 @@ func run() -> void:
 	var list: Array = w.property_owners[key].furniture
 	check(absf(float(list[0].yaw)-0.7)<0.01 and list[1].at.distance_to(list[0].at)<0.6 and absf(float(list[1].yaw)-0.7)<0.01 and fur._prop(501).global_position.distance_to(list[0].at)<0.01,"versetzt und gedreht, was darauf steht, kommt mit")
 	fur.start_moving(key,502); fur.pack(); await frames(3)
-	check(int(fur.stock_of(key).get("computer",0))==1 and not fur.placing(),"ins Lager zurück")
+	check(int(fur.stock_of(key).get("computer",0))==1 and fur.placing(),"ins Lager zurück"); fur.cancel()
 	# Paketwagen bleibt auf der Straße
 	var route: PackedVector2Array = fur._delivery_route(home); var away: PackedVector2Array = fur._way_off(route); var off := 0
 	for q in away: off += int(not w.population._street_at(q) and w.city.infill.solid(Vector2i(q.floor())))

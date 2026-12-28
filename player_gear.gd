@@ -441,11 +441,6 @@ func _finish_off() -> bool:
 	if _finisher==&"quest":
 		site.get_parent().open_contact(_partner)
 		return true
-	if _finisher==&"move_furniture":
-		var piece: Dictionary = site.get_parent().home_use.movable
-		if not piece.is_empty():
-			site.get_parent().furniture.start_moving(piece.key,piece.id)
-		return true
 	if String(_finisher).begins_with("under:"):
 		site.get_parent().undercity.act(player,String(_finisher).trim_prefix("under:"))
 		return true
@@ -646,8 +641,6 @@ func _gather_options(available: bool, driving: bool) -> void:
 				list.append({"id":&"find","key":use,"text":"Fund mitnehmen","sign":"box"})
 		if free and player.input_enabled and world.alleys.beggar(player):
 			list.append({"id":&"give","key":use,"text":"$%d geben" % world.alleys.GIFT,"sign":"hand"})
-		if free and not world.home_use.movable.is_empty() and not world.furniture.placing():
-			list.append({"id":&"move_furniture","key":use,"text":"%s versetzen oder einlagern" % world.home_use.movable.label,"sign":"box"})
 		if _cleanable:
 			list.append({"id":&"clean","key":use,"text":"Blut wegwischen","sign":"drop"})
 	else:

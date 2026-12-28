@@ -46,7 +46,13 @@ void fragment() {
 	float depth = texture(depth_view, SCREEN_UV).r;
 	vec4 seen = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, depth) * 2.0 - 1.0, 1.0);
 	vec3 at = (to_house * INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz;
-	bool indoors = abs(at.x) < bounds.x && abs(at.z) < bounds.y && at.y > bounds.z && at.y < bounds.w;
+	vec3 eye = (to_house * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+	vec3 normal = normalize(cross(dFdx(at), dFdy(at)) + vec3(0.0, 1e-7, 0.0));
+	normal *= sign(dot(normal, eye - at) + 1e-6);
+	// Wände liegen genau auf der Raumgrenze. Ohne diesen Schritt ins Zimmer hinein entscheidet das Rauschen
+	// der Tiefe, zu welchem Raum sie gehören, und die Wand flackert.
+	vec3 spot = at + normal * 0.045 + normalize(eye - at) * 0.02;
+	bool indoors = abs(spot.x) < bounds.x && abs(spot.z) < bounds.y && spot.y > bounds.z && spot.y < bounds.w;
 	if (!indoors && (door_count + gate_count == 0 || abs(at.x) > bounds.x + 8.0 || abs(at.z) > bounds.y + 8.0 || abs(at.y) > 5.0)) {
 		discard;
 	}
@@ -55,9 +61,9 @@ void fragment() {
 		// Liegt eine Stelle in keinem Raum (Wände, Nischen), gilt der nächste: nie grundlos schwarz.
 		float nearest = 1e6;
 		for (int i = 0; i < room_count; i++) {
-			vec2 off = abs(at.xz - room_rect[i].xy) - room_rect[i].zw;
+			vec2 off = abs(spot.xz - room_rect[i].xy) - room_rect[i].zw;
 			float gap = max(off.x, off.y);
-			if (gap < nearest && at.y > room_info[i].x && at.y <= room_info[i].y) {
+			if (gap < nearest && spot.y > room_info[i].x && spot.y <= room_info[i].y) {
 				nearest = gap;
 				room = i;
 				if (gap <= 0.0) {
@@ -67,9 +73,6 @@ void fragment() {
 		}
 	}
 	vec3 scene = texture(screen_view, SCREEN_UV).rgb;
-	vec3 eye = (to_house * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
-	vec3 normal = normalize(cross(dFdx(at), dFdy(at)) + vec3(0.0, 1e-7, 0.0));
-	normal *= sign(dot(normal, eye - at) + 1e-6);
 	vec3 result = indoors ? scene * DARK_ROOM : scene;
 	if (room >= 0 && room_info[room].z > 0.5) {
 		vec3 lamp = vec3(room_rect[room].x, room_info[room].y - 0.55, room_rect[room].y);

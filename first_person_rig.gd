@@ -361,6 +361,7 @@ func set_equipped(equipped: bool) -> void:
 
 
 var _red := 0.0
+var _guard_lift := 0.0
 
 
 ## Blut an den eigenen Knöcheln nach einer Schlägerei.
@@ -584,6 +585,10 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	if _reload_shell:
 		_reload_shell.hide()
 	_surface.visible = visible_view
+	_guard_lift = 0.0
+	if fists.z>1.5:
+		_guard_lift = fists.z-3.0
+		fists.z = 1.0
 	var executing := service.x >= 0.0 and service.y <= -20.0
 	var servicing := service.x >= 0.0 and not executing
 	if executing:
@@ -1154,7 +1159,7 @@ func _pose_fists(fists: Vector3) -> void:
 		hand.rotation = Vector3(-0.18 + windup - fists.z * 0.55, side * (0.10 + push * 0.32), side * (0.27 - push * 0.18 + fists.z * 0.42))
 		if fists.y == 0.0 and fists.z > 0.9:
 			# Block: Die Arme gehen dorthin, wohin die Maus sie führt; geduckt vor den Bauch.
-			hand.position += Vector3(fists.x * 0.17, -0.02 * absf(fists.x) - _crouching * 0.13, -0.03)
+			hand.position += Vector3(fists.x * 0.17, -0.02 * absf(fists.x) - _guard_lift * 0.15, -0.03)
 			hand.rotation.z -= fists.x * 0.35
 		if hand_drag.x == side:
 			hand.position += Vector3(hand_drag.y * 0.17, -hand_drag.z * 0.17, 0.05 + maxf(0.0, -hand_drag.z) * 0.05)

@@ -37,6 +37,14 @@ func _ready() -> void:
 		plan.custom_minimum_size.y = 36
 		plan.pressed.connect(remodel)
 		left.add_child(plan)
+	var mode := Button.new()
+	mode.text = "Baumodus starten" if inside else "Baumodus nur in deinem Haus"
+	mode.tooltip_text = "Stehende Möbel versetzen, drehen und einlagern"
+	mode.disabled = not inside
+	mode.focus_mode = FOCUS_NONE
+	mode.custom_minimum_size.y = 40
+	mode.pressed.connect(func(): started.call("*"))
+	left.add_child(mode)
 	var groups := {}
 	for item: String in stock:
 		var section: String = furniture.STOCK[item][3]

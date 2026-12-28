@@ -424,10 +424,11 @@ func placing() -> bool:
 	return not _build_mode.is_empty()
 
 
-## Baumodus mit diesem Möbel beginnen. Der eigene Spieler steht im eigenen Haus.
+## Baumodus beginnen, mit einem Möbel aus dem Lager oder mit leeren Händen (""), um Stehendes anzufassen.
+## Der eigene Spieler steht im eigenen Haus. Nur hier lassen sich Möbel versetzen und einlagern.
 func start_building(item: String) -> bool:
 	var key := home_for(multiplayer.get_unique_id())
-	if key.is_empty() or int(stock_of(key).get(item,0))<=0:
+	if key.is_empty() or item!="" and int(stock_of(key).get(item,0))<=0:
 		return false
 	cancel()
 	_build_mode = {"key":key,"item":item,"yaw":0.0,"snap":true,"at":Vector3.INF,"ok":false,"target":-1}
@@ -443,9 +444,10 @@ func start_moving(key: String, id: int) -> bool:
 	for entry: Dictionary in world.property_owners[key].get("furniture",[]):
 		if int(entry.id)==id:
 			var snap: bool = _build_mode.get("snap",true)
+			var hand: String = _build_mode.get("item","")
 			cancel()
 			var yaw := float(entry.get("yaw",0.0))
-			_build_mode = {"key":key,"item":str(entry.item),"yaw":yaw if is_finite(yaw) else 0.0,"snap":snap,"at":Vector3.INF,"ok":false,"target":-1,"move":id}
+			_build_mode = {"key":key,"item":str(entry.item),"yaw":yaw if is_finite(yaw) else 0.0,"snap":snap,"at":Vector3.INF,"ok":false,"target":-1,"move":id,"hand":hand}
 			_lift(id,true)
 			_make_ghost()
 			_show_bar()
@@ -470,6 +472,12 @@ func _lift(id: int, up: bool) -> void:
 func _make_ghost() -> void:
 	if is_instance_valid(_ghost):
 		_ghost.queue_free()
+	_ghost = null
+	_mark(-1)
+	if _build_mode.item=="":
+		if is_instance_valid(_grid):
+			_grid.hide()
+		return
 	_ghost = Node3D.new()
 	add_child(_ghost)
 	_build(_ghost,_build_mode.item,Props.material("#5aba97"),Props.material("#549d87"))
@@ -548,6 +556,10 @@ func _write_bar() -> void:
 	if _build_mode.has("move"):
 		_bar.text = "VERSETZEN · %s\n[Klick / F] Hier hinstellen   [Mausrad / R] Drehen   [G] Raster %s\n[X] Ins Lager zurück   [Rechtsklick / Esc] Stehen lassen" % [STOCK[_build_mode.item][0],"an" if _build_mode.snap else "aus"]
 		return
+	if _build_mode.item=="":
+		var aimed := _placed_item(_build_mode.target)
+		_bar.text = "BAUMODUS · %s\n[Klick / F] %s   [X] Einlagern%s   [Rechtsklick / Esc] Fertig" % ["Möbel anschauen" if aimed=="" else STOCK[aimed][0],"Anfassen und versetzen","   [Tab] Neues aufstellen" if not stock_of(_build_mode.key).is_empty() else ""]
+		return
 	var left := int(stock_of(_build_mode.key).get(_build_mode.item,0))
 	_bar.text = "BAUMODUS · %s · noch %d\n[Klick / F] Aufstellen   [Mausrad / R] Drehen   [G] Raster %s\n[V] Stehendes versetzen   [X] Einpacken   [Tab] Nächstes   [Rechtsklick / Esc] Fertig" % [STOCK[_build_mode.item][0],left,"an" if _build_mode.snap else "aus"]
 
@@ -555,6 +567,7 @@ func _write_bar() -> void:
 func cancel() -> void:
 	if _build_mode.has("move"):
 		_lift(int(_build_mode.move),false)
+	_mark(-1)
 	_build_mode = {}
 	if is_instance_valid(_ghost):
 		_ghost.queue_free()
@@ -574,12 +587,12 @@ func handle(event: InputEvent) -> bool:
 		if event.pressed:
 			match event.button_index:
 				MOUSE_BUTTON_LEFT: place()
-				MOUSE_BUTTON_RIGHT: cancel()
+				MOUSE_BUTTON_RIGHT: _step_back()
 				MOUSE_BUTTON_WHEEL_UP: rotate_ghost(1)
 				MOUSE_BUTTON_WHEEL_DOWN: rotate_ghost(-1)
 		return true
 	if event.is_action_pressed("pause_menu"):
-		cancel()
+		_step_back()
 		return true
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -598,7 +611,52 @@ func handle(event: InputEvent) -> bool:
 	return false
 
 
+## Beim Versetzen zurück in den Baumodus, sonst ist er zu Ende.
+func _step_back() -> void:
+	if _build_mode.has("move"):
+		_resume(_build_mode.key,_build_mode.hand,_build_mode.snap)
+	else:
+		cancel()
+
+
+func _resume(key: String, hand: String, snap: bool) -> void:
+	cancel()
+	if key==home_for(multiplayer.get_unique_id()) and start_building(hand if int(stock_of(key).get(hand,0))>0 else ""):
+		_build_mode.snap = snap
+
+
+## Name des stehenden Möbels mit dieser Nummer.
+func _placed_item(id: int) -> String:
+	if id>=0:
+		for entry: Dictionary in world.property_owners.get(_build_mode.get("key",""),{}).get("furniture",[]):
+			if int(entry.id)==id:
+				return str(entry.item)
+	return ""
+
+
+var _marked := -1
+var _mark_skin: StandardMaterial3D
+
+## Angeschautes Möbel grün hervorheben.
+func _mark(id: int) -> void:
+	if id==_marked:
+		return
+	for pass_id in [_marked,id]:
+		var prop := _prop(pass_id) if pass_id>=0 else null
+		if prop:
+			if not _mark_skin:
+				_mark_skin = StandardMaterial3D.new()
+				_mark_skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				_mark_skin.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				_mark_skin.albedo_color = Color(0.35,1.0,0.62,0.28)
+			for mesh: GeometryInstance3D in prop.find_children("*","GeometryInstance3D",true,false):
+				mesh.material_overlay = _mark_skin if pass_id==id else null
+	_marked = id
+
+
 func rotate_ghost(way: int) -> void:
+	if _build_mode.item=="":
+		return
 	_build_mode.yaw = wrapf(snappedf(_build_mode.yaw,TURN)+way*(TURN*(3 if _build_mode.snap else 1)),-PI,PI)
 	Sounds.play_effect(self,&"heist_ratchet",-20.0,1.4)
 
@@ -606,7 +664,8 @@ func rotate_ghost(way: int) -> void:
 func _next_item() -> void:
 	if _build_mode.has("move"):
 		return
-	var list := stock_of(_build_mode.key).keys()
+	# Leere Hand gehört mit in die Reihe.
+	var list := [""]+stock_of(_build_mode.key).keys()
 	if list.size()<2:
 		return
 	_build_mode.item = list[(list.find(_build_mode.item)+1)%list.size()]
@@ -615,12 +674,18 @@ func _next_item() -> void:
 
 
 func place() -> void:
-	if not placing() or not _build_mode.ok:
+	if not placing():
+		return
+	if _build_mode.item=="":
+		if _build_mode.target>=0:
+			start_moving(_build_mode.key,_build_mode.target)
+		return
+	if not _build_mode.ok:
 		return
 	var key: String = _build_mode.key
 	if _build_mode.has("move"):
 		var move := [key,int(_build_mode.move),_build_mode.at,float(_build_mode.yaw)]
-		cancel()
+		_resume(key,_build_mode.hand,_build_mode.snap)
 		if multiplayer.is_server():
 			_move(multiplayer.get_unique_id(),move[0],move[1],move[2],move[3])
 		else:
@@ -739,7 +804,7 @@ func pack() -> void:
 	else:
 		_pack_request.rpc_id(1,_build_mode.key,_build_mode.target)
 	if _build_mode.has("move"):
-		cancel()
+		_resume(_build_mode.key,_build_mode.hand,_build_mode.snap)
 
 
 @rpc("any_peer","call_remote","reliable")
@@ -851,6 +916,12 @@ func _aim_ghost(actor: CharacterBody3D) -> void:
 	var ahead := -view.global_basis.z
 	var space := get_world_3d().direct_space_state
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,eye+ahead*REACH,1,[actor.get_rid()]))
+	if _build_mode.item=="":
+		_build_mode.target = int(hit.collider.get_meta("furniture_id",-1)) if not hit.is_empty() else -1
+		if _build_mode.target!=_marked:
+			_mark(_build_mode.target)
+			_write_bar()
+		return
 	if MOUNT.has(_build_mode.item):
 		_aim_mount(actor,site,eye,ahead,hit)
 		return
@@ -897,15 +968,12 @@ func _process(delta: float) -> void:
 	if placing():
 		if not actor or actor.health<=0 or not world.in_game or home_for(multiplayer.get_unique_id())!=_build_mode.key:
 			cancel()
-		elif not _build_mode.has("move") and int(stock_of(_build_mode.key).get(_build_mode.item,0))<=0:
-			# Alles davon steht: gleich mit dem nächsten Möbel weiter, sonst fertig.
+		elif not _build_mode.has("move") and _build_mode.item!="" and int(stock_of(_build_mode.key).get(_build_mode.item,0))<=0:
+			# Alles davon steht: gleich mit dem nächsten Möbel weiter, sonst mit leeren Händen.
 			var rest := stock_of(_build_mode.key)
-			if rest.is_empty():
-				cancel()
-			else:
-				_build_mode.item = rest.keys()[0]
-				_make_ghost()
-				_write_bar()
+			_build_mode.item = "" if rest.is_empty() else rest.keys()[0]
+			_make_ghost()
+			_write_bar()
 		else:
 			_aim_ghost(actor)
 			if Engine.get_process_frames()%15==0:

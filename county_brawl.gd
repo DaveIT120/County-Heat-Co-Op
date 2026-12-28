@@ -2,7 +2,7 @@ extends Node
 ## Faustkampf: Mit bloßen Händen R drücken, dann hält der Blick den Gegner fest.
 ## Linke/rechte Maustaste halten = diese Hand, mit der Maus schwingen: hoch Gerade, nach innen Haken, runter Körpertreffer,
 ## langsam heben und dann runter von oben auf den Kopf. Q/E lehnen und ALT ausweichen. F hält die Arme hoch, die Maus führt
-## sie dorthin, wo der Schlag herkommt. Von oben hilft kein Block; den Bauch schützt nur geduckt (C) blocken.
+## sie dorthin, wo der Schlag herkommt. Nach oben für Schläge von oben, nach unten für den Bauch.
 ##
 ## Der Host lenkt den Gegner und zählt dessen Kraft. Ob ein Schlag den Spieler trifft, entscheidet sein eigener Rechner.
 
@@ -15,7 +15,8 @@ const LEAVE := 7.5
 const RANGE := 1.95
 const POWER := [8.0,11.0,10.0,15.0]
 const HURT := [6,9,8,12]
-const COST := [0.10,0.14,0.13,0.20]
+## Wer nur drischt, ist nach vier, fünf Schlägen außer Atem. Hinter der Deckung kommt er wieder zu Luft.
+const COST := [0.16,0.22,0.20,0.32]
 ## So kommt die Art des Schlags in der Haltung (x) bei den Figuren an.
 const CODE := [1.0,0.8,0.6,0.4]
 const FLICK := 42.0
@@ -42,7 +43,8 @@ var stamina := 1.0
 var grab := -1
 var drag := Vector2.ZERO
 var guard := false
-var aim := 0.0
+## Wohin die Arme beim Blocken gehalten werden: x links/rechts, y oben (-) / unten (+).
+var aim := Vector2.ZERO
 var dodge := 0.0
 var _dodge_wait := 0.0
 var _trail: Array = []
@@ -84,7 +86,7 @@ func _idle() -> void:
 	drag = Vector2.ZERO
 	_trail.clear()
 	_swing = {}
-	aim = 0.0
+	aim = Vector2.ZERO
 	dodge = 0.0
 	_raise = 0.0
 	if guard:
@@ -309,7 +311,7 @@ func input(event: InputEvent, gear: Node) -> bool:
 
 func motion(relative: Vector2) -> void:
 	if guard:
-		aim = clampf(aim+relative.x*0.011,-1.0,1.0)
+		aim = (aim+relative*0.011).limit_length(1.0)
 		return
 	if grab<0 or not _swing.is_empty():
 		return
@@ -354,7 +356,7 @@ func _set_guard(on: bool) -> void:
 	if guard==on:
 		return
 	guard = on
-	aim = 0.0
+	aim = Vector2.ZERO
 	_guard_since = _now()
 	if on:
 		grab = -1
@@ -388,7 +390,8 @@ func pose() -> Vector3:
 		var out := smoothstep(0.0,0.34,share)*(1.0-smoothstep(0.42,0.98,share))
 		return Vector3((-1.0 if _swing.hand==0 else 1.0)*CODE[_swing.type],maxf(0.004,out*(0.85+_swing.power*0.25)),0.30*(1.0-out))
 	if guard:
-		return Vector3(aim,0.0,1.0)
+		# z über 1,5: Deckung mit Höhe, siehe crew_model.animate().
+		return Vector3(aim.x,0.0,3.0+aim.y)
 	return Vector3(0.0,0.0,0.6)
 
 
@@ -444,7 +447,7 @@ func _drive(delta: float) -> void:
 	_shake = maxf(0.0,_shake-delta*3.0)
 	if guard and not Input.is_action_pressed("interact") and not has_meta("test"):
 		_set_guard(false)
-	stamina = minf(1.0,stamina+delta*(0.09 if guard else 0.20 if _swing.is_empty() else 0.0))
+	stamina = minf(1.0,stamina+delta*(0.17 if guard else 0.12 if _swing.is_empty() and grab<0 else 0.0))
 	# Blick auf den Gegner
 	var chest: Vector3 = foe.global_position+Vector3.UP*(0.18 if foe_down(entry) and foe is Citizen else 1.28-0.35*float(foe.brawl_low) if foe is Citizen else -0.1 if foe_down(entry) else 0.42)
 	var eye: Vector3 = player.camera.global_position
@@ -485,29 +488,31 @@ func _drive(delta: float) -> void:
 
 
 ## Seite aus Sicht des Spielers: -1 von links, 1 von rechts, 0 gerade.
-func verdict(type: int, side: int, lean: float, low: bool) -> String:
+func verdict(type: int, side: int, lean: float) -> String:
 	if floored():
 		return "hit"
 	if dodge>0.0:
 		return "dodged"
 	match type:
 		STRAIGHT:
-			if absf(lean)>0.55 or low:
+			if absf(lean)>0.55:
 				return "dodged"
-			return "blocked" if guard and absf(aim)<0.5 else "hit"
+			return "blocked" if guard and absf(aim.x)<0.5 and absf(aim.y)<0.5 else "hit"
 		HOOK:
-			if low or lean*side<-0.55:
+			if lean*side<-0.55:
 				return "dodged"
-			return "blocked" if guard and aim*side>0.30 else "hit"
+			return "blocked" if guard and aim.x*side>0.30 and absf(aim.y)<0.8 else "hit"
 		OVER:
-			return "dodged" if absf(lean)>0.55 and not low else "hit"
-	return "blocked" if guard and low and aim*side>0.20 else "hit"
+			if absf(lean)>0.55:
+				return "dodged"
+			return "blocked" if guard and aim.y<-0.35 else "hit"
+	return "blocked" if guard and aim.y>0.35 and aim.x*side>-0.35 else "hit"
 
 
 func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: int, side: int) -> void:
 	if (foe.global_position-player.global_position).slide(Vector3.UP).length()>RANGE:
 		return
-	var result := verdict(type,side,player.tilt,player._crouched)
+	var result := verdict(type,side,player.tilt)
 	var perfect := result=="blocked" and _now()-_guard_since<PARRY
 	match result:
 		"hit":
@@ -526,7 +531,7 @@ func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: in
 			_bleed_me(type,side)
 			if _sway(type,1.0,player.global_position-foe.global_position):
 				return
-			_say(["Gerade kassiert","Haken kassiert – Block zur richtigen Seite führen","Bauchtreffer – ducken und zur richtigen Seite blocken","Von oben – ausweichen, Blocken hilft nicht"][type])
+			_say(["Gerade kassiert","Haken kassiert – Block zur richtigen Seite führen","Bauchtreffer – Block nach unten führen","Von oben – Block nach oben führen oder ausweichen"][type])
 		"blocked":
 			stamina = maxf(0.0,stamina-0.05)
 			Sounds.play_effect(world,&"object_impact",-13.0,1.7)
@@ -868,7 +873,7 @@ func _struck(from: int, type: int, side: int, power: float) -> void:
 	if not player or not other or player.health<=0:
 		return
 	var facing := Vector3.FORWARD.rotated(Vector3.UP,player.facing_heading()).dot((other.global_position-player.global_position).slide(Vector3.UP).normalized())
-	var result := verdict(type,side,player.tilt,player._crouched) if facing>0.2 else "hit"
+	var result := verdict(type,side,player.tilt) if facing>0.2 else "hit"
 	if result=="hit":
 		_shake = 1.0
 		player.apply_damage(roundi(HURT[type]*power*1.2),other.global_position,&"",&"torso" if type==BODY else &"head")
@@ -1043,9 +1048,6 @@ func _decide(peer: int, entry: Dictionary, gap: float, past: float) -> void:
 		# Intro: jede Art einmal der Reihe nach, damit man alles lernt.
 		type = [STRAIGHT,HOOK,HOOK,BODY,OVER][int(entry.lesson)%5]
 		entry.lesson = int(entry.lesson)+1
-	elif world.players.has_node(str(peer)) and world.players.get_node(str(peer)).posture_low() and randf()<0.7:
-		# Wer nur geduckt bleibt, bekommt es von oben oder in den Bauch.
-		type = BODY if randf()<0.5 else OVER
 	elif dice<0.32:
 		type = STRAIGHT
 	elif dice<0.66:
@@ -1088,7 +1090,7 @@ func _paint() -> void:
 		_ring(entry,Vector2(0,height*0.5),centred,height)
 	if _now()<_said_until:
 		centred.call(_said,height*0.5+155.0,15,Color("#fff1d6"))
-	centred.call("Linke/rechte Maustaste halten und schwingen   ·   [%s] Block + Maus zur Seite des Schlags   ·   [Q]/[E]/[ALT] ausweichen   ·   [C]+[%s] Bauch schützen%s" % [Bindings.display_name(&"interact"),Bindings.display_name(&"interact"),"" if entry.get("gentle",false) else "   ·   [%s] beenden" % Bindings.display_name(&"reload")],height*0.5+172.0,11,Color("#d8dcd8"))
+	centred.call("Linke/rechte Maustaste halten und schwingen   ·   [%s] Block + Maus dorthin, wo der Schlag herkommt (auch oben und unten)   ·   [Q]/[E]/[ALT] ausweichen%s" % [Bindings.display_name(&"interact"),"" if entry.get("gentle",false) else "   ·   [%s] beenden" % Bindings.display_name(&"reload")],height*0.5+172.0,11,Color("#d8dcd8"))
 
 
 ## Balance-Balken: lädt sich mit jedem Treffer, voll blinkt er.
@@ -1137,10 +1139,11 @@ func intent() -> String:
 func cover() -> Array:
 	if not guard:
 		return []
-	var player := me()
-	if player and player._crouched:
-		return ["low_left"] if aim<-0.2 else ["low_right"] if aim>0.2 else ["low_left","low_right"]
-	return ["left"] if aim<-0.30 else ["right"] if aim>0.30 else ["mid"]
+	if aim.y>0.35:
+		return ["low_left"] if aim.x<-0.35 else ["low_right"] if aim.x>0.35 else ["low_left","low_right"]
+	if aim.y<-0.35:
+		return ["top"]+(["left"] if aim.x<-0.30 else ["right"] if aim.x>0.30 else [])
+	return ["left"] if aim.x<-0.30 else ["right"] if aim.x>0.30 else ["mid"]
 
 
 func _sector(middle: Vector2, key: String, reach: float, wide: float, tint: Color, share := 1.0) -> void:
@@ -1175,7 +1178,7 @@ func _ring(entry: Dictionary, middle: Vector2, centred: Callable, height: float)
 	for key in cover():
 		_sector(middle,key,RING,10.0,Color("#5fb8ff"))
 	if guard:
-		_panel.draw_circle(middle+Vector2(aim*(RING-14.0),30.0 if me() and me()._crouched else 0.0),4.0,Color("#bfe4ff"))
+		_panel.draw_circle(middle+aim*(RING-14.0),4.0,Color("#bfe4ff"))
 	# Sein Schlag: Das Feld füllt sich, der Pfeil läuft nach innen. Weiß blinkend heißt: jetzt.
 	var beat: Dictionary = entry.beat
 	if beat.kind!="wind" or beat.get("done",false):
@@ -1197,7 +1200,7 @@ func _ring(entry: Dictionary, middle: Vector2, centred: Callable, height: float)
 	if entry.get("gentle",false) or skill_low(entry):
 		var side := "links" if int(beat.side)<0 else "rechts"
 		var key := Bindings.display_name(&"interact")
-		centred.call(["[%s] Block in der Mitte" % key,"[%s] Block, Maus nach %s" % [key,side],"[C] ducken, [%s] Block, Maus nach %s" % [key,side],"[Q]/[E] oder [ALT] ausweichen"][int(beat.type)],height*0.5-134.0,17,tint)
+		centred.call(["[%s] Block in der Mitte" % key,"[%s] Block, Maus nach %s" % [key,side],"[%s] Block, Maus nach unten %s" % [key,side],"[%s] Block, Maus nach oben" % key][int(beat.type)],height*0.5-134.0,17,tint)
 
 
 static func skill_low(entry: Dictionary) -> bool:

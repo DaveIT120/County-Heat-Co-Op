@@ -944,6 +944,7 @@ func _plant_feet() -> void:
 
 
 var limp := 0.0
+var _guard_lift := 0.0
 ## Setzen Spieler und Polizisten vor animate(): liegen 0 bis 1, lehnen -2 (links, mit Ausfallschritt) bis 2.
 var prone := 0.0
 var tilt := 0.0
@@ -956,6 +957,11 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, car_look := 0.0,
 		passenger_aim := false, weapon_hand := 1) -> void:
 	_tick_face(delta)
+	_guard_lift = 0.0
+	if fists.z>1.5:
+		# Faustkampf: Deckung nach oben (-) oder unten (+).
+		_guard_lift = fists.z-3.0
+		fists.z = 1.0
 	if _held_pistol.get_parent()!=_forearms[weapon_hand]:
 		_held_pistol.reparent(_forearms[weapon_hand],false)
 		_held_pistol.position = Vector3(0.012 if weapon_hand==1 else -0.012,-0.240,-0.032)
@@ -1516,7 +1522,7 @@ func _pose_fists(fists: Vector3, crouch := 0.0) -> void:
 			continue
 		if fists.z > 0.0:
 			var held := fists.x * 0.13 if fists.y == 0.0 and fists.z > 0.9 else 0.0
-			_reach_hand(index, Vector3(side * 0.14 + held, 0.595 + side * 0.028 - crouch * 0.40, -0.21 - crouch * 0.09), fists.z)
+			_reach_hand(index, Vector3(side * 0.14 + held, 0.595 + side * 0.028 - crouch * 0.12 - maxf(0.0,_guard_lift) * 0.42 - minf(0.0,_guard_lift) * 0.16, -0.21 - absf(_guard_lift) * 0.08), fists.z)
 	_hips.rotation.y = -fists.x * fists.y * 0.18
 
 

@@ -24,16 +24,17 @@ void fragment() {
 	float depth = texture(depth_view, SCREEN_UV).r;
 	vec4 seen = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, depth) * 2.0 - 1.0, 1.0);
 	vec3 at = (to_room * INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz * size;
-	vec3 over = abs(at) - size * 0.5;
+	vec3 eye = (to_room * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz * size;
+	vec3 normal = normalize(cross(dFdx(at), dFdy(at)) + vec3(0.0, 1e-7, 0.0));
+	normal *= sign(dot(normal, eye - at) + 1e-6);
+	// Etwas ins Zimmer hinein messen: Die Wand liegt genau auf der Grenze und würde sonst flackern.
+	vec3 over = abs(at + normal * 0.045 + normalize(eye - at) * 0.02) - size * 0.5;
 	if (max(over.x, max(over.y, over.z)) > 0.0) {
 		discard;
 	}
 	vec3 scene = texture(screen_view, SCREEN_UV).rgb;
 	vec3 result = scene * DARK_ROOM;
 	if (lit > 0.5) {
-		vec3 eye = (to_room * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz * size;
-		vec3 normal = normalize(cross(dFdx(at), dFdy(at)) + vec3(0.0, 1e-7, 0.0));
-		normal *= sign(dot(normal, eye - at) + 1e-6);
 		result = lit_room(scene, at, normal, vec3(0.0, size.y * 0.5 - 0.55, 0.0));
 	}
 	ALBEDO = mix(scene, result, strength * shown);

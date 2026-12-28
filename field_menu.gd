@@ -265,7 +265,7 @@ func _build_home() -> String:
 func _build_choice(item: String) -> void:
 	if item.is_empty():
 		_populate.call_deferred()
-	elif gear.site.get_parent().furniture.start_building(item):
+	elif gear.site.get_parent().furniture.start_building("" if item=="*" else item):
 		close_requested.emit()
 
 

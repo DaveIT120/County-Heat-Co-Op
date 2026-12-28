@@ -92,17 +92,17 @@ func run() -> void:
 	check(await test.call(1,-1,func(): press(&"interact"); mouse(Vector2(-90,0)))==0,"Block nach links führen stoppt den Haken von links")
 	check(await test.call(1,-1,func(): press(&"interact"); mouse(Vector2(90,0)))>0,"falsche Seite hilft nicht")
 	check(await test.call(1,1,func(): press(&"interact"); mouse(Vector2(90,0)))==0,"Block nach rechts gegen den Haken von rechts")
-	check(await test.call(3,0,func(): press(&"interact"))>0,"von oben hilft kein Block")
+	check(await test.call(3,0,func(): press(&"interact"))>0,"Block in der Mitte reicht von oben nicht"); check(await test.call(3,0,func(): press(&"interact"); mouse(Vector2(0,-90)))==0,"Block nach oben stoppt den Schlag von oben"); check(await test.call(1,-1,func(): p._wants_crouch = true)>0,"Ducken allein hilft nicht mehr")
 	check(await test.call(3,0,func(): Input.action_press(&"lean_left"))==0,"Q weicht dem Schlag von oben aus")
 	check(await test.call(1,-1,func(): Input.action_press(&"lean_right"))==0,"E weicht dem Haken von links aus")
 	check(await test.call(2,-1,func(): press(&"interact"))>0,"Bauchtreffer trotz Block im Stehen")
-	check(await test.call(2,-1,func(): press(&"interact"); mouse(Vector2(-90,0)); p._wants_crouch = true)==0,"geduckt blocken schützt den Bauch")
+	check(await test.call(2,-1,func(): press(&"interact"); mouse(Vector2(-30,80)))==0,"Block nach unten schützt den Bauch, ohne zu ducken")
 	p.health = 100; still.call(); b._set_beat(1,"wind",3,0,0.3); await frames(10); var here: Vector3 = p.global_position; b._dodge_wait = 0.0; press(&"lean_far"); await frames(20); press(&"lean_far",false)
 	check(p.health==100 and p.global_position.distance_to(here)>0.4,"ALT weicht mit einem Schritt aus (%.2f m)" % p.global_position.distance_to(here))
 	if shots:
 		still.call(); press(&"interact"); mouse(Vector2(-90,0)); b._set_beat(1,"wind",1,-1,0.8); await frames(44); await own("block_links"); await third("block_links3",foe); press(&"interact",false)
-		p._wants_crouch = true; press(&"interact"); mouse(Vector2(90,0)); b._set_beat(1,"wind",2,1,0.8); await frames(40); await own("block_bauch"); await third("block_bauch3",foe); press(&"interact",false); p._wants_crouch = false
-		b._set_beat(1,"wind",3,0,0.8); await frames(38); await own("von_oben"); await third("von_oben3",foe)
+		press(&"interact"); mouse(Vector2(40,90)); b._set_beat(1,"wind",2,1,0.8); await frames(40); await own("block_bauch"); await third("block_bauch3",foe); press(&"interact",false); p._wants_crouch = false
+		press(&"interact"); mouse(Vector2(0,-90)); b._set_beat(1,"wind",3,0,0.8); await frames(38); await own("von_oben"); await third("von_oben3",foe); press(&"interact",false)
 	# Balance: voll geladen wirft der nächste Treffer um
 	entry.hp = 400.0; entry.most = 400.0; entry.tilt = 0.0; p.health = 100; p.godmode = true
 	var hits := 0

@@ -1660,7 +1660,7 @@ func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pi
 		_action_progress = _remote_action_progress
 	_remote_kit = kit
 	_remote_throw_charge = clampf(charge, -1.0, 1.0)
-	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 1)) if fists.is_finite() else Vector3.ZERO
+	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 4)) if fists.is_finite() else Vector3.ZERO
 	_remote_service = service.clamp(Vector2(-1, -34), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
 	_remote_service_item = part
 	posture = posture if posture.is_finite() else Vector4.ZERO
