@@ -302,6 +302,17 @@ func _physics_process(delta: float) -> void:
 		return
 	room_timer = 0.25
 	var visitors := _layout_visitors()
+	var hours = get_parent().get_parent().clock
+	if infill and hours and infill.stream(self,visitors,hours.layout_epoch()):
+		room_timer = 0.05
+	for row in infill.rows.values() if infill else []:
+		var empty: bool = not is_instance_valid(row.ground_room)
+		row.stream_ground_room(visitors)
+		if empty and is_instance_valid(row.ground_room):
+			room_timer = 0.0
+			return
+		if row.update_rooms(visitors):
+			room_timer = 0.0
 	# Ein Raum kostet mehrere Millisekunden. Höchstens einer pro Schritt, der nächste gleich im
 	# folgenden Bild, damit beim Rennen durch die Stadt nichts ruckelt.
 	for building in buildings:
@@ -492,6 +503,42 @@ func _register(building: Node3D, kind: String) -> void:
 		residences.append(building)
 	if kind in ["house","villa","terrace"]:
 		_house_count += 1
+
+
+## Haus der Altstadt, das gerade begehbar gebaut wurde: für alle auffindbar, die nach dem nächsten Gebäude fragen.
+func adopt(building: Node3D) -> void:
+	building.add_to_group("county_property")
+	building.set_meta("cells",_cells_of(building))
+	for cell in building.get_meta("cells"):
+		if not _property_cells.has(cell):
+			_property_cells[cell] = []
+		_property_cells[cell].append(building)
+
+
+func release(building: Node3D) -> void:
+	building.remove_from_group("county_property")
+	for cell in building.get_meta("cells"):
+		_property_cells[cell].erase(building)
+	get_parent().get_parent().security.forget(building)
+
+
+## Leben dort noch Leute oder steht jemand davor, der das Haus kennt?
+func in_use(building: Node3D) -> bool:
+	return get_parent().get_parent().security.watches(building)
+
+
+func _cells_of(building: Node3D) -> Array:
+	var center := Vector2(building.global_position.x,building.global_position.z)
+	var angle := building.global_rotation.y
+	var right := Vector2.from_angle(angle).abs()
+	var extent: Vector2 = right*building.footprint.x*0.5+right.orthogonal().abs()*building.footprint.y*0.5
+	var low := Vector2i(((center-extent)/PROPERTY_CELL).floor())
+	var high := Vector2i(((center+extent)/PROPERTY_CELL).floor())
+	var cells := []
+	for x in range(low.x,high.x+1):
+		for z in range(low.y,high.y+1):
+			cells.append(Vector2i(x,z))
+	return cells
 
 
 func _garage_side(lot: Rect2, face: Vector2, roads) -> int:

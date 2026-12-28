@@ -4,8 +4,8 @@ extends Node3D
 ## assets/city_infill.json und .png), damit beim Laden keine Zeit draufgeht.
 ##
 ## Damit das nichts kostet: Ein Haus ist ein Würfel mit gerechneten Fenstern (infill_wall.gdshader) plus Dach, alle
-## Häuser einer Kachel sind ein Aufruf. Kleinkram (Türen, Rohre, Leinen) gibt es nur nah. Diese Häuser sind
-## verschlossen; begehbar sind die normalen Gebäude und die 43 zusätzlichen Wohnhäuser aus derselben Datei.
+## Häuser einer Kachel sind ein Aufruf. Kleinkram (Türen, Rohre, Leinen) gibt es nur nah. Begehbar sind alle: Steht
+## jemand davor, baut stream() das Innere (row_house.gd) samt echter Haustür und räumt es später wieder weg.
 ## Fußgänger, Polizei und Banden finden mit route() durch die Gassen.
 
 const DATA := "res://assets/city_infill.json"
@@ -24,6 +24,11 @@ const SIZE := Vector2i(1700,1300)
 const PLASTER := ["#d8c6a4","#c9b79a","#b98a6c","#a9654e","#c7cbb9","#9fb0a8","#d9cfbe","#b7a184","#8d9aa0","#c4a08a","#cdbb83","#a27f69"]
 const TILES := ["#734a3e","#5f3d35","#47515b","#3f454c","#6a4b38","#586754"]
 const DOORS := ["#5b3a28","#2f4a3f","#6b2a24","#2d3b52","#7a5a34","#3a3a3a"]
+const Row := preload("res://row_house.gd")
+## Ab hier wird ein Haus begehbar gebaut, und erst ab LEAVE wieder abgeräumt.
+const ENTER := 15.0
+const LEAVE := 46.0
+const CELL := 16.0
 const CLOTH := ["#c9473b","#3f6f9e","#d9a441","#4e8a5a","#8a5a9a","#d8d2c4"]
 
 var houses: Array = []
@@ -43,6 +48,13 @@ var _lights: Array[OmniLight3D] = []
 var _tick := 0.0
 var _routed := -1
 var _calls := 0
+## Nummer des Hauses -> gebautes Inneres
+var rows := {}
+var _cells := {}
+## Nummer des Hauses -> {body, shape, wall (Platz im Kachel-Aufruf), door (Plätze der gemalten Tür), high}
+var _slots: Array = []
+var _next_check := 0.0
+var _swept := 0
 
 
 func prepare(roads) -> void:
@@ -103,11 +115,16 @@ func build() -> void:
 	_lamp_paint.albedo_color = Color("#e8d6a8")
 	_lamp_paint.emission = Color("#ffcf8a")
 	var tiles := {}
-	for house in houses:
+	for index in houses.size():
+		var house: Array = houses[index]
+		var cell := Vector2i(floori(float(house[0])/CELL),floori(float(house[1])/CELL))
+		_cells.get_or_add(cell,PackedInt32Array())
+		_cells[cell].append(index)
 		var key := Vector2i(floori(float(house[0])/TILE),floori(float(house[1])/TILE))
 		if not tiles.has(key):
 			tiles[key] = {"walls":[],"flat":[],"gable":[],"trim":[],"lamps":[],"art":[],"things":[]}
-		_house(tiles[key],house)
+		_slots.append({"tile":key})
+		_house(tiles[key],house,_slots[index])
 	for line in _lines:
 		var key := Vector2i(floori(float(line[0])/TILE),floori(float(line[1])/TILE))
 		if tiles.has(key):
@@ -162,10 +179,11 @@ func build() -> void:
 			body.add_child(shape)
 			shape.position = entry[0].origin-middle
 			shape.rotation.y = entry[3]
-		_batch(body,cube,_wall,tile.walls,middle,NEAR,true)
+			tile.get_or_add("shapes",[]).append(shape)
+		tile.wall_batch = _batch(body,cube,_wall,tile.walls,middle,NEAR,true)
 		_batch(body,cube,plain,tile.flat,middle,NEAR,true)
 		_batch(body,prism,plain,tile.gable,middle,NEAR,true)
-		_batch(body,cube,plain,tile.trim,middle,CLOSE,false)
+		tile.trim_batch = _batch(body,cube,plain,tile.trim,middle,CLOSE,false)
 		_batch(body,cube,_lamp_paint,tile.lamps,middle,CLOSE+40.0,false)
 		_batch(body,quad,spray,tile.art,middle,CLOSE,false)
 		for thing in tile.things:
@@ -182,6 +200,11 @@ func build() -> void:
 		all_walls.append_array(tile.walls)
 		all_flat.append_array(tile.flat)
 		all_gable.append_array(tile.gable)
+	for slot in _slots:
+		var tile: Dictionary = tiles[slot.tile]
+		slot.shape = tile.shapes[slot.wall]
+		slot.wall_batch = tile.wall_batch
+		slot.trim_batch = tile.trim_batch
 	# Ferne: die ganze Altstadt in drei Aufrufen, nah liegende Kacheln blendet der Shader aus.
 	var far_roof := ShaderMaterial.new()
 	far_roof.shader = preload("res://infill_roof.gdshader")
@@ -200,9 +223,9 @@ func build() -> void:
 		_lights.append(light)
 
 
-func _batch(parent: Node3D, mesh: Mesh, paint: Material, list: Array, middle: Vector3, reach: float, shadow: bool) -> void:
+func _batch(parent: Node3D, mesh: Mesh, paint: Material, list: Array, middle: Vector3, reach: float, shadow: bool) -> MultiMesh:
 	if list.is_empty():
-		return
+		return null
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.use_colors = true
@@ -225,9 +248,10 @@ func _batch(parent: Node3D, mesh: Mesh, paint: Material, list: Array, middle: Ve
 		# Entfernung zählt ab der Kachelmitte wie im Shader der Fernansicht, egal wie die Häuser darin verteilt sind.
 		node.custom_aabb = AABB(Vector3(-TILE*0.62,0,-TILE*0.62),Vector3(TILE*1.24,24.0,TILE*1.24))
 	parent.add_child(node)
+	return batch
 
 
-func _house(tile: Dictionary, house: Array) -> void:
+func _house(tile: Dictionary, house: Array, slot: Dictionary) -> void:
 	var w := float(house[2])
 	var d := float(house[3])
 	var yaw := float(house[4])
@@ -237,6 +261,8 @@ func _house(tile: Dictionary, house: Array) -> void:
 	var base := Vector3(float(house[0]),0,float(house[1]))
 	var shed := minf(w,d)<3.4
 	var high := (2.6 if shed else levels*STOREY+0.35)+float(number%7)*0.09
+	slot.high = high
+	slot.wall = tile.walls.size()
 	var tint := Color(PLASTER[number%PLASTER.size()])
 	if (number/13)%4==0:
 		tint = tint.darkened(0.12)
@@ -267,9 +293,11 @@ func _house(tile: Dictionary, house: Array) -> void:
 	var trim: Array = tile.trim
 	var leaf := Color(DOORS[(number/5)%DOORS.size()])
 	if shed:
+		slot.door = [trim.size()]
 		put.call(trim,Vector3(0,1.0,front+0.03),Vector3(1.1,2.0,0.08),leaf)
 		return
 	# Haustür mit Rahmen, Stufe und Klinke
+	slot.door = [trim.size(),trim.size()+1,trim.size()+2]
 	put.call(trim,Vector3(0,1.16,front+0.03),Vector3(1.34,2.32,0.10),Color("#d9d2bf"))
 	put.call(trim,Vector3(0,1.08,front+0.07),Vector3(1.04,2.10,0.10),leaf)
 	put.call(trim,Vector3(0.38,1.05,front+0.14),Vector3(0.06,0.14,0.05),Color("#c9b26a"))
@@ -316,6 +344,93 @@ func _laundry(trim: Array, line: Array) -> void:
 			continue
 		var drop := 0.45+float(number%5)*0.09
 		trim.append([Transform3D(turn*Basis.from_scale(Vector3(0.02,drop,0.50)),a.lerp(b,(i+0.5)/pieces)-Vector3.UP*drop*0.5),Color(CLOTH[number%CLOTH.size()]).lerp(Color.WHITE,0.25)])
+
+
+# ---------------------------------------------------------------- Häuser von innen
+
+## Häuser rund um einen Punkt (Nummern).
+func around(at: Vector3, reach: float) -> PackedInt32Array:
+	var found := PackedInt32Array()
+	var here := Vector2(at.x,at.z)
+	var low := Vector2i(((here-Vector2.ONE*reach)/CELL).floor())
+	var high := Vector2i(((here+Vector2.ONE*reach)/CELL).floor())
+	for x in range(low.x,high.x+1):
+		for z in range(low.y,high.y+1):
+			for index in _cells.get(Vector2i(x,z),PackedInt32Array()):
+				var house: Array = houses[index]
+				if here.distance_to(Vector2(float(house[0]),float(house[1])))<reach+maxf(float(house[2]),float(house[3]))*0.5:
+					found.append(index)
+	return found
+
+
+## Von county_city.gd viermal je Sekunde. Baut höchstens ein Haus je Aufruf, das nächste zuerst; true: es fehlen noch welche.
+func stream(city: Node3D, visitors: PackedVector3Array, epoch: int) -> bool:
+	var best := -1
+	var gap := INF
+	var missing := 0
+	for visitor in visitors:
+		if visitor.y>40.0 or visitor.y<-4.0:
+			continue
+		for index in around(visitor,ENTER):
+			if rows.has(index):
+				continue
+			missing += 1
+			var there := Vector2(visitor.x,visitor.z).distance_squared_to(Vector2(float(houses[index][0]),float(houses[index][1])))
+			if there<gap:
+				gap = there
+				best = index
+	if best>=0:
+		open(city,best,epoch)
+		return missing>1
+	if not rows.is_empty():
+		# Reihum eines prüfen: weit weg und unbenutzt wird abgeräumt.
+		_swept = (_swept+1)%rows.size()
+		var index: int = rows.keys()[_swept]
+		var row: Node3D = rows[index]
+		var near := false
+		for visitor in visitors:
+			near = near or Vector2(visitor.x,visitor.z).distance_squared_to(Vector2(row.global_position.x,row.global_position.z))<LEAVE*LEAVE
+		if not near and not city.in_use(row):
+			close(city,index)
+	return false
+
+
+func open(city: Node3D, index: int, epoch: int) -> Node3D:
+	if rows.has(index):
+		return rows[index]
+	var house: Array = houses[index]
+	var row := Row.new()
+	row.name = "row_%04d" % index
+	row.position = Vector3(float(house[0]),0,float(house[1]))
+	row.rotation.y = float(house[4])
+	row.prepare(house,_slots[index].high)
+	city.add_child(row)
+	row.construct(epoch)
+	rows[index] = row
+	_swap(index,true)
+	city.adopt(row)
+	return row
+
+
+func close(city: Node3D, index: int) -> void:
+	var row: Node3D = rows[index]
+	rows.erase(index)
+	_swap(index,false)
+	city.release(row)
+	row.queue_free()
+
+
+## Zwischen gemalter Haustür mit festem Klotz und echter Tür mit Innenraum umschalten.
+func _swap(index: int, real: bool) -> void:
+	var slot: Dictionary = _slots[index]
+	slot.shape.set_deferred("disabled",real)
+	var mark: Color = slot.wall_batch.get_instance_custom_data(slot.wall)
+	mark.b = float(real)
+	slot.wall_batch.set_instance_custom_data(slot.wall,mark)
+	if real and not slot.has("doors"):
+		slot.doors = slot.door.map(func(i): return slot.trim_batch.get_instance_transform(i))
+	for i in slot.door.size():
+		slot.trim_batch.set_instance_transform(slot.door[i],Transform3D(Basis.from_scale(Vector3.ONE*0.0001),slot.doors[i].origin) if real else slot.doors[i])
 
 
 # ---------------------------------------------------------------- Laternen: feste Zahl echter Lichter

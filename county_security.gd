@@ -60,6 +60,19 @@ func _ready() -> void:
 	_cones.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+## Häuser der Altstadt werden wieder abgeräumt (city_infill.gd): nur, wenn hier niemand mehr daran hängt.
+func watches(site: Node3D) -> bool:
+	if _nearby.has(site) or _kept.has(site):
+		return true
+	return _staff.values().any(func(actor): return is_instance_valid(actor) and actor.get_meta("staff_site")==site)
+
+
+func forget(site: Node3D) -> void:
+	if _installed.has(site):
+		_remove_security(site)
+	_test_profiles.erase(site)
+
+
 func owner_of(fixture: Node3D) -> Node3D:
 	var node := fixture
 	while node:
@@ -175,6 +188,9 @@ func _stream_sites() -> void:
 	var wanted := {}
 	for player in world.players.get_children():
 		var site: Node3D = world.city.nearest_building(player.global_position,12.0)
+		if site and site.has_meta("row") and not site.inside_footprint(player.global_position,2.2):
+			# In den Gassen läuft man ständig an Häusern vorbei: Bewohner gibt es erst direkt an der Tür.
+			continue
 		if world.crime.viable(site):
 			var floor_index: int = site.floor_for(player.global_position)
 			if not wanted.has(site):

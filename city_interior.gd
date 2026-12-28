@@ -93,6 +93,14 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 			_generated_wall(first,last,height-clear_height,clear_height,along_x)
 			var at := Vector3(aperture.at.x,y,aperture.at.y)
 			var rotation := 0.0 if along_x else PI/2.0
+			if aperture.kind=="door" and property.has_meta("row"):
+				# Enge Häuser: Die Tür schwingt in die Wohnung, nicht in den schmalen Flur.
+				var a: Dictionary = layout.rooms[edge.a]
+				var b: Dictionary = layout.rooms[edge.b]
+				var into: Dictionary = b if a.use=="stairs" or b.use!="stairs" and b.rect.get_area()>a.rect.get_area() else a
+				var inside: Vector2 = into.rect.get_center()-aperture.at
+				if (inside.y if along_x else inside.x)<0.0:
+					rotation += PI
 			if aperture.kind=="door":
 				var portal: Node3D = room.add_door(room,at,rotation,aperture.width-0.025,clear_height-y-0.015,room.get_meta("layout_epoch",0))
 				if edge.get("secure",false) and not property.player_owned_layout:
@@ -165,6 +173,9 @@ func _generated_finish(use: String) -> Material:
 
 func _furnish_generated_room(spec: Dictionary,walls: Array,index: int,y: float) -> void:
 	var rect: Rect2 = spec.rect
+	if room.get_parent().has_meta("row") and (room.get_parent().style!=0 or minf(rect.size.x,rect.size.y)<4.7 or spec.use in ["tools","stock"]):
+		_furnish_small(spec,walls,y,index)
+		return
 	var center := rect.get_center()
 	var back := Vector2(center.x,rect.position.y+(1.68 if spec.use in ["bedroom","guest","lounge"] else 0.88))
 	var front := Vector2(center.x,rect.end.y-(1.68 if spec.use in ["bedroom","guest","lounge"] else 0.88))
@@ -274,6 +285,179 @@ func _furnish_generated_room(spec: Dictionary,walls: Array,index: int,y: float) 
 		var size: Vector2 = room.get_parent().footprint
 		if is_equal_approx(rect.position.y,-size.y/2.0):
 			_fixture("painting",Vector3(center.x,2.77,rect.position.y+.16),0.0)
+
+
+## Kleine Zimmer der Altstadt: Möbel stehen an der Wand, vor jeder Tür bleibt frei.
+func _furnish_small(spec: Dictionary, walls: Array, y: float, index: int) -> void:
+	var rect: Rect2 = spec.rect
+	# Laufwege: von jeder Tür zu jeder anderen und in die Mitte bleibt es frei.
+	var gates: Array[Vector2] = [rect.get_center()]
+	for edge in walls:
+		if edge.has("a") and edge.kind in ["door","open"] and index in [edge.a,edge.b]:
+			gates.append((edge.from as Vector2).lerp(edge.to,0.5))
+	var paths: Array[Vector2] = []
+	for a in gates.size():
+		for b in range(a+1,gates.size()):
+			for i in range(0,13):
+				paths.append(gates[a].lerp(gates[b],i/12.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value*31+index*977
+	var taken: Array[Rect2] = []
+	# Platz an einer Wand: [Mitte, Drehung] mit der Rückseite zur Wand, leer wenn es nicht passt.
+	var spot := func(wide: float, deep: float, free: float) -> Array:
+		var options := []
+		for side in 4:
+			var along: float = rect.size.x if side<2 else rect.size.y
+			var shares := [0.06+wide*0.5,along-0.06-wide*0.5,along*0.5]
+			for share in shares:
+				if share<wide*0.5 or share>along-wide*0.5:
+					continue
+				var at := Vector2.ZERO
+				match side:
+					0: at = Vector2(rect.position.x+share,rect.position.y+deep*0.5+0.07)
+					1: at = Vector2(rect.position.x+share,rect.end.y-deep*0.5-0.07)
+					2: at = Vector2(rect.position.x+deep*0.5+0.07,rect.position.y+share)
+					3: at = Vector2(rect.end.x-deep*0.5-0.07,rect.position.y+share)
+				var turn: float = [0.0,PI,PI*0.5,-PI*0.5][side]
+				var size := Vector2(wide,deep) if side<2 else Vector2(deep,wide)
+				options.append([at,turn,size])
+		for i in options.size():
+			var pick: int = rng.randi_range(i,options.size()-1)
+			var option: Array = options[pick]
+			options[pick] = options[i]
+			options[i] = option
+			var area := Rect2(option[0]-option[2]*0.5,option[2])
+			var ahead := Vector2(sin(option[1]),cos(option[1]))
+			var wanted := area.merge(Rect2(area.position+ahead*free,area.size))
+			if not rect.grow(0.02).encloses(area) or not _clear_floor_area(option[0],option[2]*0.92) or taken.any(func(other): return other.intersects(area) or other.grow(-0.05).intersects(wanted)) or paths.any(func(step): return area.grow(0.36).has_point(step)):
+				continue
+			taken.append(wanted)
+			return option
+		return []
+	var put := func(option: Array, at: Vector3, size: Vector3, tint: String, solid := false) -> void:
+		var swapped: bool = absf(sin(option[1]))>0.5
+		var turned := at.rotated(Vector3.UP,option[1])
+		room._box(Vector3(option[0].x,y,option[0].y)+turned,Vector3(size.z,size.y,size.x) if swapped else size,tint,solid)
+	var bed := func() -> void:
+		var option: Array = spot.call(1.02,2.02,0.35)
+		if option.is_empty():
+			return
+		put.call(option,Vector3(0,0.24,0),Vector3(0.98,0.40,1.98),wood,true)
+		put.call(option,Vector3(0,0.50,0),Vector3(0.94,0.16,1.94),LINEN)
+		put.call(option,Vector3(0,0.60,0.30),Vector3(0.98,0.08,1.32),cloth)
+		put.call(option,Vector3(0,0.63,-0.72),Vector3(0.62,0.12,0.36),"#f4efe2")
+		put.call(option,Vector3(0,0.52,-0.99),Vector3(0.98,0.95,0.06),wood)
+		var mark := Marker3D.new()
+		room.add_child(mark)
+		mark.position = Vector3(option[0].x,y,option[0].y)
+		mark.rotation.y = option[1]
+		mark.set_meta("rest_top",0.62)
+		mark.add_to_group("house_bed")
+		_anchor("bed",Vector3(option[0].x,y+0.06,option[0].y)+Vector3(0,0,1.35).rotated(Vector3.UP,option[1]))
+	var store := func(kind: String) -> void:
+		var option: Array = spot.call(1.06,0.80,0.75)
+		if not option.is_empty():
+			_furnishing = false
+			_fixture(kind,Vector3(option[0].x,y,option[0].y),option[1])
+			_furnishing = true
+	var table := func() -> void:
+		var option: Array = spot.call(0.52,0.52,0.45)
+		if not option.is_empty():
+			_furnishing = false
+			_side_table_loot(Vector3(option[0].x,y,option[0].y))
+			_furnishing = true
+	var counter := func() -> void:
+		var option: Array = spot.call(1.50,0.62,0.70)
+		if option.is_empty():
+			return
+		put.call(option,Vector3(0,0.45,0),Vector3(1.46,0.86,0.58),wood,true)
+		put.call(option,Vector3(0,0.91,0),Vector3(1.50,0.06,0.62),LINEN)
+		put.call(option,Vector3(-0.38,0.95,0),Vector3(0.44,0.02,0.40),"#788f97")
+		put.call(option,Vector3(0.38,0.95,0),Vector3(0.50,0.03,0.46),INK)
+		put.call(option,Vector3(0,1.72,-0.14),Vector3(1.46,0.56,0.30),wood)
+		_anchor("cook",Vector3(option[0].x,y+0.06,option[0].y)+Vector3(0,0,0.75).rotated(Vector3.UP,option[1]))
+	var seats := func() -> void:
+		var option: Array = spot.call(1.56,0.82,0.55)
+		if option.is_empty():
+			return
+		put.call(option,Vector3(0,0.28,0),Vector3(1.52,0.40,0.78),cloth,true)
+		put.call(option,Vector3(0,0.64,-0.30),Vector3(1.52,0.52,0.20),cloth)
+		for side in [-1,1]:
+			put.call(option,Vector3(side*0.70,0.50,0),Vector3(0.14,0.26,0.74),wood)
+	match spec.use:
+		"lounge":
+			if room.get_parent().style!=0:
+				bed.call()
+			store.call(["closet","drawer","cabinet"][rng.randi_range(0,2)])
+			counter.call()
+			table.call()
+			seats.call()
+			if rng.randf()<0.22:
+				store.call("safe")
+		"dining":
+			var board: Array = spot.call(1.70,0.90,0.60)
+			if not board.is_empty():
+				put.call(board,Vector3(0,0.74,0),Vector3(1.60,0.08,0.80),wood,true)
+				for side in [-1,1]:
+					put.call(board,Vector3(side*0.70,0.36,0),Vector3(0.10,0.70,0.60),INK)
+					put.call(board,Vector3(side*0.42,0.46,0.62),Vector3(0.44,0.08,0.44),cloth)
+					put.call(board,Vector3(side*0.42,0.22,0.62),Vector3(0.40,0.42,0.40),INK)
+			store.call("cabinet")
+			table.call()
+		"bedroom":
+			bed.call()
+			store.call("closet")
+			table.call()
+			if rng.randf()<0.30:
+				store.call("safe")
+		"washroom":
+			var bowl: Array = spot.call(0.62,0.74,0.45)
+			if not bowl.is_empty():
+				put.call(bowl,Vector3(0,0.24,0.10),Vector3(0.42,0.44,0.50),LINEN,true)
+				put.call(bowl,Vector3(0,0.66,-0.24),Vector3(0.46,0.44,0.18),LINEN)
+			var sink: Array = spot.call(0.72,0.50,0.45)
+			if not sink.is_empty():
+				put.call(sink,Vector3(0,0.44,0),Vector3(0.66,0.84,0.44),wood,true)
+				put.call(sink,Vector3(0,0.89,0),Vector3(0.72,0.08,0.50),LINEN)
+				put.call(sink,Vector3(0,1.50,-0.22),Vector3(0.60,0.70,0.03),"#b8cacf")
+				_anchor("bath",Vector3(sink[0].x,y+0.06,sink[0].y)+Vector3(0,0,0.65).rotated(Vector3.UP,sink[1]))
+			store.call("cabinet")
+		"kitchen":
+			counter.call()
+			store.call("cabinet")
+			table.call()
+		"study":
+			var desk: Array = spot.call(1.36,0.70,0.80)
+			if not desk.is_empty():
+				put.call(desk,Vector3(0,0.74,0),Vector3(1.32,0.07,0.66),wood,true)
+				for side in [-1,1]:
+					put.call(desk,Vector3(side*0.58,0.36,0),Vector3(0.07,0.70,0.58),INK)
+				put.call(desk,Vector3(0,1.08,-0.14),Vector3(0.70,0.42,0.06),INK)
+				_anchor("study",Vector3(desk[0].x,y+0.06,desk[0].y)+Vector3(0,0,0.85).rotated(Vector3.UP,desk[1]))
+			store.call("drawer")
+			if rng.randf()<0.35:
+				store.call("safe")
+			table.call()
+		_:
+			# Schuppen: Regal, Schrank, Kisten
+			var shelf: Array = spot.call(1.30,0.46,0.70)
+			if not shelf.is_empty():
+				for row in 4:
+					put.call(shelf,Vector3(0,0.16+row*0.52,0),Vector3(1.26,0.05,0.42),"#7c8079",row==0)
+					put.call(shelf,Vector3(-0.30+row*0.17,0.33+row*0.52,0),Vector3(0.38,0.28,0.32),["#a9825a","#5f7f6a","#8c4a3a","#6a7480"][row])
+				for side in [-1,1]:
+					put.call(shelf,Vector3(side*0.62,0.92,0),Vector3(0.05,1.80,0.42),INK,true)
+			store.call("cabinet")
+			table.call()
+	if spec.use in ["bedroom","lounge","kitchen","tools","stock"] and int(room.get_meta("body_boxes",0))<2 and rng.randf()<0.5:
+		const Storage := preload("res://county_body_storage.gd")
+		var kind: String = {"kitchen":"freezer","bedroom":"hamper","lounge":"trunk"}.get(spec.use,"locker")
+		var size: Vector3 = Storage.KINDS[kind][2]
+		var option: Array = spot.call(size.x+0.06,size.z+0.06,0.70)
+		if not option.is_empty():
+			var property := room.get_parent() as Node3D
+			Storage.build(room,kind,"%s/%d/%d/%d" % [property.name,property.room_generation(),roundi(room.position.y*10.0),index],Vector3(option[0].x,y,option[0].y),option[1])
+			room.set_meta("body_boxes",int(room.get_meta("body_boxes",0))+1)
 
 
 func _place_storage(rect: Rect2,use: String,main: Vector2,y: float) -> void:

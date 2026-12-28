@@ -12,6 +12,7 @@ varying float up;
 varying flat float seed;
 varying flat float levels;
 varying flat float front;
+varying flat float gate; // 1: Haustür ist ausgeschnitten, dahinter steht row_house.gd
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -27,6 +28,7 @@ void vertex() {
 	front = NORMAL.z > 0.5 ? 1.0 : 0.0;
 	seed = INSTANCE_CUSTOM.x + (side ? 0.13 : 0.0) + (NORMAL.x + NORMAL.z < 0.0 ? 0.37 : 0.0);
 	levels = INSTANCE_CUSTOM.y;
+	gate = INSTANCE_CUSTOM.z;
 	if (beyond > 0.0) {
 		vec3 centre = MODEL_MATRIX[3].xyz;
 		vec2 middle = (floor(centre.xz / tile) + 0.5) * tile;
@@ -37,6 +39,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (gate > 0.5 && front > 0.5 && abs(wall.x) < 0.64 && wall.y < 2.27) {
+		discard;
+	}
 	vec3 paint = COLOR.rgb;
 	float storey = up / max(levels, 1.0);
 	float level = floor(wall.y / storey);
