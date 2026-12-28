@@ -211,5 +211,18 @@ witness("gekraenkt", "Gekränkte Person", "frau_2", NICE, "Nach all den Jahren �
 S["ev_schlaeger"] = dict(themes=[], weight=0, event=True, prop="", when="", talk=[], roles=[
     role("Schläger", v, ["black_hoodie", "leather_jacket", "track_jacket"], ["Lauert"], at, head=["black_cap", "beanie"], criminal=True, says={"los": t}) for v, at, t in
     (("bande_1", (-0.9, 1.2, 20), ["Falsche Gasse, Freundchen."]), ("bande_2", (0.8, 1.0, -20), ["Den kaufen wir uns!"]), ("bande_3", (0.0, 2.0, 0), ["Jetzt gibt es Ärger!"]))])
+# ------------------------------------------------------------------ Unterstadt (county_undercity.gd): Händler, Ring, Leute
+def under(key, title, voice, shirts, acts, gruss, kauf=(), head=("",), **more):
+    S["un_" + key] = dict(themes=[], weight=0, event=True, prop="", when="", talk=[], roles=[role(title, voice, shirts, acts, (0, 0, 0), head=list(head), says={"gruss": list(gruss), "kauf": list(kauf)}, **more)])
+under("waffen", "Händler für Lautes", "bande_1", ["leather_jacket"], ["Preist an", "Schaut sich um"], ["Hier unten fragt keiner nach dem Papier.", "Alles geprüft. Von jemandem, den es nicht mehr gibt.", "Willkommen in der Unterstadt. Fass nichts an, was tickt."], ["Du warst nie hier. Ich auch nicht.", "Feine Wahl. Nicht ans Ohr halten."], ("beanie",))
+under("stoffe", "Schneiderin der Nacht", "frau_2", ["burgundy_tee"], ["Preist an", "Hört zu"], ["Neue Kleider, neues Gesicht, neues Glück.", "Das trägt oben keiner. Noch nicht."], ["Steht dir. Und falls nicht: Es ist dunkel hier."])
+under("krimskrams", "Krämer", "granny", ["brown_leather_jacket"], ["Sortiert Kisten", "Preist an"], ["Verbände, Dietriche, gute Ratschläge. Zwei davon kosten Geld.", "Alles vom Dachboden. Von verschiedenen Dachböden."], ["Pass gut darauf auf, Schätzchen."], ("bucket_hat",))
+under("ringrichter", "Ringrichter", "bande_2", ["white_shirt"], ["Preist an", "Schaut sich um"], ["Fäuste hoch, Einsatz auf den Tisch! Drei Kämpfe, dreimal mehr Geld!", "Waffen bleiben draußen. Zähne auch, meistens."], ["Der Kampf beginnt!"], ("fedora",))
+under("schmuggler", "Schmuggler", "schorsch", ["olive_tee"], ["Raucht", "Schaut sich um"], ["Das Boot fährt, wenn ich pfeife. Willst du was verdienen?", "Eine Lieferung nach oben. Schnell und ohne Fragen."], ["Vier Minuten. Und nicht schütteln!", "Beste Ware vom Kanal. Riecht nur ein bisschen."], ("beanie",), beard=True)
+for i, (t, v, sh, acts, lines) in enumerate([("Nachtschwärmer", "mann_1", STREET, ["Trinkt Bier", "Hört zu"], ["Oben ist es Tag? Hier unten ist es immer halb drei."]), ("Stammgast", "drunk", OLD, ["Schwankt", "Trinkt Bier"], ["Ich habe auf den Kleinen gesetzt. Der Kleine liegt schon."]),
+        ("Kartenleserin", "frau_1", NICE, ["Spielt Karten"], ["Deine Zukunft? Treppe rauf, dann links."]), ("Kistenträger", "bande_3", WORK, ["Räumt auf"], ["Vorsicht, die Kiste lebt."]), ("Musiker", "prophet", ["hawaiian_shirt"], ["Singt"], ["Dieses Lied kennt oben keiner. Zu Recht."])]):
+    under("gast%d" % (i + 1), t, v, sh, acts, lines)
+for i, (t, v) in enumerate([("Schläfer-Schorsch", "bande_1"), ("Die Abrissbirne", "bande_2"), ("Iwan ohne Hals", "bande_3")]):
+    under("boxer%d" % (i + 1), t, v, ["white_tee", "black_tee", "olive_tee"], ["Lauert"], [["Ich mach dich platt wie einen Fladen!"], ["Zahnarzt ist um die Ecke!"], ["Iwan. Hauen."]][i], pants=("track_pants",), criminal=True)
 json.dump(S, open(os.path.join(ROOT, "assets", "street_talk.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 print(len(S), "Szenen,", sum(len(s["talk"]) for s in S.values()), "Gespräche,", len({(s["roles"][q[0]]["voice"], q[1]) for s in S.values() for t in s["talk"] for q in t}), "Sätze")

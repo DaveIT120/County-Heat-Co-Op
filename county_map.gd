@@ -515,6 +515,8 @@ func _spot(player: Node3D) -> Vector3:
 	var bar: Node = world.get("bar")
 	if bar and bar.contains(player.global_position) and bar.get("outside") is Vector3:
 		return bar.outside
+	if world.get("undercity") and world.undercity.contains(player.global_position):
+		return world.undercity._entry
 	return player.global_position
 
 
@@ -1262,6 +1264,14 @@ func _draw_quests(chart: Rect2) -> void:
 			_sign(at,"?")
 			if at.distance_to(cursor)<12.0:
 				caption = ", ".join(used[cell])
+	if expanded and world.undercity._entry.is_finite():
+		var stairs := chart.get_center()+(Vector2(world.undercity._entry.x,world.undercity._entry.z)-_center)*chart.size.x/_span
+		if chart.grow(-10).has_point(stairs):
+			_overlay.draw_rect(Rect2(stairs-Vector2(8,8),Vector2(16,16)),Color("#17130a"))
+			_overlay.draw_rect(Rect2(stairs-Vector2(7,7),Vector2(14,14)),Color("#8fd46a") if world.world_xp.unlocked("Unterstadt") else Color("#6d7473"))
+			_overlay.draw_string(ThemeDB.fallback_font,stairs+Vector2(-7,5),"U",HORIZONTAL_ALIGNMENT_CENTER,14.0,13,Color("#17130a"))
+			if stairs.distance_to(cursor)<12.0:
+				caption = "Unterstadt" if world.world_xp.unlocked("Unterstadt") else "Unterstadt · öffnet mit Weltstufe 1"
 	for event in world.events.active.values():
 		if event.phase=="over":
 			continue

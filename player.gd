@@ -1116,7 +1116,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		# Fallnetz: zurück auf den letzten sicheren Boden statt durch die Welt zu fallen.
 		teleport_on_foot(_safe_spot+Vector3.UP*0.35)
 		gear.notice("Zurückgesetzt – dort ging es aus der Karte.")
-	elif not noclip and global_position.y < -8.0 and not field_site.get_parent().bar.contains(global_position) and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
+	elif not noclip and global_position.y < -8.0 and not field_site.get_parent().bar.contains(global_position) and not field_site.get_parent().undercity.contains(global_position) and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
 		global_transform = spawn_transform
 		health = 100
 		_reset_body_health()

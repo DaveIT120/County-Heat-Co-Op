@@ -359,6 +359,14 @@ func investigation_marker() -> Vector3:
 
 ## blade: Messer. Alles andere schlägt nur k. o.; wer schon liegt, stirbt am nächsten Schlag.
 func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, heavy := false, blade := false) -> bool:
+	if has_meta("boxer") and ko==0 and health>0:
+		# Ringkämpfer der Unterstadt gehen erst zu Boden, wenn die Kraft weg ist.
+		reaction = 0.35
+		knock = (global_position-from).slide(Vector3.UP).normalized()*shove*0.35
+		last_attacker = attacker
+		if health>maxi(amount,18):
+			health -= maxi(amount,18)
+			return true
 	if get("combat_phase")==null and not has_meta("boss") and ko==0 and not blade and health>0 and visible and execution_pose.x<0.0 and injured_until<0.0 \
 		and (attacker>0 or maxi(amount,34)>=health) and get_parent().get("world") and get_parent().world.get("knockout"):
 		reaction = 0.63

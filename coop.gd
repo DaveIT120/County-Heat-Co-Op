@@ -97,6 +97,7 @@ var cover: Node
 var world_xp: Node
 var alleys: Node3D
 var events: Node3D
+var undercity: Node3D
 var knockout: Node
 var street_cops: Node
 var bodies: Node3D
@@ -223,6 +224,9 @@ func _ready() -> void:
 	events = preload("res://county_events.gd").new()
 	add_child(events)
 	events.setup(self)
+	undercity = preload("res://county_undercity.gd").new()
+	add_child(undercity)
+	undercity.setup(self)
 	tumble = preload("res://county_tumble.gd").new()
 	add_child(tumble)
 	tumble.setup(self)
@@ -1322,7 +1326,7 @@ func _show_panel(panel: Control) -> void:
 
 func _local_in_bar() -> bool:
 	var player := players.get_node_or_null(str(multiplayer.get_unique_id())) as Node3D
-	return player!=null and bar.contains(player.global_position)
+	return player!=null and (bar.contains(player.global_position) or undercity!=null and undercity.contains(player.global_position))
 
 
 func set_scope_only(active: bool) -> void:
@@ -1588,6 +1592,7 @@ func _start_solo(message: String) -> void:
 	quests.reset_session()
 	alleys.reset_session()
 	events.reset_session()
+	undercity.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()
@@ -1638,6 +1643,7 @@ func _host() -> void:
 	quests.reset_session()
 	alleys.reset_session()
 	events.reset_session()
+	undercity.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()
@@ -1693,6 +1699,7 @@ func _join() -> void:
 	quests.reset_session()
 	alleys.reset_session()
 	events.reset_session()
+	undercity.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()
@@ -1890,6 +1897,7 @@ func _roster_ready(roster: Array) -> void:
 		quests.sync_peer(peer_id)
 		world_xp.sync_peer(peer_id)
 		events.sync_peer(peer_id)
+		undercity.sync_peer(peer_id)
 		gangs.sync_peer(peer_id)
 		races._share_heirs.rpc_id(peer_id,races.heirs)
 		military_base.sync_peer(peer_id)

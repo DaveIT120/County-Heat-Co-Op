@@ -4862,5 +4862,569 @@
 }
 }
 ]
+},
+"un_waffen": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Händler für Lautes",
+"voice": "bande_1",
+"shirts": [
+"leather_jacket"
+],
+"acts": [
+"Preist an",
+"Schaut sich um"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie"
+],
+"says": {
+"gruss": [
+"Hier unten fragt keiner nach dem Papier.",
+"Alles geprüft. Von jemandem, den es nicht mehr gibt.",
+"Willkommen in der Unterstadt. Fass nichts an, was tickt."
+],
+"kauf": [
+"Du warst nie hier. Ich auch nicht.",
+"Feine Wahl. Nicht ans Ohr halten."
+]
+}
+}
+]
+},
+"un_stoffe": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Schneiderin der Nacht",
+"voice": "frau_2",
+"shirts": [
+"burgundy_tee"
+],
+"acts": [
+"Preist an",
+"Hört zu"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+],
+"says": {
+"gruss": [
+"Neue Kleider, neues Gesicht, neues Glück.",
+"Das trägt oben keiner. Noch nicht."
+],
+"kauf": [
+"Steht dir. Und falls nicht: Es ist dunkel hier."
+]
+}
+}
+]
+},
+"un_krimskrams": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Krämer",
+"voice": "granny",
+"shirts": [
+"brown_leather_jacket"
+],
+"acts": [
+"Sortiert Kisten",
+"Preist an"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"bucket_hat"
+],
+"says": {
+"gruss": [
+"Verbände, Dietriche, gute Ratschläge. Zwei davon kosten Geld.",
+"Alles vom Dachboden. Von verschiedenen Dachböden."
+],
+"kauf": [
+"Pass gut darauf auf, Schätzchen."
+]
+}
+}
+]
+},
+"un_ringrichter": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Ringrichter",
+"voice": "bande_2",
+"shirts": [
+"white_shirt"
+],
+"acts": [
+"Preist an",
+"Schaut sich um"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"fedora"
+],
+"says": {
+"gruss": [
+"Fäuste hoch, Einsatz auf den Tisch! Drei Kämpfe, dreimal mehr Geld!",
+"Waffen bleiben draußen. Zähne auch, meistens."
+],
+"kauf": [
+"Der Kampf beginnt!"
+]
+}
+}
+]
+},
+"un_schmuggler": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Schmuggler",
+"voice": "schorsch",
+"shirts": [
+"olive_tee"
+],
+"acts": [
+"Raucht",
+"Schaut sich um"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+"beanie"
+],
+"says": {
+"gruss": [
+"Das Boot fährt, wenn ich pfeife. Willst du was verdienen?",
+"Eine Lieferung nach oben. Schnell und ohne Fragen."
+],
+"kauf": [
+"Vier Minuten. Und nicht schütteln!",
+"Beste Ware vom Kanal. Riecht nur ein bisschen."
+]
+},
+"beard": true
+}
+]
+},
+"un_gast1": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Nachtschwärmer",
+"voice": "mann_1",
+"shirts": [
+"black_hoodie",
+"grey_hoodie",
+"track_jacket",
+"denim_jacket",
+"leather_jacket"
+],
+"acts": [
+"Trinkt Bier",
+"Hört zu"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+],
+"says": {
+"gruss": [
+"Oben ist es Tag? Hier unten ist es immer halb drei."
+],
+"kauf": []
+}
+}
+]
+},
+"un_gast2": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Stammgast",
+"voice": "drunk",
+"shirts": [
+"flannel_shirt",
+"brown_leather_jacket",
+"grey_hoodie",
+"olive_tee"
+],
+"acts": [
+"Schwankt",
+"Trinkt Bier"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+],
+"says": {
+"gruss": [
+"Ich habe auf den Kleinen gesetzt. Der Kleine liegt schon."
+],
+"kauf": []
+}
+}
+]
+},
+"un_gast3": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Kartenleserin",
+"voice": "frau_1",
+"shirts": [
+"white_shirt",
+"flannel_shirt",
+"denim_jacket",
+"white_tee",
+"burgundy_tee",
+"crew_tee"
+],
+"acts": [
+"Spielt Karten"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+],
+"says": {
+"gruss": [
+"Deine Zukunft? Treppe rauf, dann links."
+],
+"kauf": []
+}
+}
+]
+},
+"un_gast4": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Kistenträger",
+"voice": "bande_3",
+"shirts": [
+"olive_tee",
+"white_tee",
+"flannel_shirt",
+"denim_jacket"
+],
+"acts": [
+"Räumt auf"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+],
+"says": {
+"gruss": [
+"Vorsicht, die Kiste lebt."
+],
+"kauf": []
+}
+}
+]
+},
+"un_gast5": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Musiker",
+"voice": "prophet",
+"shirts": [
+"hawaiian_shirt"
+],
+"acts": [
+"Singt"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"dark_jeans",
+"light_jeans",
+"cargo_pants"
+],
+"head": [
+""
+],
+"says": {
+"gruss": [
+"Dieses Lied kennt oben keiner. Zu Recht."
+],
+"kauf": []
+}
+}
+]
+},
+"un_boxer1": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Schläfer-Schorsch",
+"voice": "bande_1",
+"shirts": [
+"white_tee",
+"black_tee",
+"olive_tee"
+],
+"acts": [
+"Lauert"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"track_pants"
+],
+"head": [
+""
+],
+"says": {
+"gruss": [
+"Ich mach dich platt wie einen Fladen!"
+],
+"kauf": []
+},
+"criminal": true
+}
+]
+},
+"un_boxer2": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Die Abrissbirne",
+"voice": "bande_2",
+"shirts": [
+"white_tee",
+"black_tee",
+"olive_tee"
+],
+"acts": [
+"Lauert"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"track_pants"
+],
+"head": [
+""
+],
+"says": {
+"gruss": [
+"Zahnarzt ist um die Ecke!"
+],
+"kauf": []
+},
+"criminal": true
+}
+]
+},
+"un_boxer3": {
+"themes": [],
+"weight": 0,
+"event": true,
+"prop": "",
+"when": "",
+"talk": [],
+"roles": [
+{
+"title": "Iwan ohne Hals",
+"voice": "bande_3",
+"shirts": [
+"white_tee",
+"black_tee",
+"olive_tee"
+],
+"acts": [
+"Lauert"
+],
+"at": [
+0,
+0,
+0
+],
+"seat": "",
+"pants": [
+"track_pants"
+],
+"head": [
+""
+],
+"says": {
+"gruss": [
+"Iwan. Hauen."
+],
+"kauf": []
+},
+"criminal": true
+}
+]
 }
 }

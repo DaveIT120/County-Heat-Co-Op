@@ -127,7 +127,7 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home"])
+	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home", "/ereignis", "/weltxp", "/gasse"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
@@ -143,6 +143,9 @@ func _suggest(value: String) -> void:
 			"/heist": candidates = PackedStringArray(["go","inside","unlock","start","stage","alarm","boss","drill","cine","reset"])
 			"/boss": candidates = PackedStringArray(["zufall"]+preload("res://bosses.gd").PEOPLE.keys().map(func(id): return str(id)))
 			"/time": candidates = PackedStringArray(["day","night"])
+			"/ereignis": candidates = PackedStringArray(preload("res://county_events.gd").KINDS.keys())
+			"/weltxp": candidates = PackedStringArray(["0","50","120","320"])
+			"/gasse": candidates = PackedStringArray(player.field_site.get_parent().alleys.talk.keys().filter(func(key): return not player.field_site.get_parent().alleys.talk[key].get("event",false)))
 			"/spielstand": candidates = PackedStringArray(["liste","speichern","laden","neu","name","löschen"])
 			"/zuneigung":
 				var cast = player.field_site.get_parent().bar.cast if player else null
@@ -229,6 +232,8 @@ func _submit(value: String) -> void:
 	elif not words.is_empty() and words[0]=="/heist":
 		var heist: Node3D = player.field_site.get_parent().heist
 		result = heist.debug(words.slice(1),player) if heist else "Das Zentralamt-Paket fehlt."
+	elif not words.is_empty() and words[0] in ["/ereignis","/weltxp","/gasse"]:
+		result = _world_command(words)
 	elif words.size()==1 and words[0]=="/home":
 		result = player.field_site.get_parent().go_home(player)
 	elif not words.is_empty() and words[0]=="/boss":
@@ -358,3 +363,33 @@ func record_result(command: String, result: String) -> void:
 	var lines := history.text.split("\n", false)
 	lines.append(command+"   →   "+result)
 	history.text = "\n".join(lines.slice(maxi(0,lines.size()-3)))
+
+
+## Zum Testen: /ereignis <art>, /weltxp <Stand>, /gasse <Szene>. Nur der Host.
+func _world_command(words: PackedStringArray) -> String:
+	var world: Node3D = player.field_site.get_parent()
+	if not multiplayer.is_server():
+		return "Das geht nur beim Host."
+	match words[0]:
+		"/ereignis":
+			var kinds: Dictionary = preload("res://county_events.gd").KINDS
+			var kind: String = words[1] if words.size()>1 else str(kinds.keys().pick_random())
+			if not kinds.has(kind):
+				return "/ereignis "+" · ".join(kinds.keys())
+			return "Ereignis: %s (★ auf der Karte)" % kinds[kind][0] if world.events.start(kind,player.global_position)>0 else "Hier ist keine Gasse in der Nähe."
+		"/weltxp":
+			if words.size()<2 or not words[1].is_valid_int():
+				return "/weltxp <Stand>, Stufe 1 ab 120, Stufe 2 ab 320"
+			world.world_xp.restore(int(words[1]))
+			if not multiplayer.get_peers().is_empty():
+				world.world_xp._receive.rpc(world.world_xp.points,0,"")
+			return "Welt-XP: %d · Stufe %d" % [world.world_xp.points,world.world_xp.level()]
+	if words.size()<2 or not world.alleys.talk.has(words[1]):
+		return "/gasse <Szene>"
+	if world.alleys._grid.is_empty():
+		world.alleys._index()
+	var spot: Array = world.events._place(player.global_position,4.0,40.0,2.0)
+	if spot.is_empty():
+		return "Hier ist keine Gasse in der Nähe."
+	world.alleys.stage(words[1],spot)
+	return "Szene %s steht %d m entfernt." % [words[1],roundi(Vector2(float(spot[0])-player.global_position.x,float(spot[1])-player.global_position.z).length())]

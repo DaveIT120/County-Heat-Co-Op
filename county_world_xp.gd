@@ -8,7 +8,6 @@ const Sounds := preload("res://field_audio.gd")
 const STEPS := [
 	[120,"Unterstadt","Der Nachtmarkt unter der Altstadt öffnet. Eingang: Kellertreppe mit der gelben Laterne."],
 	[320,"Schmugglerkai","Am Kanal unter der Unterstadt legt der Schmuggler an: seltene Ware und eigene Ereignisse."],
-	[650,"Dachgarten-Club","Der Lastenaufzug aufs Dach der Altstadt fährt wieder."],
 ]
 
 var world: Node3D
