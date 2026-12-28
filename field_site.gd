@@ -1331,7 +1331,7 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 		return
 	if player and officer.get("uniform") and get_parent().gangs.rival_of_police(officer):
 		player = null
-	var from := origin if origin.is_finite() else officer.global_position+Vector3.UP*1.35
+	var from: Vector3 = origin if origin.is_finite() else officer.gun_point() if officer.has_method("gun_point") else officer.global_position+Vector3.UP*1.35
 	var excluded: Array[RID] = [officer.get_rid()]
 	var rail := bool(escort and escort.has_method("has_mafia_rails") and escort.has_mafia_rails() and officer.is_mafia_rider())
 	if escort:
@@ -1500,6 +1500,15 @@ func _player_bullet_impact(player: CharacterBody3D, from: Vector3, to: Vector3) 
 	if player.car_pose>0.03:
 		return _riding_player_impact(player,from,to)
 	# Players use collision layer zero for co-op movement. Use their live capsule for the bullet.
+	var line: PackedVector3Array = player.body_line()
+	if not line.is_empty():
+		var lying := line.size()==2
+		for i in line.size()-1:
+			var near := Geometry3D.get_closest_points_between_segments(from,to,line[i],line[i+1])
+			var thick := 0.19 if lying else 0.24 if i==0 else 0.28
+			if near[0].distance_squared_to(near[1])<=thick*thick:
+				return near[0]
+		return Vector3.INF
 	var shape: CapsuleShape3D = player.collider.shape
 	var center: Vector3 = player.collider.global_position
 	var height := shape.height

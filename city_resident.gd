@@ -733,6 +733,15 @@ func pose_out(delta: float) -> void:
 			body._reach_hand(0,Vector3(-0.36,0.46,-0.06),1.0)
 			body._reach_hand(1,Vector3(0.34,0.10,-0.05),1.0)
 		_cuffs(ko==2)
+		if execution_pose.x>=0.0 and int(execution_pose.y)==13:
+			# Zuckt bei jedem Tritt zusammen und hält die Hände vors Gesicht.
+			var blow := maxf(0.0,preload("res://county_execution.gd").stomp(execution_pose.x))
+			body._torso.rotation.x += 0.30*blow
+			body._head.rotation.x -= 0.35*blow
+			body._thighs[0].rotation.x += 0.5*blow
+			if ko==1:
+				for i in 2:
+					body._reach_hand(i,Vector3(-0.12 if i==0 else 0.12,0.62,-0.22),1.0)
 		body.rotation.x = lerpf(body.rotation.x,-PI/2.0,1.0-exp(-9.0*delta))
 		body.position = Vector3(0,lerpf(body.position.y,0.17,1.0-exp(-9.0*delta)),0)
 	var caption := "Festgenommen" if ko==2 else "Bewusstlos"
@@ -769,6 +778,41 @@ func _lay_down() -> void:
 	resting = false
 	if is_instance_valid(body) and not body._torso==null:
 		_cuffs(false)
+
+
+## Deckung (county_cover.gd): liegen 0 bis 1 und um die Ecke lehnen -2 bis 2.
+var low := 0.0
+var peek := 0.0
+var low_goal := 0.0
+var peek_goal := 0.0
+var _stance_sent := Vector2.ZERO
+
+
+## Mündung und Augen, aus denen geschossen und gesehen wird.
+func gun_point() -> Vector3:
+	if low>0.5:
+		return global_position+Vector3.UP*0.34-global_basis.z*0.30
+	if peek!=0.0:
+		return global_position+Vector3.UP*(1.35-absf(peek)*0.06)+global_basis.x*(clampf(peek,-1.0,1.0)*0.33+(peek-clampf(peek,-1.0,1.0))*0.34)
+	return global_position+Vector3.UP*1.35
+
+
+## Figur und Trefferfläche in die gleiche Haltung bringen.
+func _apply_stance() -> void:
+	if ko!=0 or health<=0:
+		low = 0.0
+		peek = 0.0
+	if is_instance_valid(body):
+		body.prone = low
+		body.tilt = peek
+	var now := Vector2(roundf(low),snappedf(peek,0.25))
+	if now==_stance_sent or ko!=0:
+		return
+	_stance_sent = now
+	for child in get_children():
+		if child is CollisionShape3D:
+			child.rotation = Vector3(-PI/2.0*now.x,0,-now.y*0.24)
+			child.position = Vector3(now.y*0.17,0.30 if now.x>0.5 else 0.84,0.45*now.x)
 
 
 func head_position() -> Vector3:
@@ -820,7 +864,7 @@ func _casual_activity(moving: bool) -> Vector2:
 func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, seated := false, surrender := false) -> void:
 	if health<=0 and not visible:
 		return
-	if is_injured():
+	if is_injured() and ko==0:
 		pose_injured(delta)
 		return
 	if ko!=0 and health>0:
@@ -829,6 +873,14 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 	_select_detail(delta)
 	if lost_arms!=0:
 		_hide_lost()
+	low = move_toward(low,low_goal,delta*2.6)
+	peek = move_toward(peek,peek_goal,delta*4.5)
+	low_goal = 0.0
+	peek_goal = 0.0
+	if low!=0.0 or peek!=0.0 or _stance_sent!=Vector2.ZERO:
+		_apply_stance()
+		if low>0.3 and _proxy.visible:
+			lying_down = true
 	resting = lying_down
 	if not seated and not has_meta("cashier") and not has_meta("stationary"):
 		var spacing := _keep_distance(delta)

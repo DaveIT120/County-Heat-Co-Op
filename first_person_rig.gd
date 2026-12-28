@@ -572,9 +572,10 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	if executing:
 		fists = Execution.swing(int(-service.y)-20, Execution.seconds(int(-service.y)-20, service.x)) if service.y<=-22.0 and service.y>-24.0 else Vector3.ZERO
 	var stowing := executing and service.y==-30.0
-	var sneaking := executing and service.y<=-27.0 and not stowing
-	var choking := executing and service.y<=-25.0 and not sneaking and not stowing
-	_weapon.visible = _pistol_held and not servicing and not choking and not stowing
+	var stomping := executing and service.y==-33.0
+	var sneaking := executing and service.y<=-27.0 and service.y>-32.0 and not stowing
+	var choking := executing and service.y<=-25.0 and service.y>-32.0 and not sneaking and not stowing
+	_weapon.visible = _pistol_held and not servicing and not choking and not stowing and not stomping
 	# Die zweite Waffe verschwindet immer zusammen mit der ersten.
 	if is_instance_valid(_twin):
 		_twin.visible = _weapon.visible and not executing and not _customizing and not one_handed
@@ -646,6 +647,11 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_right.rotation = Vector3(0.55-push*0.75,0.35-push*0.25,-0.25)
 		_left.rotation = Vector3(_right.rotation.x,-_right.rotation.y,0.25)
 		_connect_arms(0.24)
+		return
+	if is_instance_valid(_boot):
+		_boot.visible = stomping and visible_view
+	if stomping:
+		_pose_stomp(Execution.stomp(Execution.seconds(Execution.STOMP, service.x)))
 		return
 	if sneaking:
 		_pose_sneak(int(-service.y)-20, Execution.seconds(int(-service.y)-20, service.x))
@@ -903,6 +909,37 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			_reload_shell.rotation.x = PI/2.0
 		_reload_shell.visible = phase<0.73
 	_connect_arms(lerpf(0.105, 0.146, _running))
+
+
+var _boot: Node3D
+
+
+## Tritt auf jemanden am Boden: das eigene Bein kommt von unten ins Bild.
+func _pose_stomp(kick: float) -> void:
+	if not is_instance_valid(_boot):
+		_boot = Node3D.new()
+		_left.get_parent().add_child(_boot)
+		var cloth := Props.material("#2c3646")
+		var leather := Props.material("#1d1a18")
+		for part in [Props.box(_boot, Vector3(0.115, 0.52, 0.125), Vector3(0, 0.34, 0.03), cloth), Props.box(_boot, Vector3(0.12, 0.10, 0.34), Vector3(0, 0.05, -0.09), leather), Props.box(_boot, Vector3(0.13, 0.03, 0.36), Vector3(0, -0.015, -0.09), Props.material("#0f0e0d"))]:
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			part.layers = _left_layers()
+	var raised := maxf(0.0, -kick)
+	var down := maxf(0.0, kick)
+	# Die Kamera schaut schräg nach unten, das Bein steht senkrecht zum Boden.
+	_boot.position = Vector3(0.14, -1.05, -0.75).lerp(Vector3(0.10, -0.26, -0.80), raised).lerp(Vector3(0.05, -0.10, -1.30), down)
+	_boot.rotation = Vector3(1.95 - 0.25*raised, 0.0, 0.05)
+	_left.position = Vector3(-0.36, -0.30 + raised*0.05, -0.48)
+	_right.position = Vector3(0.38, -0.32 + raised*0.05, -0.46)
+	_left.rotation = Vector3(0.2, -0.3, 0.3)
+	_right.rotation = Vector3(0.2, 0.3, -0.3)
+	_connect_arms(0.24)
+
+
+func _left_layers() -> int:
+	for node in _left.find_children("*", "GeometryInstance3D", true, false):
+		return node.layers
+	return 1
 
 
 ## Hinrichtung (county_execution.gd): Waffe vor das Gesicht des Opfers oder Stoß mit dem Kolben.

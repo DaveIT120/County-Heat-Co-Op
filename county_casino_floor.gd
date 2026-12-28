@@ -89,7 +89,7 @@ static func _station(site: Node3D, floor_index: int, game: int, row: int, at: Ve
 	var height := 1.94 if game==1 else 2.47
 	var width := 2.30 if game==1 else 2.05
 	var center := at+Vector3(0,height,0)
-	_plaque(site,GAMES[game]+"  [E]",center,width,facing)
+	_plaque(site,GAMES[game]+"  [%s]" % preload("res://keybindings.gd").display_name(&"interact"),center,width,facing)
 	if game!=1:
 		var ceiling: float = site.floor_height(floor_index+1)-0.215
 		var drop := ceiling-center.y

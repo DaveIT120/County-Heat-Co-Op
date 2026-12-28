@@ -6,6 +6,9 @@ const VEHICLE_MOVEMENT := {&"vehicle_forward":&"move_forward",&"vehicle_reverse"
 	&"vehicle_left":&"move_left",&"vehicle_right":&"move_right"}
 const SHARED := [&"pause_menu",&"coop_menu",&"command_chat",&"command_chat_alt",&"interact",&"field_inventory",
 	&"world_map",&"phone",&"property_info",&"toggle_mask",&"wardrobe",&"customize_weapon",&"toggle_flashlight"]
+## Neue Standardtasten seit Fassung 2. Wer hier noch die alte Taste gespeichert hat, bekommt die neue.
+const LAYOUT := 2
+const MOVED := {&"interact":KEY_E,&"inspect_weapon":KEY_F,&"toggle_flashlight":KEY_Q,&"vehicle_brake":KEY_X}
 const PLAYER := 1
 const VEHICLE := 2
 const ACTIONS := {
@@ -26,15 +29,18 @@ const ACTIONS := {
 	&"command_chat": ["Befehlschat", KEY_T],
 	&"command_chat_alt": ["Befehlschat (zweite Taste)", KEY_SLASH],
 	&"crouch": ["Ducken", KEY_C],
-	&"fly_down": ["Rutschen / Sinken im Flugmodus", KEY_CTRL],
+	&"fly_down": ["Ducken, halten: Hinlegen / beim Rennen: Rutschen / Sinken", KEY_CTRL],
+	&"lean_left": ["Nach links lehnen", KEY_Q],
+	&"lean_right": ["Nach rechts lehnen", KEY_E],
+	&"lean_far": ["Weiter hinauslehnen (mit Ausfallschritt)", KEY_ALT],
 	&"fly_boost": ["Sprinten / Flugschub", KEY_SHIFT],
-	&"interact": ["Benutzen / Aufheben / Hinrichten / Leiche tragen", KEY_E],
+	&"interact": ["Benutzen / Aufheben / Hinrichten / Leiche tragen", KEY_F],
 	&"fire": ["Schießen", MOUSE_BUTTON_LEFT, true],
 	&"aim_weapon": ["Waffe anlegen", MOUSE_BUTTON_RIGHT, true],
 	&"zoom_in": ["Visier stärker zoomen", MOUSE_BUTTON_WHEEL_UP, true],
 	&"zoom_out": ["Visier schwächer zoomen", MOUSE_BUTTON_WHEEL_DOWN, true],
 	&"reload": ["Nachladen", KEY_R],
-	&"inspect_weapon": ["Blut wegwischen / Einschüchtern / Waffe ansehen", KEY_F],
+	&"inspect_weapon": ["Blut wegwischen / Einschüchtern / Waffe ansehen", KEY_X],
 	&"customize_weapon": ["Waffe anpassen / im Inventar ablegen", KEY_G],
 	&"field_inventory": ["Inventar", KEY_I],
 	&"world_map": ["Gesamtkarte", KEY_M],
@@ -42,7 +48,7 @@ const ACTIONS := {
 	&"property_info": ["Gebäude und Beute", KEY_L],
 	&"toggle_mask": ["Maske aufsetzen oder abnehmen", KEY_N],
 	&"wardrobe": ["Kleidung und Ausrüstung", KEY_O],
-	&"toggle_flashlight": ["Taschenlampe / Autolicht", KEY_Q],
+	&"toggle_flashlight": ["Taschenlampe / Autolicht", KEY_Z],
 	&"toss_coin": ["1-Dollar-Münze werfen", KEY_K],
 	&"holster": ["Waffe ziehen / wegstecken", KEY_H],
 	&"use_medicine": ["Verband oder Erste Hilfe benutzen", KEY_Y],
@@ -50,7 +56,7 @@ const ACTIONS := {
 	&"vehicle_reverse": ["Bremsen / Rückwärtsfahren", KEY_S],
 	&"vehicle_left": ["Links lenken", KEY_A],
 	&"vehicle_right": ["Rechts lenken", KEY_D],
-	&"vehicle_brake": ["Handbremse", KEY_X],
+	&"vehicle_brake": ["Handbremse / Driften", KEY_SPACE],
 	&"vehicle_autopilot": ["Auto zum Kartenmarker fahren", KEY_J],
 	&"race_challenge": ["Rennfahrer herausfordern (im Auto)", KEY_U],
 	&"preview_damage": ["Trefferfeedback testen", KEY_F4],
@@ -63,13 +69,14 @@ func load_bindings() -> void:
 	if config.load(SAVE_PATH) != OK:
 		return
 	var pending := {}
+	var older := int(config.get_value("layout","version",1))<LAYOUT
 	for action in editable_actions():
 		if not config.has_section_key("bindings", action):
 			continue
 		var saved: Variant = config.get_value("bindings", action)
 		if saved is InputEventKey or saved is InputEventMouseButton:
 			var clean := normalize(saved)
-			if clean != null:
+			if clean != null and not (older and MOVED.has(action) and signature(clean)=="key:%d" % MOVED[action]):
 				pending[action] = clean
 	# Save files represent the whole layout. Validate together so that swaps
 	# between two default keys are restored in either action order.
@@ -120,6 +127,7 @@ func _unused_key(layout: Dictionary,action: StringName) -> InputEventKey:
 
 func save_bindings() -> Error:
 	var config := ConfigFile.new()
+	config.set_value("layout","version",LAYOUT)
 	for action in editable_actions():
 		config.set_value("bindings", action, InputMap.action_get_events(action)[0])
 	return config.save(SAVE_PATH)

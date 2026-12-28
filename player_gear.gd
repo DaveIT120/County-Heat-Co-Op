@@ -417,7 +417,7 @@ func can_execute() -> bool:
 
 ## Der tödliche Moment auf dem eigenen Bildschirm.
 func execution_shot(style: int) -> void:
-	if style>1 or not equipped:
+	if style>1 and style!=12 or not equipped:
 		return
 	if not player.godmode:
 		loaded = maxi(0,loaded-1)

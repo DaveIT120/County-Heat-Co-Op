@@ -851,6 +851,8 @@ func _step_leg(index: int, reach: float, planted: float, crouch: float, upright:
 	var foot := Vector3(wide+_step_direction.x*along,-0.86+lift-_hips.position.y,_step_direction.y*along)
 	if _air_weight>0.0:
 		foot += Vector3(0,0.16 if index==0 else 0.07,-0.16 if index==0 else 0.12)*_air_weight
+	if _far_lean!=0.0:
+		foot.x += (_far_lean*0.58 if out==signf(_far_lean) else 0.0)-_hips.position.x
 	foot = upright*foot-Vector3(out*0.09,-0.09,0)
 	foot = foot.rotated(Vector3.UP,out*0.38*crouch)
 	var far := clampf(foot.length(),0.20,THIGH+SHIN-0.0015)
@@ -860,6 +862,11 @@ func _step_leg(index: int, reach: float, planted: float, crouch: float, upright:
 
 
 var limp := 0.0
+## Setzen Spieler und Polizisten vor animate(): liegen 0 bis 1, lehnen -2 (links, mit Ausfallschritt) bis 2.
+var prone := 0.0
+var tilt := 0.0
+var _far_lean := 0.0
+var _lay := false
 var _limp := 0.0
 
 
@@ -918,6 +925,17 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_head.rotation.x = clampf(pitch-_hips.rotation.x*0.6*maxf(crouch,_run_weight*(1.0-seat)), -0.65, 0.65)
 	var seated_head := clampf(car_look - _torso.rotation.y, -1.53, 1.53)
 	_head.rotation.y = move_toward(_head.rotation.y, lerpf(head_yaw-sway, seated_head, seat), delta * 13.0)
+	if tilt!=0.0 or _far_lean!=0.0:
+		var near := clampf(tilt,-1.0,1.0)
+		_far_lean = tilt-near
+		_torso.rotation.z -= near*0.40+_far_lean*0.22
+		_head.rotation.z = near*0.20+_far_lean*0.12
+		_hips.position.x = _far_lean*0.25
+		_hips.position.y -= absf(_far_lean)*0.12
+		if tilt==0.0:
+			_far_lean = 0.0
+			_hips.position.x = 0.0
+			_head.rotation.z = 0.0
 	var upright := _hips.basis.inverse()
 
 	for index in range(_arms.size()):
@@ -945,6 +963,8 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		var leg := _step_leg(index,pace,planted,crouch,upright)
 		_thighs[index].rotation = Vector3(lerpf(lerpf(leg.x, 1.42 + side * 0.17, slide), 1.48, seat),side*0.38*crouch*(1.0-slide)*(1.0-seat),leg.y*(1.0-slide)*(1.0-seat))
 		_shins[index].rotation.x = lerpf(lerpf(leg.z, -0.56 + side * 0.19, slide), -1.57, seat)
+	if prone>0.0 or _lay:
+		_lie_down(prone,pitch,head_yaw,speed,delta)
 	if _carry_anchor.visible and Catalog.Valuables.bulky(_carried_id):
 		var left := _forearms[1].to_global(Vector3(0,-0.23,0))
 		var right := _forearms[0].to_global(Vector3(0,-0.23,0))
@@ -1090,6 +1110,40 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 
 
 ## Hinrichtung (county_execution.gd): Waffe im Gesicht des Opfers, Kolbenstoß, Messer oder Fäuste.
+var _crawl_phase := 0.0
+
+
+## Bäuchlings am Boden: Kopf und Waffe nach vorn, beim Kriechen ziehen Ellbogen und Knie abwechselnd.
+func _lie_down(amount: float, pitch: float, yaw: float, speed: float, delta: float) -> void:
+	_lay = amount>0.0
+	if not _lay:
+		_hips.position.z = 0.0
+		for shin in _shins:
+			shin.rotation = Vector3(shin.rotation.x,0,0)
+		return
+	var share := smoothstep(0.0,1.0,amount)
+	_crawl_phase = fposmod(_crawl_phase+speed*delta*4.2,TAU)
+	var moving := clampf(speed/0.7,0.0,1.0)
+	var stroke := sin(_crawl_phase)
+	_hips.position = _hips.position.lerp(Vector3(0,-0.72,0.55),share)
+	_hips.rotation = _hips.rotation.lerp(Vector3(-1.50,0,stroke*0.10*moving),share)
+	_torso.rotation = _torso.rotation.lerp(Vector3(0.34+pitch*0.15,0,-stroke*0.12*moving),share)
+	var turned := yaw*lerpf(0.55,1.0,_aim_weight)*share
+	_torso.basis = _hips.basis.inverse()*Basis(Vector3.UP,turned)*_hips.basis*_torso.basis
+	var chest := _hips.basis*_torso.basis
+	_head.basis = _head.basis.orthonormalized().slerp((chest.inverse()*Basis.from_euler(Vector3(clampf(pitch,-0.4,0.9),yaw,0))).orthonormalized(),share)
+	var upper := (_hips.transform*_torso.transform).affine_inverse()
+	for index in 2:
+		var side := -1.0 if index==0 else 1.0
+		var pull := maxf(0.0,stroke*side)*moving
+		_thighs[index].rotation = _thighs[index].rotation.lerp(Vector3(0.02,0,side*(0.16+pull*0.62)),share)
+		_shins[index].rotation = _shins[index].rotation.lerp(Vector3(-0.03,0,-side*pull*0.95),share)
+		_arms[index].rotation.x += 1.16*share*_hold_weight
+		if _hold_weight<0.99:
+			var hand := upper*(Basis(Vector3.UP,turned)*Vector3(side*0.20,-0.80,-0.42-0.20*stroke*side*moving))
+			_reach_hand(index,hand,share*(1.0-_hold_weight))
+
+
 func _pose_execution(share: float, style: int) -> void:
 	if style==6:
 		_pose_killer(share,style)
@@ -1100,6 +1154,8 @@ func _pose_execution(share: float, style: int) -> void:
 	# Vorbeugen soll sich nur der Oberkörper. Die Beine hängen an der Hüfte und kippten sonst mit wie eine Rampe.
 	_torso.rotation.x += _hips.rotation.x
 	_hips.rotation.x = 0.0
+	if style==13:
+		return
 	# Beine gerade, Füße am Boden; nur wer eben noch geduckt war, richtet sich aus den Knien auf. Beim
 	# Herantreten laufen sie.
 	var sunk := clampf(-0.02-_hips.position.y,0.0,0.45)
@@ -1169,6 +1225,26 @@ func _pose_killer(share: float, style: int) -> void:
 		_hips.rotation.x = -0.06-part.z*0.12
 		if style!=Execution.CRACK:
 			_carry_anchor.global_basis = _torso.global_basis.orthonormalized()*Basis.looking_at(toward.normalized(),Vector3.BACK if absf(toward.normalized().z)<0.93 else Vector3.UP)
+		return
+	if style==Execution.STOMP:
+		_held_pistol.hide()
+		var kick := Execution.stomp(time)
+		var raised := maxf(0.0,-kick)
+		var down := maxf(0.0,kick)
+		_hips.rotation.x = 0.06*raised-0.14*down
+		_thighs[1].rotation.x = 1.35*raised+0.42*down
+		_shins[1].rotation.x = -1.55*raised-0.30*down
+		_thighs[0].rotation.x = -0.10*raised-0.20*down
+		_shins[0].rotation.x = -0.12*raised-0.25*down
+		_reach_hand(0,Vector3(-0.42,0.18+0.12*raised,-0.10),0.9)
+		_reach_hand(1,Vector3(0.42,0.20+0.12*raised,0.05),0.9)
+		return
+	if style==Execution.FINISH:
+		# Von oben auf den Liegenden zielen.
+		var point := Execution.level(style,time)
+		_hips.rotation.x = -0.16*point
+		_reach_hand(1,Vector3(0.10,-0.10,-0.36),point)
+		_reach_hand(0,Vector3(-0.04,-0.10,-0.36),point*0.9)
 		return
 	if style in [Execution.KNIFE,Execution.FISTS]:
 		var fists := Execution.swing(style,time)

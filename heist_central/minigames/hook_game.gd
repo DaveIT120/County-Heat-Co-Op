@@ -41,7 +41,7 @@ func _input_game(event: InputEvent) -> void:
 		aim += event.relative*0.9
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 		_fire()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_E]:
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_F]:
 		_fire()
 
 

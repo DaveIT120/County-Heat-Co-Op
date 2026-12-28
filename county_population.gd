@@ -3190,7 +3190,7 @@ func _suspect_sight(officer: Citizen, suspect: CharacterBody3D, suspect_car: Nod
 			return rival.global_position+Vector3.UP*1.1
 	if not is_instance_valid(suspect) or suspect.global_position.distance_squared_to(officer.global_position)>reach*reach:
 		return Vector3.INF
-	var from := officer.global_position+Vector3.UP*1.35
+	var from := officer.gun_point()
 	var excluded: Array[RID] = [officer.get_rid()]
 	if is_instance_valid(officer.seated_car):
 		var escort := officer.seated_car as Vehicle
@@ -3201,8 +3201,13 @@ func _suspect_sight(officer: Citizen, suspect: CharacterBody3D, suspect_car: Nod
 	var center: Vector3 = suspect.tracer_eye_origin() if officer.has_meta("cashier") else suspect.collider.global_position
 	if is_instance_valid(suspect_car):
 		center = suspect_car.to_global(Vector3(0,1.1,0))
-	for rise in [0.23,0.0,-0.24]:
-		var point: Vector3 = center+Vector3.UP*rise
+	var points := PackedVector3Array([center+Vector3.UP*0.23,center,center+Vector3.DOWN*0.24])
+	if not is_instance_valid(suspect_car) and not officer.has_meta("cashier"):
+		# Liegt er oder lehnt er sich um die Ecke, zählt nur, was wirklich zu sehen ist.
+		var line: PackedVector3Array = suspect.body_line()
+		if not line.is_empty():
+			points = line
+	for point in points:
 		var ray := PhysicsRayQueryParameters3D.create(from,point,1|Citizen.ACTOR_LAYER,excluded)
 		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 		if hit.is_empty() or (is_instance_valid(suspect_car) and hit.collider==suspect_car):
@@ -4582,20 +4587,29 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 			# Schießt den Schacht hinauf oder hinunter und bleibt dafür am Gitter stehen.
 			same_floor = true
 			target = officer.global_position
+		var post := Vector3.INF
+		if suspect and same_floor and not gentle and not through.is_finite() and not is_instance_valid(officer.seated_car):
+			post = world.cover.tend(officer,suspect,visible_point,now)
 		officer.response_look = visible_point
 		officer.armed = same_floor and visible_point.is_finite() and visible_point.distance_to(officer.global_position)<32.0
 		var site := _pursuit_building(target) if suspect else null
 		var balcony: Node3D = site.balcony_at(target) if site else null
-		if suspect and data.role!="mafia" and not visible_point.is_finite():
+		if post.is_finite():
+			target = post
+			if not visible_point.is_finite():
+				# Hinter der Ecke: Waffe oben, Blick dorthin, wo er zuletzt stand.
+				officer.response_look = world.cover.watching(officer)
+				officer.armed = true
+		elif suspect and data.role!="mafia" and not visible_point.is_finite():
 			sweep = _officer_sweep(officer,world.crime.search_area(data.peer),int(data.serial),index,now)
 			if sweep.is_finite():
 				target = sweep
 			else:
 				target = _before_grill(target)
-		if suspect and not sweep.is_finite() and not visible_point.is_finite() and not site and officer.global_position.distance_squared_to(target)<22.0*22.0 and now-world.crime.lead_time(data.peer)>4.5:
+		if suspect and not post.is_finite() and not sweep.is_finite() and not visible_point.is_finite() and not site and officer.global_position.distance_squared_to(target)<22.0*22.0 and now-world.crime.lead_time(data.peer)>4.5:
 			var heading := float(int(data.serial)+index)*0.93+floorf(now/8.0)*1.5
 			target = _pavement(_xy(target)+Vector2.from_angle(heading)*(4.0+float(index%3)*2.8))
-		var assignment := _balcony_assignment(data,index,site) if balcony else ""
+		var assignment := _balcony_assignment(data,index,site) if balcony and not post.is_finite() else ""
 		duty = {"breach":"Öffnet Balkontür","window":"Deckt Fenster","room":"Sichert den Raum","entrance":"Sichert den Eingang","driver":"Sichert Fahrzeug"}.get(assignment,"")
 		if assignment=="driver" and not data.car.wrecked and not data.car.player_owned:
 			target = _response_door(data.car,officer.seat_side if is_instance_valid(officer.seated_car) else index)
@@ -4619,12 +4633,12 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 			officer.occupy_vehicle(false)
 			officer.global_position = _response_door(data.car,index)
 		if officer.armed:
-			if assignment in ["","breach"] and officer.global_position.distance_to(target)<5.4 and _pursuit_same_area(officer.global_position,target):
+			if assignment in ["","breach"] and not post.is_finite() and officer.global_position.distance_to(target)<5.4 and _pursuit_same_area(officer.global_position,target):
 				target = officer.global_position
 			if gentle:
 				if multiplayer.is_server():
 					world.traffic_stops.tase(data.peer,data,officer,suspect,world.field_site.occupied_car(data.peer),13.0 if through.is_finite() else 7.5,now,delta)
-			elif multiplayer.is_server() and officer.can_fire_on_sight(suspect.get_instance_id() if suspect else subject.get_instance_id(), now) and now >= officer.next_response_action:
+			elif multiplayer.is_server() and visible_point.is_finite() and world.cover.ready_to_fire(officer) and officer.can_fire_on_sight(suspect.get_instance_id() if suspect else subject.get_instance_id(), now) and now >= officer.next_response_action:
 				officer.next_response_action = now+(randf_range(0.82,1.24)+index*0.12)*fire_pause(officer)
 				world.field_site.queue_police_shot(officer,visible_point,suspect,null,24,through)
 	var motion := _follow_building_route(officer,target,3.4 if sweep.is_finite() else 4.7 if suspect else 3.0,delta,now) if officer.global_position.distance_to(target)>0.88 else Vector3.ZERO

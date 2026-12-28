@@ -10,8 +10,9 @@ const Sounds := preload("res://field_audio.gd")
 
 ## SLIT, CRACK und CLUB sind die lautlosen Morde von hinten mit Messer, Schlagring und Taschenlampe.
 ## SLIT sticht von vorn in den Hals, SLASH zieht die Klinge quer darüber; der Host wechselt ab.
+## FINISH und STOMP treffen jemanden, der am Boden liegt: ein Schuss von oben oder Tritte.
 ## 6 ist in den Haltungen das Tragen einer Leiche, STOW das Hineinwerfen in einen Behälter (county_body_storage.gd).
-enum { PISTOL, LONG, KNIFE, FISTS, BUTT, CHOKE, CARRY, SLIT, CRACK, CLUB, STOW, SLASH }
+enum { PISTOL, LONG, KNIFE, FISTS, BUTT, CHOKE, CARRY, SLIT, CRACK, CLUB, STOW, SLASH, FINISH, STOMP }
 ## Dauer, Todeszeitpunkt, Schläge davor, Abstand zum Opfer
 const STYLES := [
 	[2.10,1.30,[],0.98],
@@ -26,6 +27,8 @@ const STYLES := [
 	[1.70,1.00,[],0.70],
 	[1.0,1.0,[],0.5],
 	[2.05,1.30,[],0.54],
+	[1.95,1.20,[],0.62],
+	[2.75,2.05,[0.62,1.25],0.58],
 ]
 const REACH := 2.3
 const HEAL := 50
@@ -91,7 +94,7 @@ func active(peer: int) -> bool:
 ## Körper, um den herum die Hände in der Ich-Ansicht greifen.
 func held_body(player: CharacterBody3D) -> Node3D:
 	var job: Dictionary = _active.get(player.get_multiplayer_authority(),{})
-	if job.is_empty() or not is_instance_valid(job.victim) or job.victim.health<=0 or int(job.style) in [PISTOL,LONG,BUTT]:
+	if job.is_empty() or not is_instance_valid(job.victim) or job.victim.health<=0 or int(job.style) in [PISTOL,LONG,BUTT,FINISH,STOMP]:
 		return null
 	return job.victim.body if is_instance_valid(job.victim.body) else null
 
@@ -109,7 +112,7 @@ func pose(peer: int) -> Vector2:
 
 
 func aims(peer: int) -> bool:
-	return _active.has(peer) and int(_active[peer].style) in [PISTOL,LONG]
+	return _active.has(peer) and int(_active[peer].style) in [PISTOL,LONG,FINISH]
 
 
 func _elapsed(job: Dictionary) -> float:
@@ -153,8 +156,19 @@ static func butt(style: int, time: float) -> float:
 static func level(style: int, time: float) -> float:
 	if style==BUTT:
 		return 0.0
-	var begin := 0.12 if style==PISTOL else 0.95
+	var begin := 0.12 if style in [PISTOL,FINISH] else 0.95
 	return smoothstep(begin,begin+0.45,time)*(1.0-smoothstep(float(STYLES[style][0])-0.42,float(STYLES[style][0]),time))
+
+
+## Tritt: negativ Bein anheben, 1 Fuß unten auf dem Opfer.
+static func stomp(time: float) -> float:
+	for beat: float in STYLES[STOMP][2]+[STYLES[STOMP][1]]:
+		var since := time-beat
+		if since< -0.42:
+			return 0.0
+		if since<0.26:
+			return -smoothstep(-0.42,-0.14,since) if since< -0.10 else lerpf(-1.0,1.0,smoothstep(-0.10,0.0,since))*(1.0-smoothstep(0.10,0.26,since))
+	return 0.0
 
 
 ## Lautlos von hinten. x: linke Hand am Opfer, y: Waffe angesetzt oder ausgeholt, z: Schnitt oder Schlag.
@@ -190,7 +204,36 @@ func target(player: CharacterBody3D) -> Citizen:
 		if distance<nearest and (distance<0.7 or offset.normalized().dot(facing)>0.45):
 			nearest = distance
 			best = actor
+	if best:
+		return best
+	best = _floor_target(player,facing)
 	return best if best else _cowed_target(player,facing)
+
+
+## Liegt am Boden und lebt: bewusstlos, festgenommen oder ein Polizist in Bauchlage.
+static func floored(actor: Node3D) -> bool:
+	return actor!=null and actor.health>0 and actor.visible and not actor.has_meta("boss") and (actor.ko!=0 or actor.low>0.5) and actor.execution_pose.x<0.0
+
+
+var _floor_tick := 0
+var _floor_actor: Citizen
+
+
+func _floor_target(player: CharacterBody3D, facing: Vector3) -> Citizen:
+	var now := Time.get_ticks_msec()
+	if now>=_floor_tick:
+		_floor_tick = now+110
+		_floor_actor = null
+		var nearest := REACH
+		for body in get_tree().get_nodes_in_group("county_actor"):
+			var offset: Vector3 = body.global_position-(player.global_position-Vector3.UP*0.8)
+			if offset.length_squared()>REACH*REACH or absf(offset.y)>0.7 or not floored(body as Citizen):
+				continue
+			offset.y = 0.0
+			if offset.length()<nearest and (offset.length()<0.8 or offset.normalized().dot(facing)>0.35):
+				nearest = offset.length()
+				_floor_actor = body
+	return _floor_actor if is_instance_valid(_floor_actor) and floored(_floor_actor) else null
 
 
 ## Jemand an der Kasse: den kann man jederzeit hinrichten, auch bevor er eingeschüchtert ist.
@@ -312,7 +355,9 @@ func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool, silent: bool, 
 		return
 	var weapon: StringName = player.gear.weapon_id if player.is_multiplayer_authority() else player._remote_weapon
 	var style := CHOKE
-	if not silent and (victim.is_injured() or cowed(victim) or _at_register(victim)):
+	if not silent and floored(victim):
+		style = FINISH if player.has_drawn_firearm() and loaded and world.crime.can_fire(peer,player.global_position) else STOMP
+	elif not silent and (victim.is_injured() or cowed(victim) or _at_register(victim)):
 		style = _style(player,loaded)
 	elif world.crime.wanted(peer)>0 or not _can_choke(player,victim,1.0):
 		return
@@ -335,6 +380,12 @@ func _start(peer: int, path: NodePath, style: int, start: float, weapon: StringN
 	if not victim:
 		return
 	victim.execution_pose = Vector2(0,style)
+	if style>=FINISH:
+		# Wer noch zielt, wird erst auf den Rücken getreten.
+		victim.low = 0.0
+		victim.low_goal = 0.0
+		if victim.ko==0:
+			victim.ko = 1
 	victim.navigation.clear()
 	_active[peer] = {"victim":victim,"style":style,"start":start,"weapon":weapon,"quiet":quiet,"blows":0,"done":false}
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
@@ -383,7 +434,7 @@ func _advance(peer: int, delta: float) -> void:
 		job.head = head
 		victim.execution_pose = Vector2(time,job.style)
 		var toward := (player.global_position-victim.global_position).slide(Vector3.UP)
-		if toward.length_squared()>0.01:
+		if toward.length_squared()>0.01 and job.style<FINISH:
 			if job.style>=CHOKE:
 				toward = -toward # Der Täter steht hinter ihm.
 			# Fürs Messer dreht er ihn halb zur Seite, sonst wäre der Hals nicht zu erreichen.
@@ -391,7 +442,10 @@ func _advance(peer: int, delta: float) -> void:
 			victim.rotation.y = lerp_angle(victim.rotation.y,atan2(-toward.x,-toward.z)+twist,1.0-exp(-14.0*delta))
 	while int(job.blows)<plan[2].size() and time>=float(plan[2][job.blows]):
 		job.blows += 1
-		if head.is_finite() and job.style==CRACK:
+		if head.is_finite() and job.style==STOMP:
+			world.gore.hit(head,Vector3(randf_range(-0.6,0.6),0.5,randf_range(-0.6,0.6)),2)
+			Sounds.play_at(self,&"gore_hit",head,20.0,-2.0,0.72)
+		elif head.is_finite() and job.style==CRACK:
 			Sounds.play_at(self,&"gore_hit",head+Vector3.DOWN*0.5,14.0,-7.0,0.8)
 		elif head.is_finite():
 			world.gore.hit(head,(player.global_basis.x*(1.0 if int(job.blows)%2 else -1.0)-player.global_basis.z*0.6+Vector3.DOWN*0.25),2)
@@ -410,7 +464,7 @@ func _kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dictionary)
 	var head := victim.head_position()
 	var from: Vector3 = player.tracer_eye_origin()+Vector3.DOWN*0.12
 	var way := from.direction_to(head)
-	var shot: bool = job.style in [PISTOL,LONG]
+	var shot: bool = job.style in [PISTOL,LONG,FINISH]
 	if shot:
 		var field: Node3D = world.field_site
 		var ends := PackedVector3Array([head+way*0.1])
@@ -428,7 +482,7 @@ func _kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dictionary)
 		# Er fällt nicht um: Der Täter hält ihn gleich unter den Armen fest.
 		world.bodies.grab(peer,"heist_"+String(victim.name) if heist_guard else world.bodies.latest())
 		return
-	if job.style>CHOKE:
+	if job.style>CHOKE and job.style<FINISH:
 		var guard: bool = victim.get_parent()!=world.population
 		var slit: bool = job.style in [SLIT,SLASH]
 		_finish(peer,victim,from,head,Vector3.ZERO if slit else way*0.9,(Gore.THROAT|2<<8) if slit else 1<<8,STEALTH_HEAL)
@@ -436,6 +490,8 @@ func _kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dictionary)
 			world.bodies.grab(peer,"heist_"+String(victim.name) if guard else world.bodies.latest())
 		return
 	var parts := (Gore.THROAT|2<<8) if job.style==KNIFE else (Gore.HEAD|(4 if job.style==LONG else 3)<<8)
+	if job.style>=FINISH:
+		way = Vector3.DOWN*0.4
 	_finish(peer,victim,from,head,way*(2.6 if shot else 1.7),parts,HEAL)
 
 
@@ -491,6 +547,8 @@ func drive(player: CharacterBody3D, delta: float) -> void:
 		var step := (goal-player.global_position).slide(Vector3.UP).limit_length(3.4*delta)
 		if step.length_squared()>0.000001:
 			var close: bool = job.style>=CHOKE
+			if job.style>=FINISH:
+				step *= 0.7
 			if close:
 				player.add_collision_exception_with(job.victim)
 			player.move_and_collide(step)

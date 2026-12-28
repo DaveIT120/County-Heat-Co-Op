@@ -545,10 +545,10 @@ func _quiet_screen() -> void:
 
 func _write_bar() -> void:
 	if _build_mode.has("move"):
-		_bar.text = "VERSETZEN · %s\n[Klick / E] Hier hinstellen   [Mausrad / R] Drehen   [G] Raster %s\n[X] Ins Lager zurück   [Rechtsklick / Esc] Stehen lassen" % [STOCK[_build_mode.item][0],"an" if _build_mode.snap else "aus"]
+		_bar.text = "VERSETZEN · %s\n[Klick / F] Hier hinstellen   [Mausrad / R] Drehen   [G] Raster %s\n[X] Ins Lager zurück   [Rechtsklick / Esc] Stehen lassen" % [STOCK[_build_mode.item][0],"an" if _build_mode.snap else "aus"]
 		return
 	var left := int(stock_of(_build_mode.key).get(_build_mode.item,0))
-	_bar.text = "BAUMODUS · %s · noch %d\n[Klick / E] Aufstellen   [Mausrad / R] Drehen   [G] Raster %s\n[V] Stehendes versetzen   [X] Einpacken   [Tab] Nächstes   [Rechtsklick / Esc] Fertig" % [STOCK[_build_mode.item][0],left,"an" if _build_mode.snap else "aus"]
+	_bar.text = "BAUMODUS · %s · noch %d\n[Klick / F] Aufstellen   [Mausrad / R] Drehen   [G] Raster %s\n[V] Stehendes versetzen   [X] Einpacken   [Tab] Nächstes   [Rechtsklick / Esc] Fertig" % [STOCK[_build_mode.item][0],left,"an" if _build_mode.snap else "aus"]
 
 
 func cancel() -> void:
@@ -582,7 +582,7 @@ func handle(event: InputEvent) -> bool:
 		return true
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_E: place()
+			KEY_F: place()
 			KEY_R: rotate_ghost(-1 if event.shift_pressed else 1)
 			KEY_G:
 				_build_mode.snap = not _build_mode.snap

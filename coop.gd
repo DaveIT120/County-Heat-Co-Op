@@ -93,6 +93,7 @@ var sleep_picker: Control
 var wounds: Node3D
 var storage: Node3D
 var execution: Node3D
+var cover: Node
 var knockout: Node
 var street_cops: Node
 var bodies: Node3D
@@ -171,6 +172,10 @@ func _ready() -> void:
 	execution.name = "Execution"
 	add_child(execution)
 	execution.setup(self)
+	cover = preload("res://county_cover.gd").new()
+	cover.name = "Cover"
+	add_child(cover)
+	cover.setup(self)
 	knockout = preload("res://county_knockout.gd").new()
 	knockout.name = "Knockout"
 	add_child(knockout)
@@ -1577,6 +1582,7 @@ func _start_solo(message: String) -> void:
 	storage.reset_session()
 	execution.reset_session()
 	knockout.reset_session()
+	cover.reset_session()
 	street_cops.reset_session()
 	bodies.reset_session()
 	transit.reset_session()
@@ -1623,6 +1629,7 @@ func _host() -> void:
 	storage.reset_session()
 	execution.reset_session()
 	knockout.reset_session()
+	cover.reset_session()
 	street_cops.reset_session()
 	bodies.reset_session()
 	transit.reset_session()
@@ -1674,6 +1681,7 @@ func _join() -> void:
 	storage.reset_session()
 	execution.reset_session()
 	knockout.reset_session()
+	cover.reset_session()
 	street_cops.reset_session()
 	bodies.reset_session()
 	transit.reset_session()

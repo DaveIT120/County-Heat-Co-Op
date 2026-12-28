@@ -5,6 +5,12 @@ const RUN_SPEED := 9.5
 const CROUCH_SPEED := 3.1
 const CROUCH_HEIGHT := 1.22
 const POSTURE_DROP := 0.49
+## So viel tiefer liegt das Auge im Liegen als im Stehen.
+const PRONE_DROP := 1.21
+const PRONE_SPEED := 1.15
+const PRONE_HOLD := 0.24
+const LEAN_REACH := 0.33
+const LEAN_FAR := 0.34
 const SLIDE_DURATION := 0.72
 const JUMP_SPEED := 5.0
 const DEATH_TIME: float = preload("res://county_wounds.gd").DEATH_TIME
@@ -75,6 +81,14 @@ var _seat_pitch := 0.0
 var _car_look_yaw := 0.0
 var _posture := Vector2.ZERO
 var _wants_crouch := false
+## Liegen (0 bis 1) und seitlich lehnen: -1 links bis 1 rechts, mit Ausfallschritt bis 2.
+var prone := 0.0
+var tilt := 0.0
+var _prone_held := false
+var _prone_heading := 0.0
+var _duck_time := -1.0
+var _duck_was_low := false
+var _crawl := 0.0
 var _crouched := false
 var _slide_remaining := 0.0
 var _slide_cooldown := 0.0
@@ -113,6 +127,7 @@ var _remote_fists := Vector3.ZERO
 var _remote_service := Vector2(-1, 0)
 var _remote_service_item: StringName
 var _remote_posture := Vector2.ZERO
+var _remote_low := Vector2.ZERO
 var _remote_car_look := 0.0
 
 @onready var camera: Camera3D = $Camera3D
@@ -263,8 +278,11 @@ func _look(relative: Vector2) -> void:
 		_view_yaw = wrapf(_view_yaw - relative.x * sensitivity, -PI, PI)
 		if gear.deploying:
 			_view_yaw = wrapf(gear.deployment_heading + clampf(angle_difference(gear.deployment_heading, _view_yaw), -PI / 2.0, PI / 2.0), -PI, PI)
+		elif _prone_held or prone>0.4:
+			# Im Liegen dreht sich nur der Oberkörper: 90 Grad nach jeder Seite.
+			_view_yaw = wrapf(_prone_heading+clampf(angle_difference(_prone_heading,_view_yaw),-PI/2.0,PI/2.0),-PI,PI)
 	if not _seat_engaged:
-		camera.rotation.x = clampf(camera.rotation.x - relative.y * sensitivity, -MAX_PITCH, MAX_PITCH)
+		camera.rotation.x = clampf(camera.rotation.x - relative.y * sensitivity, lerpf(-MAX_PITCH,-0.40,prone), lerpf(MAX_PITCH,0.95,prone))
 	_sync_cameras()
 
 
@@ -294,11 +312,16 @@ func _cycle_camera_view() -> void:
 
 
 func _sync_cameras() -> void:
-	var drop := _posture.x * POSTURE_DROP + _posture.y * 0.11 + (1.05 if is_downed() else 0.0)
+	var drop := _eye_drop(_posture,prone) + (1.05 if is_downed() else 0.0)
 	var over_shoulder := smoothstep(0.65, 2.45, absf(_car_look_yaw)) * car_pose
 	camera.position = _eye_offset + Vector3(0.23 * over_shoulder, 0.035 * over_shoulder - drop, 0.035 * over_shoulder)
 	camera_arm.position.y = _arm_height - drop
 	camera.rotation.y = angle_difference(rotation.y, _view_yaw)
+	if tilt!=0.0 or camera.rotation.z!=0.0:
+		var aside := Basis(Vector3.UP,camera.rotation.y)*_lean_shift(tilt)
+		camera.position += aside
+		camera.rotation.z = -tilt*0.10
+		camera_arm.position = Vector3(aside.x,camera_arm.position.y+aside.y,aside.z)
 	if _seat_engaged and car_pose >= 0.999 and is_instance_valid(vehicle):
 		var eyes: Vector3 = vehicle.driver_view_position(_eye_offset,over_shoulder)
 		if _passenger_seat>0:
@@ -487,7 +510,57 @@ func tracer_eye_origin() -> Vector3:
 	if lean>0.5 and is_instance_valid(vehicle):
 		return _lean_eye()
 	var posture := _posture if is_multiplayer_authority() else _remote_posture
-	return global_position + Vector3.UP * (0.64 - posture.x * POSTURE_DROP - posture.y * 0.11)
+	var low := Vector2(prone,tilt) if is_multiplayer_authority() else _remote_low
+	return global_position + Vector3.UP * (0.64 - _eye_drop(posture,low.x)) + Basis(Vector3.UP,facing_heading())*_lean_shift(low.y)
+
+
+func _eye_drop(posture: Vector2, lying: float) -> float:
+	return lerpf(posture.x*POSTURE_DROP+posture.y*0.11,PRONE_DROP,lying)
+
+
+## Wohin der Kopf beim Lehnen wandert: zur Seite und etwas nach unten.
+func _lean_shift(amount: float) -> Vector3:
+	var near := clampf(amount,-1.0,1.0)
+	var far := amount-near
+	return Vector3(near*LEAN_REACH+far*LEAN_FAR,-absf(near)*0.05-absf(far)*0.13,0)
+
+
+func lying() -> bool:
+	return (prone if is_multiplayer_authority() else _remote_low.x)>0.5
+
+
+## Wo eine Kugel den Körper trifft (Host). Liegend ist er flach, beim Lehnen schaut nur Kopf und Schulter vor.
+func body_line() -> PackedVector3Array:
+	var mine := is_multiplayer_authority()
+	var low := Vector2(prone,tilt) if mine else _remote_low
+	var ground := global_position+Vector3.DOWN*0.92
+	if low.x>0.5:
+		var way := Vector3.FORWARD.rotated(Vector3.UP,_prone_heading if mine else _remote_yaw)
+		return PackedVector3Array([ground+way*0.18+Vector3.UP*0.22,ground-way*1.15+Vector3.UP*0.14])
+	if absf(low.y)>0.25:
+		var hip := ground+Vector3.UP*lerpf(0.92,0.55,(_posture if mine else _remote_posture).x)
+		return PackedVector3Array([tracer_eye_origin()+Vector3.DOWN*0.04,hip,ground+Vector3.UP*0.2])
+	return PackedVector3Array()
+
+
+## Q und E: Oberkörper zur Seite, mit ALT und Ausfallschritt noch weiter. Vor einer Wand ist Schluss.
+func _update_tilt(delta: float) -> void:
+	var goal := 0.0
+	if _movement_enabled() and heist_time_scale>0.0 and not _prone_held and prone<0.3 and _slide_remaining<=0.0 and is_on_floor() and not running and not flying and not noclip \
+		and not gear.locked() and not gear.deploying and not gear.dragging() and not is_downed():
+		goal = Input.get_axis("lean_left","lean_right")
+		if Input.is_action_pressed("lean_far"):
+			goal *= 2.0
+	if goal!=0.0:
+		var turned := Basis(Vector3.UP,_view_yaw)
+		var from := global_position+Vector3.UP*(0.60-_eye_drop(_posture,0.0))
+		var shift := turned*_lean_shift(goal)
+		var way := PhysicsRayQueryParameters3D.create(from,from+shift+shift.normalized()*0.16,1,[get_rid()])
+		var wall := get_world_3d().direct_space_state.intersect_ray(way)
+		if not wall.is_empty():
+			var room := maxf(0.0,from.distance_to(wall.position)-0.16)
+			goal = signf(goal)*minf(absf(goal),room/LEAN_REACH if room<LEAN_REACH else 1.0+(room-LEAN_REACH)/LEAN_FAR)
+	tilt = move_toward(tilt,goal,delta*(7.0 if absf(goal)<absf(tilt) else 5.5))
 
 
 func hold_shooting_heading() -> void:
@@ -561,6 +634,10 @@ func _physics_process(delta: float) -> void:
 		var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
 		car_pose = lerpf(car_pose, _remote_seat, blend)
 		_posture = _posture.lerp(_remote_posture, blend)
+		prone = lerpf(prone,_remote_low.x,blend)
+		tilt = lerpf(tilt,_remote_low.y,blend)
+		model.prone = prone
+		model.tilt = tilt
 		_car_look_yaw = lerpf(_car_look_yaw, _remote_car_look, blend)
 		lean = move_toward(lean,float((_remote_kit & Catalog.AIM_KIT)!=0 and _remote_seat>0.95 and is_instance_valid(vehicle) and vehicle.get("glass")!=null),delta*5.0)
 		_action_progress = lerpf(_action_progress, _remote_action_progress, blend)
@@ -946,6 +1023,10 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	var flight := flying or noclip
 	var sprinting := not flight and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
 	_update_posture(delta, direction, crouch_pressed, slide_pressed, sprinting)
+	_update_tilt(delta)
+	if prone>0.3 or _prone_held:
+		sprinting = false
+		jump = false
 	var limping := broken.has(&"left_leg") or broken.has(&"right_leg")
 	var burdened: bool = gear.dragging()
 	if limping and not flight:
@@ -958,6 +1039,12 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	running = sprinting and not _crouched
 	var pace := CROUCH_SPEED if _crouched else RUN_SPEED if running else SPEED
 	var movement_speed := pace*(Outfits.run_multiplier(gear.outfit[&"vest"]) if running else Outfits.movement_multiplier(gear.outfit[&"vest"]))*heist_time_scale*(0.58 if burdened else 1.0)*(0.5 if limping and _limps() else 1.0)*float(field_site.get_parent().gangs.powers.pace())
+	if tilt!=0.0:
+		movement_speed = minf(movement_speed,lerpf(SPEED,1.6,minf(1.0,absf(tilt)*0.75)))
+	if prone>0.3 or _prone_held:
+		# Kriechen, in Schüben mit den Ellbogen.
+		_crawl = fposmod(_crawl+direction.length()*delta*4.2,TAU)
+		movement_speed = PRONE_SPEED*(0.72+0.42*sin(_crawl*2.0))*(1.0 if _prone_held and prone>0.8 else 0.35)*heist_time_scale
 	if is_downed():
 		movement_speed = CRAWL_SPEED
 		running = false
@@ -1125,11 +1212,12 @@ func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, sli
 	if flying or noclip:
 		_wants_crouch = false
 		_slide_remaining = 0.0
-	elif sprinting:
+	elif sprinting and not _prone_held:
 		_wants_crouch = false
 	elif crouch_pressed:
 		_wants_crouch = not _wants_crouch
-	if slide_pressed and not (flying or noclip) and _slide_cooldown <= 0.0 and is_on_floor() and not direction.is_zero_approx():
+	_update_duck(delta,slide_pressed,sprinting)
+	if slide_pressed and sprinting and not _prone_held and not (flying or noclip) and _slide_cooldown <= 0.0 and is_on_floor() and not direction.is_zero_approx():
 		var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 		_slide_heading = horizontal.normalized() if horizontal.length() > 2.0 and horizontal.dot(direction) > 0.0 else direction.normalized()
 		_slide_remaining = SLIDE_DURATION
@@ -1138,12 +1226,42 @@ func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, sli
 	elif _slide_remaining > 0.0:
 		_slide_speed = move_toward(_slide_speed, CROUCH_SPEED, 10.1 * delta)
 	var sliding := _slide_remaining > 0.0
-	if not noclip and (_wants_crouch or sliding or gear.deploying or _in_room_duct()):
+	prone = move_toward(prone,float(_prone_held),delta*(3.4 if _prone_held else 3.0))
+	if not noclip and (_wants_crouch or sliding or gear.deploying or _prone_held or prone>0.0 or _in_room_duct()):
 		_set_collider_crouched(true)
 	elif _crouched and _can_stand():
 		_set_collider_crouched(false)
 	_posture.x = move_toward(_posture.x, float(_crouched), 8.0 * delta)
 	_posture.y = move_toward(_posture.y, float(sliding), 10.0 * delta)
+
+
+## Strg: antippen duckt (und richtet wieder auf), halten legt einen hin. Beim Loslassen hockt man wieder.
+func _update_duck(delta: float, pressed: bool, sprinting: bool) -> void:
+	var low := flying or noclip or _in_room_duct() or _pool!=null or is_downed() or gear.dragging() or gear.deploying
+	if low or not _movement_enabled():
+		_duck_time = -1.0
+		_prone_held = false
+		return
+	if pressed and is_on_floor():
+		_duck_time = 0.0
+		_duck_was_low = _wants_crouch
+		if not sprinting:
+			_wants_crouch = true
+	if _duck_time<0.0:
+		return
+	if Input.is_action_pressed("fly_down"):
+		_duck_time += delta
+		if _duck_time>=PRONE_HOLD and not _prone_held and _slide_remaining<=0.0 and absf(tilt)<0.1 and Input.get_axis("lean_left","lean_right")==0.0 and not Input.is_action_pressed("lean_far") and is_on_floor():
+			_prone_held = true
+			_wants_crouch = true
+			_prone_heading = _view_yaw
+			rotation.y = _view_yaw
+			Sounds.play_effect(self,&"land",-19.0,0.8)
+		return
+	if not _prone_held and _duck_was_low and _duck_time<PRONE_HOLD:
+		_wants_crouch = false
+	_prone_held = false
+	_duck_time = -1.0
 
 
 func _can_stand(mask := -1) -> bool:
@@ -1170,6 +1288,10 @@ func _reset_posture() -> void:
 	_slide_cooldown = 0.0
 	_slide_speed = 0.0
 	_posture = Vector2.ZERO
+	_prone_held = false
+	_duck_time = -1.0
+	prone = 0.0
+	tilt = 0.0
 	_set_collider_crouched(false)
 
 
@@ -1210,6 +1332,8 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 	if _body_mask()!=0 and Time.get_ticks_msec()-_body_sent>6000:
 		_share_body()
 	model.limp = _limp_side()
+	model.prone = prone
+	model.tilt = tilt
 	var progress := gear.rig.action_progress()
 	var interaction: Vector2 = gear.activity_pose()
 	var tool: StringName = gear.activity_tool()
@@ -1242,7 +1366,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 			if target_peer in connected:
 				_receive_motion.rpc_id(target_peer,global_position,world_velocity, rotation.y, camera.rotation.x, _head_yaw(), planar_motion, grounded, kit,
 					car_pose, gear.weapon_id, Outfits.encode(gear.outfit), gear.held_item, progress, gear.throw_charge,
-					gear.fists.pose,interaction,tool,_posture,_car_look_yaw if car_pose>0.0 else 0.0,at_terminal)
+					gear.fists.pose,interaction,tool,Vector4(_posture.x,_posture.y,prone,tilt),_car_look_yaw if car_pose>0.0 else 0.0,at_terminal)
 
 
 var _remote_dyes := {}
@@ -1474,7 +1598,10 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 	var turn_step := BODY_TURN_SPEED * delta
 	var desired := Basis(Vector3.UP, _view_yaw) * Vector3(axes.x, 0.0, axes.y)
 	var firing := shot_pose_active()
-	if gear.wants_aim() or firing or gear.dragging():
+	if _prone_held or prone>0.35:
+		rotation.y = _prone_heading
+		return Basis(Vector3.UP,_prone_heading)*Vector3(axes.x*0.6,0.0,axes.y)
+	if gear.wants_aim() or firing or gear.dragging() or tilt!=0.0:
 		rotation.y = rotate_toward(rotation.y, _view_yaw, turn_step * (3.4 if firing else 2.0))
 		return desired
 	if axes.is_zero_approx():
@@ -1492,7 +1619,7 @@ func _turn_and_move(delta: float, axes: Vector2) -> Vector3:
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
 func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pitch: float, head_yaw: float, motion: Vector2,
 		grounded: bool, kit: int, seat: float, weapon: StringName, outfit: int, carried: StringName, progress: float, charge: float,
-		fists: Vector3, service: Vector2, part: StringName, posture: Vector2, car_look: float, seated_at_pc: bool) -> void:
+		fists: Vector3, service: Vector2, part: StringName, posture: Vector4, car_look: float, seated_at_pc: bool) -> void:
 	at_terminal = seated_at_pc
 	_received_motion_ms = Time.get_ticks_msec()
 	_remote_velocity = world_velocity.limit_length(180.0) if world_velocity.is_finite() else Vector3.ZERO
@@ -1508,9 +1635,11 @@ func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pi
 	_remote_kit = kit
 	_remote_throw_charge = clampf(charge, -1.0, 1.0)
 	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 1)) if fists.is_finite() else Vector3.ZERO
-	_remote_service = service.clamp(Vector2(-1, -31), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
+	_remote_service = service.clamp(Vector2(-1, -34), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
 	_remote_service_item = part
-	_remote_posture = posture.clamp(Vector2.ZERO, Vector2.ONE) if posture.is_finite() else Vector2.ZERO
+	posture = posture if posture.is_finite() else Vector4.ZERO
+	_remote_posture = Vector2(posture.x,posture.y).clamp(Vector2.ZERO, Vector2.ONE)
+	_remote_low = Vector2(clampf(posture.z,0.0,1.0),clampf(posture.w,-2.0,2.0))
 	_remote_car_look = clampf(car_look, -PI, PI) if is_finite(car_look) else 0.0
 	_remote_weapon = weapon
 	_remote_seat = clampf(seat, 0.0, 1.0)

@@ -2240,7 +2240,7 @@ func _handle_down(peer: int,player: CharacterBody3D,action: String,value: Varian
 				quest.work_at = player.global_position+Vector3.DOWN*0.8
 			if _parts.has(peer):
 				_parts.erase(peer)
-			_notice_crew("%s ist am Boden! Halte [E] bei der Person, um sie wiederzubeleben." % _crew_name(peer))
+			_notice_crew("%s ist am Boden! Halte [F] bei der Person, um sie wiederzubeleben." % _crew_name(peer))
 		"revive_start":
 			var target := int(value) if value is int or value is float else 0
 			if is_downed(peer) or not is_downed(target) or target==peer:
@@ -2370,7 +2370,7 @@ func _tick_revive(delta: float) -> void:
 			if not Input.is_action_pressed("interact"):
 				_revive_wait_release = false
 			if target!=0:
-				text = "[E] halten: %s wiederbeleben" % _crew_name(target)
+				text = "[F] halten: %s wiederbeleben" % _crew_name(target)
 			if holding and not _revive_wait_release:
 				if _revive_target!=target:
 					_revive_target = target
@@ -2844,9 +2844,9 @@ func _draw_ui(delta: float) -> void:
 	var caption := "DAS UHRWERK"
 	var objective := ""
 	match quest.phase:
-		Quest.Phase.OFFERED: objective = "Am Van [E] drücken, um zu starten" if ready_count().y<=1 else "Am Van [E] · bereit %d/%d" % [ready_count().x,ready_count().y]; target = van.global_position if is_instance_valid(van) else world.bar.outside
-		Quest.Phase.BOARDING: objective = "Planungstisch öffnen [E]"
-		Quest.Phase.DRIVING: objective = "Einstieg abstimmen [E]" if quest.route.is_empty() else "Fahrt zum Einstieg · Planungstisch [E]"
+		Quest.Phase.OFFERED: objective = "Am Van [F] drücken, um zu starten" if ready_count().y<=1 else "Am Van [F] · bereit %d/%d" % [ready_count().x,ready_count().y]; target = van.global_position if is_instance_valid(van) else world.bar.outside
+		Quest.Phase.BOARDING: objective = "Planungstisch öffnen [F]"
+		Quest.Phase.DRIVING: objective = "Einstieg abstimmen [F]" if quest.route.is_empty() else "Fahrt zum Einstieg · Planungstisch [F]"
 		Quest.Phase.VAULT_OPEN: objective = "Das Goldene Werk aufnehmen"; target = work.global_position
 		Quest.Phase.ESCAPE: objective = "Bring das Goldene Werk zum Van"; target = van.global_position if is_instance_valid(van) else world.bar.outside
 		Quest.Phase.EXTRACTED: objective = "Flucht"
