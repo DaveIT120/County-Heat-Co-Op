@@ -40,6 +40,8 @@ func run() -> void:
 	var prev_save: Dictionary = heist._save_data()
 	var base: Node3D = cast.members.vesper
 	player.global_position = base.global_position+Vector3.BACK*0.85
+	for area in heist.world.gangs.areas:
+		if area.kind=="uhrwerk": area.done = true
 	heist._handle(1,"offer",{"trust":0})
 	check(heist.quest.phase==Quest.Phase.NONE,"offer rejected below trust 1")
 	heist._handle(1,"offer",{"trust":1})

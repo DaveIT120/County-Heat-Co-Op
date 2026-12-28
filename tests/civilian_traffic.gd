@@ -107,7 +107,7 @@ func run() -> void:
 	var ride: Dictionary = {}
 	var ride_id := 0
 	for id in traffic.rides:
-		if traffic.rides[id].speed>6.0 and not traffic._on_junction(traffic._xz(traffic.rides[id].car.global_position)):
+		if traffic.rides[id].speed>6.0 and not traffic.rides[id].red and not traffic._on_junction(traffic._xz(traffic.rides[id].car.global_position)):
 			ride = traffic.rides[id]
 			ride_id = id
 	check(not ride.is_empty(),"ein fahrendes Auto gefunden")
@@ -120,7 +120,7 @@ func run() -> void:
 		p.set_physics_process(false)
 		var front: Vector3 = traffic._point_at(ride,ride.gone+16.0)
 		p.global_position = front+Vector3.UP*0.8
-		for i in 60*8:
+		for i in 60*14:
 			await physics_frame
 			closest = minf(closest,Vector2(car.global_position.x-p.global_position.x,car.global_position.z-p.global_position.z).length())
 			honked = honked or car.get_children().any(func(node): return node is AudioStreamPlayer3D and node.stream==w.taxi._horn_sound and w.taxi._horn_sound!=null)

@@ -63,6 +63,8 @@ func game_action(action: String, marker: Area3D, game: String) -> bool:
 func play_route() -> bool:
 	var vesper: Node3D = world.bar.cast.members.vesper
 	player.global_position = vesper.global_position+Vector3.BACK*0.85
+	for area in heist.world.gangs.areas:
+		if area.kind=="uhrwerk": area.done = true
 	heist.request("offer",{"trust":1,"completed":int(route=="e")})
 	if not finish_scene("c1"):
 		return false

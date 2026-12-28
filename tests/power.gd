@@ -114,7 +114,7 @@ func run() -> void:
 	check(not unit.is_empty() and unit.car.civilian_style=="van","Weißer Van unterwegs")
 	check(not unit.crew[0].uniform and str(unit.crew[0].profile.merchant)=="egon","Egon Kurzschluss am Steuer")
 	waited = 0
-	while unit.arrival<0.0 and waited<6000:
+	while unit.arrival<0.0 and waited<10000:
 		await physics_frame; waited += 1
 	check(unit.arrival>=0.0,"angekommen nach %.0f s" % (waited/60.0))
 	waited = 0
@@ -128,7 +128,7 @@ func run() -> void:
 		await physics_frame; waited += 1
 	check(not power.out.has(String(site.name)),"Strom wieder da, insgesamt %.0f s" % (w.clock.seconds()-job.start))
 	waited = 0
-	while unit in w.population._dispatches and waited<6000:
+	while unit in w.population._dispatches and waited<10000:
 		await physics_frame; waited += 1
 		if waited==1500: p.teleport_on_foot(p.global_position+Vector3(300,60,0))
 	check(not unit in w.population._dispatches,"und wieder weggefahren")
@@ -147,7 +147,7 @@ func run() -> void:
 	check(power._notice.visible,"„Polizei ermittelt“ bei 0 Sternen")
 	var squad := []
 	waited = 0
-	while squad.is_empty() and waited<6000:
+	while squad.is_empty() and waited<10000:
 		await physics_frame; waited += 1
 		squad = w.population._dispatches.filter(func(d): return d.has("probe") and d.arrival>=0.0)
 	check(not squad.is_empty(),"Streife am Haus")

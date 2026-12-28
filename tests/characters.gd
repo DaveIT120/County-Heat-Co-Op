@@ -105,7 +105,7 @@ func run() -> void:
 	var oma: Dictionary = c.place(&"granny",S+Vector3(0,0,-5)); oma.actor.rotation.y = PI
 	check(await until(func(): return p.health<100,700),"Oma haut mit der Handtasche (%d)" % p.health)
 	await clear(); state.masked = false; await fresh(S)
-	var drunk: Dictionary = c.place(&"drunk",S+Vector3(0,0,-5))
+	var drunk: Dictionary = c.place(&"drunk",S+Vector3(0,0,-5)); drunk.data.hugged = 0.0
 	check(await until(func(): return w.tumble.active(1),900),"Betrunkener umarmt etwas zu fest")
 	await clear(); await fresh(S)
 	# Nerd

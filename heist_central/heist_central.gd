@@ -1458,7 +1458,7 @@ func _complete() -> void:
 		wallet.money = int(wallet.get("money",0))+payout
 		world.market._publish(peer,wallet)
 		if world.bar.cast:
-			world.bar.cast._bond(peer,"vesper","heist")
+			world.quests.bond(peer,"vesper","heist")
 		# Vespers Zylinder: jeder, der dabei war und ihn noch nicht hat, schaltet ihn frei –
 		# im Kleidungskatalog (kostenlos nachholbar) und einmal direkt ins Inventar.
 		var unlocked: Array = wallet.get("wardrobe",[])

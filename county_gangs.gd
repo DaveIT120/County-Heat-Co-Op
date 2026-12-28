@@ -931,6 +931,11 @@ func _visit(a: int, b: int, player: CharacterBody3D, now: float) -> bool:
 		if not spot.is_empty() and spot.at.distance_to(player.global_position)>14.0 and not world.characters._blocked(spot.at):
 			enlist(b,spot.at)
 	if made>0:
+		# Die Hausherren bekommen es mit und kommen dazu.
+		for record in members(b):
+			if not record.data.has("home"):
+				record.data.goal = goal.at
+				record.data.raid = now+70.0
 		for index: int in [a,b]:
 			areas[index].foe = areas[b if index==a else a].title
 			areas[index].foe_until = now+150.0

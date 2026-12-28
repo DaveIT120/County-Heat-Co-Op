@@ -63,6 +63,10 @@ func run() -> void:
 				victim.injure_chance = 0.0
 				w.field_site.melee._next_strike.clear()
 				w.field_site.melee._resolve(1,(victim.global_position+Vector3.UP*1.2-(p.global_position+Vector3.UP*0.44)).normalized(),true)
+				if item[0]!=&"knife":
+					check(victim.ko==1 and victim.health>0,"%s: erster Schlag nur k. o." % item[0])
+					w.field_site.melee._next_strike.clear()
+					w.field_site.melee._resolve(1,(victim.global_position+Vector3.UP*0.25-(p.global_position+Vector3.UP*0.44)).normalized(),true)
 				check(victim.health<=0 or victim.is_injured(),"%s: erschlagen" % item[0])
 				await frames(700)
 			check(w.crime.masked(1),"%s: Maske auf (%s)" % [item[0],"leise" if quiet else "Schlag"])

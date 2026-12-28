@@ -171,6 +171,8 @@ func run() -> void:
 		check(world.groups.visible and world.groups.rows.get_child_count()>=5,"guest sees invitation controls")
 		world.groups.request("accept")
 		check(await wait_until(func(): return world.groups.leaders.get(me)==1),"membership replicated")
+		for area in heist.world.gangs.areas:
+			if area.kind=="uhrwerk": area.done = true
 		heist.request("offer",{"trust":1,"day":-1})
 		check(await wait_until(func(): return heist.cinema.id=="c1" and paused),"guest watches Vesper")
 		FileAccess.open(rendezvous.path_join("intro"),FileAccess.WRITE).store_line("intro")

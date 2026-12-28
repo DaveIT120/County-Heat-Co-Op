@@ -380,7 +380,7 @@ func run() -> void:
 			if tool!=&"": p.gear.inventory.add(tool,1); p.gear.hold_item(tool)
 			prey.receive_strike(40,p.global_position,1,2.0,true)
 		await wait(0.5)
-		check(prey.is_injured() and w.execution.target(p)==prey and p.gear.can_execute(),"%s: Opfer kniet, Hinrichtung möglich" % (tool if tool!=&"" else &"Fäuste"))
+		check((prey.is_injured() or prey.ko==1) and w.execution.target(p)==prey and p.gear.can_execute(),"%s: Opfer kniet, Hinrichtung möglich" % (tool if tool!=&"" else &"Fäuste"))
 		w.execution.request(p); await wait(0.2)
 		styles[tool] = int(w.execution._active.get(1,{}).get("style",-1))
 		await wait(3.2)
