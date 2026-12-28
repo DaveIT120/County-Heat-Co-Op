@@ -88,12 +88,12 @@ var expression: StringName = &""
 func build(jacket_color: Color, police := false, response_uniform := "", appearance := {}) -> void:
 	_plain_color = jacket_color
 	_shirt_material = _material(jacket_color)
-	var pants := Props.material("#46533b" if response_uniform=="military" else "#101113" if response_uniform=="swat_shield" else "#4a1416" if response_uniform=="swat_medic" else "#252a30" if response_uniform=="swat" else "#25272a" if response_uniform=="mafia" else "#1a1d22" if response_uniform=="fbi" else "#223347" if police else "#355880")
+	var pants := Props.material("#46533b" if response_uniform=="military" else "#101113" if response_uniform=="swat_shield" else "#4a1416" if response_uniform=="swat_medic" else "#252a30" if response_uniform=="swat" else "#25272a" if response_uniform=="mafia" else "#1a1d22" if response_uniform=="fbi" else "#0b0c0e" if response_uniform=="ghost" else "#223347" if police else "#355880")
 	var seam := Props.material("#36465a" if police else "#6984a0")
 	var leather := Props.material("#272727")
 	var sole := Props.material("#252622" if police else "#d2c8a9")
 	var skin := Props.material("#c98e69")
-	var tactical := response_uniform.begins_with("swat") or response_uniform=="military"
+	var tactical := response_uniform.begins_with("swat") or response_uniform in ["military","ghost"]
 	var uniformed := police or not response_uniform.is_empty()
 	Fabric.tag(_shirt_material, Fabric.NYLON if tactical else Fabric.WOOL if uniformed and response_uniform!="mafia" else Fabric.COTTON)
 	Fabric.tag(pants, Fabric.NYLON if tactical else Fabric.WOOL if uniformed else Fabric.DENIM)
@@ -163,6 +163,8 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		_build_mafia_mask()
 	elif response_uniform=="fbi":
 		_build_fbi()
+	elif response_uniform=="ghost":
+		_build_ghost()
 	elif response_uniform in ["office_guard","office_supervisor","office_porter","kranich"]:
 		_dress_uhrwerk(response_uniform)
 	elif police:
@@ -504,6 +506,35 @@ func _build_fbi() -> void:
 	Props.box(_head,Vector3(0.016,0.085,0.016),Vector3(0.124,0.090,0.020),Props.material("#d8d2c4"))
 	Props.box(_hips,Vector3(0.355,0.040,0.250),Vector3(0,0.030,0),black)
 	Props.box(_hips,Vector3(0.050,0.056,0.012),Vector3(-0.100,0.010,-0.130),gold)
+
+
+## Schatten des FBI: Sturmhaube, Nachtsichtgerät mit vier Rohren, schmale Weste, alles schwarz (county_fbi.gd).
+func _build_ghost() -> void:
+	var black := Props.material("#0d0e10")
+	var cloth := Props.material("#141518")
+	var steel := Props.material("#24272b",0.4)
+	var glow := Props.material("#5dff8a")
+	glow.emission_enabled = true
+	glow.emission = Color("#38ff70")
+	glow.emission_energy_multiplier = 1.4
+	Props.box(_head,Vector3(0.250,0.118,0.246),Vector3(0,0.066,0.002),cloth)
+	Props.box(_head,Vector3(0.252,0.110,0.250),Vector3(0,0.264,0.004),cloth)
+	Props.box(_head,Vector3(0.250,0.150,0.120),Vector3(0,0.170,0.066),cloth)
+	Props.box(_head,Vector3(0.262,0.030,0.258),Vector3(0,0.236,0.003),steel)
+	Props.box(_head,Vector3(0.060,0.050,0.050),Vector3(0,0.236,-0.145),steel)
+	Props.box(_head,Vector3(0.205,0.052,0.036),Vector3(0,0.180,-0.146),steel)
+	for x: float in [-0.080,-0.029,0.029,0.080]:
+		Props.box(_head,Vector3(0.042,0.044,0.070),Vector3(x,0.180,-0.186),black)
+		Props.box(_head,Vector3(0.030,0.032,0.006),Vector3(x,0.180,-0.223),glow)
+	Props.box(_torso,Vector3(0.452,0.300,0.030),Vector3(0,0.24,-0.140),black)
+	Props.box(_torso,Vector3(0.452,0.300,0.030),Vector3(0,0.24,0.140),black)
+	for x: float in [-0.13,0.0,0.13]:
+		Props.box(_torso,Vector3(0.095,0.090,0.034),Vector3(x,0.155,-0.168),cloth)
+	Props.box(_torso,Vector3(0.050,0.110,0.040),Vector3(0.150,0.320,-0.160),steel)
+	for side: float in [-1.0,1.0]:
+		Props.box(_torso,Vector3(0.070,0.030,0.290),Vector3(side*0.140,0.420,0),black)
+	Props.box(_hips,Vector3(0.360,0.048,0.256),Vector3(0,0.032,0),steel)
+	Props.box(_hips,Vector3(0.036,0.150,0.090),Vector3(0.188,-0.075,0.010),black)
 
 
 ## Blockbuchstaben, 3 x 5 Kästchen. facing 1: nach vorn lesbar, -1: auf dem Rücken.

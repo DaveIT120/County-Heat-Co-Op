@@ -441,7 +441,7 @@ func _send() -> void:
 		var actor: Citizen = record.actor
 		if actor.health<=0 or is_instance_valid(actor.seated_car):
 			continue
-		var flags := int(actor.armed) | int(record.seated)<<1 | int(record.lying)<<2
+		var flags := int(actor.armed) | int(record.seated)<<1 | int(record.lying)<<2 | int(actor.low>0.5)<<3
 		for peer in multiplayer.get_peers():
 			var player := world.players.get_node_or_null(str(peer)) as Node3D
 			if player and player.global_position.distance_squared_to(actor.global_position)<TELL*TELL:
@@ -458,6 +458,7 @@ func _pose(id: int, at: Vector3, yaw: float, flags: int, label: String, look: Ve
 	record.armed = (flags&1)!=0
 	record.seated = (flags&2)!=0
 	record.lying = (flags&4)!=0
+	record.low = (flags&8)!=0
 	record.label = label
 	record.aim = look
 	if not is_instance_valid(record.actor):
@@ -476,4 +477,7 @@ func _follow(record: Dictionary, delta: float) -> void:
 		actor.rotation.y = lerp_angle(actor.rotation.y,record.yaw,1.0-exp(-9.0*delta))
 	actor.armed = record.armed and record.aim.is_finite()
 	actor.response_look = record.aim
+	if record.get("low",false):
+		actor.low = maxf(actor.low,0.6)
+		actor.low_goal = 1.0
 	actor.pose(delta,moved,record.label,record.lying,record.seated)

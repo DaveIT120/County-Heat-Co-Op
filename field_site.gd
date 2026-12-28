@@ -1441,9 +1441,9 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 	if player_impact.is_finite():
 		threatened[player.get_multiplayer_authority()] = true
 	_notify_threatened(threatened,from)
-	_shot_effect(from,endpoints,normals,targets,false,true,Vector3.INF,Vector3.FORWARD,0,false,officer.duty_weapon)
+	_shot_effect(from,endpoints,normals,targets,officer.has_meta("silenced"),true,Vector3.INF,Vector3.FORWARD,0,false,officer.duty_weapon)
 	if not multiplayer.get_peers().is_empty():
-		_shot_effect.rpc(from,endpoints,normals,targets,false,true,Vector3.INF,Vector3.FORWARD,0,false,officer.duty_weapon)
+		_shot_effect.rpc(from,endpoints,normals,targets,officer.has_meta("silenced"),true,Vector3.INF,Vector3.FORWARD,0,false,officer.duty_weapon)
 
 
 @rpc("authority","call_remote","reliable")

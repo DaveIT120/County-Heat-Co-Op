@@ -377,7 +377,7 @@ func perform(player: CharacterBody3D, what: String) -> void:
 		_camera.make_current()
 		_bars.show()
 		_lamp.hide()
-		Sounds.play_effect(player,&"latch",-14.0,1.3)
+		Sounds.play_effect(player,&"heist_grate_bolt",-16.0,1.1)
 
 
 static func _pose_of(entry: Dictionary) -> Transform3D:
@@ -553,7 +553,7 @@ func _drop_down(player: CharacterBody3D, delta: float) -> void:
 	player._wants_crouch = true
 	player._set_collider_crouched(true)
 	player.velocity = pose.basis.z*1.1
-	Sounds.play_effect(player,&"latch",-10.0,0.8)
+	Sounds.play_effect(player,&"land",-9.0,0.9)
 	create_tween().tween_property(_fade,"color",Color.TRANSPARENT,0.25)
 
 
@@ -636,7 +636,7 @@ func _crawl(path: NodePath, home: String, level: int, index: int) -> void:
 	_cuts.append({"who":who,"plane":Vector4(normal.x,normal.y,normal.z,normal.dot(pose.origin)+0.02),"hidden":{},"until":world.clock.seconds()+1.9})
 	var flap := _flap(site,level,index)
 	if flap:
-		Sounds.play_effect(who,&"latch",-9.0,0.7)
+		Sounds.play_effect(who,&"heist_grate_off",-8.0,1.0)
 		var tween := flap.create_tween()
 		tween.tween_property(flap,"rotation:x",-1.75,0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tween.tween_interval(1.25)

@@ -115,6 +115,8 @@ func _foe(entry: Dictionary) -> Node3D:
 
 ## Wer stellt sich mit den Fäusten? Bewaffnete, Polizei und Bosse nicht, die wehren sich auf ihre Art.
 func fair(actor: Citizen) -> bool:
+	if actor.has_meta("ghost"):
+		return not actor.armed and not actor.is_injured() and actor.lost_arms==0
 	return not actor.uniform and not actor.armed and not actor.has_meta("boss") and not actor.has_meta("cashier") and not actor.has_meta("security_guard") \
 		and actor.response_uniform=="" and not actor.is_injured() and not actor.maimed() and actor.defense_peer==0
 
