@@ -189,7 +189,7 @@ func run() -> void:
 	var houses := 0
 	for house in w.city.get_children():
 		if gate or houses>=8: break
-		if not light.has_rooms(house) or not house.has_method("has_room_duct"): continue
+		if not light.has_rooms(house) or not house.has_method("uses_generated_rooms"): continue
 		houses += 1
 		player.teleport_on_foot(house.to_global(Vector3.UP)); await frames(130)
 		for entry in light._volumes._gates:

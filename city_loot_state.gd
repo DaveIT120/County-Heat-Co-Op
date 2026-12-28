@@ -35,7 +35,7 @@ func interact(action: StringName,gear) -> void:
 			return
 		security.begin_lock(action,gear)
 		return
-	if not fixture.opened and (fixture.kind in ["closet","cabinet","drawer","vent"] or (fixture.kind=="safe" and not security.is_locked(fixture))):
+	if not fixture.opened and (fixture.kind in ["closet","cabinet","drawer"] or (fixture.kind=="safe" and not security.is_locked(fixture))):
 		security.begin_timed(action)
 		return
 	if multiplayer.is_server():

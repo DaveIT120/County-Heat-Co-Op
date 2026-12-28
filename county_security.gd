@@ -187,12 +187,13 @@ func _stream_sites() -> void:
 						_spawn_staff(id,[site,floor_index,slot])
 	var wanted := {}
 	for player in world.players.get_children():
-		var site: Node3D = world.city.nearest_building(player.global_position,12.0)
-		if site and site.has_meta("row") and not site.inside_footprint(player.global_position,2.2):
+		var here: Vector3 = world.vents.whereabouts(player)
+		var site: Node3D = world.city.nearest_building(here,12.0)
+		if site and site.has_meta("row") and not site.inside_footprint(here,2.2):
 			# In den Gassen läuft man ständig an Häusern vorbei: Bewohner gibt es erst direkt an der Tür.
 			continue
 		if world.crime.viable(site):
-			var floor_index: int = site.floor_for(player.global_position)
+			var floor_index: int = site.floor_for(here)
 			if not wanted.has(site):
 				wanted[site] = {}
 			if site.get_meta("kind","")=="casino":
@@ -843,15 +844,12 @@ func _beam_skin(strength: float) -> StandardMaterial3D:
 func _openings(site: Node3D, floor_index: int, layout: Dictionary) -> PackedVector2Array:
 	var found := PackedVector2Array()
 	for edge in layout.walls:
-		if edge.kind in ["door","open","vent"]:
+		if edge.kind in ["door","open"]:
 			found.append((edge.from as Vector2).lerp(edge.to,0.5))
-		if edge.has("vent_at"):
-			found.append(edge.vent_at)
 	# Haustür und Balkontür
 	found.append(Vector2(0,site.footprint.y*0.5))
-	if site.has_room_duct():
-		var shaft: Rect2 = site.room_duct()
-		found.append(Vector2(shaft.get_center().x,shaft.end.y))
+	for spot in preload("res://vent_plan.gd").spots(site,floor_index):
+		found.append(spot.at)
 	return found
 
 
@@ -1315,7 +1313,7 @@ func _start_timed(peer: int, action: StringName) -> void:
 	if not target or _operations.has(peer):
 		return
 	var kind: String = "wire" if _devices.has(action) else target.kind
-	if kind not in ["wire","closet","cabinet","drawer","safe","vent"] or (kind!="wire" and (target.opened or is_locked(target))):
+	if kind not in ["wire","closet","cabinet","drawer","safe"] or (kind!="wire" and (target.opened or is_locked(target))):
 		return
 	var start: float = world.clock.seconds()
 	var duration := 1.65 if kind=="wire" else 1.15

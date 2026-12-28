@@ -97,6 +97,7 @@ var cover: Node
 var world_xp: Node
 var alleys: Node3D
 var events: Node3D
+var vents: Node3D
 var undercity: Node3D
 var knockout: Node
 var brawl: Node
@@ -240,6 +241,9 @@ func _ready() -> void:
 	undercity = preload("res://county_undercity.gd").new()
 	add_child(undercity)
 	undercity.setup(self)
+	vents = preload("res://county_vents.gd").new()
+	add_child(vents)
+	vents.setup(self)
 	tumble = preload("res://county_tumble.gd").new()
 	add_child(tumble)
 	tumble.setup(self)
@@ -1625,6 +1629,7 @@ func _start_solo(message: String) -> void:
 	alleys.reset_session()
 	events.reset_session()
 	undercity.reset_session()
+	vents.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()
@@ -1678,6 +1683,7 @@ func _host() -> void:
 	alleys.reset_session()
 	events.reset_session()
 	undercity.reset_session()
+	vents.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()
@@ -1736,6 +1742,7 @@ func _join() -> void:
 	alleys.reset_session()
 	events.reset_session()
 	undercity.reset_session()
+	vents.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
 	power.reset_session()

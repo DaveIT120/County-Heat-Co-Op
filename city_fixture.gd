@@ -38,20 +38,6 @@ func build_door(width: float, height: float, season := 0) -> void:
 		apply(state.states[action])
 
 
-func build_vent(width: float, height: float, epoch: int) -> void:
-	kind = "vent"
-	var cell := Vector3i((global_position*10).round())
-	action = StringName("interior_vent_%d_%d_%d_%d" % [cell.x,cell.y,cell.z,epoch])
-	set_meta("interaction",action)
-	add_to_group(action)
-	var metal := Props.material("#414d52")
-	Props.solid_box(self,Vector3(width,height,0.12),Vector3.UP*height/2)
-	Props.box(self,Vector3(width,height,0.08),Vector3.UP*height/2,metal)
-	for slot in 7:
-		Props.box(self,Vector3(width*0.78,0.025,0.093),Vector3.UP*height*(slot+1)/8,Props.material("#9daead"))
-	var state = get_tree().get_first_node_in_group("city_loot_state")
-	if state and state.states.has(action):
-		apply(state.states[action])
 func build(type: String, seed_value: int, property_kind := "house", fixed_reward := &"") -> void:
 	kind = type
 	var cell := Vector3i((global_position*10).round())
@@ -154,7 +140,6 @@ func prompt() -> String:
 		return "Schloss öffnen"
 	match kind:
 		"vault": return "Tresor offen" if opened else "Tresorcode eingeben"
-		"vent": return "Lüftungsgitter abschrauben"
 		"door": return "Tür schließen" if opened else "Tür öffnen"
 		"painting": return "Bild abhängen"
 		"loose": return "%s nehmen" % preload("res://weapon_catalog.gd").item(reward).name

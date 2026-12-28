@@ -212,10 +212,6 @@ func uses_generated_rooms() -> bool:
 	return true
 
 
-func has_room_duct() -> bool:
-	return false
-
-
 func can_remodel() -> bool:
 	return false
 

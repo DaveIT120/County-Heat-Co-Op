@@ -24,7 +24,7 @@ func _draw() -> void:
 			draw_line(at+Vector2(gap,0),at+Vector2(26,0),SIGNAL,4,true)
 			for side in [-1,1]:
 				draw_line(at+Vector2(5,-3),at+Vector2(side*(15-12*progress),27),STEEL,4,true)
-		"closet","cabinet","drawer","safe","vent":
+		"closet","cabinet","drawer","safe":
 			var frame := Rect2(at+Vector2(-42,-33),Vector2(84,66))
 			draw_rect(frame,STEEL if action not in ["closet","cabinet","drawer"] else WOOD,false,3)
 			draw_rect(frame.grow(-5),Color("#28323b"))

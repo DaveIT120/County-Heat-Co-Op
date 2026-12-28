@@ -2,8 +2,6 @@ extends RefCounted
 
 const MIN_WIDTH := 3.8
 const DOOR := 1.48
-const VENT := 1.40
-const VENT_HEIGHT := 1.54
 const LABELS := {
 	"lounge":"Wohnzimmer", "bedroom":"Schlafzimmer", "kitchen":"Küche",
 	"dining":"Esszimmer", "washroom":"Bad", "study":"Büro", "meeting":"Besprechung",
@@ -122,24 +120,6 @@ static func generate(kind: String, footprint: Vector2, floor_index: int, stair_w
 				components[i]=a
 	if components.any(func(component):return component!=components[0]):
 		return {}
-	var vent_wall: Dictionary = {}
-	var fallback_wall: Dictionary = {}
-	for edge in choices:
-		if rooms[edge.a].use=="stairs" or rooms[edge.b].use=="stairs":
-			continue
-		if edge.kind=="wall":
-			var restricted: bool = rooms[edge.a].use in ["server","archive","manager"] or rooms[edge.b].use in ["server","archive","manager"]
-			if vent_wall.is_empty() or restricted:
-				vent_wall = edge
-		elif edge.kind=="door" and edge.from.distance_to(edge.to)>=DOOR+2.0*VENT+.68:
-			fallback_wall = edge
-	if not vent_wall.is_empty():
-		vent_wall.kind = "vent"
-		vent_wall.width = VENT
-	elif not fallback_wall.is_empty():
-		# Keep both openings clear of each other and the end of the wall.
-		var start: Vector2 = fallback_wall.from
-		fallback_wall.vent_at = start+start.direction_to(fallback_wall.to)*(VENT/2.0+.23)
 	for edge in choices:
 		if edge.kind=="wall" and degree[edge.a]<3 and degree[edge.b]<3:
 			_set_door(edge,rooms,degree)

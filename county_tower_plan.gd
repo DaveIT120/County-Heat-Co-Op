@@ -79,17 +79,12 @@ static func make(size: Vector2, incoming: Dictionary, outgoing: Dictionary, seed
 		reachable = _reachable(incoming.b,passage)
 	if not reachable.has(outgoing.a):
 		return {}
-	var has_vent := false
 	var has_window := false
 	for key: Vector4i in passage:
 		var a := Vector2i(key.x,key.y)
 		var b := Vector2i(key.z,key.w)
 		var label: String = passage[key]
-		if label=="wall" and not has_vent and (rooms.has(a) or rooms.has(b)):
-			label = "vent"
-			passage[key] = label
-			has_vent = true
-		elif label=="wall" and not has_window and rooms.has(a)!=rooms.has(b) and posmod(hash([seed,key]),3)==0:
+		if label=="wall" and not has_window and rooms.has(a)!=rooms.has(b) and posmod(hash([seed,key]),3)==0:
 			label = "security_glass"
 			passage[key] = label
 			has_window = true

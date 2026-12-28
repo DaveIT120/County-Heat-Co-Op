@@ -335,7 +335,7 @@ func _layout_visitors() -> PackedVector3Array:
 	var visitors := PackedVector3Array()
 	var world := get_parent().get_parent()
 	for player in world.players.get_children():
-		visitors.append(player.global_position)
+		visitors.append(world.vents.whereabouts(player) if world.vents else player.global_position)
 	var population = world.population
 	if is_instance_valid(population):
 		for unit: Dictionary in population._dispatches:

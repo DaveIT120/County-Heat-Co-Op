@@ -47,6 +47,8 @@ static func read(name: String) -> Dictionary:
 static func character(player) -> Dictionary:
 	var gear = player.gear
 	var position: Vector3 = player.global_position
+	if player.field_site and player.field_site.get_parent().get("vents"):
+		position = player.field_site.get_parent().vents.surface(position)
 	if is_instance_valid(player.vehicle):
 		var seat: int = player.vehicle.passenger_seat(player.get_multiplayer_authority())
 		position = player.vehicle.passenger_exit_position(seat) if seat>0 else player.vehicle.exit_position()

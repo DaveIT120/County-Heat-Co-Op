@@ -758,6 +758,9 @@ func _physics_process(delta: float) -> void:
 	if field_site and field_site.get_parent().resting.busy(multiplayer.get_unique_id()):
 		field_site.get_parent().resting.drive(self,delta)
 		return
+	if field_site and field_site.get_parent().vents.acting(multiplayer.get_unique_id()):
+		field_site.get_parent().vents.drive(self,delta)
+		return
 	if field_site and field_site.get_parent().storage.acting(multiplayer.get_unique_id()):
 		field_site.get_parent().storage.drive(self,delta)
 		return
@@ -1095,7 +1098,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	if prone>0.3 or _prone_held:
 		# Kriechen, in Schüben mit den Ellbogen.
 		_crawl = fposmod(_crawl+direction.length()*delta*4.2,TAU)
-		movement_speed = PRONE_SPEED*(0.72+0.42*sin(_crawl*2.0))*(1.0 if _prone_held and prone>0.8 else 0.35)*heist_time_scale
+		movement_speed = PRONE_SPEED*(1.6 if field_site.get_parent().vents.inside(global_position) else 1.0)*(0.72+0.42*sin(_crawl*2.0))*(1.0 if _prone_held and prone>0.8 else 0.35)*heist_time_scale
 	if is_downed():
 		movement_speed = CRAWL_SPEED
 		running = false
@@ -1113,9 +1116,6 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		velocity = (direction + Vector3.UP * lift).limit_length() * 45.0
 		if axes.y < 0 and Input.is_action_pressed("fly_boost"):
 			velocity *= 4.0
-	elif _in_room_duct():
-		var axis := Input.get_action_strength("jump")-Input.get_action_strength("fly_down") if _movement_enabled() else 0.0
-		velocity.y = _duct_site.duct_climb_speed(global_position,axis)
 	elif swimming:
 		velocity.x = direction.x*3.0
 		velocity.z = direction.z*3.0
@@ -1170,7 +1170,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		# Fallnetz: zurück auf den letzten sicheren Boden statt durch die Welt zu fallen.
 		teleport_on_foot(_safe_spot+Vector3.UP*0.35)
 		gear.notice("Zurückgesetzt – dort ging es aus der Karte.")
-	elif not noclip and global_position.y < -8.0 and not field_site.get_parent().bar.contains(global_position) and not field_site.get_parent().undercity.contains(global_position) and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
+	elif not noclip and global_position.y < -8.0 and not field_site.get_parent().bar.contains(global_position) and not field_site.get_parent().undercity.contains(global_position) and not field_site.get_parent().vents.inside(global_position) and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
 		global_transform = spawn_transform
 		health = 100
 		_reset_body_health()
@@ -1191,22 +1191,6 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	var turn_rate := angle_difference(previous_yaw, rotation.y) / delta
 	_show_body()
 	_render_and_sync(delta, planar_motion, is_on_floor(), turn_rate)
-
-
-var _duct_site: Node3D
-
-
-func _in_room_duct() -> bool:
-	if not _crouched or not field_site:
-		_duct_site = null
-		return false
-	if not is_instance_valid(_duct_site) or not _duct_site.inside_footprint(global_position):
-		_duct_site = field_site.get_parent().city.nearest_building(global_position,1.0)
-	if not is_instance_valid(_duct_site) or not _duct_site.has_room_duct():
-		return false
-	var local := _duct_site.to_local(global_position)
-	var core: Rect2 = _duct_site.room_duct()
-	return core.grow(-0.15).has_point(Vector2(local.x,local.z)) and local.y>0.42
 
 
 func _step_threshold(motion: Vector3) -> void:
@@ -1280,7 +1264,7 @@ func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, sli
 		_slide_speed = move_toward(_slide_speed, CROUCH_SPEED, 10.1 * delta)
 	var sliding := _slide_remaining > 0.0
 	prone = move_toward(prone,float(_prone_held),delta*(3.4 if _prone_held else 3.0))
-	if not noclip and (_wants_crouch or sliding or gear.deploying or _prone_held or prone>0.0 or _in_room_duct()):
+	if not noclip and (_wants_crouch or sliding or gear.deploying or _prone_held or prone>0.0):
 		_set_collider_crouched(true)
 	elif _crouched and _can_stand():
 		_set_collider_crouched(false)
@@ -1290,7 +1274,10 @@ func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, sli
 
 ## Strg: antippen duckt (und richtet wieder auf), halten legt einen hin. Beim Loslassen hockt man wieder.
 func _update_duck(delta: float, pressed: bool, sprinting: bool) -> void:
-	var low := flying or noclip or _in_room_duct() or _pool!=null or is_downed() or gear.dragging() or gear.deploying
+	if field_site.get_parent().vents.inside(global_position):
+		field_site.get_parent().vents.hold(self)
+		return
+	var low := flying or noclip or _pool!=null or is_downed() or gear.dragging() or gear.deploying
 	if low or not _movement_enabled():
 		_duck_time = -1.0
 		_prone_held = false
@@ -1538,7 +1525,7 @@ func _fell_out_of_map() -> bool:
 	if noclip or flying or not _safe_spot.is_finite() or velocity.y>-6.0:
 		return false
 	var world: Node = field_site.get_parent()
-	if world.bar.contains(global_position):
+	if world.bar.contains(global_position) or world.vents.inside(global_position):
 		return false
 	var land: Node = world.get_node("Landscape")
 	if land.station.permits_depth(global_position):

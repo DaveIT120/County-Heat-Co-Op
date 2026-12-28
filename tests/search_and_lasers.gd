@@ -78,7 +78,7 @@ func run() -> void:
 	# 3) Jede Etage
 	var tall: Node3D
 	for site in w.city.get_children():
-		if site.has_method("has_room_duct") and site.has_room_duct() and site.storeys>=2 and site.storeys<=4:
+		if site.has_method("uses_generated_rooms") and site.uses_generated_rooms() and site.storeys>=2 and site.storeys<=4:
 			tall = site
 			if String(site.name)=="terrace_0033":
 				break
@@ -117,35 +117,5 @@ func run() -> void:
 						visited[level] = roundi(w.clock.seconds()-began)
 	print("Zeit im Haus: ab ",visited)
 	check(visited.size()==tall.storeys+1,"Beamte waren auf %d von %d Etagen (%d Messungen im Haus)" % [visited.size(),tall.storeys+1,inside])
-	# 4) Schacht
-	for unit in population._dispatches.duplicate():
-		population._remove_unit(unit.serial)
-	var front: Vector2 = population._grill_front(tall)
-	var shaft: Vector2 = tall.room_duct().get_center()
-	p.global_position = tall.to_global(Vector3(front.x,1.0,front.y+0.6))
-	await wait(3.0)
-	var officer: Node3D = preload("res://city_resident.gd").new()
-	population.add_child(officer)
-	officer.build({"seed":3,"owner":"Test","description":"","uniform":"police"},true)
-	officer.global_position = tall.to_global(Vector3(front.x,tall.floor_height(0)+0.02,front.y))
-	p.global_position = tall.to_global(Vector3(shaft.x,tall.floor_height(1)+1.3,shaft.y))
-	p._crouched = true
-	w.crime._state(1).escape_until = 0.0
-	await wait(0.1)
-	officer.set_meta("suspect_sight",{})
-	var point: Vector3 = population._tracked_suspect(officer,p)
-	check(point.is_finite() and (officer.get_meta("duct_shot") as Vector3).is_finite(),"Beamter am Gitter sieht jemanden eine Etage höher im Schacht")
-	check(get_nodes_in_group("duct_grill").any(func(g): return g.opened),"das Gitter ist offen")
-	p.godmode = false
-	p.health = 100
-	for i in 30:
-		w.field_site.police_shot(officer,point,p,null,24,officer.get_meta("duct_shot"))
-		await physics_frame
-	check(p.health<100,"Schüsse durch den Schacht treffen (Leben %d)" % p.health)
-	p.godmode = true
-	check(population._before_grill(p.global_position).distance_to(tall.to_global(Vector3(front.x,tall.floor_height(1),front.y)))<0.5,"wer hinterherläuft, stellt sich vor das Gitter")
-	officer.global_position = tall.to_global(Vector3(front.x+2.5,tall.floor_height(0)+0.02,front.y+1.0))
-	officer.set_meta("suspect_sight",{})
-	check(not population._tracked_suspect(officer,p).is_finite(),"wer nicht am Gitter steht, sieht nichts")
 	print("failures: ",failures)
 	quit(failures)

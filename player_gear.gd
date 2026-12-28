@@ -445,6 +445,9 @@ func _finish_off() -> bool:
 	if String(_finisher).begins_with("under:"):
 		site.get_parent().undercity.act(player,String(_finisher).trim_prefix("under:"))
 		return true
+	if String(_finisher).begins_with("vent:"):
+		site.get_parent().vents.perform(player,String(_finisher).trim_prefix("vent:"))
+		return true
 	if _finisher==&"find":
 		site.get_parent().quests.take_find(player)
 		return true
@@ -643,6 +646,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 				list.append({"id":&"event","key":use,"text":chance.text,"sign":chance.sign})
 			for row in world.undercity.offers(player):
 				list.append({"id":StringName("under:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
+			for row in world.vents.offers(player):
+				list.append({"id":StringName("vent:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			if world.quests.findable(player)!="":
 				list.append({"id":&"find","key":use,"text":"Fund mitnehmen","sign":"box"})
 		if free and player.input_enabled and world.alleys.beggar(player):

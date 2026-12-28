@@ -347,6 +347,8 @@ func _finish(place: bool) -> void:
 func _update_view(player: Node3D) -> void:
 	if world.undercity and world.undercity.view(player):
 		return
+	if world.vents and world.vents.view(player):
+		return
 	var inside := contains(player.global_position)
 	var environment := _environment if inside else null
 	player.camera.environment = environment

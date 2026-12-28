@@ -12,6 +12,8 @@ uniform float slot_layer[13];
 uniform float slot_metal[13];
 // Blut am Körper, 0 bis etwa 0.7: kantige Flecken, dazwischen rohes Fleisch (county_gore.gd).
 uniform float blood = 0.0;
+// Ebene einer Wand (Normale, Abstand): Was dahinter läge, wird auf sie gedrückt. 0 = aus (county_vents.gd).
+uniform vec4 cut = vec4(0.0);
 
 const float TILE[10] = float[10](0.45, 0.3, 0.09, 0.07, 0.11, 0.12, 0.12, 0.14, 0.1, 0.09);
 const float BUMP[10] = float[10](0.15, 0.05, 0.5, 0.3, 0.45, 0.3, 0.3, 0.35, 0.2, 0.5);
@@ -36,6 +38,13 @@ void vertex() {
 	local_n = NORMAL;
 	// Zusammengefasste Leichen (county_ragdoll.gd) tragen den alten Ort in UV und UV2, sonst sprängen die Flecken.
 	stain_at = UV2.y > 0.5 ? vec3(UV, UV2.x) : local_at;
+	if (cut.x != 0.0 || cut.z != 0.0) {
+		vec3 there = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		float behind = dot(there, cut.xyz) - cut.w;
+		if (behind > 0.0) {
+			VERTEX = (inverse(MODEL_MATRIX) * vec4(there - cut.xyz * behind, 1.0)).xyz;
+		}
+	}
 	int slot = clamp(int(COLOR.r * 255.0 + 0.5), 0, 12);
 	base_color = slot_color[slot];
 	base_layer = slot_layer[slot];

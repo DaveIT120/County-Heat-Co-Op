@@ -145,8 +145,6 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		_box(Vector3(0,h+0.12,0),Vector3(w+0.6,0.24,d+0.7),accent,true)
 	if multilevel:
 		_upper_storeys(kind,w,d,h,variation,wall,accent)
-		if has_room_duct():
-			_build_room_duct()
 		if parking_ramp.has_area():
 			_underground_parking(w,d)
 		if kind == "hotel":
@@ -644,7 +642,7 @@ func _upper_storeys(kind: String, w: float, d: float, base: float, variation: in
 			_stairs(lane,lower,y)
 			var slab := Rect2(-w/2,-d/2,w-STAIR_WIDTH,d)
 			var fascia := "#282030" if kind=="casino" else TRIM
-			for section in subtract_duct(slab) if has_room_duct() else [slab]:
+			for section in [slab]:
 				var center: Vector2 = section.get_center()
 				_box(Vector3(center.x,y-0.09,center.y),Vector3(section.size.x,0.18,section.size.y),fascia,true)
 		var landing := (d-run)/2
@@ -928,61 +926,6 @@ func uses_generated_rooms() -> bool:
 	return RoomLayout.USES.has(get_meta("kind",""))
 
 
-func has_room_duct() -> bool:
-	return storeys>0 and uses_generated_rooms()
-
-
-func room_duct() -> Rect2:
-	return Rect2(-footprint/2.0+Vector2(0.45,0.45),Vector2(1.43,1.43))
-
-
-func subtract_duct(section: Rect2) -> Array[Rect2]:
-	var hole := section.intersection(room_duct())
-	if not hole.has_area():
-		return [section]
-	var pieces: Array[Rect2] = []
-	for candidate in [
-		Rect2(section.position,Vector2(hole.position.x-section.position.x,section.size.y)),
-		Rect2(hole.end.x,section.position.y,section.end.x-hole.end.x,section.size.y),
-		Rect2(hole.position.x,section.position.y,hole.size.x,hole.position.y-section.position.y),
-		Rect2(hole.position.x,hole.end.y,hole.size.x,section.end.y-hole.end.y)]:
-		if candidate.size.x>0.015 and candidate.size.y>0.015:
-			pieces.append(candidate)
-	return pieces
-
-
-func _build_room_duct() -> void:
-	var core := room_duct()
-	var mid := core.get_center()
-	var bottom := 0.08
-	var top := floor_height(storeys)+RoomLayout.VENT_HEIGHT+.16
-	var tint := "#53656a"
-	for x in [core.position.x,core.end.x]:
-		_box(Vector3(x,(bottom+top)/2.0,mid.y),Vector3(.095,top-bottom,core.size.y+.10),tint,true)
-	_box(Vector3(mid.x,(bottom+top)/2.0,core.position.y),Vector3(core.size.x,top-bottom,.095),tint,true)
-	for index in range(storeys+1):
-		var low := floor_height(index)+RoomLayout.VENT_HEIGHT
-		var high := floor_height(index+1) if index<storeys else top
-		_box(Vector3(mid.x,(low+high)/2.0,core.end.y),Vector3(core.size.x,high-low,.095),tint,true)
-	var ladder_top := floor_height(storeys)+0.91
-	var ladder_bottom := bottom+.16
-	for side in [-1,1]:
-		_box(Vector3(mid.x+side*.49,(ladder_top+ladder_bottom)/2.0,core.position.y+.105),
-			Vector3(.05,ladder_top-ladder_bottom,.074),"#8a9c9b")
-	for bar in range(1,floori((ladder_top-ladder_bottom)/.29)+1):
-		_box(Vector3(mid.x,ladder_bottom+bar*.29,core.position.y+.12),Vector3(.93,.045,.099),"#8a9c9b")
-	_box(Vector3(mid.x,top,mid.y),Vector3(core.size.x,.10,core.size.y),tint,true)
-
-
-func duct_climb_speed(at: Vector3, axis: float) -> float:
-	var here := to_local(at)
-	if axis>0.0 and here.y>=floor_height(storeys)+0.99:
-		return 0.0
-	if axis<0.0 and here.y<=floor_height(0)+0.90:
-		return 0.0
-	return axis*1.65
-
-
 func _room_stair_run() -> float:
 	return 6.0 if tower_layout else stair_run()
 
@@ -1037,7 +980,6 @@ func _rebuild_tower_structure() -> void:
 		_tower_structure.queue_free()
 	var structure = _room_shell(0,0)
 	structure.footprint = footprint
-	structure.set_meta("duct_slab",has_room_duct())
 	var last := storeys+int(get_meta("kind","")=="hotel")
 	for index in range(1,last+1):
 		var flight := tower_flight(index)
@@ -1257,8 +1199,7 @@ func _tower_slab(flight: Dictionary, y: float) -> void:
 		Rect2(cut.end.x,-half.y,half.x-cut.end.x,footprint.y),
 		Rect2(cut.position.x,-half.y,cut.size.x,cut.position.y+half.y),
 		Rect2(cut.position.x,cut.end.y,cut.size.x,half.y-cut.end.y)]:
-		for section in subtract_duct(area) if get_meta("duct_slab",false) else [area]:
-			_slabs(section.position.x,section.end.x,section.position.y,section.end.y,y-0.09,0.18)
+		_slabs(area.position.x,area.end.x,area.position.y,area.end.y,y-0.09,0.18)
 
 
 func _tower_stairs(flight: Dictionary, lower: float, upper: float) -> void:
@@ -1440,12 +1381,12 @@ func _move_stairs(side: int) -> void:
 	for level in storeys:
 		var y := base_height+level*STOREY
 		_core._stairs(lane,0.08 if level==0 else y-STOREY,y)
-		for section in subtract_duct(Rect2(-footprint.x*0.5+STAIR_WIDTH,-footprint.y*0.5,footprint.x-STAIR_WIDTH,footprint.y)):
+		for section in [Rect2(-footprint.x*0.5+STAIR_WIDTH,-footprint.y*0.5,footprint.x-STAIR_WIDTH,footprint.y)]:
 			var center: Vector2 = section.get_center()
 			_core._box(Vector3(center.x,y-0.09,center.y),Vector3(section.size.x,0.18,section.size.y),TRIM,true)
 		for end in [-1,1]:
 			var strip := Rect2(-footprint.x*0.5,run*0.5 if end>0 else -footprint.y*0.5,STAIR_WIDTH,landing)
-			for section in subtract_duct(strip):
+			for section in [strip]:
 				var center: Vector2 = section.get_center()
 				_core._box(Vector3(center.x,y-0.09,center.y),Vector3(section.size.x,0.18,section.size.y),TRIM,true)
 		_core._box(Vector3(-footprint.x*0.5+STAIR_WIDTH,y+0.48,0),Vector3(0.11,0.96,run),_wall_color,true)

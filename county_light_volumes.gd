@@ -202,8 +202,6 @@ func _find_doors() -> void:
 	for source in sources:
 		for node in source.get_children():
 			var kind: String = str(node.get("kind"))
-			if kind=="vent" and not node.is_in_group("duct_grill"):
-				_add_gate(node,1.40,1.54,known.get(node,float(node.opened)))
 			if kind!="door" or not node.get("doorway_width"):
 				continue
 			_add_gate(node,node.doorway_width,2.2,known.get(node,float(node.opened)))

@@ -19,7 +19,6 @@ const MAX_PENDING_UNITS := 24
 ## Beamte je Wagen bei einer Fahndung, und so lange dauert es, bis ein ausgeschalteter Wagen ersetzt wird.
 const PURSUIT_CREW := 2
 ## So weit sieht und schießt ein Beamter vom Gitter aus durch den Lüftungsschacht.
-const DUCT_REACH := 13.0
 const REPLACE_AFTER := 20.0
 ## Wagen ohne lebende Besatzung bleiben mindestens so lange stehen, und solange ein Spieler in der Nähe ist.
 const DESERTED_TIME := 180.0
@@ -387,7 +386,7 @@ func _planned_activity(record: Dictionary) -> Dictionary:
 func _stream() -> void:
 	var visitors := PackedVector3Array()
 	for player in world.players.get_children():
-		visitors.append(player.global_position)
+		visitors.append(world.vents.whereabouts(player))
 	var candidates := []
 	var projected := {}
 	var occupancy := {}
@@ -3229,9 +3228,6 @@ func _tracked_suspect(officer: Citizen, suspect: CharacterBody3D, suspect_car: N
 	var point := Vector3.INF
 	if officer.response_uniform=="mafia" or world.crime.escape_left(peer)<0.0 or _in_escape_cone(officer,suspect):
 		point = _suspect_sight(officer,suspect,suspect_car)
-	officer.set_meta("duct_shot",Vector3.INF)
-	if not point.is_finite() and officer.uniform and not is_instance_valid(officer.seated_car):
-		point = _duct_sight(officer,suspect)
 	officer.set_meta("suspect_sight",{"peer":peer,"car":car_id,"at":suspect.global_position,"point":point,
 		"next":now+0.095+float(officer.get_instance_id()%5)*0.016})
 	return point
@@ -4642,13 +4638,8 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 				visible_point = point
 			target = subject.global_position
 			same_floor = _pursuit_same_floor(officer.global_position,target)
-		var through: Vector3 = officer.get_meta("duct_shot",Vector3.INF)
-		if visible_point.is_finite() and through.is_finite():
-			# Schießt den Schacht hinauf oder hinunter und bleibt dafür am Gitter stehen.
-			same_floor = true
-			target = officer.global_position
 		var post := Vector3.INF
-		if suspect and same_floor and not gentle and not through.is_finite() and not is_instance_valid(officer.seated_car):
+		if suspect and same_floor and not gentle and not is_instance_valid(officer.seated_car):
 			post = world.cover.tend(officer,suspect,visible_point,now)
 		officer.response_look = visible_point
 		officer.armed = same_floor and visible_point.is_finite() and visible_point.distance_to(officer.global_position)<32.0
@@ -4664,8 +4655,6 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 			sweep = _officer_sweep(officer,world.crime.search_area(data.peer),int(data.serial),index,now)
 			if sweep.is_finite():
 				target = sweep
-			else:
-				target = _before_grill(target)
 		if suspect and not post.is_finite() and not sweep.is_finite() and not visible_point.is_finite() and not site and officer.global_position.distance_squared_to(target)<22.0*22.0 and now-world.crime.lead_time(data.peer)>4.5:
 			var heading := float(int(data.serial)+index)*0.93+floorf(now/8.0)*1.5
 			target = _pavement(_xy(target)+Vector2.from_angle(heading)*(4.0+float(index%3)*2.8))
@@ -4697,18 +4686,15 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 				target = officer.global_position
 			if gentle:
 				if multiplayer.is_server():
-					world.traffic_stops.tase(data.peer,data,officer,suspect,world.field_site.occupied_car(data.peer),13.0 if through.is_finite() else 7.5,now,delta)
+					world.traffic_stops.tase(data.peer,data,officer,suspect,world.field_site.occupied_car(data.peer),7.5,now,delta)
 			elif multiplayer.is_server() and visible_point.is_finite() and world.cover.ready_to_fire(officer) and officer.can_fire_on_sight(suspect.get_instance_id() if suspect else subject.get_instance_id(), now) and now >= officer.next_response_action:
 				officer.next_response_action = now+(randf_range(0.82,1.24)+index*0.12)*fire_pause(officer)
-				world.field_site.queue_police_shot(officer,visible_point,suspect,null,24,through)
+				world.field_site.queue_police_shot(officer,visible_point,suspect,null,24)
 	var motion := _follow_building_route(officer,target,3.4 if sweep.is_finite() else 4.7 if suspect else 3.0,delta,now) if officer.global_position.distance_to(target)>0.88 else Vector3.ZERO
 	if sweep.is_finite() and motion.length()<delta*0.4:
 		# Angekommen: umschauen, der Sichtkegel schwenkt mit.
 		officer.rotation.y += sin(now*0.8+index*1.7)*1.5*delta
-	var at_grill: bool = sweep.is_finite() and bool(officer.get_meta("sweep",{}).get("grill",false))
-	if at_grill and officer.global_position.distance_to(sweep)<1.0:
-		_check_grill(officer,sweep)
-	var activity := "Durchsucht die Lüftung" if at_grill and motion.is_zero_approx() else "Durchsucht das Gebäude" if sweep.is_finite() and officer.get_meta("sweep",{}).get("inside",false) else "Sucht die Umgebung ab" if sweep.is_finite() else "Versorgt Verletzte" if data.role=="medical" else "Im Einsatz" if officer.armed else "Verfolgt Verdächtigen" if suspect else "Zieht ab" if hunted_near(officer.global_position,HUNT_POLICE)>0 else "Ermittelt" if int(data.get("peer",0))==0 else "Im Einsatz"
+	var activity := "Durchsucht das Gebäude" if sweep.is_finite() and officer.get_meta("sweep",{}).get("inside",false) else "Sucht die Umgebung ab" if sweep.is_finite() else "Versorgt Verletzte" if data.role=="medical" else "Im Einsatz" if officer.armed else "Verfolgt Verdächtigen" if suspect else "Zieht ab" if hunted_near(officer.global_position,HUNT_POLICE)>0 else "Ermittelt" if int(data.get("peer",0))==0 else "Im Einsatz"
 	officer.pose(delta,motion,duty if not duty.is_empty() else activity,false)
 
 
@@ -4722,7 +4708,7 @@ func _search_site(area: Vector3) -> Node3D:
 	return site if site and site.get("ground_height")!=null and site.ground_height>0.0 else null
 
 
-## Alle Stellen, an denen ein Haus durchsucht wird: jedes Zimmer jeder Etage und das Gitter des Schachts.
+## Alle Stellen, an denen ein Haus durchsucht wird: jedes Zimmer jeder Etage.
 func _search_plan(site: Node3D) -> Array:
 	var key := "%s/%d" % [site.name,site.room_generation()]
 	if _search_plans.has(key):
@@ -4735,22 +4721,14 @@ func _search_plan(site: Node3D) -> Array:
 		var layout: Dictionary = site.generated_floor(level)
 		if layout.is_empty():
 			for share in [Vector2.ZERO,Vector2(-0.27,0.25),Vector2(0.20,-0.27)]:
-				spots.append({"p":Vector3(site.footprint.x*share.x,y,site.footprint.y*share.y),"grill":false})
+				spots.append({"p":Vector3(site.footprint.x*share.x,y,site.footprint.y*share.y)})
 		else:
 			for room in layout.rooms:
 				if room.use!="stairs":
 					var middle: Vector2 = room.rect.get_center()
-					spots.append({"p":Vector3(middle.x,y,middle.y),"grill":false})
-		if site.has_room_duct():
-			var front: Vector2 = _grill_front(site)
-			spots.append({"p":Vector3(front.x,y,front.y),"grill":true})
+					spots.append({"p":Vector3(middle.x,y,middle.y)})
 	_search_plans[key] = spots
 	return spots
-
-
-static func _grill_front(site: Node3D) -> Vector2:
-	var shaft: Rect2 = site.room_duct()
-	return Vector2(shaft.get_center().x,shaft.end.y+0.75)
 
 
 ## Suchpunkt eines Beamten, je Etappe einmal berechnet. Im Haus fangen alle an verschiedenen Stellen an
@@ -4764,64 +4742,17 @@ func _officer_sweep(officer: Citizen, area: Vector3, serial: int, index: int, no
 	if last.get("leg",-1)==leg and last.get("cell")==cell:
 		return last.point
 	var site := _search_site(area)
-	var next := {"leg":leg,"cell":cell,"point":Vector3.INF,"grill":false,"inside":false}
+	var next := {"leg":leg,"cell":cell,"point":Vector3.INF,"inside":false}
 	if site and (world.crime==null or (serial+index)%3!=2 or not last.get("inside",false)):
 		var plan := _search_plan(site)
 		var first := int(fposmod(float(serial*2+index)*0.61803,1.0)*plan.size())
 		var spot: Dictionary = plan[(first+leg)%plan.size()]
 		next.point = site.to_global(spot.p)
-		next.grill = spot.grill
 		next.inside = true
 	else:
 		next.point = _sweep_point(area,serial,index,now)
 	officer.set_meta("sweep",next)
 	return next.point
-
-
-## Liegt der Ort im Schacht, stellt man sich vor das Gitter der Etage.
-func _before_grill(at: Vector3) -> Vector3:
-	var site := _shaft_site(at)
-	if not site:
-		return at
-	var front := _grill_front(site)
-	return site.to_global(Vector3(front.x,site.floor_height(site.floor_for(at))+0.05,front.y))
-
-
-## Haus, in dessen Lüftungsschacht der Punkt liegt.
-func _shaft_site(at: Vector3) -> Node3D:
-	if not at.is_finite():
-		return null
-	var site: Node3D = city.nearest_building(at,1.0)
-	if not site or not site.has_method("has_room_duct") or not site.has_room_duct():
-		return null
-	var local: Vector3 = site.to_local(at)
-	return site if site.room_duct().grow(0.10).has_point(Vector2(local.x,local.z)) else null
-
-
-## Vom Gitter aus den Schacht hinauf und hinunter sehen. Der Schuss geht dann durch den Schacht.
-func _duct_sight(officer: Citizen, suspect: CharacterBody3D) -> Vector3:
-	if not is_instance_valid(suspect):
-		return Vector3.INF
-	var site := _shaft_site(suspect.global_position)
-	if not site or absf(suspect.global_position.y-officer.global_position.y)>DUCT_REACH:
-		return Vector3.INF
-	var front := _grill_front(site)
-	var local := site.to_local(officer.global_position)
-	if Vector2(local.x,local.z).distance_to(front)>1.25 or absf(local.y-site.floor_height(site.floor_for(officer.global_position)))>0.5:
-		return Vector3.INF
-	_check_grill(officer,officer.global_position)
-	var shaft: Vector2 = site.room_duct().get_center()
-	officer.set_meta("duct_shot",site.to_global(Vector3(shaft.x,local.y+0.95,shaft.y)))
-	return suspect.collider.global_position
-
-
-## Gitter aufreißen, falls es noch zu ist.
-func _check_grill(officer: Citizen, at: Vector3) -> void:
-	if not multiplayer.is_server():
-		return
-	for grill in get_tree().get_nodes_in_group("duct_grill"):
-		if not grill.opened and grill.global_position.distance_squared_to(at)<1.7*1.7:
-			world.field_site.interiors.activate(grill)
 
 
 ## Suchpunkt eines Beamten im Gebiet; wechselt alle 9 Sekunden und ist auf allen Rechnern gleich.

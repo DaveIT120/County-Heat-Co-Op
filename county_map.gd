@@ -99,6 +99,7 @@ var _vehicles: Array[Node] = []
 var _scan_vehicles := 0.0
 
 
+const VentPlan := preload("res://vent_plan.gd")
 const RoomLayout := preload("res://county_room_layout.gd")
 
 
@@ -200,17 +201,17 @@ func _process(delta: float) -> void:
 	if _interior_scan<=0.0:
 		_interior_scan = 0.16
 		var tracking_taxi: bool = not expanded and (not world.taxi.pickup_on_map(multiplayer.get_unique_id()).is_empty() or world.taxi.dropoff_on_map(multiplayer.get_unique_id()).is_finite())
-		var site: Node3D = world.city.nearest_building(player.global_position,6.0) if player and not show_county_view and not tracking_taxi else null
+		var site: Node3D = world.city.nearest_building(_spot(player),6.0) if player and not show_county_view and not tracking_taxi else null
 		if show_county_view or not site:
 			site = null
 		else:
-			var local: Vector3 = site.to_local(player.global_position)
+			var local: Vector3 = site.to_local(_spot(player))
 			var annex: Rect2 = site.garage_plan_rect()
 			var in_annex := annex.has_point(_xz(local)) and local.y<2.8
 			var ceiling: float = site.ground_height if site.storeys==0 else site.floor_height(site.storeys)+site.STOREY-0.035
-			if local.y<0.0 or local.y>=ceiling or not (in_annex or site.pursuit_contains(player.global_position)):
+			if local.y<0.0 or local.y>=ceiling or not (in_annex or site.pursuit_contains(_spot(player))):
 				site = null
-		var floor_index: int = site.floor_for(player.global_position-Vector3.UP*0.68) if site else 0
+		var floor_index: int = site.floor_for(_spot(player)-Vector3.UP*0.68) if site else 0
 		if site!=_interior or floor_index!=_floor:
 			_interior = site
 			_floor = floor_index
@@ -523,7 +524,7 @@ func _spot(player: Node3D) -> Vector3:
 		return bar.outside
 	if world.get("undercity") and world.undercity.contains(player.global_position):
 		return world.undercity._entry
-	return player.global_position
+	return world.vents.whereabouts(player) if world.get("vents") else player.global_position
 
 
 func center_on_player() -> void:
@@ -723,12 +724,7 @@ func _draw_interior(chart: Rect2) -> void:
 			_text(bay.position+Vector2(4,14),"Garage",10,Ink)
 	if site.uses_generated_rooms():
 		_draw_generated_floor(chart,site.generated_floor(_floor))
-		if site.has_room_duct():
-			var shaft: Rect2 = site.room_duct()
-			var icon := _plan_box(chart,shaft.position,shaft.end,Color("#106b66"))
-			_overlay.draw_rect(icon,Color("#8ef4d4"),false,1.0)
-			if expanded:
-				_text(icon.position+Vector2(2,icon.size.y*.78),"↕",10,Ink)
+		_draw_vents(chart,site)
 		if _floor>0:
 			_draw_stair_run(chart,site.tower_flight(_floor))
 		if _floor<site.storeys and (site.tower_layout or _floor==0):
@@ -776,9 +772,10 @@ func _draw_interior(chart: Rect2) -> void:
 			_overlay.draw_circle(spot,10,Color(1.0,0.82,0.12,0.32))
 			_overlay.draw_arc(spot,10,0,TAU,24,Color("#ffdb4f"),1.7)
 	for player in world.players.get_children():
-		var location: Vector3 = site.to_local(player.global_position)
+		var spot := _spot(player)
+		var location: Vector3 = site.to_local(spot)
 		var in_annex := _floor==0 and annex.has_point(_xz(location)) and location.y<2.8
-		if not in_annex and (not site.pursuit_contains(player.global_position) or site.floor_for(player.global_position-Vector3.UP*0.68)!=_floor):
+		if not in_annex and (not site.pursuit_contains(spot) or site.floor_for(spot-Vector3.UP*0.68)!=_floor):
 			continue
 		var point := _plan_point(chart,location)
 		var ratio := _plan_scale(chart)
@@ -796,6 +793,35 @@ func _draw_interior(chart: Rect2) -> void:
 		if not owner.is_empty():
 			_text(Vector2(24,54),str(owner.get("title",site.profile.title))+" · "+str(owner.name),13,owner.get("color",Accent))
 		_text(Vector2(24,size.y-16),"[%s] Stadtkarte" % Bindings.display_name(&"coop_menu"),13,Ink)
+
+
+## Lüftung: die Einstiege immer, die Gänge nur, solange man selbst drinsteckt.
+func _draw_vents(chart: Rect2, site: Node3D) -> void:
+	if not VentPlan.has(site):
+		return
+	var player := _local_player()
+	var crawling: bool = player!=null and world.vents.site_at(player.global_position)==site
+	if not crawling:
+		for spot in VentPlan.spots(site,_floor):
+			if spot.low:
+				_overlay.draw_rect(Rect2(_plan_point(chart,Vector3(spot.at.x,0,spot.at.y))-Vector2(2.5,2.5),Vector2(5,5)),Color("#7ee787"))
+		return
+	var plan: Dictionary = VentPlan.level(site,_floor)
+	var wide := maxf(3.0,VentPlan.WIDE*_plan_scale(chart))
+	var at := func(node: Vector2i) -> Vector2:
+		var flat: Vector2 = VentPlan.place(site,node)
+		return _plan_point(chart,Vector3(flat.x,0,flat.y))
+	var pipes := Color("#4fd8f0",0.80)
+	for key: Vector4i in plan.edges:
+		_overlay.draw_line(at.call(Vector2i(key.x,key.y)),at.call(Vector2i(key.z,key.w)),pipes,wide)
+	for node: Vector2i in plan.nodes:
+		_overlay.draw_rect(Rect2(at.call(node)-Vector2.ONE*wide*0.5,Vector2.ONE*wide),pipes)
+	for flight in [plan.up,plan.down]:
+		if not flight.is_empty():
+			_overlay.draw_line(at.call(flight.foot),at.call(flight.top),Color("#a06bff"),wide*0.8)
+			_overlay.draw_circle(at.call(flight.foot if flight==plan.up else flight.top),wide*0.55,Color("#a06bff"))
+	for grill in plan.grills:
+		_overlay.draw_rect(Rect2(at.call(grill.node)-Vector2(4,4),Vector2(8,8)),Color("#7ee787") if grill.spot.low else Color("#ff86cf"))
 
 
 func _draw_generated_floor(chart: Rect2,layout: Dictionary) -> void:
@@ -821,12 +847,8 @@ func _draw_generated_floor(chart: Rect2,layout: Dictionary) -> void:
 		_overlay.draw_line(from,a,Color("#a3b8b2"),1.4)
 		_overlay.draw_line(b,to,Color("#a3b8b2"),1.4)
 		if edge.kind!="open":
-			var color := Color("#6fe3c0") if edge.kind=="vent" else Color("#dc6a60") if edge.get("secure",false) else Accent
+			var color := Color("#dc6a60") if edge.get("secure",false) else Accent
 			_overlay.draw_line(a,b,color,1.9)
-		if edge.has("vent_at"):
-			var vent: Vector2 = edge.vent_at
-			var point := _plan_point(chart,Vector3(vent.x,0,vent.y))
-			_overlay.draw_rect(Rect2(point-Vector2(2,2),Vector2(4,4)),Color("#6fe3c0"))
 
 
 func _draw_tower_floor(chart: Rect2, site: Node3D) -> void:
@@ -843,12 +865,10 @@ func _draw_tower_floor(chart: Rect2, site: Node3D) -> void:
 		var from := _plan_point(chart,Vector3(side.x-across.x,0,side.y-across.y))
 		var target := _plan_point(chart,Vector3(side.x+across.x,0,side.y+across.y))
 		var color := Color("#91a1a1") if edge.kind!="rail" else Color("#60777e")
-		if edge.kind in ["door","vent","security_glass"]:
+		if edge.kind in ["door","security_glass"]:
 			_overlay.draw_line(from,from.lerp(target,0.31),color,1.5)
 			_overlay.draw_line(from.lerp(target,0.69),target,color,1.5)
-			if edge.kind=="vent":
-				_overlay.draw_line(from.lerp(target,0.32),from.lerp(target,0.68),Color("#8ce5c5"),1.8)
-			elif edge.kind=="security_glass":
+			if edge.kind=="security_glass":
 				_overlay.draw_line(from.lerp(target,0.32),from.lerp(target,0.68),Color("#80cee8"),1.8)
 		else:
 			_overlay.draw_line(from,target,color,1.5)

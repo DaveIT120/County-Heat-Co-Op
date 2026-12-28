@@ -16,6 +16,7 @@ static var soft_mesh: SphereMesh
 static var security_glazing: StandardMaterial3D
 
 
+const VentPlan := preload("res://vent_plan.gd")
 const Generated := preload("res://county_room_layout.gd")
 static var generated_finishes := {}
 
@@ -35,6 +36,11 @@ func _clear_floor_area(at: Vector2,size: Vector2) -> bool:
 	return not _door_clearances.any(func(zone):return zone.intersects(footprint))
 
 
+## Etage, zu der der Raum gerade eingerichtet wird.
+func _level(property: Node3D) -> int:
+	return property.floor_for(room.global_position+Vector3.UP*.15) if room.position.y>0.5 else 0
+
+
 func _reserve_doorways(property: Node3D, layout: Dictionary, ground: bool) -> void:
 	var entries: Array = [property.front_door,property.rear_door] if ground else [property.balcony_doors.get(property.floor_for(room.global_position+Vector3.UP*.15))]
 	for entry in entries:
@@ -45,15 +51,13 @@ func _reserve_doorways(property: Node3D, layout: Dictionary, ground: bool) -> vo
 	if ground and property.garage_side!=0:
 		_exterior_clearances.append(_clearance_area(Vector2(property.footprint.x/2.0*property.garage_side,property.footprint.y/2.0-3.1),1.23,false))
 	_door_clearances.assign(_exterior_clearances)
-	if property.has_room_duct():
-		var shaft: Rect2 = property.room_duct()
-		_door_clearances.append(_clearance_area(Vector2(shaft.get_center().x,shaft.end.y),Generated.VENT,true))
+	for spot in VentPlan.spots(property,_level(property)):
+		if spot.low:
+			_door_clearances.append(_clearance_area(spot.at,0.80,spot.normal.y!=0.0))
 	for edge in layout.walls:
 		var along_x: bool = is_equal_approx(edge.from.y,edge.to.y)
 		if edge.kind!="wall":
 			_door_clearances.append(_clearance_area(edge.from.lerp(edge.to,.5),edge.width,along_x))
-		if edge.has("vent_at"):
-			_door_clearances.append(_clearance_area(edge.vent_at,Generated.VENT,along_x))
 
 
 func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed_number: int, ground: bool) -> void:
@@ -68,20 +72,12 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 	var y := 0.083 if ground else 0.018
 	var property := room.get_parent() as Node3D
 	_reserve_doorways(property,layout,ground)
-	if property.has_room_duct():
-		var shaft: Rect2 = property.room_duct()
-		var cover := Fixture.new()
-		cover.position = Vector3(shaft.get_center().x,y,shaft.end.y)
-		room.add_child(cover)
-		cover.build_vent(shaft.size.x-.12,Generated.VENT_HEIGHT,room.get_meta("layout_epoch",0))
-		cover.add_to_group("duct_grill")
+	VentPlan.dress(room,property,_level(property),y)
 	for edge in layout.walls:
 		var mid: Vector2 = edge.from.lerp(edge.to,0.5)
 		var openings: Array[Dictionary] = []
 		if edge.kind!="wall":
 			openings.append({"at":mid,"kind":edge.kind,"width":edge.width})
-		if edge.has("vent_at"):
-			openings.push_front({"at":edge.vent_at,"kind":"vent","width":Generated.VENT})
 		var start: Vector2 = edge.from
 		var axis: Vector2 = start.direction_to(edge.to)
 		var along_x := absf(axis.x)>0.5
@@ -89,7 +85,7 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 			var first: Vector2 = aperture.at-axis*float(aperture.width)/2
 			var last: Vector2 = aperture.at+axis*float(aperture.width)/2
 			_generated_wall(start,first,height,0.0,along_x)
-			var clear_height := Generated.VENT_HEIGHT if aperture.kind=="vent" else 2.30
+			var clear_height := 2.30
 			_generated_wall(first,last,height-clear_height,clear_height,along_x)
 			var at := Vector3(aperture.at.x,y,aperture.at.y)
 			var rotation := 0.0 if along_x else PI/2.0
@@ -106,12 +102,6 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 				if edge.get("secure",false) and not property.player_owned_layout:
 					portal.set_meta("restricted_room",true)
 				doors[edge.id] = portal
-			elif aperture.kind=="vent":
-				var vent := Fixture.new()
-				vent.position = at
-				vent.rotation.y = rotation
-				room.add_child(vent)
-				vent.build_vent(aperture.width,clear_height-y,room.get_meta("layout_epoch",0))
 			start = last
 		_generated_wall(start,edge.to,height,0.0,along_x)
 	_furnishing = true
@@ -120,8 +110,6 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 		var rect: Rect2 = spec.rect
 		var finish := _generated_finish(spec.use)
 		var surfaces: Array[Rect2] = [rect]
-		if property.has_room_duct():
-			surfaces = property.subtract_duct(rect)
 		for surface in surfaces:
 			var tile := PlaneMesh.new()
 			tile.size = (surface.size-Vector2.ONE*0.06).max(Vector2.ONE*0.005)
@@ -183,14 +171,9 @@ func _furnish_generated_room(spec: Dictionary,walls: Array,index: int,y: float) 
 	var portals: Array[Vector2] = []
 	var vent_approaches: Array[Vector2] = []
 	for edge in walls:
-		if edge.kind in ["door","open","vent"] and index in [edge.a,edge.b]:
+		if edge.kind in ["door","open"] and index in [edge.a,edge.b]:
 			var opening: Vector2 = edge.from.lerp(edge.to,0.5)
-			if edge.kind=="vent":
-				vent_approaches.append(opening)
-			else:
-				portals.append(opening)
-		if edge.has("vent_at") and index in [edge.a,edge.b]:
-			vent_approaches.append(edge.vent_at)
+			portals.append(opening)
 	var site := room.get_parent() as Node3D
 	for doorway in [site.front_door,site.rear_door] if is_zero_approx(room.position.y) else [site.balcony_doors.get(site.floor_for(room.global_position+Vector3.UP*.15))]:
 		if is_instance_valid(doorway):
@@ -198,11 +181,9 @@ func _furnish_generated_room(spec: Dictionary,walls: Array,index: int,y: float) 
 			var point := Vector2(door.x,door.z)
 			if rect.grow(.15).has_point(point):
 				portals.append(point)
-	if site.has_room_duct():
-		var shaft: Rect2 = site.room_duct()
-		var access := Vector2(shaft.get_center().x,shaft.end.y)
-		if rect.has_point(access):
-			vent_approaches.append(access)
+	for spot in VentPlan.spots(site,_level(site)):
+		if spot.low and spot.room==index:
+			vent_approaches.append(spot.at)
 	var clearance := func(point: Vector2) -> float:
 		var best := INF
 		for portal in portals:
@@ -546,19 +527,13 @@ func furnish_tower(building: Node3D, size: Vector2, plan: Dictionary, height: fl
 		if edge.kind=="security_glass":
 			_security_window(floor_point,length,height,along_x,wall)
 			continue
-		var open_width := Generated.VENT if edge.kind=="vent" else 1.46
-		var clear_height := Generated.VENT_HEIGHT if edge.kind=="vent" else 2.26
+		var open_width := 1.46
+		var clear_height := 2.26
 		for side in [-1,1]:
 			_tower_wall(floor_point+along*float(side)*(length+open_width)/4,(length-open_width)/2,height,along_x,wall)
 		_tower_wall(floor_point+Vector3.UP*clear_height,open_width,height-clear_height,along_x,wall)
 		if edge.kind=="door":
 			doors[edge.key] = room.add_door(room,floor_point,0.0 if along_x else PI/2,open_width-0.025,clear_height-0.02,room.get_meta("layout_epoch",0))
-		else:
-			var cover := Fixture.new()
-			cover.position = floor_point
-			cover.rotation.y = 0.0 if along_x else PI/2
-			room.add_child(cover)
-			cover.build_vent(open_width,clear_height,room.get_meta("layout_epoch",0))
 	var supports: Array[Vector3] = []
 	for tile: Vector2i in plan.rooms:
 		var center := Tower.point(tile,size)
