@@ -592,7 +592,11 @@ func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: in
 			var arm: StringName = Arms.of_actor(foe) if foe is Citizen else &""
 			var loss := roundi(HURT[type]*(1.0+(Arms.boost(arm,1,type)-1.0)*0.55))
 			Sounds.play_effect(world,&"gore_hit" if type==OVER else &"object_impact",-7.0,randf_range(1.1,1.35))
-			if entry.get("gentle",false) and player.health-loss<1:
+			if entry.get("gentle",false) and world.intro.phase!="fight" and player.health-loss<14:
+				# Boxring: Wer nicht mehr kann, verliert, stirbt aber nicht.
+				player.hud.show_hit(loss,foe.global_position,0)
+				_fell()
+			elif entry.get("gentle",false) and player.health-loss<1:
 				# Intro: Einen Lebenspunkt behält man immer, der Kampf ist nicht zu verlieren.
 				player.hud.show_hit(loss,foe.global_position,0)
 				if player.health>1:
@@ -629,6 +633,20 @@ func _red_fist(peer: int) -> void:
 func _say(text: String) -> void:
 	_said = text
 	_said_until = _now()+1.3
+
+
+func _fell() -> void:
+	if multiplayer.is_server():
+		_end(multiplayer.get_unique_id(),"lost")
+	else:
+		_ask_fell.rpc_id(1)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_fell() -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if multiplayer.is_server() and fights.has(peer) and fights[peer].get("gentle",false):
+		_end(peer,"lost")
 
 
 @rpc("any_peer","call_remote","reliable")
