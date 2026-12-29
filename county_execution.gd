@@ -472,6 +472,10 @@ func _kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dictionary)
 	var from: Vector3 = player.tracer_eye_origin()+Vector3.DOWN*0.12
 	var way := from.direction_to(head)
 	var shot: bool = job.style in [PISTOL,LONG,FINISH]
+	var kind: StringName = Catalog.weapon(job.weapon).style if shot and Catalog.WEAPONS.has(job.weapon) else &""
+	if kind in [&"launcher",&"flamethrower"]:
+		_heavy_kill(peer,player,victim,job,kind)
+		return
 	if shot:
 		var field: Node3D = world.field_site
 		var ends := PackedVector3Array([head+way*0.1])
@@ -500,6 +504,29 @@ func _kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dictionary)
 	if job.style>=FINISH:
 		way = Vector3.DOWN*0.4
 	_finish(peer,victim,from,head,way*(2.6 if shot else 1.7),parts,HEAL)
+
+
+## Raketenwerfer: Die Rakete reißt den Mann mit und explodiert dahinter. Flammenwerfer: ein langer Schub, er verkohlt.
+func _heavy_kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dictionary, kind: StringName) -> void:
+	var head := victim.head_position()
+	var from: Vector3 = player.tracer_eye_origin()+Vector3.DOWN*0.12
+	var way := (head-from).slide(Vector3.UP).normalized()
+	if way.length_squared()<0.5:
+		way = Vector3.FORWARD.rotated(Vector3.UP,player.facing_heading())
+	world.population.gunshot(from,peer)
+	world.security.hear(from,40.0,peer)
+	if kind==&"flamethrower":
+		_finish(peer,victim,from,head,way*1.2,Gore.CHARRED|Gore.DRY,HEAL)
+		for i in 9:
+			world.ordnance._all(world.ordnance._show_flame,[from+way*0.5,(head-from).normalized()])
+			await get_tree().create_timer(0.08).timeout
+			if not is_inside_tree():
+				return
+		return
+	var level: bool = int(job.style)<FINISH
+	var start := head+way*0.9 if level else head+Vector3.UP*0.6
+	_finish(peer,victim,from,head,way*15.0+Vector3.UP*3.0 if level else Vector3.UP*2.0,Gore.fatal_parts(4,Vector3(0,1.1,0)),HEAL)
+	world.ordnance.launch(peer,&"rocket",start,way+Vector3.UP*0.03 if level else Vector3.DOWN)
 
 
 func _finish(peer: int, victim: Citizen, from: Vector3, head: Vector3, push: Vector3, parts: int, heal: int) -> void:

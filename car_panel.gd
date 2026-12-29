@@ -8,6 +8,7 @@ const Parts := preload("res://vehicle_parts.gd")
 const Mods := preload("res://car_mods.gd")
 const Icon := preload("res://inventory_icon.gd")
 const Pictures := preload("res://item_pictures.gd")
+const Trunk := preload("res://car_trunk.gd")
 const SYSTEMS := [[&"engine","Motor"],[&"ignition","Zündung"],[&"line","Leitung"],[&"body","Karosserie"],[&"windshield","Frontscheibe"],[&"windows","Scheiben"]]
 const SHELF := [&"fasteners",&"spark_plug",&"drive_belt",&"fuel_line",&"engine_block",&"fuel_can",&"tires",&"windshield",&"windows"]
 
@@ -151,7 +152,7 @@ func _copy(node: Node3D, pose: Transform3D) -> void:
 
 
 func _snapshot() -> String:
-	return str([car.condition.round(),roundi(car.fuel),car.tire_health,car.installed_parts,car._wheel_parts(),car.mods,car.body_color,car.paint_job,car.wrecked,car.glass.hurt,car.in_service,gear.inventory.slots.size()])
+	return str([car.storage_level,car.condition.round(),roundi(car.fuel),car.tire_health,car.installed_parts,car._wheel_parts(),car.mods,car.body_color,car.paint_job,car.wrecked,car.glass.hurt,car.in_service,gear.inventory.slots.size()])
 
 
 func _process(delta: float) -> void:
@@ -184,6 +185,11 @@ func _refresh() -> void:
 		child.queue_free()
 	for row in SYSTEMS:
 		_slot(str(row[0]),row[1],car.installed_parts.get(row[0],&""),car._service_value(row[0]))
+	if car.get("pedal")==null:
+		var boot: Vector2i = Trunk.room_of(car.civilian_style,car.storage_level.x,false)
+		var glove: Vector2i = Trunk.room_of(car.civilian_style,car.storage_level.y,true)
+		_slot("trunk","Kofferraum",&"",-1.0,car.storage_level.x,boot.x*boot.y)
+		_slot("glove","Handschuhfach",&"",-1.0,car.storage_level.y,glove.x*glove.y)
 	for wheel in car.wheel_entities:
 		_slot("wheel%d" % wheel.index,car.WHEEL_NAMES[wheel.index],wheel.part,wheel.health)
 	for place: StringName in Mods.SLOTS:
@@ -191,8 +197,10 @@ func _refresh() -> void:
 	_fill_side()
 
 
-func _slot(key: String, head: String, item: StringName, health: float) -> void:
+func _slot(key: String, head: String, item: StringName, health: float, level := 0, cells := 0) -> void:
 	var box := Slot.new()
+	box.level = level
+	box.cells = cells
 	box.panel = self
 	box.key = key
 	box.head = head
@@ -219,6 +227,8 @@ func _fill_side() -> void:
 		if is_instance_valid(car):
 			_order("Alles reparieren",{"service":&"repair"})
 			_order("Tuning Stufe 3 rundum",{"service":&"tune"})
+			_expand("Kofferraum","trunk",car.storage_level.x,false)
+			_expand("Handschuhfach","glove",car.storage_level.y,true)
 	else:
 		_heading(_side,"Teile im Inventar")
 	var any := false
@@ -278,6 +288,17 @@ func _small(parent: Container, text: String, action: Callable) -> void:
 	button.add_theme_font_size_override("font_size",12)
 	button.pressed.connect(action)
 	parent.add_child(button)
+
+
+## Nächste Ausbaustufe des Laderaums.
+func _expand(title: String, key: String, level: int, small: bool) -> void:
+	if car.get("pedal")!=null:
+		return
+	if level>=Trunk.TOP:
+		_hint("%s voll ausgebaut (Stufe %d)." % [title,level])
+		return
+	var room: Vector2i = Trunk.room_of(car.civilian_style,level+1,small)
+	_order("%s Stufe %d · %d Felder" % [title,level+1,room.x*room.y],{"service":StringName("%s_l%d" % [key,level+1])})
 
 
 func _order(text: String, order: Dictionary) -> void:
@@ -358,12 +379,15 @@ class Slot extends PanelContainer:
 	var head := ""
 	var item: StringName
 	var health := -1.0
+	## Laderaum: Ausbaustufe und Felder.
+	var level := 0
+	var cells := 0
 	var _style := StyleBoxFlat.new()
 
 	func _ready() -> void:
 		custom_minimum_size = Vector2(152,52)
 		mouse_filter = MOUSE_FILTER_STOP
-		var tint: Color = Catalog.rarity_color(int(Catalog.item(item).rarity)) if item!=&"" else Color("#3f5254")
+		var tint: Color = Catalog.rarity_color(int(Catalog.item(item).rarity)) if item!=&"" else Catalog.rarity_color(level) if level>1 else Color("#3f5254")
 		_style.bg_color = Color("#2b3a3d") if panel.picked==key else Color("#1f2a2d")
 		_style.border_color = tint
 		_style.set_border_width_all(2)
@@ -379,6 +403,7 @@ class Slot extends PanelContainer:
 		icon.item = item
 		icon.custom_minimum_size = Vector2(44,32)
 		icon.self_modulate.a = 1.0 if item!=&"" else 0.0
+		icon.visible = level==0
 		row.add_child(icon)
 		var words := VBoxContainer.new()
 		words.mouse_filter = MOUSE_FILTER_IGNORE
@@ -392,10 +417,10 @@ class Slot extends PanelContainer:
 		top.add_theme_color_override("font_color",Color("#93a5a7"))
 		words.add_child(top)
 		var name_of := Label.new()
-		name_of.text = "Stufe %d · %s" % [Parts.level_of(item),Parts.PARTS[Parts.base_id(item)][Parts.NAME]] if Parts.is_part(item) else str(Catalog.item(item).name) if item!=&"" else "Serie"
+		name_of.text = "Stufe %d · %s" % [Parts.level_of(item),Parts.PARTS[Parts.base_id(item)][Parts.NAME]] if Parts.is_part(item) else str(Catalog.item(item).name) if item!=&"" else "Stufe %d · %d Felder" % [level,cells] if level>0 else "Serie"
 		name_of.clip_text = true
 		name_of.add_theme_font_size_override("font_size",12)
-		name_of.add_theme_color_override("font_color",tint if item!=&"" else Color("#6f8082"))
+		name_of.add_theme_color_override("font_color",tint if item!=&"" or level>1 else Color("#6f8082"))
 		words.add_child(name_of)
 		if health>=0.0:
 			var bar := ProgressBar.new()
@@ -409,7 +434,7 @@ class Slot extends PanelContainer:
 			words.add_child(bar)
 			tooltip_text = "%s\n%s\nZustand %d %%" % [head,name_of.text,ceili(health)]
 		else:
-			tooltip_text = "%s\n%s" % [head,Catalog.item(item).description if item!=&"" else "Anbauteile findest du in der Stadt, angebracht werden sie in der Mod-Garage."]
+			tooltip_text = "%s\n%s" % [head,Catalog.item(item).description if item!=&"" else "In der Werkstatt in fünf Stufen ausbaubar." if level>0 else "Anbauteile findest du in der Stadt, angebracht werden sie in der Mod-Garage."]
 
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:

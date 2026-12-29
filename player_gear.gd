@@ -31,6 +31,8 @@ var test_caliber := &"rounds"
 var weapon_id: StringName
 var _weapons: Dictionary = {}
 var _assigned: Array[StringName] = [&"", &""]
+## Wurfgeschoss (Platz 3) und Nahkampfwaffe (Platz 4), die man griffbereit trägt; &"" = automatisch, &"-" = keins.
+var _picks: Array[StringName] = [&"",&""]
 var attachments: Dictionary:
 	get:
 		var parts: Dictionary = _weapons.get(weapon_id, {}).get("parts", {})
@@ -479,6 +481,16 @@ func _finish_off() -> bool:
 		elif box:
 			storage.request_stow(box)
 		return true
+	if _finisher in [&"stow_boot",&"take_boot"]:
+		var car: Node3D = site.get_parent().storage.boot(player,_finisher==&"stow_boot")
+		if car and _finisher==&"stow_boot" and site.get_parent().storage.boot_full(car):
+			notice("Ein Körper braucht 6 freie Felder im Kofferraum.")
+		elif car:
+			site.get_parent().storage.request_boot(car,_finisher==&"stow_boot")
+		return true
+	if _finisher==&"hand_over":
+		site.get_parent().tipoff.request_hand_over()
+		return true
 	if _finisher==&"throw_out":
 		site.focused_car.request_control(&"throw_out")
 		return true
@@ -603,6 +615,12 @@ func _gather_options(available: bool, driving: bool) -> void:
 		if box:
 			var name_text: String = world.storage.label(box)
 			list.append({"id":&"stow_body","key":use,"text":"%s ist voll" % name_text if world.storage.full(box) else ("Festgenommenen verstecken (%s)" if world.bodies.alive(world.bodies.carried_by(multiplayer.get_unique_id())) else "Leiche verstecken (%s)") % name_text,"sign":"box"})
+		var boot: Node3D = world.storage.boot(player,true)
+		if boot:
+			list.append({"id":&"stow_boot","key":use,"text":"Im Kofferraum ist kein Platz (6 Felder)" if world.storage.boot_full(boot) else "In den Kofferraum legen (%s)" % boot.model_title(),"sign":"box"})
+		var pay: String = world.tipoff.station_offer(player)
+		if pay!="":
+			list.append({"id":&"hand_over","key":use,"text":pay,"sign":"hand"})
 		list.append({"id":&"drop_body","key":use,"text":"Ablegen","sign":"down"})
 		list.append({"id":&"","key":Bindings.display_name(&"fire"),"text":"Darüber werfen" if world.bodies.railing(player)>0.0 else "Werfen","sign":"throw"})
 	elif available and not driving:
@@ -634,6 +652,9 @@ func _gather_options(available: bool, driving: bool) -> void:
 			var hidden: Node3D = world.storage.near(player,false)
 			if hidden:
 				list.append({"id":&"take_body","key":use,"text":("Festgenommenen herausholen (%s)" if world.storage.inside(world.storage.key_of(hidden)).any(world.bodies.alive) else "Leiche herausholen (%s)") % world.storage.label(hidden),"sign":"body"})
+			var loaded_car: Node3D = world.storage.boot(player,false)
+			if loaded_car:
+				list.append({"id":&"take_boot","key":use,"text":"Körper aus dem Kofferraum holen","sign":"body"})
 			if world.bodies.reachable(player)!="":
 				list.append({"id":&"grab_body","key":use,"text":"Festgenommenen tragen" if world.bodies.alive(world.bodies.reachable(player)) else "Leiche tragen","sign":"body"})
 		if free and player.input_enabled:
@@ -1207,6 +1228,8 @@ func equip_weapon(id: StringName) -> void:
 	if in_weapon_free_zone():
 		notice("In der Bar bleiben Waffen stecken.")
 		return
+	if not _can_swap(id):
+		return
 	_draw_weapon(id)
 
 
@@ -1248,7 +1271,7 @@ func hold_slot(index: int) -> void:
 	var stack := inventory.slots[index]
 	if Catalog.WEAPONS.has(stack.item):
 		equip_weapon(stack.item)
-	else:
+	elif _can_swap(stack.item):
 		equipped = false
 		rig.set_equipped(false)
 		_set_carried_item(stack.item, stack)
@@ -1357,12 +1380,15 @@ func select_slot(index: int) -> void:
 			# Mehrmals drücken wechselt durch alle Wurfgeschosse.
 			var bombs: Array = Catalog.THROWN.keys().filter(func(item): return inventory.count(item)>0)
 			if not bombs.is_empty():
-				hold_item(bombs[(bombs.find(previous)+1)%bombs.size()])
+				var ready := belt_item(2)
+				hold_item(ready if previous not in bombs and ready!=&"" else bombs[(bombs.find(previous)+1)%bombs.size()])
 		elif index == 3:
 			# Mehrmals drücken wechselt durch alle Nahkampfwaffen.
 			var owned: Array = Catalog.Valuables.MELEE.filter(func(item): return inventory.count(item)>0 or item==previous)
 			if not owned.is_empty():
-				hold_item(owned[(owned.find(previous)+1)%owned.size()])
+				# Zuerst die griffbereite, dann der Reihe nach.
+				var ready := belt_item(3)
+				hold_item(ready if previous not in owned and ready!=&"" else owned[(owned.find(previous)+1)%owned.size()])
 	player.hud.active_slot = index
 	player.hud.queue_redraw()
 
@@ -1600,6 +1626,7 @@ func drop_death_items() -> void:
 	_set_carried_item(&"")
 	for index in range(inventory.slots.size()-1,-1,-1):
 		remove_for_transfer(index)
+	_picks = [&"",&""]
 
 
 ## Erst beim Aufwachen: Bis dahin trägt die Leiche alles, was man anhatte.
@@ -1630,6 +1657,99 @@ func remove_for_transfer(index: int) -> void:
 	_refresh()
 
 
+## Was in Platz 1 bis 4 (index 0 bis 3) steckt, sonst &"".
+func belt_item(index: int) -> StringName:
+	if index<2:
+		return _assigned[index]
+	var kinds: Array = Catalog.THROWN.keys() if index==2 else Catalog.Valuables.MELEE
+	if held_item in kinds and not carrying_cargo():
+		_picks[index-2] = held_item
+	var pick := _picks[index-2]
+	if pick==&"-":
+		return &""
+	if pick!=&"" and inventory.count(pick)>0:
+		return pick
+	for item: StringName in kinds:
+		if inventory.count(item)>0:
+			return item
+	return &""
+
+
+## Neue Waffe gleich in ihren leeren Platz, auch wenn der Rucksack voll ist?
+func _belt_free(item: StringName) -> bool:
+	if Catalog.WEAPONS.has(item):
+		return _assigned[Catalog.weapon(item).slot]==&"" and inventory.count(item)==0
+	for index in 2:
+		var kinds: Array = Catalog.THROWN.keys() if index==0 else Catalog.Valuables.MELEE
+		if item in kinds:
+			return _picks[index]!=&"-" and not kinds.any(func(other): return inventory.count(other)>0)
+	return false
+
+
+## Ausgerüstete Waffen liegen nicht im Raster, sondern in den Plätzen 1 bis 4 neben der Figur.
+func _arrange_belt() -> void:
+	if not inventory.belt_free.is_valid():
+		inventory.belt_free = _belt_free
+	var worn: Array[StringName] = []
+	for index in 4:
+		worn.append(belt_item(index))
+	# Je Platz ein Stück. Erst herausnehmen, dann das alte zurücklegen.
+	var done := {}
+	for slot in inventory.slots:
+		if Inventory.belted(slot) and slot.item in worn and not done.has(slot.item):
+			done[slot.item] = slot
+	for slot in inventory.slots:
+		if slot.item in worn and not done.has(slot.item):
+			done[slot.item] = slot
+	for item: StringName in done:
+		done[item]["belt"] = worn.find(item)
+	for slot in inventory.slots:
+		if Inventory.belted(slot) and not (done.has(slot.item) and is_same(done[slot.item],slot)):
+			inventory.unbelt(slot)
+
+
+## Kommt dieses Stück in seinen Platz, muss das bisherige in den Rucksack passen.
+func _can_swap(item: StringName) -> bool:
+	var place: int = int(Catalog.weapon(item).slot) if Catalog.WEAPONS.has(item) else 2 if Catalog.THROWN.has(item) else 3 if item in Catalog.Valuables.MELEE else -1
+	var old := belt_item(place) if place>=0 else &""
+	if old==&"" or old==item:
+		return true
+	var trial := Inventory.new()
+	trial.width = inventory.width
+	trial.height = inventory.height
+	trial.allow_bulky = true
+	var skipped := false
+	for slot in inventory.slots:
+		if slot.item==item and not skipped:
+			skipped = true
+		else:
+			trial.slots.append(slot)
+	if trial._find_place(trial._occupied(),Catalog.item(old).get("size",Vector2i.ONE)).size!=Vector2i.ZERO:
+		return true
+	notice("Im Rucksack ist kein Platz für %s." % Catalog.item(old).name)
+	return false
+
+
+## Aus Platz 1 bis 4 in den Rucksack.
+func unequip_slot(index: int) -> void:
+	var item := belt_item(index)
+	if item==&"" or busy():
+		return
+	var spec: Vector2i = Catalog.item(item).get("size",Vector2i.ONE)
+	if inventory._find_place(inventory._occupied(),spec).size==Vector2i.ZERO:
+		notice("Im Rucksack ist kein Platz.")
+		return
+	if held_item==item:
+		_set_carried_item(&"")
+	if index<2:
+		if weapon_id==item and equipped:
+			set_equipped(false)
+		_assigned[index] = &""
+	else:
+		_picks[index-2] = &"-"
+	_refresh()
+
+
 func _refresh() -> void:
 	if player.is_multiplayer_authority():
 		const Book := preload("res://encyclopedia.gd")
@@ -1646,6 +1766,7 @@ func _refresh() -> void:
 			pictures.repaint(id,finish(id))
 	if not carrying_cargo() and held_item != &"" and held_slot() < 0:
 		_set_carried_item(&"")
+	_arrange_belt()
 	for index in _assigned.size():
 		var id := _assigned[index]
 		if id == &"":
@@ -1654,17 +1775,11 @@ func _refresh() -> void:
 		var spec := Catalog.weapon(id)
 		var caliber: String = Catalog.AMMO[spec.ammo][0]
 		player.set_weapon_slot(index, spec.name, _weapons[id].loaded, inventory.count(spec.ammo), caliber)
-	var bomb: StringName = held_item if Catalog.THROWN.has(held_item) else &"grenade"
-	if inventory.count(bomb)==0:
-		for item in Catalog.THROWN:
-			if inventory.count(item)>0:
-				bomb = item
-				break
+	var bomb := belt_item(2)
+	if bomb==&"":
+		bomb = &"grenade"
 	var grenades := inventory.count(bomb)
-	player.hud.item_names[3] = "Leer"
-	for item in Catalog.Valuables.MELEE:
-		if inventory.count(item) > 0:
-			player.hud.item_names[3] = Catalog.item(item).name
-			break
+	var blade := belt_item(3)
+	player.hud.item_names[3] = "Leer" if blade==&"" else str(Catalog.item(blade).name)
 	player.set_throwables(Catalog.THROWN[bomb][0], grenades)
 	changed.emit()

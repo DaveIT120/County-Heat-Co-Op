@@ -146,9 +146,9 @@ func stock() -> void:
 		var row: int = i/4
 		var at := Vector3([-4.0,-2.05,2.05,4.0][i%4]-0.50,0.88+row*0.62,-2.80)
 		_append(tool,long[i],Transform3D(Basis(Vector3.UP,-PI*0.5),at+Vector3(0.35,0,0)))
-	var short: Array = [&"pistol",&"compact_pistol",&"heavy_pistol",&"double_revolver",&"single_revolver",&"machine_pistol"]
+	var short: Array = [&"pistol",&"compact_pistol",&"heavy_pistol",&"double_revolver",&"single_revolver",&"machine_pistol",&"glock_auto",&"deagle"]
 	for i in short.size():
-		_append(tool,short[i],Transform3D(Basis(Vector3.UP,0.5)*Basis(Vector3.BACK,PI*0.5),Vector3(-1.75+i*0.68,0.70,0.10)))
+		_append(tool,short[i],Transform3D(Basis(Vector3.UP,0.5)*Basis(Vector3.BACK,PI*0.5),Vector3(-2.10+i*0.60,0.70,0.10)))
 		for side in [-1,1]:
 			if i<4:
 				_append(tool,short[(i+side+1)%short.size()],Transform3D(Basis(Vector3.UP,-0.5+i*0.3)*Basis(Vector3.BACK,PI*0.5),Vector3(side*3.9-0.9+i*0.6,0.85,3.25)))

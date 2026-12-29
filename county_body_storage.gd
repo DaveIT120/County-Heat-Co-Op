@@ -18,9 +18,11 @@ const KINDS := {
 	"trunk":["Truhe",1,Vector3(1.30,0.72,0.68),false,"#6d4a33"],
 	"locker":["Spind",1,Vector3(0.86,1.95,0.66),true,"#5d7480"],
 	"manhole":["Gully",999,Vector3(0.90,0.06,0.90),false,"#4c5254"],
+	"boot":["Kofferraum",99,Vector3(1.50,0.80,0.90),false,""],
 	"closet":["Schrank",1,Vector3(1.0,0.90,0.70),true,""],
 }
 const REACH := 1.95
+const BOOT_REACH := 1.90
 const BUILD_RANGE := 85.0
 const DROP_RANGE := 110.0
 const OPEN := 0.32
@@ -43,6 +45,9 @@ var _search := 0
 var _stowing := false
 var _found: Node3D
 var _jobs := {}
+var _boot: Node3D
+var _boot_search := 0
+var _boot_stowing := false
 var _swings: Array[Dictionary] = []
 static var _meshes := {}
 static var _paint: StandardMaterial3D
@@ -311,6 +316,121 @@ func _street(flat: Vector2) -> bool:
 
 # ---------------------------------------------------------------- Verstauen und herausholen
 
+## Offener Kofferraum, hinter dem der Spieler steht. carrying: Es soll ein Körper hinein, sonst einer heraus.
+func boot(player: Node3D, carrying: bool) -> Node3D:
+	var now := Time.get_ticks_msec()
+	if now<_boot_search and carrying==_boot_stowing:
+		return _boot if is_instance_valid(_boot) else null
+	_boot_search = now+120
+	_boot_stowing = carrying
+	_boot = null
+	var nearest := BOOT_REACH
+	for car: Node3D in get_tree().get_nodes_in_group("county_vehicle"):
+		if car.global_position.distance_squared_to(player.global_position)>49.0 or not _has_boot(car):
+			continue
+		var gap: float = (car.to_global(car.cargo_position()+Vector3(0,0,0.45))-player.global_position).slide(Vector3.UP).length()
+		if gap<nearest and car.trunk.accessible(player) and (carrying or bodies_in(car)>0):
+			nearest = gap
+			_boot = car
+	return _boot
+
+
+static func _has_boot(car: Node) -> bool:
+	return is_instance_valid(car) and car.get("storage_level")!=null and car.get("pedal")==null and car.get("trunk")!=null and not car.trunk.is_black_market() and not car.wrecked and not car.despawned
+
+
+static func bodies_in(car: Node3D) -> int:
+	return car.trunk.inventory.slots.filter(func(slot): return slot.has("body")).size()
+
+
+func boot_full(car: Node3D) -> bool:
+	return not car.trunk._fits(&"stowed_body",1)
+
+
+func request_boot(car: Node3D, stow: bool) -> void:
+	if multiplayer.is_server():
+		_use_boot(multiplayer.get_unique_id(),car.get_path(),stow)
+	else:
+		_ask_boot.rpc_id(1,car.get_path(),stow)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_boot(path: NodePath, stow: bool) -> void:
+	if multiplayer.is_server():
+		_use_boot(multiplayer.get_remote_sender_id(),path,stow)
+
+
+func _use_boot(peer: int, path: NodePath, stow: bool) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as Node3D
+	var car := get_node_or_null(path) as Node3D
+	if not player or not _has_boot(car) or not car.trunk.accessible(player):
+		return
+	if not stow:
+		for i in range(car.trunk.inventory.slots.size()-1,-1,-1):
+			if car.trunk.inventory.slots[i].has("body"):
+				unload_body(peer,car,car.trunk.inventory.slots[i].body)
+				return
+		return
+	var id: String = world.bodies.carried_by(peer)
+	if id=="" or boot_full(car):
+		return
+	car.trunk.inventory.add(&"stowed_body",1)
+	var slot: Dictionary = car.trunk.inventory.slots.back()
+	slot["body"] = id
+	slot["title"] = "Festgenommener" if world.bodies.alive(id) else "Leiche"
+	car.trunk._publish()
+	var pose := Transform3D(car.global_basis.orthonormalized(),car.to_global(Vector3(0,0.05,car.cargo_position().z-0.45)))
+	var key := "boot:"+id
+	_put(id,key,"boot",pose)
+	if not multiplayer.get_peers().is_empty():
+		_put.rpc(id,key,"boot",pose)
+	world.bodies._bodies[id].car = car
+
+
+## Nur Host: aus dem Kofferraum in die Arme.
+func unload_body(peer: int, car: Node3D, id: String) -> void:
+	var data: Dictionary = world.bodies._bodies.get(id,{})
+	var player := world.players.get_node_or_null(str(peer)) as Node3D
+	if not player or world.bodies.carrying(peer) or player.car_pose>0.03 or _jobs.has(id):
+		return
+	if not data.is_empty():
+		_lay_at(id,car.to_global(car.cargo_position()+Vector3(0,0,0.35)))
+		if not multiplayer.get_peers().is_empty():
+			_lay_at.rpc(id,car.to_global(car.cargo_position()+Vector3(0,0,0.35)))
+	for i in range(car.trunk.inventory.slots.size()-1,-1,-1):
+		if car.trunk.inventory.slots[i].get("body","")==id:
+			car.trunk.inventory.slots.remove_at(i)
+	car.trunk._publish()
+	if not data.is_empty():
+		data.erase("car")
+		world.bodies.grab(peer,id,true)
+
+
+## Der Wagen ist weitergefahren: Den versteckten Körper erst dorthin holen, dann greifen.
+@rpc("authority","call_remote","reliable")
+func _lay_at(id: String, at: Vector3) -> void:
+	var data: Dictionary = world.bodies._bodies.get(id,{})
+	if not data.is_empty() and is_instance_valid(data.corpse):
+		_jobs.erase(id)
+		data.corpse.move_held(at)
+
+
+## Nur Host: Gehört dieser Körper noch zu einem Kofferraum, auch zu einem gerade ausgelagerten Wagen?
+func boot_keeps(id: String) -> bool:
+	var data: Dictionary = world.bodies._bodies[id]
+	var holds := func(slots: Array) -> bool: return slots.any(func(slot): return slot.get("body","")==id)
+	if is_instance_valid(data.get("car")) and _has_boot(data.car) and holds.call(data.car.trunk.inventory.slots):
+		return true
+	for car in get_tree().get_nodes_in_group("county_vehicle"):
+		if _has_boot(car) and holds.call(car.trunk.inventory.slots):
+			data.car = car
+			return true
+	for record in world.population.fleet._records.values():
+		if not is_instance_valid(record.car) and not record.state.get("wrecked",false) and holds.call(record.state.get("trunk",[])):
+			return true
+	return false
+
+
 static func kind_of(box: Node3D) -> String:
 	return box.get_meta("box_kind","closet")
 
@@ -425,6 +545,8 @@ func _put(id: String, key: String, kind: String, pose: Transform3D) -> void:
 static func _side(kind: String, pose: Transform3D, from: Vector3) -> Vector3:
 	var local := pose.affine_inverse()*from
 	local.y = 0.0
+	if kind=="boot":
+		return Vector3.BACK
 	if kind=="manhole":
 		return local.normalized() if local.length()>0.05 else Vector3.BACK
 	var size: Vector3 = KINDS[kind][2]
@@ -582,6 +704,9 @@ func _advance(id: String, delta: float) -> void:
 	if job.time>=DROPPED and not job.thud:
 		job.thud = true
 		Sounds.play_at(self,&"object_impact",(job.box as Transform3D).origin+Vector3.UP*0.4,16.0,-7.0,0.55 if job.kind in ["dumpster","freezer","bin"] else 0.7)
+	if job.kind=="boot" and job.time>=DROPPED:
+		# Unter dem Deckel ist er nicht mehr zu sehen.
+		data.corpse.hide()
 	if job.time<DONE:
 		return
 	_jobs.erase(id)

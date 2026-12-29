@@ -303,10 +303,10 @@ func _build_armory() -> void:
 	var guns := Catalog.WEAPONS.keys().filter(func(id): return not Catalog.COLLECTORS.has(id))
 	for index in range(guns.size()):
 		var id: StringName = guns[index]
-		var table := rows[index / 8]
+		var table := rows[index / 9]
 		var spec := Catalog.weapon(id)
-		var x := (index % 8 - 3.5) * 1.0
-		Props.box(table, Vector3(0.94, 0.018, 0.99), Vector3(x, 0.914, 0), mat)
+		var x := (index % 9 - 4.0) * 0.89
+		Props.box(table, Vector3(0.84, 0.018, 0.99), Vector3(x, 0.914, 0), mat)
 		var holder := Props.pivot(table, Vector3(x + 0.10, 0.962, 0.02))
 		holder.rotation = Vector3(0, -PI * 0.5, PI * 0.5)
 		Models.build(holder, id)
@@ -315,7 +315,7 @@ func _build_armory() -> void:
 			title += "\nDEPLOY ON LEVEL GROUND"
 		var label: Label3D = _sign(table, Vector3(x, 0.98, 0.54), title)
 		label.modulate = Color("#e1cc9a")
-		_add_loot(table, holder, id, id, 1, Vector3(x, 1.025, 0.03), Vector3(0.99, 0.25, 0.99))
+		_add_loot(table, holder, id, id, 1, Vector3(x, 1.025, 0.03), Vector3(0.88, 0.25, 0.99))
 
 	var supplies: Array = Catalog.AMMO.keys() + Catalog.PARTS.keys()
 	for row in range(ceili(float(supplies.size()) / 11.0)):
@@ -936,7 +936,7 @@ static func wound_power(weapon: StringName, distance: float) -> int:
 	var style: StringName = Catalog.weapon(weapon).style
 	if style in [&"pump",&"tube",&"break"]:
 		return 3 if distance<11.0 else 2 if distance<20.0 else 1
-	if style in [&"bolt",&"mounted"] or weapon==&"marksman_rifle":
+	if style in [&"bolt",&"mounted"] or weapon==&"marksman_rifle" or weapon in Catalog.CANNONS:
 		return 3
 	return 1 if style in [&"pistol",&"revolver",&"smg"] else 2
 
@@ -1221,6 +1221,8 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			var height: float = contact.y-other.collider.global_position.y
 			var region := &"head" if height>0.48 else &"right_leg" if height< -0.35 else &"torso"
 			var damage := 52 if region==&"head" else 19 if region==&"right_leg" else 31
+			if weapon in Catalog.CANNONS:
+				damage *= 2
 			var victim: int = other.get_multiplayer_authority()
 			if victim==multiplayer.get_unique_id():
 				_friendly_hit(damage,from,spec.ammo,region,wound_power(weapon,from.distance_to(contact)),contact)
@@ -1248,10 +1250,13 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			# rechnet Kopf und Uhrwerk selbst (central_boss.gd) und bekommt den alten Grundwert.
 			var head_damage := 52 if collider.get("combat_phase")!=null else HEADSHOT_DAMAGE
 			var damage := head_damage if region>head else 31 if region>0.72 else 19
+			if weapon in Catalog.CANNONS and region<=head:
+				damage *= 4
 			var health_before: int = collider.health
 			if collider.get("combat_phase")==null:
 				collider.wound_power = wound_power(weapon,from.distance_to(impact))
 				collider.wound_point = impact
+				collider.torn = weapon in Catalog.CANNONS
 				flesh = true
 			if collider.receive_shot(damage,from,peer,1.35,impact):
 				confirmed = true

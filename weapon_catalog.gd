@@ -12,6 +12,7 @@ const WEAPON_RARITY := {
 	&"police_smg":3, &"quiet_smg":3, &"bullpup_smg":3, &"auto_shotgun":3, &"light_carbine":3, &"bolt_rifle":3,
 	&"full_rifle":4, &"bullpup_rifle":4, &"battle_rifle":4, &"marksman_rifle":4,
 	&"light_mg":5, &"heavy_mg":5, &"rocket_launcher":5, &"flamethrower":4,
+	&"glock_auto":3, &"deagle":4,
 	&"gold_revolvers":COLLECTOR,
 }
 ## Sammlerwaffen: Fundort und Geschichte. Jeder Spieler findet sie einmal für sich (collectors.gd).
@@ -52,7 +53,11 @@ const WEAPONS := {
 	&"rocket_launcher": ["Raketenwerfer „Abrissbirne“", &"launcher", &"ammo_rocket", 1, 0.9, 0.004, false],
 	&"flamethrower": ["Flammenwerfer „Grillmeister“", &"flamethrower", &"gas_cartridge", 60, 0.085, 0.0, true],
 	&"gold_revolvers": ["Kranichs Goldrevolver", &"revolver", &"ammo_357", 12, 0.20, 0.011, false],
+	&"glock_auto": ["Glock 18 Vollautomatik", &"pistol", &"rounds", 33, 0.055, 0.040, true],
+	&"deagle": ["Deagle", &"pistol", &"ammo_357", 7, 0.33, 0.010, false],
 }
+## Handkanonen: ein Treffer zerreißt den Körper wie Schrot aus der Nähe.
+const CANNONS := [&"deagle"]
 
 const AMMO := {
 	&"rounds": ["9 mm", 24],
@@ -158,6 +163,8 @@ static func item_ids() -> PackedStringArray:
 static func item(id: StringName) -> Dictionary:
 	if id==&"loot_bag":
 		return {"name":"Beutetasche","stack":1,"size":Vector2i(2,2),"rarity":1,"description":"Tragbare Tasche mit eigenem Stauraum."}
+	if id==&"stowed_body":
+		return {"name":"Körper","stack":1,"size":Vector2i(3,2),"rarity":1,"description":"Liegt im Kofferraum."}
 	if id==&"basketball":
 		return {"name":"Basketball","stack":1,"size":Vector2i(2,2),"rarity":1,"description":"Kann mit beiden Händen getragen und geworfen werden."}
 	if String(id).begins_with("vault_note_") and String(id).length()==15 and String(id).right(4).is_valid_int():
@@ -172,7 +179,7 @@ static func item(id: StringName) -> Dictionary:
 		if COLLECTORS.has(id):
 			return {"name": spec.name, "stack": 1, "size": Vector2i(2, 1), "rarity": COLLECTOR, "description": COLLECTORS[id].text}
 		return {"name": spec.name, "stack": 1, "size": Vector2i(3 if spec.style in [&"belt", &"mounted", &"launcher", &"flamethrower"] else 2, 1),
-			"rarity": int(WEAPON_RARITY.get(id,1)), "description": "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin, Laufaufsatz und Lampe." % [AMMO[spec.ammo][0], spec.capacity]}
+			"rarity": int(WEAPON_RARITY.get(id,1)), "description": ("Handkanone: Ein Treffer zerreißt den Körper. " if id in CANNONS else "") + "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin, Laufaufsatz und Lampe." % [AMMO[spec.ammo][0], spec.capacity]}
 	if id == &"primary_ammo":
 		return {"name": "Primärmunition", "stack": 1, "size": Vector2i(1, 1), "rarity": 1,
 			"description": "Zwei Magazine. Passen sich beim Aufheben der Waffe im Primär-Slot an."}

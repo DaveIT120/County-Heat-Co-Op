@@ -122,7 +122,7 @@ static func shot(weapon: StringName, quiet: bool) -> StringName:
 	if quiet:
 		return &"suppressed_shot"
 	var style: StringName = preload("res://weapon_catalog.gd").weapon(weapon).style
-	if style in [&"pump",&"tube",&"break"]:
+	if style in [&"pump",&"tube",&"break"] or weapon==&"deagle":
 		return &"shotgun"
 	return &"pistol" if style in [&"pistol",&"revolver",&"smg"] else &"rifle"
 

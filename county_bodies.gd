@@ -34,6 +34,7 @@ func setup(owner: Node3D) -> void:
 
 func reset_session() -> void:
 	_bodies.clear()
+	culprits.clear()
 
 
 static func _build_frames() -> void:
@@ -56,9 +57,17 @@ static func _build_frames() -> void:
 func new_id(actor: Node) -> String:
 	_count += 1
 	_latest = "%s#%d" % [actor.name,_count]
+	var kind: StringName = world.knockout.culprit_kind(actor)
+	if kind!=&"":
+		culprits[_latest] = kind
+		if kind!=&"crooked":
+			# Um einen toten Dieb macht niemand ein Verbrechen.
+			quiet[_latest] = true
 	return _latest
 
 
+## Nur Host: Körper, für die die Polizei zahlt (Dieb, Mörder …), siehe county_tipoff.gd.
+var culprits := {}
 ## Leichen, nach denen kein Hahn kräht (Bandenleute).
 var quiet := {}
 
@@ -87,6 +96,8 @@ func alive(id: String) -> bool:
 
 func place(id: String) -> Vector3:
 	var data: Dictionary = _bodies.get(id,{})
+	if is_instance_valid(data.get("car")):
+		return data.car.global_position
 	return data.corpse.resting_place() if not data.is_empty() and is_instance_valid(data.corpse) else Vector3.INF
 
 
@@ -123,7 +134,7 @@ func _make_room() -> void:
 		var most := -1.0
 		for id in _bodies:
 			var gap := _nearest_player(id)
-			if _bodies[id].carrier==0 and gap>most:
+			if _bodies[id].carrier==0 and not String(_bodies[id].get("store","")).begins_with("boot:") and gap>most:
 				most = gap
 				farthest = id
 		if farthest=="":
@@ -148,6 +159,13 @@ func _nearest_player(id: String) -> float:
 
 
 func _erase(id: String) -> void:
+	culprits.erase(id)
+	if String(_bodies.get(id,{}).get("store","")).begins_with("boot:") and is_instance_valid(_bodies[id].get("car")):
+		var trunk: Node = _bodies[id].car.trunk
+		for i in range(trunk.inventory.slots.size()-1,-1,-1):
+			if trunk.inventory.slots[i].get("body","")==id:
+				trunk.inventory.slots.remove_at(i)
+				trunk._publish()
 	_remove(id)
 	if not multiplayer.get_peers().is_empty():
 		_remove.rpc(id)
@@ -176,11 +194,11 @@ func _ask_grab(id: String) -> void:
 		grab(multiplayer.get_remote_sender_id(),id)
 
 
-func grab(peer: int, id: String) -> void:
+func grab(peer: int, id: String, close := false) -> void:
 	var player := world.players.get_node_or_null(str(peer)) as Node3D
 	var data: Dictionary = _bodies.get(id,{})
 	if not player or data.is_empty() or data.carrier!=0 or carrying(peer) or player.car_pose>0.03 \
-		or player.global_position.distance_to(place(id))>REACH+2.0:
+		or not close and player.global_position.distance_to(place(id))>REACH+2.0:
 		return
 	_take(id,peer)
 	if not multiplayer.get_peers().is_empty():
@@ -282,7 +300,11 @@ func _physics_process(delta: float) -> void:
 	if _sweep<=0.0:
 		_sweep = 1.0
 		for id in _bodies.keys():
-			if _bodies[id].carrier==0 and _nearest_player(id)>KEEP_RANGE:
+			if String(_bodies[id].get("store","")).begins_with("boot:"):
+				# Fährt mit, bis der Wagen weg ist.
+				if not world.storage._jobs.has(id) and not world.storage.boot_keeps(id):
+					_erase(id)
+			elif _bodies[id].carrier==0 and _nearest_player(id)>KEEP_RANGE:
 				_erase(id)
 
 

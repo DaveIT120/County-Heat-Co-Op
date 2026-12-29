@@ -10,7 +10,8 @@ signal dropped(index: int)
 const Inventory := preload("res://field_inventory.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Icon := preload("res://inventory_icon.gd")
-const CELL := 47
+## Kleiner bei breiten Kofferräumen, damit alles ins Fenster passt.
+var CELL := 47
 
 var transfer_only := false
 var inventory: Inventory
@@ -23,10 +24,13 @@ var _dragging := false
 
 
 func _ready() -> void:
+	CELL = mini(47,int(344.0/inventory.width))
 	custom_minimum_size = CELL * Vector2(inventory.width, inventory.height)
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for index in inventory.slots.size():
 		var data := inventory.slots[index]
+		if Inventory.belted(data):
+			continue
 		var tile := Control.new()
 		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tile.clip_contents = true
@@ -44,6 +48,17 @@ func _ready() -> void:
 			icon.pivot_offset = icon.size*0.5
 			icon.rotation = PI * 0.5
 		tile.add_child(icon)
+		if data.has("body"):
+			icon.hide()
+			var who := Label.new()
+			who.text = str(data.get("title","Körper"))
+			who.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+			who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			who.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			who.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			who.mouse_filter = MOUSE_FILTER_IGNORE
+			who.add_theme_font_size_override("font_size",13)
+			tile.add_child(who)
 		if data.quantity > 1:
 			var badge := Label.new()
 			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -65,6 +80,8 @@ func _draw() -> void:
 			draw_rect(cell, Color("#3d4d52"), false)
 	for index in inventory.slots.size():
 		var data := inventory.slots[index]
+		if Inventory.belted(data):
+			continue
 		var tile := Rect2(Vector2(data.cell) * CELL, Vector2(data.size) * CELL).grow(-2.0)
 		var color := Color("#405459") if Catalog.WEAPONS.has(data.item) else Color("#34464b")
 		var rarity: int = Catalog.item(data.item).rarity

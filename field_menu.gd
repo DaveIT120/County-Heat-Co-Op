@@ -412,7 +412,10 @@ func _populate() -> void:
 			_button(storage,"Beutetasche verstauen",held.request.bind(&"stow",van.get_path()))
 		elif gear.carrying_cargo() and gear.held_item!=&"loot_bag":
 			_button(storage, "Verstauen " + Catalog.item(gear.held_item).name, trunk.deposit.bind(gear,-1))
+		trunk.measure()
 		_storage_grid(storage, "Inventar · Stapel zum Verstauen anklicken", gear.inventory, false)
+		if range(4).any(func(place): return _belt_index(place)>=0):
+			_belt_slots(storage,true)
 		_storage_grid(storage, "%s · Anklicken zum Einstecken" % van.title if home else "Tasche · Anklicken zum Einstecken" if bag_storage else "Handschuhfach · Anklicken zum Einstecken" if trunk.cabin else "Kofferraum · Anklicken zum Einstecken", trunk.inventory, true)
 		if trade:
 			_label(storage,"Zum Verkaufen mit dem Händler am Fahrerfenster sprechen.",14)
@@ -499,15 +502,94 @@ func _populate() -> void:
 		var profile := VBoxContainer.new()
 		profile.size_flags_horizontal = SIZE_EXPAND_FILL
 		columns.add_child(profile)
+		var figure := HBoxContainer.new()
+		figure.add_theme_constant_override("separation",10)
+		profile.add_child(figure)
 		var preview := CharacterView.new()
 		preview.gear = gear
-		profile.add_child(preview)
+		figure.add_child(preview)
+		_belt_slots(figure)
 		for slot in Outfits.SLOTS:
 			var equipped: StringName = gear.outfit.get(slot,&"")
 			var title: String = Outfits.item(equipped).name if equipped != &"" else WardrobePanel.EMPTY[slot]
 			_label(profile,"%s · %s" % [Outfits.SLOTS[slot],title],14)
 		var health := _label(profile,"Gesundheit · %d" % int(gear.player.health),14)
 		health.add_theme_color_override("font_color",Color("#6fe09e") if gear.player.health>30 else Color("#ff6658"))
+
+
+const BELT := ["Primär","Sekundär","Wurfobjekt","Nahkampf"]
+
+
+func _belt_index(place: int) -> int:
+	var item: StringName = gear.belt_item(place)
+	for index in gear.inventory.slots.size():
+		if gear.inventory.slots[index].item==item and Inventory.belted(gear.inventory.slots[index]):
+			return index
+	return -1
+
+
+## Plätze 1 bis 4 rechts neben der Figur. Klick zeigt die Waffe unten an, Doppelklick nimmt sie in die Hand.
+func _belt_slots(parent: Container, to_trunk := false) -> void:
+	var column: Container = HBoxContainer.new() if to_trunk else VBoxContainer.new()
+	column.add_theme_constant_override("separation",6)
+	parent.add_child(column)
+	for place in 4:
+		var index := _belt_index(place)
+		var item: StringName = gear.inventory.slots[index].item if index>=0 else &""
+		var spec := Catalog.item(item) if item!=&"" else {}
+		var tint: Color = Catalog.rarity_color(int(spec.rarity)) if index>=0 else Color("#3f5254")
+		var box := PanelContainer.new()
+		box.name = "Platz%d" % (place+1)
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("#2b3a3d") if index>=0 and index==_selection and not to_trunk else Color("#1f2a2d")
+		style.border_color = tint
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(6)
+		style.set_content_margin_all(6)
+		box.add_theme_stylebox_override("panel",style)
+		box.custom_minimum_size = Vector2(80,54) if to_trunk else Vector2(168,64)
+		column.add_child(box)
+		var row: Container = VBoxContainer.new() if to_trunk else HBoxContainer.new()
+		row.mouse_filter = MOUSE_FILTER_IGNORE
+		box.add_child(row)
+		var icon := preload("res://inventory_icon.gd").new()
+		icon.item = item
+		icon.custom_minimum_size = Vector2(56,36)
+		icon.self_modulate.a = 1.0 if index>=0 else 0.0
+		row.add_child(icon)
+		if to_trunk:
+			box.tooltip_text = "%d · %s" % [place+1,str(spec.get("name","leer"))]
+		else:
+			var words := VBoxContainer.new()
+			words.mouse_filter = MOUSE_FILTER_IGNORE
+			words.size_flags_horizontal = SIZE_EXPAND_FILL
+			words.add_theme_constant_override("separation",0)
+			row.add_child(words)
+			_label(words,"%d · %s" % [place+1,BELT[place]],11).add_theme_color_override("font_color",Color("#93a5a7"))
+			var count: int = gear.inventory.count(item) if index>=0 else 0
+			var title := _label(words,str(spec.get("name","leer"))+(" ×%d" % count if count>1 else ""),12)
+			title.add_theme_color_override("font_color",tint if index>=0 else Color("#6f8082"))
+			title.clip_text = true
+			if place<2 and index>=0:
+				_label(words,"%d / %d" % [int(gear._weapons[item].get("loaded",0)),gear.inventory.count(Catalog.weapon(item).ammo)],11)
+		if index<0:
+			continue
+		box.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		box.gui_input.connect(func(event: InputEvent):
+			if not (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT):
+				return
+			if to_trunk:
+				trunk.deposit(gear,index)
+			elif event.double_click:
+				gear.hold_slot(index)
+			else:
+				_selection = index
+				_populate.call_deferred())
+	# Was gerade nirgends hinpasst, darf nicht unsichtbar werden.
+	for index in gear.inventory.slots.size():
+		var slot: Dictionary = gear.inventory.slots[index]
+		if Inventory.belted(slot) and not range(4).any(func(place): return _belt_index(place)==index):
+			_button(column,"%s · kein Platz" % Catalog.item(slot.item).name,(func(): trunk.deposit(gear,index)) if to_trunk else _drop_slot.bind(index))
 
 
 func _storage_grid(parent: Container, title: String,source: Inventory,from_trunk: bool) -> void:
@@ -573,7 +655,9 @@ func _select_item(index: int) -> void:
 			_button(row,"Anzünden",_light_blunt.bind(index))
 	_button(row, "Ansehen (%s)" % Bindings.display_name(&"inspect_weapon"), inspect)
 	_button(row, "Ablegen (%s)" % Bindings.display_name(&"customize_weapon"), drop_selected)
-	if data.size.x != data.size.y:
+	if Inventory.belted(data):
+		_button(row,"In den Rucksack",gear.unequip_slot.bind(int(data.belt)))
+	elif data.size.x != data.size.y:
 		_button(row, "Drehen", _rotate_selected)
 
 

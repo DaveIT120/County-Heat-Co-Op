@@ -21,6 +21,8 @@ const STEP_HEIGHT := 0.30
 
 var trunk := preload("res://car_trunk.gd").new()
 var glovebox := preload("res://car_trunk.gd").new()
+## Ausbaustufe von Kofferraum (x) und Handschuhfach (y), 1 bis 5.
+var storage_level := Vector2i.ONE
 var driver_id := 0
 var passenger_id := 0
 var rear_id := 0
@@ -704,8 +706,25 @@ func _request_service(item: StringName, wheel: int, level: float) -> void:
 	_finish_service.rpc_id(peer, item, error)
 
 
+func set_storage_level(value: Vector2i) -> void:
+	storage_level = value
+	trunk.measure()
+	glovebox.measure()
+
+
+## Stufe, auf die dieser Umbau bringt (&"trunk_l3", &"glove_l2"), sonst 0.
+static func storage_target(service: StringName) -> int:
+	return String(service).right(1).to_int() if String(service).begins_with("trunk_l") or String(service).begins_with("glove_l") else 0
+
+
 ## Warum die Werkstatt gerade nichts tun kann, sonst "".
 func workshop_error(service: StringName, wheel := -1) -> String:
+	var target := storage_target(service)
+	if target>0:
+		if get("pedal")!=null:
+			return "Ein Zweirad hat keinen Laderaum."
+		var now_at := storage_level.x if String(service).begins_with("trunk") else storage_level.y
+		return "" if target==now_at+1 else "Das ist schon ausgebaut." if target<=now_at else "Erst die Stufe davor einbauen."
 	match service:
 		&"repair":
 			return "Der Wagen ist in Ordnung." if condition==Vector4(100,100,100,100) and (not glass or glass.hurt==Vector4.ZERO) and _wheel_health()==Vector4(100,100,100,100) else ""
@@ -728,6 +747,10 @@ func workshop_error(service: StringName, wheel := -1) -> String:
 func apply_workshop_service(service: StringName, wheel := -1) -> bool:
 	if not workshop_error(service,wheel).is_empty():
 		return false
+	if storage_target(service)>0:
+		set_storage_level(storage_level+(Vector2i.RIGHT if String(service).begins_with("trunk") else Vector2i.DOWN))
+		_publish_condition()
+		return true
 	match service:
 		&"repair":
 			condition = Vector4(100,100,100,100)
@@ -914,7 +937,9 @@ func dress_hands() -> void:
 	var site := world_site()
 	var host: Node = site.get_parent() if site else null
 	_driver_figure = host.players.get_node_or_null(str(driver_id)) if host and host.get("players") else null
-	var tints: Array[Color] = _driver_figure.arm_tints() if _driver_figure else [Color("#373b3a"),Color("#373b3a")]
+	var tints: Array[Color] = [Color("#373b3a"),Color("#373b3a")]
+	if _driver_figure:
+		tints = _driver_figure.arm_tints()
 	_hand_skin.albedo_color = tints[0]
 	_arm_skin.albedo_color = tints[1]
 
@@ -965,6 +990,7 @@ func reset_session() -> void:
 	show()
 	if not is_in_group("county_vehicle"):
 		add_to_group("county_vehicle")
+	storage_level = Vector2i.ONE
 	trunk.snapshot([],0)
 	glovebox.snapshot([],0)
 	driver_id = 0
@@ -1019,7 +1045,7 @@ func sync_peer(peer: int) -> void:
 		_receive_state.rpc_id(peer, driver_id, engine_on, headlights_on, station, _door_time,needs_hotwire,player_owned,passenger_id,_passenger_door_time,rear_id)
 		if glass and glass.hurt!=Vector4.ZERO:
 			glass._receive.rpc_id(peer,glass.hurt)
-		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job, mods)
+		_receive_condition.rpc_id(peer, condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job, mods, storage_level)
 		_receive_motion.rpc_id(peer, global_transform, speed, brake_lights, _controls.x, _suspension_target, fuel, slip)
 
 
@@ -1392,9 +1418,15 @@ func _update_damage_state(delta: float) -> void:
 func _explode() -> void:
 	if multiplayer.is_server():
 		var center := global_position+Vector3.UP*0.76
+		var blame := int(get_meta("blame",driver_id))
+		var ordnance: Node = world_site().get_parent().get("ordnance") if world_site() else null
 		for actor in get_tree().get_nodes_in_group("county_actor"):
-			if actor.global_position.distance_squared_to(center)<8.0*8.0:
-				actor.receive_blast(center,8.0,driver_id)
+			if actor.health>0 and actor.global_position.distance_squared_to(center)<8.0*8.0:
+				actor.receive_blast(center,8.0,blame)
+				if ordnance:
+					ordnance._count(actor,blame)
+		if ordnance:
+			ordnance._all(ordnance.car_blast,[center,[driver_id,passenger_id,rear_id].filter(func(peer): return peer>0)])
 	wrecked = true
 	burning = false
 	hood_open = false
@@ -1481,11 +1513,12 @@ func _publish_state() -> void:
 
 func _publish_condition() -> void:
 	if not multiplayer.get_peers().is_empty():
-		_receive_condition.rpc(condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job, mods)
+		_receive_condition.rpc(condition, fuel, hood_open, _wheel_health(), _wheel_parts(), installed_parts, burning, wrecked, despawned, body_color, paint_job, mods, storage_level)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: Vector4, tire_parts: Array, upgrades: Dictionary, fire: bool, wreck: bool, vanished := false, paint_color := Color.TRANSPARENT, job: Variant = null, extras: Variant = null) -> void:
+func _receive_condition(parts: Vector4, fuel_value: float, opened: bool, tires: Vector4, tire_parts: Array, upgrades: Dictionary, fire: bool, wreck: bool, vanished := false, paint_color := Color.TRANSPARENT, job: Variant = null, extras: Variant = null, room := Vector2i.ONE) -> void:
+	set_storage_level(room)
 	condition = parts
 	fuel = fuel_value
 	hood_open = opened

@@ -94,6 +94,8 @@ Use `item_models.gd` for shared pickup and hand geometry, and `wearable_models.g
 
 These are game profiles. Weapon timing and handling are gameplay tuning. Universal magazine parts change capacity and reload time while the gun continues to use its original caliber. The heavy machine gun requires a stationary firing position at its range mount.
 
+`CANNONS` in `weapon_catalog.gd` lists hand cannons (Deagle): one hit tears a body apart like buckshot at close range. The Glock 18 (`glock_auto`) is a fully automatic pistol for slot 2.
+
 ## Universal attachments
 
 | Slot | Available on every firearm |
@@ -189,7 +191,7 @@ Follow the **P ↓** signs beside large buildings to reach underground parking. 
 
 Hold **N** near a property until the mask meter fills. Firearms work while masked and at the shooting range. To take property loot, put the mask on first. Residents can start a short emergency call when they see suspicious activity. If the caller dies before the meter fills, that call does not alert the police. Cameras, lasers and police witnesses can also confirm an incident.
 
-Confirmed incidents start the wanted meter. Police replace lost units while any stars remain. A living crew continues on foot after losing its car. Distance hides their models while their pursuit continues. One star sends two to five patrol cars depending on property difficulty. At three stars a police helicopter searches from above and uses a spotlight at night. At four stars a SWAT van deploys five officers. Five stars also brings a green military jeep and a four-person team in helmets and vests. One star expires every two real minutes. Armed civilian witnesses draw their sidearm when they see the suspect, and unarmed witnesses can still call the police.
+Confirmed incidents start the wanted meter. Police replace lost units while any stars remain. A living crew continues on foot after losing its car. Distance hides their models while their pursuit continues. One star sends two to five patrol cars depending on property difficulty. At three stars a police helicopter searches from above and uses a spotlight at night. At four stars a SWAT van deploys five officers. Five stars also brings a green military jeep and a four-person team in helmets and vests. Every kill counts, also by explosion, fire and car; a massacre brings the next star after nine seconds instead of twenty-five (`RAMPAGE_GAP`). Armed civilian witnesses draw their sidearm when they see the suspect, and unarmed witnesses can still call the police.
 
 Officers use the last sighting and search nearby blocks when they lose sight of the suspect. They use doors, corridors, stairs and balconies on foot. They return to their patrol car when the suspect drives away or opens a large enough gap on foot.
 
@@ -261,6 +263,12 @@ Intimidated people (hands up, at the till, cowering) can be executed at any time
 
 Putting a body away is a fixed scene (about three seconds, `county_body_storage.gd`): the lid opens, the player lifts the body in front of the container, pushes it over the rim and drops it in from above. Lockers and closets take it from the front, manholes feet first. The player cannot move meanwhile.
 
+Bodies and arrested people also go into the trunk of any car (`boot` functions in the same file). One takes six cells (`&"stowed_body"`, 3 by 2, with the body id in the slot), travels with the car and comes out again with **F** or by clicking it in the trunk.
+
+## Calling the police
+
+Phone, contacts, first row: `county_tipoff.gd` sends a patrol to the caller. It takes away the nearest thief, murderer or other culprit, whether dead, knocked out or arrested, and pays 1.5 times the base value (`VALUE`). Carrying him to the door of a police station pays twice the base value. `bodies.culprits` holds which bodies count. Nobody can call while wanted. Without a culprit the patrol only has a look.
+
 ## Action box and choices
 
 Every prompt is drawn by `action_box.gd`: a see-through grey box with a border, and per line an icon, the key and a word. `ActionBox.sign_for()` picks the icon from the German text, so a new prompt only needs a sensible word; add new words to `SIGNS`. When several things are possible (loot, carry a body, wipe blood, execute, kill silently), the mouse wheel picks one and the use key does it. The list is built in `player_gear.gd` (`_gather_options`). Cashiers can be executed at any time, and killed silently from behind while crouching.
@@ -269,7 +277,7 @@ Settings has "Lautlos töten mit Nahkampfwaffe" (`county_play_settings.gd`): eit
 
 ## Inventory
 
-Double left click takes an item into the hand. F shows the item under the mouse, or the selected one, as a large model that can be turned and zoomed (`item_inspect.gd`); A and D switch items. Icons are pictures of the real models (`item_pictures.gd`), each drawn once. Clicking in a trunk, bag or glove box moves the stack to the inventory; without room it stays where it is. New masks go into `MASKS` and `ITEMS` in `outfit_catalog.gd` and get their own equipment slot.
+Double left click takes an item into the hand. F shows the item under the mouse, or the selected one, as a large model that can be turned and zoomed (`item_inspect.gd`); A and D switch items. Icons are pictures of the real models (`item_pictures.gd`), each drawn once. Clicking in a trunk, bag or glove box moves the stack to the inventory; without room it stays where it is. Weapons in slots 1 to 4 do not lie in the grid but in four boxes beside the figure (`belt` in the slot, `player_gear._arrange_belt`); one piece per slot, everything else stays in the grid. New masks go into `MASKS` and `ITEMS` in `outfit_catalog.gd` and get their own equipment slot.
 
 ## Wounds, death and arrest
 
@@ -331,6 +339,7 @@ Everyone who sells something is a character of their own (`merchants.gd`): 26 pe
 - Attachments (`car_mods.gd`): 22 cosmetic parts in seven slots, rarities 2 to 5. They drop from containers (best odds in workshops, dealers, stashes), and about every twentieth car on the road already has some. `car_mod_rig.gd` measures each body once, so every part fits every car. Models: `art/blender/car_mods.py`.
 - "Lack & Chrom" has two tabs, paint and attachments. Removed parts go back to the inventory for free.
 - Inventory tab "Fahrzeug" (`car_panel.gd`) shows everything fitted to the car you sit in or stand next to. Drag a part onto its slot to install it.
+- Trunk size depends on the car (`car_trunk.ROOM`, 12 to 60 cells). Workshops extend trunk and glove box step by step up to level 5 (`storage_level`, orders `trunk_l2` … `glove_l5`); the level is saved with the car.
 - Cheat: `/give mod_duck 1` (all ids start with `mod_`).
 
 ## Own cars
@@ -364,7 +373,7 @@ Everyone who sells something is a character of their own (`merchants.gd`): 26 pe
 
 ## Fist fights
 
-- `county_brawl.gd`. **R** with fists locks an opponent. Hold LMB / RMB and flick the mouse: up = straight, inwards = hook, down = body, slow raise then down = overhead. **F** blocks, and the mouse has to guide the arms to the side the punch comes from; **C + F** covers the belly. **Q / E / ALT** dodge. The ring shows his punch, your block and your own swing.
+- `county_brawl.gd`. **R** with fists locks an opponent. Hold LMB / RMB and flick the mouse: up = straight, inwards = hook, down = body, slow raise then down = overhead. **F** blocks, and the mouse has to guide the arms to the side the punch comes from; **C + F** covers the belly. **Q / E / ALT** dodge. The ring shows his punch, your block and your own swing. Only the one who strikes or presses **R** is held in the mode; whoever gets hit may walk away, and **R** always leaves (not in the ring).
 - Balance: every hit fills the victim's balance bar (`SHOVE`). Once full, the next hit throws him over as a ragdoll for `DOWN_TIME` seconds, defenceless. The same goes for players and for player against player.
 - Blood: `fight_marks.gd` paints nose, lip, brow, black eye and knuckles (one MultiMesh per figure), `crew_model.batter()` raises it, showering or healing removes it.
 
@@ -384,11 +393,11 @@ Every old-town house with two or more storeys has stairs. `row_house.gd` picks t
 
 ## FBI shadow
 
-`county_fbi.gd` sends a black-clad agent with night-vision goggles, from one star on but rarely (`CHANCE`). He is on no map, prefers the vents, opens with a dropkick (ragdoll through `county_tumble.gd`, walls hurt extra), kicks the player on the ground and forces the fist fight. If he cannot get close he shoots with a silencer. The second hit on an arm tears it off. `/spawn fbi_ghost` places one.
+`county_fbi.gd` sends a black-clad agent with night-vision goggles, from one star on but rarely (`CHANCE`). He is on no map, prefers the vents, opens with a dropkick (ragdoll through `county_tumble.gd`, walls hurt extra), kicks the player on the ground and starts boxing. If he cannot get close he shoots with a silencer. The second hit on an arm tears it off. `/spawn fbi_ghost` places one.
 
 ## Melee weapons
 
-The first blow outside the fight mode does almost no damage and starts the fight for both sides (`county_brawl.open_with`). `melee_arms.gd` lists the weapons: they sit in the right hand and strengthen only that hand, brass knuckles strengthen both. Blades end a fight with a death instead of a knock-out. Officers and the FBI shadow fight with a baton, gang members sometimes with a bat, crowbar or knuckles. Add a weapon to `melee_arms.gd` (values and model), `city_valuables.gd` (`MELEE`, `ITEMS`) and a loot pool in `property_profile.gd`.
+The first blow outside the fight mode does almost no damage and puts the attacker into the fight mode (`county_brawl.open_with`). `melee_arms.gd` lists the weapons: they sit in the right hand and strengthen only that hand, brass knuckles strengthen both. Blades end a fight with a death instead of a knock-out. Officers and the FBI shadow fight with a baton, gang members sometimes with a bat, crowbar or knuckles. Add a weapon to `melee_arms.gd` (values and model), `city_valuables.gd` (`MELEE`, `ITEMS`) and a loot pool in `property_profile.gd`.
 
 ## Motorbike and bicycle
 
@@ -396,7 +405,7 @@ The first blow outside the fight mode does almost no damage and starts the fight
 
 ## Own body
 
-In first person the own torso and legs are visible. Head and arms of the figure sit on `OWN_LAYER`, which only the first-person camera leaves out. Blood on the body also shows on the first-person arms (`arm_blood.gdshader`).
+In first person only the arms are visible; on two-wheelers the whole figure sits on `OWN_LAYER`, which the first-person camera leaves out. Blood on the body also shows on the first-person arms (`arm_blood.gdshader`).
 
 ## Quest people
 

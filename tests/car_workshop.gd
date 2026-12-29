@@ -70,7 +70,7 @@ func run() -> void:
 	await frames(6)
 	check(w.field_menu.visible and w.field_menu._title.text=="Werkstatt","Werkstatt-Menü geht auf")
 	var panel: Node = w.field_menu._content.get_child(0)
-	check(panel._slots.get_child_count()==17,"17 Plätze am Wagen")
+	check(panel._slots.get_child_count()==19,"19 Plätze am Wagen")
 	check(not w.field_menu.find_children("*","Button",true,false).any(func(b): return "ack" in b.text),"Kein Lackieren in der Werkstatt")
 	await frames(30); await shot("werkstatt")
 	# Reparatur mit Szene

@@ -9,6 +9,29 @@ var slots: Array[Dictionary] = []
 var width := WIDTH
 var height := HEIGHT
 var allow_bulky := false
+## Waffen in den Plätzen 1 bis 4 haben "belt" im Eintrag: Sie zählen mit, liegen aber nicht im Raster.
+## belt_free(item) sagt, ob ein neues Stück gleich dorthin kann (player_gear.gd).
+var belt_free: Callable
+
+
+static func belted(slot: Dictionary) -> bool:
+	return slot.get("belt",-1)>=0
+
+
+## Vom Gürtel zurück ins Raster. false: kein Platz.
+func unbelt(slot: Dictionary) -> bool:
+	if not belted(slot):
+		return true
+	var occupied := _occupied()
+	var place := Rect2i(slot.cell,slot.size)
+	if not _fits(occupied,place):
+		place = _find_place(occupied,Catalog.item(slot.item).get("size",Vector2i.ONE))
+	if place.size==Vector2i.ZERO:
+		return false
+	slot.cell = place.position
+	slot.size = place.size
+	slot.erase("belt")
+	return true
 
 
 func count(item: StringName) -> int:
@@ -22,7 +45,8 @@ func count(item: StringName) -> int:
 func used_cells() -> int:
 	var used := 0
 	for slot in slots:
-		used += slot.size.x * slot.size.y
+		if not belted(slot):
+			used += slot.size.x * slot.size.y
 	return used
 
 
@@ -35,6 +59,8 @@ func capacity_for(item: StringName, provenance: Variant = null, seller := 0) -> 
 	for slot in slots:
 		if slot.item == item and (provenance==null or slot.get("provenance",{})==provenance) and slot.get("seller",0)==seller:
 			space += maxi(0, stack - int(slot.quantity))
+	if belt_free.is_valid() and belt_free.call(item):
+		space += 1
 	var occupied := _occupied()
 	var size: Vector2i = spec.get("size", Vector2i.ONE)
 	while true:
@@ -58,6 +84,11 @@ func add(item: StringName, quantity: int, provenance := {}, seller := 0) -> int:
 			slot.quantity += placed
 			remains -= placed
 	var size: Vector2i = spec.get("size", Vector2i.ONE)
+	if remains>0 and belt_free.is_valid() and belt_free.call(item):
+		slots.append({"item":item,"quantity":1,"cell":Vector2i(-9,-9),"size":size,"belt":0})
+		if not provenance.is_empty():
+			slots.back()["provenance"] = provenance.duplicate()
+		remains -= 1
 	var occupied := _occupied()
 	while remains > 0:
 		var placement := _find_place(occupied, size)
@@ -98,7 +129,7 @@ func remove_from_slot(index: int, quantity: int) -> int:
 func index_at(cell: Vector2i) -> int:
 	for index in slots.size():
 		var slot := slots[index]
-		if Rect2i(slot.cell, slot.size).has_point(cell):
+		if not belted(slot) and Rect2i(slot.cell, slot.size).has_point(cell):
 			return index
 	return -1
 
@@ -125,7 +156,7 @@ func move_slot(index: int, cell: Vector2i, rotate_item := false) -> bool:
 func _occupied(skip := -1) -> Dictionary:
 	var occupied := {}
 	for index in slots.size():
-		if index != skip:
+		if index != skip and not belted(slots[index]):
 			_mark(occupied, Rect2i(slots[index].cell, slots[index].size))
 	return occupied
 

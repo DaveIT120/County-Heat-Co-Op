@@ -45,6 +45,8 @@ var fatal_point := Vector3.INF
 var fatal_impulse := Vector3.ZERO
 ## Letzter Treffer (Host): Wucht 1 leicht, 2 Gewehr, 3 Schrot/schwer, 4 Explosion; 0 = kein Blut.
 var wound_power := 0
+## Letzter Treffer kam aus einer Handkanone: niemand kniet verletzt oder verliert nur einen Arm.
+var torn := false
 var by_hand := false
 var _spared_until := -1.0
 var wound_point := Vector3.INF
@@ -420,7 +422,7 @@ func _may_be_injured() -> bool:
 	if has_meta("boss"):
 		return false
 	var headless := wound_power==3 and wound_point.is_finite() and to_local(wound_point).y>1.31
-	if ko!=0 or lost_arms!=0 or injured_until>=0.0 or wound_power not in [1,2,3] or headless or is_instance_valid(seated_car) or has_method("patrol"):
+	if torn or ko!=0 or lost_arms!=0 or injured_until>=0.0 or wound_power not in [1,2,3] or headless or is_instance_valid(seated_car) or has_method("patrol"):
 		return false
 	var population := get_parent()
 	return population.has_method("_publish_corpse") and impact_left<=0.0 and randf()<(injure_chance*1.6 if by_hand else injure_chance)
@@ -431,6 +433,8 @@ func _fatal_wound() -> int:
 	const Gore := preload("res://county_gore.gd")
 	if wound_power<=0:
 		return 0
+	if torn and wound_point.is_finite() and to_local(wound_point).y<=1.31:
+		return Gore.fatal_parts(wound_power,to_local(wound_point))|Gore.TORSO|3<<8
 	return Gore.fatal_parts(wound_power,to_local(wound_point) if wound_point.is_finite() else Vector3(0,1.1,0))
 
 
@@ -489,7 +493,7 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 ## Reißt dieser Treffer einen Arm ab, ohne gleich zu töten? 0 oder das Bit des Arms.
 func _arm_hit() -> int:
 	const Gore := preload("res://county_gore.gd")
-	if has_meta("boss") or by_hand or wound_power not in [1,2,3] or not wound_point.is_finite() or is_instance_valid(seated_car) or impact_left>0.0 or has_method("patrol") or not get_parent().has_method("_publish_corpse"):
+	if torn or has_meta("boss") or by_hand or wound_power not in [1,2,3] or not wound_point.is_finite() or is_instance_valid(seated_car) or impact_left>0.0 or has_method("patrol") or not get_parent().has_method("_publish_corpse"):
 		return 0
 	var at := to_local(wound_point)
 	if absf(at.x)<0.17 or absf(at.x)>0.9 or absf(at.z)>0.9 or at.y<0.72 or at.y>1.42:
@@ -632,10 +636,14 @@ func hit_by_vehicle(car: PhysicsBody3D, direction: Vector3, speed: float) -> boo
 	add_collision_exception_with(car)
 	collision_layer = 0
 	set_physics_process(true)
+	# Panzer haben keinen Fahrer als Figur.
+	var driver := int(car.driver_id) if car.get("driver_id")!=null else 0
 	wound_power = 3 if speed>17.0 else 0
 	wound_point = global_position+Vector3.UP*0.5+global_basis.x*(0.1 if get_instance_id()%2 else -0.1)
-	suffer(health if fatal else roundi(force*(7.0 if has_meta("boss") else 2.7)),car.global_position,int(car.get("driver_id")),0)
-	if reports_to_police():
+	suffer(health if fatal else roundi(force*(7.0 if has_meta("boss") else 2.7)),car.global_position,driver,0)
+	if health<=0 and driver>0 and get_parent().get("world") and get_parent().world.get("crime"):
+		get_parent().world.crime.killed(driver,uniform,global_position)
+	if car.get("driver_id")!=null and reports_to_police():
 		var population = get_parent()
 		population.actor_hurt(self,car.driver_id)
 		population.world.crime.pedestrian_hit(car.driver_id,global_position)

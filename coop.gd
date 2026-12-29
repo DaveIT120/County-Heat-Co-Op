@@ -101,6 +101,7 @@ var vents: Node3D
 var fbi: Node3D
 var undercity: Node3D
 var knockout: Node
+var tipoff: Node
 var brawl: Node
 var starter: Node3D
 var intro: Node3D
@@ -189,6 +190,10 @@ func _ready() -> void:
 	knockout.name = "Knockout"
 	add_child(knockout)
 	knockout.setup(self)
+	tipoff = preload("res://county_tipoff.gd").new()
+	tipoff.name = "Tipoff"
+	add_child(tipoff)
+	tipoff.setup(self)
 	brawl = preload("res://county_brawl.gd").new()
 	brawl.name = "Brawl"
 	add_child(brawl)
@@ -1645,6 +1650,7 @@ func _start_solo(message: String) -> void:
 	storage.reset_session()
 	execution.reset_session()
 	knockout.reset_session()
+	tipoff.reset_session()
 	brawl.reset_session()
 	intro.reset_session()
 	cover.reset_session()
@@ -1700,6 +1706,7 @@ func _host() -> void:
 	storage.reset_session()
 	execution.reset_session()
 	knockout.reset_session()
+	tipoff.reset_session()
 	brawl.reset_session()
 	intro.reset_session()
 	cover.reset_session()
@@ -1760,6 +1767,7 @@ func _join() -> void:
 	storage.reset_session()
 	execution.reset_session()
 	knockout.reset_session()
+	tipoff.reset_session()
 	brawl.reset_session()
 	intro.reset_session()
 	cover.reset_session()

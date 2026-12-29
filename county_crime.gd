@@ -23,6 +23,8 @@ const AREA_INTERVAL := 12.0
 ## Punkte bis zum nächsten Stern ab 1, 2, 3, 4 Sternen: Zivilist 1, Polizist 2.
 const STAR_POINTS := [0,5,8,12,18,26]
 const STAR_GAP := 25.0
+## Bei einem Massaker (anderthalbmal so viele Punkte wie nötig) geht es schneller.
+const RAMPAGE_GAP := 9.0
 const AREA_ERROR := 18.0
 ## So lange und so nah gilt ein Mord für einen Zeugen als beobachtet.
 const MURDER_FRESH := 12.0
@@ -418,14 +420,23 @@ func killed(peer: int, was_police: bool, at: Vector3) -> void:
 		# Ein toter Polizist oder ein Mord vor Zeugen ist der Beweis. Sonst muss erst jemand die Leiche finden.
 		if was_police or world.clock.seconds()-float(state.last_seen)<1.5:
 			turn_lethal(peer)
-		return
+		else:
+			state.victims += 2 if was_police else 1
+			return
 	# Jeder weitere Stern kostet mehr und kommt frühestens STAR_GAP Sekunden nach dem letzten.
 	state.victims += 2 if was_police else 1
+	_escalate(peer,state,at if world.clock.seconds()-state.last_seen < 4.0 else state.position)
+
+
+## Genug Tote für den nächsten Stern? Was darüber hinausgeht, zählt schon für den übernächsten.
+func _escalate(peer: int, state: Dictionary, at: Vector3) -> void:
 	var need: int = STAR_POINTS[clampi(int(state.stars),1,STAR_POINTS.size()-1)]
-	var escalation := int(state.stars<6 and state.victims>=need and world.clock.seconds()-float(state.star_at)>=STAR_GAP)
-	if escalation>0:
-		state.victims = 0
-		_confirm(peer,at if world.clock.seconds()-state.last_seen < 4.0 else state.position,escalation)
+	if int(state.stars)>=6 or int(state.victims)<need or nonlethal(peer):
+		return
+	if world.clock.seconds()-float(state.star_at)<(RAMPAGE_GAP if int(state.victims)*2>=need*3 else STAR_GAP):
+		return
+	state.victims -= need
+	_confirm(peer,at,1)
 
 
 ## In der Bar ist man untergetaucht: Dort gibt es keine Sterne, auch keine neuen.
@@ -685,6 +696,8 @@ func _tick_host() -> void:
 			var lost := _trail_cold(state,now)
 			if not lost:
 				_set_escape(peer,0.0)
+				if int(state.victims)>=STAR_POINTS[1]:
+					_escalate(peer,state,state.position)
 			elif float(state.escape_until)<=0.0:
 				state.escape_start = now
 				_set_escape(peer,now+escape_time(before))

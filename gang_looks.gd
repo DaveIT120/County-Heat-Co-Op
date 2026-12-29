@@ -36,7 +36,7 @@ const TEMPERS := {
 	"police":{"kalt":["Hier endet die Fahrt.","Kein Bericht heute. Nur du und ich."],"salut":["Zwanzig Dienstjahre. Und dann kommst du.","Zugriff. Keine Gefangenen."]},
 	"rich":{"kalt":["Alles hat einen Preis. Deiner ist gerade gefallen.","Räumt das weg."],"showman":["Dieses Viertel gehört mir. Die Luft auch.","Ich kaufe die Polizei. Und danach dich."]},
 }
-const GUNS := {"gang":[&"heavy_pistol",&"pump_shotgun",&"machine_pistol",&"full_rifle",&"lever_rifle"],"police":[&"light_carbine",&"pump_shotgun",&"heavy_pistol"],"rich":[&"double_revolver",&"heavy_pistol"]}
+const GUNS := {"gang":[&"heavy_pistol",&"glock_auto",&"pump_shotgun",&"machine_pistol",&"full_rifle",&"lever_rifle"],"police":[&"light_carbine",&"pump_shotgun",&"heavy_pistol"],"rich":[&"double_revolver",&"deagle",&"heavy_pistol"]}
 const POWERS := {"gang":["grenade","smoke","backup","flash","rush","molotov"],"police":["flash","smoke","backup","rush"],"rich":["backup","grenade","smoke"]}
 
 

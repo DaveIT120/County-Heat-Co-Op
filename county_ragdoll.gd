@@ -366,6 +366,14 @@ func pick_up() -> void:
 			_from[body] = body.global_transform
 
 
+## Versteckten Körper an eine andere Stelle holen, bevor ihn jemand greift.
+func move_held(at: Vector3) -> void:
+	var offset := at-resting_place()
+	for body in _parts:
+		if body not in _severed:
+			body.global_position += offset
+
+
 ## Alle Teile in die Tragehaltung bringen; share blendet aus der Lage beim Aufheben über.
 func hold(frame: Transform3D, frames: Dictionary, share: float) -> void:
 	for body: RigidBody3D in _from:

@@ -39,7 +39,7 @@ func click(grid: Control, index: int, double := false) -> void:
 		event.pressed = down
 		event.double_click = double and down
 		event.shift_pressed = true
-		event.position = (Vector2(cell)+Vector2.ONE*0.5)*47.0
+		event.position = (Vector2(cell)+Vector2.ONE*0.5)*float(grid.CELL)
 		if is_instance_valid(grid):
 			grid._gui_input(event)
 
@@ -127,12 +127,12 @@ func run() -> void:
 	gear.inventory.slots.clear()
 	while gear.inventory.add(&"gold_watch",1)==1:
 		pass
-	trunk.inventory.add(&"knife",1)
+	trunk.inventory.add(&"gold_watch",1)
 	trunk._publish()
 	await frames(3)
 	click(menu._grids[1],0)
 	await frames(4)
-	check(trunk.inventory.count(&"knife")==1 and w.field_site._pickups.size()==lying,"Inventar voll: es bleibt im Kofferraum")
+	check(trunk.inventory.count(&"gold_watch")==1 and w.field_site._pickups.size()==lying,"Inventar voll: es bleibt im Kofferraum")
 	menu.close()
 	print("DONE ",failures)
 	quit(failures)

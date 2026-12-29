@@ -1,12 +1,42 @@
 extends Node
 
+## Laderaum eines Wagens. Größe je nach Wagentyp, in fünf Stufen ausbaubar (field_car.storage_level).
+## Körper liegen als {"item":&"stowed_body","body":Kennung} darin (county_body_storage.gd).
+
 signal changed
+## Felder ab Werk. Jede Stufe hängt abwechselnd eine Spalte und eine Reihe an.
+const ROOM := {"supercar":Vector2i(4,3),"sport":Vector2i(4,3),"hatchback":Vector2i(5,3),"muscle":Vector2i(5,4),"":Vector2i(6,4),
+	"offroad":Vector2i(7,4),"wagon":Vector2i(7,5),"pickup":Vector2i(8,5),"van":Vector2i(8,6),"bigvan":Vector2i(10,6)}
+const CABIN := [Vector2i(3,1),Vector2i(4,1),Vector2i(4,2),Vector2i(5,2),Vector2i(6,2)]
+const TOP := 5
+const PRICES := [0,0,150,350,700,1400]
+const CABIN_PRICES := [0,0,60,140,280,560]
+const BODY := &"stowed_body"
 const Inventory := preload("res://field_inventory.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 var inventory := Inventory.new()
 var revision := 0
 var cabin := false
 var _claim: Dictionary = {}
+
+
+static func room_of(style: String, level: int, small: bool) -> Vector2i:
+	if small:
+		return CABIN[clampi(level,1,TOP)-1]
+	var steps := clampi(level,1,TOP)-1
+	return (ROOM.get(style,ROOM[""]) as Vector2i)+Vector2i(ceili(steps/2.0),floori(steps/2.0))
+
+
+## Größe an Wagen und Stufe anpassen. Was aus älteren Spielständen weiter draußen liegt, bleibt erreichbar.
+func measure() -> void:
+	var car := get_parent()
+	if not car or not car.get("storage_level") is Vector2i:
+		return
+	var room := room_of(str(car.get("civilian_style")),car.storage_level.y if cabin else car.storage_level.x,cabin)
+	for slot in inventory.slots:
+		room = room.max(slot.cell+slot.size)
+	inventory.width = room.x
+	inventory.height = room.y
 
 
 func is_black_market() -> bool:
@@ -95,6 +125,7 @@ func _can_deposit(_peer: int,item: StringName,quantity: int,_state: Dictionary) 
 
 
 func _fits(item: StringName, quantity: int) -> bool:
+	measure()
 	return (not cabin or (Catalog.item(item).get("size", Vector2i.ONE) == Vector2i.ONE and not Catalog.Valuables.bulky(item))) and inventory.capacity_for(item) >= quantity
 
 
@@ -128,6 +159,9 @@ func _unload(peer: int,cell: Vector2i,expected_revision: int) -> void:
 		return
 	var slot := inventory.slots[index]
 	if not _claim.is_empty():
+		return
+	if slot.has("body"):
+		site.get_parent().storage.unload_body(peer,car,slot.body)
 		return
 	# Alles wandert ins Inventar. Was nicht hineinpasst, bleibt liegen.
 	var state: Dictionary = slot.get("weapon_state",{}).duplicate(true)
@@ -172,6 +206,7 @@ func release(peer: int) -> void:
 
 
 func _publish() -> void:
+	measure()
 	revision += 1
 	if not multiplayer.get_peers().is_empty():
 		snapshot.rpc(inventory.slots,revision)
@@ -181,5 +216,6 @@ func _publish() -> void:
 func snapshot(slots: Array,version: int) -> void:
 	_claim.clear()
 	inventory.slots.assign(slots)
+	measure()
 	revision = version
 	changed.emit()

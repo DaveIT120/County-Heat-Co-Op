@@ -5,6 +5,7 @@ extends PanelContainer
 const Sedan := preload("res://citizen_car.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Parts := preload("res://vehicle_parts.gd")
+const Trunk := preload("res://car_trunk.gd")
 const Mods := preload("res://car_mods.gd")
 const Pictures := preload("res://item_pictures.gd")
 
@@ -182,6 +183,10 @@ func _fill() -> void:
 				fitted.append(Parts.item(id).name)
 		for id in state.get("mods",{}).values():
 			fitted.append(Catalog.item(id).name)
+		var room: Vector2i = state.get("room",Vector2i.ONE)
+		var boot := Trunk.room_of(car.style,room.x,false)
+		var glove := Trunk.room_of(car.style,room.y,true)
+		lines.append("Kofferraum Stufe %d: %d Felder  ·  Handschuhfach Stufe %d: %d Felder" % [room.x,boot.x*boot.y,room.y,glove.x*glove.y])
 		lines.append("Verbaut: "+(", ".join(fitted) if not fitted.is_empty() else "alles Serie"))
 	_facts.text = "\n".join(lines)
 	_model(car)

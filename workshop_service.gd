@@ -58,6 +58,10 @@ static func steps_for(service: StringName, wheel: int) -> Array:
 	match service:
 		&"repair": return [["body",&"fasteners",-1],["engine",&"drive_belt",-1]]
 		&"tune": return [["engine",&"engine_block",-1],["wheel",&"tires",0],["wheel",&"tires",1]]
+	if String(service).begins_with("trunk_l"):
+		return [["trunk",&"fasteners",-1]]
+	if String(service).begins_with("glove_l"):
+		return [["body",&"fasteners",-1]]
 	match Parts.base_id(service):
 		&"tires": return [["wheel",service,wheel]]
 		&"fuel_can": return [["fuel",service,-1]]
@@ -133,6 +137,7 @@ func _plan(job: Dictionary) -> void:
 	job.base.origin.y = job.site.global_position.y+0.08
 	job.half = half
 	job.front = front
+	job.rear = rear
 	job.box = Rect2(-half-0.60,front-0.42,half*2.0+1.20,rear-front+1.05)
 	# Auf der Seite, auf der die Halle offen ist (die Tafel hängt auf der anderen).
 	var inward: Vector3 = job.base.basis.inverse()*(job.site.global_basis.x)
@@ -169,6 +174,8 @@ func _station(job: Dictionary, step: Array) -> Dictionary:
 			return {"at":Vector3(away*(half+0.60),0,hub.z),"face":Vector3(-away,0,0),"look":Vector3(hub.x,0.45,hub.z)}
 		"body":
 			return {"at":Vector3(job.side*(half+0.60),0,0.35),"face":Vector3(-job.side,0,0),"look":Vector3(job.side*half,0.85,0.30)}
+		"trunk":
+			return {"at":Vector3(0,0,job.rear+0.42),"face":Vector3(0,0,-1),"look":Vector3(0,0.85,job.rear-0.30)}
 		"fuel":
 			return {"at":Vector3(job.side*(half+0.60),0,1.45),"face":Vector3(-job.side,0,0),"look":Vector3(job.side*half,0.95,1.40)}
 	return {"at":Vector3(0,0,job.front-0.42),"face":Vector3(0,0,1),"look":Vector3(0,0.95,job.front+0.55)}
@@ -279,7 +286,7 @@ func _act(job: Dictionary, delta: float) -> void:
 			worker.set_carried_item(&"")
 			var item: StringName = part.item
 			var style := float(Parts.motion_style(item))
-			if step[0]=="body" or step[0]=="fuel":
+			if step[0] in ["body","fuel","trunk"]:
 				style = 0.0
 			worker.animate(delta,Vector2.ZERO,true,0.0,0.0,0.0,0,0.0,&"",0.0,-1.0,Vector3.ZERO,Vector2(0.30+phase*0.68,style),item if phase>0.40 and phase<0.74 else &"")
 			if fresh and step[0]=="engine":
@@ -442,6 +449,9 @@ func _film(job: Dictionary) -> void:
 					"engine":
 						look = Vector3(0,1.10,job.front+0.15)
 						spots.assign([Vector3(side*2.3,1.70,job.front-0.55),Vector3(-side*2.3,1.70,job.front-0.55),Vector3(side*1.5,2.1,job.front-1.9)])
+					"trunk":
+						look = Vector3(0,1.05,job.rear+0.10)
+						spots.assign([Vector3(side*2.3,1.60,job.rear+0.60),Vector3(-side*2.3,1.60,job.rear+0.60),Vector3(side*1.5,2.0,job.rear+1.9)])
 					_:
 						look = Vector3(side*(half+0.2),1.0,look.z)
 						spots.assign([Vector3(side*(half+2.1),1.45,look.z-1.9),Vector3(side*(half+2.1),1.45,look.z+1.9),Vector3(side*(half+0.8),1.6,look.z-2.8)])

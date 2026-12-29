@@ -7,6 +7,8 @@ const Merchants := preload("res://merchants.gd")
 const Parts := preload("res://vehicle_parts.gd")
 ## Arbeitslohn, wenn man das Teil selbst mitbringt.
 const LABOR := 15
+const Storage := preload("res://car_trunk.gd")
+const Car := preload("res://field_car.gd")
 const WORKSHOP_PRICES := {&"repair": 300, &"tune": 450,
 	&"fasteners": 12, &"spark_plug": 24, &"drive_belt": 20, &"fuel_line": 32,
 	&"engine_block": 70, &"fuel_can": 20, &"tires": 35, &"windshield": 60, &"windows": 60}
@@ -282,6 +284,9 @@ func _vehicle_in_bay(bay: Node3D) -> Node3D:
 
 
 func workshop_cost(order: Dictionary) -> int:
+	var level := Car.storage_target(StringName(str(order.get("service",""))))
+	if level>0:
+		return Storage.PRICES[clampi(level,2,Storage.TOP)] if str(order.service).begins_with("trunk") else Storage.CABIN_PRICES[clampi(level,2,Storage.TOP)]
 	return LABOR if order.get("own",false) else int(WORKSHOP_PRICES.get(order.get("service",&""),0))
 
 
@@ -310,7 +315,7 @@ func _workshop_error(peer: int, action: StringName, service: StringName, own: bo
 	var entry: Dictionary = _workshop_controls.get(action,{})
 	if not player or entry.is_empty() or player.health<=0 or player.car_pose>0.03 or player.global_position.distance_to(entry.control.global_position)>4.5:
 		return "Komm näher an die Tafel."
-	if not own and not WORKSHOP_PRICES.has(service):
+	if not own and not WORKSHOP_PRICES.has(service) and (Car.storage_target(service)<2 or Car.storage_target(service)>Storage.TOP):
 		return "Das gibt es hier nicht."
 	if own or install:
 		var vehicle := _vehicle_in_bay(entry.bay)
@@ -489,6 +494,10 @@ func weapon_level(item: StringName) -> int:
 		return 0
 	if item==&"light_mg":
 		return 8
+	if item==&"glock_auto":
+		return 4
+	if item==&"deagle":
+		return 5
 	if item==&"heavy_mg":
 		return 12
 	if item==&"flamethrower":

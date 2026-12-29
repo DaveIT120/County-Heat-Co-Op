@@ -54,7 +54,7 @@ func run() -> void:
 	p.teleport_on_foot(S+Vector3(0,0.95,0))
 	await frames(10)
 	for kind in storage.KINDS:
-		if kind=="closet":
+		if kind in ["closet","boot"]:
 			continue
 		var box = storage.build(storage,kind,"test_"+kind,S+Vector3(0,0,-1.6),0.0)
 		p.teleport_on_foot(S+Vector3(0,0.95,0))
@@ -99,7 +99,7 @@ func run() -> void:
 			if child.is_in_group("body_container"):
 				var kind: String = storage.kind_of(child)
 				boxes[kind] = int(boxes.get(kind,0))+1
-				if kind=="closet":
+				if kind in ["closet","boot"]:
 					closets.append(child)
 	print("  in 40 Häusern unten: ",boxes)
 	check(boxes.size()>=3 and closets.size()>5,"Behälter in den Häusern")

@@ -37,7 +37,7 @@ func refresh() -> void:
 	var book: RefCounted = quests.bonds()
 	if not book:
 		return
-	var now := str([person,quests.active,quests.offers.get(person,[]),book.met.keys(),book.points,quests.tracked,world.clock.day_index()])
+	var now := str([person,quests.active,quests.offers.get(person,[]),book.met.keys(),book.points,quests.tracked,world.clock.day_index(),world.tipoff.state() if person=="" else {}])
 	if now==_stamp:
 		return
 	_stamp = now
@@ -69,6 +69,7 @@ func _overview(quests: Node3D, book: RefCounted) -> void:
 
 
 func _all(quests: Node3D, book: RefCounted) -> void:
+	_police()
 	_overview(quests,book)
 	if not quests.active.is_empty():
 		_text(self,"Laufende Aufträge  %d/%d" % [quests.active.size(),quests.MAX_ACTIVE],16,GOLD)
@@ -88,6 +89,18 @@ func _all(quests: Node3D, book: RefCounted) -> void:
 		if not book.met.has(id):
 			var row := _row("","?????",quests.HINTS.get(quests.person(id).place,""),MUTED)
 			row.disabled = true
+
+
+## Die Polizei steht immer ganz oben: Sie holt Täter ab, egal in welchem Zustand.
+func _police() -> void:
+	_text(self,"Notruf",16,INK)
+	var tip: Dictionary = world.tipoff.state()
+	var row := _row("☎","Polizei",str(tip.text),Color("#7db8ff"))
+	row.name = "Polizei"
+	row.disabled = tip.blocked
+	row.pressed.connect(func():
+		world.tipoff.request_call()
+		_stamp = "")
 
 
 func _one(quests: Node3D, book: RefCounted) -> void:

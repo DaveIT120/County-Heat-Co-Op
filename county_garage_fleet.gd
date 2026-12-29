@@ -122,10 +122,11 @@ func _finish_spawn(car: Car, record: Dictionary, state: Dictionary) -> void:
 func restore_state(car: Node3D,state: Dictionary) -> void:
 	if state.is_empty():
 		return
-	car._receive_condition(state.condition,state.fuel,false,state.tires,state.tire_parts,state.parts,state.burning,state.wrecked,false,state.get("paint",Color.TRANSPARENT),state.get("paint_job"),state.get("mods"))
+	car._receive_condition(state.condition,state.fuel,false,state.tires,state.tire_parts,state.parts,state.burning,state.wrecked,false,state.get("paint",Color.TRANSPARENT),state.get("paint_job"),state.get("mods"),state.get("room",Vector2i.ONE))
 	if car.glass:
 		car.glass.set_hurt(state.get("glass",Vector4.ZERO))
-	car.trunk.snapshot(state.trunk,state.trunk_revision)
+	# Körper aus einem alten Spielstand gibt es nicht mehr.
+	car.trunk.snapshot(state.trunk.filter(func(slot): return not slot.has("body") or world.bodies._bodies.has(slot.body)),state.trunk_revision)
 	car.glovebox.snapshot(state.glovebox,state.glovebox_revision)
 	car.needs_hotwire = state.get("hotwire",false)
 	car.player_owned = state.owned
@@ -364,7 +365,7 @@ func garage_list(peer: int) -> Array:
 		var live := is_instance_valid(car)
 		var state: Dictionary = car_state(car) if live else record.state
 		var light := {}
-		for field in ["condition","fuel","tires","parts","paint","paint_job","mods"]:
+		for field in ["condition","fuel","tires","parts","paint","paint_job","mods","room"]:
 			if state.has(field):
 				light[field] = state[field]
 		var style := Sedan.civilian_variant(record.seed)
@@ -558,6 +559,6 @@ func reset_session() -> void:
 
 func car_state(car: Node3D) -> Dictionary:
 	return {"condition":car.condition,"fuel":car.fuel,"tires":car._wheel_health(),"tire_parts":car._wheel_parts(),
-		"parts":car.installed_parts.duplicate(),"glass":car.glass.hurt if car.glass else Vector4.ZERO,"paint":car.body_color,"paint_job":car.paint_job.duplicate(),"mods":car.mods.duplicate(),"burning":car.burning,"wrecked":car.wrecked,"owned":car.player_owned,"hotwire":car.needs_hotwire,
+		"parts":car.installed_parts.duplicate(),"glass":car.glass.hurt if car.glass else Vector4.ZERO,"paint":car.body_color,"paint_job":car.paint_job.duplicate(),"mods":car.mods.duplicate(),"room":car.storage_level,"burning":car.burning,"wrecked":car.wrecked,"owned":car.player_owned,"hotwire":car.needs_hotwire,
 		"trunk":car.trunk.inventory.slots.duplicate(true),"trunk_revision":car.trunk.revision,
 		"glovebox":car.glovebox.inventory.slots.duplicate(true),"glovebox_revision":car.glovebox.revision}

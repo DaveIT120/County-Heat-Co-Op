@@ -846,7 +846,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_flash.visible = _recoil > 0.79
 	# Rückstoß: schneller Hochschlag mit weichem Auslaufen, je Bauart verschieden stark.
 	var snap := _recoil * _recoil * (3.0 - 2.0 * _recoil)
-	var profile: Vector4 = RECOIL.get(_style, Vector4(0.21, 0.03, 0.04, 0.065))
+	var profile: Vector4 = Vector4(0.62, 0.09, 0.12, 0.085) if _weapon_id == &"deagle" else Vector4(0.13, 0.06, 0.04, 0.030) if _weapon_id == &"glock_auto" else RECOIL.get(_style, Vector4(0.21, 0.03, 0.04, 0.065))
 	var since := 1.0 - _recoil
 	var blow := smoothstep(0.0, 0.18, since) * (1.0 - smoothstep(0.30, 1.0, since)) if _recoil > 0.0 else 0.0
 	if _style == &"revolver":

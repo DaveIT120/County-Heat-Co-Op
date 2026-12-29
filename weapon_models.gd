@@ -40,6 +40,30 @@ static func build(root: Node3D, id: StringName, paint := {}) -> Dictionary:
 		Props.box(result.slide, Vector3(0.046, 0.009, 0.018), Vector3(0, 0.068, 0.004), mat.dark)
 		if id == &"compact_pistol":
 			root.scale = Vector3(0.94, 0.88, 0.86)
+		elif id == &"glock_auto":
+			# Kantiger schwarzer Schlitten mit Fenstern, langes Magazin, Umschalter.
+			Props.box(result.slide, Vector3(0.057, 0.046, 0.245), Vector3(0, 0.043, -0.102), mat.black)
+			for side in [-1, 1]:
+				Props.box(result.slide, Vector3(0.0585, 0.012, 0.030), Vector3(0, 0.052, -0.150 - 0.022 * side), mat.steel)
+			Props.box(root, Vector3(0.050, 0.020, 0.070), Vector3(0, 0.006, -0.165), mat.black)
+			Props.cylinder(result.slide, 0.007, 0.062, Vector3(0, 0.050, 0.006), mat.steel).rotation.z = PI * 0.5
+			for child: Node3D in result.magazine.get_children():
+				if child == result.stock_feed:
+					Props.box(child, Vector3(0.044, 0.120, 0.052), Vector3(0, -0.060, 0), mat.black)
+					Props.box(child, Vector3(0.050, 0.012, 0.060), Vector3(0, -0.124, 0), mat.poly)
+		elif id == &"deagle":
+			# Schwerer, dreieckiger Lauf aus blankem Stahl.
+			var bright := Props.material("#b9bec2", 0.78, 0.26)
+			Props.box(result.slide, Vector3(0.060, 0.056, 0.250), Vector3(0, 0.043, -0.105), bright)
+			Props.box(result.slide, Vector3(0.038, 0.012, 0.246), Vector3(0, 0.076, -0.105), bright)
+			Props.box(result.slide, Vector3(0.020, 0.006, 0.246), Vector3(0, 0.084, -0.105), mat.steel)
+			Props.box(root, Vector3(0.054, 0.034, 0.215), Vector3(0, 0.004, -0.090), bright)
+			Props.cylinder(result.slide, 0.015, 0.020, Vector3(0, 0.052, -0.236), mat.black).rotation.x = PI * 0.5
+			for side in [-1, 1]:
+				Props.box(root, Vector3(0.005, 0.085, 0.052), Vector3(side * 0.029, -0.050, 0.004), mat.wood_dark).rotation.x = deg_to_rad(13.0)
+			muzzle = -0.246
+			top = 0.085
+			root.scale = Vector3(1.14, 1.16, 1.20)
 		elif id == &"heavy_pistol":
 			root.scale = Vector3(1.08, 1.0, 1.14)
 	elif style == &"revolver":
@@ -439,6 +463,10 @@ static func _launcher(root: Node3D, style: StringName, mat: Dictionary) -> Dicti
 		for z in [-0.35,0.05]:
 			_tube(root,0.056,0.020,Vector3(0,0.070,z),mat.black)
 		Props.box(slide,Vector3(0.020,0.030,0.060),Vector3(0.022,0.0,0.0),mat.black)
+		# Visier auf einem Steg über dem Rohr: Beim Zielen bleiben Rohr und Sprengkopf unter der Blickachse.
+		for z in [-0.42,0.0]:
+			Props.box(root,Vector3(0.012,0.070,0.030),Vector3(0,0.155,z),mat.dark)
+		Props.box(root,Vector3(0.022,0.010,0.46),Vector3(0,0.187,-0.21),mat.dark)
 		# Die Rakete steckt vorn im Rohr.
 		_tube(feed,0.040,0.10,Vector3(0,0.100,-0.46),mat.steel)
 		Props.taper(feed,0.062,0.008,0.17,1.0,Vector3(0,0.100,-0.58),Props.material("#7a2f22",0.1,0.7)).rotation.x = -PI*0.5
@@ -461,7 +489,7 @@ static func _launcher(root: Node3D, style: StringName, mat: Dictionary) -> Dicti
 		pilot.emission = Color("#ff8a2a")
 		pilot.emission_energy_multiplier = 1.6
 		Props.taper(root,0.010,0.002,0.045,1.0,Vector3(0,0.034,-0.665),pilot).rotation.x = -PI*0.5
-	return {"parts":{"slide":slide,"front":front,"magazine":magazine,"stock_feed":feed},"length":0.72,"muzzle":muzzle,"top":0.125 if rocket else 0.098}
+	return {"parts":{"slide":slide,"front":front,"magazine":magazine,"stock_feed":feed},"length":0.72,"muzzle":muzzle,"top":0.192 if rocket else 0.098}
 
 
 static func pose_mount(model: Dictionary, weight: float) -> void:

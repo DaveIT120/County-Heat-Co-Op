@@ -233,6 +233,14 @@ func _physics_process(delta: float) -> void:
 			fallen.remove_at(i)
 
 
+## Art des Täters oder &"".
+func culprit_kind(actor: Node) -> StringName:
+	var record: Dictionary = world.extras.record_of(actor)
+	if record.is_empty():
+		return &""
+	return record.kind if record.kind in CRIMINALS else &"crook" if record.data.get("role",{}).get("criminal",false) else &""
+
+
 func _criminal(actor: Citizen) -> bool:
 	var record: Dictionary = world.extras.record_of(actor)
 	return not record.is_empty() and (record.kind in CRIMINALS or record.data.get("role",{}).get("criminal",false))
@@ -312,8 +320,10 @@ func _resolve(entry: Dictionary, actor: Citizen) -> void:
 		var kind: StringName = world.extras.record_of(actor).kind
 		if kind==&"thief":
 			world.characters._give_back(world.extras.record_of(actor))
-		if kind!=&"gang" and int(entry.by)>0 and world.players.has_node(str(entry.by)):
-			world.market.reward(int(entry.by),{&"thief":80,&"psycho":400,&"crooked":250}.get(kind,60),20,{&"thief":"Dieb festgenommen",&"psycho":"Mörder gefasst",&"crooked":"Korrupten Polizisten überführt"}.get(kind,"Festnahme"))
+		if entry.has("tip"):
+			world.tipoff.reward(int(entry.tip),kind,world.tipoff.CALLED)
+		elif kind!=&"gang" and int(entry.by)>0 and world.players.has_node(str(entry.by)):
+			world.market.reward(int(entry.by),int(world.tipoff.VALUE.get(kind,60)),20,{&"thief":"Dieb festgenommen",&"psycho":"Mörder gefasst",&"crooked":"Korrupten Polizisten überführt"}.get(kind,"Festnahme"))
 		world.extras.remove(int(actor.get_meta("extra")))
 		return
 	_wake(entry,actor,false)

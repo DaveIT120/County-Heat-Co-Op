@@ -187,6 +187,8 @@ func _move_shots(delta: float) -> void:
 		if shot.rocket:
 			var spec: Dictionary = TANK_ROUND if shot.kind==&"tank" else ROCKET
 			shot.velocity.y -= float(spec.drop)*delta
+			if shot.kind==&"rocket" and shot.peer>0:
+				_seek(shot,delta)
 			var next: Vector3 = shot.at+shot.velocity*delta
 			var hit := _rocket_hit(shot,next) if age>0.02 else _ray(shot.at,next)
 			shot.trail -= delta
@@ -230,6 +232,22 @@ func _remove(shot: Dictionary) -> void:
 		shot.node.queue_free()
 
 
+## Raketen ziehen leicht auf einen Hubschrauber zu, auf den man gezielt hat.
+func _seek(shot: Dictionary, delta: float) -> void:
+	var way: Vector3 = shot.velocity.normalized()
+	var best := 0.17
+	var goal := Vector3.INF
+	for unit in world.population._air_units.values():
+		var offset: Vector3 = unit.global_position+Vector3.UP*1.1-shot.at
+		var angle := way.angle_to(offset)
+		if offset.length_squared()<190.0*190.0 and angle<(best if offset.length()>14.0 else 0.7):
+			best = angle
+			goal = offset
+	if goal.is_finite():
+		var speed: float = shot.velocity.length()
+		shot.velocity = way.slerp(goal.normalized(),minf(1.0,2.4*delta/maxf(way.angle_to(goal),0.001))).normalized()*speed
+
+
 ## Trifft die Rakete etwas? Figuren und Autos zählen, der eigene Schütze nicht.
 func _rocket_hit(shot: Dictionary, next: Vector3) -> Dictionary:
 	var skip: Array[RID] = []
@@ -242,6 +260,13 @@ func _rocket_hit(shot: Dictionary, next: Vector3) -> Dictionary:
 		skip.append(shot.tank.get_rid())
 	var query := PhysicsRayQueryParameters3D.create(shot.at,next,1|16,skip)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() and shot.peer>0:
+		# Annäherungszünder: Ein Hubschrauber ist in Bewegung, knapp daneben reicht.
+		for unit in world.population._air_units.values():
+			var middle: Vector3 = unit.global_position+Vector3.UP*1.1
+			var near := Geometry3D.get_closest_point_to_segment(middle,shot.at,next)
+			if near.distance_squared_to(middle)<3.2*3.2:
+				return {"position":near,"normal":Vector3.UP,"collider":unit}
 	if hit.is_empty():
 		for player: CharacterBody3D in world.players.get_children():
 			if player.get_multiplayer_authority()!=shot.peer and Geometry3D.get_closest_point_to_segment(player.global_position,shot.at,next).distance_to(player.global_position)<0.75:
@@ -270,6 +295,7 @@ func explode(at: Vector3, reach: float, peer: int, normal := Vector3.UP, power :
 	for actor in get_tree().get_nodes_in_group("county_actor"):
 		if actor.health>0 and actor.global_position.distance_squared_to(at)<(reach+1.0)*(reach+1.0) and _open(at,actor.global_position+Vector3.UP):
 			actor.receive_blast(at,0.5+reach*(3.0 if actor==direct else 1.6*power),peer)
+			_count(actor,peer)
 			if actor.health>0 and randf()<0.45:
 				burn_actor(actor,peer)
 	var traffic: Node = world.population.road_traffic
@@ -282,6 +308,7 @@ func explode(at: Vector3, reach: float, peer: int, normal := Vector3.UP, power :
 			car.glass.blast(share)
 		if share*130.0*power>=car.condition.x:
 			traffic.kill_driver(car,peer,car.global_position+Vector3.UP*1.2,at,4,false)
+		car.set_meta("blame",peer)
 		car.condition.x = maxf(0.0,car.condition.x-share*130.0*power)
 		car._update_damage_state(0.0)
 		car._publish_condition()
@@ -292,6 +319,8 @@ func explode(at: Vector3, reach: float, peer: int, normal := Vector3.UP, power :
 		for unit in world.population._air_units.values():
 			if is_instance_valid(unit) and unit.global_position.distance_to(at)<reach+3.0:
 				world.population.air_hit(unit,99)
+				if peer>0:
+					world.crime.killed(peer,true,unit.global_position)
 	if world.get("tanks"):
 		world.tanks.blast(at,reach,peer,direct,power)
 	if world.get("gangs"):
@@ -303,6 +332,12 @@ func explode(at: Vector3, reach: float, peer: int, normal := Vector3.UP, power :
 	_burn_things(at,reach*0.55,peer,0.55)
 	world.population.gunshot(at,peer)
 	world.security.hear(at,75.0,peer)
+
+
+## Wer durch Explosion oder Feuer stirbt, zählt für die Fahndung wie ein Erschossener.
+func _count(actor: Node3D, peer: int) -> void:
+	if peer>0 and actor.health<=0 and world.players.has_node(str(peer)):
+		world.crime.killed(peer,bool(actor.get("uniform")),actor.global_position)
 
 
 func _open(from: Vector3, to: Vector3) -> bool:
@@ -317,16 +352,15 @@ func _shatter(window: StaticBody3D, at: Vector3, reach: float, peer: int) -> voi
 			world.field_site.break_window(window,window.shape_owner_get_shape_index(shape,0),peer)
 
 
-@rpc("authority","call_remote","reliable")
-func _boom(at: Vector3, reach: float, normal: Vector3, power: float) -> void:
-	Sounds.play_at(self,&"car_blast",at,150.0,5.0,randf_range(0.86,1.0))
+## Druckwelle am eigenen Spieler. inside: Er saß im Wagen, der gerade hochgeht, und bekommt alles ab.
+func _hurt_own(at: Vector3, reach: float, power: float, inside := false) -> void:
 	var player := _own_player()
 	if player:
-		var gap: float = player.global_position.distance_to(at)
+		var gap: float = 0.0 if inside else player.global_position.distance_to(at)
 		_shake = maxf(_shake,clampf(1.0-gap/(reach*4.5),0.0,1.0)*0.9)
-		if gap<reach and player.health>0 and _open(at,player.global_position):
+		if gap<reach and player.health>0 and not player.invulnerable() and (inside or _open(at,player.global_position)):
 			var share := 1.0-gap/reach
-			if is_instance_valid(player.vehicle):
+			if is_instance_valid(player.vehicle) and not inside:
 				share *= 0.35
 			player.take_bullet(4 if share>0.55 else 1,player.global_position,at)
 			player.apply_damage(roundi(lerpf(12.0,145.0,share)*power),at,&"blast")
@@ -335,6 +369,18 @@ func _boom(at: Vector3, reach: float, normal: Vector3, power: float) -> void:
 					player.lose_arm(at.direction_to(player.global_position)*3.0)
 				var away := at.direction_to(player.global_position+Vector3.UP*0.4)
 				world.tumble.knock((away+Vector3.UP*0.45).normalized()*lerpf(5.0,19.0,share)*power)
+
+
+## Ein Wagen explodiert, Schaden wie bei einer Granate. riders: wer im letzten Moment noch darin saß.
+@rpc("authority","call_remote","reliable")
+func car_blast(at: Vector3, riders: Array) -> void:
+	_hurt_own(at,6.5,0.8,multiplayer.get_unique_id() in riders)
+
+
+@rpc("authority","call_remote","reliable")
+func _boom(at: Vector3, reach: float, normal: Vector3, power: float) -> void:
+	Sounds.play_at(self,&"car_blast",at,150.0,5.0,randf_range(0.86,1.0))
+	_hurt_own(at,reach,power)
 	if not _near_view(at,170.0):
 		return
 	_flash.global_position = at+normal*0.6
@@ -451,6 +497,7 @@ func flame(peer: int, from: Vector3, way: Vector3) -> void:
 	var hit := _ray(from,from+way*10.0)
 	if not hit.is_empty():
 		if hit.collider is CharacterBody3D and hit.collider.is_in_group("county_vehicle") and not hit.collider.wrecked:
+			hit.collider.set_meta("blame",peer)
 			hit.collider.condition.x = maxf(0.0,hit.collider.condition.x-2.6)
 			hit.collider._update_damage_state(0.0)
 		elif randf()<0.34:
@@ -593,6 +640,7 @@ func _act_burning(actor: Node3D, path: NodePath, delta: float) -> void:
 	actor.fatal_point = actor.global_position+Vector3.UP
 	actor.fatal_impulse = -actor.global_basis.z*1.5
 	actor.suffer(actor.health+400,actor.global_position,fire.peer,0.0)
+	_count(actor,int(fire.peer))
 
 
 ## Holz in der Nähe fängt Feuer: Türen, Schränke, eigene Möbel (Host).
