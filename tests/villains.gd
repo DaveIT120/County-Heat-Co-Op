@@ -102,4 +102,5 @@ func run() -> void:
 				p.global_position = Vector3(spot.at)+Vector3.UP*0.92; p.running = false; w.guests._slipped = 0.0; w.guests._slip(0.01); check(w.guests._slipped==0.0,"Gehen ist sicher"); p.set_physics_process(true); await frames(10); p.global_position = Vector3(spot.at)+Vector3.UP*0.92; p.running = true; w.guests._slip(0.01); print("  Boden: ",p.is_on_floor()); check(w.guests._slipped>0.0 or not p.is_on_floor(),"wer rennt, rutscht aus"); await frames(150)
 			&"zocker": w.characters.shooting(foe.global_position+Vector3(2,0,0)); await frames(60); check(g.label=="Streamt" and foe.panic_until<0.0,"hört keinen Schuss"); g.data.film = 8.9; p.teleport_on_foot(foe.global_position+Vector3(1.8,0.95,0)); check(await until(func(): return g.data.get("told",false),6.0),"der Chat ruft die Polizei")
 		await clear()
+	var gone := Node3D.new(); w.add_child(gone); var stray: Dictionary = w.guests.place(&"putzkraft",SPOT); stray.data.home = gone; gone.free(); check(w.guests._stroll(stray).is_finite(),"abgebautes Haus stört niemanden"); await clear()
 	print("failures: ",failures); quit(failures)

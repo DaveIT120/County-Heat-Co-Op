@@ -207,7 +207,7 @@ func _dress(body: Node3D, kind: StringName) -> void:
 
 ## Nächster Platz im selben Stockwerk.
 func _stroll(record: Dictionary) -> Vector3:
-	var site: Node3D = record.data.home
+	var site: Variant = record.data.home
 	if not is_instance_valid(site):
 		return world.extras.fit(record.data.at+Vector3(randf_range(-6,6),0,randf_range(-6,6)))
 	var plan: Dictionary = site.generated_floor(0)
