@@ -490,5 +490,9 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - `county_villains.gd`: ten types, each with one announced ability and a counter. Four come with the police from three stars (Blitzer, Rammbock, Nadel, Nebelkrähe), three with a gang that is already fighting (Zündler, Knallfrosch, Einpeitscher), three hunt masked players without stars, at most one every seven minutes (Fallensteller, Kettenhund, Schattenklinge). They ignore players without mask and stars unless attacked.
 - New type: row in `KINDS`, `_do_<kind>`, `drops`, `dress`, an entry in `bestiary.gd`, and the name in `SPAWN_NPCS`. `/spawn rammbock` and so on attack at once. `tests/villains.gd`.
 
+## Gun sounds
+- Every gun has its own shot, three takes each, cut from real recordings of the CC0 Free Firearm Sound Library (`assets/audio/shots`, sources in `assets/audio/SOURCES.md`). Which recording belongs to which gun is the table `G` in `tools/sounds/make_guns.py`; run it with the path of the library, then pack the takes with `pack_guns.gd`.
+- `Sounds.play_shot()` in `field_audio.gd` picks the take, a silenced version, or beyond 55 m a distant one. A new gun needs a row in `G`. `tests/gun_sounds.gd` finds missing ones.
+
 ## House guests
 - `house_guests.gd`: about four in ten homes have one of five special residents per day. Sleepwalker (running, shots or bumping wake him), Opa Flinte (asleep in his chair with a sawed-off), collector (intimidate her and she hands over a treasure), cleaner (running over wet floor makes you slip), gamer (hears nothing, but his stream reports masked players after nine seconds in view).

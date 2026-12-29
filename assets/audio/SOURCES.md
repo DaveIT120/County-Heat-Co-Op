@@ -36,3 +36,6 @@ The project ships mono WAV edits of these recordings. The edits select individua
 
 ## water/
 Selbst berechnet mit `tools/sounds/make_water.py` (keine fremden Aufnahmen): `splash_1/2`, `stroke`, `bubbles_1/2`, `under` (Schleife).
+
+## shots/
+Schüsse aller Waffen: [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) von Ben Jaszczak und Team (Still North Media), CC0 1.0. Geladen aus der Kopie [buddingmonkey/FreeFirearmsSFXLibrary](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary) (Lizenzdatei CC0 liegt dort bei). Geschnitten, gestimmt und gemischt mit `tools/sounds/make_guns.py`; dort steht je Waffe, welche Aufnahme benutzt wird. `flame_*` ist berechnet, `rocket_*` und `tank_*` sind aus Aufnahme und berechnetem Schub gemischt.

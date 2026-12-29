@@ -1839,8 +1839,7 @@ func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedV
 		visible_muzzle = true
 	if _peer>0 and weapon not in Catalog.HUSHED:
 		_player_blast(_peer,from,direction,weapon,quiet)
-	var cue := Sounds.shot(weapon,quiet)
-	Sounds.play_at(self,cue,from,28.0 if quiet else 120.0 if cue==&"shotgun" else 90.0,-13.0 if quiet else 3.0 if cue==&"shotgun" else -2.0,randf_range(0.96,1.04))
+	Sounds.play_shot(self,weapon,from,quiet)
 	if Catalog.weapon(weapon).style==&"pump":
 		_rack(from)
 	var wet := 0

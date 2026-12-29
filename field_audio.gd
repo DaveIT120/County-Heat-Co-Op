@@ -125,8 +125,24 @@ static var _cache := {}
 static var _last_variant := {}
 
 
+## Eine der Aufnahmen einer Waffe, nie zweimal dieselbe hintereinander.
+static func _take(id: StringName) -> AudioStreamWAV:
+	if not _cache.has(id):
+		_cache[id] = load(ROOT+"shots/%s.res" % str(id).trim_prefix("shot_"))
+	var takes: AudioStreamRandomizer = _cache[id]
+	if not takes:
+		return null
+	var pick := randi_range(0,takes.streams_count-1)
+	if pick==int(_last_variant.get(id,-1)):
+		pick = (pick+1)%takes.streams_count
+	_last_variant[id] = pick
+	return takes.get_stream(pick)
+
+
 static func track(id: StringName) -> AudioStreamWAV:
 	var names: Array = CLIPS.get(id,[])
+	if names.is_empty() and str(id).begins_with("shot_"):
+		return _take(id)
 	if names.is_empty():
 		push_error("Missing sound cue %s" % id)
 		return null
@@ -147,15 +163,44 @@ static func track(id: StringName) -> AudioStreamWAV:
 	return _cache[file]
 
 
-static func shot(weapon: StringName, quiet: bool) -> StringName:
+## Eigene Aufnahmen je Waffe (assets/audio/shots, tools/sounds/make_guns.py). far: von weitem klingt es dumpf und hallt nach.
+static func shot(weapon: StringName, quiet: bool, far := false) -> StringName:
 	if weapon==&"crossbow":
 		return &"crossbow"
+	var family := _family(weapon)
 	if quiet:
-		return &"suppressed_shot"
+		return StringName("shot_quiet_"+(family if family in ["pistol","shotgun"] else "pistol" if family=="smg" else "rifle"))
+	return StringName("shot_far_"+family) if far else StringName("shot_"+str(weapon))
+
+
+static func _family(weapon: StringName) -> String:
 	var style: StringName = preload("res://weapon_catalog.gd").weapon(weapon).style
-	if style in [&"pump",&"tube",&"break"] or weapon in [&"deagle",&"anti_rifle",&"flare_pistol"]:
-		return &"shotgun"
-	return &"pistol" if style in [&"pistol",&"revolver",&"smg"] else &"rifle"
+	if style in [&"pump",&"tube",&"break"] or weapon==&"flare_pistol":
+		return "shotgun"
+	if style in [&"bolt",&"mounted"] or weapon in [&"deagle",&"marksman_rifle",&"silent_rifle",&"battle_rifle"]:
+		return "big"
+	if style==&"smg" or weapon in [&"glock_auto",&"bullpup_smg"]:
+		return "smg"
+	return "pistol" if style in [&"pistol",&"revolver"] else "rifle"
+
+
+## Ab hier hört man statt des Knalls nur noch den fernen Schuss.
+const FAR := 55.0
+
+
+## Ein Schuss in der Welt: Aufnahme, Lautstärke und Reichweite passen zur Waffe und zur Entfernung.
+static func play_shot(parent: Node3D, weapon: StringName, at: Vector3, quiet: bool) -> void:
+	var camera := parent.get_viewport().get_camera_3d()
+	var far := camera!=null and camera.global_position.distance_squared_to(at)>FAR*FAR
+	var family := _family(weapon)
+	var loud: float = {"pistol":-2.0,"smg":-3.0,"rifle":-1.0,"big":3.0,"shotgun":2.0}[family]
+	var reach: float = {"pistol":120.0,"smg":120.0,"rifle":150.0,"big":200.0,"shotgun":150.0}[family]
+	if weapon==&"crossbow":
+		play_at(parent,&"crossbow",at,28.0,-13.0,randf_range(0.96,1.04))
+	elif quiet:
+		play_at(parent,shot(weapon,true),at,28.0,-11.0,randf_range(0.97,1.03))
+	else:
+		play_at(parent,shot(weapon,false,far),at,reach,loud+(4.0 if far else 0.0),randf_range(0.975,1.025))
 
 
 static func play_effect(parent: Node, id: StringName, volume := -6.0, pitch := 1.0) -> void:
@@ -191,13 +236,21 @@ static func play_at(parent: Node3D, id: StringName, at: Vector3, reach: float, v
 			source = voice
 			break
 	if not source:
-		if players.size()>=24:
-			return
-		source = AudioStreamPlayer3D.new()
-		source.bus = &"Effects"
-		parent.add_child(source)
-		players.append(source)
-		parent.set_meta("world_sound_players",players)
+		if players.size()<28:
+			source = AudioStreamPlayer3D.new()
+			source.bus = &"Effects"
+			parent.add_child(source)
+			players.append(source)
+			parent.set_meta("world_sound_players",players)
+		else:
+			# Alle belegt: Den Ausklang nehmen, der am weitesten ist, statt den neuen Knall zu verschlucken.
+			var oldest := 0.30
+			for voice: AudioStreamPlayer3D in players:
+				if voice.get_playback_position()>oldest:
+					oldest = voice.get_playback_position()
+					source = voice
+			if not source:
+				return
 	source.stream = track(id)
 	source.volume_db = volume
 	source.pitch_scale = pitch

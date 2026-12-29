@@ -177,7 +177,7 @@ func _fly(id: int, kind: StringName, at: Vector3, velocity: Vector3, peer: int) 
 			var fin := Props.box(model,Vector3(0.012,0.10,0.09),Vector3(0,0.06,0.19).rotated(Vector3.BACK,i*PI*0.5),steel)
 			fin.rotation.z = i*PI*0.5
 		model.look_at(at+velocity)
-		Sounds.play_at(self,&"heist_van_slide",at,70.0,-2.0,1.8)
+		Sounds.play_at(self,&"shot_tank" if kind==&"tank" else &"shot_rocket",at,220.0 if kind==&"tank" else 140.0,6.0 if kind==&"tank" else 2.0,randf_range(0.96,1.04))
 	else:
 		preload("res://item_models.gd").build(model,kind)
 	_flying.append({"id":id,"kind":kind,"at":at,"velocity":velocity,"peer":peer,"node":model,"born":now,"rocket":rocket,"rest":false,"trail":0.0})
@@ -562,10 +562,16 @@ func flame(peer: int, from: Vector3, way: Vector3) -> void:
 			ignite(drop.position,peer,randf_range(3.0,6.0))
 
 
+var _roared := 0
+
+
 @rpc("authority","call_remote","unreliable")
 func _show_flame(from: Vector3, way: Vector3) -> void:
 	if not _near_view(from,90.0):
 		return
+	if Time.get_ticks_msec()-_roared>430:
+		_roared = Time.get_ticks_msec()
+		Sounds.play_at(self,&"shot_flame",from,45.0,0.0,randf_range(0.92,1.08))
 	for i in 4:
 		var off := Vector3(randf_range(-1,1),randf_range(-1,1),randf_range(-1,1))*0.09
 		puff(from+way*randf_range(0.0,0.5),(way+off)*randf_range(13.0,17.0),randf_range(0.42,0.66),0.07,randf_range(0.65,1.0),1,1.1)
