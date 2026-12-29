@@ -41,7 +41,9 @@ static func mask(root: Node3D, id: StringName, dyes := {}) -> Material:
 		child.queue_free()
 	var look := Outfits.item(id)
 	var cloth := Props.material(Outfits.color(id,dyes,"#25292d").to_html(false))
-	if look.get("full",false):
+	if look.has("form"):
+		_heist(root,look.form,cloth,Outfits.color(id,dyes))
+	elif look.get("full",false):
 		var hole := Props.material("#15181a")
 		var shade := Props.material(Outfits.color(id,dyes).darkened(0.16).to_html(false))
 		Props.box(root, Vector3(0.232, 0.222, 0.022), Vector3(0, 0.070, -0.036), cloth)
@@ -52,6 +54,201 @@ static func mask(root: Node3D, id: StringName, dyes := {}) -> Material:
 			Props.box(root, Vector3(0.014, 0.034, 0.170), Vector3(side * 0.119, 0.070, 0.045), hole)
 		Props.box(root, Vector3(0.082, 0.010, 0.006), Vector3(0, 0.000, -0.047), hole)
 	return cloth
+
+
+## Überfallmasken. Gesicht von -0,04 bis 0,18 hoch, Augen bei ±0,053 / 0,104, vorn ist -Z.
+static func _heist(root: Node3D, form: StringName, skin: Material, tint: Color) -> void:
+	var hole := Props.material("#101214")
+	var shade := Props.material(tint.darkened(0.22).to_html(false))
+	var light := Props.material(tint.lightened(0.30).to_html(false))
+	var put := func(size: Vector3, at: Vector3, paint: Material, turn := Vector3.ZERO) -> MeshInstance3D:
+		var part := Props.box(root,size,at,paint)
+		part.rotation = turn
+		return part
+	var disc := func(radius: float, deep: float, at: Vector3, paint: Material) -> MeshInstance3D:
+		var part := Props.cylinder(root,radius,deep,at,paint)
+		part.rotation.x = PI*0.5
+		return part
+	# Schale: Front, Schläfen, Kinn; dahinter der Riemen.
+	put.call(Vector3(0.236,0.226,0.022),Vector3(0,0.070,-0.036),skin)
+	put.call(Vector3(0.180,0.020,0.024),Vector3(0,-0.050,-0.030),shade)
+	put.call(Vector3(0.190,0.018,0.024),Vector3(0,0.190,-0.030),skin)
+	for side in [-1,1]:
+		put.call(Vector3(0.016,0.200,0.070),Vector3(side*0.120,0.072,-0.006),shade)
+		put.call(Vector3(0.014,0.034,0.130),Vector3(side*0.119,0.070,0.080),hole)
+	match form:
+		&"pig":
+			disc.call(0.046,0.036,Vector3(0,0.044,-0.062),light)
+			for side in [-1,1]:
+				disc.call(0.011,0.006,Vector3(side*0.017,0.044,-0.082),hole)
+				put.call(Vector3(0.040,0.030,0.006),Vector3(side*0.055,0.108,-0.049),hole)
+				put.call(Vector3(0.046,0.010,0.010),Vector3(side*0.055,0.132,-0.051),shade,Vector3(0,0,side*-0.35))
+				put.call(Vector3(0.062,0.062,0.018),Vector3(side*0.086,0.214,-0.026),skin,Vector3(0.25,0,side*0.55))
+				put.call(Vector3(0.036,0.036,0.008),Vector3(side*0.086,0.210,-0.040),light,Vector3(0.25,0,side*0.55))
+				disc.call(0.016,0.004,Vector3(side*0.088,0.042,-0.049),Props.material("#d8637a"))
+			# Münzschlitz mit halb steckender Münze
+			put.call(Vector3(0.060,0.010,0.028),Vector3(0,0.202,-0.032),hole)
+			put.call(Vector3(0.034,0.034,0.007),Vector3(0,0.214,-0.032),Props.material("#e0b23a",0.2,0.4),Vector3(0,0,0.785))
+			put.call(Vector3(0.070,0.008,0.006),Vector3(0,-0.012,-0.049),shade)
+		&"owl":
+			var gold := Props.material("#f0b62c",0.2,0.35)
+			var cream := Props.material("#e2cfa6")
+			for side in [-1,1]:
+				disc.call(0.054,0.014,Vector3(side*0.055,0.104,-0.052),cream)
+				disc.call(0.038,0.016,Vector3(side*0.055,0.104,-0.056),gold)
+				disc.call(0.020,0.018,Vector3(side*0.055,0.104,-0.060),hole)
+				for i in 3:
+					put.call(Vector3(0.020,0.070-i*0.014,0.012),Vector3(side*(0.066+i*0.020),0.196+i*0.012,-0.036+i*0.004),shade if i%2==0 else skin,Vector3(0,0,side*-(0.30+i*0.18)))
+				put.call(Vector3(0.084,0.016,0.020),Vector3(side*0.052,0.158,-0.056),shade,Vector3(0,0,side*0.42))
+			put.call(Vector3(0.030,0.050,0.040),Vector3(0,0.062,-0.066),Props.material("#3a2f28"),Vector3(0.5,0,0))
+			for row in 3:
+				for k in 4+row%2:
+					put.call(Vector3(0.034,0.022,0.008),Vector3((k-(3+row%2)*0.5)*0.048,0.026-row*0.026,-0.049-row*0.001),cream if (k+row)%2==0 else shade)
+		&"vault":
+			var steel := Props.material("#c3ccd2",0.2,0.4)
+			var brass := Props.material("#c39a3f",0.2,0.4)
+			for x in [-1,1]:
+				for y in 4:
+					disc.call(0.008,0.010,Vector3(x*0.104,-0.022+y*0.062,-0.050),steel)
+			disc.call(0.092,0.016,Vector3(0,0.070,-0.052),Props.material(tint.darkened(0.45).to_html(false)))
+			for side in [-1,1]:
+				put.call(Vector3(0.056,0.018,0.010),Vector3(side*0.055,0.112,-0.062),hole)
+				put.call(Vector3(0.062,0.008,0.012),Vector3(side*0.055,0.126,-0.062),steel)
+			# Handrad als Nase, Zahlenschloss auf der Stirn
+			disc.call(0.018,0.034,Vector3(0,0.052,-0.076),brass)
+			for i in 3:
+				put.call(Vector3(0.100,0.009,0.009),Vector3(0,0.052,-0.084),steel,Vector3(0,0,i*PI/3.0))
+				for end in [-1,1]:
+					put.call(Vector3(0.014,0.014,0.014),Vector3(cos(i*PI/3.0)*0.052*end,0.052+sin(i*PI/3.0)*0.052*end,-0.086),brass)
+			disc.call(0.020,0.014,Vector3(0,0.164,-0.054),hole)
+			for i in 8:
+				put.call(Vector3(0.003,0.008,0.004),Vector3(sin(i*TAU/8.0)*0.015,0.164+cos(i*TAU/8.0)*0.015,-0.063),steel,Vector3(0,0,-i*TAU/8.0))
+			for side in [-1,1]:
+				put.call(Vector3(0.022,0.050,0.030),Vector3(side*0.126,0.020+0.100*float(side>0),-0.030),steel)
+		&"card":
+			var red := Props.material("#b8232c")
+			var gold := Props.material("#d8a838",0.2,0.4)
+			put.call(Vector3(0.212,0.004,0.004),Vector3(0,0.172,-0.049),red)
+			put.call(Vector3(0.212,0.004,0.004),Vector3(0,-0.034,-0.049),red)
+			for side in [-1,1]:
+				put.call(Vector3(0.004,0.206,0.004),Vector3(side*0.106,0.070,-0.049),red)
+				put.call(Vector3(0.050,0.050,0.007),Vector3(side*0.053,0.104,-0.050),red,Vector3(0,0,PI*0.25))
+				put.call(Vector3(0.036,0.018,0.007),Vector3(side*0.053,0.104,-0.054),hole)
+				put.call(Vector3(0.013,0.013,0.005),Vector3(side*0.092,0.156 if side<0 else -0.018,-0.050),red,Vector3(0,0,PI*0.25))
+				put.call(Vector3(0.056,0.012,0.012),Vector3(side*0.034,0.022,-0.054),hole,Vector3(0,0,side*0.30))
+			put.call(Vector3(0.016,0.050,0.016),Vector3(0,0.066,-0.056),shade)
+			put.call(Vector3(0.026,0.040,0.012),Vector3(0,-0.024,-0.054),hole)
+			put.call(Vector3(0.040,0.007,0.006),Vector3(0,0.004,-0.050),red)
+			put.call(Vector3(0.214,0.026,0.050),Vector3(0,0.206,-0.020),gold)
+			for i in 5:
+				put.call(Vector3(0.022,0.050 if i%2==0 else 0.030,0.014),Vector3(-0.086+i*0.043,0.236 if i%2==0 else 0.226,-0.036),gold)
+				put.call(Vector3(0.012,0.012,0.012),Vector3(-0.086+i*0.043,0.206,-0.048),red,Vector3(0,0,PI*0.25))
+		&"robot":
+			var steel := Props.material("#b9c2c6",0.2,0.4)
+			var lamp := Props.material("#ffd84a")
+			lamp.emission_enabled = true
+			lamp.emission = Color("#ffc22a")
+			lamp.emission_energy_multiplier = 1.3
+			put.call(Vector3(0.210,0.066,0.012),Vector3(0,0.106,-0.050),hole)
+			for side in [-1,1]:
+				disc.call(0.028,0.012,Vector3(side*0.053,0.106,-0.056),steel)
+				disc.call(0.020,0.014,Vector3(side*0.053,0.106,-0.058),lamp)
+				disc.call(0.006,0.008,Vector3(side*0.100,0.170,-0.049),steel)
+				disc.call(0.006,0.008,Vector3(side*0.100,-0.030,-0.049),steel)
+				var ear := Props.cylinder(root,0.030,0.030,Vector3(side*0.138,0.078,0.010),steel)
+				ear.rotation.z = PI*0.5
+			put.call(Vector3(0.130,0.050,0.010),Vector3(0,0.010,-0.050),steel)
+			for i in 5:
+				put.call(Vector3(0.012,0.040,0.006),Vector3(-0.048+i*0.024,0.010,-0.056),hole)
+			put.call(Vector3(0.018,0.026,0.018),Vector3(0,0.062,-0.054),shade)
+			Props.cylinder(root,0.005,0.070,Vector3(0.060,0.230,-0.026),steel)
+			Props.ellipsoid(root,Vector3(0.013,0.013,0.013),Vector3(0.060,0.270,-0.026),Props.material("#d8372a"))
+			put.call(Vector3(0.050,0.012,0.006),Vector3(-0.060,0.154,-0.049),Props.material("#d8372a"))
+		&"shark":
+			var belly := Props.material("#e6ebec")
+			var tooth := Props.material("#fbf8ee")
+			var gum := Props.material("#a83a40")
+			put.call(Vector3(0.190,0.060,0.060),Vector3(0,0.138,-0.072),skin,Vector3(-0.18,0,0))
+			put.call(Vector3(0.130,0.040,0.050),Vector3(0,0.136,-0.116),skin,Vector3(-0.18,0,0))
+			put.call(Vector3(0.200,0.022,0.030),Vector3(0,0.098,-0.060),belly)
+			put.call(Vector3(0.190,0.092,0.010),Vector3(0,0.034,-0.050),gum)
+			put.call(Vector3(0.150,0.056,0.006),Vector3(0,0.036,-0.057),hole)
+			for i in 7:
+				var x := -0.078+i*0.026
+				put.call(Vector3(0.018,0.018,0.008),Vector3(x,0.078-absf(i-3)*0.004,-0.060),tooth,Vector3(0,0,PI*0.25))
+				put.call(Vector3(0.016,0.016,0.008),Vector3(x,-0.006+absf(i-3)*0.004,-0.060),tooth,Vector3(0,0,PI*0.25))
+			for side in [-1,1]:
+				disc.call(0.014,0.010,Vector3(side*0.080,0.146,-0.098),hole)
+				disc.call(0.005,0.012,Vector3(side*0.076,0.150,-0.100),tooth)
+				for i in 3:
+					put.call(Vector3(0.006,0.052,0.010),Vector3(side*0.129,0.070,0.000+i*0.016),hole,Vector3(0.25,0,0))
+			put.call(Vector3(0.016,0.090,0.070),Vector3(0,0.222,0.006),shade,Vector3(-0.45,0,0))
+		&"harlequin":
+			var black := Props.material("#17171b")
+			var gold := Props.material("#d8a838",0.2,0.4)
+			var red := Props.material("#b3202c")
+			put.call(Vector3(0.119,0.227,0.006),Vector3(0.0595,0.070,-0.048),black)
+			for side in [-1,1]:
+				var other: Material = skin if side>0 else black
+				disc.call(0.028,0.006,Vector3(side*0.053,0.104,-0.051),other)
+				put.call(Vector3(0.010,0.084,0.005),Vector3(side*0.053,0.104,-0.052),other)
+				put.call(Vector3(0.034,0.014,0.006),Vector3(side*0.053,0.104,-0.055),red if side<0 else gold)
+				# Eine Hälfte lacht, die andere nicht
+				put.call(Vector3(0.050,0.010,0.006),Vector3(side*0.030,0.010+0.004*side,-0.053),red if side<0 else gold,Vector3(0,0,side*(0.42 if side<0 else -0.42)))
+			put.call(Vector3(0.012,0.012,0.006),Vector3(0.053,0.054,-0.053),gold,Vector3(0,0,PI*0.25))
+			put.call(Vector3(0.009,0.022,0.006),Vector3(0.053,0.066,-0.053),gold)
+			put.call(Vector3(0.018,0.046,0.018),Vector3(0,0.062,-0.056),shade)
+			for i in 3:
+				var way: float = (i-1)*0.62
+				put.call(Vector3(0.034,0.110,0.022),Vector3(sin(way)*0.075,0.196+cos(way)*0.050,-0.020),[skin,red,black][i],Vector3(0,0,-way*1.5))
+				Props.ellipsoid(root,Vector3(0.015,0.015,0.015),Vector3(sin(way*1.35)*0.140,0.206+cos(way*1.35)*0.090,-0.020),gold)
+		&"pumpkin":
+			var glow := Props.material("#ffb52a")
+			glow.emission_enabled = true
+			glow.emission = Color("#ff9a1c")
+			glow.emission_energy_multiplier = 1.6
+			for i in 5:
+				put.call(Vector3(0.040,0.216-absf(i-2)*0.018,0.020),Vector3(-0.092+i*0.046,0.070,-0.050+absf(i-2)*0.004),skin if i%2==0 else light)
+			for side in [-1,1]:
+				put.call(Vector3(0.044,0.044,0.006),Vector3(side*0.052,0.108,-0.060),glow,Vector3(0,0,PI*0.25))
+				put.call(Vector3(0.070,0.030,0.010),Vector3(side*0.056,0.140,-0.059),skin,Vector3(0,0,side*0.30))
+			put.call(Vector3(0.020,0.020,0.006),Vector3(0,0.066,-0.061),glow,Vector3(0,0,PI*0.25))
+			for i in 7:
+				put.call(Vector3(0.024,0.024,0.006),Vector3(-0.072+i*0.024,0.020-0.012*cos((i-3)*0.9)+(0.006 if i%2==0 else -0.006),-0.060),glow)
+			Props.cylinder(root,0.020,0.050,Vector3(0,0.222,-0.020),Props.material("#4f6b2a")).rotation.z = 0.30
+			put.call(Vector3(0.070,0.008,0.040),Vector3(0.050,0.206,-0.030),Props.material("#5f8233"),Vector3(0.2,0.4,-0.2))
+		&"deer":
+			var horn := Props.material("#d8c29a")
+			var cream := Props.material("#e8d9be")
+			put.call(Vector3(0.090,0.096,0.050),Vector3(0,0.026,-0.066),cream)
+			put.call(Vector3(0.050,0.030,0.018),Vector3(0,0.062,-0.094),hole)
+			put.call(Vector3(0.050,0.006,0.006),Vector3(0,0.010,-0.092),hole)
+			put.call(Vector3(0.044,0.060,0.008),Vector3(0,0.150,-0.049),cream)
+			for side in [-1,1]:
+				disc.call(0.026,0.010,Vector3(side*0.066,0.108,-0.050),cream)
+				disc.call(0.019,0.014,Vector3(side*0.066,0.108,-0.052),hole)
+				disc.call(0.006,0.016,Vector3(side*0.061,0.114,-0.053),Props.material("#ffffff"))
+				put.call(Vector3(0.080,0.036,0.014),Vector3(side*0.150,0.158,-0.016),skin,Vector3(0,0,side*0.35))
+				put.call(Vector3(0.056,0.020,0.006),Vector3(side*0.150,0.158,-0.025),Props.material("#d89a90"),Vector3(0,0,side*0.35))
+				# Geweih in drei Gabeln
+				put.call(Vector3(0.016,0.130,0.016),Vector3(side*0.078,0.256,-0.020),horn,Vector3(0,0,side*-0.35))
+				put.call(Vector3(0.014,0.090,0.014),Vector3(side*0.128,0.340,-0.020),horn,Vector3(0,0,side*-0.70))
+				put.call(Vector3(0.012,0.070,0.012),Vector3(side*0.086,0.336,-0.020),horn,Vector3(0,0,side*0.25))
+				put.call(Vector3(0.012,0.060,0.012),Vector3(side*0.066,0.262,-0.044),horn,Vector3(-0.8,0,0))
+		&"plague":
+			var brass := Props.material("#b98d3e",0.2,0.4)
+			var pane := Props.material("#7fb09a",0.3,0.12)
+			for i in 4:
+				put.call(Vector3(0.078-i*0.017,0.076-i*0.014,0.070),Vector3(0,0.052-i*i*0.006,-0.074-i*0.056),skin if i%2==0 else shade,Vector3(-0.10-i*0.10,0,0))
+			put.call(Vector3(0.012,0.014,0.040),Vector3(0,-0.022,-0.290),shade,Vector3(-0.60,0,0))
+			for i in 3:
+				put.call(Vector3(0.064-i*0.016,0.006,0.008),Vector3(0,0.092-i*0.012,-0.084-i*0.052),brass)
+			for side in [-1,1]:
+				disc.call(0.036,0.016,Vector3(side*0.062,0.112,-0.052),brass)
+				disc.call(0.027,0.018,Vector3(side*0.062,0.112,-0.054),pane)
+				for i in 3:
+					put.call(Vector3(0.006,0.014,0.006),Vector3(side*0.108,0.014+i*0.030,-0.049),brass)
+			put.call(Vector3(0.250,0.022,0.150),Vector3(0,0.176,0.040),shade)
 
 
 static func glasses(root: Node3D, id: StringName = &"sunglasses", dyes := {}) -> void:

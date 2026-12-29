@@ -3,7 +3,7 @@ extends RefCounted
 const SLOTS := {&"shirt": "Oberteil", &"eyewear": "Brille", &"vest": "Schutzweste", &"headwear": "Kopfbedeckung", &"gloves": "Handschuhe", &"mask": "Maske", &"pants": "Hose", &"shoes": "Schuhe", &"watch": "Armbanduhr"}
 const RAGS := {&"headwear":&"rag_beanie",&"shirt":&"rag_sweater",&"pants":&"rag_jeans"}
 const STORE := {&"crew_tee":35,&"sunglasses":60,&"hawaiian_shirt":85,&"county_blazer":180,&"work_gloves":25,&"leather_gloves":90,&"white_mask":70,&"vespers_hat":0,
-	&"grey_hoodie":75,&"leather_jacket":420,&"denim_jacket":160,&"track_jacket":140,&"white_shirt":70,&"flannel_shirt":85,&"navy_suit":380,&"dark_jeans":60,&"cargo_pants":85,&"suit_pants":120,&"white_pants":130,&"leather_pants":260,&"white_sneakers":80,&"black_boots":130,&"black_cap":30,&"beanie":35,&"bucket_hat":45,&"cowboy_hat":140,&"fedora":160,&"crown":300,&"aviators":120,&"heart_glasses":95,&"round_glasses":70,&"black_balaclava":60,&"red_bandana":25,&"light_vest":180,&"patrol_vest":420,&"heavy_vest":1200,&"dive_mask":140,&"air_tank":380,&"air_tank_twin":950,&"watch_cassio":45,&"watch_swotch":60,&"watch_diver":210,&"watch_classic":260}
+	&"grey_hoodie":75,&"leather_jacket":420,&"denim_jacket":160,&"track_jacket":140,&"white_shirt":70,&"flannel_shirt":85,&"navy_suit":380,&"dark_jeans":60,&"cargo_pants":85,&"suit_pants":120,&"white_pants":130,&"leather_pants":260,&"white_sneakers":80,&"black_boots":130,&"black_cap":30,&"beanie":35,&"bucket_hat":45,&"cowboy_hat":140,&"fedora":160,&"crown":300,&"aviators":120,&"heart_glasses":95,&"round_glasses":70,&"black_balaclava":60,&"red_bandana":25,&"heist_pig":150,&"heist_owl":240,&"heist_vault":520,&"heist_card":280,&"heist_robot":320,&"heist_shark":450,&"heist_harlequin":300,&"heist_pumpkin":180,&"heist_deer":560,&"heist_plague":900,&"light_vest":180,&"patrol_vest":420,&"heavy_vest":1200,&"dive_mask":140,&"air_tank":380,&"air_tank_twin":950,&"watch_cassio":45,&"watch_swotch":60,&"watch_diver":210,&"watch_classic":260}
 ## Nur Sammlerstücke müssen erst verdient werden, alles andere ist sofort im Laden.
 const EARNED := [&"vespers_hat",&"white_mask",&"hawaiian_shirt",&"county_blazer"]
 ## Schnitt des Grundoutfits je Eintrag "style" im Charaktereditor.
@@ -154,6 +154,17 @@ const ITEMS := {
 	&"rag_sweater":{"name":"Zerrissener Pullover","slot":&"shirt","color":"#6d6248","cut":&"long","rarity":1,"rags":true,"extra":&"torn"},
 	&"rag_jeans":{"name":"Zerrissene Jeans","slot":&"pants","color":"#4d5f78","rarity":1,"rags":true,"cloth":&"denim","extra":&"torn"},
 	&"trophy_treibjagd":{"name":"Geweih des Grafen","slot":&"headwear","color":"#ffffff","rarity":5,"friend":true,"form":&"trophy","boss":&"treibjagd"},
+	# Überfallmasken, eigene Entwürfe (wearable_models.gd _heist). Neue Masken immer hinten anhängen.
+	&"heist_pig":{"name":"Sparschwein","slot":&"mask","color":"#f0a0ae","rarity":2,"full":true,"form":&"pig"},
+	&"heist_owl":{"name":"Nachtschicht-Uhu","slot":&"mask","color":"#7a5a3c","rarity":3,"full":true,"form":&"owl"},
+	&"heist_vault":{"name":"Tresorgesicht","slot":&"mask","color":"#7d8890","rarity":4,"full":true,"form":&"vault"},
+	&"heist_card":{"name":"Karo-König","slot":&"mask","color":"#efe8d6","rarity":3,"full":true,"form":&"card"},
+	&"heist_robot":{"name":"Blechkumpel","slot":&"mask","color":"#5fa7a0","rarity":3,"full":true,"form":&"robot"},
+	&"heist_shark":{"name":"Kredithai","slot":&"mask","color":"#5d7c93","rarity":4,"full":true,"form":&"shark"},
+	&"heist_harlequin":{"name":"Halbe-Halbe","slot":&"mask","color":"#f1eee6","rarity":3,"full":true,"form":&"harlequin"},
+	&"heist_pumpkin":{"name":"Erntedank","slot":&"mask","color":"#e2761b","rarity":2,"full":true,"form":&"pumpkin"},
+	&"heist_deer":{"name":"Hirsch im Scheinwerfer","slot":&"mask","color":"#9a6a42","rarity":4,"full":true,"form":&"deer"},
+	&"heist_plague":{"name":"Doktor Schnabel","slot":&"mask","color":"#2a2622","rarity":5,"full":true,"form":&"plague"},
 }
 
 const AMMO_GROUPS := [
