@@ -72,9 +72,10 @@ func run() -> void:
 	w.field_site._resolve_shot(1,p.global_position,Vector3.FORWARD,&"heavy_mg")
 	check(unit.health==before,"Kugeln prallen ab")
 	var cash: int = w.market.account(1).money
-	for i in 3:
+	check(unit.health>=1000,"viel Leben")
+	for i in 8:
 		w.ordnance.launch(1,&"rocket",unit.body.global_position+Vector3(0.3,14,0.3),Vector3(0.001,-1,0)); await frames(45)
-	check(unit.wreck and w.market.account(1).money>=cash+1500,"zwei bis drei Raketen, dann ist er hin (+$1500)")
+	check(unit.wreck and w.market.account(1).money>=cash+1500,"sieben Raketen, dann ist er hin (+$1500)")
 	await shot("wrack",unit.body.global_position+Vector3(7,4,7),unit.body.global_position+Vector3.UP)
 	w.crime._state(1).stars = 0
 	print("failures ",failures)

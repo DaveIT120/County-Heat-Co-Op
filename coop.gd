@@ -847,7 +847,7 @@ func _process(delta: float) -> void:
 	var difficulty: String = "Schwierigkeit %.1f / 10" % building.profile.difficulty if building and owned.is_empty() else ""
 	if not owned.is_empty():
 		title = owned.get("title",title)
-		difficulty = "Eigentum von "+str(owned.name)
+		difficulty = "Eigentum von "+str(owned.get("name","Unbekannt"))
 	elif building and crime.remaining(building)>0.0:
 		difficulty = crime.timer_text(building)
 	var previous_status: Dictionary = player.hud.business_status

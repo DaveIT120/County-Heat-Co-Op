@@ -32,7 +32,8 @@ func run() -> void:
 		check((rig._forearms[0].material_override==rig._sleeve)==(style>0) and rig._bands[0].visible==(style>0),"%s: Ich-Ansicht passt dazu" % Profiles.CHOICES.style[style])
 		check(slots(arms[0][1].mesh).has(Body.SKIN),"%s: Hände bleiben frei" % Profiles.CHOICES.style[style])
 	for id in Outfits.list(&"gloves"):
-		if id==&"": continue
+		# Farbdoppelte werden beim Anziehen zum Grundstück mit Farbe.
+		if id==&"" or Outfits.item(id).has("old"): continue
 		gear.inventory.add(id,1); gear.wear(id)
 		var worn: Dictionary = Outfits.decode(Outfits.encode(gear.outfit))
 		check(worn.gloves==id and rig._right.get_meta("palm").material_override==rig._glove and rig._glove.albedo_color==Color(Outfits.item(id).color),"%s: angezogen, übertragen, in der Ich-Ansicht" % Outfits.item(id).name)
@@ -40,7 +41,7 @@ func run() -> void:
 		check(hand.has(Body.GLOVE) and not hand.has(Body.SKIN_DARK),"%s: an der Figur" % Outfits.item(id).name)
 	check(player.arm_tints()[0]==Color(Outfits.item(gear.outfit.gloves).color),"am Lenkrad: Handschuhfarbe")
 	gear.remove_outfit_item(&"gloves")
-	check(gear.inventory.count(&"tactical_gloves")==1 and rig._right.get_meta("palm").material_override!=rig._glove,"ausgezogen: wieder im Inventar")
+	check(gear.inventory.count(&"friend_vesper_gloves")==1 and rig._right.get_meta("palm").material_override!=rig._glove,"ausgezogen: wieder im Inventar")
 	player.update_appearance({"id":"0".repeat(32),"name":"T","style":2})
 	gear.inventory.add(&"crew_tee",1); gear.wear(&"crew_tee")
 	check(not player.model._lapels.visible and rig._cut==&"tee","T-Shirt über dem Anzug: kurze Ärmel, kein Revers")

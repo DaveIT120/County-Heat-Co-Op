@@ -277,6 +277,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _look(relative: Vector2) -> void:
 	var sensitivity := MOUSE_SENSITIVITY * gear.aim_look_scale()
+	if is_instance_valid(vehicle) and vehicle.has_method("look_scale"):
+		sensitivity *= vehicle.look_scale()
 	if car_pose > 0.03 and is_instance_valid(vehicle):
 		var heading: float = vehicle.horizontal_heading()
 		_car_look_yaw = clampf(_car_look_yaw - relative.x * sensitivity, -PI, PI)
@@ -367,6 +369,8 @@ func _sync_cameras() -> void:
 		if lean>0.0:
 			eyes = eyes.lerp(_lean_eye(),smoothstep(0.0,1.0,lean))
 		camera.global_transform = Transform3D(vehicle.global_basis.orthonormalized()*Basis(Vector3.UP,_car_look_yaw)*Basis(Vector3.RIGHT,_seat_pitch),eyes)
+	if is_instance_valid(vehicle) and vehicle.has_method("scoping_for") and vehicle.scoping_for(self):
+		camera.global_transform = vehicle.sight_transform()
 	var ridden := _ridden_vehicle()
 	if ridden:
 		_sync_chase_camera(ridden)
@@ -1638,7 +1642,7 @@ func _ride(delta: float, car: Car) -> void:
 				var turn := float(Input.is_physical_key_pressed(KEY_L))-float(Input.is_physical_key_pressed(KEY_J))
 				var pitch := float(Input.is_physical_key_pressed(KEY_K))-float(Input.is_physical_key_pressed(KEY_I))
 				control = Vector3(turn,Input.get_action_strength("vehicle_forward"),pitch)
-		if _movement_enabled() and not car.is_in_group("player_helicopter") and not car.is_in_group("player_fighter"):
+		if _movement_enabled() and not car.is_in_group("player_helicopter") and not car.is_in_group("player_fighter") and not car.is_in_group("player_tank"):
 			control = field_site.get_parent().waypoints.controls(car,control)
 		car.submit_controls(control)
 	elif not seated and _seat_elapsed >= 1.0:

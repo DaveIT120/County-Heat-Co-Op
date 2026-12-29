@@ -5,6 +5,8 @@ const Car := preload("res://field_car.gd")
 const Helicopter := preload("res://field_helicopter.gd")
 const Fighter := preload("res://field_fighter.gd")
 const FIGHTER_SEED := -2
+const Tank := preload("res://field_tank.gd")
+const TANK_SEED := -31
 const Bike := preload("res://field_bike.gd")
 const MOTORBIKE_SEED := -3
 const BICYCLE_SEED := -4
@@ -16,7 +18,7 @@ const Kits := preload("res://aircraft_kits.gd")
 const HELICOPTERS := {"helicopter":"civil","military_helicopter":"military","ambulance_helicopter":"medical","news_helicopter":"news","fire_helicopter":"fire"}
 const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"rambo":5,"bigvan":9,
 	"hatchback":6,"wagon":7,"muscle":8,"taxi":Sedan.TAXI_SEED,"ambulance":Sedan.AMBULANCE_SEED,"fire_engine":Sedan.FIRE_SEED,
-	"helicopter":-21,"military_helicopter":-22,"ambulance_helicopter":-23,"news_helicopter":-24,"fire_helicopter":-25,"fighterjet":FIGHTER_SEED,"motorbike":MOTORBIKE_SEED,"bicycle":BICYCLE_SEED,"military_jeep":Sedan.ARMY_JEEP_SEED,"military_truck":Sedan.ARMY_TRUCK_SEED}
+	"tank":TANK_SEED,"helicopter":-21,"military_helicopter":-22,"ambulance_helicopter":-23,"news_helicopter":-24,"fire_helicopter":-25,"fighterjet":FIGHTER_SEED,"motorbike":MOTORBIKE_SEED,"bicycle":BICYCLE_SEED,"military_jeep":Sedan.ARMY_JEEP_SEED,"military_truck":Sedan.ARMY_TRUCK_SEED}
 var _cheat_serial := 0
 
 var world: Node3D
@@ -91,6 +93,7 @@ func _make_vehicle(data: Dictionary) -> Node:
 	var plan: int = data.get("cheat_seed",data.get("own_seed",0))
 	var fighter: bool = data.has("cheat_seed") and plan==FIGHTER_SEED
 	var aircraft: bool = fighter or Kits.SEEDS.has(plan)
+	var tank: bool = plan==TANK_SEED
 	if data.has("own_seed") and not _records.has(data.home):
 		_register(data.home,data.pose,data.own_seed,null)
 		_records[data.home].own_seed = data.own_seed
@@ -99,14 +102,14 @@ func _make_vehicle(data: Dictionary) -> Node:
 		_records[data.home].cheat_id = data.home
 	var record: Dictionary = _records[data.home]
 	var bike: bool = int(record.seed) in [MOTORBIKE_SEED,BICYCLE_SEED]
-	var car: Car = Fighter.new() if fighter else Helicopter.new() if aircraft else Bike.new() if bike else Sedan.new()
+	var car: Car = Tank.new() if tank else Fighter.new() if fighter else Helicopter.new() if aircraft else Bike.new() if bike else Sedan.new()
 	if bike:
 		car.pedal = int(record.seed)==BICYCLE_SEED
 	elif aircraft and not fighter:
 		car.role = Kits.SEEDS[plan]
-	elif not aircraft:
+	elif not aircraft and not tank:
 		car.civilian_style = Sedan.civilian_variant(record.seed)
-	car.name = ("Fighter_" if fighter else "Helicopter_" if aircraft else "Bike_" if bike else "Sedan_")+data.home
+	car.name = ("Tank_" if tank else "Fighter_" if fighter else "Helicopter_" if aircraft else "Bike_" if bike else "Sedan_")+data.home
 	car.set_meta("fleet_record",data.home)
 	if record.has("stash_site"):
 		car.set_meta("stash_site",record.stash_site)
@@ -256,7 +259,7 @@ func cheat_spawn(peer: int, model: String) -> String:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if not player or player.health<=0 or player.car_pose>0.03:
 		return "Zum Spawnen außerhalb eines Fahrzeugs stehen."
-	var pose := _cheat_spawn_pose(player,model in ["bigvan","military_truck","ambulance","fire_engine"],HELICOPTERS.has(model) or model=="fighterjet",model=="fighterjet")
+	var pose := _cheat_spawn_pose(player,model in ["bigvan","military_truck","ambulance","fire_engine"],HELICOPTERS.has(model) or model in ["fighterjet","tank"],model=="fighterjet",model=="tank")
 	if not pose.origin.is_finite():
 		return "Kein freier Platz für das Fahrzeug."
 	if $Vehicles.get_child_count()>=CAR_LIMIT:
@@ -565,7 +568,7 @@ func summon_owned(peer: int,id: String) -> void:
 		_spawn_vehicle({"home":id,"pose":pose,"state":record.state})
 
 
-func _cheat_spawn_pose(player: CharacterBody3D, large := false, aircraft := false, fighter := false) -> Transform3D:
+func _cheat_spawn_pose(player: CharacterBody3D, large := false, aircraft := false, fighter := false, tank := false) -> Transform3D:
 	var forward := -player.global_basis.z.slide(Vector3.UP).normalized()
 	var right := forward.cross(Vector3.UP)
 	var facing := Basis(Vector3.UP,atan2(-forward.x,-forward.z))
@@ -577,7 +580,7 @@ func _cheat_spawn_pose(player: CharacterBody3D, large := false, aircraft := fals
 	var head := player.global_position+Vector3.UP*0.5
 	var ceiling := space.intersect_ray(PhysicsRayQueryParameters3D.create(head,head+Vector3.UP*3.0,1,[player.get_rid()]))
 	var rise: float = 3.2 if ceiling.is_empty() else maxf(0.6,ceiling.position.y-player.global_position.y-0.25)
-	var half := Vector2(3.6,5.6) if fighter else Vector2(1.2,3.6) if aircraft else Vector2(1.1,2.6) if large else Vector2(0.95,2.05)
+	var half := Vector2(3.6,5.6) if fighter else Vector2(1.7,3.2) if tank else Vector2(1.2,3.6) if aircraft else Vector2(1.1,2.6) if large else Vector2(0.95,2.05)
 	for offset: Vector2 in offsets:
 		var at := player.global_position+forward*offset.y+right*offset.x
 		# Mitte und Ecken: Auf dem höchsten Punkt absetzen, sonst steckt ein Rad im Bordstein oder im Hang.
@@ -594,7 +597,7 @@ func _cheat_spawn_pose(player: CharacterBody3D, large := false, aircraft := fals
 		if not is_finite(top) or top-bottom>1.6:
 			continue
 		var pose := Transform3D(facing,Vector3(at.x,top+0.32,at.z))
-		if Space.clear_at(self,pose,world.players,null,large,aircraft,fighter):
+		if Space.clear_at(self,pose,world.players,null,large,aircraft,fighter,tank):
 			return pose
 	return Transform3D(Basis.IDENTITY,Vector3.INF)
 

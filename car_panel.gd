@@ -38,7 +38,7 @@ static func nearest(player: CharacterBody3D) -> Node3D:
 	var best: Node3D = null
 	var reach := 6.0*6.0
 	for other: Node3D in player.get_tree().get_nodes_in_group("county_vehicle"):
-		if other.get("installed_parts")==null or other.is_in_group("player_helicopter") or other.is_in_group("two_wheeler") or not other.visible:
+		if other.get("installed_parts")==null or other.is_in_group("player_helicopter") or other.is_in_group("two_wheeler") or other.is_in_group("player_tank") or not other.visible:
 			continue
 		var gap := other.global_position.distance_squared_to(player.global_position)
 		if gap<reach:

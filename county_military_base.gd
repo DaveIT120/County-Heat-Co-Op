@@ -4,6 +4,7 @@ const Props := preload("res://prop_mesh.gd")
 const Soldier := preload("res://city_resident.gd")
 const Fighter := preload("res://field_fighter.gd")
 const Helicopter := preload("res://field_helicopter.gd")
+const Tank := preload("res://field_tank.gd")
 const Vision := preload("res://county_vision.gd")
 const Sedan := preload("res://citizen_car.gd")
 const GATE := Vector2(448,640)
@@ -23,6 +24,7 @@ const CUT_PREFIX := "military_fence_"
 var world: Node3D
 var jets: Array[Fighter] = []
 var gunships: Array[Helicopter] = []
+var armor: Array[Tank] = []
 var guards: Array[Soldier] = []
 var launchers: Array[Vector3] = []
 var opened := {}
@@ -241,6 +243,12 @@ func _build_units() -> void:
 		craft.position = Vector3(300.0+index*16.0,0.16,409.0)
 		add_child(craft)
 		gunships.append(craft)
+	for index in 2:
+		var tank := Tank.new()
+		tank.name = "AirbaseTank%d" % index
+		tank.position = Vector3(282.0,0.16,392.0+index*26.0)
+		add_child(tank)
+		armor.append(tank)
 	_build_motor_pool()
 
 
@@ -285,6 +293,8 @@ func reset_session() -> void:
 		jets[index].taxiing = index<3
 	for craft in gunships:
 		craft.reset_session()
+	for tank in armor:
+		tank.reset_session()
 	for car in military_vehicles:
 		car.reset_session()
 		car.traffic_mode = true
@@ -307,6 +317,8 @@ func sync_peer(peer: int) -> void:
 		jet.sync_peer(peer)
 	for craft in gunships:
 		craft.sync_peer(peer)
+	for tank in armor:
+		tank.sync_peer(peer)
 	for car in military_vehicles:
 		car.sync_peer(peer)
 

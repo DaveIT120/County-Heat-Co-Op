@@ -978,7 +978,9 @@ func _looked_at(player: CharacterBody3D) -> StringName:
 	var query := PhysicsRayQueryParameters3D.create(view.global_position, view.global_position - view.global_basis.z * 9.0, 3)
 	var ignored: Array[RID] = [player.get_rid()]
 	if player.car_pose > 0.8 and is_instance_valid(player.vehicle):
-		if player.chasing_vehicle():
+		if player.vehicle.has_method("scoping_for") and player.vehicle.scoping_for(player):
+			return &""
+		if player.chasing_vehicle() or player.vehicle.is_in_group("player_tank"):
 			return _outside_view_action(player)
 		ignored.append(player.vehicle.get_rid())
 	query.exclude = ignored

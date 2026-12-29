@@ -410,3 +410,31 @@ In first person only the arms are visible; on two-wheelers the whole figure sits
 ## Quest people
 
 A merchant becomes a contact after you talk to him or buy something (`quests.spoken_to`), not by walking past. Quest givers and hit targets cannot be executed or choked (`county_quests.protected`). Hit targets are placed with `extras.fit`, which looks for free floor space away from walls and shafts.
+
+## Patterns, stickers and clothing design
+Weapons, cars and clothes can be recoloured freely, given patterns (scale and colour) and stickers. Duplicate clothes that differed only in colour are gone. Owned gun paints from older saves can land on other parts, because the gun models were rebuilt.
+
+## Guns
+Every gun has its own model. Reload and inspect animations differ by type (`gun_motion.gd`). The double-barrel breaks open and takes two shells from above, unless another magazine is mounted. Fire and smoke from the muzzle appear only for players' guns (`muzzle_blast.gd`).
+
+## Shooting range and hospital
+`/schießstand` takes you to the range and back. The old test area at the start is the County Hospital: treatment for money at the desk, beds, ambulances and a rear wing with a roof pad (`county_hospital.gd`).
+
+## Loadouts, respawn and first fight
+The phone shop tab "Loadouts" saves the outfit plus slots 1–4 and delivers all of it as one parcel that is put on when picked up. After death you wake up in your first apartment in boxer shorts. The first fight cannot be lost (at least 1 HP), and invisible walls close the alley until it ends.
+
+## Fire and fire brigade
+- Molotovs break on impact and burn the area. About a quarter of gang members carry one or two; bosses with the fire power throw them too.
+- Flames that burn close together for about 4.5 seconds become a blaze (`county_fires.gd`, at most 3). A blaze grows and does not go out by itself for 7 minutes. Exploded cars often leave one.
+- Injured people bring an ambulance, crimes the police, and a blaze the fire engine with three firefighters from the nearest of three stations (`fire_station.gd`). A single flame calls nobody.
+
+## Helicopters
+`aircraft_kits.gd` holds five versions of the same helicopter: civil, news, rescue, fire and military. They are sold in the phone tab "Luftfahrt" from level 6 to 14 and are listed with your own cars. Left click fires rockets, drops water or treats nearby players after landing. The news version earns money above blazes and chases. Rockets and water refill on the ground. Two military ones stand on the air base.
+Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_helicopter`, `fire_helicopter`, `ambulance`, `fire_engine`.
+
+## Tanks
+- Tanks have 1000 armour points: a direct rocket costs 160, a near blast 60, a tank shell double. Bullets do nothing. A bar appears above police tanks after a hit.
+- Any tank pushes cars in front of it, crushes them in under a second and they explode; wrecks slide aside (`county_tanks.plough`).
+- `field_tank.gd` is drivable: `/spawn panzer`, or one of two on the air base. Inside there are no windows, only four screens (`tank_cabin.gd`); one small camera is drawn per frame and the normal view draws only the cabin.
+- Right click aims through the gun (`tank_sight.gd`), left click fires. Alone, the driver also has the gun, and third person works.
+- With friends the first passenger sits in the open hatch, has the gun and can be shot. Aiming pulls them inside and closes the lid. R moves between the hatch and an inside seat; while the hatch is empty, the driver has the gun.

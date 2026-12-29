@@ -132,8 +132,8 @@ func _show() -> void:
 		_dye_box()
 		return
 	var wallet: Dictionary = market.account(multiplayer.get_unique_id())
-	var cost: int = Outfits.STORE[chosen]
-	var reason := "" if market.clothing_unlocked(wallet,chosen) else "Erst verdienen"
+	var cost: int = Outfits.STORE.get(chosen,0)
+	var reason := "" if Outfits.STORE.has(chosen) and market.clothing_unlocked(wallet,chosen) else "Erst verdienen"
 	if reason.is_empty() and wallet.money<cost:
 		reason = "Zu wenig Geld"
 	for wear in [true,false]:

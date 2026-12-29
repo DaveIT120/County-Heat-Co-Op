@@ -26,6 +26,7 @@ func run() -> void:
 	p.model.stain(0.3); await frames(5); check(p.gear.rig._sleeve.next_pass!=null,"Arme sind blutig"); p.model.stain(-1.0); await frames(3); check(p.gear.rig._sleeve.next_pass==null,"nach dem Waschen sauber")
 	p._set_third_person(true); await frames(40); check(p.model.visible,"Schulterblick zeigt die Figur"); p._set_third_person(false); await frames(3); check(not p.model.visible,"und zurück")
 	# Motorrad
+	p.teleport_on_foot(w.population._ground(Vector2(-290,2))+Vector3.UP); await frames(20)
 	p.camera.rotation.x = -0.35; print("  ",w.population.fleet.cheat_spawn(1,"motorbike")); await frames(40)
 	var bikes := get_nodes_in_group("two_wheeler").filter(func(b): return b.name.contains("Cheat"))
 	if not bikes.is_empty():

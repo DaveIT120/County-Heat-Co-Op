@@ -202,6 +202,7 @@ func _move_shots(delta: float) -> void:
 				var end: Vector3 = hit.get("position",next)
 				_remove(shot)
 				if multiplayer.is_server():
+					world.tanks.heavy = shot.kind==&"tank"
 					explode(end-shot.velocity.normalized()*0.15,float(spec.reach),shot.peer,hit.get("normal",Vector3.UP),1.0,hit.get("collider"))
 				continue
 			shot.at = next
@@ -351,6 +352,9 @@ func explode(at: Vector3, reach: float, peer: int, normal := Vector3.UP, power :
 		if gap>reach+2.0 or not car.has_method("receive_bullet_damage") or car.wrecked:
 			continue
 		var share := 1.0 if car==direct or gap<reach*0.42 else clampf(1.0-(gap-1.5)/(reach+1.0),0.0,1.0)*0.9
+		if car.has_method("take_blast"):
+			car.take_blast(share*130.0*power,peer,car==direct)
+			continue
 		if car.glass:
 			car.glass.blast(share)
 		if share*130.0*power>=car.condition.x:
@@ -405,7 +409,8 @@ func _hurt_own(at: Vector3, reach: float, power: float, inside := false) -> void
 	if player:
 		var gap: float = 0.0 if inside else player.global_position.distance_to(at)
 		_shake = maxf(_shake,clampf(1.0-gap/(reach*4.5),0.0,1.0)*0.9)
-		if gap<reach and player.health>0 and not player.invulnerable() and (inside or _open(at,player.global_position)):
+		var covered: bool = not inside and is_instance_valid(player.vehicle) and player.vehicle.has_method("shelters") and player.vehicle.shelters(player.get_multiplayer_authority())
+		if gap<reach and not covered and player.health>0 and not player.invulnerable() and (inside or _open(at,player.global_position)):
 			var share := 1.0-gap/reach
 			if is_instance_valid(player.vehicle) and not inside:
 				share *= 0.35

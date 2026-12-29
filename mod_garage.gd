@@ -271,7 +271,7 @@ func _enter(who: int) -> void:
 	var car: Node3D = world.field_site.occupied_car(who)
 	if not is_instance_valid(car) or not holds(car) or car.driver_id!=who or car.wrecked:
 		return
-	if not car.get("civilian_style") is String or car.is_in_group("player_helicopter") or car.is_in_group("two_wheeler") or str(car.get("emergency")) not in ["","<null>"] or car.is_in_group("army_vehicle"):
+	if not car.get("civilian_style") is String or car.is_in_group("player_helicopter") or car.is_in_group("two_wheeler") or car.is_in_group("player_tank") or str(car.get("emergency")) not in ["","<null>"] or car.is_in_group("army_vehicle"):
 		_tell(who,"Dienstwagen lackieren wir hier nicht.")
 		return
 	_set_state(who,get_path_to(car))

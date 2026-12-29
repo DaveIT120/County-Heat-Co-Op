@@ -16,7 +16,7 @@ var selected := 0
 static var _items := {}
 const CAR_NAMES := {"sedan":"limousine","sportscar":"sportwagen","offroad":"geländewagen","van":"transporter","bigvan":"großraumtransporter",
 	"hatchback":"kleinwagen","wagon":"kombi","muscle":"muscle-car","helicopter":"hubschrauber","fighterjet":"kampfjet","motorbike":"motorrad","bicycle":"fahrrad",
-	"military_jeep":"militärjeep","military_truck":"militärlaster","ambulance":"rettungswagen","fire_engine":"löschfahrzeug","military_helicopter":"militärhubschrauber","ambulance_helicopter":"rettungshubschrauber","news_helicopter":"nachrichtenhubschrauber","fire_helicopter":"löschhubschrauber"}
+	"military_jeep":"militärjeep","military_truck":"militärlaster","ambulance":"rettungswagen","fire_engine":"löschfahrzeug","tank":"panzer","military_helicopter":"militärhubschrauber","ambulance_helicopter":"rettungshubschrauber","news_helicopter":"nachrichtenhubschrauber","fire_helicopter":"löschhubschrauber"}
 
 
 func _ready() -> void:

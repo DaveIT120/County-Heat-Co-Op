@@ -28,6 +28,7 @@ The project ships mono WAV edits of these recordings. The edits select individua
 | Radio in der ersten Wohnung | selbst komponiert und gerechnet mit `tools/music/make_radio.py`: Regenfenster, Mitternachtskaffee, Morgensonne | eigenes Werk |
 | Boxring: Publikum, Jubel, Glocke (`ring_crowd`, `ring_cheer`, `ring_bell`) | selbst gerechnet mit `tools/music/make_ring.py` | eigenes Werk |
 | Katalog-Meldung (`unlock`, `unlock_big`) | selbst gerechnet mit `tools/music/make_unlock.py` | eigenes Werk |
+| Nachladen und Waffe ansehen (`gun/*.wav`) | selbst gerechnet mit `art/make_gun_foley.py` | eigenes Werk |
 | Continuous rail and cabin sound | soundofsong, [on train.wav](https://freesound.org/people/soundofsong/sounds/650570/) | CC0 |
 
 [Creative Commons CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)

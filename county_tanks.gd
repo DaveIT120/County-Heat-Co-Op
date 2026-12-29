@@ -8,7 +8,10 @@ const Sounds := preload("res://field_audio.gd")
 const MOST := 2
 const REPLACE := 45.0
 const PACE := 7.5
-const HEALTH := 4
+## Panzerung: ein direkter Raketentreffer kostet 160, eine Explosion daneben 60, eine Panzergranate das Doppelte.
+const HEALTH := 1000
+## So lange schiebt ein Panzer ein Auto vor sich her, bis es zerdrückt ist und explodiert.
+const CRUSH := 0.75
 const RANGE := 85.0
 const RELOAD := 5.0
 const WARN := 1.0
@@ -20,7 +23,8 @@ var _next := 1
 var _ready_at := {}
 var _tick := 0.0
 var _send := 0.0
-static var _hull: Mesh
+var heavy := false
+var _shoved := {}
 
 
 func setup(host: Node3D) -> void:
@@ -192,16 +196,8 @@ func _drive(id: int, unit: Dictionary, delta: float) -> void:
 		var step := -body.global_basis.z*speed*delta
 		var ground: Vector3 = world.population._ground(Vector2(body.global_position.x+step.x,body.global_position.z+step.z))
 		var ahead := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye-Vector3.UP*1.2,eye-Vector3.UP*1.2-body.global_basis.z*(3.6+speed*0.12),1,[body.get_rid()]))
+		plough(body,-body.global_basis.z,speed,delta,0)
 		var car := ahead.get("collider") as Node3D
-		if car and car.is_in_group("county_vehicle"):
-			# Autos im Weg werden plattgefahren.
-			if not car.wrecked:
-				world.population.road_traffic.kill_driver(car,0,car.global_position+Vector3.UP,eye,3,false)
-				car.condition.x = 0.0
-				car._update_damage_state(0.0)
-			else:
-				car._hide_wreck()
-				car._publish_condition()
 		if ahead.is_empty() or car and car.is_in_group("county_vehicle") or ground.y>body.global_position.y+0.1:
 			body.global_position = Vector3(body.global_position.x+step.x,lerpf(body.global_position.y,ground.y,1.0-exp(-8.0*delta)),body.global_position.z+step.z)
 			unit.stuck = 0.0
@@ -235,6 +231,81 @@ func _drive(id: int, unit: Dictionary, delta: float) -> void:
 			world.ordnance.launch(0,&"tank",muzzle,muzzle.direction_to(at))
 
 
+## Autos vor der Kette (Host): Sie werden geschoben, an Wänden oder nach kurzer Zeit zerdrückt und explodieren. Wracks rutschen zur
+## Seite. Rückgabe: Tempo-Anteil, der dem Panzer bleibt.
+func plough(body: PhysicsBody3D, way: Vector3, speed: float, delta: float, peer: int) -> float:
+	var kept := 1.0
+	var now: float = world.clock.seconds()
+	var flat := way.slide(Vector3.UP).normalized()
+	var side := flat.cross(Vector3.UP)
+	for car in get_tree().get_nodes_in_group("county_vehicle"):
+		if car==body or car.is_in_group("player_tank") or not car.has_method("_update_damage_state"):
+			continue
+		var offset: Vector3 = car.global_position-body.global_position
+		if offset.length_squared()>64.0 or absf(offset.y)>1.8:
+			continue
+		# Ausdehnung des Wagens längs und quer zur Fahrtrichtung
+		var nose: Vector3 = -car.global_basis.z
+		var along := absf(nose.dot(flat))
+		var length := 2.6 if car.get("civilian_style")=="bigvan" else 1.1 if car.is_in_group("two_wheeler") else 2.05
+		var across := sqrt(maxf(0.0,1.0-along*along))
+		var deep := along*(length+0.12)+across*1.02
+		var wide := along*1.0+across*length
+		var front := offset.dot(flat)
+		var beside := offset.dot(side)
+		var inside := 3.25+deep-front
+		if front<0.5 or inside<=-speed*delta or absf(beside)>1.62+wide:
+			continue
+		car.add_collision_exception_with(body)
+		var id: int = car.get_instance_id()
+		var entry: Dictionary = _shoved.get(id,{"time":0.0,"last":now})
+		if now-float(entry.last)>1.5:
+			entry.time = 0.0
+		entry.last = now
+		entry.time += delta
+		_shoved[id] = entry
+		car.set_meta("blame",peer)
+		if is_instance_valid(car.get("traffic_driver")):
+			world.population.road_traffic.kill_driver(car,peer,car.global_position+Vector3.UP,body.global_position+Vector3.UP,3,false)
+		var push := flat*maxf(0.0,inside+speed*delta)
+		if car.wrecked or entry.time>0.35:
+			push += side*(1.0 if beside>=0.0 else -1.0)*speed*delta*0.55
+		var from: Vector3 = car.global_position
+		var hit: KinematicCollision3D = car.move_and_collide(push,false,0.02)
+		car.global_position.y = lerpf(car.global_position.y,world.population._ground(Vector2(car.global_position.x,car.global_position.z)).y,minf(1.0,delta*8.0))
+		if absf(beside)>0.35:
+			car.rotation.y += signf(beside)*-speed*0.05*delta
+			car.set("_heading",car.horizontal_heading())
+		var pinned: bool = hit!=null and from.distance_to(car.global_position)<push.length()*0.4
+		if not car.wrecked:
+			kept = minf(kept,0.985)
+			car.condition.x = maxf(1.0,car.condition.x-delta*100.0/CRUSH)
+			if Engine.get_physics_frames()%8==0:
+				for i in 3:
+					world.ordnance.puff(body.global_position+flat*3.3+Vector3(0,0.5,0)+side*randf_range(-1,1),Vector3(randf_range(-2,2),randf_range(1,3),randf_range(-2,2)),0.4,0.05,0.02,4,1.0)
+			if entry.time>=CRUSH or pinned and entry.time>0.2:
+				car.condition.x = 0.0
+				car._update_damage_state(0.0)
+				car._publish_condition()
+				if peer>0 and world.players.has_node(str(peer)):
+					world.population.gunshot(car.global_position,peer)
+		elif pinned or entry.time>4.0:
+			car._hide_wreck()
+			car._publish_condition()
+			_shoved.erase(id)
+		if not multiplayer.get_peers().is_empty() and Engine.get_physics_frames()%5==0 and car.is_inside_tree():
+			_slide.rpc(car.get_path(),car.global_transform)
+	return kept
+
+
+@rpc("authority","call_remote","unreliable_ordered")
+func _slide(path: NodePath, pose: Transform3D) -> void:
+	var car := get_node_or_null(path) as Node3D
+	if car:
+		car.global_transform = pose
+		car.set("_remote_transform",pose)
+
+
 func _clear(body: Node3D, from: Vector3, to: Vector3, player: CharacterBody3D) -> bool:
 	var skip: Array[RID] = [body.get_rid(),player.get_rid()]
 	if is_instance_valid(player.vehicle):
@@ -248,11 +319,14 @@ func _fire(id: int) -> void:
 		return
 	var unit: Dictionary = units[id]
 	unit.kick = 1.0
-	var muzzle: Vector3 = unit.barrel.global_transform*Vector3(0,0,-3.7)
+	muzzle_fire(unit.barrel.global_transform*Vector3(0,0,-3.7),-unit.barrel.global_basis.z)
+
+
+func muzzle_fire(muzzle: Vector3, way: Vector3) -> void:
 	Sounds.play_at(self,&"car_blast",muzzle,130.0,1.0,1.35)
 	for i in 7:
-		world.ordnance.puff(muzzle,-unit.barrel.global_basis.z*randf_range(3.0,9.0)+Vector3(randf_range(-1,1),randf_range(-1,1),randf_range(-1,1))*1.6,randf_range(0.2,0.5),0.3,1.0,1,3.0)
-		world.ordnance.puff(muzzle,-unit.barrel.global_basis.z*randf_range(1.0,5.0)+Vector3(randf_range(-1,1),randf_range(0,1),randf_range(-1,1)),1.6,0.3,1.2,2,2.0)
+		world.ordnance.puff(muzzle,way*randf_range(3.0,9.0)+Vector3(randf_range(-1,1),randf_range(-1,1),randf_range(-1,1))*1.6,randf_range(0.2,0.5),0.3,1.0,1,3.0)
+		world.ordnance.puff(muzzle,way*randf_range(1.0,5.0)+Vector3(randf_range(-1,1),randf_range(0,1),randf_range(-1,1)),1.6,0.3,1.2,2,2.0)
 
 
 ## Explosion in der Nähe (Host). Nur Raketen und Granaten kratzen ihn.
@@ -265,7 +339,7 @@ func blast(at: Vector3, reach: float, peer: int, direct: Variant, power: float) 
 			continue
 		var hit: bool = direct==unit.body
 		if hit or unit.body.global_position.distance_to(at)<reach*0.45+1.5:
-			var left: int = unit.health-(2 if hit and power>=1.0 else 1)
+			var left: int = unit.health-roundi((160.0 if hit else 60.0)*(2.0 if heavy else 1.0)*minf(power,1.0))
 			_all(_hurt,[id,maxi(0,left)])
 			if left<=0:
 				_ready_at[unit.peer] = world.clock.seconds()+REPLACE
@@ -279,6 +353,7 @@ func _hurt(id: int, left: int) -> void:
 		return
 	var unit: Dictionary = units[id]
 	unit.health = left
+	unit.shown = world.clock.seconds()+5.0
 	if left>0:
 		return
 	unit.wreck = true
@@ -305,6 +380,17 @@ func _show(unit: Dictionary, delta: float) -> void:
 			world.ordnance.puff(body.global_position+Vector3(randf_range(-0.5,0.5),2.3,randf_range(-0.5,0.5)),Vector3(0.4,1.6,0),3.4,0.5,2.0,0,0.2)
 			world.ordnance.puff(body.global_position+Vector3(randf_range(-0.6,0.6),2.0,randf_range(-0.6,0.6)),Vector3(0,1.0,0),0.6,0.5,0.1,1,0.0)
 		return
+	var bar: Node3D = unit.get("bar")
+	if not bar:
+		bar = _bar(body)
+		unit.bar = bar
+	bar.visible = world.clock.seconds()<float(unit.get("shown",0.0))
+	if bar.visible:
+		bar.get_child(1).scale.x = maxf(0.01,float(unit.health)/HEALTH)
+		bar.get_child(1).position.x = -0.9*(1.0-float(unit.health)/HEALTH)
+		var view := get_viewport().get_camera_3d()
+		if view:
+			bar.global_rotation = Vector3(0,view.global_rotation.y,0)
 	unit.turret.rotation.y = wrapf(unit.look-body.rotation.y,-PI,PI)
 	unit.kick = maxf(0.0,unit.kick-delta*2.2)
 	unit.barrel.position.z = -1.15+unit.kick*0.55
@@ -315,8 +401,22 @@ func _show(unit: Dictionary, delta: float) -> void:
 		lamp.scale = Vector3.ONE*0.17*(0.7+0.5*sin(world.ordnance.now*26.0))
 
 
+## Lebensleiste, erscheint ein paar Sekunden nach einem Treffer.
+func _bar(body: Node3D) -> Node3D:
+	var bar := Node3D.new()
+	body.add_child(bar)
+	bar.position.y = 3.1
+	for i in 2:
+		var skin := StandardMaterial3D.new()
+		skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		skin.albedo_color = Color("#15191a") if i==0 else Color("#ff6a4a")
+		var plate := Props.box(bar,Vector3(1.88,0.20,0.01) if i==0 else Vector3(1.8,0.12,0.01),Vector3(0,0,i*0.012),skin)
+		plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return bar
+
+
 ## Wanne, Ketten, Turm und Rohr aus Kästen, je Gruppe zu einem Mesh verschmolzen.
-func _build(body: Node3D) -> Array:
+static func _build(body: Node3D) -> Array:
 	var green := Props.material("#58634a",0.05,0.85)
 	var dark := Props.material("#3f4836",0.05,0.9)
 	var rubber := Props.material("#22241f",0.0,0.95)
