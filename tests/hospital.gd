@@ -43,7 +43,7 @@ func run() -> void:
 		if w.security._staff.keys().any(func(id): return "hospital" in id): break
 		await frames(5)
 	check(w.security._staff.keys().any(func(id): return "hospital" in id),"Personal ist da")
-	var wallet: Dictionary = w.market.account(1); wallet.money = 1000
+	var wallet: Dictionary = w.market.account(1); wallet.money = 1000; w.market.accounts[1] = wallet
 	check(Hospital.price(100,0,false)==0,"gesund kostet nichts")
 	p.health = 40; p.broken[&"left_leg"] = true
 	var cost: int = w.market.hospital_price(p)
@@ -51,7 +51,7 @@ func run() -> void:
 	p.gear._focus = &"hospital_desk"; check("Behandeln" in p.gear._interaction_text() if p.gear.has_method("_interaction_text") else true,"Hinweis am Empfang")
 	w.market.hospital_treat(); await frames(3)
 	check(p.health==100 and p.broken.is_empty() and int(w.market.account(1).money)==1000-cost,"geheilt und bezahlt")
-	p.health = 60; wallet = w.market.account(1); wallet.money = 5; w.market.hospital_treat(); await frames(3); check(p.health==60,"ohne Geld keine Behandlung"); p.health = 100
+	p.health = 60; w.market.accounts[1].money = 5; w.market.hospital_treat(); await frames(3); check(p.health==60,"ohne Geld keine Behandlung"); p.health = 100
 	p.teleport_on_foot(site.to_global(Vector3(0,1.1,14))); await frames(120)
 	var parked: Array = w.population.fleet.get_node("Vehicles").get_children().filter(func(c): return c is Sedan and c.emergency=="medical")
 	check(parked.size()>=1,"Rettungswagen vor der Tür (%d)" % parked.size())
