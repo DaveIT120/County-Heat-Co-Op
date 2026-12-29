@@ -1236,13 +1236,16 @@ func _place(ride: Dictionary, delta: float) -> void:
 		ride.whirl = maxf(0.0,ride.whirl-delta/1.5)
 		var share := 1.0-float(ride.whirl)
 		steer += float(ride.whirl_side)*TAU*(1.0-pow(1.0-share,2.2))
+	ride.passed = ride.turn[mini(index+3,ride.turn.size()-1)]
+	# Ein Auto hat rund 70 Teile, das Versetzen ist das Teure daran. Außerhalb des Bilds reicht jedes dritte Mal.
+	if SimLod.aside(at,6.0) and (SimLod.tick+int(ride.get("beat",hash(car.name))))%3!=0:
+		return
 	var pose := Basis.looking_at(way.rotated(Vector3.UP,steer),Vector3.UP)
 	car.global_transform = Transform3D(pose,at)
 	car.speed = ride.speed
 	if SimLod.distance_squared(at)<DETAIL*DETAIL:
 		for wheel in car._wheels:
 			wheel.rotation.x -= ride.speed*delta/0.34
-	ride.passed = ride.turn[mini(index+3,ride.turn.size()-1)]
 
 
 func _point_at(ride: Dictionary, gone: float) -> Vector3:

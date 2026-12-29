@@ -944,10 +944,10 @@ func _open_doorway(player: CharacterBody3D) -> StringName:
 		_doors_all = get_tree().get_nodes_in_group("room_door")
 		_doors_wait = 0
 	var here := player.global_position
-	var until := mini(_doors_wait+140,_doors_all.size())
+	var until := mini(_doors_wait+70,_doors_all.size())
 	while _doors_wait<until:
 		var door: Variant = _doors_all[_doors_wait]
-		if is_instance_valid(door) and door.is_inside_tree() and door.global_position.distance_squared_to(here)<20.0:
+		if is_instance_valid(door) and door.is_inside_tree() and door.global_position.distance_squared_to(here)<60.0:
 			_doors_found.append(door)
 			if door not in _doors_near:
 				_doors_near.append(door)
@@ -1382,6 +1382,7 @@ func queue_police_shot(officer: CharacterBody3D, target: Vector3, player: Charac
 func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBody3D, escort: Car = null, damage := 24, origin := Vector3.INF) -> void:
 	if get_tree().paused or not multiplayer.is_server() or officer.get("ko"):
 		return
+	get_parent().characters.shooting(officer.global_position)
 	if player and officer.get("uniform") and get_parent().gangs.rival_of_police(officer):
 		player = null
 	var from: Vector3 = origin if origin.is_finite() else officer.gun_point() if officer.has_method("gun_point") else officer.global_position+Vector3.UP*1.35

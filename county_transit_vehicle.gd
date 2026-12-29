@@ -238,8 +238,15 @@ func update_doors(delta: float) -> void:
 		coach._update_own_doors(delta)
 
 
+var _door_shown := -1.0
+
+
 func _update_own_doors(delta: float) -> void:
-	_door_amount = move_toward(_door_amount,1.0 if doors_open else 0.0,delta*2.2)
+	var goal := 1.0 if doors_open else 0.0
+	if _door_amount==goal and _door_shown==goal:
+		return
+	_door_amount = move_toward(_door_amount,goal,delta*2.2)
+	_door_shown = _door_amount
 	var open := _door_amount>=0.985
 	if _door_collider.disabled != open:
 		_door_collider.set_deferred("disabled",open)

@@ -334,9 +334,7 @@ func _on_screen() -> bool:
 	var at := global_position+Vector3.UP
 	if camera.global_position.distance_squared_to(at)<9.0:
 		return true
-	var side := camera.global_basis.x*0.9
-	return camera.is_position_in_frustum(at) or camera.is_position_in_frustum(at+side) or camera.is_position_in_frustum(at-side) \
-		or camera.is_position_in_frustum(at+Vector3.UP) or camera.is_position_in_frustum(at-Vector3.UP)
+	return SimLod.seen(at,1.3)
 
 
 ## Blutflecken am Körper, nur Bild (county_gore.gd).
@@ -716,6 +714,7 @@ func walk_to(destination: Vector3, speed: float, delta: float) -> Vector3:
 
 ## Auf den Knien, eine Hand an der Wunde. execution_pose ist während einer Hinrichtung (Sekunden, Art).
 var execution_pose := Vector2(-1,0)
+const SimLod := preload("res://sim_lod.gd")
 const Execution := preload("res://county_execution.gd")
 
 

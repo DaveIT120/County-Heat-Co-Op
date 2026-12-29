@@ -531,6 +531,7 @@ func set_weapon(id: StringName, paint := {}) -> void:
 	_geometry = Props.pivot(_weapon, Vector3.ZERO)
 	_parts = Models.build(_geometry, id, paint)
 	_geometry_scale = _geometry.scale
+	_low_known = false
 	if is_instance_valid(_twin):
 		_rig.remove_child(_twin)
 		_twin.queue_free()
@@ -557,6 +558,7 @@ func set_parts(parts: Dictionary) -> void:
 	Models.show_parts(_parts, parts)
 	if is_instance_valid(_twin):
 		Models.show_parts(_twin_parts, parts)
+	_low_known = false
 	_sight = parts.get(&"sight", &"")
 	_magazine_part = parts.get(&"magazine", &"")
 	_reload_time = Catalog.reload_duration(_weapon_id, _magazine_part)
@@ -1517,7 +1519,63 @@ func _drop_brass(from: Node3D, count: int) -> void:
 		Debris.spawn(_rig.get_parent(), shell, at, from.global_basis.z * 0.6 + Vector3(randf_range(-0.15, 0.15), 0, randf_range(-0.1, 0.1)), Vector3(randf_range(-9, 9), 4, 5), Vector3(0.013, 0.013, 0.034), 0.75, "ViewMagazine")
 
 
+## Ungezielt bleibt jede Waffe im unteren Teil des Bilds: Kein Teil ragt über LOW_LINE (Anteil der Bildhöhe von oben).
+## Wie weit sie dafür sinkt und die Mündung sich senkt, wird je Waffe samt Anbauteilen einmal ausgerechnet.
+const LOW_LINE := 0.61
+const LOW_PITCH := 0.215
+const LOW_DROP := 0.065
+const LOW_REACH := 0.085
+var _low := Vector3.ZERO
+var _low_known := false
+
+
+## (tiefer in Metern, Mündung runter in Bogenmaß, weiter vor in Metern)
+func _lowered() -> Vector3:
+	if not _low_known and is_instance_valid(_geometry) and _geometry.is_inside_tree():
+		_low_known = true
+		_low = _find_low()
+	if action==&"":
+		return _low
+	# Bei Nachladen und Ansehen kommt sie hoch und sinkt am Ende wieder.
+	var p := action_progress()
+	return _low*(1.0-smoothstep(0.0,0.14,p)*(1.0-smoothstep(0.84,1.0,p)))
+
+
+func _find_low() -> Vector3:
+	var points := PackedVector3Array()
+	var back := _weapon.global_transform.affine_inverse()
+	for mesh: MeshInstance3D in _geometry.find_children("*","MeshInstance3D",true,false):
+		if mesh.mesh==null or not mesh.is_visible_in_tree() and _weapon.is_visible_in_tree():
+			continue
+		var there := back*mesh.global_transform
+		var box := mesh.mesh.get_aabb()
+		for corner in 8:
+			points.append(there*box.get_endpoint(corner))
+	var limit := (1.0-2.0*LOW_LINE)*tan(deg_to_rad(VIEWMODEL_FOV*0.5))
+	var hold := _base_hold()
+	var lean := _base_lean()
+	var share := 0.0
+	while share<3.0:
+		var low := Vector3(LOW_DROP*share,LOW_PITCH*minf(share*1.4,1.0),LOW_REACH*minf(share,1.0))
+		var turn := Basis.from_euler(lean-Vector3(low.y,0,0))
+		var clear := true
+		for point in points:
+			var at := turn*point+hold-Vector3(0,low.x,low.z)
+			if at.z< -0.12 and at.y> -at.z*limit:
+				clear = false
+				break
+		if clear:
+			return low
+		share += 0.05
+	return Vector3(LOW_DROP*3.0,LOW_PITCH,LOW_REACH)
+
+
 func _hold() -> Vector3:
+	var low := _lowered()
+	return _base_hold()-Vector3(0,low.x,low.z)
+
+
+func _base_hold() -> Vector3:
 	return READY_PISTOL if _style in [&"pistol", &"revolver"] else READY_MOUNTED if _style==&"mounted" else READY_LONG
 
 
@@ -1526,6 +1584,10 @@ func _tilt() -> Vector3:
 
 
 func _lean() -> Vector3:
+	return _base_lean()-Vector3(_lowered().y,0,0)
+
+
+func _base_lean() -> Vector3:
 	return Vector3.ZERO if _style==&"mounted" else TILT_PISTOL if _style in [&"pistol", &"revolver"] else TILT_LONG
 
 

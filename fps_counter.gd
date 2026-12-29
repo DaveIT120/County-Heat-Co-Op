@@ -40,6 +40,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 ## Aus dem Editor gestartet schreibt das Spiel alle zehn Sekunden eine Zeile nach leistung.log im Projektordner (nicht im Git):
 ## So lässt sich nach dem Spielen nachsehen, wo es langsam war und ob Prozessor oder Grafikkarte bremst.
+## Das exportierte Spiel schreibt sie neben die Programmdatei.
 const LOG := "res://leistung.log"
 var _log: FileAccess
 var _span := 0.0
@@ -53,11 +54,11 @@ var _physics := 0.0
 
 
 func _record(delta: float) -> void:
-	if not OS.has_feature("editor") or DisplayServer.get_name()=="headless" or get_tree().current_scene==null or not get_tree().current_scene.get("in_game"):
+	if DisplayServer.get_name()=="headless" or get_tree().current_scene==null or not get_tree().current_scene.get("in_game"):
 		return
 	var view := get_viewport().get_viewport_rid()
 	if _log==null:
-		_log = FileAccess.open(LOG,FileAccess.WRITE)
+		_log = FileAccess.open(LOG if OS.has_feature("editor") else OS.get_executable_path().get_base_dir().path_join("leistung.log"),FileAccess.WRITE)
 		if _log==null:
 			return
 		RenderingServer.viewport_set_measure_render_time(view,true)

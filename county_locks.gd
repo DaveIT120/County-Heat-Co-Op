@@ -28,30 +28,48 @@ func reset_session() -> void:
 	_locks.clear()
 
 
+var _scan: Array = []
+var _scan_at := 0
+var _wanted := {}
+
+
 func _physics_process(delta: float) -> void:
-	_tick -= delta
-	if _tick>0.0 or not world or not world.in_game:
+	if not world or not world.in_game:
 		return
-	_tick = 0.45
+	if _scan_at>=_scan.size():
+		_tick -= delta
+		if _tick>0.0:
+			return
+		_tick = 0.3
+		_scan = get_tree().get_nodes_in_group("lockable")
+		_scan_at = 0
+		_wanted = {}
 	var eyes: Array[Vector3] = []
 	for player in world.players.get_children():
 		if player.is_multiplayer_authority() or multiplayer.is_server():
 			eyes.append(player.global_position)
-	var wanted := {}
-	for fixture: Node3D in get_tree().get_nodes_in_group("lockable"):
-		if not fixture.is_inside_tree() or not fixture.is_visible_in_tree():
+	# Alle auf einmal wären ein Ruckler von mehreren Millisekunden: je Bild ein Stück der Liste.
+	var wanted := _wanted
+	var until := mini(_scan_at+150,_scan.size())
+	while _scan_at<until:
+		var fixture: Variant = _scan[_scan_at]
+		_scan_at += 1
+		if not is_instance_valid(fixture) or not fixture.is_inside_tree():
 			continue
+		var at: Vector3 = fixture.global_position
 		for eye in eyes:
-			if absf(fixture.global_position.y-eye.y)<4.5 and fixture.global_position.distance_squared_to(eye)<NEAR*NEAR:
-				if wanted.size()<MOST and world.security.is_locked(fixture):
+			if absf(at.y-eye.y)<4.5 and at.distance_squared_to(eye)<NEAR*NEAR:
+				if wanted.size()<MOST and fixture.is_visible_in_tree() and world.security.is_locked(fixture):
 					wanted[fixture.action] = fixture
 				break
+	if _scan_at<_scan.size():
+		return
 	for action in _locks.keys():
 		if not wanted.has(action) or not is_instance_valid(_locks[action].get_meta("fixture")):
 			_locks[action].queue_free()
 			_locks.erase(action)
 	for action in wanted:
-		if not _locks.has(action):
+		if not _locks.has(action) and is_instance_valid(wanted[action]):
 			_hang(action,wanted[action])
 
 

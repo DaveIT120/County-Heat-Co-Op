@@ -109,8 +109,11 @@ func _physics_process(_delta: float) -> void:
 			if player is Node3D:
 				points.append((player as Node3D).global_position)
 	var camera := get_viewport().get_camera_3d()
+	_view = []
 	if camera:
 		points.append(camera.global_position)
+		_view = camera.get_frustum()
+	_alone = multiplayer.get_peers().is_empty()
 	focus = points
 
 
@@ -149,6 +152,25 @@ static func per_frame(node: Node, delta: float) -> float:
 	return minf(pending, 0.1)
 
 
+static var _view: Array[Plane] = []
+static var _alone := true
+const ASIDE := 30.0
+const ASIDE_EVERY := 3
+
+
+## Liegt die Kugel im Bild der Kamera? Ohne Kamera gilt alles als sichtbar.
+static func seen(at: Vector3, radius: float) -> bool:
+	for plane in _view:
+		if plane.distance_to(at)>radius:
+			return false
+	return true
+
+
+## Außerhalb des Bilds und weiter als ASIDE von allen Spielern weg. Mit Mitspielern nie, denn deren Blick kennt der Host nicht.
+static func aside(at: Vector3, radius: float) -> bool:
+	return _alone and not seen(at,radius) and distance_squared(at)>ASIDE*ASIDE
+
+
 ## 0 = nah, 1 = mittel, 2 = weit.
 static func tier(at: Vector3, near := NEAR, mid := MID) -> int:
 	var distance := distance_squared(at)
@@ -160,7 +182,12 @@ static func tier(at: Vector3, near := NEAR, mid := MID) -> int:
 ## key trennt mehrere Zähler am selben Knoten (z. B. Auto-Physik und Einsatzlogik am selben Wagen).
 static func step(node: Node3D, delta: float, near := NEAR, mid := MID, key := &"_lod_pending") -> float:
 	var every := 1
-	match tier(node.global_position, near, mid):
+	var at := node.global_position
+	match tier(at, near, mid):
+		0:
+			# Hinter dem Rücken und nicht direkt daneben reicht jeder dritte Schritt, das sieht niemand.
+			if aside(at,3.0):
+				every = ASIDE_EVERY
 		1: every = MID_EVERY
 		2: every = FAR_EVERY
 	var pending: float = node.get_meta(key, 0.0) + delta

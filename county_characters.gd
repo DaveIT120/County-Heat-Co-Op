@@ -420,14 +420,66 @@ func _think_hero(record: Dictionary, delta: float) -> void:
 
 # --- Influencer: läuft einem filmend nach, filmt auch Verbrechen ---
 
+## Schüsse der letzten Sekunden: {at, until}. Wer weiter weg ist, hält sie für Dreharbeiten.
+var _shots: Array[Dictionary] = []
+const FILM_SET := 55.0
+const REAL_SHOTS := 10.0
+
+
+func shooting(at: Vector3) -> void:
+	var until: float = world.clock.seconds()+7.0
+	for shot in _shots:
+		if shot.at.distance_squared_to(at)<16.0:
+			shot.at = at
+			shot.until = until
+			return
+	if _shots.size()<12:
+		_shots.append({"at":at,"until":until})
+
+
+func nearest_shots(at: Vector3) -> Vector3:
+	var now: float = world.clock.seconds()
+	_shots = _shots.filter(func(shot): return float(shot.until)>now)
+	var best := Vector3.INF
+	for shot in _shots:
+		if absf(shot.at.y-at.y)<9.0 and shot.at.distance_to(at)<minf(FILM_SET,best.distance_to(at) if best.is_finite() else INF):
+			best = shot.at
+	return best
+
+
+## Läuft aufgeregt filmend zu jeder Schießerei hin. Erst ganz nah merkt er, dass die Schüsse echt sind, und rennt um sein Leben.
 func _think_influencer(record: Dictionary, delta: float) -> void:
 	var data: Dictionary = record.data
 	var actor: Citizen = record.actor
 	var now: float = world.clock.seconds()
 	if _flees(record,delta):
 		return
+	if now<float(data.get("shock",0.0)):
+		world.extras.stand(record,delta,"Erstarrt")
+		return
+	if now<float(data.get("panic",0.0)):
+		_say(record,["Das sind ECHTE Schüsse! Lauft!","HILFE! Das ist kein Film!","Chat, ruft die Polizei!"],3.5)
+		world.extras.run_from(record,delta,data.danger,5.6,"Flieht")
+		return
+	var scene := nearest_shots(actor.global_position) if now>float(data.get("wise",0.0)) else Vector3.INF
+	if scene.is_finite():
+		data.film_at = now
+		if actor.global_position.distance_to(scene)<REAL_SHOTS or actor.health<100:
+			data.danger = scene
+			data.shock = now+0.9
+			data.panic = now+16.0
+			data.wise = now+90.0
+			data.erase("escape")
+			actor.navigation.clear()
+			_say(record,["Moment mal … die schießen ja wirklich!","Warte. Das ist echtes Blut?!"],0.0)
+			return
+		_say(record,["Schau in die Kamera!","Leute, hier drehen die einen Actionfilm!","Krasse Effekte! Die Schüsse klingen voll echt!","Schau mal hier rüber, du bist live!"],4.5)
+		actor.response_look = scene
+		var spot: Vector3 = world.population._ground(Vector2(scene.x,scene.z))
+		world.extras.go(record,delta,spot,4.4,"Filmt")
+		return
 	var star: CharacterBody3D = world.extras.nearest_player(actor.global_position,16.0)
-	if star and (armed(star) or actor.health<100):
+	if star and now-float(data.get("film_at",-99.0))>3.0 and (armed(star) or actor.health<100):
 		data.fear = now+9.0
 	if now<float(data.get("fear",0.0)):
 		_say(record,["Das geht viral! HILFE!","Chat, was mach ich?!","Nicht das Handy!"],5.0)

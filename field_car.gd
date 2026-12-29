@@ -1107,12 +1107,43 @@ func _set_controls(control: Vector3) -> void:
 var lod_skipped := false
 
 
+## Abgestellt und seit einer Sekunde unverändert: Dann prüft der Wagen nur noch fünfmal je Sekunde, ob der Boden noch da ist.
+## Jede Änderung (Einsteigen, Treffer, Anschieben, Haube, Tür) weckt ihn sofort.
+var _still := 0.0
+var _rest_pose := Transform3D()
+var _rest_condition := Vector4.ZERO
+var _rest_flags := 0
+var _rest_beat := 0
+
+
+func _resting(delta: float) -> bool:
+	if traffic_mode or passenger_id!=0 or engine_on or speed!=0.0 or _side_speed!=0.0 or pit_spin!=0.0 or _door_time>0.0 or _passenger_door_time>0.0 \
+		or _rebound_time>0.0 or _radio.playing or not multiplayer.is_server():
+		_still = 0.0
+		return false
+	var flags := int(hood_open)|int(wrecked)<<1|int(headlights_on)<<2|int(despawned)<<3
+	if flags!=_rest_flags or condition!=_rest_condition or not global_transform.is_equal_approx(_rest_pose):
+		_rest_flags = flags
+		_rest_condition = condition
+		_rest_pose = global_transform
+		_still = 0.0
+		return false
+	_still += delta
+	if _still<1.0:
+		return false
+	_rest_beat += 1
+	return _rest_beat%12!=0
+
+
 func _physics_process(delta: float) -> void:
 	# Ohne Spieler am Steuer rechnen weit entfernte Fahrzeuge seltener (sim_lod.gd).
 	lod_skipped = false
 	if driver_id == 0 and not burning:
 		delta = SimLod.step(self, delta)
 		if delta <= 0.0:
+			lod_skipped = true
+			return
+		if _resting(delta):
 			lod_skipped = true
 			return
 	_door_time = maxf(0.0, _door_time - delta)

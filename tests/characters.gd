@@ -80,6 +80,28 @@ func run() -> void:
 	state.masked = true
 	check(await until(func(): return w.crime.wanted(1)>0,900),"filmt Maskierte und verrät sie")
 	await clear(); state.stars = 0; state.masked = false; w.crime.drop_calls(1)
+	# Influencer und Schießerei: erst filmend hin, ganz nah der Schock, dann nichts wie weg
+	await fresh(S+Vector3(60,0,0))
+	star = c.place(&"influencer",S+Vector3(0,0,-28)); star.actor.rotation.y = PI
+	await frames(20)
+	var bang := S+Vector3(0,1.2,0)
+	var begin: float = star.actor.global_position.distance_to(bang)
+	var lines := {}
+	var nearest := begin
+	var filmed := false
+	for i in 900:
+		if i%40==0: w.population.gunshot(bang,1)
+		await physics_frame
+		nearest = minf(nearest,star.actor.global_position.distance_to(bang))
+		filmed = filmed or star.label=="Filmt"
+		if star.data.has("panic"): break
+	check(filmed and star.data.has("panic") and nearest<c.REAL_SHOTS+0.5 and nearest>4.0,"Influencer läuft filmend zur Schießerei und merkt es bei %.1f m (Start %.0f m)" % [nearest,begin])
+	check(star.label=="Erstarrt" or float(star.data.shock)>w.clock.seconds(),"kurz erstarrt")
+	for i in 420:
+		if i%40==0: w.population.gunshot(bang,1)
+		await physics_frame
+	check(not is_instance_valid(star.actor) or star.actor.global_position.distance_to(bang)>nearest+8.0,"dann rennt er um sein Leben (%.1f m)" % (star.actor.global_position.distance_to(bang) if is_instance_valid(star.actor) else 99.0))
+	await clear(); c._shots.clear()
 	# Dieb
 	await fresh(S); w.market._publish(1,{"money":1000,"xp":0})
 	var thief: Dictionary = c.place(&"thief",S+Vector3(0,0,-8)); thief.actor.rotation.y = PI

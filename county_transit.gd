@@ -570,6 +570,9 @@ func _place(line: Dictionary, force := false) -> void:
 		if line.has("rail"):
 			_rail_sound(line,false)
 		return
+	# Außerhalb des Bilds und ohne Fahrgast reicht jedes dritte Bild.
+	if not force and not line.has("rider") and riders.is_empty() and preload("res://sim_lod.gd").aside(vehicle.global_position,float(vehicle.length_m)+4.0) and (Engine.get_physics_frames()+hash(line.code))%3!=0:
+		return
 	# Weit weg wird die Lage nicht nachgeführt, beim Näherkommen springt der Zug also hunderte Meter.
 	# Die Physik wertet das als Bewegung und prüft alles dazwischen (über 200.000 Paare, 0,3 s Standbild).
 	var front := _rail_frame(line.rail,line.display_distance+vehicle.coach_offset(0)) if line.has("rail") else Transform3D(Basis.IDENTITY,_ground(at,0.08))

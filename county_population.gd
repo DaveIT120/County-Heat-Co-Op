@@ -2004,6 +2004,8 @@ func investigate(actor: Citizen, delta: float) -> bool:
 
 ## Lauter Schuss (nur Host): Unbewaffnete Zivilisten in Hörweite laufen vor dem Schützen weg.
 func gunshot(at: Vector3, peer: int) -> void:
+	if multiplayer.is_server():
+		world.characters.shooting(at)
 	if not multiplayer.is_server() or not world.crime.masked(peer) or world.gangs.war_zone(at,peer):
 		return
 	road_traffic.scare(at)
@@ -2022,6 +2024,9 @@ func scream(at: Vector3, peer: int, reach: float) -> void:
 			continue
 		var ears := actor.global_position+Vector3.UP*1.35
 		var distance := ears.distance_to(at)
+		# Influencer halten es für Dreharbeiten, bis sie direkt danebenstehen (county_characters.gd).
+		if actor.has_meta("extra") and world.extras.all.get(actor.get_meta("extra"),{}).get("kind",&"")==&"influencer":
+			continue
 		var height := absf(ears.y-at.y)
 		if distance>reach or height>5.0:
 			continue
