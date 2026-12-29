@@ -243,7 +243,8 @@ static func barefoot(model: Node3D, bare: bool) -> void:
 	const Props := preload("res://prop_mesh.gd")
 	var shins: Array = model.get_meta("shin_parts")
 	for i in 2:
-		shins[i].mesh = _mesh(["Schienbein"] if bare else ["Schienbein","SchuhSneaker"])
+		var boot: bool = preload("res://outfit_catalog.gd").item(model._outfit.get(&"shoes",&"")).get("form",&"")==&"boot"
+		shins[i].mesh = _mesh(["Schienbein"] if bare else ["Schienbein","SchuhStiefel" if boot else "SchuhSneaker"])
 		var foot: Node3D = model._shins[i].get_node_or_null("Fuss")
 		if bare and not foot:
 			foot = Props.pivot(model._shins[i],Vector3.ZERO)

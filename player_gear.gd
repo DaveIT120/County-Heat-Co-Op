@@ -100,7 +100,7 @@ func _ready() -> void:
 	if player.appearance.has("boxers"):
 		dress_rags(false)
 		player.model.set_outfit(outfit,dyes)
-	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)),dyes)
+	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)),dyes,player.model)
 	if not player.appearance.is_empty():
 		rig.set_skin(preload("res://county_profiles.gd").color(player.appearance,"skin"))
 	rig.action_finished.connect(_finish_action)
@@ -1308,6 +1308,15 @@ func wear(item: StringName) -> void:
 
 
 ## Farbe eines Kleidungsstücks ändern; leer = Farbe ab Werk. Gilt für alle eigenen Stücke dieser Art.
+func style(item: StringName, code: String, job: Dictionary) -> void:
+	const Coat := preload("res://crew_coat.gd")
+	if job.is_empty():
+		dyes.erase(Coat.key(item))
+	else:
+		dyes[Coat.key(item)] = job.duplicate()
+	dye(item,code)
+
+
 func dye(item: StringName, code: String) -> void:
 	if code.is_empty():
 		dyes.erase(item)
@@ -1350,7 +1359,7 @@ func vest_destroyed() -> void:
 func _outfit_changed() -> void:
 	player.model.set_outfit(outfit,dyes)
 	player.share_dyes()
-	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)),dyes)
+	rig.set_shirt(outfit, player.jacket_color, int(player.appearance.get("style",0)),dyes,player.model)
 	if is_instance_valid(player.vehicle) and player.vehicle.has_method("dress_hands"):
 		player.vehicle.dress_hands()
 	var vest: StringName = outfit[&"vest"]
@@ -1750,7 +1759,29 @@ func unequip_slot(index: int) -> void:
 	_refresh()
 
 
+## Alte Farbvarianten werden zum Grundstück in genau dieser Farbe.
+func _trade_in() -> void:
+	const Coat := preload("res://crew_coat.gd")
+	var changed := false
+	for slot in inventory.slots:
+		var kept := Outfits.kept(slot.item)
+		if kept!=slot.item:
+			if not dyes.has(kept) and not dyes.has(Coat.key(kept)):
+				dyes[kept] = str(dyes.get(slot.item,Outfits.item(slot.item).color)).trim_prefix("#")
+			slot.item = kept
+	for place: StringName in outfit:
+		var kept := Outfits.kept(outfit[place])
+		if kept!=outfit[place]:
+			if not dyes.has(kept):
+				dyes[kept] = str(dyes.get(outfit[place],Outfits.item(outfit[place]).color)).trim_prefix("#")
+			outfit[place] = kept
+			changed = true
+	if changed:
+		_outfit_changed.call_deferred()
+
+
 func _refresh() -> void:
+	_trade_in()
 	if player.is_multiplayer_authority():
 		const Book := preload("res://encyclopedia.gd")
 		Book.use(str(player.appearance.get("id","")))

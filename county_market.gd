@@ -184,6 +184,43 @@ func dye_clothing(id: StringName, tint: Color) -> void:
 		_request_dye.rpc_id(1,id,tint)
 
 
+## Farben, Muster und Aufkleber auf einem Kleidungsstück. base: Grundfarbe als Hex, leer = ab Werk.
+func style_clothing(id: StringName, base: String, job: Dictionary) -> void:
+	if multiplayer.is_server():
+		_style(multiplayer.get_unique_id(),id,base,job)
+	else:
+		_request_style.rpc_id(1,id,base,job)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_style(id: StringName, base: String, job: Dictionary) -> void:
+	if multiplayer.is_server():
+		_style(multiplayer.get_remote_sender_id(),id,base,job)
+
+
+func _style(peer: int, id: StringName, base: String, job: Dictionary) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(peer)
+	if not player or player.health<=0 or not Wardrobe.ITEMS.has(id) or not in_clothing_store(player) or not tailor_alive():
+		return
+	var paid := pay(peer,DYE_PRICE)
+	_merchant_says(peer,"sale" if paid else "broke")
+	if not paid:
+		return
+	var clean := preload("res://paint_kit.gd").clean(job,64)
+	base = base if Color.html_is_valid(base) else ""
+	if peer==multiplayer.get_unique_id():
+		_styled(id,base,clean)
+	else:
+		_styled.rpc_id(peer,id,base,clean)
+
+
+@rpc("authority","call_remote","reliable")
+func _styled(id: StringName, base: String, job: Dictionary) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(multiplayer.get_unique_id())
+	if player:
+		player.gear.style(id,base,job)
+
+
 @rpc("any_peer","call_remote","reliable")
 func _request_dye(id: StringName, tint: Color) -> void:
 	if multiplayer.is_server():

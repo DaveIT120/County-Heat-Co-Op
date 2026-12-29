@@ -79,9 +79,9 @@ func run() -> void:
 	var panel: Node = w.field_menu.find_children("*","HBoxContainer",true,false).filter(func(n): return n.get_script()==Panel_)[0]
 	await shot("menue")
 	panel.chosen = &"gold_suit"; panel._show(); await shot("anprobe")
-	Panel_.tab = "Färben"; Panel_.chosen = &"leather_jacket"; w.field_menu._populate(); await frames(2)
+	Panel_.tab = "Gestalten"; Panel_.chosen = &"leather_jacket"; w.field_menu._populate(); await frames(2)
 	await shot("faerben")
-	w.market.dye_clothing(&"leather_jacket",Color("#d02027")); await frames(3)
+	w.market.style_clothing(&"leather_jacket","d02027",{}); await frames(3)
 	check(p.gear.dyes.get(&"leather_jacket")=="d02027" and p.model._shirt_material.albedo_color.is_equal_approx(Color("#d02027")),"Jacke rot gefärbt")
 	check(w.market.account(1).money==before-25,"Färben kostet 25")
 	w._show_panel(null)

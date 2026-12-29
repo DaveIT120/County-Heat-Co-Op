@@ -354,6 +354,10 @@ func _ready() -> void:
 	$Interface.add_child(paint_view)
 	paint_view.closed.connect(_show_panel.bind(null))
 	paint_view.finished.connect(_paint_finished)
+	paint_view.styled.connect(func(id: StringName, base: String, job: Dictionary):
+		_paint_done = true
+		_show_panel(null)
+		market.style_clothing(id,base,job))
 	minimap = CountyMap.new()
 	minimap.world = self
 	$Interface.add_child(minimap)
@@ -434,8 +438,8 @@ func open_clothing(dyeing := false) -> void:
 		return
 	Boutique.quote = market.tailor_quote()
 	if dyeing:
-		Boutique.tab = "Färben"
-	elif Boutique.tab=="Färben":
+		Boutique.tab = "Gestalten"
+	elif Boutique.tab=="Gestalten":
 		Boutique.tab = "Oberteile"
 	field_menu.open(player.gear,false,false,null,true)
 	field_menu.boutique = true
@@ -1472,6 +1476,14 @@ func open_gun_paint(id: StringName) -> void:
 	var paint: Dictionary = player.gear.finish(id)
 	_show_panel(paint_view)
 	paint_view.open_gun(id,parts,paint,market.GUN_PAINT)
+
+
+## Kleidung im Laden gestalten: Farbe je Teil, Muster, Aufkleber.
+func open_cloth_paint(id: StringName) -> void:
+	var player := players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if player:
+		_show_panel(paint_view)
+		paint_view.open_cloth(id,player,market.DYE_PRICE)
 
 
 func _paint_finished(job: Dictionary) -> void:

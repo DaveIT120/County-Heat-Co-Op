@@ -2,6 +2,7 @@ extends RefCounted
 
 const Catalog := preload("res://weapon_catalog.gd")
 const Props := preload("res://prop_mesh.gd")
+const Sidearms := preload("res://sidearm_models.gd")
 const Pistol := preload("res://pistol_spec.gd")
 const Optics := preload("res://weapon_optics.gd")
 const Kit := preload("res://paint_kit.gd")
@@ -33,42 +34,28 @@ static func build(root: Node3D, id: StringName, paint := {}) -> Dictionary:
 	var muzzle := -0.219
 	var top := 0.065
 	var length := 0.33
-	if style == &"pistol":
+	if style == &"pistol" and id != &"glock_auto":
+		result = Sidearms.build(root, id)
+		muzzle = result.muzzle_at
+		top = result.top_at
+	elif style == &"pistol":
 		result = Pistol.build(root)
 		# Korn auf dem Schlitten, damit die Kimme nicht mehr in der Luft schwebt.
 		Props.box(result.slide, Vector3(0.012, 0.010, 0.016), Vector3(0, 0.068, -0.205), mat.dark)
 		Props.box(result.slide, Vector3(0.046, 0.009, 0.018), Vector3(0, 0.068, 0.004), mat.dark)
-		if id == &"compact_pistol":
-			root.scale = Vector3(0.94, 0.88, 0.86)
-		elif id == &"glock_auto":
-			# Kantiger schwarzer Schlitten mit Fenstern, langes Magazin, Umschalter.
-			Props.box(result.slide, Vector3(0.057, 0.046, 0.245), Vector3(0, 0.043, -0.102), mat.black)
-			for side in [-1, 1]:
-				Props.box(result.slide, Vector3(0.0585, 0.012, 0.030), Vector3(0, 0.052, -0.150 - 0.022 * side), mat.steel)
-			Props.box(root, Vector3(0.050, 0.020, 0.070), Vector3(0, 0.006, -0.165), mat.black)
-			Props.cylinder(result.slide, 0.007, 0.062, Vector3(0, 0.050, 0.006), mat.steel).rotation.z = PI * 0.5
-			for child: Node3D in result.magazine.get_children():
-				if child == result.stock_feed:
-					Props.box(child, Vector3(0.044, 0.120, 0.052), Vector3(0, -0.060, 0), mat.black)
-					Props.box(child, Vector3(0.050, 0.012, 0.060), Vector3(0, -0.124, 0), mat.poly)
-		elif id == &"deagle":
-			# Schwerer, dreieckiger Lauf aus blankem Stahl.
-			var bright := Props.material("#b9bec2", 0.78, 0.26)
-			Props.box(result.slide, Vector3(0.060, 0.056, 0.250), Vector3(0, 0.043, -0.105), bright)
-			Props.box(result.slide, Vector3(0.038, 0.012, 0.246), Vector3(0, 0.076, -0.105), bright)
-			Props.box(result.slide, Vector3(0.020, 0.006, 0.246), Vector3(0, 0.084, -0.105), mat.steel)
-			Props.box(root, Vector3(0.054, 0.034, 0.215), Vector3(0, 0.004, -0.090), bright)
-			Props.cylinder(result.slide, 0.015, 0.020, Vector3(0, 0.052, -0.236), mat.black).rotation.x = PI * 0.5
-			for side in [-1, 1]:
-				Props.box(root, Vector3(0.005, 0.085, 0.052), Vector3(side * 0.029, -0.050, 0.004), mat.wood_dark).rotation.x = deg_to_rad(13.0)
-			muzzle = -0.246
-			top = 0.085
-			root.scale = Vector3(1.14, 1.16, 1.20)
-		elif id == &"heavy_pistol":
-			root.scale = Vector3(1.08, 1.0, 1.14)
+		# Kantiger schwarzer Schlitten mit Fenstern, langes Magazin, Umschalter.
+		Props.box(result.slide, Vector3(0.057, 0.046, 0.245), Vector3(0, 0.043, -0.102), mat.black)
+		for side in [-1, 1]:
+			Props.box(result.slide, Vector3(0.0585, 0.012, 0.030), Vector3(0, 0.052, -0.150 - 0.022 * side), mat.steel)
+		Props.box(root, Vector3(0.050, 0.020, 0.070), Vector3(0, 0.006, -0.165), mat.black)
+		Props.cylinder(result.slide, 0.007, 0.062, Vector3(0, 0.050, 0.006), mat.steel).rotation.z = PI * 0.5
+		for child: Node3D in result.magazine.get_children():
+			if child == result.stock_feed:
+				Props.box(child, Vector3(0.044, 0.120, 0.052), Vector3(0, -0.060, 0), mat.black)
+				Props.box(child, Vector3(0.050, 0.012, 0.060), Vector3(0, -0.124, 0), mat.poly)
 	elif style == &"revolver":
 		result = _revolver(root, id, mat)
-		muzzle = -0.245 if id==&"double_revolver" else -0.27 if id==&"single_revolver" else -0.30
+		muzzle = -0.170 if id==&"double_revolver" else -0.27 if id==&"single_revolver" else -0.30
 		result.revolver = true
 		top = 0.0615
 	else:
@@ -99,13 +86,13 @@ static func build(root: Node3D, id: StringName, paint := {}) -> Dictionary:
 	Props.box(quick, Vector3(0.035, 0.023, 0.044), Vector3(0, -0.127, 0.007), mat.steel)
 	result.quick_mag = quick
 	var sidearm := style in [&"pistol", &"revolver"]
-	result.optics = Optics.build(root, top, muzzle, sidearm, mat.dark, mat.steel)
+	result.optics = Optics.build(root, top, muzzle, sidearm, mat.dark, mat.steel, result.has("top_at") or style == &"revolver")
 	result.sight = result.optics.mounts[&"dot"]
 	result.scope = result.optics.mounts[&"scope"]
 	result.compact_scope = result.optics.mounts[&"compact_scope"]
 	result.support = Vector3(-0.035, -0.022, -0.070 if sidearm else -length * 0.41)
 	var barrel_root: Node3D = result.get("front", result.slide if style == &"pistol" else root)
-	var muzzle_y := 0.042 if style == &"pistol" else 0.045 if style == &"revolver" else 0.064
+	var muzzle_y: float = result.muzzle_y if result.has("muzzle_y") else 0.042 if style == &"pistol" else 0.045 if style == &"revolver" else 0.064
 	var barrel_at := Vector3(0, muzzle_y, muzzle) - (barrel_root.position if barrel_root != root else Vector3.ZERO)
 	if not result.has("barrel"):
 		result.barrel = Props.box(barrel_root, Vector3(0.046, 0.047, 0.068), barrel_at - Vector3.BACK * 0.021, mat.dark)
@@ -169,7 +156,20 @@ static func _revolver(root: Node3D, id: StringName, mat: Dictionary) -> Dictiona
 		mat.wood = Props.material("#432525", 0.08, 0.45)
 		mat.wood_dark = Props.material("#dca737", 0.42, 0.26)
 	var frontier := id==&"single_revolver"
-	var barrel_length := 0.205 if frontier else 0.235 if golden else 0.17
+	if frontier:
+		# Westernrevolver: gealtertes Nickel, Messing, Griffschalen aus Elfenbein.
+		mat = mat.duplicate()
+		mat.steel = Props.material("#b3ada0", 0.62, 0.36)
+		mat.dark = Props.material("#9a7a3a", 0.6, 0.38)
+		mat.wood = Props.material("#e8dec4", 0.0, 0.5)
+		mat.wood_dark = Props.material("#b8872f", 0.6, 0.35)
+	elif not golden:
+		# Kurzer, schwarzer Taschenrevolver mit Gummigriff.
+		mat = mat.duplicate()
+		mat.dark = Props.material("#1b2027", 0.5, 0.30)
+		mat.wood = Props.material("#15171a", 0.0, 0.95)
+		mat.wood_dark = Props.material("#7d1118", 0.1, 0.6)
+	var barrel_length := 0.205 if frontier else 0.235 if golden else 0.095
 	var finish: Material = mat.steel if frontier or golden else mat.dark
 	Props.box(root, Vector3(0.042, 0.062, 0.105), Vector3(0, 0.030, -0.040), finish)
 	Props.box(root, Vector3(0.038, 0.030, 0.040), Vector3(0, 0.012, 0.025), finish)

@@ -79,7 +79,7 @@ static func entries(tab: String) -> Array[StringName]:
 		"Aufsätze": result.assign(Catalog.PARTS.keys())
 		"Munition": result.assign(Catalog.AMMO.keys())
 		"Kleidung":
-			result.assign(Outfits.ITEMS.keys())
+			result.assign(Outfits.ITEMS.keys().filter(func(id): return not Outfits.ITEMS[id].has("old")))
 			_by_rarity(result)
 		"Beute":
 			result.assign(Catalog.Valuables.ITEMS.keys().filter(func(id): return id not in Catalog.Valuables.MELEE))

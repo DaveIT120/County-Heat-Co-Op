@@ -791,6 +791,7 @@ func set_body_paint(color: Color) -> void:
 	body_color = color
 	paint_job = {}
 	_refresh_damage_effect()
+	_coat()
 
 
 func set_mods(value: Dictionary) -> void:
@@ -803,11 +804,42 @@ func set_mods(value: Dictionary) -> void:
 		add_child(_mod_rig)
 	_mod_rig.refresh(self,mods)
 	_refresh_damage_effect()
+	_coat()
 
 
 func set_paint_job(job: Dictionary) -> void:
 	paint_job = Kit.clean(job,Kit.ZONES.size())
 	_refresh_damage_effect()
+	_coat()
+
+
+var _coated := false
+
+
+## Muster und Aufkleber als Überzug auf Karosserie und Anbauten (paint_kit.gd).
+func _coat() -> void:
+	var fancy := Kit.fancy(paint_job) and not wrecked
+	if not fancy and not _coated:
+		return
+	_coated = fancy
+	var prints: Array = Kit.stickers(paint_job).map(func(key): return [paint_job[key],1])
+	var shell: Array = Kit.stickers(paint_job).map(func(key): return [paint_job[key],(1<<18)-1])
+	for part: MeshInstance3D in find_children("*","MeshInstance3D",true,false):
+		if not part.mesh or part.mesh is ImmediateMesh or part.has_meta("vehicle_distance_model") or part.name=="CivilianGlass":
+			continue
+		if part==_civilian_shell:
+			var looks := {}
+			for zone in Kit.ZONES.size()-1:
+				if paint_job.has(Kit.PATTERN+zone):
+					looks[zone] = [null,paint_job[Kit.PATTERN+zone]]
+			part.material_overlay = Kit.overlay(looks,shell,Kit.rest_of(part,self),part.mesh.get_aabb(),2,Vector2(0.45,0.0)) if fancy else null
+			continue
+		var zone := paint_zone(part)
+		if zone<0 or zone==Kit.Zone.GLASS:
+			continue
+		if not part.has_meta("coat_rest"):
+			part.set_meta("coat_rest",Kit.rest_of(part,self))
+		part.material_overlay = Kit.overlay({0:[null,paint_job.get(Kit.PATTERN+zone)]},prints if zone not in [Kit.Zone.TIRES,Kit.Zone.SEATS,Kit.Zone.CABIN] else [],part.get_meta("coat_rest"),part.mesh.get_aabb(),0,Vector2(0.45,0.0)) if fancy else null
 
 
 ## Eigenes Material für einen Bereich, damit er sich einzeln umfärben lässt.
@@ -1475,6 +1507,8 @@ func _play_blast() -> void:
 func _refresh_damage_effect() -> void:
 	_damage_fx.set_state(burning, wrecked)
 	_color_zones()
+	if wrecked and _coated:
+		_coat()
 
 
 func _stop_engine() -> void:

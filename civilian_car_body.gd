@@ -40,6 +40,7 @@ static var _shapes := {}
 
 ## Karosserie in Farbe. job färbt einzelne Bereiche (paint_kit.gd) um.
 static func mesh_for(style: String, paint: Color, distant := false, job := {}) -> ArrayMesh:
+	job = Kit.plain(job)
 	var key := "%s/%s/%s/%s" % [style,paint.to_html(),distant,job]
 	if meshes.has(key):
 		return meshes[key]
@@ -97,6 +98,13 @@ static func shape(style: String, distant := false) -> Dictionary:
 		for corner in 3:
 			tints[face*3+corner] = tint.linear_to_srgb()
 	arrays[Mesh.ARRAY_COLOR] = tints
+	if not distant:
+		# Bereich je Fläche für Muster (coat.gdshader), 17 = unlackiert.
+		var marks := PackedVector2Array()
+		for zone in zones:
+			for corner in 3:
+				marks.append(Vector2(zone if zone>=0 else 17,0))
+		arrays[Mesh.ARRAY_TEX_UV2] = marks
 	_shapes[key] = {"arrays":arrays,"zones":zones,"lift":lift}
 	return _shapes[key]
 

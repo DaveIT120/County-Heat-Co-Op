@@ -404,7 +404,9 @@ var _wrist_watch: Node3D
 var _watch_shown := ""
 
 
-func set_shirt(outfit: Dictionary, plain_color: Color, style := 0, dyes := {}) -> void:
+func set_shirt(outfit: Dictionary, plain_color: Color, style := 0, dyes := {}, model: Node3D = null) -> void:
+	const Coat := preload("res://crew_coat.gd")
+	const Kit := preload("res://paint_kit.gd")
 	const Outfits := preload("res://outfit_catalog.gd")
 	var hawaiian: bool = outfit.get(&"shirt")==&"hawaiian_shirt"
 	var tint := Color(Clothes.HAWAII) if hawaiian else Outfits.color(outfit.get(&"shirt",&""),dyes,plain_color)
@@ -433,7 +435,13 @@ func set_shirt(outfit: Dictionary, plain_color: Color, style := 0, dyes := {}) -
 		_forearms[i].material_override = _sleeve if long else _skin[i]
 		_upper_arms[i].visible = not long
 		_bands[i].visible = long or _gloved
-		([_left,_right][i].get_meta("palm") as MeshInstance3D).material_override = _glove if _gloved else _skin[i]
+		var palm := [_left,_right][i].get_meta("palm") as MeshInstance3D
+		palm.material_override = _glove if _gloved else _skin[i]
+		if model:
+			Coat.sleeve(_forearms[i],Coat.design(dyes,outfit.get(&"shirt",&"")) if long else {},1+i,i,model)
+			Coat.palm(palm,Coat.design(dyes,outfit.get(&"gloves",&"")) if _gloved else {},i,model)
+	if is_instance_valid(_wrist_watch):
+		Kit.dress(_wrist_watch,Coat.design(dyes,clock),true)
 
 
 ## Blüten auf Grün als kleine Textur: kein einziger Draw Call mehr.

@@ -9,18 +9,27 @@ const TUBES := {
 }
 
 
-static func build(root: Node3D, top: float, muzzle: float, sidearm: bool, dark: Material, trim: Material) -> Dictionary:
+static func build(root: Node3D, top: float, muzzle: float, sidearm: bool, dark: Material, trim: Material, fine := false) -> Dictionary:
 	var mounts := {}
 	var eyes := {}
 	var radii := {}
 	var iron := Props.pivot(root, Vector3.ZERO)
-	var iron_rear := Vector3(0, top + 0.021, 0.005 if sidearm else 0.05)
-	for side in [-1, 1]:
-		Props.box(iron, Vector3(0.010, 0.021, 0.018), iron_rear + Vector3(side * 0.017, -0.003, 0), dark)
-	Props.box(iron, Vector3(0.046, 0.007, 0.019), iron_rear + Vector3.DOWN * 0.016, dark)
-	var blade := Vector3(0, iron_rear.y - 0.012, muzzle + 0.049)
-	Props.box(iron, Vector3(0.010, 0.023, 0.018), blade, trim)
-	Props.box(iron, Vector3(0.005, 0.004, 0.003), blade + Vector3(0, 0.008, 0.011), Props.material("#e6bc76"))
+	var iron_rear := Vector3(0, top + (0.008 if fine else 0.021), 0.005 if sidearm else 0.05)
+	if fine:
+		# Flache Kimme und schmales Korn direkt auf dem Verschluss.
+		for side in [-1, 1]:
+			Props.box(iron, Vector3(0.0095, 0.010, 0.011), iron_rear + Vector3(side * 0.0098, -0.004, 0), dark)
+			Props.box(iron, Vector3(0.003, 0.003, 0.002), iron_rear + Vector3(side * 0.0098, -0.002, 0.006), Props.material("#e9efe9"))
+		var post := Vector3(0, top + 0.004, muzzle + 0.030)
+		Props.box(iron, Vector3(0.0048, 0.009, 0.010), post, dark)
+		Props.box(iron, Vector3(0.003, 0.003, 0.002), post + Vector3(0, 0.002, 0.0055), Props.material("#ff7a45"))
+	else:
+		for side in [-1, 1]:
+			Props.box(iron, Vector3(0.010, 0.021, 0.018), iron_rear + Vector3(side * 0.017, -0.003, 0), dark)
+		Props.box(iron, Vector3(0.046, 0.007, 0.019), iron_rear + Vector3.DOWN * 0.016, dark)
+		var blade := Vector3(0, iron_rear.y - 0.012, muzzle + 0.049)
+		Props.box(iron, Vector3(0.010, 0.023, 0.018), blade, trim)
+		Props.box(iron, Vector3(0.005, 0.004, 0.003), blade + Vector3(0, 0.008, 0.011), Props.material("#e6bc76"))
 	mounts[&"iron"] = iron
 	eyes[&"iron"] = iron_rear
 

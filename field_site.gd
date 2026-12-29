@@ -340,7 +340,7 @@ func _build_clothing_table() -> void:
 	var table := _bench(_range_position(7.7, 11.6), 4.26, 0.92)
 	table.name = "ClothingTable"
 	# Nur eine Auswahl, der Rest hängt im Kleidungsladen.
-	var stock := Outfits.ITEMS.keys().filter(func(id): return not Outfits.ITEMS[id].has("rarity") or id in [&"watch_rolax",&"leather_jacket",&"cowboy_hat"])
+	var stock := Outfits.ITEMS.keys().filter(func(id): return not Outfits.ITEMS[id].has("old") and (not Outfits.ITEMS[id].has("rarity") or id in [&"watch_rolax",&"leather_jacket",&"cowboy_hat"]))
 	for index in stock.size():
 		var id: StringName = stock[index]
 		# Zwei Reihen, damit alles auf dem Tisch liegt.

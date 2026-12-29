@@ -163,7 +163,7 @@ func update_appearance(profile: Dictionary) -> void:
 	model.set_masked(world.crime.masked(get_multiplayer_authority()))
 	if is_multiplayer_authority():
 		model.set_outfit(gear.outfit,gear.dyes)
-		gear.rig.set_shirt(gear.outfit,jacket_color,int(appearance.get("style",0)),gear.dyes)
+		gear.rig.set_shirt(gear.outfit,jacket_color,int(appearance.get("style",0)),gear.dyes,model)
 		gear.rig.set_skin(preload("res://county_profiles.gd").color(profile,"skin"))
 	else:
 		_remote_outfit = -1
@@ -1439,10 +1439,7 @@ func share_dyes() -> void:
 
 @rpc("authority","call_remote","reliable")
 func _receive_dyes(colors: Dictionary) -> void:
-	_remote_dyes = {}
-	for id in colors:
-		if Outfits.ITEMS.has(id) and Color.html_is_valid(str(colors[id])):
-			_remote_dyes[id] = str(colors[id])
+	_remote_dyes = preload("res://crew_coat.gd").clean(colors)
 	if _remote_outfit>=0:
 		model.set_outfit(Outfits.decode(_remote_outfit),_remote_dyes)
 

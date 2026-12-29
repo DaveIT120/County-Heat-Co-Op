@@ -59,6 +59,7 @@ var _service_id: StringName
 const Profiles := preload("res://county_profiles.gd")
 const Face := preload("res://crew_face.gd")
 const Fabric := preload("res://character_skin.gd")
+const Coat := preload("res://crew_coat.gd")
 const CrewBody := preload("res://crew_body_rig.gd")
 const MerchantRig := preload("res://merchant_rig.gd")
 const Merchants := preload("res://merchants.gd")
@@ -763,6 +764,8 @@ func set_outfit(outfit: Dictionary, dyes: Variant = null) -> void:
 		texture_up()
 	elif has_meta("crew_body"):
 		CrewBody.refresh(self)
+	if not npc_render:
+		Coat.apply(self,_outfit,_dyes)
 
 
 var _dressed := {}
@@ -1936,6 +1939,8 @@ func _show_weapon(weapon: StringName, kit: int) -> void:
 ## z. B. nachdem neue Kleidung angehängt wurde. Waffen in der Hand bleiben unverändert.
 func texture_up() -> void:
 	textured = true
+	if not has_meta("joint_rest"):
+		Coat.remember(self)
 	CrewBody.dress(self)
 	Fabric.apply(self, _held_pistol, _vest_root)
 
