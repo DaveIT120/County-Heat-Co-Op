@@ -105,8 +105,8 @@ func run() -> void:
 	else:
 		check(await until(func(): return player.health<100,4.0),"Haken trifft den Gast (%d)" % player.health)
 		var before: int = player.health
-		w.brawl._ask_land.rpc_id(1,0,1,1.0)
-	if host: check(await until(func(): return player.health<100,6.0),"Gerade trifft den Host (%d)" % player.health)
+		w.brawl._ask_land.rpc_id(1,1,1,1.0)
+	if host: check(await until(func(): return player.health<100,6.0),"Haken trifft den Host (%d)" % player.health)
 	check(await until(func(): return friend.model.gash>0.05 and w.brawl.tilts.get(other,0.0)>0.05,5.0),"Blut und Balance des anderen kommen an (%.2f, %.2f)" % [friend.model.gash,w.brawl.tilts.get(other,0.0)])
 	if host:
 		for i in 7:

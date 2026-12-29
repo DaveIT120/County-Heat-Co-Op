@@ -72,9 +72,9 @@ static func grip(item: StringName, fists: Vector3, third: bool) -> Array:
 	toward = toward.lerp(stage[1],share).lerp(keys[3][1],fists.z).normalized()
 	var kind := absf(fists.x)
 	if fists.y>0.0 and kind>0.3 and kind<0.95:
-		# Faustkampf (county_brawl.gd CODE): Haken von außen, Körper tief, von oben mit weitem Bogen.
+		# Faustkampf (county_brawl.gd CODE): Haken von außen, von unten hoch, von oben mit weitem Bogen.
 		var arc := sin(PI*minf(1.0,fists.y))
-		at += Vector3(0.24*arc,0.02,0.0) if kind>0.7 else Vector3(0.02,-0.20*share,-0.04*share) if kind>0.5 else Vector3(0,0.24*arc,0.04*arc)
+		at += Vector3(0.24*arc,0.02,0.0) if kind>0.7 else Vector3(0.02,-0.26*arc+0.12*share,-0.02*share) if kind>0.5 else Vector3(0,0.24*arc,0.04*arc)
 	return [at.lerp(keys[3][0],fists.z)+Vector3(0,-0.05,-0.05)*maxf(0.0,fists.y-1.0),toward]
 
 

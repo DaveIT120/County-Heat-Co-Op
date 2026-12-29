@@ -227,6 +227,8 @@ static func facts(entry: Dictionary) -> Array:
 		rows.append(["Feuerrate","%d / min" % roundi(60.0/float(gun.interval))])
 		rows.append(["Genauigkeit","%d %%" % roundi(clampf(1.0-float(gun.spread)*9.0,0.05,1.0)*100.0)])
 		rows.append(["Reichweite","%d m" % int(gun.range)])
+		if int(gun.pierce)>0:
+			rows.append(["Durchschlag","%d %s" % [gun.pierce,"Wand" if int(gun.pierce)==1 else "Wände"]])
 		rows.append(["Nachladen","%.1f s" % float(gun.reload)])
 		rows.append(["Feuerart","Automatik" if gun.automatic else "Einzelschuss"])
 	elif Outfits.item(id).has("air"):

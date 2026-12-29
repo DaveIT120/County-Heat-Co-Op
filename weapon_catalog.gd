@@ -60,6 +60,8 @@ const WEAPONS := {
 	&"glock_auto": ["Glock 18 Vollautomatik", &"pistol", &"rounds", 33, 0.055, 0.040, true],
 	&"deagle": ["Deagle", &"pistol", &"ammo_357", 7, 0.33, 0.010, false],
 }
+## So viele Wände durchschlägt eine Kugel: jede Schusswaffe eine, diese hier zwei (field_site.gd _out_of_wall).
+const PIERCING := {&"deagle":2,&"heavy_mg":2,&"rocket_launcher":0,&"flamethrower":0}
 ## Handkanonen: ein Treffer zerreißt den Körper wie Schrot aus der Nähe.
 const CANNONS := [&"deagle"]
 
@@ -154,7 +156,7 @@ static func weapon(id: StringName) -> Dictionary:
 		"name": row[TITLE], "style": style, "ammo": row[AMMO_ID], "capacity": row[CAPACITY],
 		"interval": row[INTERVAL], "spread": row[SPREAD], "automatic": row[AUTO], "slot": 1 if sidearm else 0,
 		"pellets": 6 if shotgun else 1, "range": 44.0 if shotgun else (115.0 if not sidearm else 75.0),
-		"reload": reload, "mounted": style == &"mounted",
+		"reload": reload, "pierce": int(PIERCING.get(id,1)), "mounted": style == &"mounted",
 	}
 
 

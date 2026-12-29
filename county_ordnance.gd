@@ -717,6 +717,7 @@ func _act_burning(actor: Node3D, path: NodePath, delta: float) -> void:
 				actor.body._reach_hand(i,Vector3(side*(0.26+0.10*sin(now*17.0+i)),0.72+0.13*sin(now*21.0+i*2.0),-0.10),1.0)
 	if not multiplayer.is_server():
 		return
+	preload("res://county_cries.gd").give(actor,"feuer")
 	if now<fire.until:
 		return
 	_all(_put_out,[path])

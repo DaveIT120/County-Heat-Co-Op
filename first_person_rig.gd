@@ -459,6 +459,10 @@ func set_shirt(outfit: Dictionary, plain_color: Color, style := 0, dyes := {}, m
 		if model:
 			Coat.sleeve(_forearms[i],Coat.design(dyes,outfit.get(&"shirt",&"")) if long else {},1+i,i,model)
 			Coat.palm(palm,Coat.design(dyes,outfit.get(&"gloves",&"")) if _gloved else {},i,model)
+	var trousers: StringName = outfit.get(&"pants",&"")
+	var shoes: StringName = outfit.get(&"shoes",&"")
+	_leg_cloth.albedo_color = Outfits.color(trousers,dyes) if trousers!=&"" else _skin[0].albedo_color
+	_leg_shoe.albedo_color = Outfits.color(shoes,dyes) if shoes!=&"" else _skin[0].albedo_color
 	if is_instance_valid(_wrist_watch):
 		Kit.dress(_wrist_watch,Coat.design(dyes,clock),true)
 
@@ -640,6 +644,10 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	if fists.z>1.5:
 		_guard_lift = fists.z-3.0
 		fists.z = 1.0
+	var kick := fists.y if absf(fists.x)>0.1 and absf(fists.x)<0.3 else 0.0
+	if kick>0.0:
+		fists = Vector3(0,0,0.75)
+	_show_kick(kick)
 	var executing := service.x >= 0.0 and service.y <= -20.0
 	var servicing := service.x >= 0.0 and not executing
 	var style := int(-service.y)-20 if executing else -1
@@ -1345,7 +1353,33 @@ func _pose_sneak(style: int, time: float) -> void:
 	_connect_arms(0.18)
 
 
-## Haken, Körpertreffer und Schlag von oben: eigener Weg der Faust (kind wie county_brawl.gd CODE).
+## Das eigene Bein beim Tritt: kommt von unten ins Bild und streckt sich nach vorn.
+var _leg: Node3D
+var _leg_cloth := StandardMaterial3D.new()
+var _leg_shoe := StandardMaterial3D.new()
+
+
+func _show_kick(out: float) -> void:
+	if out<=0.02:
+		if is_instance_valid(_leg):
+			_leg.hide()
+		return
+	if not is_instance_valid(_leg):
+		_leg = Props.pivot(_rig,Vector3.ZERO)
+		var shin := Props.box(_leg,Vector3(0.135,0.150,0.62),Vector3(0,0,0.34),_leg_cloth)
+		var ankle := Props.pivot(_leg,Vector3.ZERO)
+		ankle.rotation.x = -0.62
+		var foot := Props.box(ankle,Vector3(0.118,0.265,0.095),Vector3(0,0.050,-0.018),_leg_shoe)
+		var sole := Props.box(ankle,Vector3(0.126,0.275,0.026),Vector3(0,0.050,-0.076),Props.material("#1a1a1c"))
+		for part in [shin,foot,sole]:
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_leg.show()
+	var push := smoothstep(0.0,1.0,out)
+	_leg.position = Vector3(0.14,-0.70,-0.50).lerp(Vector3(0.05,-0.20,-1.02),push)
+	_leg.rotation = Vector3(lerpf(1.35,0.66,push),0.12*push,0.05)
+
+
+## Haken, Aufwärtshaken und Schlag von oben: eigener Weg der Faust (kind wie county_brawl.gd CODE).
 func _swing_hand(hand: Node3D, side: float, reach: float, kind: float) -> void:
 	var out := minf(1.0, reach)
 	var arc := sin(PI * out)
@@ -1354,10 +1388,10 @@ func _swing_hand(hand: Node3D, side: float, reach: float, kind: float) -> void:
 		hand.position = rest.lerp(Vector3(-side * 0.09, -0.035, -0.70), out) + Vector3(side * 0.17 * arc, 0.02 * arc, 0.0)
 		hand.rotation = Vector3(-0.10, side * 1.15 * out, side * 0.75 * out)
 	elif kind > 0.5:
-		hand.position = rest.lerp(Vector3(side * 0.03, -0.30, -0.86), out) + Vector3(0, -0.10 * arc, 0)
-		hand.rotation = Vector3(-0.30 * out, side * 0.25, side * 0.45)
+		hand.position = rest.lerp(Vector3(side * 0.01, 0.13, -0.66), out) + Vector3(0, -0.26 * arc, 0.02 * arc)
+		hand.rotation = Vector3(1.05 * out - 0.35 * arc, side * 0.18, side * (0.55 + 0.75 * out))
 	else:
-		hand.position = rest.lerp(Vector3(side * 0.02, -0.02, -0.76), out) + Vector3(0, 0.26 * arc, 0.06 * arc)
+		hand.position = rest.lerp(Vector3(side * 0.02, -0.10, -0.76), out) + Vector3(0, 0.36 * arc, 0.06 * arc)
 		hand.rotation = Vector3(0.95 * arc - 0.75 * out, side * 0.12, side * 0.12)
 
 
@@ -1381,7 +1415,7 @@ func _pose_fists(fists: Vector3) -> void:
 			hand.position += Vector3(fists.x * 0.17, -0.02 * absf(fists.x) - _guard_lift * 0.15, -0.03)
 			hand.rotation.z -= fists.x * 0.35
 		if hand_drag.x == side:
-			hand.position += Vector3(hand_drag.y * 0.17, -hand_drag.z * 0.17, 0.05 + maxf(0.0, -hand_drag.z) * 0.05)
+			hand.position += Vector3(hand_drag.y * 0.17, -hand_drag.z * 0.23, 0.05 + maxf(0.0, -hand_drag.z) * 0.05)
 
 
 ## Mündung der Ich-Waffe als Ort in der Welt. Die Waffe hat ihre eigene Kamera mit anderem Blickwinkel;

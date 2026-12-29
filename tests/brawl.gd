@@ -66,28 +66,38 @@ func run() -> void:
 	var still := func(cover := ""): b._set_beat(1,"stagger",0,0,99.0); entry.guard = cover
 	# Schläge
 	var before: float
-	for blow in [["Gerade",&"fire",[Vector2(0,-80)],0],["Haken links",&"fire",[Vector2(80,0)],1],["Haken rechts",&"aim_weapon",[Vector2(-80,0)],1],["Körpertreffer",&"aim_weapon",[Vector2(0,80)],2]]:
+	for blow in [["Haken links",&"fire",[Vector2(80,0)],1],["Haken rechts",&"aim_weapon",[Vector2(-80,0)],1],["Aufwärtshaken",&"aim_weapon",[Vector2(0,70),Vector2(0,-80)],2],["Von oben",&"fire",[Vector2(0,-70),Vector2(0,80)],3]]:
 		entry.hp = 60.0; still.call(); before = entry.hp; b.stamina = 1.0
-		press(blow[1]); for m in blow[2]: mouse(m)
+		press(blow[1]); for m in blow[2]: mouse(m,8)
 		check(not b._swing.is_empty() and b._swing.type==blow[3] and b._swing.hand==int(blow[1]==&"aim_weapon"),"%s mit der %s Hand" % [blow[0],"rechten" if blow[1]==&"aim_weapon" else "linken"])
 		await frames(9); await own(blow[0].replace(" ","_")); if blow[3]>0: await third(blow[0].replace(" ","_")+"3",foe)
 		await frames(30); press(blow[1],false)
 		check(entry.hp<before-6.0,"%s trifft (-%.0f)" % [blow[0],before-entry.hp])
-	still.call(); press(&"fire"); for i in 8: b._trail.clear(); mouse(Vector2(0,-9),1)
-	check(b._swing.is_empty() and b._raise>0.34,"langsam heben schlägt noch nicht"); await own("ausholen")
-	b._trail.clear(); mouse(Vector2(0,90)); check(not b._swing.is_empty() and b._swing.type==b.OVER,"dann runter: Schlag von oben"); await frames(9); await own("oben"); await third("oben3",foe); await frames(40); press(&"fire",false)
-	entry.hp = 60.0; still.call(); entry.beat.kind = "rest"; entry.guard = "high"; before = entry.hp; b.stamina = 1.0; entry.skill = 0.0
-	press(&"fire"); mouse(Vector2(0,-80)); await frames(30); press(&"fire",false)
-	check(entry.hp>before-3.0 and entry.hp<before,"seine Deckung hält den Kopf")
+	still.call(); press(&"fire"); mouse(Vector2(0,90)); check(b._swing.is_empty() and b._load=="low" and b.intent()=="low_left","nur nach unten ziehen schlägt nicht, es holt aus"); await own("ausholen"); press(&"fire",false); await frames(12)
+	press(&"fire"); mouse(Vector2(0,-90)); check(b._swing.is_empty() and b._load=="top" and b.intent()=="top","nur nach oben auch nicht: keine Gerade in die Mitte mehr"); press(&"fire",false); await frames(12)
+	entry.hp = 60.0; entry.tilt = 0.0; still.call(); b.stamina = 1.0; b._wait = 0.0; before = entry.hp; var middle := InputEventMouseButton.new(); middle.button_index = MOUSE_BUTTON_MIDDLE; middle.pressed = true; p.gear.handle_input(middle)
+	check(not b._swing.is_empty() and b._swing.type==b.KICK,"Mausrad drücken tritt"); await frames(9); await own("tritt"); await frames(3); await third("tritt3",foe); await frames(40)
+	check(entry.hp<before-9.0 and entry.tilt>0.55,"Tritt trifft (-%.0f) und nimmt ihm fast die Balance (%.2f)" % [before-entry.hp,entry.tilt])
+	b.tilts = {}; entry.tilt = 0.0; entry.hp = 60.0; still.call(); entry.beat.kind = "rest"; entry.guard = "mid"; entry.cover_next = INF; before = entry.hp; b.stamina = 1.0; b._wait = 0.0; b.kick(); await frames(30)
+	check(entry.hp>before-3.0 and float(b.tilts.get(1,0.0))>0.2,"er pariert den Tritt in der Mitte, ich wanke (%.2f)" % float(b.tilts.get(1,0.0))); b.tilts = {}; await frames(40)
+	# Er folgt der Hand mit Verspätung: Finte
+	entry.skill = 0.5; still.call(); entry.beat.kind = "rest"; entry.guard = "low"; entry.cover_next = INF; press(&"fire"); mouse(Vector2(30,0),1); for i in 3: b._trail.clear(); mouse(Vector2(10,0),1)
+	await frames(6); check(b.intent()=="left" and entry.guard=="low","er reagiert nicht sofort auf die Hand"); await frames(40); check(entry.guard=="left","dann deckt er die angedeutete Seite"); await frames(12); await own("deckt_links"); await third("deckt_links3",foe)
+	entry.hp = 60.0; before = entry.hp; b.stamina = 1.0; b._trail.clear(); mouse(Vector2(-20,65),6); mouse(Vector2(0,-90),6); await frames(14); check(entry.hp<before-6.0 and b._said=="Aufwärtshaken!","angetäuscht: der Aufwärtshaken kommt durch (%s)" % b._said); press(&"fire",false); await frames(30)
+	for key in b.COVER:
+		still.call(); entry.beat.kind = "rest"; entry.guard = key; entry.cover_next = INF; entry.hint = ""; await frames(25); await third("deckt_%s3" % key,foe); if key in ["top","mid"]: await own("deckt_%s" % key)
+	entry.hp = 60.0; still.call(); entry.beat.kind = "rest"; entry.guard = "left"; entry.cover_next = INF; before = entry.hp; b.stamina = 1.0; b._wait = 0.0; entry.skill = 0.0
+	press(&"fire"); mouse(Vector2(80,0)); await frames(30); press(&"fire",false)
+	check(entry.hp>before-3.0 and entry.hp<before,"seine Deckung links hält den Haken")
 	check(b.sector(1,-1)=="left" and b.sector(2,1)=="low_right" and b.sector(3,0)=="top" and b.sector(0,0)=="mid","Richtungsring: jede Schlagart hat ihr Feld")
 	# Schläge des Gegners
 	var test := func(type: int, side: int, setup: Callable) -> int:
-		p.health = 100; still.call(); setup.call(); await frames(25)
+		p.health = 100; b.tilts = {}; b.stamina = 1.0; still.call(); p.dash = Vector3.ZERO; p.teleport_on_foot(foe.global_position+(p.global_position-foe.global_position).slide(Vector3.UP).normalized()*1.3+Vector3.UP*0.95); await frames(3); setup.call(); await frames(25)
 		b._set_beat(1,"wind",type,side,0.3); await frames(14); await frames(18); var lost: int = 100-p.health
 		press(&"interact",false); Input.action_release(&"lean_left"); Input.action_release(&"lean_right"); p._wants_crouch = false; b.dodge = 0.0; await frames(25); return lost
 	var nothing := func(): pass
 	check(await test.call(0,0,nothing)>0 and await test.call(1,-1,nothing)>0 and await test.call(2,-1,nothing)>0 and await test.call(3,0,nothing)>0,"ohne Abwehr trifft alles")
-	check(await test.call(0,0,func(): press(&"interact"))==0,"F blockt die Gerade")
+	check(await test.call(0,0,func(): press(&"interact"))==0,"F in der Mitte pariert den Tritt")
 	check(await test.call(1,-1,func(): press(&"interact"))>0,"F allein reicht gegen den Haken nicht")
 	check(await test.call(1,-1,func(): press(&"interact"); mouse(Vector2(-90,0)))==0,"Block nach links führen stoppt den Haken von links")
 	check(await test.call(1,-1,func(): press(&"interact"); mouse(Vector2(90,0)))>0,"falsche Seite hilft nicht")
@@ -95,9 +105,9 @@ func run() -> void:
 	check(await test.call(3,0,func(): press(&"interact"))>0,"Block in der Mitte reicht von oben nicht"); check(await test.call(3,0,func(): press(&"interact"); mouse(Vector2(0,-90)))==0,"Block nach oben stoppt den Schlag von oben"); check(await test.call(1,-1,func(): p._wants_crouch = true)>0,"Ducken allein hilft nicht mehr")
 	check(await test.call(3,0,func(): Input.action_press(&"lean_left"))==0,"Q weicht dem Schlag von oben aus")
 	check(await test.call(1,-1,func(): Input.action_press(&"lean_right"))==0,"E weicht dem Haken von links aus")
-	check(await test.call(2,-1,func(): press(&"interact"))>0,"Bauchtreffer trotz Block im Stehen")
-	check(await test.call(2,-1,func(): press(&"interact"); mouse(Vector2(-30,80)))==0,"Block nach unten schützt den Bauch, ohne zu ducken")
-	p.health = 100; still.call(); b._set_beat(1,"wind",3,0,0.3); await frames(10); var here: Vector3 = p.global_position; b._dodge_wait = 0.0; press(&"lean_far"); await frames(20); press(&"lean_far",false)
+	check(await test.call(2,-1,func(): press(&"interact"))>0,"Aufwärtshaken trotz Block in der Mitte")
+	check(await test.call(2,-1,func(): press(&"interact"); mouse(Vector2(-30,80)))==0,"Block nach unten stoppt den Aufwärtshaken")
+	p.health = 100; b.tilts = {}; b.stamina = 1.0; still.call(); await frames(30); b._set_beat(1,"wind",3,0,0.3); await frames(10); var here: Vector3 = p.global_position; b._dodge_wait = 0.0; press(&"lean_far"); await frames(20); press(&"lean_far",false)
 	check(p.health==100 and p.global_position.distance_to(here)>0.4,"ALT weicht mit einem Schritt aus (%.2f m)" % p.global_position.distance_to(here))
 	if shots:
 		still.call(); press(&"interact"); mouse(Vector2(-90,0)); b._set_beat(1,"wind",1,-1,0.8); await frames(44); await own("block_links"); await third("block_links3",foe); press(&"interact",false)
@@ -129,7 +139,7 @@ func run() -> void:
 		p.health = 100; b._set_beat(1,"wind",1,-1,0.2); await frames(16); hits += 1
 		if b.floored(): break
 	check(b.floored() and hits>=4,"meine Balance ist voll, ich fliege um (nach %d)" % hits); await frames(30); await own("ich_liege")
-	b._set_beat(1,"rest",0,0,9.0); await frames(45); p.health = 100; b._set_beat(1,"wind",0,0,0.2); await frames(16); check(p.health<100,"am Boden bin ich wehrlos"); press(&"fire"); mouse(Vector2(0,-90)); press(&"fire",false); check(b._swing.is_empty(),"und kann nicht schlagen"); still.call()
+	b._set_beat(1,"rest",0,0,9.0); await frames(45); p.health = 100; b._set_beat(1,"wind",0,0,0.2); await frames(16); check(p.health<100,"am Boden bin ich wehrlos"); press(&"fire"); mouse(Vector2(90,0)); press(&"fire",false); check(b._swing.is_empty(),"und kann nicht schlagen"); still.call()
 	for i in 60*5:
 		await physics_frame
 		if not b.floored(): break
@@ -141,11 +151,15 @@ func run() -> void:
 		await physics_frame
 		if entry.beat.kind=="wind": kinds[int(entry.beat.type)] = true
 	check(kinds.size()>=3,"er greift verschieden an (%s)" % str(kinds.keys()))
+	b.tilts = {}
+	for i in 400:
+		b.tilts = {}; b._set_beat(1,"stagger",0,0,99.0); await physics_frame
+		if not b.floored() and i>60: break
 	entry.hp = 5.0; b._set_beat(1,"stagger",0,0,99.0); entry.guard = ""
 	for i in 40:
 		if (foe.global_position-p.global_position).slide(Vector3.UP).length()<1.5: break
 		p.global_position += (foe.global_position-p.global_position).slide(Vector3.UP).normalized()*0.1; await frames(1)
-	b.stamina = 1.0; press(&"fire"); mouse(Vector2(0,-90)); await frames(30); press(&"fire",false); print("  zuletzt ",entry.hp," ",entry.beat," gap ",(foe.global_position-p.global_position).length()," ",b._said," boden ",b.floored()," wait ",b._wait," kampf ",b.fights.keys())
+	b.stamina = 1.0; press(&"fire"); mouse(Vector2(90,0)); await frames(30); press(&"fire",false); print("  zuletzt ",entry.hp," ",entry.beat," gap ",(foe.global_position-p.global_position).length()," ",b._said," boden ",b.floored()," wait ",b._wait," kampf ",b.fights.keys())
 	check(foe.ko==1 and foe.health>0 and not b.mine(),"ohne Kraft geht er k. o., der Kampf ist vorbei")
 	var other := person(p.global_position-Vector3.UP*0.9+Vector3.FORWARD.rotated(Vector3.UP,p.facing_heading())*2.0,71); await frames(5)
 	press(&"reload"); press(&"reload",false); await frames(5); check(b.mine(),"nächster Gegner")

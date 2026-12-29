@@ -415,7 +415,7 @@ func _stream() -> void:
 		var car_near := false
 		var position := Vector3.INF
 		if not resident.is_empty():
-			var vehicle: Node3D = resident.get("car")
+			var vehicle: Variant = resident.get("car")
 			position = vehicle.global_position if is_instance_valid(vehicle) else resident.avatar.global_position
 		for visitor: Vector3 in visitors:
 			score = minf(score,_xy(timeline.at).distance_squared_to(_xy(visitor)))
@@ -4713,6 +4713,12 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 			post = world.cover.tend(officer,suspect,visible_point,now)
 		officer.response_look = visible_point
 		officer.armed = same_floor and visible_point.is_finite() and visible_point.distance_to(officer.global_position)<32.0
+		if suspect and not gentle and not visible_point.is_finite() and data.role!="medical" and multiplayer.is_server() and not is_instance_valid(officer.seated_car) and suspect.car_pose<0.03:
+			world.field_site.guess_shot(officer,suspect,now-world.crime.lead_time(data.peer),now)
+			var guess: Array = officer.get_meta("guessing",[])
+			if not guess.is_empty() and now<float(guess[0]):
+				officer.response_look = guess[1]
+				officer.armed = true
 		var site := _pursuit_building(target) if suspect else null
 		var balcony: Node3D = site.balcony_at(target) if site else null
 		if post.is_finite():

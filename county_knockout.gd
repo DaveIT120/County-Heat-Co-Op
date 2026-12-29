@@ -32,6 +32,7 @@ func knock(actor: Citizen, peer: int) -> void:
 	if not multiplayer.is_server() or actor.ko!=0 or actor.health<=0:
 		return
 	actor.ko = 1
+	preload("res://county_cries.gd").give(actor,"schlag")
 	actor.call_progress = -1.0
 	actor.defense_peer = 0
 	actor.panic_until = -1.0

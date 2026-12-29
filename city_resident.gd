@@ -364,6 +364,11 @@ var _battered := 0.0
 var _battered_at := -100.0
 
 
+## Die Kugel, die gleich trifft, kam durch eine Wand und hat kaum noch Kraft (field_site.gd).
+var spent := false
+const Cries := preload("res://county_cries.gd")
+
+
 ## blade: Messer. Alles andere schlägt nur k. o.; wer schon liegt, stirbt am nächsten Schlag.
 func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, heavy := false, blade := false) -> bool:
 	if has_meta("boxer") and ko==0 and health>0:
@@ -371,6 +376,7 @@ func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, hea
 		reaction = 0.35
 		knock = (global_position-from).slide(Vector3.UP).normalized()*shove*0.35
 		last_attacker = attacker
+		Cries.give(self,"schlag")
 		if health>maxi(amount,18):
 			health -= maxi(amount,18)
 			return true
@@ -383,6 +389,7 @@ func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, hea
 			last_attacker = attacker
 			if ko==0:
 				knock = (global_position-from).slide(Vector3.UP).normalized()*shove*0.5
+				Cries.give(self,"schlag")
 			return true
 		_battered = 0.0
 	if get("combat_phase")==null and not has_meta("boss") and ko==0 and not blade and health>0 and visible and execution_pose.x<0.0 and injured_until<0.0 \
@@ -402,7 +409,8 @@ func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, hea
 
 func receive_shot(amount: int, from: Vector3, attacker: int, shove: float, point := Vector3.INF) -> bool:
 	# Bosse kippen nicht nach einem Treffer um wie Zivilisten, und kein einzelner Schuss nimmt ihnen zu viel.
-	var damage := mini(amount,65) if has_meta("boss") else amount if uniform or response_uniform=="security" else health
+	var damage := mini(amount,65) if has_meta("boss") else amount if uniform or response_uniform=="security" or spent else health
+	spent = false
 	if damage>=health:
 		fatal_point = point
 		var hit := point if point.is_finite() else global_position+Vector3.UP*1.1
@@ -500,6 +508,11 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 		injured_until = -1.0
 		collision_layer = 0
 		nameplate.hide()
+	if health>0:
+		Cries.give(self,"schlag" if by_hand else "treffer")
+	elif (wound&(128|1))==0 and ko==0 and execution_pose.x<0.0:
+		# Lautlos Getötete und Kopflose bleiben still.
+		Cries.give(self,"tod")
 	var population := get_parent()
 	if population.has_method("publish_actor"):
 		population.publish_actor(self)

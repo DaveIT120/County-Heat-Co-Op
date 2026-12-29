@@ -1049,6 +1049,10 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		# Faustkampf: Deckung nach oben (-) oder unten (+).
 		_guard_lift = fists.z-3.0
 		fists.z = 1.0
+	# Tritt (county_brawl.gd CODE): das Bein statt der Faust, die Arme bleiben oben.
+	var kick := fists.y if absf(fists.x)>0.1 and absf(fists.x)<0.3 else 0.0
+	if kick!=0.0:
+		fists = Vector3(0,0,0.75)
 	if _held_pistol.get_parent()!=_forearms[weapon_hand]:
 		_held_pistol.reparent(_forearms[weapon_hand],false)
 		_held_pistol.position = Vector3(0.012 if weapon_hand==1 else -0.012,-0.240,-0.032)
@@ -1297,6 +1301,8 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		_pose_melee(fists)
 	elif not _held_pistol.visible and not _carry_anchor.visible and seat < 0.04 and (absf(fists.y) > 0.003 or fists.z > 0.003):
 		_pose_fists(fists,posture.x)
+	if kick!=0.0:
+		_pose_kick(kick)
 	if executing:
 		_pose_execution(service.x,int(-service.y)-20)
 	if is_instance_valid(_carry_twin):
@@ -1730,7 +1736,7 @@ func _pose_fists(fists: Vector3, crouch := 0.0) -> void:
 			_swing_arm(index, side, minf(1.0, extension), absf(fists.x))
 			continue
 		if fists.z > 0.0:
-			var held := fists.x * 0.13 if fists.y == 0.0 and fists.z > 0.9 else 0.0
+			var held := fists.x * 0.17 if fists.y == 0.0 and fists.z > 0.9 else 0.0
 			_reach_hand(index, Vector3(side * 0.14 + held, 0.595 + side * 0.028 - crouch * 0.12 - maxf(0.0,_guard_lift) * 0.42 - minf(0.0,_guard_lift) * 0.16, -0.21 - absf(_guard_lift) * 0.08), fists.z)
 	_hips.rotation.y = -fists.x * fists.y * 0.18
 
@@ -1738,7 +1744,22 @@ func _pose_fists(fists: Vector3, crouch := 0.0) -> void:
 var _head_turn := 0.0
 
 
-## Faustkampf (county_brawl.gd CODE): Haken von der Seite, Schlag in den Bauch, Schlag von oben.
+## Tritt nach vorn mit rechts: negativ zieht er das Knie an, positiv streckt er durch.
+func _pose_kick(out: float) -> void:
+	var lift := smoothstep(0.0,0.45,absf(out))
+	var push := clampf(out,0.0,1.0)
+	_hips.rotation.x += 0.16*lift+0.10*push
+	_hips.rotation.y += 0.28*push
+	_hips.position.y -= 0.03*lift
+	_torso.rotation.x += 0.10*lift+0.18*push
+	_head.rotation.x -= 0.20*lift
+	_thighs[1].rotation = Vector3(lerpf(1.35*lift,1.42,push),0,-0.05)
+	_shins[1].rotation.x = lerpf(-1.75*lift,-0.10,push)
+	_thighs[0].rotation = Vector3(-0.22*lift-0.10*push,0,-0.06)
+	_shins[0].rotation.x = -0.16*lift
+
+
+## Faustkampf (county_brawl.gd CODE): Haken von der Seite, Aufwärtshaken von unten, Schlag von oben.
 func _swing_arm(index: int, side: float, out: float, kind: float) -> void:
 	var arc := sin(PI * out)
 	var rest := Vector3(side * 0.16, 0.48, -0.26)
@@ -1746,10 +1767,11 @@ func _swing_arm(index: int, side: float, out: float, kind: float) -> void:
 		_reach_hand(index, rest.lerp(Vector3(-side * 0.05, 0.53, -0.47), out) + Vector3(side * 0.20 * arc, 0, 0), 1.0)
 		_torso.rotation.y += side * 0.45 * out
 	elif kind > 0.5:
-		_reach_hand(index, rest.lerp(Vector3(side * 0.04, 0.14, -0.50), out), 1.0)
-		_torso.rotation.x -= 0.22 * out
+		_reach_hand(index, rest.lerp(Vector3(side * 0.02, 0.66, -0.42), out) + Vector3(side * 0.03 * arc, -0.36 * arc, 0.03 * arc), 1.0)
+		_torso.rotation.x += 0.14 * out - 0.26 * arc
+		_torso.rotation.y += side * 0.22 * out
 	else:
-		_reach_hand(index, rest.lerp(Vector3(side * 0.02, 0.52, -0.48), out) + Vector3(0, 0.26 * arc, 0), 1.0)
+		_reach_hand(index, rest.lerp(Vector3(side * 0.02, 0.50, -0.50), out) + Vector3(0, 0.36 * arc, 0.05 * arc), 1.0)
 		_torso.rotation.x -= 0.15 * out
 
 

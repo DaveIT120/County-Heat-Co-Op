@@ -373,7 +373,7 @@ Everyone who sells something is a character of their own (`merchants.gd`): 26 pe
 
 ## Fist fights
 
-- `county_brawl.gd`. **R** with fists locks an opponent. Hold LMB / RMB and flick the mouse: up = straight, inwards = hook, down = body, slow raise then down = overhead. **F** blocks, and the mouse has to guide the arms to the side the punch comes from; **C + F** covers the belly. **Q / E / ALT** dodge. The ring shows his punch, your block and your own swing. Only the one who strikes or presses **R** is held in the mode; whoever gets hit may walk away, and **R** always leaves (not in the ring).
+- `county_brawl.gd`. **R** with fists locks an opponent. Hold LMB / RMB and pull the mouse: inwards = hook, down then up = uppercut, up then down = overhead. The middle mouse button kicks. **F** blocks, and the mouse has to guide the arms to the side the punch comes from; the middle parries kicks. **Q / E / ALT** dodge. The ring shows his punch, your block and your own swing. Only the one who strikes or presses **R** is held in the mode; whoever gets hit may walk away, and **R** always leaves (not in the ring).
 - Balance: every hit fills the victim's balance bar (`SHOVE`). Once full, the next hit throws him over as a ragdoll for `DOWN_TIME` seconds, defenceless. The same goes for players and for player against player.
 - Blood: `fight_marks.gd` paints nose, lip, brow, black eye and knuckles (one MultiMesh per figure), `crew_model.batter()` raises it, showering or healing removes it.
 
@@ -466,3 +466,16 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - `bestiary.gd` lists every enemy type with name, place, life and loot; keep the loot in step with the code that drops it. `tests/bestiary.gd` compares both.
 - An entry unlocks when the player defeats one of that type (`county_bestiary.gd`, host decides). Civilians and friendly people never count. Saved per profile in `user://county_encyclopedia.cfg`.
 - Loot the player never had is shown as a black silhouette with `???`.
+
+## Fist fights: attacks, kick and feints
+- There is no straight punch any more. Hold a mouse button and pull sideways for a hook, down and then up for an uppercut, up and then down for an overhead punch. Pulling alone only winds up (`_load` in `county_brawl.gd`).
+- Middle mouse button (`kick`, can be rebound) kicks: a little more damage than a punch and about two thirds of the balance bar. Enemies kick too. Arms in the middle of the ring parry a kick, and the kicker staggers.
+- An enemy covers one direction at all times except while he attacks or staggers. The white arc in the ring and his arms show which one. He follows the player's hand after 0.2 to 0.5 s depending on skill, so a feint opens another side.
+
+## Shooting through walls
+- `pierce` in `weapon_catalog.gd`: every gun goes through one wall, Deagle and heavy machine gun through two, rockets and flames through none. Walls up to 0.6 m thick, never floors or ceilings (`field_site.gd` `_out_of_wall`).
+- Each wall leaves 35 % of the damage. Nothing is torn off and a head shot is no longer an instant kill. Window panes do not count as walls.
+- Police who have just lost sight of a suspect nearby sometimes guess and shoot through the wall (`guess_shot`). About one in ten of those shots hits, for single-digit damage.
+
+## Cries
+- `county_cries.gd` plays pain, death, punch and burning sounds; the host decides, everybody hears them. Silent kills and head losses stay silent. Built with `tools/voices/make_cries.py` from the Piper voices.
