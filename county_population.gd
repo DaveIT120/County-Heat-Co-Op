@@ -113,6 +113,8 @@ func build(host: Node3D, landscape: Node3D, county: Node3D, county_clock: Node) 
 			_destinations.market.append(building)
 		elif kind=="police":
 			_destinations.police.append(building)
+		elif kind=="hospital":
+			_destinations.hospital = building
 		elif kind in ["office","hotel"]:
 			_destinations.work.append(building)
 		elif String(building.name).begins_with("Parking"):
@@ -2723,7 +2725,15 @@ func _report_incident(at: Vector3, peer: int, medical: bool, subject := NodePath
 	if peer == 0:
 		_dispatch_unit(station,at,clock.seconds()+4.0,"police",0,subject)
 	if medical:
-		_dispatch_unit(station,at,clock.seconds()+7.0,"medical",0,subject)
+		_dispatch_unit(_medical_base(at,station),at,clock.seconds()+7.0,"medical",0,subject)
+
+
+## Rettungswagen kommen vom Krankenhaus, außer die nächste Wache ist deutlich näher.
+func _medical_base(at: Vector3, station: Node3D) -> Node3D:
+	var clinic: Node3D = _destinations.get("hospital")
+	if clinic and clinic.global_position.distance_to(at)<station.global_position.distance_to(at)+260.0:
+		return clinic
+	return station
 
 
 func actor_hurt(actor: Citizen, _peer: int) -> void:
@@ -2734,7 +2744,7 @@ func actor_hurt(actor: Citizen, _peer: int) -> void:
 	_reports[actor.name] = clock.seconds()+90.0
 	var station := _nearest(_destinations.police,actor.global_position)
 	if station:
-		_dispatch_unit(station,actor.global_position,clock.seconds()+8.0,"medical",0,get_path_to(actor))
+		_dispatch_unit(_medical_base(actor.global_position,station),actor.global_position,clock.seconds()+8.0,"medical",0,get_path_to(actor))
 
 
 func _dispatch_unit(station: Node3D, at: Vector3, departure: float, role: String, peer := 0, subject := NodePath(), crew := 1) -> void:
@@ -3283,6 +3293,8 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 	var trade := role=="electrician"
 	if trade:
 		car.civilian_style = "van"
+	elif medical:
+		car.civilian_style = "bigvan"
 	car.name = "Response%d" % serial
 	car.set_meta("plain_seed",serial*7+5)
 	car.transform = global_transform.affine_inverse() * pose
@@ -3307,7 +3319,7 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 		add_child(responder)
 		responder.build({"owner":"County EMS" if medical else "Mafia" if role=="mafia" else "FBI" if phase.get("fbi",false) else "County SWAT" if role=="swat" else "County Military" if role=="military" else "County Police",
 			"description":"Rettungsdienst" if medical else "Spezialeinheit" if role=="swat" else "Militär" if role=="military" else "Maskierter" if role=="mafia" else "Streife",
-			"seed":32+index,"uniform":"fbi" if phase.get("fbi",false) else role} if not trade else preload("res://merchants.gd").identity(&"egon",{"seed":32}),not medical and not trade)
+			"seed":32+index,"uniform":"fbi" if phase.get("fbi",false) else role}.merged({"uniform_color":Color("#e2582a")} if medical else {}) if not trade else preload("res://merchants.gd").identity(&"egon",{"seed":32}),not medical and not trade)
 		if not trade:
 			responder.duty_weapon = _issue_weapon(role,serial*3+index)
 		responder.occupy_vehicle(true,car,index)

@@ -68,7 +68,9 @@ var _cuffs: Array[MeshInstance3D] = []
 var _left: Node3D
 var _right: Node3D
 var _parts: Dictionary
+const Blast := preload("res://muzzle_blast.gd")
 var _flash: MeshInstance3D
+var _blast: MultiMeshInstance3D
 var _letterbox: Array[ColorRect] = []
 var _timeline: Tween
 var _phase := 0.0
@@ -344,7 +346,7 @@ func set_light(ambient: Color, ambient_energy: float, sun: Vector3, sun_color: C
 		# An der Werkbank muss man etwas sehen.
 		ambient_energy = maxf(ambient_energy,0.7)
 		ambient = ambient.lerp(Color.WHITE,0.5)
-	if _flash.visible and _weapon.visible:
+	if _recoil > 0.79 and _weapon.visible:
 		ambient_energy += 0.55
 		ambient = ambient.lerp(Color("#ffc983"),0.6)
 	_view_light.ambient_light_color = ambient
@@ -853,7 +855,16 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_connect_arms(lerpf(0.072, 0.18, _running))
 		return
 	_recoil = move_toward(_recoil, 0.0, delta * 7.5)
-	_flash.visible = _recoil > 0.79
+	# Der alte Blitzklotz bleibt nur noch als Ort der Mündung, das Feuer malt muzzle_blast.gd.
+	_flash.hide()
+	if _shot_due:
+		_shot_due = false
+		if _surface.visible:
+			if not is_instance_valid(_blast):
+				_blast = Blast.new()
+				_blast.staged()
+				_rig.get_parent().add_child(_blast)
+			_blast.burst(_flash.global_position, -_flash.global_basis.z, _weapon_id, _parts.suppressor.visible, true, false)
 	# Rückstoß: schneller Hochschlag mit weichem Auslaufen, je Bauart verschieden stark.
 	var snap := _recoil * _recoil * (3.0 - 2.0 * _recoil)
 	var profile: Vector4 = Vector4(0.62, 0.09, 0.12, 0.085) if _weapon_id == &"deagle" else Vector4(0.13, 0.06, 0.04, 0.030) if _weapon_id == &"glock_auto" else RECOIL.get(_style, Vector4(0.21, 0.03, 0.04, 0.065))
@@ -1251,7 +1262,11 @@ func barrel_in_world(view: Camera3D, suppressed: bool) -> Vector3:
 	return view.global_transform*Vector3(at.x*widen,at.y*widen,at.z)
 
 
+var _shot_due := false
+
+
 func kick() -> void:
+	_shot_due = true
 	_recoil = 1.0
 	_shot_side = 1 - _shot_side
 	_kick_side = randf_range(-1.0, 1.0)

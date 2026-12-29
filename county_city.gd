@@ -11,7 +11,7 @@ const LANDMARKS := [
 ]
 const SIZE := {"house": Vector2(16,14), "villa": Vector2(21,17), "cafe": Vector2(13,10),
 	"jeweler": Vector2(14,11), "bank": Vector2(21,15), "police": Vector2(33,22),
-	"casino": Vector2(44,34), "guns": Vector2(16,12), "clothing": Vector2(16,12), "fuel": Vector2(15,9), "garage": Vector2(22,17), "dealer": Vector2(27,21), "market": Vector2(18,12),
+	"casino": Vector2(44,34), "guns": Vector2(16,12), "clothing": Vector2(16,12), "hospital": Vector2(20,15), "fuel": Vector2(15,9), "garage": Vector2(22,17), "dealer": Vector2(27,21), "market": Vector2(18,12),
 	"apartment": Vector2(23,21), "office": Vector2(27,24), "hotel": Vector2(29,25), "terrace": Vector2(18,16)}
 var occupied: Array[Rect2] = []
 var multilevel_buildings: Array[Node3D] = []
@@ -33,7 +33,8 @@ func build(land, roads) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 92315
 	_place("cafe",START_CAFE,Vector2.DOWN,SIZE.cafe,386,Rect2(-34,1,14,16),roads)
-	occupied.append(START_COURT)
+	# Krankenhaus auf dem früheren Startplatz (county_hospital.gd), davor die Rettungswagen.
+	_place("hospital",Vector2(-46,2),Vector2.DOWN,SIZE.hospital,511,START_COURT,roads)
 	roads.public_lots.append(START_COURT)
 	var helipads: Rect2 = preload("res://field_site.gd").HELIPAD_COURT
 	occupied.append(helipads)

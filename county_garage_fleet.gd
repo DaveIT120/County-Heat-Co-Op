@@ -14,7 +14,7 @@ const LOAD_DISTANCE := 92.0
 const UNLOAD_DISTANCE := 128.0
 const HELICOPTER_SEED := -1
 const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"rambo":5,"bigvan":9,
-	"hatchback":6,"wagon":7,"muscle":8,"taxi":Sedan.TAXI_SEED,
+	"hatchback":6,"wagon":7,"muscle":8,"taxi":Sedan.TAXI_SEED,"ambulance":Sedan.AMBULANCE_SEED,
 	"helicopter":HELICOPTER_SEED,"fighterjet":FIGHTER_SEED,"motorbike":MOTORBIKE_SEED,"bicycle":BICYCLE_SEED,"military_jeep":Sedan.ARMY_JEEP_SEED,"military_truck":Sedan.ARMY_TRUCK_SEED}
 var _cheat_serial := 0
 
@@ -53,6 +53,12 @@ func setup(host: Node3D, homes: Array[Dictionary]) -> void:
 				_register(id,pose,seed_value,null,dealership)
 				if site.has_meta("stash_tier"):
 					_records[id].stash_site = site
+	# Rettungswagen vor dem Krankenhaus
+	for site: Node3D in world.city.buildings:
+		if site.get_meta("kind","")=="hospital":
+			var bays: Array = preload("res://county_hospital.gd").BAYS
+			for i in bays.size():
+				_register("%s_Bay%d" % [site.name,i],site.global_transform*Transform3D(Basis(Vector3.UP,PI),bays[i]),Sedan.AMBULANCE_SEED,null)
 	_park_two_wheelers()
 
 
@@ -244,7 +250,7 @@ func cheat_spawn(peer: int, model: String) -> String:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if not player or player.health<=0 or player.car_pose>0.03:
 		return "Zum Spawnen außerhalb eines Fahrzeugs stehen."
-	var pose := _cheat_spawn_pose(player,model in ["bigvan","military_truck"],model in ["helicopter","fighterjet"],model=="fighterjet")
+	var pose := _cheat_spawn_pose(player,model in ["bigvan","military_truck","ambulance"],model in ["helicopter","fighterjet"],model=="fighterjet")
 	if not pose.origin.is_finite():
 		return "Kein freier Platz für das Fahrzeug."
 	if $Vehicles.get_child_count()>=CAR_LIMIT:

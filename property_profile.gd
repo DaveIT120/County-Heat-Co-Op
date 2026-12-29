@@ -6,7 +6,7 @@ const FAMILY := ["Bennett", "Brooks", "Carter", "Chen", "Costa", "Diaz", "Foster
 const CIVILIAN_SIDEARM_CHANCE := 0.18
 const SIDEARMS := [&"compact_pistol",&"double_revolver",&"pistol"]
 const JOBS := ["Werkstattmechaniker", "Gärtnerin", "Koch", "Buchhalterin", "Pfleger", "Studentin", "Ladenbesitzer", "Architektin"]
-const TITLES := {"office": "County Offices", "hotel": "County Grand Hotel", "market": "Greenway Groceries", "fuel": "Milepost Fuel", "bank": "County Trust", "jeweler": "Opal & Ore", "police": "County Police", "garage": "County Motor Works", "clothing": "County Clothing", "dealer": "County Auto Sales", "cafe": "Copper Cup"}
+const TITLES := {"office": "County Offices", "hotel": "County Grand Hotel", "market": "Greenway Groceries", "fuel": "Milepost Fuel", "bank": "County Trust", "jeweler": "Opal & Ore", "police": "County Police", "garage": "County Motor Works", "clothing": "County Clothing", "dealer": "County Auto Sales", "cafe": "Copper Cup", "hospital": "County Hospital"}
 const Valuables := preload("res://city_valuables.gd")
 
 
@@ -36,6 +36,7 @@ const POOLS := {
 	"market":[&"cigarette_carton",&"till_drawer",&"collector_card",&"grow_box",&"game_console",&"cash_bundle"],
 	"fuel":[&"cigarette_carton",&"till_drawer",&"cash_bundle",&"torque_wrench",&"drill_set"],
 	"clothing":[&"cash_bundle",&"till_drawer",&"gold_watch"],
+	"hospital":[&"first_aid",&"bandage",&"medical_case",&"surgery_set",&"ultrasound",&"defibrillator",&"blood_cooler",&"microscope"],
 	"cafe":[&"aged_whisky",&"cash_bundle",&"till_drawer",&"silver_cutlery"]
 }
 

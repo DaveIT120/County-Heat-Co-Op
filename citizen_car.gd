@@ -5,6 +5,7 @@ const DETAIL_DISTANCE := 39.0
 const ARMY_JEEP_SEED := -3
 const ARMY_TRUCK_SEED := -4
 const TAXI_SEED := -5
+const AMBULANCE_SEED := -6
 var lamps: Array[MeshInstance3D] = []
 var roof_lights: Array[Node3D] = []
 var siren: AudioStreamPlayer3D
@@ -23,7 +24,7 @@ static func civilian_variant(serial: int) -> String:
 		return ""
 	if serial==ARMY_JEEP_SEED:
 		return "offroad"
-	if serial==ARMY_TRUCK_SEED:
+	if serial in [ARMY_TRUCK_SEED,AMBULANCE_SEED]:
 		return "bigvan"
 	match posmod(serial,24):
 		6: return "hatchback"
@@ -59,7 +60,7 @@ func top_speed() -> float:
 
 
 func take_driver_seat(peer: int) -> void:
-	var theft := (emergency=="police" or sale_price>0) and not player_owned
+	var theft := (emergency!="" or sale_price>0) and not player_owned
 	if theft:
 		player_owned = true
 	super.take_driver_seat(peer)
@@ -153,9 +154,12 @@ func needs_pick() -> bool:
 func build(serial: int, police := false, medical := false, variant := "") -> void:
 	var color: String = "#"+Kit.street_base(serial).to_html(false) if civilian_style!="supercar" else ["#e8a51c","#d02027","#2563d9","#8ce04a","#f4f4f0"][posmod(serial/6,5)]
 	var army := serial in [ARMY_JEEP_SEED,ARMY_TRUCK_SEED]
+	if serial==AMBULANCE_SEED:
+		medical = true
+		variant = "medical"
 	if variant=="undercover":
 		color = "#"+Kit.street_base(int(get_meta("plain_seed",serial))).to_html(false)
-	set_body_paint(Color("#505840" if army else "#151618" if variant in ["mafia","fbi"] else "#d9dedb" if (police or medical) and variant!="undercover" else color))
+	set_body_paint(Color("#505840" if army else "#151618" if variant in ["mafia","fbi"] else "#f3f4ef" if medical else "#d9dedb" if police and variant!="undercover" else color))
 	if serial==TAXI_SEED:
 		set_body_paint(Color("#e5b842"))
 		_build_taxi_trim()
@@ -199,6 +203,11 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 		_build_undercover()
 		_build_distance_model(serial)
 		return
+	if medical and civilian_style=="bigvan":
+		_build_ambulance()
+		_add_siren()
+		_build_distance_model(serial)
+		return
 	var badge := Props.material("#b53e39" if medical else "#1d2024" if variant=="fbi" else "#334a7b")
 	for side in [-1,1]:
 		Props.box(self,Vector3(0.024,0.17,2.25),Vector3(side*0.908,0.65,0),badge)
@@ -215,6 +224,97 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 	siren.bus = &"Sirens"
 	add_child(siren)
 	_build_distance_model(serial)
+
+
+func _add_siren() -> void:
+	siren = AudioStreamPlayer3D.new()
+	siren.stream = Sounds.track(&"siren")
+	siren.max_distance = 215
+	siren.unit_size = 24
+	siren.volume_db = -12
+	siren.bus = &"Sirens"
+	add_child(siren)
+
+
+## Rettungswagen: weißer Kastenwagen mit Leuchtstreifen und Schachbrettband, Kreuz und Schrift, Lichtbalken vorn und
+## hinten, Heckfenster, Trittstufe und Dachlüfter.
+func _build_ambulance() -> void:
+	var red := Props.material("#e0402f",0.0,0.45)
+	var lime := Props.material("#d8ee3a",0.0,0.5)
+	var blue := Props.material("#1f6fa8",0.0,0.45)
+	var white := Props.material("#f7f8f5",0.0,0.5)
+	var dark := Props.material("#20272b",0.3,0.4)
+	var steel := Props.material("#9aa4a8",0.6,0.35)
+	var glass := Props.material("#27414d",0.3,0.12)
+	var look := Node3D.new()
+	add_child(look)
+	for side: float in [-1.0,1.0]:
+		# Schachbrett an der Seite des Kastens, darunter ein durchgehender roter Streifen
+		for i in 8:
+			for row in 2:
+				Props.box(look,Vector3(0.014,0.20,0.302),Vector3(side*1.128,1.30+row*0.20,0.62+i*0.302),lime if (i+row)%2==0 else red)
+		Props.box(look,Vector3(0.016,0.11,4.10),Vector3(side*1.128,0.90,0.62),red)
+		Props.box(look,Vector3(0.018,0.035,4.10),Vector3(side*1.128,0.81,0.62),lime)
+		# Kreuz und Schrift
+		Props.box(look,Vector3(0.016,0.52,0.52),Vector3(side*1.127,1.98,0.92),blue)
+		Props.box(look,Vector3(0.020,0.12,0.38),Vector3(side*1.129,1.98,0.92),white)
+		Props.box(look,Vector3(0.020,0.38,0.12),Vector3(side*1.129,1.98,0.92),white)
+		_livery("RETTUNGSDIENST",Vector3(side*1.140,2.08,2.02),side*PI*0.5,0.0032,Color("#c42d22"))
+		_livery("County Hospital · 112",Vector3(side*1.140,1.84,2.02),side*PI*0.5,0.0019,Color("#1f4f78"))
+		# Seitenfenster mit Milchglas, Heckfenster, Griffe
+		Props.box(look,Vector3(0.012,0.20,0.62),Vector3(side*1.127,2.21,2.62),glass)
+		Props.box(look,Vector3(0.44,0.46,0.02),Vector3(side*0.47,2.02,3.015),glass)
+		Props.box(look,Vector3(0.86,0.12,0.018),Vector3(side*0.48,1.52,3.012),red)
+		for i in 4:
+			Props.box(look,Vector3(0.215,0.11,0.018),Vector3(side*(0.16+i*0.215),1.30,3.012),lime if i%2==0 else red)
+		Props.box(look,Vector3(0.05,0.62,0.05),Vector3(side*1.03,1.62,3.05),steel)
+		# Umrandungsleuchten am Kasten
+		Props.box(look,Vector3(0.10,0.05,0.04),Vector3(side*0.98,2.44,2.96),red)
+	_livery("AMBULANZ",Vector3(0,2.40,3.03),0.0,0.0028,Color("#c42d22"))
+	# Vorn in Spiegelschrift, damit man es im Rückspiegel lesen kann
+	var mirror := _livery("AMBULANZ",Vector3(0,1.02,-2.02),PI,0.0026,Color("#c42d22"))
+	mirror.scale.x = -1.0
+	mirror.rotation.x = -0.9
+	Props.box(look,Vector3(1.9,0.05,0.30),Vector3(0,0.40,3.16),steel)
+	Props.box(look,Vector3(0.62,0.12,0.62),Vector3(0,2.60,2.05),white)
+	Props.box(look,Vector3(0.50,0.03,0.50),Vector3(0,2.67,2.05),dark)
+	# Lichtbalken: vorn über der Kabine, hinten an den Dachkanten
+	Props.box(look,Vector3(1.72,0.07,0.34),Vector3(0,2.18,-0.62),dark)
+	Props.box(look,Vector3(0.52,0.13,0.28),Vector3(0,2.26,-0.62),white)
+	for index in 2:
+		var side := -1.0 if index==0 else 1.0
+		var beacon := Props.material("#2f7dff")
+		beacon.emission_enabled = true
+		beacon.emission = Color("#2f7dff")
+		beacon.emission_energy_multiplier = 2.2
+		# Dunkle Glashaube, darin leuchtet das Blaulicht nur mit Sirene.
+		for at: Vector3 in [Vector3(side*0.56,2.27,-0.62),Vector3(side*0.92,2.60,2.86)]:
+			Props.box(look,Vector3(0.50,0.13,0.28) if at.z<0.0 else Vector3(0.26,0.12,0.20),at,Props.material("#1d4d86",0.2,0.2))
+		var lamp := Props.pivot(self,Vector3.ZERO)
+		Props.box(lamp,Vector3(0.52,0.15,0.30),Vector3(side*0.56,2.27,-0.62),beacon)
+		Props.box(lamp,Vector3(0.28,0.14,0.22),Vector3(side*0.92,2.60,2.86),beacon)
+		Props.box(lamp,Vector3(0.16,0.07,0.03),Vector3(side*0.34,0.80,-2.30),beacon)
+		lamp.hide()
+		roof_lights.append(lamp)
+	preload("res://static_merge.gd").merge(look)
+
+
+func _livery(text: String, at: Vector3, yaw: float, size: float, tint: Color) -> Label3D:
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 64
+	label.pixel_size = size
+	label.modulate = tint
+	label.outline_size = 0
+	label.position = at
+	label.rotation.y = yaw
+	add_child(label)
+	return label
+
+
+## Welche Silhouette von weitem: Der Rettungswagen ist ein Kastenwagen.
+func _far_style() -> String:
+	return civilian_style if emergency=="" or emergency=="medical" else response_model
 
 
 ## Zivilstreife: sieht aus wie jeder andere Wagen. Das Blaulicht sitzt hinter Scheibe und Kühlergrill und ist erst
@@ -308,7 +408,7 @@ func _build_response_body(van: bool) -> void:
 func _build_distance_model(serial: int) -> void:
 	_limit_detail(self)
 	var proxy := preload("res://sedan_proxy.gd").new()
-	proxy.build(serial,response_model if emergency!="" else civilian_style,body_color,paint_job)
+	proxy.build(serial,_far_style(),body_color,paint_job)
 	proxy.visibility_range_begin = DETAIL_DISTANCE
 	proxy.visibility_range_end = 220.0
 	proxy.set_meta("vehicle_distance_model",true)
@@ -322,13 +422,13 @@ func _build_distance_model(serial: int) -> void:
 func set_body_paint(color: Color) -> void:
 	super.set_body_paint(color)
 	if is_instance_valid(_distance_mesh):
-		_distance_mesh.build(0,response_model if emergency!="" else civilian_style,color)
+		_distance_mesh.build(0,_far_style(),color)
 
 
 func set_paint_job(job: Dictionary) -> void:
 	super.set_paint_job(job)
 	if is_instance_valid(_distance_mesh):
-		_distance_mesh.build(0,response_model if emergency!="" else civilian_style,body_color,paint_job)
+		_distance_mesh.build(0,_far_style(),body_color,paint_job)
 
 
 func combat_detail(crowded: bool) -> void:

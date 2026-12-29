@@ -551,6 +551,9 @@ func _interact() -> void:
 	if _focus in [&"clothing_shop",&"clothing_mirror"]:
 		site.get_parent().open_clothing(_focus==&"clothing_mirror")
 		return
+	if _focus==&"hospital_desk":
+		site.get_parent().market.hospital_treat()
+		return
 	if _focus==&"buy_dealer_car":
 		site.focused_car.request_control(_focus)
 		return
@@ -746,6 +749,9 @@ func _focus_label() -> String:
 		return "[%s] %s" % [Bindings.display_name(&"interact"),"Bar betreten" if _focus==&"bar_enter" else "Bar verlassen"]
 	if str(_focus).begins_with("furniture_"):
 		return "[%s] Paket aufheben" % Bindings.display_name(&"interact")
+	if _focus==&"hospital_desk":
+		var cost: int = site.get_parent().market.hospital_price(player)
+		return "[%s] %s" % [Bindings.display_name(&"interact"),"Behandeln lassen · $%d" % cost if cost>0 else "Am Empfang fragen"]
 	if _focus==&"clothing_mirror":
 		return "[%s] Kleidung färben" % Bindings.display_name(&"interact")
 	if _focus==&"clothing_shop":

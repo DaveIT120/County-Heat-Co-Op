@@ -21,7 +21,6 @@ const NEAR_DISTANCE := 1.45
 const HELIPAD_COURT := Rect2(-57,-19,22,11)
 const RANGE_CENTER := Vector2(568.0, -575.0)
 const RANGE_SIZE := Vector2(41.0, 52.0)
-const ENTER_RANGE := &"enter_shooting_range"
 const LEAVE_RANGE := &"leave_shooting_range"
 
 var interiors := preload("res://city_loot_state.gd").new()
@@ -56,7 +55,8 @@ var _range_floor := 0.0
 var _range_geometry: Node3D
 var _range_visibility_tick := 0.0
 var _travel_buttons: Dictionary = {}
-var _town_arrival: Vector3
+## Hierhin geht es mit /schießstand zurück.
+var _town_arrival := Vector3(-47.5,0.12,16.6)
 var _range_arrival: Vector3
 var _hole_mesh: QuadMesh
 var _hole_surface: ShaderMaterial
@@ -78,9 +78,6 @@ func _ready() -> void:
 	_build_start_court()
 	_build_helipads()
 	_build_loot_bags()
-	_build_service_loot()
-	_build_melee_loot()
-	_build_spawn_button()
 	_range_geometry = Node3D.new()
 	_range_geometry.name = "RangeGeometry"
 	add_child(_range_geometry)
@@ -155,16 +152,17 @@ func _ground(x: float, z: float) -> float:
 func _build_start_court() -> void:
 	var forecourt := StaticBody3D.new()
 	forecourt.name = "CopperCupYard"
-	forecourt.position = Vector3(-46.0,0.02,6.5)
+	# Vorplatz des Krankenhauses, der Rest liegt unter dem Gebäude.
+	forecourt.position = Vector3(-46.0,-0.02,15.8)
 	add_child(forecourt)
-	var floor_size := Vector3(22.0,0.20,25.0)
+	var floor_size := Vector3(22.0,0.20,6.45)
 	Props.box(forecourt,floor_size,Vector3.ZERO,Props.material("#9b9990"))
 	Props.solid_box(forecourt,floor_size,Vector3.ZERO)
 
 
 
 func _build_melee_loot() -> void:
-	var table := _bench(Vector3(-42.6,0.12,4.6),1.75,0.75)
+	var table := _bench(_range_position(-14.6,8.4),2.3,0.75)
 	var tray := [&"knife",&"brass_knuckles",&"flashlight",&"lockpick",&"boltcutter",&"baton",&"bat",&"machete"]
 	for index in tray.size():
 		var item: StringName = tray[index]
@@ -175,7 +173,7 @@ func _build_melee_loot() -> void:
 
 
 func _build_service_loot() -> void:
-	var center := Vector3(-52.8,0.12,6.1)
+	var center := _range_position(-14.6,11.6)
 	var stand := Props.pivot(self, center)
 	stand.name = "VehicleSupplies"
 	Props.box(stand, Vector3(1.7, 0.16, 1.53), Vector3(0, 0.08, 0), Props.material("#665441"))
@@ -188,16 +186,6 @@ func _build_service_loot() -> void:
 		_add_loot(stand, model, item, item, quantity, at + Vector3.UP * 0.08, Vector3(0.45, 0.43, 0.44))
 		index += 1
 	_post_sign(stand, Vector3(0, 0, -0.85), "WERKSTATT", 2.45)
-
-
-func _build_spawn_button() -> void:
-	var table_x := -38.8
-	var table_z := 10.7
-	var table := _bench(Vector3(table_x, 0.12, table_z), 1.48, 0.86)
-	table.name = "ShootingRangeTeleportTable"
-	_red_button(table, Vector3(0, 0.91, 0.05), ENTER_RANGE)
-	_post_sign(self, Vector3(table_x, 0.12, table_z - 0.63), "SHOOTING RANGE", 3.15)
-	_town_arrival = Vector3(table_x, 0.12, table_z + 2.14)
 
 
 func _range_position(x: float, z: float, y := 0.0) -> Vector3:
@@ -234,8 +222,8 @@ func _build_range() -> void:
 	for index in range(3):
 		_build_target(_range_position(13.9 + index * 1.85, -8.2 - index * 4.0), _targets.size())
 
-	_post_sign(deck, Vector3(-0.9, 0, 16.4), "SHOOTING RANGE", 4.10)
-	_post_sign(deck, Vector3(-10.7, 0, 14.43), "RETURN TO SPAWN", 2.90)
+	_post_sign(deck, Vector3(-0.9, 0, 16.4), "SCHIESSSTAND", 4.10)
+	_post_sign(deck, Vector3(-10.7, 0, 14.43), "ZURÜCK", 2.90)
 	var return_station := StaticBody3D.new()
 	return_station.name = "ReturnStation"
 	deck.add_child(return_station)
@@ -245,6 +233,8 @@ func _build_range() -> void:
 	_red_button(return_station, Vector3(0, 0.92, 0.02), LEAVE_RANGE)
 	_range_arrival = _range_position(-6.3, 19.7)
 	_build_armory()
+	_build_service_loot()
+	_build_melee_loot()
 	_build_clothing_table()
 	_build_upgrade_benches()
 
@@ -481,8 +471,6 @@ func is_loot(action: StringName) -> bool:
 
 
 func travel_label(action: StringName) -> String:
-	if action == ENTER_RANGE:
-		return "Schießstand betreten"
 	if action == LEAVE_RANGE:
 		return "Zurück in die Stadt"
 	return ""
@@ -495,10 +483,32 @@ func use_travel_button(action: StringName, player: CharacterBody3D) -> bool:
 	var eye := player.global_position + Vector3.UP * 0.66
 	if player.car_pose > 0.03 or eye.distance_to(button.global_position) > 3.2:
 		return false
-	var arrival := _range_arrival if action == ENTER_RANGE else _town_arrival
+	leave_range(player)
+	return true
+
+
+func in_range(at: Vector3) -> bool:
+	return Rect2(RANGE_CENTER-RANGE_SIZE*0.5,RANGE_SIZE).grow(6).has_point(Vector2(at.x,at.z))
+
+
+func leave_range(player: CharacterBody3D) -> void:
+	player.teleport_on_foot(_town_arrival + Vector3.UP * 0.96)
+
+
+## /schießstand: hin und beim zweiten Mal wieder dorthin, wo man vorher stand.
+func toggle_range(player: CharacterBody3D) -> String:
+	if player.health<=0 or player.car_pose>0.03:
+		return "Dafür musst du auf den Beinen stehen, nicht im Auto."
+	if in_range(player.global_position):
+		leave_range(player)
+		return "Zurück in die Stadt."
+	if get_parent().crime.wanted(player.get_multiplayer_authority())>0:
+		return "Nicht, solange die Polizei hinter dir her ist."
+	_town_arrival = player.global_position-Vector3.UP*0.9
+	var arrival := _range_arrival
 	arrival.x += -0.72 if player.get_multiplayer_authority() == 1 else 0.72
 	player.teleport_on_foot(arrival + Vector3.UP * 0.96)
-	return true
+	return "Schießstand. Mit /schießstand oder dem roten Knopf geht es zurück."
 
 
 func loot_label(action: StringName) -> String:
@@ -1714,6 +1724,8 @@ func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedV
 	if not barrel.is_equal_approx(from):
 		from = barrel
 		visible_muzzle = true
+	if _peer>0:
+		_player_blast(_peer,from,direction,weapon,quiet)
 	var cue := Sounds.shot(weapon,quiet)
 	Sounds.play_at(self,cue,from,28.0 if quiet else 120.0 if cue==&"shotgun" else 90.0,-13.0 if quiet else 3.0 if cue==&"shotgun" else -2.0,randf_range(0.96,1.04))
 	if Catalog.weapon(weapon).style==&"pump":
@@ -1730,6 +1742,25 @@ func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedV
 			get_parent().wounds.touched(impact,wound_power(weapon,from.distance_to(impact)))
 		if target_id >= 0 and target_id < _targets.size():
 			_react_to_hit(target_id)
+
+
+## Feuer und Pulverdampf nur an Waffen von Spielern. In der Ich-Ansicht kommt das Feuer aus first_person_rig.gd.
+var _blasts := {}
+
+
+func _player_blast(peer: int, at: Vector3, way: Vector3, weapon: StringName, quiet: bool) -> void:
+	var shooter := get_parent().get_node_or_null("Players/%d" % peer) as CharacterBody3D
+	if not shooter or get_viewport().disable_3d:
+		return
+	if not is_instance_valid(_blasts.get(peer)):
+		_blasts[peer] = preload("res://muzzle_blast.gd").new()
+		add_child(_blasts[peer])
+		_blasts[peer].with_light()
+	var own: bool = shooter.is_multiplayer_authority() and not shooter.third_person
+	var night: float = get_parent().lighting.night_weight if get_parent().get("lighting") else 0.0
+	_blasts[peer].burst(at,way,weapon,quiet,not own,true,lerpf(1.0,0.26,night))
+	if own and not quiet:
+		_blasts[peer].flash(at+way*0.25)
 
 
 ## Der Vorderschaft: zurück und vor, kurz nach dem Schuss.

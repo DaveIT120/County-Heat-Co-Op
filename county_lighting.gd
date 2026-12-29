@@ -28,7 +28,7 @@ const FORGETFUL_DRIVERS := 9
 ## Häuser mit eigenen, festen Lampen oder ohne Zimmer.
 const ALWAYS_LIT := ["casino","bank","stash","parking","park"]
 ## In Läden brennt im Erdgeschoss immer Licht. Am Tag kommt es aus shop_lights.gd.
-const SHOPS := ["guns","clothing","market","cafe","jeweler","fuel","garage","dealer"]
+const SHOPS := ["guns","clothing","market","cafe","jeweler","fuel","garage","dealer","hospital"]
 const LIT_CHANCE := {"reception":85,"showroom":70,"stairs":55,"open_office":45,"lounge":45,"kitchen":40,"cafe_room":40,
 	"study":35,"dining":30,"bedroom":25,"guest":30,"stock":20,"archive":15,"server":25,"washroom":30,"shop":55}
 const Props := preload("res://prop_mesh.gd")

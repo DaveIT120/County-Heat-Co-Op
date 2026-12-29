@@ -603,6 +603,50 @@ func pay(peer: int, amount: int) -> bool:
 	return true
 
 
+## Behandlung im Krankenhaus: Der Spieler nennt seine Verletzungen, der Host kassiert, danach ist alles heil.
+func hospital_treat() -> void:
+	var player: Node3D = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if not player:
+		return
+	var cost := hospital_price(player)
+	if cost<=0:
+		player.gear.notice("„Dir fehlt nichts. Der Nächste, bitte.“")
+	elif int(account(multiplayer.get_unique_id()).money)<cost:
+		player.gear.notice("Die Behandlung kostet $%d. So viel hast du nicht." % cost)
+	elif multiplayer.is_server():
+		_hospital_pay(multiplayer.get_unique_id(),cost)
+	else:
+		_request_hospital.rpc_id(1,cost)
+
+
+func hospital_price(player: Node3D) -> int:
+	return preload("res://county_hospital.gd").price(player.health,player.broken.size(),player.lost_arm)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_hospital(cost: int) -> void:
+	if multiplayer.is_server():
+		_hospital_pay(multiplayer.get_remote_sender_id(),cost)
+
+
+func _hospital_pay(peer: int, cost: int) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(peer)
+	if not world.in_game or not player or player.health<=0 or not pay(peer,clampi(cost,40,900)):
+		return
+	if peer==multiplayer.get_unique_id():
+		_hospital_done()
+	else:
+		_hospital_done.rpc_id(peer)
+
+
+@rpc("authority","call_remote","reliable")
+func _hospital_done() -> void:
+	var player: Node3D = world.players.get_node_or_null(str(multiplayer.get_unique_id()))
+	if player and player.health>0:
+		player.treat(&"first_aid")
+		player.gear._play_sound(&"cloth")
+
+
 ## Waffe lackieren: Der Host rechnet ab, die Farben gehören zur Waffe im Inventar des Spielers.
 func paint_gun(id: StringName, paint: Dictionary) -> void:
 	if multiplayer.is_server():

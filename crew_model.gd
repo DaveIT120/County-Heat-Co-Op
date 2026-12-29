@@ -1110,6 +1110,8 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		_carry_model.global_transform = Transform3D(_hips.global_basis,(left+right)*0.5-_hips.global_basis.z*0.06)
 	if _held_pistol.visible:
 		_pose_weapon_action(kit, progress)
+		if (kit & 12)==0 and weapon_hand==1 and seat<0.04 and not executing and slide<0.2:
+			_shoulder_gun(pitch,stride,_hold_weight*(1.0-prone))
 		if _weapon_style == &"mounted":
 			var deployment := crouch if (kit & Catalog.DEPLOY_KIT) != 0 else 0.0
 			Models.pose_mount(_held_parts,deployment)
@@ -1122,6 +1124,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 			_carry_low(1.0-_hold_weight,stride)
 		if _weapon_style==&"revolver" and not _loose_gun and (kit & 14)==0 and seat<0.04 and not executing and slide<0.2:
 			_raise_revolver(stride)
+		_seat_grips(weapon_hand)
 	else:
 		if is_instance_valid(_twin):
 			_twin.hide()
@@ -1799,6 +1802,70 @@ func aim_one_handed(hand: int, aim: Vector2) -> void:
 	var way := Basis.from_euler(Vector3(aim.x,aim.y,0))*Vector3.FORWARD
 	_reach_hand(hand,Vector3(side*0.10,0.36,0.0)+way*0.60,1.0)
 	_held_pistol.global_basis = global_basis.orthonormalized()*Basis.from_euler(Vector3(aim.x,aim.y,0))
+	_seat_grips(hand)
+
+
+## Mitte des Griffs an jeder Waffe (gleich für alle Modelle) und die Faust am Unterarm.
+const GRIP := Vector3(0,-0.052,0.018)
+const FIST := Vector3(0,-0.236,-0.012)
+
+
+## Waffe gerade in Blickrichtung: Langwaffen mit dem Schaft an der Schulter, Raketenwerfer darauf, Pistolen beidhändig
+## vor dem Körper. Die rechte Hand greift den Griff, die linke den Vorderschaft, so weit der Arm reicht.
+func _shoulder_gun(pitch: float, stride: float, share: float) -> void:
+	if share<=0.001:
+		return
+	var face := global_basis.orthonormalized()
+	var aim := _aim_weight
+	var rush := _run_weight*(1.0-aim)
+	var sidearm := _weapon_style in [&"pistol",&"revolver"]
+	var bob := Vector3(-stride*0.012,absf(stride)*0.014,0)*(1.0-aim*0.7)
+	if is_instance_valid(_twin):
+		for hand in [1,0]:
+			var side := 1.0 if hand==1 else -1.0
+			var way := face*Basis.from_euler(Vector3(lerpf(-0.22,pitch,aim),0,0))
+			_reach_hand(hand,Vector3(side*lerpf(0.20,0.15,aim),lerpf(0.30,0.47,aim),lerpf(-0.34,-0.50,aim))+bob,share)
+			var gun: Node3D = _held_pistol if hand==1 else _twin
+			gun.global_basis = gun.global_basis.orthonormalized().slerp(way,share)
+		return
+	var turn: Vector3
+	var at: Vector3
+	if sidearm:
+		turn = Vector3(lerpf(-0.30,pitch,aim),0,0)
+		at = Vector3(0.09,0.33,-0.36).lerp(Vector3(0.045,0.52,-0.47),aim)
+	elif _weapon_style==&"launcher":
+		turn = Vector3(lerpf(0.22,pitch,aim),0,0)
+		at = Vector3(0.215,0.545,-0.19)
+	else:
+		turn = Vector3(-0.34,0.30,0).lerp(Vector3(pitch,0,0),aim)
+		at = Vector3(0.150,0.36,-0.245).lerp(Vector3(0.118,0.478,-0.285),aim)
+	if rush>0.0 and _weapon_style!=&"launcher":
+		turn = turn.lerp(Vector3(-0.42,0.95,0) if not sidearm else Vector3(-0.55,0.35,0),rush)
+		at = at.lerp(Vector3(0.17,0.24,-0.25),rush)
+	at += bob
+	var way := face*Basis.from_euler(turn)
+	var frame := Transform3D(way,_torso.to_global(at))
+	_reach_hand(1,_torso.to_local(frame*GRIP),share)
+	var hold := Vector3(-0.026,-0.056,-0.012)
+	if not sidearm:
+		# So weit vorn, wie der linke Arm noch reicht.
+		var far: float = _held_parts.support.z
+		var shoulder := _arms[0].position
+		var reach := absf(_forearms[0].position.y)+0.215
+		hold = Vector3(-0.008,0.012 if _weapon_style!=&"launcher" else -0.045,far)
+		while hold.z<-0.12 and _torso.to_local(frame*hold).distance_to(shoulder)>reach:
+			hold.z += 0.02
+	_reach_hand(0,_torso.to_local(frame*hold),share)
+	_held_pistol.global_basis = _held_pistol.global_basis.orthonormalized().slerp(way,share)
+	if not sidearm:
+		_head.rotation.z -= 0.13*aim*share
+
+
+## Der Griff sitzt immer genau in der Faust, egal wie die Waffe gerade gedreht ist.
+func _seat_grips(hand := 1) -> void:
+	_held_pistol.global_position = _forearms[hand].to_global(FIST)-_held_pistol.global_basis*GRIP
+	if is_instance_valid(_twin):
+		_twin.global_position = _forearms[0].to_global(FIST)-_twin.global_basis*GRIP
 
 
 func _arm_basis(toward: Vector3) -> Basis:
