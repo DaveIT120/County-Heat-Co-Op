@@ -4533,10 +4533,10 @@ func _sidestep(actor: Citizen, waypoint: Vector3) -> bool:
 	# 128 Probeschritte: höchstens einer je Bild, die anderen kommen im nächsten dran.
 	if actor.nav_blocked<0.75 or _sidestep_frame==Engine.get_physics_frames():
 		return false
-	var now := Time.get_ticks_msec()
+	var now := Engine.get_physics_frames()
 	if now<int(actor.get_meta("sidestep_at",0)):
 		return false
-	actor.set_meta("sidestep_at",now+300)
+	actor.set_meta("sidestep_at",now+12)
 	_sidestep_frame = Engine.get_physics_frames()
 	var best := Vector3.INF
 	var shortest := INF

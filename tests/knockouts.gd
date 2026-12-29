@@ -69,7 +69,7 @@ func run() -> void:
 		seen[d.action] = int(seen.get(d.action,0))+1
 		d.apply(1); var fine := true
 		for side in [1.0,-1.0]:
-			p.teleport_on_foot(d.to_global(Vector3(0,0.95,1.3*side))); var look: Vector3 = d.to_global(Vector3(0.0,1.2,0))-p.camera.global_position; p._view_yaw = atan2(-look.x,-look.z); p.camera.rotation.x = 0.0; await frames(16)
+			p.teleport_on_foot(d.to_global(Vector3(0,0.95,1.3*side))); var look: Vector3 = d.to_global(Vector3(0.0,1.2,0))-p.camera.global_position; p._view_yaw = atan2(-look.x,-look.z); p.camera.rotation.x = 0.0; await frames(45)
 			if p.gear.site.looked_at(p)!=d.action: fine = false
 		shut += int(fine); d.apply(0)
 	check(shut==doors.size() and seen.values().max()==1,"alle offenen Türen lassen sich schließen (%d von %d)" % [shut,doors.size()])

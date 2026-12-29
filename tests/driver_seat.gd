@@ -139,8 +139,12 @@ func run() -> void:
 	await frames(10)
 	p.global_position = car.to_global(Vector3(-1.45,0,0.13))+Vector3.UP*0.95
 	var fist: Vector3 = p.global_position+Vector3.UP*0.44
-	w.field_site.melee._resolve(1,fist.direction_to(car.crew_seat_position(0)+car.global_basis.y*0.4),true)
-	check(car.has_meta("dead_driver"),"ein schwerer Schlag durchs Fenster tötet")
+	# Fäuste töten nur noch langsam: mehrere Schläge.
+	for blow in 12:
+		w.field_site.melee._next_strike.clear()
+		if not car.has_meta("dead_driver"):
+			w.field_site.melee._resolve(1,fist.direction_to(car.crew_seat_position(0)+car.global_basis.y*0.4),true)
+	check(car.has_meta("dead_driver"),"schwere Schläge durchs Fenster töten")
 	check(w.crime.masked(1),"danach ist die Maske auf")
 
 	# Nur hinauswerfen

@@ -187,6 +187,8 @@ static func model(root: Node3D,id: StringName) -> void:
 			var lens := Props.cylinder(root,0.032,0.005,Vector3(0,0,-0.160),Props.material("#eef4ff"))
 			lens.rotation.x = PI*0.5
 			Props.box(root,Vector3(0.010,0.006,0.024),Vector3(0,0.022,-0.045),brass)
+		&"spy_watch":
+			preload("res://melee_arms.gd").watch(root,Vector2(0.108,0.098))
 		&"baton",&"bat",&"crowbar",&"hammer",&"hatchet",&"machete",&"katana":
 			Arms.model(root,id)
 		&"brass_knuckles":

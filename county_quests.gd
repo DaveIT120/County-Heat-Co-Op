@@ -917,6 +917,16 @@ func _think_target(record: Dictionary, delta: float) -> void:
 				actor.global_position = world.population._ground(_flat(inside.front_door.to_global(Vector3(0,0,2.4))))
 			actor.navigation.clear()
 			data.erase("mark")
+		# Oder er pendelt vor einem Hindernis hin und her: nach zehn Sekunden im Haus ebenso.
+		var house: Node3D = world.population._pursuit_building(actor.global_position)
+		if house and house.pursuit_contains(actor.global_position):
+			if data.get("house")!=house:
+				data.house = house
+				data.house_at = now
+			elif now-float(data.house_at)>10.0 and is_instance_valid(house.get("front_door")):
+				actor.global_position = world.population._ground(_flat(house.front_door.to_global(Vector3(0,0,2.4))))
+				actor.navigation.clear()
+				data.erase("house")
 		# Zum nächsten Beamten oder zum Wagen, je nachdem, was näher ist.
 		var car: Node3D = unit.car
 		var door: Vector3 = world.population._response_door(car,2)
