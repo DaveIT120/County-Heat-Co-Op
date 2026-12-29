@@ -70,6 +70,7 @@ var groups := preload("res://county_groups.gd").new()
 var casino: Node
 var taxi: Node3D
 var lighting: Node3D
+var loadouts: Node
 var gore: Node3D
 var traffic_stops: Node3D
 var races: Node3D
@@ -148,6 +149,9 @@ func _ready() -> void:
 	add_child(bar)
 	bar.build(self)
 	add_child(furniture)
+	loadouts = preload("res://loadouts.gd").new()
+	loadouts.setup(self)
+	add_child(loadouts)
 	furniture.world = self
 	business.name = "CountyBusiness"
 	business.world = self

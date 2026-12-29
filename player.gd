@@ -862,6 +862,9 @@ func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &
 		hud.show_hit(loss, source_position, protected)
 		mission.go_down(self)
 		return
+	# Tutorialkampf im Intro: Ein Lebenspunkt bleibt immer.
+	if field_site and field_site.get_parent().intro.phase=="fight":
+		loss = mini(loss,health-1)
 	health -= loss
 	body_health[region] = maxi(0, int(body_health.get(region,100))-loss)
 	if health == 0:

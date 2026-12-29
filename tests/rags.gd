@@ -79,7 +79,7 @@ func run() -> void:
 		p.wake_clock(1.0/60.0) if p._respawn_after>0.0 else null
 		if p.health>0: break
 	await frames(5)
-	check(p.health==100 and p.gear.outfit[&"vest"]==&"" and p.gear.outfit[&"shirt"]==&"rag_sweater" and p.gear.outfit[&"shoes"]==&"","aufgewacht wieder in Lumpen")
+	check(p.health==100 and p.gear.outfit[&"vest"]==&"" and p.gear.outfit.values().all(func(v): return v==&"") and p.gear.outfit[&"shoes"]==&"","aufgewacht nur in Boxershorts")
 	check(p.global_position.distance_to(fell)>5.0,"woanders aufgewacht")
 	var lying: Array = w.field_site._pickups.values().filter(func(b): return is_instance_valid(b) and b.global_position.distance_to(fell)<6.0)
 	check(lying.size()>=6,"die Sachen liegen bei der Leiche (%d)" % lying.size())

@@ -497,8 +497,26 @@ func _place_fighters() -> void:
 		world.extras.all[_rival].actor.global_position = at
 
 
+## Unsichtbare Wände um die Gasse: Bis der Kampf vorbei ist, kommt keiner weg.
+var _fence: StaticBody3D
+
+
+func _fence_in(on: bool) -> void:
+	if is_instance_valid(_fence):
+		_fence.queue_free()
+		_fence = null
+	if not on or not is_instance_valid(_stage):
+		return
+	_fence = StaticBody3D.new()
+	_fence.name = "Kampfplatz"
+	_stage.add_child(_fence)
+	for wall in [[Vector3(-2.4,3.5,2.5),Vector3(0.4,9.0,9.0)],[Vector3(8.9,3.5,2.5),Vector3(0.4,9.0,9.0)],[Vector3(3.25,3.5,5.9),Vector3(11.7,9.0,0.4)],[Vector3(3.25,3.5,-0.35),Vector3(11.7,9.0,0.4)]]:
+		Props.solid_box(_fence,wall[1],wall[0])
+
+
 func _fight() -> void:
 	phase = "fight"
+	_fence_in(true)
 	time = 0.0
 	_done = {}
 	_shade.color = Color(0,0,0,0)
@@ -543,6 +561,7 @@ func _won(peer: int) -> void:
 	if phase!="fight" or peer!=multiplayer.get_unique_id():
 		return
 	phase = "win"
+	_fence_in(false)
 	time = 0.0
 	_done = {}
 	_player().input_enabled = false

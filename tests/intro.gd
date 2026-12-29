@@ -51,15 +51,15 @@ func run() -> void:
 	check(w.intro.phase=="fight" and w.brawl.mine() and w.brawl.fights[1].gentle and p.input_enabled,"dann der Kampf ums Geld")
 	await frames(30); await own("kampf1")
 	press(&"reload"); check(w.brawl.mine(),"weglaufen geht nicht")
-	# Verlieren kostet nichts
-	p.health = 15
-	for i in 60*30:
+	# Zu verlieren ist der Kampf nicht: ein Lebenspunkt bleibt immer, und aus der Gasse kommt keiner heraus.
+	check(is_instance_valid(w.intro._fence),"unsichtbare Wände stehen")
+	p.health = 6
+	for i in 60*25:
 		await physics_frame
-		if w.intro.phase=="down": break
-	check(w.intro.phase=="down" and p.health>0,"verlieren heißt aufstehen, nicht sterben")
-	await own("unten")
+		if p.health==1: break
 	for i in 60*4: await physics_frame
-	check(w.intro.phase=="fight" and w.brawl.mine() and p.health>85,"neuer Versuch (%d)" % p.health)
+	check(w.intro.phase=="fight" and p.health==1 and w.brawl.mine(),"bei 1 HP geht es weiter")
+	p.apply_damage(500,p.global_position); check(p.health==1,"auch von außen nicht tot zu kriegen")
 	var foe: Node3D = w.brawl.fights[1].foe; var kinds := []
 	for i in 60*60:
 		if i%50==0 and w.brawl.mine():
@@ -69,7 +69,7 @@ func run() -> void:
 			kinds.append(int(w.brawl.fights[1].beat.type)); await frames(14); await own("lernen%d" % kinds.back())
 		await physics_frame
 		if w.intro.phase!="fight": break
-	check(w.intro.phase=="win" and foe.ko==1,"gewonnen")
+	check(w.intro.phase=="win" and foe.ko==1 and not is_instance_valid(w.intro._fence),"gewonnen, Wände weg")
 	for at in [2.4,3.9,5.6,7.6]:
 		await until(at); await own("w%.1f" % at)
 	var money: int = w.market.account(1).money

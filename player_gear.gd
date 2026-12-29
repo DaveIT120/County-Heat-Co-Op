@@ -1655,8 +1655,7 @@ func drop_worn() -> void:
 			if not Outfits.item(worn).has("rags"):
 				site.drop_item(player,worn,1)
 			outfit[slot] = &""
-	if player.appearance.has("boxers"):
-		dress_rags(false)
+	# Aufgewacht wird nur in Boxershorts.
 	_outfit_changed()
 
 

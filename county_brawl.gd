@@ -592,9 +592,11 @@ func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: in
 			var arm: StringName = Arms.of_actor(foe) if foe is Citizen else &""
 			var loss := roundi(HURT[type]*(1.0+(Arms.boost(arm,1,type)-1.0)*0.55))
 			Sounds.play_effect(world,&"gore_hit" if type==OVER else &"object_impact",-7.0,randf_range(1.1,1.35))
-			if entry.get("gentle",false) and player.health-loss<14:
+			if entry.get("gentle",false) and player.health-loss<1:
+				# Intro: Einen Lebenspunkt behält man immer, der Kampf ist nicht zu verlieren.
 				player.hud.show_hit(loss,foe.global_position,0)
-				_fell()
+				if player.health>1:
+					player.apply_damage(player.health-1,foe.global_position,&"",&"head")
 			else:
 				player.apply_damage(loss,foe.global_position,&"",&"torso" if type==BODY else &"head")
 			_bleed_me(type,side)
@@ -627,12 +629,6 @@ func _red_fist(peer: int) -> void:
 func _say(text: String) -> void:
 	_said = text
 	_said_until = _now()+1.3
-
-
-## Intro: Am Ende der Kraft geht man kurz in die Knie statt zu sterben.
-func _fell() -> void:
-	if multiplayer.is_server():
-		_end(multiplayer.get_unique_id(),"lost")
 
 
 @rpc("any_peer","call_remote","reliable")

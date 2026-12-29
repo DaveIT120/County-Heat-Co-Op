@@ -278,6 +278,11 @@ func _order_request(key: String, cart: Dictionary) -> void:
 
 func _order(peer: int, key: String, wanted: Dictionary) -> void:
 	var cart := clean_cart(wanted,peer)
+	ship(peer,key,cart,cart_price(cart))
+
+
+## Bezahlen und losschicken. kit: ein ganzes Loadout in einem Paket (loadouts.gd).
+func ship(peer: int, key: String, cart: Dictionary, price: int, kit := {}) -> void:
 	if not multiplayer.is_server() or not can_order(peer,key) or cart.is_empty():
 		return
 	var owner: Dictionary = world.property_owners[key]
@@ -285,8 +290,8 @@ func _order(peer: int, key: String, wanted: Dictionary) -> void:
 	if open.size()>=MAX_ORDERS:
 		world.market._workshop_feedback(peer,"Es sind schon %d Lieferungen unterwegs." % MAX_ORDERS)
 		return
-	if not world.market.pay(peer,cart_price(cart)):
-		world.market._workshop_feedback(peer,"Nicht genug Geld. Der Einkauf kostet $%d." % cart_price(cart))
+	if not world.market.pay(peer,price):
+		world.market._workshop_feedback(peer,"Nicht genug Geld. Der Einkauf kostet $%d." % price)
 		return
 	var site := world.city.get_node_or_null(NodePath(key)) as Node3D
 	var route := _delivery_route(site)
@@ -310,9 +315,11 @@ func _order(peer: int, key: String, wanted: Dictionary) -> void:
 	for item in cart:
 		for i in int(cart[item]):
 			parcels.append({"item":item,"at":due+Courier.drop_time(number,count),"id":randi()})
+			if not kit.is_empty():
+				parcels[-1].kit = kit
 			number += 1
 	owner.parcels = parcels
-	world.market._workshop_feedback(peer,"%d Pakete bestellt. Ankunft in etwa %d s." % [count,ceili(due-now)])
+	world.market._workshop_feedback(peer,("Loadout „%s“ bestellt. Ankunft in etwa %d s." % [kit.name,ceili(due-now)]) if not kit.is_empty() else "%d Pakete bestellt. Ankunft in etwa %d s." % [count,ceili(due-now)])
 	_sync()
 
 
@@ -352,6 +359,10 @@ func _pick(peer: int, key: String) -> void:
 	var parcel: Dictionary = ready[-1]
 	parcels.erase(parcel)
 	owner.parcels = parcels
+	if parcel.has("kit"):
+		world.loadouts.hand_over(peer,parcel.kit)
+		_sync()
+		return
 	var ware := ware_id(str(parcel.item))
 	if ware!=&"":
 		world.market._hand_over(peer,ware,world.market.stock_quantity(ware))
@@ -1063,7 +1074,7 @@ func _parcel(key: String, item: String) -> Node3D:
 	Props.box(holder,Vector3(0.16,0.10,0.004),Vector3(0.12,0.04,PARCEL.z*0.5),Props.material("#f2efe6"))
 	var label := Label3D.new()
 	var row := offer(item)
-	label.text = str(row[0]) if not row.is_empty() else "Paket"
+	label.text = str(row[0]) if not row.is_empty() else item.replace("loadout:","LOADOUT\n") if item.begins_with("loadout:") else "Paket"
 	label.font_size = 20
 	label.pixel_size = 0.0012
 	label.modulate = Color("#2b2622")

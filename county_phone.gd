@@ -186,22 +186,25 @@ func _build_store() -> void:
 	_fill_shelf()
 
 
+const LOADOUTS := "Loadouts"
+
+
 func _fill_shelf() -> void:
-	var stock: Dictionary = world.furniture.catalog()[_department]
+	var stock: Dictionary = world.furniture.catalog().get(_department,{})
 	var sections: Array[String] = []
 	for item in stock:
 		if stock[item][3] not in sections:
 			sections.append(stock[item][3])
-	if _section not in sections:
+	if _section not in sections and not sections.is_empty():
 		_section = sections[0]
 	for box in [_departments,_sections,_shelf]:
 		for child in box.get_children():
 			box.remove_child(child)
 			child.queue_free()
-	for part: String in world.furniture.catalog():
+	for part: String in world.furniture.catalog().keys()+[LOADOUTS]:
 		var filled := 0
 		for item in _cart:
-			if world.furniture.catalog()[part].has(item):
+			if world.furniture.catalog().get(part,{}).has(item):
 				filled += _cart[item]
 		var choose := _button(part+(" (%d)" % filled if filled>0 else ""),func():
 			_department = part
@@ -209,6 +212,9 @@ func _fill_shelf() -> void:
 		choose.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		choose.disabled = part==_department
 		_departments.add_child(choose)
+	if _department==LOADOUTS:
+		_fill_loadouts()
+		return
 	for section in sections:
 		var inside := 0
 		for item in _cart:
@@ -248,6 +254,64 @@ func _fill_shelf() -> void:
 		more.custom_minimum_size.x = 36
 		more.disabled = not reason.is_empty()
 		row.add_child(more)
+
+
+var _loadout_name := LineEdit.new()
+
+
+## Gespeicherte Loadouts: ein Paket mit allem, dazu der Knopf, das jetzige zu speichern.
+func _fill_loadouts() -> void:
+	var peer := multiplayer.get_unique_id()
+	var list: Array = world.loadouts.mine()
+	var note := Label.new()
+	note.text = "Speichert Kleidung mit allen Farben und Mustern und die Waffen aus Platz 1–4. Bestellt kommt alles in einem Paket, beim Aufheben trägst du es sofort."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label_style(note,MUTED,13)
+	_shelf.add_child(note)
+	var fresh := HBoxContainer.new()
+	_shelf.add_child(fresh)
+	_loadout_name = LineEdit.new()
+	_loadout_name.placeholder_text = "Name, z. B. Nachtschicht"
+	_loadout_name.max_length = 24
+	_loadout_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fresh.add_child(_loadout_name)
+	var keep := _button("Jetziges speichern",func():
+		world.loadouts.save(_loadout_name.text if _loadout_name.text.strip_edges()!="" else "Loadout %d" % (world.loadouts.mine().size()+1))
+		_fill_shelf.call_deferred(),34)
+	keep.disabled = list.size()>=world.loadouts.MOST
+	fresh.add_child(keep)
+	var key: String = _store_key if not _store_key.is_empty() else _address()
+	for index in list.size():
+		var kit: Dictionary = world.loadouts.clean(list[index])
+		var cost: int = world.loadouts.price(kit)
+		var card := VBoxContainer.new()
+		_shelf.add_child(card)
+		var title := Label.new()
+		title.text = "%s · $%d" % [kit.name,cost]
+		_label_style(title,INK,16)
+		card.add_child(title)
+		var parts := Label.new()
+		parts.text = ", ".join(world.loadouts.bill(kit).map(func(row): return row[0]))
+		parts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_label_style(parts,MUTED,12)
+		card.add_child(parts)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation",6)
+		card.add_child(row)
+		var buy := _button("Nach Hause bestellen",func():
+			world.loadouts.order(key,index)
+			_fill_shelf.call_deferred()
+			_update_tracking(),34)
+		buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		buy.disabled = key.is_empty() or int(world.market.account(peer).money)<cost or world.furniture.orders_of(key).size()>=world.furniture.MAX_ORDERS
+		row.add_child(buy)
+		row.add_child(_button("Überschreiben",func():
+			world.loadouts.save(kit.name,index)
+			_fill_shelf.call_deferred(),34))
+		row.add_child(_button("Löschen",func():
+			world.loadouts.remove(index)
+			_fill_shelf.call_deferred(),34))
+		card.add_child(HSeparator.new())
 
 
 func _change_cart(item: String, change: int) -> void:
