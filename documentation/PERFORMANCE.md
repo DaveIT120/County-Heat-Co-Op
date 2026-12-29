@@ -8,6 +8,8 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 - `Merge.plain(wurzel)` (und `plain_skin()` für einzelne Meshes) fasst alles Einfarbige zu **einem** Mesh zusammen, auch über verschiedene Materialien hinweg: Farbe steckt in den Eckpunkten, Rauheit und Metall in den UVs. Materialien, die sich später ändern (Blinker, Lampen, Lack), brauchen `material.set_meta("live",true)`, sonst wirkt die Änderung nicht. Ein Knoten mit zehn Boxen kostet damit einen Draw Call statt zehn.
 - Kleinteile werfen keinen Schatten (`sim_lod.gd`, `_limit_speck`). Figuren haben dafür eine eigene einfache Schattenform.
 - Wiederholte Suchen über alle Türen, Autos oder Ziele auf Bilder verteilen (Beispiel `_open_doorway` in `field_site.gd`). Wartezeiten in Physikbildern zählen, nicht in Millisekunden.
+- Was außerhalb des Bilds und über 30 m weg ist, rechnet nur jeden dritten Schritt (`SimLod.aside`, in `SimLod.step` schon eingebaut; nie, solange Mitspieler da sind). Neue Figuren und Fahrzeuge darum über `SimLod.step` laufen lassen.
+- Einen Wagen zu versetzen kostet so viel, weil er rund 70 Teile hat. Geparkte Fahrzeuge schlafen nach einer Sekunde (`field_car.gd`, `_resting`); wer einen neuen Zustand einbaut, der sie wecken soll, trägt ihn dort ein.
 - In Innenräumen kleine Zellen (7–14 m) nehmen, weil höchstens 8 Lampen je Mesh wirken.
 - `sim_lod.gd` blendet Teile aus, die kleiner als etwa 1,3 Pixel wären. Figuren sind ausgenommen.
 - Räume außerhalb der Karte brauchen eine eigene Sichtweite (siehe `FAR` in `underground_bar_config.gd`).
@@ -34,6 +36,10 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 - `tests/first_person_arms.gd`: Arme der Ich-Ansicht berühren sich bei keiner Waffe und Bewegung.
 - `tests/night_lighting.gd`: Nachtlicht, Verstecken im Dunkeln und die Zahl echter Lichter.
 - `tests/benchmark_simulation.gd` zeigt headless in Godot 4.5 immer rund 6,9 ms (Bremse des Headless-Betriebs). Mit `--fixed-fps 60` starten.
+
+## Exportiertes Spiel statt Editor
+
+Aus dem Editor gestartet läuft jede Skriptzeile mit Überwachung. Dieselbe Szene (Innenstadt, rund 100 Figuren) braucht exportiert etwa ein Drittel weniger Rechenzeit. Zum Spielen auf dem Steam Deck darum exportieren: **Projekt → Exportieren → Linux (Steam Deck) → Projekt exportieren**, „Mit Debug exportieren“ ausschalten. Beim ersten Mal lädt Godot dafür die Exportvorlagen (rund 1,3 GB). Das Ergebnis liegt in `bin/`, Spielstände bleiben dieselben, `leistung.log` liegt daneben.
 
 ## Geprüfte Einstellungen
 

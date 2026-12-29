@@ -1089,6 +1089,7 @@ func _steer_drone(key: String, home: Dictionary, delta: float, now: float) -> vo
 			if watch.get("camera",false) and watch.get("seen",false) and watch.has("suspect") and site.inside_footprint(watch.suspect,0.2) and absf(watch.suspect.y-home.at.y)<1.5 and (watch.at as Vector3).distance_to(home.at)<30.0:
 				if not (home.seen as Vector3).is_finite() or home.seen.distance_to(watch.suspect)>1.2:
 					home.seen = watch.suspect
+					home.stare = 0.0
 					home.path = _drone_route(site,drone.global_position,watch.suspect)
 	if home.path.is_empty():
 		if now<float(home.get("rest",0.0)):
@@ -1104,6 +1105,11 @@ func _steer_drone(key: String, home: Dictionary, delta: float, now: float) -> vo
 	var way := next-drone.global_position
 	if way.length()<0.18:
 		home.path.pop_front()
+		return
+	if (home.seen as Vector3).is_finite() and home.path.size()==1 and way.length()<1.5 and float(home.get("stare",0.0))<4.0:
+		home.stare = float(home.get("stare",0.0))+delta
+		# Vor den Füßen stehen bleiben: Direkt darunter sähe die Kamera niemanden mehr.
+		drone.rotation.y = rotate_toward(drone.rotation.y,atan2(-way.x,-way.z),delta*4.2)
 		return
 	var yaw := atan2(-way.x,-way.z)
 	drone.rotation.y = rotate_toward(drone.rotation.y,yaw,delta*4.2)

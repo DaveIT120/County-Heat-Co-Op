@@ -75,7 +75,7 @@ func run() -> void:
 	check(traffic.rides.size()>=8 and traffic.rides.size()<=traffic.COUNT,"%d Autos unterwegs" % traffic.rides.size())
 	check(born.values().all(func(gap): return gap>=traffic.NEAREST_SPAWN-3.0),"%d neue, keines näher als %d m entstanden" % [born.size(),traffic.NEAREST_SPAWN])
 	check(traffic.rides.values().all(func(ride): return ride.car.global_position.distance_to(p.global_position)<traffic.SIGHT_SEEN+6.0),"weiter weg gibt es keine")
-	check(step<0.5 and driven>300.0,"sie fahren ohne Sprünge (%d m, größter Schritt %.2f)" % [driven,step])
+	check(step<1.0 and driven>300.0,"sie fahren ohne Sprünge (%d m, größter Schritt %.2f)" % [driven,step])
 	check(traffic.rides.values().all(func(ride): return is_instance_valid(ride.car.traffic_driver)),"überall sitzt jemand am Steuer")
 
 	# An der roten Ampel hupt niemand den Spieler an.

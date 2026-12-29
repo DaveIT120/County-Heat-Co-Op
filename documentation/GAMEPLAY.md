@@ -452,3 +452,7 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - Version: one number in `project.godot` (`application/config/version`, Project Settings → Application → Config). Raise it with every build that friends receive. `game_version.gd` compares it before any other network message (`auth_callback` in `coop.gd`); a different number cannot join. From the editor, a fingerprint of the scripts also warns when the numbers match but the files differ.
 - Saves (`county_checkpoint.gd`, `county_save_list.gd`): the first manual save asks for a name, **Spielstände** renames, loads and deletes. Every 15 minutes the game saves itself into one copy that belongs to the last manual save and overwrites itself; the next manual save replaces it and starts a new copy. In co-op the host saves for everybody.
 - Tests: `tests/save_slots.gd`, `tests/online_room.sh` (one machine, fake broker) and `tests/online_room_nat.sh` (two simulated home routers, needs root).
+
+## Weapon height and the influencer
+- When not aiming, no weapon reaches above 61% of the screen height (`LOW_LINE` in `first_person_rig.gd`). The rig works out per weapon and attachment how far it has to sink; reloading and inspecting raise it. Test: `tests/weapon_height.gd`.
+- The influencer takes a shootout within 55 m for a film set and runs there filming. At 10 m they notice the shots are real, freeze for a moment and run (`_think_influencer`, `shooting()` in `county_characters.gd`).
