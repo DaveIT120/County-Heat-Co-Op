@@ -1329,6 +1329,9 @@ func _input(event: InputEvent) -> void:
 				lounge.change_seat(stool)
 				get_viewport().set_input_as_handled()
 				return
+	if _active_panel == null and local_gear and security.gadgets.handle(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _active_panel == null and local_gear and power.handle(event):
 		get_viewport().set_input_as_handled()
 		return

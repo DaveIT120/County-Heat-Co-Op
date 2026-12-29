@@ -120,6 +120,6 @@ func run() -> void:
 	s._disable_device(d.action,INF); p.health = 100; await frames(240); check(p.health==100,"zerschossen bleibt sie still")
 	calm(); p.godmode = true
 	# Kasten: anvisierbar und trennbar
-	check(s._devices[d.action].cable.get_meta("interaction")==d.action and "ausschalten" in s.device_prompt(d.action),"Schaltkasten hat eine Aktion"); p.teleport_on_foot(s._devices[d.action].cable.global_position+Vector3.UP*0.1); await frames(3); s.begin_timed(d.action); check(await until(func(): return not s._device_active(d.node),4.0),"Kasten trennt"); w._show_panel(null)
+	check(s._devices[d.action].cable.get_meta("interaction")==d.action and "lahmlegen" in s.device_prompt(d.action),"Schaltkasten hat eine Aktion"); p.teleport_on_foot(s._devices[d.action].cable.global_position+Vector3.UP*0.1); await frames(3); s.begin_timed(d.action); await frames(70); g._finish_game(d.action,true,1,false); check(await until(func(): return not s._device_active(d.node),4.0),"Kasten trennt"); w._show_panel(null)
 	g.only = []
 	print("failures: %d" % failures); quit(failures)

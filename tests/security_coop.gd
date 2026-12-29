@@ -69,7 +69,7 @@ func run() -> void:
 	if not host: player.teleport_on_foot(kit[&"turret"].node.to_global(Vector3(0.6,0.95,1.6)))
 	if not host: check(await until(func(): return player.health<100,15.0),"Selbstschussanlage trifft den Gast (%d)" % player.health); player.godmode = true
 	else: check(await until(func(): return kit[&"turret"].lock>1.3,15.0),"Anlage hat den Gast im Visier")
-	if not host: player.teleport_on_foot(s._devices[kit[&"turret"].action].cable.global_position-Vector3.UP*0.2); await create_timer(0.8).timeout; s.begin_timed(kit[&"turret"].action)
+	if not host: player.teleport_on_foot(s._devices[kit[&"turret"].action].cable.global_position-Vector3.UP*0.2); await create_timer(0.8).timeout; s.begin_timed(kit[&"turret"].action); check(await until(func(): return is_instance_valid(g.game),4.0),"Minispiel öffnet beim Gast"); await create_timer(1.6).timeout; g._finish_game(kit[&"turret"].action,true,0,false)
 	check(await until(func(): return not s._device_active(kit[&"turret"].node),12.0),"Gast trennt sie, beide sehen es")
 	await create_timer(2.0).timeout
 	print("failures: %d" % failures); quit(failures)

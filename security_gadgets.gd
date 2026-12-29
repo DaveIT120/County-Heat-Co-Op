@@ -58,6 +58,7 @@ func setup(owner: Node3D, parent: Node3D) -> void:
 
 
 func reset_session() -> void:
+	close_game()
 	alerts.clear()
 	_known.clear()
 	_speed.clear()
@@ -895,11 +896,140 @@ func _alert_gas(data: Dictionary, age: float, now: float) -> void:
 			_harm(player,5,at,&"")
 
 
+# ---------------------------------------------------------------- Minispiele am Kasten
+
+## So lange bleibt ein Gerät aus; fehlerfrei länger.
+const OFF := 55.0
+const OFF_CLEAN := 90.0
+var game: Control
+var _game_action := &""
+var _layer: CanvasLayer
+
+
+@rpc("authority","call_remote","reliable")
+func open_game(action: StringName) -> void:
+	close_game()
+	var device: Dictionary = security._devices.get(action,{})
+	var player := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
+	if device.is_empty() or not is_instance_valid(device.site) or not player:
+		_finish_game(action,false,0,true)
+		return
+	if not _layer:
+		_layer = CanvasLayer.new()
+		_layer.layer = 40
+		add_child(_layer)
+	game = load("res://security_games/%s_game.gd" % device.kind).new()
+	game.level = clampf((float(device.site.profile.difficulty)-2.8)/7.2,0.0,1.0)
+	_game_action = action
+	_layer.add_child(game)
+	game.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	game.position = (get_viewport().get_visible_rect().size-game.custom_minimum_size)*0.5
+	game.finished.connect(func(success: bool): _finish_game(action,success,game.mistakes,false))
+	game.slipped.connect(func(): _tell_host(&"_game_noise",[action]))
+	game.open(self)
+	player.input_enabled = false
+	player.velocity = Vector3.ZERO
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func close_game() -> void:
+	if not is_instance_valid(game):
+		return
+	game.queue_free()
+	game = null
+	var player := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
+	if player:
+		player.input_enabled = world._active_panel==null
+	if world._active_panel==null:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Tasten und Maus gehen ans Minispiel (coop.gd). Escape bricht ab.
+func handle(event: InputEvent) -> bool:
+	if not is_instance_valid(game):
+		return false
+	if event.is_action_pressed("pause_menu"):
+		_finish_game(_game_action,false,0,true)
+		return true
+	game.handle(event)
+	return not event is InputEventMouseMotion
+
+
+func _finish_game(action: StringName, success: bool, mistakes: int, quit: bool) -> void:
+	close_game()
+	_tell_host(&"_game_over",[action,success,mistakes,quit])
+
+
+func _tell_host(method: StringName, args: Array) -> void:
+	if multiplayer.is_server():
+		callv(method,args)
+	else:
+		callv(&"rpc_id",[1,method]+args)
+
+
+func _worker() -> int:
+	var sender := multiplayer.get_remote_sender_id()
+	return sender if sender>0 else multiplayer.get_unique_id()
+
+
+## Jeder Fehler ist im Zimmer zu hören.
+@rpc("any_peer","call_remote","reliable")
+func _game_noise(action: StringName) -> void:
+	var peer := _worker()
+	if multiplayer.is_server() and security._operations.get(peer,{}).get("action",&"")==action:
+		var player := world.players.get_node_or_null(str(peer)) as Node3D
+		if player:
+			security.hear(player.global_position,4.5,peer)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _game_over(action: StringName, success: bool, mistakes: int, quit: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	var peer := _worker()
+	var job: Dictionary = security._operations.get(peer,{})
+	if job.get("kind","")!="game" or job.action!=action:
+		return
+	var target: Node3D = security._operation_target(peer,action)
+	var quick: bool = world.clock.seconds()-float(job.since)<1.0
+	security._cancel(peer)
+	if quit or not target or quick:
+		return
+	if success:
+		security._disable_device(action,world.clock.seconds()+(OFF_CLEAN if mistakes<=0 else OFF))
+	else:
+		_botched(action,peer)
+
+
+## Dreimal danebengegriffen: Das Gerät tut, was es immer tut, oder es gibt Alarm.
+func _botched(action: StringName, peer: int) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	var device: Dictionary = security._devices.get(action,{})
+	if not player or device.is_empty():
+		return
+	match str(device.kind):
+		"tripwire":
+			security._disable_device(action,world.clock.seconds()+90.0)
+			_all(&"_rattle",[action])
+			security.hear(player.global_position,16.0,peer)
+		"shock":
+			var back: Vector3 = (player.global_position-device.cable.global_position).slide(Vector3.UP).normalized()
+			world.characters._shove(peer,back*3.2+Vector3.UP*1.2,14,true)
+			security.hear(player.global_position,8.0,peer)
+		"gas":
+			_harm(player,15,device.cable.global_position,&"")
+			world.crime.alarm(peer,player.global_position)
+			_all(&"_trip",[action])
+		_:
+			world.crime.alarm(peer,player.global_position)
+			_all(&"_trip",[action])
+
+
 # ---------------------------------------------------------------- Texte
 
 func prompt(device: Dictionary, broken: bool) -> String:
 	var title: String = KINDS[device.gadget.kind].name
-	return "%s %s" % [title,"zerstört" if broken else "ausschalten"]
+	return "%s %s" % [title,"zerstört" if broken else "lahmlegen"]
 
 
 ## Beim ersten Mal erklärt sich jedes Gerät selbst.

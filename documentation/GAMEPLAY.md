@@ -500,7 +500,7 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 ## Security devices
 - `security_gadgets.gd` adds thirteen devices to cameras and lasers: tripwire, microphone, motion sensor, pressure plate, dome camera, siren, pulsing laser, fog cannon, shock grid, shutter, drone, gas nozzle, sentry gun. `KINDS` holds name, lowest difficulty, place and the hint players see the first time.
 - Which devices a floor gets follows from the house name and floor, so every computer builds the same ones. Below difficulty 2.8 there are none, at most four per ground floor and three upstairs (upstairs only from 6). Shock grid, shutter, drone, gas and sentry gun never hang in ordinary homes.
-- They only react to masked players. Every device has a control box with a light (red on, green off); **F** switches it off for 55 seconds, residents may repair it. Microphone, motion sensor, dome, siren, drone and sentry gun can be shot for good. A blackout stops everything, cameras and lasers included, except the tripwire.
+- They only react to masked players. Every device has a control box with a light (red on, green off); **F** opens its own minigame, residents may repair it afterwards. Microphone, motion sensor, dome, siren, drone and sentry gun can be shot for good. A blackout stops everything, cameras and lasers included, except the tripwire.
 - Siren, fog, shutter, gas and sentry gun wait until a wanted masked player is in the house (`alerts`, host decides) and warn before they act.
 - Tests: `tests/security_gadgets.gd`, `tests/security_coop.gd` (host and guest).
 
@@ -510,3 +510,9 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - Crawling normally is quiet. Holding **Shift** is faster but rattles, and residents and microphones hear it.
 - Better houses have obstacles (`hazards`): a sensor from 3.4 that blinks and raises the alarm, a fan from 5.6 that turns in intervals and hurts. Wait for the pause or press **F** next to it to switch it off for a minute.
 - With at least two officers at the house, wanted players get tear gas after 18 seconds in the shaft, with a warning six seconds earlier. Officers also crawl in more often. Test: `tests/vents_rules.gd`.
+
+## Minigames at the control boxes
+- Every device, the old cameras and lasers included, has its own minigame in `security_games/<kind>_game.gd` on top of `security_game.gd`: record an empty picture (camera), steer the beam with mirrors (laser), keep the wire tight (tripwire), hide noise in noise (microphone), move only while the eye is shut (motion sensor), match a weight (plate), tape the dome, follow the wire to the horn (siren), tap the beat (pulsing laser), drain the tank (fog cannon), ground the current (shock grid), hand crank (shutter), land the drone, close the bottles by pressure (gas), sort friend and foe (sentry gun).
+- `level` runs from 0 to 1 with the difficulty of the house. Escape stops without consequences. Every mistake makes a small noise, the third one sets the device off: alarm, or the rattle, shock or gas of that device.
+- Solved, the device is off for 55 seconds, without a mistake for 90. The world keeps running meanwhile. The host checks distance, mask and time (`_game_over` in `security_gadgets.gd`).
+- New device: a row in `KINDS` and a game file with the same name. `tests/security_games.gd` plays every game with a bot on three levels.

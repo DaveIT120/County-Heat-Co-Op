@@ -1323,7 +1323,7 @@ func device_prompt(action: StringName) -> String:
 		return "Maske zum Manipulieren aufsetzen"
 	if data.has("gadget"):
 		return gadgets.prompt(data,false)
-	return "Kamera manipulieren" if data.kind=="camera" else "Laser manipulieren"
+	return "Kamera austricksen" if data.kind=="camera" else "Laser umlenken"
 
 
 func begin_timed(action: StringName) -> void:
@@ -1364,7 +1364,15 @@ func _start_timed(peer: int, action: StringName) -> void:
 	if kind not in ["wire","closet","cabinet","drawer","safe"] or (kind!="wire" and (target.opened or is_locked(target))):
 		return
 	var start: float = world.clock.seconds()
-	var duration := 1.65 if kind=="wire" else 1.15
+	if kind=="wire":
+		# Jedes Gerät hat sein eigenes Minispiel (security_games). Der Host merkt sich nur, wer woran arbeitet.
+		_operations[peer] = {"action":action,"kind":"game","since":start,"until":start+75.0}
+		if peer==multiplayer.get_unique_id():
+			gadgets.open_game(action)
+		else:
+			gadgets.open_game.rpc_id(peer,action)
+		return
+	var duration := 1.15
 	_operations[peer] = {"action":action,"kind":kind,"until":start+duration}
 	if peer==multiplayer.get_unique_id():
 		_timed_panel(kind,start,duration)
@@ -1382,15 +1390,15 @@ func _tick_operations() -> void:
 	var now: float = world.clock.seconds()
 	for peer in _operations.keys():
 		var job: Dictionary = _operations[peer]
+		if job.kind=="game":
+			if now>=float(job.until) or not _operation_target(peer,job.action):
+				_cancel(peer)
+			continue
 		if now<float(job.until):
 			continue
 		var target := _operation_target(peer,job.action)
 		if target:
-			if job.kind=="wire":
-				_disable_device(job.action,now+55.0)
-				hear(target.global_position,4.0,peer)
-			else:
-				world.field_site.interiors.use(peer,job.action,false,false,true)
+			world.field_site.interiors.use(peer,job.action,false,false,true)
 		_cancel(peer)
 
 
@@ -1799,6 +1807,7 @@ func _cancel(peer: int) -> void:
 
 @rpc("authority","call_remote","reliable")
 func _hide_lock() -> void:
+	gadgets.close_game()
 	if world._active_panel in [world.lock_dialog,world.cables]:
 		world._show_panel(null)
 

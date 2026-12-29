@@ -20,7 +20,7 @@ const SIGNS := [
 	["key","knacken|dietrich|schloss|schließfach|aufschließen|kurzschließen|tresorcode|codetafel|kombination"],
 	["throw","werfen"],
 	["down","ablegen|abstellen"],
-	["cut","schneiden|manipulieren|kabel|abschrauben|kappen"],
+	["cut","schneiden|manipulieren|austricksen|umlenken|lahmlegen|kabel|abschrauben|kappen"],
 	["talk","sprechen|reden"],
 	["coin","waffe lackieren|kaufen|verkauf|katalog|laden|schwarzmarkt|bestellen|beute"],
 	["wheel","einsteigen|aussteigen|besteigen|fahrer|motor|scheinwerfer|radio|taxi|hubschrauber|landen|anhalten|reifen|teil am auto|werkstatt|lackieren|reparieren"],
