@@ -1444,6 +1444,9 @@ func _floor_passage(steps: Array[Dictionary], from: Vector3, to: Vector3, floor_
 	var destination := _room_at(to,floor_index)
 	if origin == destination and origin >= 0:
 		return
+	# Säle wie im Casino haben keine Flurtüren: dort geht es geradeaus.
+	if not _load_upper_room(floor_index-1).has_meta("hall_doors"):
+		return
 	if origin >= 0:
 		var door_z: float = _plan.floors[floor_index][origin].door
 		var room := _load_upper_room(floor_index-1)

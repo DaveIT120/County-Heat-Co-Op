@@ -755,7 +755,8 @@ func _walk(at: Vector3, controlled := false, door: Node3D = null) -> Dictionary:
 	return {"p":at,"controlled":controlled,"door":door}
 
 
-func _open_door(door: Node3D) -> void:
+## Ohne festen Typ: Die Tür kann mit ihrem Haus inzwischen abgebaut sein.
+func _open_door(door: Variant) -> void:
 	if is_instance_valid(door) and not door.opened:
 		door.apply(1)
 
