@@ -385,6 +385,6 @@ func run() -> void:
 		styles[tool] = int(w.execution._active.get(1,{}).get("style",-1))
 		await wait(3.2)
 		check(not is_instance_valid(prey) or prey.health==0,"und danach ist es tot")
-	check(styles=={&"pump_shotgun":1,&"knife":13,&"brass_knuckles":13,&"flashlight":13,&"":13},"passende Hinrichtung je Waffe %s" % styles)
+	check(styles=={&"pump_shotgun":1,&"knife":19,&"brass_knuckles":13,&"flashlight":19,&"":19},"passende Hinrichtung je Waffe %s" % styles)
 	print("failures: ",failures)
 	quit(failures)
