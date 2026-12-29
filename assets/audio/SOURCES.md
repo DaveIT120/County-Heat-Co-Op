@@ -33,3 +33,6 @@ The project ships mono WAV edits of these recordings. The edits select individua
 | Continuous rail and cabin sound | soundofsong, [on train.wav](https://freesound.org/people/soundofsong/sounds/650570/) | CC0 |
 
 [Creative Commons CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+## water/
+Selbst berechnet mit `tools/sounds/make_water.py` (keine fremden Aufnahmen): `splash_1/2`, `stroke`, `bubbles_1/2`, `under` (Schleife).

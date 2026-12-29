@@ -59,6 +59,17 @@ static func glasses(root: Node3D, id: StringName = &"sunglasses", dyes := {}) ->
 		root.remove_child(child)
 		child.queue_free()
 	var form: StringName = Outfits.item(id).get("form",&"")
+	if form==&"dive":
+		var rubber := Props.material(Outfits.color(id,dyes).to_html(false))
+		var pane := Props.material("#9fd6e2",0.4,0.1)
+		var strap := Props.material("#1a1d20")
+		Props.box(root,Vector3(0.196,0.094,0.040),Vector3(0,0,-0.006),rubber)
+		Props.box(root,Vector3(0.172,0.070,0.012),Vector3(0,0.002,-0.024),strap)
+		for side in [-1,1]:
+			Props.box(root,Vector3(0.078,0.058,0.010),Vector3(side*0.042,0.002,-0.028),pane)
+			Props.box(root,Vector3(0.012,0.030,0.235),Vector3(side*0.120,0.004,0.105),strap)
+		Props.box(root,Vector3(0.044,0.040,0.040),Vector3(0,-0.036,-0.022),rubber)
+		return
 	if form!=&"":
 		var tint := Outfits.color(id,dyes)
 		var rim := Props.material(tint.to_html(false),0.65 if form==&"aviator" else 0.1,0.35)
@@ -338,8 +349,43 @@ static func boxers(hips: Node3D, thighs: Array, style: int) -> Array[Node]:
 	return made
 
 
+## Pressluftflaschen auf dem Rücken mit Gurten, Ventil und Schlauch.
+static func _tanks(root: Node3D, id: StringName) -> void:
+	var steel := Props.material(Outfits.item(id).color,0.35,0.35)
+	var strap := Props.material("#23282b")
+	var brass := Props.material("#b8bec2",0.7,0.3)
+	var pair := id==&"air_tank_twin"
+	Props.box(root,Vector3(0.27,0.33,0.030),Vector3(0,0.20,0.132),strap)
+	for side in ([-1,1] if pair else [0]):
+		var wide := 0.066 if pair else 0.082
+		var at := Vector3(side*0.074,0.175,0.150+wide)
+		Props.cylinder(root,wide,0.40,at,steel)
+		Props.ellipsoid(root,Vector3(wide,0.052,wide),at+Vector3.UP*0.20,steel)
+		Props.cylinder(root,wide+0.005,0.030,at-Vector3.UP*0.195,strap)
+		for band in [-0.09,0.10]:
+			Props.cylinder(root,wide+0.004,0.026,at+Vector3.UP*band,strap)
+		Props.cylinder(root,0.019,0.050,at+Vector3.UP*0.265,brass)
+	var top := Vector3(0,0.452,0.150+(0.066 if pair else 0.082))
+	Props.box(root,Vector3(0.19 if pair else 0.062,0.028,0.034),top,brass)
+	for side in [-1,1]:
+		Props.box(root,Vector3(0.050,0.046,0.285),Vector3(side*0.118,0.368,0.005),strap)
+		Props.box(root,Vector3(0.050,0.30,0.018),Vector3(side*0.118,0.225,-0.128),strap)
+	Props.box(root,Vector3(0.36,0.040,0.018),Vector3(0,0.085,-0.128),strap)
+	Props.box(root,Vector3(0.052,0.048,0.012),Vector3(0,0.085,-0.140),brass)
+	# Schlauch über die rechte Schulter zum Mundstück auf der Brust
+	var last := top+Vector3(0.05,0,0)
+	for point: Vector3 in [Vector3(0.165,0.44,0.12),Vector3(0.175,0.415,-0.04),Vector3(0.150,0.33,-0.150),Vector3(0.075,0.285,-0.158)]:
+		var piece := Props.cylinder(root,0.011,last.distance_to(point)+0.012,(last+point)*0.5,strap)
+		piece.basis = Basis(Quaternion(Vector3.UP,(point-last).normalized()))
+		last = point
+	Props.box(root,Vector3(0.060,0.046,0.040),Vector3(0.058,0.284,-0.162),steel)
+
+
 static func vest(root: Node3D, id: StringName) -> void:
 	var data := Outfits.item(id)
+	if data.has("air"):
+		_tanks(root,id)
+		return
 	var cloth := Props.material(data.color)
 	var webbing := Props.material("#292e2d")
 	var edge := Props.material("#a29c82" if id == &"light_vest" else "#5c6969")

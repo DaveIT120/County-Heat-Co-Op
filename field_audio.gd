@@ -2,7 +2,7 @@ extends RefCounted
 
 const ROOT := "res://assets/audio/"
 const LOOPS := [&"engine",&"siren",&"tire_squeal",&"radio_a",&"radio_b",&"train_roll",&"bar_gramophone",&"bar_room_tone",
-	&"heist_drill",&"heist_alarm",&"heist_clock",&"heist_hall",&"laser_burn"]
+	&"heist_drill",&"heist_alarm",&"heist_clock",&"heist_hall",&"laser_burn",&"under_water"]
 const CLIPS := {
 	&"bar_creak":["bar_creak"],
 	&"bar_clink":["bar_clink"],
@@ -98,6 +98,10 @@ const CLIPS := {
 	&"heist_barrier":["heist/barrier"],
 	&"heist_hatch_open":["heist/hatch_open"],
 	&"laser_burn":["gun/laser_burn"],
+	&"splash":["water/splash_1","water/splash_2"],
+	&"stroke":["water/stroke"],
+	&"bubbles":["water/bubbles_1","water/bubbles_2"],
+	&"under_water":["water/under"],
 	&"laser_on":["gun/laser_on"],
 	&"lock_break":["gun/lock_break"],
 	&"heist_hatch_slam":["heist/hatch_slam"],

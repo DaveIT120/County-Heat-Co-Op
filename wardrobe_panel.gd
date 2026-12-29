@@ -40,6 +40,8 @@ func _ready() -> void:
 		for index in Outfits.AMMO_GROUPS.size():
 			lines.append("%s %d%%" % [Outfits.AMMO_GROUPS[index], roundi(data.protection[index] * 100.0)])
 		info.text = "Schutz: " + " · ".join(lines) + "\nTempo %d%%" % roundi(data.speed * 100.0)
+		if data.has("air"):
+			info.text = "Luft: %d Minuten unter Wasser\nTempo %d%%" % [int(data.air)/60,roundi(data.speed*100.0)]
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info.custom_minimum_size.x = 240
 		slots.add_child(info)

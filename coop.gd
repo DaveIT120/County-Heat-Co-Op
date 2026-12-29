@@ -65,6 +65,8 @@ var workshop: Node3D
 var collectors: Node3D
 ## Fallen gelassene Sachen nach dem Tod und der Totenkopf auf der Karte.
 var remains: Node3D
+var bestiary := preload("res://county_bestiary.gd").new()
+var diving := preload("res://county_diving.gd").new()
 var minimap: CountyMap
 var world_map: CountyMap
 var clock: CountyClock
@@ -332,6 +334,12 @@ func _ready() -> void:
 	collectors.name = "Collectors"
 	add_child(collectors)
 	collectors.setup(self)
+	diving.name = "Diving"
+	add_child(diving)
+	diving.setup(self)
+	bestiary.name = "Bestiary"
+	add_child(bestiary)
+	bestiary.setup(self)
 	remains = preload("res://county_remains.gd").new()
 	remains.name = "Remains"
 	add_child(remains)
@@ -1778,6 +1786,7 @@ func _start_solo(message: String) -> void:
 	alleys.reset_session()
 	events.reset_session()
 	undercity.reset_session()
+	diving.reset_session()
 	vents.reset_session()
 	fbi.reset_session()
 	world_xp.reset_session()
@@ -1844,6 +1853,7 @@ func _host(peer: ENetMultiplayerPeer = null) -> void:
 	alleys.reset_session()
 	events.reset_session()
 	undercity.reset_session()
+	diving.reset_session()
 	vents.reset_session()
 	fbi.reset_session()
 	world_xp.reset_session()
@@ -1911,6 +1921,7 @@ func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
 	alleys.reset_session()
 	events.reset_session()
 	undercity.reset_session()
+	diving.reset_session()
 	vents.reset_session()
 	fbi.reset_session()
 	world_xp.reset_session()

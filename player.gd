@@ -47,6 +47,15 @@ const BODY_REGIONS := {&"head":"Kopf",&"torso":"Rumpf",&"left_arm":"Linker Arm",
 var body_health := {}
 var _pool: Node3D
 var _water_check := 0.0
+## Schwimmt gerade frei im Wasser (nicht nur mit den Füßen darin).
+var swimming := false
+var swim_fast := false
+## Der Kopf ist unter Wasser: Luft anhalten (county_diving.gd).
+var head_under := false
+## Kurz nach dem Hochstemmen am Rand: normaler Sprung statt Wasser.
+var _leap := 0.0
+## Haltung beim Schwimmen für die Figur, 0 bis 1.
+var _swim_pose := 0.0
 var heist_time_scale := 1.0
 var heist_time_ends := 0.0
 var flying := false
@@ -683,6 +692,8 @@ func _physics_process(delta: float) -> void:
 		tilt = lerpf(tilt,_remote_low.y,blend)
 		model.prone = prone
 		model.tilt = tilt
+		_water_surface(delta)
+		_pose_swim(delta,_remote_pitch,_remote_velocity)
 		_car_look_yaw = lerpf(_car_look_yaw, _remote_car_look, blend)
 		lean = move_toward(lean,float((_remote_kit & Catalog.AIM_KIT)!=0 and _remote_seat>0.95 and is_instance_valid(vehicle) and vehicle.get("glass")!=null),delta*5.0)
 		_action_progress = lerpf(_action_progress, _remote_action_progress, blend)
@@ -1083,8 +1094,13 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	_shot_facing_time = maxf(0.0, _shot_facing_time - delta)
 	var previous_yaw := rotation.y
 	var direction := _turn_and_move(delta, axes)
-	var swimming := _water_surface(delta)
+	var fell := swimming
 	var flight := flying or noclip
+	_water_surface(delta)
+	if swimming and not fell and velocity.y<-2.5:
+		Sounds.play_effect(self,&"splash",clampf(-14.0-velocity.y*1.3,-12.0,3.0),randf_range(0.92,1.08))
+	# Bis zum Bauch im Wasser: kein harter Aufprall, aber langsam.
+	var wet: bool = not flight and is_instance_valid(_pool) and global_position.y<_pool.global_position.y+_pool.surface+0.63
 	var sprinting := not flight and not axes.is_zero_approx() and Input.is_action_pressed("fly_boost")
 	_update_posture(delta, direction, crouch_pressed, slide_pressed, sprinting)
 	_update_tilt(delta)
@@ -1100,7 +1116,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		jump = false
 	if jump and is_on_floor() and not _crouched and not is_downed():
 		velocity.y = JUMP_SPEED
-	running = sprinting and not _crouched
+	running = sprinting and not _crouched and not wet
 	var pace := CROUCH_SPEED if _crouched else RUN_SPEED if running else SPEED
 	var movement_speed := pace*(Outfits.run_multiplier(gear.outfit[&"vest"]) if running else Outfits.movement_multiplier(gear.outfit[&"vest"]))*heist_time_scale*(0.58 if burdened else 1.0)*(0.5 if limping and _limps() else 1.0)*float(field_site.get_parent().gangs.powers.pace())
 	if tilt!=0.0:
@@ -1129,21 +1145,22 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		velocity = (direction + Vector3.UP * lift).limit_length() * 45.0
 		if axes.y < 0 and Input.is_action_pressed("fly_boost"):
 			velocity *= 4.0
-	elif swimming:
-		velocity.x = direction.x*3.0
-		velocity.z = direction.z*3.0
-		var lift := Input.get_action_strength("jump") - Input.get_action_strength("fly_down") if _movement_enabled() else 0.0
-		var float_height: float = _pool.global_position.y + _pool.surface + 0.38
-		var buoyancy := clampf((float_height-global_position.y)*5.0,-0.5,2.4)
-		velocity.y = move_toward(velocity.y,buoyancy+lift*3.7,delta*24.0)
+	elif swimming and _leap<=0.0:
+		_swim(delta,axes,jump,burdened)
 	else:
+		if wet:
+			velocity.x *= 0.62
+			velocity.z *= 0.62
+			if jump and is_on_floor() and not _crouched:
+				# Aus dem Becken heraus.
+				velocity.y = JUMP_SPEED*1.12
 		velocity.y -= gravity * delta
 	var impact_speed := -velocity.y
 	var airborne := not is_on_floor()
-	if not airborne and not flight and not swimming and velocity.y<=0.0:
+	if not airborne and not flight and not wet and velocity.y<=0.0:
 		_step_threshold(velocity.slide(Vector3.UP)*delta)
 	move_and_slide()
-	if airborne and is_on_floor() and not flight and not swimming and impact_speed > 9.5:
+	if airborne and is_on_floor() and not flight and not wet and impact_speed > 9.5:
 		var damage := roundi(pow(impact_speed - 9.5, 1.37) * 2.2)
 		apply_damage(damage / 2,global_position, &"", &"left_leg")
 		apply_damage(damage - damage / 2,global_position, &"", &"right_leg")
@@ -1151,7 +1168,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 			break_bone([&"left_leg",&"right_leg"].pick_random())
 		if randf()<0.55:
 			field_site.get_parent().tumble.knock(motion*0.9+Vector3.UP*1.2)
-	elif not is_on_floor() and not flight and not swimming and impact_speed>11.5 and velocity.y<-11.0:
+	elif not is_on_floor() and not flight and not wet and impact_speed>11.5 and velocity.y<-11.0:
 		# So tief fällt niemand auf die Füße.
 		field_site.get_parent().tumble.knock(velocity)
 	if is_on_wall():
@@ -1183,7 +1200,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		# Fallnetz: zurück auf den letzten sicheren Boden statt durch die Welt zu fallen.
 		teleport_on_foot(_safe_spot+Vector3.UP*0.35)
 		gear.notice("Zurückgesetzt – dort ging es aus der Karte.")
-	elif not noclip and global_position.y < -8.0 and not field_site.get_parent().bar.contains(global_position) and not field_site.get_parent().undercity.contains(global_position) and not field_site.get_parent().secret.contains(global_position) and not field_site.get_parent().vents.inside(global_position) and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
+	elif not noclip and _pool==null and global_position.y < -8.0 and not field_site.get_parent().bar.contains(global_position) and not field_site.get_parent().undercity.contains(global_position) and not field_site.get_parent().secret.contains(global_position) and not field_site.get_parent().vents.inside(global_position) and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
 		global_transform = spawn_transform
 		health = 100
 		_reset_body_health()
@@ -1243,7 +1260,8 @@ func _step_is_on_pavement() -> bool:
 	return color.r>0.45 or color.b>0.45
 
 
-func _water_surface(delta: float) -> bool:
+func _water_surface(delta: float) -> void:
+	_leap = maxf(0.0,_leap-delta)
 	_water_check -= delta
 	if not is_instance_valid(_pool) or not _pool.overlaps(global_position):
 		_pool = null
@@ -1253,7 +1271,63 @@ func _water_surface(delta: float) -> bool:
 				if water.overlaps(global_position):
 					_pool = water
 					break
-	return is_instance_valid(_pool) and global_position.y < _pool.global_position.y + _pool.surface + 0.63
+	if flying or noclip or not is_instance_valid(_pool) or health<=0:
+		swimming = false
+		head_under = false
+		return
+	var top: float = _pool.global_position.y+_pool.surface
+	var under := top-global_position.y
+	swimming = under>(0.0 if swimming and not (is_multiplayer_authority() and is_on_floor()) else 0.34)
+	var eyes := tracer_eye_origin().y if is_multiplayer_authority() else global_position.y+0.6
+	head_under = eyes<top-0.06
+
+
+## Frei im Wasser: vorwärts geht es dahin, wohin man schaut, Leertaste hoch, Strg runter. Ohne Eingabe schwebt man, nahe
+## der Oberfläche treibt man nach oben.
+func _swim(delta: float, axes: Vector2, jump: bool, burdened: bool) -> void:
+	_wants_crouch = false
+	_slide_remaining = 0.0
+	var under: float = _pool.global_position.y+_pool.surface-global_position.y
+	var pitch := camera.rotation.x
+	var at_top := under<0.75
+	if at_top and pitch>-0.5:
+		pitch = 0.0
+	var lift := Input.get_action_strength("jump")-Input.get_action_strength("fly_down") if _movement_enabled() else 0.0
+	var wish := Basis(Vector3.UP,_view_yaw)*Basis(Vector3.RIGHT,pitch)*Vector3(axes.x,0,axes.y)+Vector3.UP*lift
+	swim_fast = _movement_enabled() and Input.is_action_pressed("fly_boost") and wish.length()>0.3
+	var goal := wish.limit_length()*(4.4 if swim_fast else 2.8)*(0.5 if burdened or broken.has(&"left_leg") or broken.has(&"right_leg") else 1.0)*heist_time_scale
+	var floating := (under-0.45)*2.4+0.10*sin(Time.get_ticks_msec()*0.0021)
+	if absf(lift)<0.1 and absf(goal.y)<0.3 and under<1.4:
+		goal.y = clampf(floating,-1.0,1.3)
+	elif goal.y>0.0:
+		goal.y = minf(goal.y,maxf(0.0,(under-0.32)*6.0))
+	velocity = velocity.lerp(goal,1.0-exp(-4.2*delta))
+	if jump and at_top:
+		# Am Rand hochstemmen, sonst nur ein kleiner Satz aus dem Wasser.
+		var ahead := Basis(Vector3.UP,_view_yaw)*Vector3.FORWARD*0.55
+		var ledge := test_move(global_transform,ahead)
+		velocity.y = 6.5 if ledge else 3.2
+		_leap = 0.75 if ledge else 0.28
+		Sounds.play_effect(self,&"splash",-12.0,1.25)
+	if velocity.length()>1.2 and (not at_top or axes!=Vector2.ZERO):
+		_stroke += delta*(1.5 if swim_fast else 1.0)
+		if _stroke>1.35:
+			_stroke = 0.0
+			Sounds.play_effect(self,&"stroke",-15.0,randf_range(0.9,1.1))
+
+
+var _stroke := 0.0
+
+
+## Figur waagerecht legen, je schneller desto flacher; für eigene und fremde Spieler gleich.
+func _pose_swim(delta: float, pitch: float, drift: Vector3) -> void:
+	_swim_pose = move_toward(_swim_pose,float(swimming),delta*3.0)
+	model.swim = _swim_pose
+	if _swim_pose>0.0:
+		var flat := drift.slide(Vector3.UP).length()
+		var steep := clampf(atan2(drift.y,maxf(flat,0.4)),-1.2,1.2) if drift.length()>0.6 else 0.0
+		model.swim_aim = lerpf(model.swim_aim,steep,1.0-exp(-5.0*delta))
+		model.swim_speed = lerpf(model.swim_speed,clampf(drift.length()/2.6,0.0,1.5) if flat>0.5 or absf(drift.y)>1.6 else 0.0,1.0-exp(-5.0*delta))
 
 
 func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, slide_pressed: bool, sprinting: bool) -> void:
@@ -1267,7 +1341,7 @@ func _update_posture(delta: float, direction: Vector3, crouch_pressed: bool, sli
 	elif crouch_pressed:
 		_wants_crouch = not _wants_crouch
 	_update_duck(delta,slide_pressed,sprinting)
-	if slide_pressed and sprinting and not _prone_held and not (flying or noclip) and _slide_cooldown <= 0.0 and is_on_floor() and not direction.is_zero_approx():
+	if slide_pressed and sprinting and _pool==null and not _prone_held and not (flying or noclip) and _slide_cooldown <= 0.0 and is_on_floor() and not direction.is_zero_approx():
 		var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 		_slide_heading = horizontal.normalized() if horizontal.length() > 2.0 and horizontal.dot(direction) > 0.0 else direction.normalized()
 		_slide_remaining = SLIDE_DURATION
@@ -1290,7 +1364,7 @@ func _update_duck(delta: float, pressed: bool, sprinting: bool) -> void:
 	if field_site.get_parent().vents.inside(global_position):
 		field_site.get_parent().vents.hold(self)
 		return
-	var low := flying or noclip or _pool!=null or is_downed() or gear.dragging() or gear.deploying
+	var low := flying or noclip or swimming or is_downed() or gear.dragging() or gear.deploying
 	if low or not _movement_enabled():
 		_duck_time = -1.0
 		_prone_held = false
@@ -1396,6 +1470,7 @@ func _render_and_sync(delta: float, planar_motion: Vector2, grounded: bool, turn
 		_share_body()
 	model.relaxed = true
 	model.limp = _limp_side()
+	_pose_swim(delta,camera.rotation.x,velocity)
 	model.prone = prone
 	model.tilt = tilt
 	var progress := gear.rig.action_progress()
@@ -1544,7 +1619,7 @@ func _track_safe_spot(delta: float) -> void:
 
 ## Deutlich unter dem Gelände und im freien Fall, außerhalb von Bar und Bahntunnel.
 func _fell_out_of_map() -> bool:
-	if noclip or flying or not _safe_spot.is_finite() or velocity.y>-6.0:
+	if noclip or flying or _pool!=null or not _safe_spot.is_finite() or velocity.y>-6.0:
 		return false
 	var world: Node = field_site.get_parent()
 	if world.bar.contains(global_position) or world.vents.inside(global_position):

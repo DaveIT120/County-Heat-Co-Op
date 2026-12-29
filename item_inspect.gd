@@ -229,6 +229,9 @@ static func facts(entry: Dictionary) -> Array:
 		rows.append(["Reichweite","%d m" % int(gun.range)])
 		rows.append(["Nachladen","%.1f s" % float(gun.reload)])
 		rows.append(["Feuerart","Automatik" if gun.automatic else "Einzelschuss"])
+	elif Outfits.item(id).has("air"):
+		rows.append(["Luft","%d min" % (int(Outfits.item(id).air)/60)])
+		rows.append(["Tempo","%d %%" % roundi(float(Outfits.item(id).speed)*100.0)])
 	elif Outfits.item(id).has("protection"):
 		var vest := Outfits.item(id)
 		for i in Outfits.AMMO_GROUPS.size():

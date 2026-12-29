@@ -2960,6 +2960,7 @@ func publish_actor(actor: Citizen) -> void:
 		world.security.watcher_down(actor)
 	if actor.health == 0 and int(_actor_states.get(path,{}).get("health",100)) > 0:
 		newcomers.died(actor.global_position)
+		world.bestiary.fallen(actor)
 		var loot: Array = actor.take_death_items()
 		var civilian_report := not actor.uniform and actor.reports_to_police()
 		for i in loot.size():

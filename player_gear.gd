@@ -332,7 +332,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	rig.hold_out(site.get_parent().execution.held_body(player) if site and not player.third_person else null,player.camera)
 	rig.lean = player.tilt
 	rig.redden(player.model.bloody_fists if player.model else 0.0)
-	rig.update_view(delta, site.get_parent().gangs._show<0.0 and not site.get_parent().intro.showing() and not site.get_parent().undercity.ring.showing() and not player.at_terminal and (not player.third_person or customizing) and (not driving or player.phone_raised or player.lean>0.12), planar_speed, grounded, player.running,
+	rig.update_view(delta, site.get_parent().gangs._show<0.0 and not site.get_parent().intro.showing() and not site.get_parent().undercity.ring.showing() and not player.at_terminal and not player.swimming and (not player.third_person or customizing) and (not driving or player.phone_raised or player.lean>0.12), planar_speed, grounded, player.running,
 		first_person_aim,throw_charge,magnification,fists.pose,activity_pose(),activity_tool(),player._posture,
 		smoothstep(0.02,0.43,deployment_time))
 	var scope_zoom := magnification if first_person_aim and Catalog.OPTICAL_ZOOM.has(attachments.get(&"sight", &"")) else 0
@@ -1403,7 +1403,7 @@ func _outfit_changed() -> void:
 		_vest_left[_armor_of] = player.armor
 		_armor_of = vest
 		player.armor = int(_vest_left.get(vest,Outfits.armor(vest))) if vest!=&"" else 0
-	player.hud.vest_label = Outfits.item(vest).get("name", "")
+	player.hud.vest_label = "" if Outfits.item(vest).has("air") else Outfits.item(vest).get("name", "")
 	player.hud.armor = player.armor
 	player.hud.armor_full = Outfits.armor(vest)
 	_refresh()
@@ -1444,6 +1444,10 @@ func _has_round_to_fire() -> bool:
 
 func _fire() -> void:
 	if not equipped or _fire_delay > 0:
+		return
+	if player.swimming:
+		_fire_delay = 0.6
+		notice("Beim Schwimmen bleiben die Waffen weg.")
 		return
 	if not site.get_parent().crime.can_fire(player.get_multiplayer_authority(),player.global_position):
 		_fire_delay = 0.32

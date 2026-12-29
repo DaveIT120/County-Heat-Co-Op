@@ -126,7 +126,9 @@ func _show() -> void:
 	_view.wear_trial({data.slot:chosen},{})
 	_text(_detail,data.name,18,Color("#f0efe6"),true)
 	_text(_detail,"%s · %s" % [Outfits.SLOTS[data.slot],Catalog.RARITY_NAMES[rarity-1]],13,Catalog.rarity_color(rarity),true)
-	if data.slot==&"vest":
+	if data.has("air") or data.has("dive"):
+		_text(_detail,str(Catalog.item(chosen).description),13,Color("#c8d3cf"),true)
+	elif data.slot==&"vest":
 		_text(_detail,"+%d Leben, Rennen %d%%" % [Outfits.armor(chosen),roundi(Outfits.run_multiplier(chosen)*100.0)],13,Color("#c8d3cf"),true)
 	if tab=="Gestalten":
 		_dye_box()

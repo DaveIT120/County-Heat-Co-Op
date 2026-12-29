@@ -456,3 +456,13 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 ## Weapon height and the influencer
 - When not aiming, no weapon reaches above 61% of the screen height (`LOW_LINE` in `first_person_rig.gd`). The rig works out per weapon and attachment how far it has to sink; reloading and inspecting raise it. Test: `tests/weapon_height.gd`.
 - The influencer takes a shootout within 55 m for a film set and runs there filming. At 10 m they notice the shots are real, freeze for a moment and run (`_think_influencer`, `shooting()` in `county_characters.gd`).
+## Swimming and diving
+- `water_body.gd` is a box of deep water (origin at the bottom centre, `build(size)`); lakes and seas can reuse it. Garden pools stay `swimming_pool.gd` and are only waist deep. Both are in the group `swimming_pool`.
+- In deep water **Space** swims up, **Ctrl** down, the movement keys follow the view, **Shift** is faster but uses more air. Without input you hover; near the surface you float up. Space at an edge pulls you out. Weapons stay away while swimming.
+- `county_diving.gd`: 30 s of breath, then 9 damage every 1.1 s. `air_tank` (3 min) and `air_tank_twin` (8 min) are worn in the vest slot and refill in the open air. Without a `dive_mask` (or the deep-sea helmet trophy) the view is blurry and dark (`underwater.gdshader`).
+- The smugglers' quay in the undercity is a 9.5 m deep dock with a tunnel to an air-filled grotto that holds loot about every 25 minutes. `/tauchen` goes there with mask and tank, regardless of the world level.
+
+## Enemy encyclopedia
+- `bestiary.gd` lists every enemy type with name, place, life and loot; keep the loot in step with the code that drops it. `tests/bestiary.gd` compares both.
+- An entry unlocks when the player defeats one of that type (`county_bestiary.gd`, host decides). Civilians and friendly people never count. Saved per profile in `user://county_encyclopedia.cfg`.
+- Loot the player never had is shown as a black silhouette with `???`.

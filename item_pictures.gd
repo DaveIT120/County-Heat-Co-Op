@@ -7,6 +7,7 @@ const Models := preload("res://item_models.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Weapons := preload("res://weapon_models.gd")
 const Outfits := preload("res://outfit_catalog.gd")
+const Beasts := preload("res://bestiary.gd")
 const CELL := 128
 ## Diese Kleidungsstücke stehen aufrecht und zeigen ihre Vorderseite.
 const UPRIGHT := [&"vest",&"mask",&"eyewear"]
@@ -66,6 +67,10 @@ func _process(_delta: float) -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	view.add_child(camera)
 	aim(camera,box,next,float(view.size.x)/view.size.y)
+	if Beasts.is_enemy(next):
+		# Brustbild: Kopf und Schultern statt der ganzen Figur.
+		camera.size = box.size.y*0.52
+		camera.position += Vector3.UP*box.size.y*0.25
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.set_meta("item",next)
 	view.set_meta("frame",Engine.get_frames_drawn())
@@ -89,7 +94,9 @@ static func stand(root: Node3D, id: StringName, parts: Dictionary, paint := {}) 
 	root.add_child(holder)
 	var model := Node3D.new()
 	holder.add_child(model)
-	if Catalog.WEAPONS.has(id):
+	if Beasts.is_enemy(id):
+		Beasts.model(model,id)
+	elif Catalog.WEAPONS.has(id):
 		Weapons.build_set(model,id,paint,parts)
 	else:
 		Models.build(model,id,Outfits.item(id).get("slot",&"") in UPRIGHT)
@@ -138,6 +145,8 @@ static func angle(box: AABB, id: StringName) -> Vector2:
 		return Vector2(PI*0.5-0.12,0.14)
 	if Outfits.item(id).get("slot",&"") in UPRIGHT:
 		return Vector2(PI+0.42,0.16)
+	if Beasts.is_enemy(id):
+		return Vector2(PI+0.30,0.06)
 	var size := box.size
 	var yaw := PI*0.5 if size.z>size.x*1.15 else 0.0
 	var flat := size.y<minf(size.x,size.z)*0.45

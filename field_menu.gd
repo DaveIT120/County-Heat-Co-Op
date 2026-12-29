@@ -150,7 +150,8 @@ func inspect() -> bool:
 
 
 func _show_large(list: Array[Dictionary], at: int) -> void:
-	_inspect = Inspect.new()
+	var enemy: bool = not list.is_empty() and preload("res://bestiary.gd").is_enemy(list[0].item)
+	_inspect = preload("res://enemy_inspect.gd").new() if enemy else Inspect.new()
 	_inspect.gear = gear
 	_inspect.entries = list
 	_inspect.index = at
@@ -711,7 +712,7 @@ func _outfit_rows() -> void:
 			_expand_label(_label(row, Outfits.item(entry.item).name, 15))
 			_button(row, "Anziehen", gear.wear.bind(entry.item))
 	var vest: StringName = gear.outfit[&"vest"]
-	if vest != &"":
+	if vest != &"" and not Outfits.item(vest).has("air"):
 		var data := Outfits.item(vest)
 		_label(_content, "Schutz der getragenen Weste", 16)
 		for index in Outfits.AMMO_GROUPS.size():

@@ -65,6 +65,9 @@ var _wanted := 0
 ## Blauer Stern: Festnahme ohne Schusswaffen (county_traffic_stop.gd).
 var _blue := 0
 var _mask_meter := -1.0
+var _air := -1.0
+var _air_left := 0
+var _air_tank := false
 var _report_meter := -1.0
 var _mask_available := false
 const Loot := preload("res://weapon_catalog.gd")
@@ -88,6 +91,16 @@ func crime_display(masked: bool, stars: int, progress: float, report: float) -> 
 	_wanted = stars
 	_mask_meter = progress
 	_report_meter = report
+	queue_redraw()
+
+
+## Luft unter Wasser: Anteil (unter 0 = nichts zeigen) und Sekunden.
+func set_air(share: float, seconds: int, tank := false) -> void:
+	if (share<0.0)==(_air<0.0) and seconds==_air_left and tank==_air_tank and absf(share-_air)<0.004:
+		return
+	_air = share
+	_air_left = seconds
+	_air_tank = tank
 	queue_redraw()
 
 
@@ -393,6 +406,8 @@ func _draw() -> void:
 		return
 	if _mask_meter >= 0.0:
 		_action_meter(center+Vector2(-87,64),"Maske abnehmen" if _masked else "Maske aufsetzen",_mask_meter,ACCENT)
+	if _air>=0.0:
+		_action_meter(center+Vector2(-87,area.y*0.5-128),"%s · %d:%02d" % ["Flasche" if _air_tank else "Luft",_air_left/60,_air_left%60],_air,HIT if not _air_tank and _air_left<=9 or _air_tank and _air_left<=30 else Color("#7fd4ff"))
 	if raid_progress>=0.0 and county_visible:
 		_action_meter(Vector2(18,114),"Beute · %d %%" % floori(raid_progress*100.0),raid_progress,ACCENT)
 	if _report_meter >= 0.0 and witness_cues.is_empty():

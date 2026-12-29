@@ -119,6 +119,8 @@ func suffer(amount: int,from: Vector3,attacker := 0,shove := 1.0) -> bool:
 	reaction = minf(0.34,float(amount)*0.007)
 	combat_phase = 3 if float(health)/maximum<=0.33 else (2 if float(health)/maximum<=0.66 else 1)
 	if health<=0:
+		for peer in mission.crew:
+			mission.world.bestiary.award(peer,&"kranich")
 		collision_layer = 0
 		nameplate.hide()
 		update_revolvers(false)

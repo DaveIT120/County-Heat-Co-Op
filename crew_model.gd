@@ -1030,6 +1030,11 @@ var _guard_lift := 0.0
 ## Setzen Spieler und Polizisten vor animate(): liegen 0 bis 1, lehnen -2 (links, mit Ausfallschritt) bis 2.
 var prone := 0.0
 var tilt := 0.0
+## Schwimmen: Anteil, Richtung nach oben oder unten (Bogenmaß) und Tempo (player.gd _pose_swim).
+var swim := 0.0
+var swim_aim := 0.0
+var swim_speed := 0.0
+var _swim_phase := 0.0
 var _far_lean := 0.0
 var _lay := false
 var _limp := 0.0
@@ -1068,7 +1073,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	_mask.visible = _mask_equipped
 	var executing := service.x>=0.0 and service.y<=-20.0
 	var servicing := not executing and service.x>=0.0 and (seat<0.04 or service.y in [-8.0,-11.0,-12.0,-13.0,-14.0,-15.0,-16.0])
-	_held_pistol.visible = not servicing and (kit & 1) != 0 and _carried_id == &"" and (seat < 0.4 or passenger_aim) and Catalog.WEAPONS.has(weapon)
+	_held_pistol.visible = not servicing and swim<0.35 and (kit & 1) != 0 and _carried_id == &"" and (seat < 0.4 or passenger_aim) and Catalog.WEAPONS.has(weapon)
 	if _held_pistol.visible and (_weapon_id != weapon or _kit != kit):
 		_show_weapon(weapon, kit)
 	_carry_anchor.visible = not servicing and _carried_id != &"" and seat < 0.4
@@ -1147,6 +1152,8 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 		_shins[index].rotation.x = lerpf(lerpf(leg.z, -0.56 + side * 0.19, slide), -1.57, seat)
 	if prone>0.0 or _lay:
 		_lie_down(prone,pitch,head_yaw,speed,delta)
+	if swim>0.0:
+		_swim(smoothstep(0.0,1.0,swim),pitch,head_yaw,delta)
 	if _carry_anchor.visible and Catalog.Valuables.bulky(_carried_id):
 		var left := _forearms[1].to_global(Vector3(0,-0.23,0))
 		var right := _forearms[0].to_global(Vector3(0,-0.23,0))
@@ -1305,6 +1312,32 @@ var _crawl_phase := 0.0
 
 
 ## Bäuchlings am Boden: Kopf und Waffe nach vorn, beim Kriechen ziehen Ellbogen und Knie abwechselnd.
+## Brustzüge mit Beinschlag, im Stillstand Wassertreten.
+func _swim(share: float, pitch: float, yaw: float, delta: float) -> void:
+	var fast := clampf(swim_speed,0.0,1.5)
+	var flat := clampf(fast*1.3,0.0,1.0)
+	_swim_phase = fposmod(_swim_phase+delta*lerpf(2.2,4.6,clampf(fast,0.0,1.0))*(1.0+maxf(0.0,fast-1.0)*0.6),TAU*4.0)
+	var lying := lerpf(-0.20,-(PI*0.5-0.16)+swim_aim,flat)
+	var stroke := fposmod(_swim_phase,TAU)/TAU
+	# Zug: 0–0,45 nach außen und hinten, dann eng am Körper wieder nach vorn.
+	var pull := smoothstep(0.0,0.45,stroke)*(1.0-smoothstep(0.55,1.0,stroke))
+	var wide := sin(clampf(stroke/0.5,0.0,1.0)*PI)
+	_hips.position = _hips.position.lerp(Vector3(0,lerpf(0.03*sin(_swim_phase),0.28,flat),0.34*flat),share)
+	_hips.rotation = _hips.rotation.lerp(Vector3(lying,0,0.05*sin(_swim_phase*0.5)*flat),share)
+	_torso.rotation = _torso.rotation.lerp(Vector3(0.10*flat*(1.0-pull),0,0),share)
+	_head.rotation = _head.rotation.lerp(Vector3(clampf(pitch*0.6-lying*0.62,-0.5,1.05),yaw*(1.0-flat*0.5),0),share)
+	for index in 2:
+		var side := 1.0 if index==0 else -1.0
+		var kick := sin(_swim_phase*2.0+(0.0 if index==0 else PI))
+		var tread := sin(_swim_phase+(0.0 if index==0 else PI))
+		_thighs[index].rotation = _thighs[index].rotation.lerp(Vector3(lerpf(0.42+0.30*tread,0.04+0.30*kick,flat),0,-side*lerpf(0.16,0.05,flat)),share)
+		_shins[index].rotation = _shins[index].rotation.lerp(Vector3(lerpf(-0.75+0.35*tread,-0.22-0.20*kick,flat),0,0),share)
+		var scull := Vector3(0.62+0.12*sin(_swim_phase),0,-side*(0.72+0.22*sin(_swim_phase*1.0+0.6)))
+		var arm := Vector3(lerpf(2.85,0.35,pull),0,-side*(0.10+0.95*wide))
+		_arms[index].rotation = _arms[index].rotation.lerp(scull.lerp(arm,flat),share)
+		_forearms[index].rotation = _forearms[index].rotation.lerp(Vector3(lerpf(0.55,0.12+0.85*pull,flat),0,0),share)
+
+
 func _lie_down(amount: float, pitch: float, yaw: float, speed: float, delta: float) -> void:
 	_lay = amount>0.0
 	if not _lay:

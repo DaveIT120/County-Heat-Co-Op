@@ -1030,6 +1030,7 @@ func publish_actor(actor: Citizen) -> void:
 		if not multiplayer.get_peers().is_empty():
 			_remote_corpse.rpc(String(actor.name),actor.position,actor.rotation.y,actor.knock,actor.fatal_point,actor.wound)
 		_drop_ammo(actor)
+		manager.world.bestiary.fallen(actor)
 	# Lautlos von hinten erwürgt: Niemand hat etwas gemerkt.
 	if manager.phase_is_active() and (actor.wound&128)==0:
 		manager.set_alarm(2)

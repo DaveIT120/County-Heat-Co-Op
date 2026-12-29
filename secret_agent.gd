@@ -864,6 +864,7 @@ func _wound(loss: float, at: Vector3, way: Vector3, bullet: bool) -> void:
 
 func _fall() -> void:
 	_turn_to("dead")
+	world.bestiary.award(multiplayer.get_unique_id(),&"agent_null")
 	Sounds.play_at(world,&"land",agent.global_position,24.0,-3.0,0.8)
 	for lamp in _lamps:
 		lamp.light_color = Color("#d9ffe9")

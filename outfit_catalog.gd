@@ -3,7 +3,7 @@ extends RefCounted
 const SLOTS := {&"shirt": "Oberteil", &"eyewear": "Brille", &"vest": "Schutzweste", &"headwear": "Kopfbedeckung", &"gloves": "Handschuhe", &"mask": "Maske", &"pants": "Hose", &"shoes": "Schuhe", &"watch": "Armbanduhr"}
 const RAGS := {&"headwear":&"rag_beanie",&"shirt":&"rag_sweater",&"pants":&"rag_jeans"}
 const STORE := {&"crew_tee":35,&"sunglasses":60,&"hawaiian_shirt":85,&"county_blazer":180,&"work_gloves":25,&"leather_gloves":90,&"white_mask":70,&"vespers_hat":0,
-	&"grey_hoodie":75,&"leather_jacket":420,&"denim_jacket":160,&"track_jacket":140,&"white_shirt":70,&"flannel_shirt":85,&"navy_suit":380,&"dark_jeans":60,&"cargo_pants":85,&"suit_pants":120,&"white_pants":130,&"leather_pants":260,&"white_sneakers":80,&"black_boots":130,&"black_cap":30,&"beanie":35,&"bucket_hat":45,&"cowboy_hat":140,&"fedora":160,&"crown":300,&"aviators":120,&"heart_glasses":95,&"round_glasses":70,&"black_balaclava":60,&"red_bandana":25,&"light_vest":180,&"patrol_vest":420,&"heavy_vest":1200,&"watch_cassio":45,&"watch_swotch":60,&"watch_diver":210,&"watch_classic":260}
+	&"grey_hoodie":75,&"leather_jacket":420,&"denim_jacket":160,&"track_jacket":140,&"white_shirt":70,&"flannel_shirt":85,&"navy_suit":380,&"dark_jeans":60,&"cargo_pants":85,&"suit_pants":120,&"white_pants":130,&"leather_pants":260,&"white_sneakers":80,&"black_boots":130,&"black_cap":30,&"beanie":35,&"bucket_hat":45,&"cowboy_hat":140,&"fedora":160,&"crown":300,&"aviators":120,&"heart_glasses":95,&"round_glasses":70,&"black_balaclava":60,&"red_bandana":25,&"light_vest":180,&"patrol_vest":420,&"heavy_vest":1200,&"dive_mask":140,&"air_tank":380,&"air_tank_twin":950,&"watch_cassio":45,&"watch_swotch":60,&"watch_diver":210,&"watch_classic":260}
 ## Nur Sammlerstücke müssen erst verdient werden, alles andere ist sofort im Laden.
 const EARNED := [&"vespers_hat",&"white_mask",&"hawaiian_shirt",&"county_blazer"]
 ## Schnitt des Grundoutfits je Eintrag "style" im Charaktereditor.
@@ -83,6 +83,12 @@ const ITEMS := {
 		"protection": [0.58, 0.50, 0.32, 0.18, 0.05], "armor": 50, "run": 0.86},
 	&"heavy_vest": {"name": "Schwere Schutzweste", "slot": &"vest", "color": "#41484a", "speed": 0.88,
 		"protection": [0.70, 0.66, 0.60, 0.55, 0.28], "armor": 100, "run": 0.70},
+	# Tauchen (county_diving.gd): Brille für klare Sicht, Flaschen mit so vielen Sekunden Luft auf dem Rücken statt einer Weste.
+	&"dive_mask": {"name": "Taucherbrille", "slot": &"eyewear", "color": "#2b6f8f", "rarity": 2, "form": &"dive", "dive": true},
+	&"air_tank": {"name": "Luftflasche", "slot": &"vest", "color": "#d9a62e", "rarity": 2, "speed": 0.94,
+		"protection": [0.0, 0.0, 0.0, 0.0, 0.0], "armor": 0, "run": 0.88, "air": 180},
+	&"air_tank_twin": {"name": "Doppel-Luftflasche", "slot": &"vest", "color": "#3f7f86", "rarity": 3, "speed": 0.88,
+		"protection": [0.0, 0.0, 0.0, 0.0, 0.0], "armor": 0, "run": 0.76, "air": 480},
 	# Geschenke der besonderen Figuren, je eines für die erste volle Zuneigung (friend_rewards.gd). Nirgends zu kaufen.
 	&"event_jacket":{"name":"Jacke „Held der Gasse“","slot":&"shirt","color":"#2f7fb8","cut":&"long","rarity":4,"friend":true},
 	&"event_cap":{"name":"Kappe „Zur richtigen Zeit“","slot":&"headwear","color":"#3fa7d6","rarity":4,"form":&"cap","friend":true},

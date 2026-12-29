@@ -10,6 +10,8 @@ const VehicleParts := preload("res://vehicle_parts.gd")
 ## Der Rahmen zeigt die Seltenheit, das Feld darunter den Stand.
 const FILLS := {Book.State.LOCKED:Color("#343c40"),Book.State.BUYABLE:Color("#2fae57"),Book.State.MISSING:Color("#eef1ee"),Book.State.FOUND:Color.TRANSPARENT}
 const MEANING := [[Color("#343c40"),"Gesperrt"],[Color("#2fae57"),"Kaufbar"],[Color("#eef1ee"),"Noch zu finden"]]
+const Beasts := preload("res://bestiary.gd")
+const ENEMIES := "Gegner"
 static var tab := "Sammlerstücke"
 var gear: Node
 var market: Node
@@ -27,9 +29,9 @@ func _ready() -> void:
 	var tabs := HFlowContainer.new()
 	add_child(tabs)
 	var group := ButtonGroup.new()
-	for title: String in Book.TABS:
+	for title: String in Book.TABS+[ENEMIES]:
 		var button := Button.new()
-		var share := Book.progress(title)
+		var share := Beasts.progress() if title==ENEMIES else Book.progress(title)
 		button.text = "%s %d/%d" % [title,share.x,share.y]
 		button.toggle_mode = true
 		button.button_group = group
@@ -87,6 +89,9 @@ func _fill() -> void:
 	for child in _grid.get_children():
 		_grid.remove_child(child)
 		child.queue_free()
+	if tab==ENEMIES:
+		_fill_enemies()
+		return
 	var share := Book.progress(tab)
 	_count.text = "%d von %d gefunden   ·   Gefundenes anklicken zum Ansehen" % [share.x,share.y]
 	for id in Book.entries(tab):
@@ -99,6 +104,35 @@ func _fill() -> void:
 			card.pressed.connect(_open.bind(id))
 		card.set_meta("state",info.state)
 		_grid.add_child(card)
+
+
+## Besiegte Gegner mit Bild, alle anderen als schwarzer Umriss mit einem Hinweis, wo es sie gibt.
+func _fill_enemies() -> void:
+	var share := Beasts.progress()
+	_count.text = "%d von %d Gegnern besiegt   ·   Besiegte anklicken: ansehen, Werte und mögliche Beute" % [share.x,share.y]
+	var people := Beasts.people()
+	for id: StringName in people:
+		var who: Dictionary = people[id]
+		var wins := Beasts.count(id)
+		var loot := Beasts.loot(id)
+		var card := Card.new()
+		card.build(Beasts.picture_id(id),who.name if wins>0 else "???","%d × besiegt" % wins if wins>0 else str(who.where),Catalog.rarity_color(int(who.rarity)),wins==0,
+			"Beute %d / %d" % [loot.filter(func(row): return Beasts.had(row[0])).size(),loot.size()] if wins>0 else "",Color.TRANSPARENT if wins>0 else FILLS[Book.State.MISSING])
+		if wins>0:
+			card.pressed.connect(_open_enemy.bind(id))
+		card.set_meta("enemy",id)
+		_grid.add_child(card)
+
+
+func _open_enemy(id: StringName) -> void:
+	var list: Array[Dictionary] = []
+	var at := 0
+	for other: StringName in Beasts.people():
+		if Beasts.count(other)>0:
+			if other==id:
+				at = list.size()
+			list.append({"item":Beasts.picture_id(other),"quantity":0,"slot":-1,"book":true})
+	inspect_wanted.emit(list,at)
 
 
 func _open(id: StringName) -> void:

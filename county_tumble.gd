@@ -218,6 +218,10 @@ func _finish(peer: int, stand: bool) -> void:
 
 ## Platz zum Aufstehen in der Nähe der Stelle, an der er liegt.
 func _room(player: CharacterBody3D, at: Vector3) -> Vector3:
+	for water in get_tree().get_nodes_in_group("swimming_pool"):
+		if water.surface>1.6 and water.overlaps(at):
+			# Im tiefen Wasser schwimmt er einfach weiter.
+			return Vector3(at.x,minf(at.y,water.global_position.y+water.surface-0.45),at.z)
 	var space := get_world_3d().direct_space_state
 	var shape := PhysicsShapeQueryParameters3D.new()
 	var body := CapsuleShape3D.new()

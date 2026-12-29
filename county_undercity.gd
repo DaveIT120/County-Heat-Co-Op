@@ -8,7 +8,14 @@ const Dressing := preload("res://alley_dressing.gd")
 const Sounds := preload("res://field_audio.gd")
 const Voices := preload("res://voice_bank.gd")
 const CELL := Vector3(3400,-90,700)
-const BOUNDS := AABB(Vector3(-22,-3,-42),Vector3(44,16,84))
+const BOUNDS := AABB(Vector3(-22,-13,-42),Vector3(44,26,84))
+## Hafenbecken am Kai: x und z vom Loch im Boden, Tiefe; dahinter unten ein Gang zur Grotte unter dem Markt.
+const DOCK := Rect2(-1.3,25.2,9.8,15.6)
+const DOCK_DEEP := 9.5
+const DOCK_TOP := -0.10
+const GROTTO := Rect2(-4.0,7.0,8.0,10.0)
+const GROTTO_TOP := -4.7
+const TUNNEL := Rect2(0.4,17.0,2.6,8.2)
 const HALF := 5.6
 const LONG := 24.0
 const HIGH := 7.6
@@ -25,7 +32,7 @@ const STALLS := {
 	"waffen":[Vector3(-4.3,0,9),-PI*0.5,[&"pistol",&"heavy_pistol",&"deagle",&"glock_auto",&"police_smg",&"pump_shotgun",&"light_carbine",&"molotov",&"grenade",&"smoke_grenade",&"flashbang"],0.85],
 	"stoffe":[Vector3(4.3,0,3),PI*0.5,[&"event_jacket",&"event_cap",&"event_sneakers",&"leather_jacket",&"cowboy_hat",&"heart_glasses",&"gold_sneakers",&"leather_pants"],1.0],
 	"krimskrams":[Vector3(-4.3,0,-6),-PI*0.5,[&"knife",&"brass_knuckles",&"machete",&"bat",&"crowbar",&"hatchet",&"baton",&"katana",&"bandage",&"first_aid",&"lockpick",&"light_vest",&"patrol_vest",&"heavy_vest"],0.8],
-	"schmuggler":[Vector3(-3.4,0,31),-PI*0.5,[&"heavy_vest",&"grenade",&"light_carbine",&"gold_watch"],0.7],
+	"schmuggler":[Vector3(-3.4,0,31),-PI*0.5,[&"heavy_vest",&"grenade",&"light_carbine",&"gold_watch",&"dive_mask",&"air_tank",&"air_tank_twin"],0.7],
 }
 const GUESTS := [[Vector3(3.6,0,-9),-2.4],[Vector3(2.9,0,-10.2),0.6],[Vector3(-3.4,0,15),1.2],[Vector3(3.2,0,14),-1.5],[Vector3(3.7,0,-3),1.7]]
 
@@ -167,7 +174,12 @@ func _build() -> void:
 			solid.add_child(shape)
 	var stone := Color("#655a5e")
 	# Boden, Decke, Hülle
-	wall.call(Vector3(0,-0.25,0),Vector3(44,0.5,84),Color("#5a5358"))
+	var ground := Color("#5a5358")
+	wall.call(Vector3(0,-0.25,(DOCK.position.y-42.0)*0.5),Vector3(44,0.5,DOCK.position.y+42.0),ground)
+	wall.call(Vector3(0,-0.25,(DOCK.end.y+42.0)*0.5),Vector3(44,0.5,42.0-DOCK.end.y),ground)
+	wall.call(Vector3((DOCK.position.x-22.0)*0.5,-0.25,DOCK.get_center().y),Vector3(DOCK.position.x+22.0,0.5,DOCK.size.y),ground)
+	wall.call(Vector3((DOCK.end.x+22.0)*0.5,-0.25,DOCK.get_center().y),Vector3(22.0-DOCK.end.x,0.5,DOCK.size.y),ground)
+	_dig_dock(wall,rock,glow)
 	wall.call(Vector3(0,HIGH+2.2,0),Vector3(44,0.6,84),Color("#231f24"))
 	for side in [-1,1]:
 		wall.call(Vector3(side*21.5,5,0),Vector3(1,11,84),stone)
@@ -264,13 +276,11 @@ func _build() -> void:
 	ring.build(_root,rock,glow,wall)
 	glow.append([RING+Vector3(0,5.6,0),Vector3(1.8,0.10,1.8),Color("#fff0cf")])
 	# Kai: Wasser, Steg, Boot
-	rock.append([KAI+Vector3(3.6,0.02,0),Vector3(9.8,0.03,16.4),Color("#1f4a55")])
-	for i in 9:
-		rock.append([KAI+Vector3(3.6+sin(i*2.3)*2.6,0.045,-7+i*1.8),Vector3(1.9,0.008,0.07),Color("#4f8a94")])
-	wall.call(KAI+Vector3(-1.25,0.16,0),Vector3(0.24,0.32,16.4),Color("#6d655a"))
+	wall.call(KAI+Vector3(-1.42,0.16,0),Vector3(0.24,0.32,16.4),Color("#6d655a"))
 	for i in 4:
-		wall.call(KAI+Vector3(-1.2,0.45,-6+i*4),Vector3(0.26,0.9,0.26),Color("#3a2a20"))
-	wall.call(KAI+Vector3(2.4,0.30,1.0),Vector3(2.2,0.60,6.0),Color("#5b3a28"))
+		wall.call(KAI+Vector3(-1.42,0.45,-6+i*4),Vector3(0.26,0.9,0.26),Color("#3a2a20"))
+	wall.call(KAI+Vector3(2.4,0.10,1.0),Vector3(2.2,1.0,6.0),Color("#5b3a28"))
+	rock.append([KAI+Vector3(2.4,-0.50,1.0),Vector3(1.4,0.4,5.0),Color("#4a2f20")])
 	rock.append([KAI+Vector3(2.4,0.62,1.0),Vector3(1.8,0.03,5.4),Color("#8a6b45")])
 	rock.append([KAI+Vector3(2.4,1.15,2.6),Vector3(1.5,1.1,1.6),Color("#c9b89a")])
 	rock.append([KAI+Vector3(2.4,1.75,2.6),Vector3(1.8,0.10,1.9),Color("#7a2f2a")])
@@ -314,6 +324,110 @@ func _build() -> void:
 	shape.position = Vector3(0,2.5,LONG+0.2)
 	_gate.add_child(shape)
 	_refresh_gate()
+
+
+## Becken, Unterwassergang und Grotte. Alles Kästen wie der Rest, dazu zwei Wasserkörper (water_body.gd).
+func _dig_dock(wall: Callable, rock: Array, glow: Array) -> void:
+	var stone := Color("#4c5458")
+	var dark := Color("#3a4246")
+	var middle := DOCK.get_center()
+	var tall := DOCK_DEEP-0.5
+	var half := -0.5-tall*0.5
+	wall.call(Vector3(middle.x,-DOCK_DEEP-0.3,middle.y),Vector3(DOCK.size.x+2.0,0.6,DOCK.size.y+2.0),Color("#574f40"))
+	for side in [-1,1]:
+		wall.call(Vector3(middle.x+side*(DOCK.size.x*0.5+0.5),half,middle.y),Vector3(1.0,tall,DOCK.size.y+2.0),stone)
+	wall.call(Vector3(middle.x,half,DOCK.end.y+0.5),Vector3(DOCK.size.x,tall,1.0),stone)
+	# Vorderwand mit dem Loch zum Gang
+	var hole := TUNNEL
+	var low := -DOCK_DEEP+0.6
+	var high := low+2.5
+	var front := DOCK.position.y-0.5
+	wall.call(Vector3(middle.x,(high-0.5)*0.5,front),Vector3(DOCK.size.x,-0.5-high,1.0),stone)
+	wall.call(Vector3((DOCK.position.x+hole.position.x)*0.5,(low+high)*0.5,front),Vector3(hole.position.x-DOCK.position.x,2.5,1.0),stone)
+	wall.call(Vector3((DOCK.end.x+hole.end.x)*0.5,(low+high)*0.5,front),Vector3(DOCK.end.x-hole.end.x,2.5,1.0),stone)
+	wall.call(Vector3(middle.x,(low-DOCK_DEEP)*0.5,front),Vector3(DOCK.size.x,0.6,1.0),stone)
+	# Gang
+	var way := hole.get_center()
+	var long := hole.size.y-1.0
+	way.y -= 0.5
+	wall.call(Vector3(way.x,low-0.3,way.y),Vector3(hole.size.x+1.0,0.6,long),dark)
+	wall.call(Vector3(way.x,high+0.3,way.y),Vector3(hole.size.x+1.0,0.6,long),dark)
+	for side in [-1,1]:
+		wall.call(Vector3(way.x+side*(hole.size.x*0.5+0.3),(low+high)*0.5,way.y),Vector3(0.6,2.5,long),dark)
+	# Grotte: Wasser bis GROTTO_TOP, darüber Luft, hinten ein trockener Absatz
+	var cave := GROTTO.get_center()
+	var roof := -1.3
+	wall.call(Vector3(cave.x,low-0.3,cave.y),Vector3(GROTTO.size.x+1.2,0.6,GROTTO.size.y+1.2),Color("#4d463a"))
+	wall.call(Vector3(cave.x,roof+0.2,cave.y),Vector3(GROTTO.size.x+1.2,0.4,GROTTO.size.y+1.2),Color("#2c2a2e"))
+	for side in [-1,1]:
+		wall.call(Vector3(cave.x+side*(GROTTO.size.x*0.5+0.3),(low+roof)*0.5,cave.y),Vector3(0.6,roof-low,GROTTO.size.y),dark)
+	wall.call(Vector3(cave.x,(low+roof)*0.5,GROTTO.position.y-0.3),Vector3(GROTTO.size.x+1.2,roof-low,0.6),dark)
+	var gate := GROTTO.end.y+0.3
+	wall.call(Vector3(cave.x,(high+roof)*0.5,gate),Vector3(GROTTO.size.x+1.2,roof-high,0.6),dark)
+	wall.call(Vector3((GROTTO.position.x-0.6+hole.position.x)*0.5,(low+high)*0.5,gate),Vector3(hole.position.x-GROTTO.position.x+0.6,2.5,0.6),dark)
+	wall.call(Vector3((GROTTO.end.x+0.6+hole.end.x)*0.5,(low+high)*0.5,gate),Vector3(GROTTO.end.x+0.6-hole.end.x,2.5,0.6),dark)
+	var shelf := GROTTO_TOP+0.12
+	wall.call(Vector3(cave.x,(low+shelf)*0.5,GROTTO.position.y+1.5),Vector3(GROTTO.size.x,shelf-low,3.0),Color("#5c564c"))
+	for i in 15:
+		# Felsbrocken und Zapfen
+		var turn := i*2.1
+		var at := Vector3((-1.0 if i%2==0 else 1.0)*(3.3+0.4*sin(turn)),0,GROTTO.position.y+0.4+i*0.64)
+		var size := 0.5+0.35*absf(sin(turn*1.7))
+		rock.append([Vector3(at.x,(shelf if at.z<GROTTO.position.y+3.0 else low)+size*0.3,at.z),Vector3(size,size*0.9,size*1.1),Color("#5a5650").darkened(0.05*(i%4)),Vector3(turn,turn*1.3,0.4)])
+		rock.append([Vector3(3.4*sin(turn*2.3),roof-size*0.35,at.z),Vector3(0.22,size*0.9,0.22),Color("#4a474a"),Vector3(0.1*sin(turn),turn,0.1*cos(turn))])
+	# Versunkenes, Tang und ein paar leuchtende Algen
+	for thing in [[Vector3(6.2,-8.9,37.6),Vector3(1.3,1.2,1.3),"#5b4a34",0.5],[Vector3(5.0,-9.1,38.6),Vector3(0.9,0.8,0.9),"#6a5638",0.1],[Vector3(0.6,-9.0,36.0),Vector3(1.1,1.0,1.1),"#4f4030",-0.4]]:
+		wall.call(thing[0],thing[1],Color(thing[2]),true,Vector3(0,thing[3],0.08))
+	# Wrack eines kleinen Kahns
+	wall.call(Vector3(4.6,-8.95,31.2),Vector3(2.0,1.1,5.4),Color("#463528"),true,Vector3(0,0.5,0.22))
+	rock.append([Vector3(4.75,-8.2,30.9),Vector3(1.5,0.9,1.5),Color("#6b6658"),Vector3(0,0.5,0.22)])
+	rock.append([Vector3(4.2,-7.6,32.6),Vector3(0.12,2.6,0.12),Color("#3a2c20"),Vector3(0.5,0.5,0.4)])
+	for i in 34:
+		var turn := i*2.399
+		var at := Vector3(clampf(middle.x+cos(turn)*(1.2+i*0.115),DOCK.position.x+0.25,DOCK.end.x-0.25),0,clampf(middle.y+sin(turn)*(1.8+i*0.18),DOCK.position.y+0.3,DOCK.end.y-0.3))
+		var size := 0.5+float(i*7%10)*0.16
+		rock.append([Vector3(at.x,-DOCK_DEEP+size*0.5,at.z),Vector3(0.07,size,0.16),Color(["#2f5a3c","#3a6b3a","#27503f"][i%3]),Vector3(sin(turn)*0.18,turn,cos(turn)*0.18)])
+	for i in 11:
+		var spot: Vector3 = [Vector3(-1.2,-7.2,27),Vector3(8.4,-6.3,30),Vector3(-1.2,-8.6,33),Vector3(8.4,-8.4,36),Vector3(2.0,-8.8,40.7),Vector3(0.45,-8.2,24.6),Vector3(2.95,-7.2,22.5),Vector3(0.45,-7.0,20),Vector3(2.95,-8.4,18.2),Vector3(-3.9,-3.6,13),Vector3(3.9,-3.2,10)][i]
+		glow.append([spot,Vector3(0.16,0.22+0.05*(i%3),0.30),Color("#59d6c2").darkened(0.12*(i%3))])
+	for spot in [[Vector3(3.6,-5.0,33),"#5cc3cf",16.0],[Vector3(0,-2.6,11),"#7fe0cf",9.0],[Vector3(1.7,-7.4,24.0),"#59d6c2",6.0]]:
+		var light := OmniLight3D.new()
+		light.position = spot[0]
+		light.light_color = Color(spot[1])
+		light.omni_range = spot[2]
+		light.light_energy = 2.4
+		light.shadow_enabled = false
+		_root.add_child(light)
+		_lamps.append(light)
+	var water := preload("res://water_body.gd")
+	var dock := water.new()
+	_root.add_child(dock)
+	dock.position = Vector3(middle.x,-DOCK_DEEP,middle.y)
+	dock.build(Vector3(DOCK.size.x,DOCK_DEEP+DOCK_TOP,DOCK.size.y),Color("#1d5b66"))
+	for area: Rect2 in [GROTTO,Rect2(hole.position,Vector2(hole.size.x,hole.size.y))]:
+		var pond := water.new()
+		_root.add_child(pond)
+		pond.position = Vector3(area.get_center().x,low,area.get_center().y)
+		pond.above = 2.6
+		pond.build(Vector3(area.size.x,GROTTO_TOP-low,area.size.y),Color("#1f7468"))
+
+
+func in_grotto(at: Vector3) -> bool:
+	var here := at-CELL
+	return GROTTO.has_point(Vector2(here.x,here.z)) and here.y<-1.3 and here.y>GROTTO_TOP-1.0
+
+
+func grotto_shelf() -> Vector3:
+	return CELL+Vector3(GROTTO.get_center().x,GROTTO_TOP+0.12,GROTTO.position.y+1.3)
+
+
+## Zum Testen (/tauchen): an den Rand des Beckens.
+func show_dock(player: CharacterBody3D) -> void:
+	_build()
+	player.teleport_on_foot(CELL+Vector3(-2.6,0.95,34.0))
+	player._view_yaw = -PI*0.5
+	player.rotation.y = -PI*0.5
+	player._sync_cameras()
 
 
 func _refresh_gate() -> void:
@@ -400,7 +514,7 @@ static func price(item: StringName, share: float) -> int:
 	var info: Dictionary = Catalog.item(item)
 	var rarity := int(info.get("rarity",1))
 	var value := int(info.get("value",0))
-	value = maxi(value,int({&"light_vest":180,&"patrol_vest":320,&"heavy_vest":600}.get(item,0)))
+	value = maxi(value,int({&"light_vest":180,&"patrol_vest":320,&"heavy_vest":600,&"dive_mask":140,&"air_tank":380,&"air_tank_twin":950}.get(item,0)))
 	# Nie unter dem, was die Seltenheit wert ist.
 	value = maxi(value,520 if String(item).begins_with("event_") else [30,35,160,420,900,1800][clampi(rarity,0,5)]*(2 if Catalog.WEAPONS.has(item) else 1))
 	return maxi(10,roundi(value*share/10.0)*10)

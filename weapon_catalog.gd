@@ -210,6 +210,10 @@ static func item(id: StringName) -> Dictionary:
 		var description := "Kann über „Kleidung & Ausrüstung“ angezogen werden."
 		if outfit.slot == &"vest":
 			description += " Die Schutzwerte stehen im Kleidungsmenü."
+		if outfit.has("air"):
+			description = "%d Minuten Luft unter Wasser. Wird auf dem Rücken getragen, statt einer Weste. Füllt sich an der Luft von selbst wieder." % (int(outfit.air)/60)
+		elif outfit.has("dive"):
+			description = "Damit sieht man unter Wasser klar statt nur trübe Schatten."
 		if KEEPSAKES.has(id):
 			return {"name": outfit.name, "stack": 1, "rarity": COLLECTOR, "description": KEEPSAKES[id].text+"\n"+description}
 		var known := {"name": outfit.name, "stack": 1, "rarity": int(outfit.get("rarity",1)), "description": description}
