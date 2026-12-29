@@ -32,6 +32,9 @@ const DRY := 128
 const COLD := 4096
 ## Verkohlt (Explosion, Feuer): county_ordnance.gd.
 const CHARRED := 8192
+## Lautlose Hinrichtung: Das Blut alarmiert niemanden und ist nach fünf Sekunden weg.
+const BRIEF := 16384
+const BRIEF_TIME := 5.0
 
 const MAX_SCENES := 48
 const SCENE_SIZE := 3.2
@@ -67,6 +70,8 @@ var _scan_tick := 0.0
 var _jobs := {}
 var _wipes := PackedInt32Array()
 var _cleaning := {}
+## Letzte lautlose Hinrichtungen: [Ort, wann das Blut weg ist]
+var _brief: Array = []
 
 
 func setup(owner: Node3D) -> void:
@@ -161,6 +166,10 @@ func hit(at: Vector3, way: Vector3, power := 1) -> void:
 
 ## Tödlicher Treffer. wound: Körperteile (HEAD, ARM, …) und ab Bit 8 die Wucht 1 bis 4.
 func death(at: Vector3, way: Vector3, wound: int, skin := Color("#c98e69"), hair := Color("#2c211b")) -> void:
+	if (wound&BRIEF)!=0:
+		_brief.append([at,now+BRIEF_TIME])
+		if _brief.size()>4:
+			_brief.pop_front()
 	var power := maxi(1,(wound>>8)&7)
 	if (wound&COLD)!=0 or not _in_view(at):
 		return
@@ -393,7 +402,11 @@ func _write_splat(shape: Basis, at: Vector3, normal: Vector3, kind: int) -> void
 	_next_splat = (_next_splat+1)%SPLATS
 	var lift: Vector3 = at+normal*(0.006+float(index%48)*0.00025)
 	multi.set_instance_transform(index,Transform3D(shape,lift))
-	var look := Color(randf(),float(kind),0.0,0.0)
+	var gone := 0.0
+	for spot: Array in _brief:
+		if now<float(spot[1])+3.0 and at.distance_squared_to(spot[0])<49.0:
+			gone = maxf(now+0.3,float(spot[1])-randf()*0.7)
+	var look := Color(randf(),float(kind),gone,0.0)
 	multi.set_instance_custom_data(index,look)
 	_splat_at[index] = lift
 	_splat_look[index] = look

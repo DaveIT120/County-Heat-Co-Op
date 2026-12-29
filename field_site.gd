@@ -1071,6 +1071,8 @@ func fire(player: CharacterBody3D, accuracy: float, weapon: StringName, suppress
 	direction = direction.normalized()
 	var receiver: Vector3 = camera_origin + forward * 0.34 + view.global_basis.x * 0.13 - Vector3.UP * 0.24
 	var ejection: Vector3 = player.model.ejection_position(receiver, weapon) if player.third_person else receiver
+	if get_parent().secret.here():
+		get_parent().secret.shot(from,direction,weapon)
 	if multiplayer.is_server():
 		_resolve_shot(multiplayer.get_unique_id(), from, direction, weapon, accuracy, suppressed, muzzle_shot, ejection)
 	else:
@@ -1177,6 +1179,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	var targets := PackedInt32Array()
 	var threatened := {}
 	var confirmed := false
+	var lock_hit := &""
 	var vehicle_hits := {}
 	var right := direction.cross(Vector3.UP).normalized() if absf(direction.y) < 0.98 else Vector3.RIGHT
 	var up := right.cross(direction).normalized()
@@ -1223,6 +1226,9 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			break_window(collider,hit.shape,peer)
 		if collider and collider.has_meta("heist_camera") and get_parent().heist:
 			confirmed = get_parent().heist.damage_camera(collider.get_meta("heist_camera")) or confirmed
+		if collider and collider.has_meta("padlock") and lock_hit==&"":
+			lock_hit = collider.get_meta("padlock")
+			confirmed = true
 		if collider and collider.has_meta("security_camera"):
 			confirmed = get_parent().security.damage_camera(collider) or confirmed
 		if collider and collider.is_in_group("county_actor"):
@@ -1284,7 +1290,10 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	_notify_threatened(threatened,from)
 	var quiet: bool = suppressed and &"suppressor" in Catalog.choices(weapon, &"barrel")
 	# Mit Schalldämpfer hört kein NPC den Schuss. Ohne laufen Zivilisten weg, der Rest sieht nach.
-	if not quiet:
+	if lock_hit!=&"":
+		# Alle ringsum kommen nachsehen, statt wegzulaufen (county_locks.gd).
+		get_parent().locks.break_open(lock_hit,peer,quiet)
+	elif not quiet:
 		if population != null:
 			population.gunshot(from,peer)
 		get_parent().security.hear(from,21.0,peer)

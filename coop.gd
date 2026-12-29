@@ -79,6 +79,9 @@ var police_moves: Node3D
 var resting: Node3D
 var home_use: Node3D
 var ordnance: Node3D
+var laser: Node3D
+var locks: Node3D
+var secret: Node3D
 ## Besondere Figuren (county_extras.gd) und Aufträge mit Kontakten (county_quests.gd)
 var extras: Node3D
 var quests: Node3D
@@ -267,6 +270,15 @@ func _ready() -> void:
 	ordnance = preload("res://county_ordnance.gd").new()
 	add_child(ordnance)
 	ordnance.setup(self)
+	laser = preload("res://laser_beam.gd").new()
+	add_child(laser)
+	laser.setup(self)
+	locks = preload("res://county_locks.gd").new()
+	add_child(locks)
+	locks.setup(self)
+	secret = preload("res://secret_agent.gd").new()
+	add_child(secret)
+	secret.setup(self)
 	tanks = preload("res://county_tanks.gd").new()
 	add_child(tanks)
 	tanks.setup(self)
@@ -1650,6 +1662,8 @@ func _start_solo(message: String) -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	ordnance.reset_session()
+	locks.reset_session()
+	secret.reset_session()
 	tumble.reset_session()
 	characters.reset_session()
 	gangs.reset_session()
@@ -1706,6 +1720,8 @@ func _host() -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	ordnance.reset_session()
+	locks.reset_session()
+	secret.reset_session()
 	tumble.reset_session()
 	characters.reset_session()
 	gangs.reset_session()
@@ -1767,6 +1783,8 @@ func _join() -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	ordnance.reset_session()
+	locks.reset_session()
+	secret.reset_session()
 	tumble.reset_session()
 	characters.reset_session()
 	gangs.reset_session()

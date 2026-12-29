@@ -43,7 +43,7 @@ func run() -> void:
 	p.teleport_on_foot(at+Vector3.UP*0.95); await frames(20)
 	# Erster Schlag: k. o., nicht tot
 	var thief: Dictionary = w.characters.place(&"thief",at+Vector3(1.2,0,0)); await frames(5)
-	thief.actor.receive_strike(10,p.global_position,1,2.0)
+	thief.actor.receive_strike(80,p.global_position,1,2.0)
 	check(thief.actor.ko==1 and thief.actor.health==100,"erster Schlag: bewusstlos, nicht tot")
 	await frames(60); await shot("ko",thief.actor.global_position+Vector3(2.0,1.7,2.0),thief.actor.global_position)
 	p.teleport_on_foot(thief.actor.global_position+Vector3(0.8,0.95,0)); await frames(5)
@@ -55,17 +55,17 @@ func run() -> void:
 	check(await until(func(): return not w.extras.all.has(thief.id),900) and w.market.account(1).money>money,"Polizei nimmt den Dieb mit, es gibt Belohnung")
 	# Unbeteiligter wird losgemacht
 	var bob: Dictionary = w.extras.spawn(&"neighbor",at+Vector3(2,0,0),0.0,{"title":"Test","seed":3},{"phase":"calm","pause":0.0,"goal":at,"side":1.0,"next":0.0})
-	bob.actor.receive_strike(10,p.global_position,1,2.0); bob.actor.ko = 2
+	bob.actor.receive_strike(80,p.global_position,1,2.0); bob.actor.ko = 2
 	check(await until(func(): return bob.actor.ko==0,900) and bob.actor.health>0,"Unbeteiligte macht die Polizei los")
 	await clear()
 	# Zeuge ruft an
 	bob = w.extras.spawn(&"neighbor",at+Vector3(2,0,0),0.0,{"title":"Test","seed":3},{"phase":"calm","pause":0.0,"goal":at,"side":1.0,"next":0.0})
-	bob.actor.receive_strike(10,p.global_position,1,2.0)
+	bob.actor.receive_strike(80,p.global_position,1,2.0)
 	w.extras.spawn(&"tourist",at+Vector3(2,0,7),0.0,{"title":"Zeuge","seed":4},{"phase":"calm","pause":0.0,"goal":at+Vector3(2,0,7),"side":1.0,"next":0.0})
 	w.population._incident_cooldown.clear()
 	check(await until(func(): return w.population._pending_units.any(func(u): return u.role=="police" and u.peer==0) or w.population._dispatches.any(func(u): return u.role=="police" and u.peer==0),1200),"Zeuge ruft die Polizei")
 	# Noch ein Schlag tötet
-	bob.actor.receive_strike(10,p.global_position,1,2.0); await frames(2)
+	bob.actor.receive_strike(80,p.global_position,1,2.0); await frames(2)
 	check(not is_instance_valid(bob.actor) or bob.actor.health<=0,"zweiter Schlag am Boden tötet")
 	await clear()
 	# Häufigkeiten

@@ -71,10 +71,10 @@ static func rarity(id: StringName) -> int:
 static func entries(tab: String) -> Array[StringName]:
 	var result: Array[StringName] = []
 	match tab:
-		"Sammlerstücke": result.assign(Catalog.COLLECTORS.keys()+Catalog.KEEPSAKES.keys())
+		"Sammlerstücke": result.assign(Catalog.COLLECTORS.keys()+Catalog.KEEPSAKES.keys()+Catalog.GADGETS.keys())
 		"Waffen":
 			result.assign(Catalog.WEAPONS.keys())
-			result.append_array(Catalog.Valuables.MELEE+Catalog.THROWN.keys())
+			result.append_array(Catalog.Valuables.MELEE.filter(func(id): return not Catalog.GADGETS.has(id))+Catalog.THROWN.keys())
 			_by_rarity(result)
 		"Aufsätze": result.assign(Catalog.PARTS.keys())
 		"Munition": result.assign(Catalog.AMMO.keys())
@@ -117,6 +117,8 @@ static func status(id: StringName, market: Node, peer: int) -> Dictionary:
 		return {"state":State.MISSING,"note":"Irgendwo in County Heat"}
 	if Catalog.CarMods.is_mod(id):
 		return {"state":State.MISSING,"note":"Werkstätten, Autohäuser, getunte Autos"}
+	if Catalog.GADGETS.has(id):
+		return {"state":State.MISSING,"note":"Irgendwo in County Heat"}
 	if Catalog.KEEPSAKES.has(id):
 		return {"state":State.MISSING,"note":"Belohnung einer Mission"}
 	if Catalog.WEAPONS.has(id) or Catalog.PARTS.has(id) or Catalog.AMMO.has(id) or Catalog.THROWN.has(id):

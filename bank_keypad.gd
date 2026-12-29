@@ -29,10 +29,10 @@ func _ready() -> void:
 	hide()
 
 
-func begin(action: StringName) -> void:
+func begin(action: StringName, title := "Tresor · vierstelligen Code eingeben") -> void:
 	target = action
 	entry.clear()
-	message.text = "Tresor · vierstelligen Code eingeben"
+	message.text = title
 	entry.grab_focus()
 
 

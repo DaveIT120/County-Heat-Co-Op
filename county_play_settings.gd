@@ -6,6 +6,9 @@ const FILE := "user://county_play.cfg"
 const STEALTH := ["Waffe ersetzt das Würgen","Beides zur Wahl (Mausrad)"]
 ## Lautlos töten mit Nahkampfwaffe in der Hand: nur die Art der Waffe, oder zusätzlich mit bloßen Händen.
 static var both_stealth := false
+## Mit leeren Händen: Die Nahkampfwaffe aus Platz 4 wird für die Hinrichtung gezogen, statt die Fäuste zu nehmen.
+static var tool_finishes := true
+const FINISH := ["Nahkampfwaffe ersetzt die Fäuste","Mit den Fäusten"]
 
 
 static func setup(fields: VBoxContainer) -> void:
@@ -32,6 +35,22 @@ static func setup(fields: VBoxContainer) -> void:
 	talk.toggled.connect(func(on: bool) -> void:
 		Voices.chatter = on
 		saved.set_value("play","chatter",on)
+		saved.save(FILE))
+	tool_finishes = bool(saved.get_value("play","tool_finishes",true))
+	var heading := Label.new()
+	heading.text = "Hinrichten mit leeren Händen"
+	fields.add_child(heading)
+	fields.move_child(heading,5)
+	var finish := OptionButton.new()
+	for text in FINISH:
+		finish.add_item(text)
+	finish.select(int(not tool_finishes))
+	finish.custom_minimum_size = Vector2(220,0)
+	fields.add_child(finish)
+	fields.move_child(finish,6)
+	finish.item_selected.connect(func(index: int) -> void:
+		tool_finishes = index==0
+		saved.set_value("play","tool_finishes",tool_finishes)
 		saved.save(FILE))
 	choice.item_selected.connect(func(index: int) -> void:
 		both_stealth = index==1

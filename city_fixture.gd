@@ -15,6 +15,11 @@ var _door_motion: Tween
 var _loose_target: Area3D
 var _loot_marker: MeshInstance3D
 
+func _enter_tree() -> void:
+	# Damit county_locks.gd sieht, was abgeschlossen sein kann.
+	add_to_group("lockable")
+
+
 func build_door(width: float, height: float, season := 0) -> void:
 	kind = "door"
 	doorway_width = width

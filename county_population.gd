@@ -2967,7 +2967,7 @@ func publish_actor(actor: Citizen) -> void:
 		var body_id: String = world.bodies.new_id(actor)
 		if actor.has_meta("gang"):
 			world.bodies.quiet[body_id] = true
-		elif (actor.wound&128)==0 and not world.bodies.quiet.has(body_id):
+		elif (actor.wound&(128|world.gore.BRIEF))==0 and not world.bodies.quiet.has(body_id):
 			world.gore.add_scene(actor.global_position,actor.last_attacker)
 		# Wer im Wagen stirbt, fällt aus der Tür. Mitten in der Karosserie hinge die Leiche fest.
 		var fallen := actor.global_position

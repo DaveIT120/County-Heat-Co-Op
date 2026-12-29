@@ -37,7 +37,7 @@ func run() -> void:
 		var entry: Dictionary = w.brawl.fights[1]; entry.skill = 0.0; var lost := []
 		for hand in 2:
 			entry.hp = 90.0; entry.guard = ""; entry.beat.kind = "rest"; entry.tilt = 0.0; var before: float = entry.hp; w.brawl._land(1,1,hand,1.0); lost.append(before-float(entry.hp))
-		check(lost[1]>lost[0]*1.3 if item!=&"brass_knuckles" else is_equal_approx(lost[0],lost[1]) and lost[0]>14.0,"%s: links %.0f, rechts %.0f" % [item,lost[0],lost[1]])
+		check(lost[1]>lost[0]*1.3 if item!=&"brass_knuckles" else is_equal_approx(lost[0],lost[1]) and lost[0]>13.0,"%s: links %.0f, rechts %.0f" % [item,lost[0],lost[1]])
 		entry.hp = 400.0; entry.beat = {"kind":"rest","type":0,"side":1,"since":w.clock.seconds(),"secs":9.0}; w.brawl.set_meta("test",true); await frames(30)
 		if foe.uniform: check(is_instance_valid(foe.body) and foe.body._carried_id==&"baton","Polizist hält den Schlagstock")
 		w.brawl._wait = 0.0; w.brawl.throw(1,1,1.0); await frames(8); await shot("%s_ich" % item); var m: Vector3 = (foe.global_position+p.global_position)*0.5; await shot("%s_seite" % item,m+Vector3(2.6,0.9,0.0),m+Vector3.UP*0.2) if item in [&"bat",&"katana"] else null

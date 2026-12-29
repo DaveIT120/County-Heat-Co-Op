@@ -898,6 +898,19 @@ func set_carried_item(item: StringName) -> void:
 			_carry_twin.rotation = _carry_anchor.rotation
 			_carry_twin.scale = _carry_model.scale
 			Items.build(_carry_twin,item,true)
+		elif item==&"spy_watch":
+			# Um das linke Handgelenk statt in die rechte Hand.
+			_carry_model.hide()
+			_carry_twin = Props.pivot(_forearms[0],Vector3(0,-0.185,0))
+			_carry_twin.basis = Basis(Vector3.FORWARD,Vector3.LEFT,Vector3.UP)
+			preload("res://melee_arms.gd").watch(_carry_twin,Vector2(0.128,0.128))
+	if is_instance_valid(_watch_root):
+		_watch_root.visible = item!=&"spy_watch"
+
+
+## Laseraustritt der Uhr in der Welt.
+func watch_outlet() -> Vector3:
+	return _carry_twin.to_global(Vector3(0,0.075,-0.035)) if _carried_id==&"spy_watch" and is_instance_valid(_carry_twin) else _forearms[0].to_global(Vector3(0,-0.24,-0.05))
 
 
 func raise_hands() -> void:
@@ -1334,6 +1347,10 @@ func _pose_execution(share: float, style: int) -> void:
 	_hips.rotation.x = 0.0
 	if style==13:
 		return
+	if style==19:
+		# Kniet sich über den Liegenden.
+		_hips.position.y -= 0.30*smoothstep(0.0,0.35,share*2.35)*(1.0-smoothstep(1.95,2.35,share*2.35))
+		_torso.rotation.x -= 0.30
 	# Beine gerade, Füße am Boden; nur wer eben noch geduckt war, richtet sich aus den Knien auf. Beim
 	# Herantreten laufen sie.
 	var sunk := clampf(-0.02-_hips.position.y,0.0,0.45)
@@ -1376,6 +1393,25 @@ func _pose_killer(share: float, style: int) -> void:
 		_torso.rotation.y = sin(time*8.0)*0.05*hold
 		_reach_hand(1,Vector3(0.02,0.46,-0.62),hold)
 		_reach_hand(0,Vector3(-0.06,0.60,-0.44),hold)
+		return
+	if style==Execution.BURN:
+		# Rechte Hand am Kragen, das linke Handgelenk mit der Uhr vor dem Gesicht.
+		var near := smoothstep(0.10,0.55,time)*(1.0-smoothstep(2.25,2.70,time))
+		_hips.rotation.x = -0.14*near
+		_reach_hand(1,Vector3(0.10,0.02,-0.46),near)
+		_reach_hand(0,Vector3(-0.06,0.30+sin(time*37.0)*0.004,-0.30),near)
+		return
+	if style in [Execution.SEAR,Execution.IMPALE]:
+		var part := Execution.sneak(style,time)
+		_hips.rotation.x = -0.05-part.z*0.10
+		if style==Execution.SEAR:
+			_reach_hand(1,Vector3(0.05,0.58,-0.42),part.x)
+			_reach_hand(0,Vector3(-0.09,0.44,-0.22).lerp(Vector3(-0.03,0.50,-0.25),part.y),part.x)
+			return
+		_reach_hand(0,Vector3(-0.05,0.58,-0.40),part.x)
+		_reach_hand(1,Vector3(0.22,0.16,-0.20).lerp(Vector3(0.30,0.12,0.02),part.y).lerp(Vector3(0.10,0.16,-0.30),part.z),1.0)
+		_torso.rotation.y = part.y*(1.0-part.z)*-0.35+part.z*0.20
+		_carry_anchor.global_basis = _torso.global_basis.orthonormalized()*Basis.looking_at(Vector3(-0.05*part.z,0.05,-1.0).normalized(),Vector3.UP)
 		return
 	if style in [Execution.SLIT,Execution.SLASH,Execution.CRACK,Execution.CLUB]:
 		var part := Execution.sneak(style,time)
@@ -1424,7 +1460,7 @@ func _pose_killer(share: float, style: int) -> void:
 		_reach_hand(1,Vector3(0.10,-0.10,-0.36),point)
 		_reach_hand(0,Vector3(-0.04,-0.10,-0.36),point*0.9)
 		return
-	if style in [Execution.KNIFE,Execution.FISTS]:
+	if Execution.SWINGS.has(style):
 		var fists := Execution.swing(style,time)
 		if _carried_id in Catalog.Valuables.MELEE:
 			_pose_melee(fists)
@@ -1455,7 +1491,7 @@ func pose_choked(delta: float, time: float, style := 5) -> void:
 	const Execution := preload("res://county_execution.gd")
 	if style!=Execution.CHOKE:
 		var held := smoothstep(0.05,0.30,time)
-		if style==Execution.CLUB:
+		if style in [Execution.CLUB,Execution.IMPALE]:
 			# Merkt nur noch die Hand auf der Schulter.
 			_head.rotation = Vector3(0,0.55*smoothstep(0.35,0.80,time),0)
 			_torso.rotation = Vector3(0.05*held,0.12*held,0)
@@ -1597,6 +1633,14 @@ func _carry_low(share: float, stride: float) -> void:
 
 ## Nahkampfwaffe: Haltungen in melee_input.gd.
 func _pose_melee(fists: Vector3) -> void:
+	if _carried_id==&"spy_watch":
+		if fists.x==0.0 and fists.y>0.0:
+			# Zielt über das linke Handgelenk, die rechte Hand stützt es.
+			_reach_hand(0,Vector3(-0.02,0.53,-0.44),fists.y)
+			_reach_hand(1,Vector3(0.09,0.40,-0.28),fists.y*0.95)
+		elif absf(fists.y)>0.003 or fists.z>0.003:
+			_pose_fists(fists)
+		return
 	if _melee_ready>=1.0:
 		_ready_melee(fists)
 		return

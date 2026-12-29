@@ -46,6 +46,12 @@ func _set_guard(peer: int, active: bool) -> void:
 
 
 func strike(direction: Vector3, heavy: bool) -> void:
+	var secret: Node3D = site.get_parent().secret
+	if secret.here():
+		var me: CharacterBody3D = site._pickup_player(multiplayer.get_unique_id())
+		var arm: StringName = me.gear.held_item
+		if secret.strike(me.global_position+Vector3.UP*0.44,direction,REACH+Arms.value(arm,1,"reach",0.0),(20.0 if heavy else 11.0)*Arms.harm(arm,1,0)*1.4):
+			return
 	if multiplayer.is_server():
 		_resolve(multiplayer.get_unique_id(), direction, heavy)
 	else:
@@ -104,7 +110,7 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 		if population != null and collider.health>0 and not collider.uniform and site.get_parent().crime.masked(peer):
 			population.vision_alert(collider,peer,from,true)
 	elif collider.is_in_group("county_actor"):
-		var damage := (22 if heavy else 10) + (11 if using_tool else 0)
+		var damage := (11 if heavy else 6) + (4 if using_tool else 0)
 		if collider.receive_strike(damage,from,peer,3.8 if heavy else 2.4,heavy,Arms.blade(held)):
 			site.hit_feedback(peer,&"melee")
 			if population != null:

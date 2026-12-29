@@ -34,7 +34,7 @@ func run() -> void:
 	const S := Vector3(3,0.1,14)
 	p.teleport_on_foot(S+Vector3(0,0.95,0)); await frames(10)
 	var man := person(81,S+Vector3(0,0,-1.5)); await frames(10)
-	man.receive_strike(12,p.global_position,1,1.0); await frames(4)
+	man.receive_strike(80,p.global_position,1,1.0); await frames(4)
 	check(man.ko==1 and w.brawl._dolls.has(man) and not man.body.visible,"Faustschlag: schlaffe Ragdoll")
 	await shot("ko1",S+Vector3(3,1.6,1),S+Vector3(0,0.4,-1.5)); await frames(90); await shot("ko2",S+Vector3(3,1.6,1),man.global_position+Vector3.UP*0.2)
 	check(man.global_position.distance_to(w.brawl._dolls[man].torso().global_position)<0.7,"Figur bleibt bei der Puppe (%.2f)" % man.global_position.distance_to(w.brawl._dolls[man].torso().global_position))
@@ -48,11 +48,11 @@ func run() -> void:
 	var id: String = w.bodies.carried_by(1); w.storage.request_stow(w.storage.near(p,true)); await frames(200)
 	check(w.bodies._bodies.has(id) and w.bodies._bodies[id].store=="test_x","im Container verschwunden"); check(w.gore._scenes.size()==scenes and w.crime.wanted(1)==0,"kein Tatort, kein Mord")
 	# Wieder aufwachen
-	var other := person(82,S+Vector3(-4,0,-1.5)); await frames(10); p.teleport_on_foot(S+Vector3(-4,0.95,0)); other.receive_strike(12,p.global_position,1,1.0); await frames(60)
+	var other := person(82,S+Vector3(-4,0,-1.5)); await frames(10); p.teleport_on_foot(S+Vector3(-4,0.95,0)); other.receive_strike(80,p.global_position,1,1.0); await frames(60)
 	for entry in w.knockout.fallen: entry.until = 0.0
 	await frames(60); check(other.ko==0 and not w.brawl._dolls.has(other) and other.body.visible,"wacht wieder auf"); await frames(60); check(other.low<0.1,"und steht auf")
 	# Bewusstlosen töten: Leiche übernimmt die Lage
-	var third := person(83,S+Vector3(-8,0,-1.5)); await frames(10); p.teleport_on_foot(S+Vector3(-8,0.95,0)); third.receive_strike(12,p.global_position,1,1.0); await frames(90)
+	var third := person(83,S+Vector3(-8,0,-1.5)); await frames(10); p.teleport_on_foot(S+Vector3(-8,0.95,0)); third.receive_strike(80,p.global_position,1,1.0); await frames(90)
 	var lies: Vector3 = w.brawl._dolls[third].torso().global_position; third.receive_strike(50,p.global_position,1,1.0); await frames(3)
 	var corpse: Node3D = w.bodies._bodies[w.bodies.latest()].corpse
 	check(third.health<=0 and corpse.torso().global_position.distance_to(lies)<0.5 and not w.brawl._dolls.has(third),"tot: bleibt liegen, wo er lag (%.2f)" % corpse.torso().global_position.distance_to(lies))

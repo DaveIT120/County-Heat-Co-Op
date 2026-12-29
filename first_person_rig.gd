@@ -307,6 +307,10 @@ func _connect_arms(spread: float) -> void:
 		var wrist := joints[2]
 		if index==0:
 			_place_watch(elbow,wrist)
+			if _carried_id==&"spy_watch" and is_instance_valid(_carried):
+				var along := (elbow-wrist).normalized()
+				var up := (Vector3.UP*0.8+Vector3.BACK*0.6).slide(along).normalized()
+				_carried.transform = Transform3D(Basis(up.cross(along),up,along),wrist+along*0.050)
 		if _cut==&"tee":
 			_segment(_upper_arms[index], shoulder, elbow)
 			_segment(_forearms[index], elbow, wrist)
@@ -328,6 +332,15 @@ func _place_watch(elbow: Vector3, wrist: Vector3) -> void:
 	var along := (elbow-wrist).normalized()
 	var up := (Vector3.UP*0.8+Vector3.BACK*0.6).slide(along).normalized()
 	_wrist_watch.transform = Transform3D(Basis(up.cross(along),up,along),wrist+along*0.055)
+
+
+## Laseraustritt der Uhr, umgerechnet wie barrel_in_world().
+func watch_in_world(view: Camera3D) -> Vector3:
+	if _carried_id!=&"spy_watch" or not is_instance_valid(_carried) or not _surface.visible:
+		return Vector3.INF
+	var at: Vector3 = _carried.global_transform*Vector3(0,0.062,-0.050)
+	var widen := tan(deg_to_rad(view.fov*0.5))/tan(deg_to_rad(VIEWMODEL_FOV*0.5))
+	return view.global_transform*Vector3(at.x*widen,at.y*widen,at.z)
 
 
 func _segment(segment: MeshInstance3D, start: Vector3, end: Vector3, thickness := 1.0) -> void:
@@ -485,7 +498,10 @@ func set_carried_item(item: StringName) -> void:
 	if item != &"":
 		_carried = Props.pivot(_rig, Vector3(0.11, -0.23, -0.69))
 		_carried.rotation_degrees = Vector3(8, -15, 2)
-		Items.build(_carried, item, true)
+		if item==&"spy_watch":
+			preload("res://melee_arms.gd").watch(_carried,Vector2(0.108,0.098))
+		else:
+			Items.build(_carried, item, true)
 		if item==&"brass_knuckles":
 			_carried_twin = Props.pivot(_rig, Vector3.ZERO)
 			Items.build(_carried_twin, item, true)
@@ -624,12 +640,13 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		fists.z = 1.0
 	var executing := service.x >= 0.0 and service.y <= -20.0
 	var servicing := service.x >= 0.0 and not executing
+	var style := int(-service.y)-20 if executing else -1
 	if executing:
-		fists = Execution.swing(int(-service.y)-20, Execution.seconds(int(-service.y)-20, service.x)) if service.y<=-22.0 and service.y>-24.0 else Vector3.ZERO
+		fists = Execution.swing(style, Execution.seconds(style, service.x)) if Execution.SWINGS.has(style) else Vector3.ZERO
 	var stowing := executing and service.y==-30.0
 	var stomping := executing and service.y==-33.0
-	var sneaking := executing and service.y<=-27.0 and service.y>-32.0 and not stowing
-	var choking := executing and service.y<=-25.0 and service.y>-32.0 and not sneaking and not stowing
+	var sneaking := executing and style!=Execution.CHOKE and style in Execution.SILENT
+	var choking := style in [Execution.CHOKE,Execution.CARRY]
 	_weapon.visible = _pistol_held and not servicing and not choking and not stowing and not stomping
 	# Die zweite Waffe verschwindet immer zusammen mit der ersten.
 	if is_instance_valid(_twin):
@@ -640,6 +657,8 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_carried.visible = not servicing and not choking and not stowing
 	if is_instance_valid(_carried_twin):
 		_carried_twin.visible = _carried.visible
+	if is_instance_valid(_wrist_watch):
+		_wrist_watch.visible = _carried_id!=&"spy_watch"
 	_update_service_prop(service_item if servicing and (service.x>=0.30 or service.y<0.0) else &"")
 	_crouching = posture.x
 	var can_aim := visible_view and _pistol_held and action == &"" and not _customizing
@@ -717,6 +736,17 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_boot.visible = stomping and visible_view
 	if stomping:
 		_pose_stomp(Execution.stomp(Execution.seconds(Execution.STOMP, service.x)))
+		return
+	if style==Execution.BURN:
+		# Kragen in der rechten Hand, das linke Handgelenk vor dem Gesicht.
+		var time := Execution.seconds(style, service.x)
+		var near := smoothstep(0.10,0.55,time)*(1.0-smoothstep(2.25,2.70,time))
+		var shake := Vector3(sin(time*43.0),cos(time*37.0),0)*0.002*near
+		_left.position = Vector3(-0.26,-0.36,-0.44).lerp(Vector3(-0.075,-0.155,-0.44),near)+shake
+		_left.rotation = Vector3(0.12,0.10,0)*near
+		_right.position = Vector3(0.27,-0.36,-0.44).lerp(Vector3(0.12,-0.27,-0.66),near)
+		_right.rotation = Vector3(0.35,-0.25,0.35)*near
+		_connect_arms(0.16)
 		return
 	if sneaking:
 		_pose_sneak(int(-service.y)-20, Execution.seconds(int(-service.y)-20, service.x))
@@ -828,6 +858,8 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 					_carried.position.y -= 0.13
 				_right.position = _carried.position + Vector3(grip,-0.08,0.05)
 				_left.position = _carried.position + Vector3(-grip,-0.08,0.05)
+			elif _carried_id in Catalog.Valuables.MELEE and action in [&"pickup",&"inspect"]:
+				_pose_show(action_progress())
 			elif _carried_id in Catalog.Valuables.MELEE:
 				_pose_melee(fists,executing)
 			elif throw_charge >= 0.0:
@@ -1124,6 +1156,21 @@ func _fist(at: Vector3, grip: Vector3, side: float) -> Basis:
 ## Nahkampfwaffe in der Hand: Haltungen in melee_input.gd.
 func _pose_melee(fists: Vector3, executing: bool) -> void:
 	var sway := Vector3(sin(_phase)*0.010,cos(_phase*2.0)*0.007,0.0)*_motion
+	if _carried_id==&"spy_watch":
+		_left.position = Vector3(-0.19,-0.215,-0.50)+sway
+		_right.position = Vector3(0.215,-0.29,-0.56)-sway
+		_left.rotation = Vector3(0.25,-0.45,-0.10)
+		_right.rotation = Vector3(0.10,0.07,0.10)
+		if fists.x==0.0 and fists.y>0.0:
+			# Über das Zifferblatt hinweg gezielt, die rechte Hand stützt das Gelenk von unten.
+			_both_hands = true
+			_left.position = _left.position.lerp(Vector3(-0.015,-0.135,-0.56),fists.y)
+			_left.rotation = _left.rotation.lerp(Vector3(-0.05,0.0,0.0),fists.y)
+			_right.position = _right.position.lerp(Vector3(0.075,-0.215,-0.44),fists.y)
+			_right.rotation = _right.rotation.lerp(Vector3(0.30,0.75,0.45),fists.y)
+		elif absf(fists.y)>0.003 or fists.z>0.003:
+			_pose_fists(fists)
+		return
 	if _carried_id==&"brass_knuckles":
 		for index in 2:
 			var side := -1.0 if index==0 else 1.0
@@ -1165,6 +1212,75 @@ func _pose_melee(fists: Vector3, executing: bool) -> void:
 		_left.position += Vector3(hand_drag.y*0.17,-hand_drag.z*0.17,0.05)
 
 
+## Zum ersten Mal aufgehoben oder ausgiebig angesehen: hochnehmen, drehen, einmal wirbeln, in die Kampfhaltung.
+func _pose_show(p: float) -> void:
+	var up := smoothstep(0.0,0.15,p)
+	var out := smoothstep(0.84,1.0,p)
+	var shown := up*(1.0-out)
+	var breath := Vector3(sin(p*9.0)*0.004,cos(p*7.0)*0.004,0)
+	if _carried_id==&"spy_watch":
+		# Handgelenk vors Gesicht, zweimal antippen, die Linse glimmt auf, Faust ballen.
+		var tap := maxf(sin(PI*clampf((p-0.30)/0.10,0.0,1.0)),sin(PI*clampf((p-0.43)/0.10,0.0,1.0)))
+		var stretch := smoothstep(0.56,0.64,p)*(1.0-smoothstep(0.76,0.84,p))
+		_left.position = Vector3(-0.27,-0.42,-0.46).lerp(Vector3(0.045,-0.075,-0.40),up).lerp(Vector3(-0.02,-0.12,-0.60),stretch).lerp(Vector3(-0.19,-0.215,-0.50),out)+breath
+		_left.rotation = Vector3(0.10,-0.9*shown*(1.0-stretch),-0.10)
+		_right.position = Vector3(0.27,-0.38,-0.46).lerp(Vector3(0.125,-0.035,-0.325)+Vector3(-0.02,-0.018,0)*tap,smoothstep(0.18,0.28,p)*(1.0-smoothstep(0.52,0.60,p)))
+		_right.rotation = Vector3(0.15,0.75,0.35)*shown
+		_both_hands = true
+		return
+	if _carried_id==&"brass_knuckles":
+		# Fäuste gegeneinander, dass es klirrt, dann beide Seiten zeigen.
+		var clap := maxf(sin(PI*clampf((p-0.24)/0.14,0.0,1.0)),sin(PI*clampf((p-0.42)/0.14,0.0,1.0)))
+		var roll := sin(PI*clampf((p-0.58)/0.26,0.0,1.0))
+		for index in 2:
+			var side := -1.0 if index==0 else 1.0
+			var hand := _left if index==0 else _right
+			var guard := Melee.boxing(side,Vector3(1,0,0),false)
+			hand.position = Vector3(side*0.27,-0.42,-0.46).lerp(Vector3(side*(0.165-0.092*clap),-0.085,-0.45),up).lerp(guard,out)+breath*side
+			hand.rotation = Vector3(0.5,side*(0.24+0.95*clap),side*(0.16+roll*1.15))
+			var ring := _carried_twin if index==0 else _carried
+			if is_instance_valid(ring):
+				ring.transform = hand.transform*Transform3D(Basis.IDENTITY,Vector3(0,0.010,-0.052))
+		_both_hands = clap>0.05
+		return
+	var rest := Melee.grip(_carried_id,Vector3.ZERO,false)
+	var two := Melee.two_handed(_carried_id)
+	# Quer vor das Gesicht gelegt und langsam um die eigene Achse gedreht.
+	var hold_at := Vector3(0.20,-0.115,-0.47) if two else Vector3(0.145,-0.095,-0.46)
+	var across := Vector3(-0.93,0.33,-0.16).normalized()
+	var at: Vector3 = Vector3(0.24,-0.46,-0.42).lerp(hold_at,up)
+	var toward: Vector3 = Vector3(-0.1,0.35,-0.93).slerp(across,up).normalized()
+	var roll := (smoothstep(0.16,0.34,p)-smoothstep(0.36,0.50,p))*1.9
+	var cut := smoothstep(0.52,0.58,p)
+	var spin := 0.0
+	if two:
+		# Ausholen und einmal quer durchziehen.
+		at = at.lerp(Vector3(0.27,-0.02,-0.40),cut).lerp(Vector3(-0.03,-0.17,-0.52),smoothstep(0.62,0.70,p))
+		toward = toward.slerp(Vector3(0.55,0.70,0.45).normalized(),cut).slerp(Vector3(-0.80,0.12,-0.58).normalized(),smoothstep(0.62,0.70,p)).normalized()
+	else:
+		# Einmal überschlagen lassen und wieder auffangen.
+		at = at.lerp(Vector3(0.16,-0.13,-0.48),cut)
+		toward = toward.slerp(rest[1],cut).normalized()
+		spin = TAU*smoothstep(0.58,0.76,p)
+	at = at.lerp(rest[0],out)
+	toward = toward.slerp(rest[1],out).normalized()
+	_right.position = at+breath*shown
+	var toss := sin(PI*clampf((p-0.58)/0.18,0.0,1.0)) if not two else 0.0
+	_carried.position = _right.position+Vector3(0,0.085,0)*toss
+	_carried.basis = Melee.hold(_carried_id,toward)*Basis(Vector3.FORWARD,roll)*Basis(Vector3.RIGHT,-spin)
+	_right.basis = _fist(_right.position,toward,1.0) if not Melee.GRIPS.has(_carried_id) else Basis.from_euler(Vector3(0.95,-0.12,0.10))
+	if two:
+		_both_hands = true
+		_carried.position = _right.position-toward*0.045
+		_left.position = _right.position-toward*Melee.SPACING
+		_left.basis = _fist(_left.position,toward,-1.0)
+	else:
+		# Die linke Hand fährt über die Waffe.
+		var stroke := smoothstep(0.18,0.44,p)*(1.0-smoothstep(0.46,0.56,p))
+		_left.position = Vector3(-0.24,-0.34,-0.50).lerp(Vector3(-0.155,-0.155,-0.47),stroke)
+		_left.rotation = Vector3(0.25,-0.35,0.30)
+
+
 ## Lautlos von hinten: Messer am Hals, Schlagring in Niere und Schläfe, Taschenlampe auf den Hinterkopf.
 func _pose_sneak(style: int, time: float) -> void:
 	var part := Execution.sneak(style, time)
@@ -1178,6 +1294,15 @@ func _pose_sneak(style: int, time: float) -> void:
 		right = right.lerp(throat+out*0.36, part.y).lerp(throat+out*0.155, part.z)
 		toward = toward.lerp(-out, part.y)
 		left = _neck*Vector3(0.12, 0.075, -0.06) if _neck_known else Vector3(-0.075, -0.045, -0.50)
+	elif style==Execution.SEAR:
+		# Rechte Hand auf dem Mund, die Uhr dicht am Nacken.
+		right = _neck*Vector3(0.05,0.075,-0.07) if _neck_known else Vector3(0.09,-0.06,-0.50)
+		left = Vector3(-0.17,-0.17,-0.36).lerp(Vector3(-0.075,-0.145,-0.36),part.y)+Vector3(sin(time*41.0),cos(time*35.0),0)*0.002*part.y
+	elif style==Execution.IMPALE:
+		# Weit zurück, dann mit dem ganzen Gewicht durch den Rücken.
+		right = Vector3(0.24,-0.25,-0.42).lerp(Vector3(0.30,-0.24,-0.24),part.y).lerp(Vector3(0.10,-0.27,-0.56),part.z)
+		toward = Vector3(-0.16*part.y,0.05,-1.0)
+		left = _neck*Vector3(-0.05,0.075,-0.07) if _neck_known else Vector3(-0.09,-0.06,-0.50)
 	elif style==Execution.SLASH:
 		# Die Klinge liegt quer am Hals und wird zum eigenen Körper hin durchgezogen.
 		var frame := _neck if _neck_known else Transform3D(Basis(Vector3.UP,-1.2),Vector3(0.0,-0.10,-0.52))
@@ -1190,6 +1315,13 @@ func _pose_sneak(style: int, time: float) -> void:
 		if style==Execution.CRACK and time<0.80:
 			var jab := Execution.swing(style, time).y
 			right = Vector3(0.27, -0.27, -0.40 - minf(0.0, jab) * 0.10).lerp(Vector3(0.10, -0.25, -0.66), clampf(jab, 0.0, 1.0))
+	if style==Execution.SEAR:
+		_right.position = Vector3(0.27,-0.34,-0.44).lerp(right,part.x)
+		_right.rotation = Vector3(0.25,0.55,-0.20)*part.x
+		_left.position = left
+		_left.rotation = Vector3(-0.05,-0.05,0)
+		_connect_arms(0.18)
+		return
 	if style in [Execution.SLIT, Execution.SLASH] and not _neck_known and time>1.0:
 		# Er ist tot und wird schon unter den Armen gehalten.
 		right = Vector3(0.225, -0.335, -0.42)
@@ -1198,7 +1330,7 @@ func _pose_sneak(style: int, time: float) -> void:
 	_right.rotation = Vector3(lerpf(0.95, 0.30, part.z), -0.12, 0.10) if style not in [Execution.SLIT, Execution.SLASH] else Vector3(0.45, 0.95*part.y, 0.15)
 	_left.position = Vector3(-0.27, -0.34, -0.44).lerp(left, part.x)
 	_left.rotation = Vector3(0.25, -0.40, 0.40)*part.x
-	if not is_instance_valid(_carried):
+	if not is_instance_valid(_carried) or _carried_id==&"spy_watch":
 		pass
 	elif style==Execution.CRACK:
 		_carried.transform = _right.transform*Transform3D(Basis.IDENTITY, Vector3(0, 0.010, -0.052))
@@ -1299,6 +1431,20 @@ func play_action(next: StringName) -> void:
 		_timeline.tween_interval(_action_duration * (cue - 0.10))
 		_timeline.tween_callback(animation_cue.emit.bind(&"pair_latch"))
 		_timeline.tween_interval(_action_duration * (1.0 - cue))
+		_timeline.finished.connect(_finish_action.bind(next))
+		return
+	if not _pistol_held and _carried_id!=&"":
+		# Nahkampfwaffe: Die Haltung kommt aus _pose_show(), hier laufen Zeit und Geräusche.
+		_action_duration = 2.9
+		if action==&"pickup":
+			for bar in _letterbox:
+				bar.show()
+		var at := 0.0
+		for cue: Array in {&"spy_watch":[[0.08,&"cloth"],[0.35,&"latch"],[0.48,&"latch"],[0.60,&"laser_on"]],&"brass_knuckles":[[0.08,&"cloth"],[0.31,&"coin_impact"],[0.49,&"coin_impact"]]}.get(_carried_id,[[0.08,&"cloth"],[0.60,&"swish"],[0.76,&"latch"]]):
+			_timeline.tween_interval((float(cue[0])-at)*_action_duration)
+			_timeline.tween_callback(animation_cue.emit.bind(cue[1]))
+			at = cue[0]
+		_timeline.tween_interval((1.0-at)*_action_duration)
 		_timeline.finished.connect(_finish_action.bind(next))
 		return
 	match action:

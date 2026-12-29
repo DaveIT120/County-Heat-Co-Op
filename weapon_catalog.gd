@@ -23,6 +23,10 @@ const COLLECTORS := {
 const KEEPSAKES := {
 	&"vespers_hat": {"where":"Belohnung für den Auftrag „Das Uhrwerk“","text":"Vespers alter Zylinder. Er hat ihn dir nach dem ersten Uhrwerk-Auftrag überlassen."},
 }
+## Sammlerstücke, die keine Schusswaffe und keine Kleidung sind.
+const GADGETS := {
+	&"spy_watch": {"where":"Ein Mann, den es offiziell nicht gibt","text":"Armbanduhr mit eingebautem Laser. Rechtsklick zielt und zoomt, Linksklick brennt: durch Schlösser, Glas und alles, was zu nah kommt. Lautlos."},
+}
 ## Waffen, die man paarweise trägt.
 const PAIRS := [&"gold_revolvers"]
 
@@ -178,6 +182,8 @@ static func item(id: StringName) -> Dictionary:
 		return {"name":"Tresornotiz","stack":1,"rarity":1,"description":"Handschriftlicher Tresorcode: %s" % String(id).right(4)}
 	if Valuables.ITEMS.has(id):
 		var v: Array = Valuables.ITEMS[id]
+		if GADGETS.has(id):
+			return {"name":v[0],"stack":1,"size":v[2],"rarity":COLLECTOR,"value":0,"description":GADGETS[id].text}
 		return {"name":v[0],"stack":v[1],"size":v[2],"rarity":v[3],"value":v[5],"description":"%s  ·  Richtwert: %d" % [v[4],v[5]]}
 	if CarMods.is_mod(id):
 		return CarMods.item(id)
@@ -218,7 +224,7 @@ static func item(id: StringName) -> Dictionary:
 
 
 static func is_collector(id: StringName) -> bool:
-	return COLLECTORS.has(id) or KEEPSAKES.has(id)
+	return COLLECTORS.has(id) or KEEPSAKES.has(id) or GADGETS.has(id)
 
 
 static func rarity_color(level: int) -> Color:

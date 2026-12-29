@@ -195,7 +195,13 @@ func set_aim_display(optical_crosshair: bool, magnification: int, scope_only := 
 	queue_redraw()
 
 
-func set_throw_charge(value: float) -> void:
+var _charge_name := "WURFKRAFT"
+
+
+func set_throw_charge(value: float, caption := "WURFKRAFT") -> void:
+	if caption!=_charge_name:
+		_charge_name = caption
+		queue_redraw()
 	if not is_equal_approx(value, _throw_charge):
 		_throw_charge = value
 		queue_redraw()
@@ -394,7 +400,7 @@ func _draw() -> void:
 	if _throw_charge >= 0.0:
 		var power_pos := center + Vector2(-60, 59)
 		_pen.draw_rect(Rect2(power_pos, Vector2(120, 26)), PANEL)
-		_pen.draw_string(ThemeDB.fallback_font, power_pos + Vector2(0, 14), "WURFKRAFT", HORIZONTAL_ALIGNMENT_CENTER, 120, 11, TEXT)
+		_pen.draw_string(ThemeDB.fallback_font, power_pos + Vector2(0, 14), _charge_name, HORIZONTAL_ALIGNMENT_CENTER, 120, 11, TEXT)
 		_pen.draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112, 4)), MUTED)
 		_pen.draw_rect(Rect2(power_pos + Vector2(4, 18), Vector2(112 * _throw_charge, 4)), ACCENT)
 	var hp := Vector2(18, area.y - 78)

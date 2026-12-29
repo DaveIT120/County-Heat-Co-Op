@@ -561,6 +561,9 @@ func price(item: StringName) -> int:
 		return 240
 	if Catalog.AMMO.has(item):
 		return stock_quantity(item) * 3
+	if item==&"suppressor":
+		# Damit bleibt auch das Aufschießen von Schlössern unbemerkt (county_locks.gd).
+		return 2400
 	if Catalog.PARTS.has(item):
 		return 180
 	if Catalog.COLLECTORS.has(item):

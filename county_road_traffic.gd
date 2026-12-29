@@ -982,8 +982,8 @@ func strike_driver(car: Node3D, peer: int, at: Vector3, from: Vector3, heavy: bo
 	var ride := _ride_of(car)
 	if ride.is_empty() or ride.has("dead"):
 		return false
-	ride.bruises = int(ride.get("bruises",0))+(3 if heavy else 1)
-	if ride.bruises<3:
+	ride.bruises = int(ride.get("bruises",0))+(2 if heavy else 1)
+	if ride.bruises<9:
 		world.gore.hit(at,from.direction_to(at),1)
 		scare(from)
 		return true

@@ -14,6 +14,8 @@ const ARMS := {
 	&"hatchet":{"power":[1.5,2.2,1.8,2.7],"shove":1.1,"cost":1.25,"pace":1.12,"reach":0.08,"blade":true},
 	&"machete":{"power":[1.8,2.4,2.2,2.5],"shove":0.9,"cost":1.15,"pace":1.05,"reach":0.18,"blade":true},
 	&"katana":{"power":[2.3,2.8,2.6,3.0],"shove":0.9,"cost":1.20,"pace":1.0,"reach":0.30,"blade":true},
+	# Laseruhr am linken Handgelenk: Linke Treffer brennen, auch durch die Deckung (county_brawl.gd _land).
+	&"spy_watch":{"power":[1.5,1.7,1.6,1.7],"shove":0.8,"cost":0.9,"pace":0.95,"reach":0.0,"left":true,"burn":true},
 }
 
 
@@ -24,12 +26,19 @@ static func has(item: StringName) -> bool:
 ## Waffe, mit der diese Hand zuschlägt (0 links, 1 rechts), leer = nackte Faust.
 static func in_hand(item: StringName, hand: int) -> Dictionary:
 	var arm: Dictionary = ARMS.get(item,{})
+	if arm.get("left",false):
+		return arm if hand==0 else {}
 	return arm if hand==1 or arm.get("both",false) else {}
 
 
 static func boost(item: StringName, hand: int, type: int) -> float:
 	var arm := in_hand(item,hand)
 	return float(arm.power[type]) if not arm.is_empty() else 1.0
+
+
+## Schaden an der Kraft des Gegners. Die Waffe macht einen Unterschied, aber mit keiner ist der Kampf nach drei Schlägen vorbei.
+static func harm(item: StringName, hand: int, type: int) -> float:
+	return 1.0+(boost(item,hand,type)-1.0)*0.45
 
 
 static func value(item: StringName, hand: int, key: String, plain := 1.0) -> float:
@@ -60,6 +69,8 @@ static func model(root: Node3D, item: StringName) -> void:
 	var iron := Props.material("#4a5054",0.6,0.4)
 	var wood := Props.material("#8a5a34")
 	match item:
+		&"spy_watch":
+			watch(root,Vector2(0.070,0.050))
 		&"baton":
 			Props.box(root,Vector3(0.036,0.036,0.150),Vector3(0,0,0.010),Props.material("#26282c"))
 			for i in 4:
@@ -111,3 +122,35 @@ static func model(root: Node3D, item: StringName) -> void:
 			for i in 4:
 				Props.box(root,Vector3(0.005,0.030,0.165),Vector3(0,0.002+0.006*i*i*0.55,-0.150-i*0.158),steel).rotation.x = 0.045*i
 			Props.box(root,Vector3(0.005,0.018,0.030),Vector3(0,0.036,-0.715),steel).rotation.x = 0.35
+
+
+## Laseruhr: Armmitte im Ursprung, Zifferblatt nach oben (+Y), 12 Uhr und Laseraustritt nach vorn (-Z). wide: Maß des Handgelenks.
+static func watch(root: Node3D, wide: Vector2) -> void:
+	const Props := preload("res://prop_mesh.gd")
+	var steel := Props.material("#aeb7bd",0.85,0.22)
+	var dark := Props.material("#15181b",0.3,0.4)
+	var face := Props.material("#0a1420",0.4,0.15)
+	var w := wide.x*0.5+0.005
+	var h := wide.y*0.5+0.005
+	for side in [-1,1]:
+		Props.box(root,Vector3(0.008,h*2.0,0.026),Vector3(side*w,0,0),dark)
+		Props.box(root,Vector3(w*2.0,0.008,0.026),Vector3(0,side*h,0),dark)
+		for i in 3:
+			Props.box(root,Vector3(0.010,0.012,0.028),Vector3(side*w,h*(0.55-i*0.55),0),steel)
+	var top := h+0.008
+	var ring := Props.cylinder(root,0.032,0.015,Vector3(0,top,0),steel)
+	(ring.mesh as CylinderMesh).radial_segments = 8
+	Props.cylinder(root,0.0255,0.004,Vector3(0,top+0.008,0),face)
+	Props.box(root,Vector3(0.0024,0.002,0.016),Vector3(0,top+0.0105,-0.006),steel)
+	Props.box(root,Vector3(0.012,0.002,0.0024),Vector3(0.005,top+0.0105,0.001),steel)
+	Props.box(root,Vector3(0.007,0.006,0.008),Vector3(0.035,top,0),steel)
+	var hot := Props.material("#ff2a22")
+	hot.emission_enabled = true
+	hot.emission = Color("#ff1e14")
+	hot.emission_energy_multiplier = 2.4
+	# Rohr mit roter Linse vorn am Gehäuse.
+	Props.box(root,Vector3(0.017,0.013,0.018),Vector3(0,top,-0.037),dark)
+	Props.box(root,Vector3(0.009,0.007,0.004),Vector3(0,top,-0.0475),hot)
+	for i in 12:
+		var turn := TAU*i/12.0
+		Props.box(root,Vector3(0.002,0.0016,0.0042),Vector3(sin(turn)*0.0225,top+0.0102,cos(turn)*0.0225),hot if i%6==0 else steel).rotation.y = turn

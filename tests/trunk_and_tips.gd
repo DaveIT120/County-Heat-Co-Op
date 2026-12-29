@@ -85,8 +85,8 @@ func run() -> void:
 	w.market.accounts[1] = {"money":1000,"xp":0}
 	var thief := culprit(&"thief",S+Vector3(5,0,2)); await frames(20); var man = thief.actor
 	man.receive_strike(200,p.global_position,1,1.0) if false else null
-	man.health = 1; man.receive_strike(60,p.global_position,1,1.0); await frames(2)
-	if man.ko==1: man.receive_strike(60,p.global_position,1,1.0)
+	man.health = 1; man.receive_strike(80,p.global_position,1,1.0); await frames(2)
+	if man.ko==1: man.receive_strike(80,p.global_position,1,1.0)
 	await frames(60)
 	check(man==null or not is_instance_valid(man) or man.health<=0,"Dieb ist tot"); var id: String = w.bodies.latest(); check(w.bodies.culprits.get(id)==&"thief" and w.gore._scenes.filter(func(s): return s.body==id).is_empty(),"als Täter vermerkt, kein Tatort")
 	p.teleport_on_foot(w.bodies.place(id)+Vector3(0,0.95,0.8)); await frames(10); w.bodies.request_grab(id); await frames(40); check(w.bodies.carried_by(1)==id,"getragen")
@@ -107,7 +107,7 @@ func run() -> void:
 		w.population._incident_cooldown.clear(); p.teleport_on_foot(S+Vector3(0,0.95,0)); await frames(30)
 		thief = culprit(&"thief",S+Vector3(1.5,0,-2)); await frames(20); man = thief.actor
 		if mode=="tot": man.health = 1
-		man.receive_strike(60 if mode=="tot" else 12,p.global_position,1,1.0); await frames(3)
+		man.receive_strike(80 if mode=="tot" else 80,p.global_position,1,1.0); await frames(3)
 		if mode=="tot" and is_instance_valid(man) and man.ko==1: man.receive_strike(90,p.global_position,1,1.0)
 		await frames(60)
 		if mode=="festgenommen": p.teleport_on_foot(man.global_position+Vector3(0,0.95,1.0)); await frames(8); w.knockout.request(p); await frames(10); check(man.ko==2,"festgenommen")

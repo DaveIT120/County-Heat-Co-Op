@@ -14,7 +14,15 @@ const Sounds := preload("res://field_audio.gd")
 ## SLIT sticht von vorn in den Hals, SLASH zieht die Klinge quer darüber; der Host wechselt ab.
 ## FINISH und STOMP treffen jemanden, der am Boden liegt: ein Schuss von oben oder Tritte.
 ## 6 ist in den Haltungen das Tragen einer Leiche, STOW das Hineinwerfen in einen Behälter (county_body_storage.gd).
-enum { PISTOL, LONG, KNIFE, FISTS, BUTT, CHOKE, CARRY, SLIT, CRACK, CLUB, STOW, SLASH, FINISH, STOMP }
+enum { PISTOL, LONG, KNIFE, FISTS, BUTT, CHOKE, CARRY, SLIT, CRACK, CLUB, STOW, SLASH, FINISH, STOMP, SMASH, CLEAVE, BURN, SEAR, IMPALE, PIN }
+## Lautlos von hinten. SEAR brennt sich mit der Laseruhr in den Nacken, IMPALE stößt eine lange Klinge durch den Rücken.
+const SILENT := [CHOKE,SLIT,CRACK,CLUB,SLASH,SEAR,IMPALE]
+## Opfer liegt am Boden. PIN ist der Schlag oder Stich mit der Nahkampfwaffe.
+const GROUND := [FINISH,STOMP,PIN]
+## Haltung aus swing(): SMASH stumpfe Waffen, CLEAVE lange Klingen, dazu Art der Schläge (county_brawl.gd CODE).
+const SWINGS := {KNIFE:[1.0,1.0,1.0],FISTS:[1.0,1.0,1.0,1.0],SMASH:[0.6,0.8,0.4],CLEAVE:[0.8,0.4],PIN:[0.4,0.4]}
+## Wann der Laser brennt
+const BEAMS := {BURN:[0.65,2.15],SEAR:[0.60,1.80]}
 ## Dauer, Todeszeitpunkt, Schläge davor, Abstand zum Opfer
 const STYLES := [
 	[2.10,1.30,[],0.98],
@@ -31,6 +39,12 @@ const STYLES := [
 	[2.05,1.30,[],0.54],
 	[1.95,1.20,[],0.62],
 	[2.75,2.05,[0.62,1.25],0.58],
+	[2.60,1.80,[0.55,1.12],0.92],
+	[2.40,1.50,[0.66],1.02],
+	[2.75,2.10,[],0.80],
+	[2.30,1.75,[],0.56],
+	[2.10,1.10,[],0.70],
+	[2.35,1.55,[0.68],0.60],
 ]
 const REACH := 2.3
 const HEAL := 50
@@ -96,7 +110,7 @@ func active(peer: int) -> bool:
 ## Körper, um den herum die Hände in der Ich-Ansicht greifen.
 func held_body(player: CharacterBody3D) -> Node3D:
 	var job: Dictionary = _active.get(player.get_multiplayer_authority(),{})
-	if job.is_empty() or not is_instance_valid(job.victim) or job.victim.health<=0 or int(job.style) in [PISTOL,LONG,BUTT,FINISH,STOMP]:
+	if job.is_empty() or not is_instance_valid(job.victim) or job.victim.health<=0 or int(job.style) in [PISTOL,LONG,BUTT]+GROUND:
 		return null
 	return job.victim.body if is_instance_valid(job.victim.body) else null
 
@@ -133,7 +147,8 @@ static func swing(style: int, time: float) -> Vector3:
 		if since< -windup:
 			return Vector3(1,0,0.35)
 		if since<0.17:
-			var hand := 1.0 if style==KNIFE or i%2==0 or last else -1.0
+			var hand := 1.0 if style!=FISTS or i%2==0 or last else -1.0
+			hand *= float(SWINGS[style][i]) if SWINGS.has(style) else 1.0
 			var power := 1.38 if last else 1.1
 			var draw := smoothstep(-windup,-0.09,since)
 			return Vector3(hand,lerpf(0.0,-0.85 if last else -0.5,draw) if since< -0.09 else lerpf(-0.6,power,smoothstep(-0.09,0.0,since))*(1.0-smoothstep(0.05,0.17,since)),0.0)
@@ -310,22 +325,40 @@ func _can_choke(player: CharacterBody3D, actor: Citizen, slack: float) -> bool:
 	return offset.normalized().dot(actor.global_basis.z)>0.45-slack*0.4
 
 
-func _style(player: CharacterBody3D, loaded: bool) -> int:
+## Was für eine Hinrichtung in der Hand liegt. Leere Hände nehmen die Waffe aus Platz 4 (Einstellung „Hinrichten“).
+func tool(player: CharacterBody3D) -> StringName:
+	if not player.is_multiplayer_authority():
+		return player.model._carried_id
+	var held: StringName = player.gear.held_item
+	if held==&"" and not player.gear.equipped and preload("res://county_play_settings.gd").tool_finishes and not player.gear.in_weapon_free_zone():
+		return player.gear.belt_item(3)
+	return held
+
+
+func _style(player: CharacterBody3D, loaded: bool, held: StringName) -> int:
 	if player.has_drawn_firearm():
 		if not loaded:
 			return BUTT
 		var weapon: StringName = player.gear.weapon_id if player.is_multiplayer_authority() else player._remote_weapon
 		return PISTOL if Catalog.weapon(weapon).style in [&"pistol",&"revolver",&"smg"] else LONG
-	var held: StringName = player.gear.held_item if player.is_multiplayer_authority() else player.model._carried_id
-	return KNIFE if Arms.blade(held) else FISTS
+	if held==&"spy_watch":
+		return BURN
+	if held in [&"machete",&"katana",&"hatchet"]:
+		return CLEAVE
+	return KNIFE if Arms.blade(held) else FISTS if held==&"brass_knuckles" or not Arms.has(held) else SMASH
 
 
 ## Art des lautlosen Mords, je nachdem, was man in der Hand hat.
-func stealth_style(player: CharacterBody3D) -> int:
+func stealth_style(player: CharacterBody3D, held := &"?") -> int:
 	if player.has_drawn_firearm():
 		return CHOKE
-	var held: StringName = player.gear.held_item if player.is_multiplayer_authority() else player.model._carried_id
-	return SLIT if Arms.blade(held) else CRACK if held==&"brass_knuckles" else CLUB if Arms.has(held) else CHOKE
+	if held==&"?":
+		held = tool(player)
+	if held==&"spy_watch":
+		return SEAR
+	if held in [&"machete",&"katana"]:
+		return IMPALE
+	return SLIT if held==&"knife" else CRACK if held==&"brass_knuckles" else CLUB if Arms.has(held) else CHOKE
 
 
 ## how: &"execute", &"choke", &"strangle" (mit bloßen Händen trotz Waffe) oder leer für das, was gerade geht.
@@ -342,34 +375,41 @@ func request(player: CharacterBody3D, how := &"") -> void:
 	var quiet: bool = gear.attachments.get(&"barrel",&"")==&"suppressor"
 	var path: NodePath = world.population.get_path_to(victim)
 	_protected[player.get_multiplayer_authority()] = Time.get_ticks_msec()+700
+	var held := &"" if how==&"strangle" else tool(player)
+	if held!=&"" and held!=gear.held_item and not gear.equipped:
+		gear.hold_item(held)
+		held = gear.held_item
 	if multiplayer.is_server():
-		_begin(multiplayer.get_unique_id(),path,loaded,quiet,silent,how==&"strangle")
+		_begin(multiplayer.get_unique_id(),path,loaded,quiet,silent,how==&"strangle",held)
 	else:
-		_ask.rpc_id(1,path,loaded,quiet,silent,how==&"strangle")
+		_ask.rpc_id(1,path,loaded,quiet,silent,how==&"strangle",held)
 
 
 @rpc("any_peer","call_remote","reliable")
-func _ask(path: NodePath, loaded: bool, quiet: bool, silent: bool, hands: bool) -> void:
+func _ask(path: NodePath, loaded: bool, quiet: bool, silent: bool, hands: bool, held: StringName) -> void:
 	if multiplayer.is_server():
-		_begin(multiplayer.get_remote_sender_id(),path,loaded,quiet,silent,hands)
+		_begin(multiplayer.get_remote_sender_id(),path,loaded,quiet,silent,hands,held if Arms.has(held) else &"")
 
 
-func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool, silent: bool, hands := false) -> void:
+func _begin(peer: int, path: NodePath, loaded: bool, quiet: bool, silent: bool, hands := false, held := &"?") -> void:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	var victim := world.population.get_node_or_null(path) as Citizen
 	if not player or not victim or _active.has(peer) or victim.health<=0 or spared(victim) or victim.execution_pose.x>=0.0 or player.car_pose>0.03 \
 		or player.global_position.distance_to(victim.global_position)>REACH+1.6:
 		return
 	var weapon: StringName = player.gear.weapon_id if player.is_multiplayer_authority() else player._remote_weapon
+	if held==&"?":
+		held = tool(player)
 	var style := CHOKE
 	if not silent and floored(victim):
-		style = FINISH if player.has_drawn_firearm() and loaded and world.crime.can_fire(peer,player.global_position) else STOMP
+		style = FINISH if player.has_drawn_firearm() and loaded and world.crime.can_fire(peer,player.global_position) \
+			else PIN if not player.has_drawn_firearm() and Arms.has(held) and held not in [&"brass_knuckles",&"spy_watch"] else STOMP
 	elif not silent and (victim.is_injured() or cowed(victim) or _at_register(victim)):
-		style = _style(player,loaded)
+		style = _style(player,loaded,held)
 	elif world.crime.wanted(peer)>0 or not _can_choke(player,victim,1.0):
 		return
 	else:
-		style = CHOKE if hands else stealth_style(player)
+		style = CHOKE if hands else stealth_style(player,held)
 		if style==SLIT:
 			_slashed = not _slashed
 			style = SLASH if _slashed else SLIT
@@ -387,7 +427,7 @@ func _start(peer: int, path: NodePath, style: int, start: float, weapon: StringN
 	if not victim:
 		return
 	victim.execution_pose = Vector2(0,style)
-	if style>=FINISH:
+	if style in GROUND:
 		# Wer noch zielt, wird erst auf den Rücken getreten.
 		victim.low = 0.0
 		victim.low_goal = 0.0
@@ -441,15 +481,15 @@ func _advance(peer: int, delta: float) -> void:
 		job.head = head
 		victim.execution_pose = Vector2(time,job.style)
 		var toward := (player.global_position-victim.global_position).slide(Vector3.UP)
-		if toward.length_squared()>0.01 and job.style<FINISH:
-			if job.style>=CHOKE:
+		if toward.length_squared()>0.01 and job.style not in GROUND:
+			if job.style in SILENT:
 				toward = -toward # Der Täter steht hinter ihm.
 			# Fürs Messer dreht er ihn halb zur Seite, sonst wäre der Hals nicht zu erreichen.
 			var twist := -1.20 if job.style in [SLIT,SLASH] else -0.62 if job.style==CHOKE else 0.0
 			victim.rotation.y = lerp_angle(victim.rotation.y,atan2(-toward.x,-toward.z)+twist,1.0-exp(-14.0*delta))
 	while int(job.blows)<plan[2].size() and time>=float(plan[2][job.blows]):
 		job.blows += 1
-		if head.is_finite() and job.style==STOMP:
+		if head.is_finite() and job.style in GROUND:
 			world.gore.hit(head,Vector3(randf_range(-0.6,0.6),0.5,randf_range(-0.6,0.6)),2)
 			Sounds.play_at(self,&"gore_hit",head,20.0,-2.0,0.72)
 		elif head.is_finite() and job.style==CRACK:
@@ -457,6 +497,10 @@ func _advance(peer: int, delta: float) -> void:
 		elif head.is_finite():
 			world.gore.hit(head,(player.global_basis.x*(1.0 if int(job.blows)%2 else -1.0)-player.global_basis.z*0.6+Vector3.DOWN*0.25),2)
 			Sounds.play_at(self,&"gore_hit",head,20.0,-3.0,randf_range(0.85,1.05))
+	if BEAMS.has(int(job.style)) and job.has("head") and time>=float(BEAMS[int(job.style)][0]) and time<float(BEAMS[int(job.style)][1]):
+		var at: Vector3 = job.head
+		var eyes: Vector3 = player.tracer_eye_origin()
+		world.laser.show_beam(peer,at+at.direction_to(eyes)*0.10+Vector3(0.03*sin(time*7.0),-0.10 if job.style==SEAR else 0.02,0),true,0.06)
 	if time>=float(plan[1]) and not job.done:
 		job.done = true
 		if player.is_multiplayer_authority():
@@ -489,19 +533,19 @@ func _kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dictionary)
 			world.security.hear(from,21.0,peer)
 	if job.style==CHOKE:
 		var heist_guard: bool = victim.get_parent()!=world.population
-		_finish(peer,victim,victim.global_position,Vector3.INF,Vector3.ZERO,Gore.DRY,STEALTH_HEAL)
+		_finish(peer,victim,victim.global_position,Vector3.INF,Vector3.ZERO,Gore.DRY|Gore.BRIEF,STEALTH_HEAL)
 		# Er fällt nicht um: Der Täter hält ihn gleich unter den Armen fest.
 		world.bodies.grab(peer,"heist_"+String(victim.name) if heist_guard else world.bodies.latest())
 		return
-	if job.style>CHOKE and job.style<FINISH:
+	if job.style in SILENT:
 		var guard: bool = victim.get_parent()!=world.population
 		var slit: bool = job.style in [SLIT,SLASH]
-		_finish(peer,victim,from,head,Vector3.ZERO if slit else way*0.9,(Gore.THROAT|2<<8) if slit else 1<<8,STEALTH_HEAL)
+		_finish(peer,victim,from,head,Vector3.ZERO if slit else way*0.9,Gore.BRIEF|((Gore.THROAT|2<<8) if slit else (Gore.DRY|1<<8) if job.style==SEAR else (2<<8) if job.style==IMPALE else 1<<8),STEALTH_HEAL)
 		if slit:
 			world.bodies.grab(peer,"heist_"+String(victim.name) if guard else world.bodies.latest())
 		return
-	var parts := (Gore.THROAT|2<<8) if job.style==KNIFE else (Gore.HEAD|(4 if job.style==LONG else 3)<<8)
-	if job.style>=FINISH:
+	var parts := (Gore.THROAT|2<<8) if job.style==KNIFE else (Gore.DRY|1<<8) if job.style==BURN else (Gore.HEAD|(4 if job.style in [LONG,CLEAVE] else 3)<<8)
+	if job.style in GROUND:
 		way = Vector3.DOWN*0.4
 	_finish(peer,victim,from,head,way*(2.6 if shot else 1.7),parts,HEAL)
 
@@ -523,7 +567,7 @@ func _heavy_kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dicti
 			if not is_inside_tree():
 				return
 		return
-	var level: bool = int(job.style)<FINISH
+	var level: bool = int(job.style)!=FINISH
 	var start := head+way*0.9 if level else head+Vector3.UP*0.6
 	_finish(peer,victim,from,head,way*15.0+Vector3.UP*3.0 if level else Vector3.UP*2.0,Gore.fatal_parts(4,Vector3(0,1.1,0)),HEAL)
 	world.ordnance.launch(peer,&"rocket",start,way+Vector3.UP*0.03 if level else Vector3.DOWN)
@@ -534,10 +578,10 @@ func _finish(peer: int, victim: Citizen, from: Vector3, head: Vector3, push: Vec
 	victim.fatal_impulse = push
 	victim.wound = parts
 	victim.execution_pose = Vector2(-1,0)
-	victim.suffer(9999,from,peer,0.0 if parts==Gore.DRY else 1.0)
+	victim.suffer(9999,from,peer,0.0 if (parts&~Gore.BRIEF)==Gore.DRY else 1.0)
 	world.crime.force_mask(peer)
 	world.crime.killed(peer,victim.uniform,victim.global_position)
-	world.field_site.hit_feedback(peer,&"melee" if parts==Gore.DRY else &"headshot")
+	world.field_site.hit_feedback(peer,&"melee" if (parts&Gore.DRY)!=0 else &"headshot")
 	if peer==multiplayer.get_unique_id():
 		_reward(heal)
 	else:
@@ -580,8 +624,8 @@ func drive(player: CharacterBody3D, delta: float) -> void:
 		var goal := feet+away*float(STYLES[job.style][3])
 		var step := (goal-player.global_position).slide(Vector3.UP).limit_length(3.4*delta)
 		if step.length_squared()>0.000001:
-			var close: bool = job.style>=CHOKE
-			if job.style>=FINISH:
+			var close: bool = job.style in SILENT or job.style in GROUND
+			if job.style in GROUND:
 				step *= 0.7
 			if close:
 				player.add_collision_exception_with(job.victim)

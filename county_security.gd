@@ -2070,6 +2070,9 @@ func open_keypad(vault: Node3D) -> void:
 
 
 func submit_vault(action: StringName, digits: String) -> void:
+	if action==world.secret.ACTION:
+		world.secret.enter(digits)
+		return
 	if multiplayer.is_server():
 		_unlock_vault(multiplayer.get_unique_id(),action,digits)
 	else:

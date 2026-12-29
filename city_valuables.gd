@@ -7,7 +7,7 @@ const DRINK_CASES := {
 	&"champagne_case":["CHAMPAGNER","#285343","#214334"]
 }
 const Arms := preload("res://melee_arms.gd")
-const MELEE := [&"knife", &"brass_knuckles", &"flashlight", &"baton", &"bat", &"crowbar", &"hammer", &"hatchet", &"machete", &"katana"]
+const MELEE := [&"knife", &"brass_knuckles", &"flashlight", &"baton", &"bat", &"crowbar", &"hammer", &"hatchet", &"machete", &"katana", &"spy_watch"]
 # Display name, stack, trunk footprint, rarity, description, average value.
 const ITEMS := {
 	&"bandage":["Verband",5,Vector2i.ONE,1,"Heilt einen gebrochenen Knochen und 30 Gesundheit.",15],
@@ -32,6 +32,7 @@ const ITEMS := {
 	&"hatchet":["Beil",1,Vector2i.ONE,3,"Nahkampfwaffe für Slot 4. Klinge, von oben am stärksten.",70],
 	&"machete":["Machete",1,Vector2i(2,1),3,"Nahkampfwaffe für Slot 4. Lange Klinge, stark beim Haken.",95],
 	&"katana":["Katana",1,Vector2i(2,1),5,"Nahkampfwaffe für Slot 4. Die schärfste Klinge im Landkreis, mit großer Reichweite.",900],
+	&"spy_watch":["Laseruhr",1,Vector2i.ONE,5,"Nahkampfwaffe für Slot 4.",0],
 	&"antique_clock":["Kaminuhr",1,Vector2i(2,2),3,"Schwere Sammleruhr. Braucht beide Hände.",125],
 	&"gold_watch":["Goldene Armbanduhr",1,Vector2i.ONE,3,"Elegante Herrenuhr mit goldenem Gehäuse, weißem Zifferblatt und braunem Lederarmband, leicht glänzend",650],
 	&"jewelry_box":["Schmuckkästchen",1,Vector2i.ONE,2,"Kleine Holzschatulle mit Samtinnenfutter, Messingverschluss, halb offen mit Ketten und Ringen",180],

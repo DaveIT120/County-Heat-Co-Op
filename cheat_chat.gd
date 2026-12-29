@@ -5,7 +5,7 @@ const Book := preload("res://encyclopedia.gd")
 const Fleet := preload("res://county_garage_fleet.gd")
 const Population := preload("res://county_population.gd")
 const AMMO_ALIASES := ["primary_ammo", "secondary_ammo"]
-const USAGE := "/give <Name> [Menge]  ·  /collector <Nummer oder Name>  ·  /fly <true|false>  ·  /noclip [an|aus]  ·  /godmode [an|aus]  ·  /full kit  ·  /time <day|night>  ·  /schießstand  ·  /testsite  ·  /redesign  ·  /bar <house|stairs|enter|exit|cast|rotate|park [name]>  ·  /money <+/-Betrag> [Peer-ID]  ·  /spawn <fahrzeug|npc>  ·  /heist <go|inside|unlock|start|stage|alarm|boss|drill|cine|reset>  ·  /spielstand [liste|speichern|laden|neu|name|löschen]  ·  /zuneigung [figur|alle] [+/-Punkte|stufe 0-10]"
+const USAGE := "/give <Name> [Menge]  ·  /collector <Nummer oder Name>  ·  /fly <true|false>  ·  /noclip [an|aus]  ·  /godmode [an|aus]  ·  /full kit  ·  /time <day|night>  ·  /schießstand  ·  /geheim  ·  /testsite  ·  /redesign  ·  /bar <house|stairs|enter|exit|cast|rotate|park [name]>  ·  /money <+/-Betrag> [Peer-ID]  ·  /spawn <fahrzeug|npc>  ·  /heist <go|inside|unlock|start|stage|alarm|boss|drill|cine|reset>  ·  /spielstand [liste|speichern|laden|neu|name|löschen]  ·  /zuneigung [figur|alle] [+/-Punkte|stufe 0-10]"
 @onready var entry: LineEdit = $Fields/Entry
 @onready var hint: Label = $Fields/Hint
 @onready var history: Label = $Fields/History
@@ -127,7 +127,7 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home", "/intro", "/ereignis", "/weltxp", "/gasse", "/schießstand"])
+	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home", "/intro", "/ereignis", "/weltxp", "/gasse", "/schießstand", "/geheim"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
@@ -213,6 +213,14 @@ func _submit(value: String) -> void:
 			result = "Testgebäude beim Host angefragt."
 	elif words.size()==1 and words[0] in ["/schießstand","/schiessstand","/schiesstand","/range"]:
 		result = player.field_site.toggle_range(player)
+	elif not words.is_empty() and words[0]=="/geheim":
+		# Zum Testen: vor die Metalltür. Der Code steht dabei.
+		var secret: Node3D = player.field_site.get_parent().secret
+		player.teleport_on_foot(secret.door+Basis(Vector3.UP,secret.door_yaw)*Vector3(0,0.95,1.7))
+		player._view_yaw = secret.door_yaw
+		player.rotation.y = secret.door_yaw
+		player._sync_cameras()
+		result = "Metalltür in der Gasse. Code: %s" % secret.code
 	elif words.size()==1 and words[0]=="/redesign":
 		var city: Node3D = player.field_site.get_parent().city
 		if multiplayer.is_server():

@@ -433,6 +433,7 @@ func car_blast(at: Vector3, riders: Array) -> void:
 func _boom(at: Vector3, reach: float, normal: Vector3, power: float) -> void:
 	Sounds.play_at(self,&"car_blast",at,150.0,5.0,randf_range(0.86,1.0))
 	_hurt_own(at,reach,power)
+	world.secret.blast(at,reach)
 	if not _near_view(at,170.0):
 		return
 	_flash.global_position = at+normal*0.6

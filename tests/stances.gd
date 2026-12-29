@@ -138,7 +138,7 @@ func run() -> void:
 	# Hinrichtungen am Boden: Schuss und Tritte
 	for armed in [true,false]:
 		var man: Dictionary = w.extras.spawn(&"neighbor",at+Vector3(3,0,0),0.0,{"title":"Test","seed":3},{"phase":"calm","pause":0.0,"goal":at,"side":1.0,"next":0.0})
-		man.actor.receive_strike(10,p.global_position,1,0.0); await frames(40)
+		man.actor.receive_strike(80,p.global_position,1,0.0); await frames(40)
 		p.teleport_on_foot(man.actor.global_position+Vector3(1.0,0.95,0)); p._view_yaw = PI/2; p.rotation.y = PI/2; await frames(20)
 		if armed:
 			p.gear.pick_up_weapon(&"pistol") if p.gear.has_method("pick_up_weapon") else null

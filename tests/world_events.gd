@@ -61,14 +61,14 @@ func run() -> void:
 	var thug: Dictionary = w.events._one(e,0); await until(func(): return is_instance_valid(thug.actor.body),200)
 	await to(thug); check(await until(func(): return e.phase=="fight",120),"Räuber geht auf dich los")
 	await shot("ueberfall",thug.actor.global_position+Vector3(2.6,1.8,2.6),thug.actor.global_position+Vector3.UP)
-	thug.actor.receive_strike(10,p.global_position,1,1.0); await over(e,true,"Überfall verhindert")
+	thug.actor.receive_strike(80,p.global_position,1,1.0); await over(e,true,"Überfall verhindert")
 	check(w.world_xp.points>=before+16,"Welt-XP bekommen")
 	# Handtasche
 	e = await begin("handtasche"); var thief: Dictionary = w.events._one(e,0)
 	var start: Vector3 = thief.actor.global_position
 	await to(thief,3.0); check(await until(func(): return e.phase=="run",120),"Dieb rennt los"); await frames(200)
 	check(thief.actor.global_position.distance_to(start)>5.0,"kommt vom Fleck (%.0f m)" % thief.actor.global_position.distance_to(start))
-	thief.actor.receive_strike(10,p.global_position,1,1.0); await over(e,true,"Handtasche zurück")
+	thief.actor.receive_strike(80,p.global_position,1,1.0); await over(e,true,"Handtasche zurück")
 	# Schlägerei
 	e = await begin("schlaegerei"); await to(w.events._one(e,0),1.0)
 	check(w.events.offer(p).get("text","")=="Streit schlichten","schlichten möglich"); await shot("schlaegerei",Vector3(e.x,0,e.z)+Vector3(2.8,1.8,2.0),Vector3(e.x,0.9,e.z))

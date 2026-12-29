@@ -86,7 +86,7 @@ func run() -> void:
 				for i in 12:
 					await frames(20)
 					for r in w.extras.of(&"alley"):
-						if r.data.has("quest") and r.actor.ko==0 and r.actor.health>0: r.actor.receive_strike(10,p.global_position,1,1.0); break
+						if r.data.has("quest") and r.actor.ko==0 and r.actor.health>0: r.actor.receive_strike(80,p.global_position,1,1.0); break
 					if q.active[who].step!=number or q.active[who].ready: break
 			else: await frames(420)
 			if q.active[who].step==number and not q.active[who].ready: await frames(60)

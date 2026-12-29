@@ -56,6 +56,9 @@ var _strike_sent := false
 var _heavy := false
 var _hand := -1.0
 var _stun := 0.0
+## Laseruhr: rechte Taste zielt und zoomt, linke brennt (laser_beam.gd).
+var laser_aim := false
+var _laser_weight := 0.0
 
 
 ## Ort und Richtung für die aktuelle Bewegung (pose: Hand, Reichweite, Deckung).
@@ -87,6 +90,10 @@ static func boxing(side: float, fists: Vector3, third: bool) -> Vector3:
 
 
 func input(event: InputEvent, gear: Node) -> bool:
+	if gear.held_item==&"spy_watch" and (event.is_action(&"aim_weapon") or laser_aim and event.is_action(&"fire")):
+		if event.is_action(&"aim_weapon"):
+			laser_aim = event.is_action_pressed(&"aim_weapon") and _swing<=0.0 and _charge<0.0
+		return true
 	if event.is_action(&"fire"):
 		if event.is_action_pressed(&"fire") and not _guard and _swing <= 0.0 and _stun <= 0.0:
 			_charge = 0.0
@@ -105,6 +112,13 @@ func input(event: InputEvent, gear: Node) -> bool:
 
 func update(delta: float, gear: Node, active: bool) -> void:
 	_stun = maxf(0.0, _stun - delta)
+	laser_aim = laser_aim and active and gear.held_item==&"spy_watch" and Input.is_action_pressed(&"aim_weapon")
+	_laser_weight = move_toward(_laser_weight,float(laser_aim),delta*6.5) if active else 0.0
+	if _laser_weight>0.0:
+		pose = Vector3(0.0,smoothstep(0.0,1.0,_laser_weight),0.0)
+		if laser_aim and _laser_weight>0.8 and Input.is_action_pressed(&"fire"):
+			gear.site.get_parent().laser.fire(gear.player,delta)
+		return
 	if not active:
 		_charge = -1.0
 		_released = false
@@ -120,7 +134,7 @@ func update(delta: float, gear: Node, active: bool) -> void:
 			_duration = 0.61 if _heavy else 0.36
 			_swing = _duration
 			# Eine Waffe liegt immer rechts, nur Fäuste und Schlagring wechseln sich ab.
-			_hand = -_hand if gear.held_item in [&"",&"brass_knuckles"] else 1.0
+			_hand = -_hand if gear.held_item in [&"",&"brass_knuckles",&"spy_watch"] else 1.0
 			_strike_sent = false
 			_charge = -1.0
 			_released = false

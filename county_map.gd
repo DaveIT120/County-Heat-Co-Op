@@ -526,6 +526,8 @@ func _spot(player: Node3D) -> Vector3:
 		return bar.outside
 	if world.get("undercity") and world.undercity.contains(player.global_position):
 		return world.undercity._entry
+	if world.get("secret") and world.secret.contains(player.global_position):
+		return world.secret.door
 	return world.vents.whereabouts(player) if world.get("vents") else player.global_position
 
 

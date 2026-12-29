@@ -195,7 +195,7 @@ func _begin(peer: int, path: NodePath, most := 0.0, skill := -1.0, gentle := fal
 				info.most = other.most
 				info.hp = other.hp
 		if not info.has("hp"):
-			info.most = most if most>0.0 else 170.0 if target.has_meta("boxer") else 95.0 if target.has_meta("gang") or target.has_meta("psycho") else 120.0 if target.response_uniform in ["swat","military","fbi"] else 92.0 if target.uniform else 75.0
+			info.most = most if most>0.0 else 200.0 if target.has_meta("boxer") else 124.0 if target.has_meta("gang") or target.has_meta("psycho") else 150.0 if target.response_uniform in ["swat","military","fbi"] else 118.0 if target.uniform else 100.0
 			info.hp = info.most
 		info.name = str(target.profile.get("owner","Gegner"))
 		info.held = fair(target)
@@ -678,7 +678,12 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 	var item := _held(player)
 	if not foe or (foe.global_position-player.global_position).slide(Vector3.UP).length()>RANGE+0.15+Arms.value(item,hand,"reach",0.0):
 		return
-	var boost := Arms.boost(item,hand,type)
+	var boost := Arms.harm(item,hand,type)
+	var burn: bool = Arms.in_hand(item,hand).get("burn",false)
+	if burn:
+		_zap(peer,world.get_path_to(foe))
+		if not multiplayer.get_peers().is_empty():
+			_zap.rpc(peer,world.get_path_to(foe))
 	if entry.has("rival"):
 		# Linke Hand kommt beim Gegenüber von rechts.
 		var side := 0 if type==STRAIGHT else (1 if hand==0 else -1)
@@ -698,9 +703,11 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 		return
 	var loss: float = POWER[type]*power*boost
 	if stopped:
-		loss *= 0.15
+		loss *= 0.60 if burn else 0.15
 	elif beat.kind in ["wind","stagger","down"]:
 		loss *= 1.35
+	# Auch der beste Treffer nimmt höchstens ein Sechstel: Niemand geht nach zwei, drei Schlägen zu Boden.
+	loss = minf(loss,float(entry.most)/6.0)
 	entry.hp = maxf(0.0,float(entry.hp)-loss)
 	actor.reaction = 0.0 if lying else 0.30
 	var tilt: float = entry.get("tilt",0.0)
@@ -733,6 +740,16 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 			_topple(actor,push*5.4+Vector3.UP*2.0)
 		elif not lying and (beat.kind!="wind" or power*POWER[type]>9.5):
 			_set_beat(peer,"stagger",0,0,0.22+0.10*power)
+
+
+## Der Laser der Uhr blitzt beim Treffer mit der Linken auf.
+@rpc("authority","call_remote","unreliable")
+func _zap(peer: int, path: NodePath) -> void:
+	var foe := world.get_node_or_null(path) as Node3D
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if foe and player:
+		var at := foe.global_position+Vector3.UP*(1.2 if foe is Citizen else 0.35)
+		world.laser.flash(peer,at,0.22)
 
 
 ## Mit der Klinge endet es nicht mit einer Ohnmacht.

@@ -79,6 +79,7 @@ var _held_stack: Dictionary = {}
 var throw_charge := -1.0
 var _throw_released := false
 var fists := MeleeInput.new()
+var _laser_zoom := false
 var service_pose := Vector2(-1, 0)
 var service_item: StringName
 var service_wheel := -1
@@ -266,7 +267,7 @@ func _step_zoom(direction: int) -> void:
 
 
 func aim_look_scale() -> float:
-	return 1.0 / float(current_zoom()) if wants_aim() and not player.third_person else 1.0
+	return 0.55 if fists.laser_aim and not player.third_person else 1.0 / float(current_zoom()) if wants_aim() and not player.third_person else 1.0
 
 
 func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
@@ -314,6 +315,11 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_update_throw(delta, available and not driving)
 	var boxing: bool = site!=null and site.get_parent().brawl.mine()
 	fists.update(delta, self, available and _can_use_fists() and not boxing)
+	if fists.laser_aim!=_laser_zoom:
+		_laser_zoom = fists.laser_aim
+		if not locked():
+			_zoom(42.0 if _laser_zoom else Catalog.BASE_FOV,0.16)
+		player.third_person_camera.fov = 53.0 if _laser_zoom else Catalog.BASE_FOV
 	rig.hand_drag = Vector3.ZERO
 	if boxing:
 		fists.pose = site.get_parent().brawl.pose()
@@ -335,8 +341,8 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	player.hud.set_aim_display(first_person_aim and not weapon_id in Catalog.PAIRS, scope_zoom, full_scope)
 	if site != null:
 		site.get_parent().set_scope_only(full_scope)
-	player.hud.set_throw_charge(throw_charge)
-	_prompt.visible = player.input_enabled and not customizing and not full_scope
+	player.hud.set_throw_charge(site.get_parent().laser.battery if fists.laser_aim and site else throw_charge,"BATTERIE" if fists.laser_aim else "WURFKRAFT")
+	_prompt.visible = player.input_enabled and not customizing and not full_scope and rig.action!=&"pickup" and not fists.laser_aim
 	if deploying and _message_time <= 0.0:
 		_prompt.show_text("MG wird aufgestellt …" if deployment_time < 0.43 else "[%s] MG abbauen" % Bindings.display_name(&"interact"))
 	elif _prompt.visible:
@@ -446,6 +452,9 @@ func _finish_off() -> bool:
 		return true
 	if String(_finisher).begins_with("under:"):
 		site.get_parent().undercity.act(player,String(_finisher).trim_prefix("under:"))
+		return true
+	if String(_finisher).begins_with("secret:"):
+		site.get_parent().secret.act(player,String(_finisher).trim_prefix("secret:"))
 		return true
 	if String(_finisher).begins_with("vent:"):
 		site.get_parent().vents.perform(player,String(_finisher).trim_prefix("vent:"))
@@ -604,6 +613,9 @@ func _interact() -> void:
 
 
 ## Alle Möglichkeiten an dieser Stelle sammeln. Ändert sich, was geht, ist wieder die erste gewählt.
+const SNEAK_TEXT := {5:"Lautlos würgen",7:"Lautlos erstechen",8:"Von hinten ausschalten",9:"Von hinten niederschlagen",17:"Lautlos in den Nacken brennen",18:"Lautlos durchbohren"}
+
+
 func _gather_options(available: bool, driving: bool) -> void:
 	var use := Bindings.display_name(&"interact")
 	var list: Array = []
@@ -638,7 +650,7 @@ func _gather_options(available: bool, driving: bool) -> void:
 		if urgent:
 			list.append(kill)
 		if free and world.execution.stealth_target(player):
-			list.append({"id":&"choke","key":use,"text":["Lautlos würgen","","Lautlos erstechen","Von hinten ausschalten","Von hinten niederschlagen"][world.execution.stealth_style(player)-5],"sign":"knife"})
+			list.append({"id":&"choke","key":use,"text":SNEAK_TEXT.get(world.execution.stealth_style(player),"Lautlos ausschalten"),"sign":"knife"})
 			if Play.both_stealth and world.execution.stealth_style(player)!=world.execution.CHOKE:
 				list.append({"id":&"strangle","key":use,"text":"Lautlos würgen","sign":"hand"})
 		list.append_array(focus)
@@ -670,6 +682,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 				list.append({"id":&"event","key":use,"text":chance.text,"sign":chance.sign})
 			for row in world.undercity.offers(player):
 				list.append({"id":StringName("under:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
+			for row in world.secret.offers(player):
+				list.append({"id":StringName("secret:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			for row in world.vents.offers(player):
 				list.append({"id":StringName("vent:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			if world.quests.findable(player)!="":
@@ -1022,6 +1036,8 @@ func take_loot(item: StringName, quantity: int, weapon_state := {}, pickup_at :=
 			_pickup_height = -9.0 if pickup_at.is_finite() and pickup_at.y>player.global_position.y-0.42 else -10.0
 			var value: int = site.get_parent().market.loot_value(item) if token.has("difficulty") else 0
 			player.hud.show_pickup(item,accepted,value)
+		elif item in Catalog.Valuables.MELEE and not _seen.has(item) and _show_off(item):
+			pass
 		elif not equipped and not busy() and player.car_pose < 0.03:
 			for index in range(inventory.slots.size()-1,-1,-1):
 				var entry := inventory.slots[index]
@@ -1030,6 +1046,20 @@ func take_loot(item: StringName, quantity: int, weapon_state := {}, pickup_at :=
 					break
 	_refresh()
 	return accepted
+
+
+## Zum ersten Mal eine Nahkampfwaffe: in die Hand nehmen und zeigen, wie bei den Schusswaffen.
+func _show_off(item: StringName) -> bool:
+	if busy() or player.car_pose>0.03 or player.is_downed() or player.tumbling() or in_weapon_free_zone() or dragging() or deploying \
+		or site and site.get_parent().brawl.mine() or not _can_swap(item):
+		return false
+	_seen[item] = true
+	equipped = false
+	rig.set_equipped(false)
+	_set_carried_item(item)
+	_refresh()
+	_start_action(&"pickup")
+	return true
 
 
 ## Aus Kofferraum, Tasche oder Handschuhfach ins Inventar, ohne Aufhebe-Bewegung. Liefert, wie viel passte.
@@ -1508,7 +1538,7 @@ func interrupt(event: InputEvent) -> bool:
 
 
 func inspect() -> void:
-	if equipped and not busy() and player.car_pose < 0.03:
+	if (equipped or held_item in Catalog.Valuables.MELEE) and not busy() and player.car_pose < 0.03:
 		_start_action(&"inspect")
 
 

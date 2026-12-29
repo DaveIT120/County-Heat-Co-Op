@@ -359,6 +359,13 @@ func investigation_marker() -> Vector3:
 	return global_position+Vector3.UP*1.95
 
 
+## Schläge außerhalb des Faustkampfs sammeln sich: Erst nach mehreren geht jemand zu Boden, am Boden braucht es noch einmal mehrere.
+const BATTERED := 72.0
+const BATTERED_DOWN := 45.0
+var _battered := 0.0
+var _battered_at := -100.0
+
+
 ## blade: Messer. Alles andere schlägt nur k. o.; wer schon liegt, stirbt am nächsten Schlag.
 func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, heavy := false, blade := false) -> bool:
 	if has_meta("boxer") and ko==0 and health>0:
@@ -369,6 +376,17 @@ func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, hea
 		if health>maxi(amount,18):
 			health -= maxi(amount,18)
 			return true
+	if attacker>0 and get("combat_phase")==null and not has_meta("boss") and health>0 and visible and execution_pose.x<0.0:
+		var now := Time.get_ticks_msec()*0.001
+		_battered = amount+(_battered if now-_battered_at<20.0 else 0.0)
+		_battered_at = now
+		if _battered<(BATTERED_DOWN if ko!=0 or is_injured() else BATTERED):
+			reaction = 0.5
+			last_attacker = attacker
+			if ko==0:
+				knock = (global_position-from).slide(Vector3.UP).normalized()*shove*0.5
+			return true
+		_battered = 0.0
 	if get("combat_phase")==null and not has_meta("boss") and ko==0 and not blade and health>0 and visible and execution_pose.x<0.0 and injured_until<0.0 \
 		and (attacker>0 or maxi(amount,34)>=health) and get_parent().get("world") and get_parent().world.get("knockout"):
 		reaction = 0.63
@@ -379,7 +397,7 @@ func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, hea
 	wound_power = 1
 	wound_point = Vector3.INF
 	by_hand = true
-	var struck := suffer(health if ko!=0 else amount if uniform or has_meta("boss") else 100 if heavy else maxi(amount,34),from,attacker,shove)
+	var struck := suffer(health if ko!=0 else amount if has_meta("boss") or uniform and attacker<=0 else 100 if heavy or attacker>0 else maxi(amount,34),from,attacker,shove)
 	by_hand = false
 	return struck
 
@@ -698,6 +716,7 @@ func walk_to(destination: Vector3, speed: float, delta: float) -> Vector3:
 
 ## Auf den Knien, eine Hand an der Wunde. execution_pose ist während einer Hinrichtung (Sekunden, Art).
 var execution_pose := Vector2(-1,0)
+const Execution := preload("res://county_execution.gd")
 
 
 func pose_injured(delta: float) -> void:
@@ -718,12 +737,12 @@ func pose_injured(delta: float) -> void:
 		body.rotation.x = 0.0
 		body.rotation.z = 0.0
 		body.position = Vector3.UP*0.84
-		if int(execution_pose.y)>=5:
+		if int(execution_pose.y) in Execution.SILENT:
 			body.pose_choked(delta,execution_pose.x,int(execution_pose.y))
 		else:
 			body.pose_kneeling(delta,idle_time,execution_pose,injured_until<0.0)
 	nameplate.visible = execution_pose.x<0.0
-	if int(execution_pose.y)>=5:
+	if int(execution_pose.y) in Execution.SILENT:
 		_proxy.scale.y = 1.0
 	var caption := "Schwer verletzt"
 	if nameplate.text!=caption:
@@ -762,9 +781,9 @@ func pose_out(delta: float) -> void:
 			body._reach_hand(0,Vector3(-0.36,0.46,-0.06),1.0)
 			body._reach_hand(1,Vector3(0.34,0.10,-0.05),1.0)
 		_cuffs(ko==2)
-		if execution_pose.x>=0.0 and int(execution_pose.y)==13:
+		if execution_pose.x>=0.0 and int(execution_pose.y) in [Execution.STOMP,Execution.PIN]:
 			# Zuckt bei jedem Tritt zusammen und hält die Hände vors Gesicht.
-			var blow := maxf(0.0,preload("res://county_execution.gd").stomp(execution_pose.x))
+			var blow := maxf(0.0,Execution.stomp(execution_pose.x) if int(execution_pose.y)==Execution.STOMP else Execution.swing(Execution.PIN,execution_pose.x).y)
 			body._torso.rotation.x += 0.30*blow
 			body._head.rotation.x -= 0.35*blow
 			body._thighs[0].rotation.x += 0.5*blow
