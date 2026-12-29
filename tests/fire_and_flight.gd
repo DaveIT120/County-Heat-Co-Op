@@ -141,7 +141,7 @@ func run() -> void:
 	for role: String in Kits.KINDS:
 		var model: String = fleet.HELICOPTERS.find_key(role)
 		for car in fleet.get_node("Vehicles").get_children():
-			if car.is_in_group("player_helicopter"): car.free()
+			if car.is_in_group("player_helicopter") or car.global_position.distance_to(field)<16.0: car.free()
 		p.teleport_on_foot(field+Vector3.UP); await frames(5)
 		check("gespawnt" in fleet.cheat_spawn(1,model),"/spawn "+model); await frames(20)
 		for car in fleet.get_node("Vehicles").get_children():

@@ -755,7 +755,7 @@ func _watch_show() -> void:
 		return
 	_shown = token
 	var judge: Dictionary = world.extras.all.get(_staff.get("ringrichter",-1),{})
-	ring.play(int(bout.round),record.actor,record.actor if judge.is_empty() else judge.actor,str(record.data.role.title))
+	ring.play(int(bout.round),record.actor,record.actor if judge.is_empty() else judge.actor,str(record.data.get("role",{}).get("title","Gegner")))
 
 
 func _end_bout() -> void:

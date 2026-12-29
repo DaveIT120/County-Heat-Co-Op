@@ -605,6 +605,9 @@ func _stoke(at: Vector3, seconds: float) -> void:
 	for fire in _fires:
 		if fire.at.distance_squared_to(at)<0.3*0.3:
 			fire.until = maxf(fire.until,now+seconds)
+			return
+	# Hier schon ausgegangen, weil dieser Rechner schneller lief als der Host.
+	_fires.append({"at":at,"until":now+seconds,"size":0.75,"peer":0})
 
 
 ## Flammen im Umkreis aus: Dampf statt Feuer.

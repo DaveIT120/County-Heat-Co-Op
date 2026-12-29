@@ -61,7 +61,8 @@ func run() -> void:
 			warned = true
 			await shot("zielt",unit.body.global_position+unit.barrel.global_basis*Vector3(-5,1.6,-9),unit.body.global_position+Vector3.UP*1.3)
 		for q in w.ordnance._flying:
-			if q.kind==&"tank": fired = true
+			# Es sind zwei Panzer unterwegs, nur der beobachtete zählt.
+			if q.kind==&"tank" and unit.kick>0.0: fired = true
 		if fired: break
 		await physics_frame
 	check(unit.body.global_position.distance_to(start)>5.0,"Panzer fährt (%.0f m)" % unit.body.global_position.distance_to(start))

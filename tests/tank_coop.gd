@@ -73,6 +73,6 @@ func run() -> void:
 	if host: w.fires.start(S+Vector3(55,0,1),0,0.6)
 	check(await until(func(): return w.fires.blazes.size()==1 and w.ordnance._fires.size()>=3,10.0),"Brand auf beiden Seiten")
 	await create_timer(9.0).timeout; check(w.ordnance._fires.size()>=3,"brennt nach neun Sekunden auf beiden Seiten weiter (%d)" % w.ordnance._fires.size())
-	if host: w.fires.drop_water(S+Vector3(55,20,1)); w.fires.drop_water(S+Vector3(55,20,1)); w.fires.drop_water(S+Vector3(55,20,1))
+	if host: await create_timer(2.0).timeout; w.fires.drop_water(S+Vector3(55,20,1)); w.fires.drop_water(S+Vector3(55,20,1)); w.fires.drop_water(S+Vector3(55,20,1))
 	check(await until(func(): return w.fires.blazes.is_empty() and w.ordnance._fires.is_empty(),12.0),"gelöscht auf beiden Seiten")
 	await create_timer(2.0).timeout; print("failures: %d" % failures); quit(failures)
