@@ -1326,7 +1326,7 @@ func _pose_sneak(style: int, time: float) -> void:
 		toward = toward.lerp((frame.basis*Vector3(-0.42, 0.18, 0.95)).normalized(), part.y)
 		left = frame*Vector3(-0.02, 0.275, -0.03)
 	else:
-		right = right.lerp(Vector3(0.25, 0.06, -0.33) if style==Execution.CLUB else Vector3(0.33, -0.08, -0.34), part.y).lerp(Vector3(0.045, -0.035, -0.62), part.z)
+		right = right.lerp(Vector3(0.25, 0.06, -0.33) if style in [Execution.CLUB, Execution.JOLT] else Vector3(0.33, -0.08, -0.34), part.y).lerp(Vector3(0.045, -0.035, -0.62), part.z)
 		toward = toward.lerp(Vector3(0.10, 0.80, 0.60), part.y).lerp(Vector3(-0.10, 0.10, -1.0), part.z)
 		if style==Execution.CRACK and time<0.80:
 			var jab := Execution.swing(style, time).y

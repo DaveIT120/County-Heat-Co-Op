@@ -23,6 +23,8 @@ const CLIPS := {
 	&"pump_rack":["pump_rack"],
 	&"suppressed_shot":["suppressed"],
 	&"crossbow":["arms/crossbow"],
+	&"pan_gong":["arms/pan_gong"],
+	&"prod_zap":["arms/prod_zap"],
 	&"minigun_spin":["arms/minigun_spin"],
 	&"land":["land"],
 	&"reload":["reload"],

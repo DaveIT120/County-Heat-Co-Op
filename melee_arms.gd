@@ -14,6 +14,13 @@ const ARMS := {
 	&"hatchet":{"power":[1.5,2.2,1.8,2.7],"shove":1.1,"cost":1.25,"pace":1.12,"reach":0.08,"blade":true},
 	&"machete":{"power":[1.8,2.4,2.2,2.5],"shove":0.9,"cost":1.15,"pace":1.05,"reach":0.18,"blade":true},
 	&"katana":{"power":[2.3,2.8,2.6,3.0],"shove":0.9,"cost":1.20,"pace":1.0,"reach":0.30,"blade":true},
+	# crush: durch die Deckung kommt die Hälfte. bleed: Treffer bluten nach. gong: eigener Block kostet nichts und
+	# bringt ihn ins Wanken. shock: Strom geht durch die Deckung, der Gegner zuckt (county_brawl.gd _land, _incoming).
+	&"sledge":{"power":[1.5,2.5,1.8,3.0],"shove":2.8,"cost":1.75,"pace":1.42,"reach":0.26,"crush":true},
+	&"cleaver":{"power":[1.6,2.1,1.7,2.4],"shove":0.8,"cost":1.0,"pace":0.95,"reach":0.04,"blade":true,"bleed":true},
+	&"pan":{"power":[1.35,1.8,1.6,1.9],"shove":1.8,"cost":0.95,"pace":1.0,"reach":0.06,"gong":true},
+	&"prod":{"power":[1.6,1.3,1.4,1.3],"shove":0.9,"cost":0.9,"pace":1.0,"reach":0.26,"shock":true},
+	&"pitchfork":{"power":[2.5,1.7,1.7,2.0],"shove":1.2,"cost":1.15,"pace":1.12,"reach":0.42,"blade":true},
 	# Laseruhr am linken Handgelenk: Linke Treffer brennen, auch durch die Deckung (county_brawl.gd _land).
 	&"spy_watch":{"power":[1.5,1.7,1.6,1.7],"shove":0.8,"cost":0.9,"pace":0.95,"reach":0.0,"left":true,"burn":true},
 }
@@ -49,6 +56,11 @@ static func blade(item: StringName, hand := 1) -> bool:
 	return in_hand(item,hand).get("blade",false)
 
 
+## Besonderheit der Waffe in dieser Hand (crush, bleed, gong, shock, burn).
+static func trait_of(item: StringName, hand: int, what: String) -> bool:
+	return in_hand(item,hand).get(what,false)
+
+
 ## Womit sich eine Figur wehrt: Polizei mit dem Schlagstock, Gangs manchmal mit dem, was gerade da ist.
 static func of_actor(actor: Node3D) -> StringName:
 	if actor.has_meta("ghost") or actor.uniform and actor.response_uniform!="mafia":
@@ -56,8 +68,8 @@ static func of_actor(actor: Node3D) -> StringName:
 	if actor.has_meta("boxer") or actor.has_meta("boss"):
 		return &""
 	if actor.has_meta("gang") or actor.response_uniform=="mafia":
-		var pick := absi(hash(str(actor.name)+"/schlag"))%7
-		return [&"",&"",&"",&"bat",&"crowbar",&"brass_knuckles",&"baton"][pick]
+		var pick := absi(hash(str(actor.name)+"/schlag"))%9
+		return [&"",&"",&"",&"bat",&"crowbar",&"brass_knuckles",&"baton",&"cleaver",&"sledge"][pick]
 	return &""
 
 
@@ -114,6 +126,50 @@ static func model(root: Node3D, item: StringName) -> void:
 			Props.box(root,Vector3(0.006,0.052,0.200),Vector3(0,-0.004,-0.155),steel)
 			Props.box(root,Vector3(0.006,0.066,0.170),Vector3(0,-0.011,-0.335),steel)
 			Props.box(root,Vector3(0.006,0.044,0.040),Vector3(0,-0.020,-0.435),steel)
+		&"sledge":
+			Props.box(root,Vector3(0.032,0.036,0.660),Vector3(0,0,-0.200),wood)
+			for i in 3:
+				Props.box(root,Vector3(0.036,0.040,0.034),Vector3(0,0,0.090-i*0.050),dark)
+			Props.box(root,Vector3(0.076,0.200,0.080),Vector3(0,0,-0.545),iron)
+			for side in [-1,1]:
+				Props.box(root,Vector3(0.084,0.030,0.088),Vector3(0,side*0.100,-0.545),steel)
+			Props.box(root,Vector3(0.080,0.050,0.084),Vector3(0,0,-0.545),Props.material("#d6a21e",0.1,0.55))
+			Props.box(root,Vector3(0.030,0.030,0.012),Vector3(0,0,-0.591),wood)
+		&"cleaver":
+			Props.box(root,Vector3(0.026,0.036,0.130),Vector3(0,0,0.010),wood)
+			for i in 3:
+				Props.box(root,Vector3(0.029,0.010,0.010),Vector3(0,0,-0.030+i*0.040),steel)
+			Props.box(root,Vector3(0.030,0.040,0.012),Vector3(0,0,-0.060),iron)
+			Props.box(root,Vector3(0.008,0.086,0.200),Vector3(0,-0.028,-0.164),steel)
+			Props.box(root,Vector3(0.004,0.018,0.200),Vector3(0,-0.079,-0.164),Props.material("#e6ecee",0.8,0.2))
+			Props.box(root,Vector3(0.0092,0.020,0.020),Vector3(0,-0.002,-0.238),dark)
+		&"pan":
+			Props.box(root,Vector3(0.024,0.030,0.200),Vector3(0,0,-0.010),dark)
+			Props.box(root,Vector3(0.018,0.018,0.050),Vector3(0,0,0.105),iron)
+			Props.box(root,Vector3(0.018,0.022,0.060),Vector3(0,0,-0.130),iron)
+			var plate := Props.cylinder(root,0.118,0.012,Vector3(0,-0.012,-0.268),Props.material("#23262a",0.6,0.45))
+			(plate.mesh as CylinderMesh).radial_segments = 16
+			for i in 16:
+				var turn := TAU*i/16.0
+				var rim := Props.box(root,Vector3(0.050,0.036,0.007),Vector3(sin(turn)*0.120,0.004,-0.268+cos(turn)*0.120),Props.material("#2c3034",0.6,0.4))
+				rim.rotation.y = turn
+		&"prod":
+			Props.box(root,Vector3(0.036,0.040,0.170),Vector3(0,0,0.010),Props.material("#d6a21e",0.1,0.55))
+			for i in 4:
+				Props.box(root,Vector3(0.040,0.044,0.012),Vector3(0,0,-0.045+i*0.036),dark)
+			Props.box(root,Vector3(0.012,0.012,0.022),Vector3(0,0.024,-0.055),Props.material("#c8322a"))
+			Props.box(root,Vector3(0.022,0.022,0.420),Vector3(0,0,-0.280),dark)
+			Props.box(root,Vector3(0.060,0.026,0.040),Vector3(0,0,-0.500),Props.material("#d6a21e",0.1,0.55))
+			for side in [-1,1]:
+				Props.box(root,Vector3(0.008,0.008,0.056),Vector3(side*0.022,0,-0.546),Props.material("#c98a4a",0.7,0.3))
+		&"pitchfork":
+			Props.box(root,Vector3(0.026,0.026,0.860),Vector3(0,0,-0.180),wood)
+			Props.box(root,Vector3(0.034,0.034,0.070),Vector3(0,0,-0.615),iron)
+			Props.box(root,Vector3(0.186,0.016,0.020),Vector3(0,0,-0.655),iron)
+			for i in 4:
+				var x := -0.084+i*0.056
+				Props.box(root,Vector3(0.012,0.012,0.210),Vector3(x,0,-0.762),steel)
+				Props.box(root,Vector3(0.006,0.006,0.040),Vector3(x,0,-0.884),steel)
 		&"katana":
 			Props.box(root,Vector3(0.024,0.032,0.220),Vector3(0,0,0.050),Props.material("#20222b"))
 			for i in 5:

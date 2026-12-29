@@ -1452,7 +1452,7 @@ func _pose_killer(share: float, style: int) -> void:
 		_torso.rotation.y = part.y*(1.0-part.z)*-0.35+part.z*0.20
 		_carry_anchor.global_basis = _torso.global_basis.orthonormalized()*Basis.looking_at(Vector3(-0.05*part.z,0.05,-1.0).normalized(),Vector3.UP)
 		return
-	if style in [Execution.SLIT,Execution.SLASH,Execution.CRACK,Execution.CLUB]:
+	if style in [Execution.SLIT,Execution.SLASH,Execution.CRACK,Execution.CLUB,Execution.JOLT]:
 		var part := Execution.sneak(style,time)
 		var right := Vector3(0.22,0.16,-0.24)
 		var toward := Vector3(0.1,0.55,-0.8)
@@ -1466,7 +1466,7 @@ func _pose_killer(share: float, style: int) -> void:
 			toward = toward.lerp(Vector3(-0.42,0.06,-1.0),part.y)
 			_reach_hand(0,Vector3(-0.02,0.76,-0.42),part.x)
 		else:
-			right = right.lerp(Vector3(0.30,0.74,-0.02) if style==Execution.CLUB else Vector3(0.36,0.46,-0.04),part.y).lerp(Vector3(0.02,0.58,-0.46),part.z)
+			right = right.lerp(Vector3(0.30,0.74,-0.02) if style in [Execution.CLUB,Execution.JOLT] else Vector3(0.36,0.46,-0.04),part.y).lerp(Vector3(0.02,0.58,-0.46),part.z)
 			toward = toward.lerp(Vector3(0.05,0.75,0.65),part.y).lerp(Vector3(-0.05,-0.15,-1.0),part.z)
 			if style==Execution.CRACK:
 				var jab := Execution.swing(style,time)
@@ -1530,7 +1530,15 @@ func pose_choked(delta: float, time: float, style := 5) -> void:
 	const Execution := preload("res://county_execution.gd")
 	if style!=Execution.CHOKE:
 		var held := smoothstep(0.05,0.30,time)
-		if style in [Execution.CLUB,Execution.IMPALE]:
+		if style==Execution.JOLT and time>0.86:
+			# Der Strom schüttelt ihn durch.
+			var buzz := sin(time*83.0)*0.09
+			_head.rotation = Vector3(-0.35,buzz,buzz)
+			_torso.rotation = Vector3(-0.16,-buzz,buzz*0.6)
+			for index in 2:
+				_reach_hand(index,Vector3((-0.34 if index==0 else 0.34)+buzz*0.3,0.16+buzz*0.4,-0.10),1.0)
+			return
+		if style in [Execution.CLUB,Execution.IMPALE,Execution.JOLT]:
 			# Merkt nur noch die Hand auf der Schulter.
 			_head.rotation = Vector3(0,0.55*smoothstep(0.35,0.80,time),0)
 			_torso.rotation = Vector3(0.05*held,0.12*held,0)

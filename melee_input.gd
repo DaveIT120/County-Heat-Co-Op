@@ -21,6 +21,17 @@ const GRIPS := {
 			[Vector3(0.05,-0.13,-0.70),Vector3(-0.30,0.46,-0.84)],[Vector3(0.17,-0.13,-0.47),Vector3(-0.72,0.66,-0.22)]],
 		[[Vector3(0.25,0.24,-0.31),Vector3(-0.08,0.90,-0.42)],[Vector3(0.31,0.62,-0.10),Vector3(0.10,0.80,0.58)],
 			[Vector3(0.06,0.30,-0.47),Vector3(-0.22,0.36,-0.91)],[Vector3(0.14,0.40,-0.33),Vector3(-0.75,0.62,-0.20)]]],
+	# Mistgabel und Viehtreiber: waagerecht nach vorn, gestoßen statt geschwungen.
+	&"pitchfork":[
+		[[Vector3(0.20,-0.200,-0.36),Vector3(-0.18,0.16,-0.97)],[Vector3(0.24,-0.150,-0.24),Vector3(-0.10,0.10,-0.99)],
+			[Vector3(0.10,-0.140,-0.66),Vector3(-0.10,0.06,-0.99)],[Vector3(0.20,-0.12,-0.42),Vector3(-0.80,0.56,-0.20)]],
+		[[Vector3(0.20,0.10,-0.16),Vector3(-0.14,0.14,-0.98)],[Vector3(0.26,0.14,0.02),Vector3(-0.08,0.10,-0.99)],
+			[Vector3(0.10,0.22,-0.40),Vector3(-0.06,0.06,-1.0)],[Vector3(0.14,0.30,-0.32),Vector3(-0.80,0.56,-0.20)]]],
+	&"prod":[
+		[[Vector3(0.24,-0.170,-0.48),Vector3(-0.16,0.30,-0.94)],[Vector3(0.27,-0.100,-0.36),Vector3(-0.06,0.24,-0.97)],
+			[Vector3(0.09,-0.130,-0.72),Vector3(-0.12,0.10,-0.98)],[Vector3(0.17,-0.13,-0.47),Vector3(-0.72,0.66,-0.22)]],
+		[[Vector3(0.27,0.18,-0.28),Vector3(-0.08,0.26,-0.96)],[Vector3(0.31,0.26,-0.08),Vector3(-0.04,0.20,-0.98)],
+			[Vector3(0.08,0.26,-0.47),Vector3(-0.08,0.06,-1.0)],[Vector3(0.14,0.40,-0.33),Vector3(-0.75,0.62,-0.20)]]],
 	# Baseballschläger und Katana: beide Hände am Griff.
 	&"two":[
 		[[Vector3(0.155,-0.200,-0.50),Vector3(0.10,0.88,-0.46)],[Vector3(0.255,-0.05,-0.43),Vector3(0.42,0.74,0.52)],
@@ -33,7 +44,7 @@ const SPACING := 0.098
 
 
 static func two_handed(item: StringName) -> bool:
-	return item in [&"bat",&"katana"]
+	return item in [&"bat",&"katana",&"sledge",&"pitchfork"]
 
 
 static func _family(item: StringName) -> StringName:

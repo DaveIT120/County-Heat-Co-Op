@@ -25,6 +25,9 @@ const CODE := [0.2,0.8,0.6,0.4]
 const COVER := {"left":Vector2(-0.95,0.0),"right":Vector2(0.95,0.0),"top":Vector2(0,-0.95),"low":Vector2(0,0.95),"mid":Vector2(0,0.30)}
 ## So weit muss man die Hand nach unten oder oben ziehen, um auszuholen.
 const LOAD := 0.34
+## Wucht nach Zugweite: ohne auszuholen kaum mehr als ein Klaps, ganz durchgezogen 145 %.
+const WEAK := 0.45
+const FULL := 1.45
 const FLICK := 42.0
 const FLICK_TIME := 0.10
 const SWING := 0.36
@@ -60,6 +63,8 @@ var _guard_since := 0.0
 var _shake := 0.0
 ## Ausgeholt nach "low" (Aufwärtshaken) oder "top" (von oben).
 var _load := ""
+## Wie weit ausgeholt ist, 0 bis 1, je Richtung: nach außen (Haken), runter, hoch.
+var _pull := {"side":0.0,"low":0.0,"top":0.0}
 var _told := ""
 var _said := ""
 var _said_until := 0.0
@@ -351,6 +356,7 @@ func input(event: InputEvent, gear: Node) -> bool:
 				drag = Vector2.ZERO
 				_trail.clear()
 				_load = ""
+				_pull = {"side":0.0,"low":0.0,"top":0.0}
 			elif event.is_action_released(action) and grab==hand:
 				grab = -1
 			return true
@@ -375,13 +381,17 @@ func motion(relative: Vector2) -> void:
 	if grab<0 or not _swing.is_empty():
 		return
 	var now := Time.get_ticks_msec()*0.001
-	var swept := 0.0
+	var swept := Vector2.ZERO
 	for step in _trail:
-		swept += step[1].y
-	if swept*relative.y<0.0 and absf(swept)>8.0:
+		swept += step[1]
+	if swept.y*relative.y<0.0 and absf(swept.y)>8.0 or swept.x*relative.x<0.0 and absf(swept.x)>8.0:
 		# Umgekehrt: Der Ruck zählt erst ab hier.
 		_trail.clear()
 	drag = (drag+relative*0.006).limit_length(1.0)
+	# Wer langsam zurückgeht, verliert die Spannung wieder; der schnelle Ruck nimmt sie mit.
+	var now_at := {"side":drag.x*(-1.0 if grab==0 else 1.0),"low":drag.y,"top":-drag.y}
+	for key: String in _pull:
+		_pull[key] = maxf(clampf(now_at[key],0.0,1.0),move_toward(_pull[key],maxf(0.0,now_at[key]),relative.length()*0.0016))
 	_trail.append([now,relative])
 	while not _trail.is_empty() and now-float(_trail[0][0])>FLICK_TIME:
 		_trail.pop_front()
@@ -403,7 +413,23 @@ func motion(relative: Vector2) -> void:
 		elif drag.y<-LOAD:
 			_load = "top"
 		return
-	throw(type,grab,clampf(flick.length()/95.0,0.65,1.3))
+	throw(type,grab,force(_pull[["","side","low","top"][type]]))
+
+
+## Zugweite 0 bis 1 als Faktor für Schaden und Balance.
+static func force(pulled: float) -> float:
+	return lerpf(WEAK,FULL,clampf(pulled,0.0,1.0))
+
+
+## Was die Anzeige gerade zeigt: Zugweite der Richtung, in die es geht.
+func pulled() -> float:
+	if not _swing.is_empty():
+		return clampf(inverse_lerp(WEAK,FULL,float(_swing.power)),0.0,1.0) if _swing.type!=KICK else -1.0
+	if grab<0:
+		return -1.0
+	if absf(drag.x)>absf(drag.y)*1.1:
+		return _pull.side
+	return _pull.top if drag.y<0.0 else _pull.low
 
 
 func throw(type: int, hand: int, power: float) -> void:
@@ -662,8 +688,13 @@ func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: in
 				return
 			_say(["Tritt kassiert – Block in der Mitte pariert ihn","Haken kassiert – Block zur richtigen Seite führen","Aufwärtshaken kassiert – Block nach unten führen","Von oben – Block nach oben führen oder ausweichen"][type])
 		"blocked":
-			stamina = maxf(0.0,stamina-0.05)
-			Sounds.play_effect(world,&"object_impact",-13.0,1.7)
+			if Arms.trait_of(_held(player),1,"gong"):
+				# Die Pfanne fängt alles ab, ihm brummt der Arm.
+				Sounds.play_effect(world,&"pan_gong",-8.0,randf_range(0.95,1.12))
+				_ring_out.rpc_id(1)
+			else:
+				stamina = maxf(0.0,stamina-0.05)
+				Sounds.play_effect(world,&"object_impact",-13.0,1.7)
 			player.hud.confirm_hit(&"parry" if perfect else &"blocked")
 			_say("Tritt pariert – er wankt!" if parried else "Perfekt geblockt!" if perfect else "Geblockt")
 		"dodged":
@@ -723,7 +754,7 @@ func _answered(peer: int, open: bool, parried := false) -> void:
 @rpc("any_peer","call_remote","reliable")
 func _ask_land(type: int, hand: int, power: float) -> void:
 	if multiplayer.is_server() and type in [KICK,HOOK,UPPER,OVER] and hand in [0,1] and is_finite(power):
-		_land(multiplayer.get_remote_sender_id(),type,hand,clampf(power,0.3,1.3))
+		_land(multiplayer.get_remote_sender_id(),type,hand,clampf(power,0.2,FULL))
 
 
 func _land(peer: int, type: int, hand: int, power: float) -> void:
@@ -761,7 +792,7 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 		return
 	var loss: float = POWER[type]*power*boost
 	if stopped:
-		loss *= 0.60 if burn else 0.15
+		loss *= 0.60 if burn or Arms.trait_of(item,hand,"shock") else 0.50 if Arms.trait_of(item,hand,"crush") else 0.15
 	elif beat.kind in ["wind","stagger","down"]:
 		loss *= 1.35
 	# Auch der beste Treffer nimmt höchstens ein Sechstel: Niemand geht nach zwei, drei Schlägen zu Boden.
@@ -771,7 +802,13 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 	var tilt: float = entry.get("tilt",0.0)
 	var topples: bool = tilt>=1.0 and not stopped and not lying
 	if not lying:
-		entry.tilt = minf(1.0,tilt+SHOVE[type]*power*Arms.value(item,hand,"shove")*(0.2 if stopped else 1.0))
+		entry.tilt = minf(1.0,tilt+SHOVE[type]*power*Arms.value(item,hand,"shove")*((0.55 if Arms.trait_of(item,hand,"crush") else 0.2) if stopped else 1.0))
+	if Arms.trait_of(item,hand,"shock") and type!=KICK:
+		_spark(world.get_path_to(actor))
+		if not multiplayer.get_peers().is_empty():
+			_spark.rpc(world.get_path_to(actor))
+	if Arms.trait_of(item,hand,"bleed") and not stopped:
+		entry.bleed = _now()+BLEED_TIME
 	_mark(peer,"blocked" if stopped else "hit",type,hand,entry.hp)
 	if stopped and type==KICK:
 		if peer==multiplayer.get_unique_id():
@@ -803,7 +840,30 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 				push = (push+push.cross(Vector3.UP)*(0.6 if hand==0 else -0.6)).normalized()
 			_topple(actor,push*5.4+Vector3.UP*2.0)
 		elif not lying and (beat.kind!="wind" or power*POWER[type]>9.5):
-			_set_beat(peer,"stagger",0,0,0.60 if type==KICK else 0.22+0.10*power)
+			_set_beat(peer,"stagger",0,0,0.60 if type==KICK else 0.55+0.15*power if Arms.trait_of(item,hand,"shock") else 0.22+0.10*power)
+
+
+const BLEED_TIME := 4.0
+
+
+@rpc("authority","call_remote","unreliable")
+func _spark(path: NodePath) -> void:
+	var foe := world.get_node_or_null(path) as Node3D
+	if not foe:
+		return
+	for i in 3:
+		var at := foe.global_position+Vector3(randf_range(-0.2,0.2),1.0+i*0.18,randf_range(-0.2,0.2))
+		world.extras._zap(at,at+Vector3(randf_range(-0.3,0.3),randf_range(-0.3,0.3),randf_range(-0.3,0.3)))
+	Sounds.play_at(world,&"prod_zap",foe.global_position+Vector3.UP,18.0,-7.0,randf_range(0.95,1.1))
+
+
+## Schlag auf die Pfanne: Der Gegner verliert Balance.
+@rpc("any_peer","call_local","reliable")
+func _ring_out() -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	var entry: Dictionary = fights.get(peer if peer>0 else multiplayer.get_unique_id(),{})
+	if multiplayer.is_server() and not entry.is_empty() and not entry.has("rival"):
+		entry.tilt = minf(1.0,float(entry.get("tilt",0.0))+0.24)
 
 
 ## Der eigene Tritt wurde abgefangen: Man steht auf einem Bein da und wankt.
@@ -864,6 +924,7 @@ func _marked(peer: int, kind: String, type: int, hand: int, hp: float, tilt: flo
 	var entry: Dictionary = fights.get(peer,{})
 	if entry.is_empty():
 		return
+	var took := roundi(float(entry.get("hp",hp))-hp)
 	entry.hp = hp
 	entry.tilt = tilt
 	var doll: Variant = _dolls.get(entry.get("foe"))
@@ -874,7 +935,10 @@ func _marked(peer: int, kind: String, type: int, hand: int, hp: float, tilt: flo
 		doll.torso().linear_velocity += shove+Vector3.UP*0.7
 	entry.jolt = {"type":type,"hand":hand,"since":_now(),"soft":kind!="hit"}
 	var foe: Node3D = _foe(entry)
+	var striker := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if foe:
+		if type!=KICK and kind!="missed" and striker and Arms.trait_of(_held(striker),hand,"gong"):
+			Sounds.play_at(world,&"pan_gong",foe.global_position+Vector3.UP*1.4,22.0,-5.0 if kind=="hit" else -13.0,randf_range(0.92,1.15))
 		if kind=="missed":
 			Sounds.play_at(world,&"swish",foe.global_position,9.0,-8.0,0.9)
 		else:
@@ -886,7 +950,7 @@ func _marked(peer: int, kind: String, type: int, hand: int, hp: float, tilt: flo
 			world.field_site.hit_feedback(peer,&"melee")
 		if kind=="parried":
 			return
-		_say("Er liegt – drauf!" if foe_down(entry) else "Er taumelt – der nächste Treffer haut ihn um!" if kind=="hit" and tilt>=1.0 else {"hit":["Tritt!","Haken!","Aufwärtshaken!","Von oben!"][type],"blocked":"Er blockt","missed":"Er weicht aus"}[kind])
+		_say("Er liegt – drauf!" if foe_down(entry) else "Er taumelt – der nächste Treffer haut ihn um!" if kind=="hit" and tilt>=1.0 else {"hit":["Tritt!","Haken!","Aufwärtshaken!","Von oben!"][type],"blocked":"Er blockt","missed":"Er weicht aus"}[kind]+("  −%d" % took if took>0 else ""))
 
 
 # ---------------------------------------------------------------- Blut
@@ -1154,10 +1218,34 @@ func _referee(peer: int) -> void:
 		_end(peer,"lost")
 	elif not foe or foe.health<=0 or foe is Citizen and (foe.ko!=0 or is_instance_valid(foe.seated_car)):
 		_end(peer,"won" if foe and foe.health>0 else "")
+	elif float(entry.get("bleed",0.0))>_now() and _bled(peer,entry,foe):
+		return
 	elif entry.get("loose",false) and (foe.global_position.distance_to(player.global_position)>3.6 or player.has_drawn_firearm() or player.car_pose>0.03):
 		_end(peer,"")
 	elif foe.global_position.distance_to(player.global_position)>LEAVE+(20.0 if entry.get("gentle",false) else 0.0) or player.car_pose>0.03:
 		_end(peer,"")
+
+
+## Wunden vom Hackebeil: nimmt zweimal je Sekunde Kraft, bis zum letzten Rest, aber nicht darunter.
+func _bled(peer: int, entry: Dictionary, foe: Node3D) -> bool:
+	if _now()<float(entry.get("drip",0.0)) or not foe is Citizen:
+		return false
+	entry.drip = _now()+0.5
+	entry.hp = maxf(1.0,float(entry.hp)-1.3)
+	_dripped(peer,world.get_path_to(foe),entry.hp)
+	if not multiplayer.get_peers().is_empty():
+		_dripped.rpc(peer,world.get_path_to(foe),entry.hp)
+	return false
+
+
+@rpc("authority","call_remote","unreliable")
+func _dripped(peer: int, path: NodePath, hp: float) -> void:
+	if fights.has(peer):
+		fights[peer].hp = hp
+	var foe := world.get_node_or_null(path) as Citizen
+	if foe:
+		foe.stain(0.04)
+		world.gore.hit(foe.global_position+Vector3.UP*1.2,Vector3.DOWN,1)
 
 
 func _set_beat(peer: int, kind: String, type: int, side: int, secs: float, cover := "") -> void:
@@ -1384,7 +1472,7 @@ func _paint() -> void:
 		_ring(entry,Vector2(0,height*0.5),centred,height)
 	if _now()<_said_until:
 		centred.call(_said,height*0.5+155.0,15,Color("#fff1d6"))
-	centred.call("Maustaste halten:  zur Seite = Haken   ·   runter, dann hoch = Aufwärtshaken   ·   hoch, dann runter = von oben   ·   [%s] Tritt" % Bindings.display_name(&"kick"),height*0.5+172.0,11,Color("#d8dcd8"))
+	centred.call("Maustaste halten und ausholen, je weiter, desto härter:  nach außen, dann zurück = Haken   ·   runter, dann hoch = Aufwärtshaken   ·   hoch, dann runter = von oben   ·   [%s] Tritt" % Bindings.display_name(&"kick"),height*0.5+172.0,11,Color("#d8dcd8"))
 	centred.call("[%s] Block, mit der Maus dorthin, wo der Schlag herkommt, Mitte pariert Tritte   ·   [Q]/[E]/[ALT] ausweichen%s" % [Bindings.display_name(&"interact"),"" if entry.get("gentle",false) else "   ·   [%s] beenden" % Bindings.display_name(&"reload")],height*0.5+186.0,11,Color("#d8dcd8"))
 
 
@@ -1466,6 +1554,7 @@ func _ring(entry: Dictionary, middle: Vector2, centred: Callable, height: float)
 			_panel.draw_colored_polygon(PackedVector2Array([tip-way*10.0,tip+way.orthogonal()*8.0,tip-way.orthogonal()*8.0]),Color("#ffb52e"))
 		elif hot:
 			_panel.draw_circle(middle,8.0,Color("#ffe9b0"))
+	_draw_pull(middle,going)
 	# Eigene Deckung
 	for key in cover():
 		_sector(middle,key,RING,10.0,Color("#5fb8ff"))
@@ -1493,6 +1582,39 @@ func _ring(entry: Dictionary, middle: Vector2, centred: Callable, height: float)
 		var side := "links" if int(beat.side)<0 else "rechts"
 		var key := Bindings.display_name(&"interact")
 		centred.call(["[%s] Block in der Mitte pariert den Tritt" % key,"[%s] Block, Maus nach %s" % [key,side],"[%s] Block, Maus nach unten %s" % [key,side],"[%s] Block, Maus nach oben" % key][int(beat.type)],height*0.5-134.0,17,tint)
+
+
+## Zugweite: Spannband von der Mitte nach außen, Füllung im Feld und die Wucht in Prozent.
+func _draw_pull(middle: Vector2, going: String) -> void:
+	var share := pulled()
+	if share<0.0:
+		return
+	var hot := not _swing.is_empty()
+	var tint := Color("#dfe5e0").lerp(Color("#ffc23a"),smoothstep(0.0,0.5,share)).lerp(Color("#ff3d1f"),smoothstep(0.5,1.0,share))
+	if share>=0.98:
+		tint = tint.lerp(Color.WHITE,0.35+0.35*sin(_now()*22.0))
+	var hand: int = _swing.hand if hot else grab
+	var way := Vector2.from_angle(SECTORS[going][0]) if SECTORS.has(going) else drag.normalized() if drag.length()>0.05 else Vector2(-1.0 if hand==0 else 1.0,0)
+	if SECTORS.has(going):
+		_sector(middle,going,RING,12.0,tint,maxf(0.04,share))
+	if not hot:
+		var tip := middle+way*lerpf(17.0,RING-8.0,share)
+		_panel.draw_line(middle+way*17.0,middle+way*(RING-8.0),Color("#0d1216a0"),7.0,true)
+		_panel.draw_line(middle+way*17.0,tip,tint,4.0,true)
+		for i in [1,2,3]:
+			var at := middle+way*lerpf(17.0,RING-8.0,i*0.25)
+			_panel.draw_line(at-way.orthogonal()*4.0,at+way.orthogonal()*4.0,Color("#dfe5e0b0"),1.5,true)
+		_panel.draw_circle(tip,6.0,Color("#10151a"))
+		_panel.draw_circle(tip,4.5,tint)
+	var font := ThemeDB.fallback_font
+	var text := "Wucht %d %%" % roundi(force(share)*100.0)
+	var wide := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+	var spot := middle+Vector2(-RING-34.0-wide if hand==0 else RING+34.0,6.0)
+	_panel.draw_string_outline(font,spot,text,HORIZONTAL_ALIGNMENT_LEFT,-1,17,6,Color("#10151a"))
+	_panel.draw_string(font,spot,text,HORIZONTAL_ALIGNMENT_LEFT,-1,17,tint)
+	var bar := Rect2(spot+Vector2(0,8.0),Vector2(wide,6.0))
+	_panel.draw_rect(bar.grow(1.5),Color("#10151ad0"))
+	_panel.draw_rect(Rect2(bar.position,Vector2(wide*share,6.0)),tint)
 
 
 static func skill_low(entry: Dictionary) -> bool:

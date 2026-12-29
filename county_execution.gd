@@ -14,13 +14,15 @@ const Sounds := preload("res://field_audio.gd")
 ## SLIT sticht von vorn in den Hals, SLASH zieht die Klinge quer darüber; der Host wechselt ab.
 ## FINISH und STOMP treffen jemanden, der am Boden liegt: ein Schuss von oben oder Tritte.
 ## 6 ist in den Haltungen das Tragen einer Leiche, STOW das Hineinwerfen in einen Behälter (county_body_storage.gd).
-enum { PISTOL, LONG, KNIFE, FISTS, BUTT, CHOKE, CARRY, SLIT, CRACK, CLUB, STOW, SLASH, FINISH, STOMP, SMASH, CLEAVE, BURN, SEAR, IMPALE, PIN }
+enum { PISTOL, LONG, KNIFE, FISTS, BUTT, CHOKE, CARRY, SLIT, CRACK, CLUB, STOW, SLASH, FINISH, STOMP, SMASH, CLEAVE, BURN, SEAR, IMPALE, PIN, CRUSH, CHOP, GONG, PRONG, SHOCK, JOLT }
 ## Lautlos von hinten. SEAR brennt sich mit der Laseruhr in den Nacken, IMPALE stößt eine lange Klinge durch den Rücken.
-const SILENT := [CHOKE,SLIT,CRACK,CLUB,SLASH,SEAR,IMPALE]
+const SILENT := [CHOKE,SLIT,CRACK,CLUB,SLASH,SEAR,IMPALE,JOLT]
 ## Opfer liegt am Boden. PIN ist der Schlag oder Stich mit der Nahkampfwaffe.
 const GROUND := [FINISH,STOMP,PIN]
 ## Haltung aus swing(): SMASH stumpfe Waffen, CLEAVE lange Klingen, dazu Art der Schläge (county_brawl.gd CODE).
-const SWINGS := {KNIFE:[1.0,1.0,1.0],FISTS:[1.0,1.0,1.0,1.0],SMASH:[0.6,0.8,0.4],CLEAVE:[0.8,0.4],PIN:[0.4,0.4]}
+const SWINGS := {KNIFE:[1.0,1.0,1.0],FISTS:[1.0,1.0,1.0,1.0],SMASH:[0.6,0.8,0.4],CLEAVE:[0.8,0.4],PIN:[0.4,0.4],CRUSH:[0.4],CHOP:[0.4,0.8,0.4,0.8,0.4],GONG:[0.8,0.8,0.6],PRONG:[0.2,0.2],SHOCK:[1.0]}
+## Wann der Viehtreiber Strom gibt
+const SPARKS := {SHOCK:[0.62,2.05],JOLT:[0.86,1.55]}
 ## Wann der Laser brennt
 const BEAMS := {BURN:[0.65,2.15],SEAR:[0.60,1.80]}
 ## Dauer, Todeszeitpunkt, Schläge davor, Abstand zum Opfer
@@ -45,6 +47,12 @@ const STYLES := [
 	[2.30,1.75,[],0.56],
 	[2.10,1.10,[],0.70],
 	[2.35,1.55,[0.68],0.60],
+	[2.70,1.65,[],1.06],
+	[2.75,2.00,[0.50,0.84,1.18,1.52],0.86],
+	[2.50,1.70,[0.56,1.02],0.92],
+	[2.70,1.85,[0.80],1.30],
+	[2.70,2.05,[],1.02],
+	[2.10,1.55,[],0.80],
 ]
 const REACH := 2.3
 const HEAL := 50
@@ -139,6 +147,10 @@ func _elapsed(job: Dictionary) -> float:
 
 ## Faustbewegung wie melee_input.gd: Hand, Reichweite, Deckung.
 static func swing(style: int, time: float) -> Vector3:
+	if style==SHOCK:
+		# Ansetzen und draufhalten.
+		var hold := smoothstep(0.30,0.55,time)*(1.0-smoothstep(2.08,2.35,time))
+		return Vector3(1.0,hold*(1.0+0.05*sin(time*61.0)) if time>0.30 else -0.6*smoothstep(0.0,0.28,time),0.0)
 	var beats: Array = STYLES[style][2]+[STYLES[style][1]]
 	for i in beats.size():
 		var since: float = time-float(beats[i])
@@ -335,6 +347,10 @@ func tool(player: CharacterBody3D) -> StringName:
 	return held
 
 
+## Waffen mit eigener Hinrichtung: von vorn, lautlos von hinten.
+const OWN := {&"sledge":[CRUSH,CLUB],&"cleaver":[CHOP,SLIT],&"pan":[GONG,CLUB],&"pitchfork":[PRONG,IMPALE],&"prod":[SHOCK,JOLT]}
+
+
 func _style(player: CharacterBody3D, loaded: bool, held: StringName) -> int:
 	if player.has_drawn_firearm():
 		if not loaded:
@@ -343,6 +359,8 @@ func _style(player: CharacterBody3D, loaded: bool, held: StringName) -> int:
 		return PISTOL if Catalog.weapon(weapon).style in [&"pistol",&"revolver",&"smg"] else LONG
 	if held==&"spy_watch":
 		return BURN
+	if OWN.has(held):
+		return OWN[held][0]
 	if held in [&"machete",&"katana",&"hatchet"]:
 		return CLEAVE
 	return KNIFE if Arms.blade(held) else FISTS if held==&"brass_knuckles" or not Arms.has(held) else SMASH
@@ -356,6 +374,8 @@ func stealth_style(player: CharacterBody3D, held := &"?") -> int:
 		held = tool(player)
 	if held==&"spy_watch":
 		return SEAR
+	if OWN.has(held):
+		return OWN[held][1]
 	if held in [&"machete",&"katana"]:
 		return IMPALE
 	return SLIT if held==&"knife" else CRACK if held==&"brass_knuckles" else CLUB if Arms.has(held) else CHOKE
@@ -494,6 +514,9 @@ func _advance(peer: int, delta: float) -> void:
 			Sounds.play_at(self,&"gore_hit",head,20.0,-2.0,0.72)
 		elif head.is_finite() and job.style==CRACK:
 			Sounds.play_at(self,&"gore_hit",head+Vector3.DOWN*0.5,14.0,-7.0,0.8)
+		elif head.is_finite() and job.style==GONG:
+			world.gore.hit(head,Vector3(1.0 if int(job.blows)%2 else -1.0,0.2,0),1)
+			Sounds.play_at(self,&"pan_gong",head,30.0,-3.0,randf_range(0.94,1.10))
 		elif head.is_finite():
 			world.gore.hit(head,(player.global_basis.x*(1.0 if int(job.blows)%2 else -1.0)-player.global_basis.z*0.6+Vector3.DOWN*0.25),2)
 			Sounds.play_at(self,&"gore_hit",head,20.0,-3.0,randf_range(0.85,1.05))
@@ -501,8 +524,18 @@ func _advance(peer: int, delta: float) -> void:
 		var at: Vector3 = job.head
 		var eyes: Vector3 = player.tracer_eye_origin()
 		world.laser.show_beam(peer,at+at.direction_to(eyes)*0.10+Vector3(0.03*sin(time*7.0),-0.10 if job.style==SEAR else 0.02,0),true,0.06)
+	if SPARKS.has(int(job.style)) and head.is_finite() and time>=float(SPARKS[int(job.style)][0]) and time<float(SPARKS[int(job.style)][1]):
+		var spark := int(time/0.085)
+		if spark!=int(job.get("spark",-1)):
+			job.spark = spark
+			var tip := head+Vector3(0,-0.42 if job.style==SHOCK else -0.12,0)
+			world.extras._zap(tip.lerp(player.tracer_eye_origin()+Vector3.DOWN*0.25,0.35),tip+Vector3(randf_range(-0.18,0.18),randf_range(-0.25,0.25),randf_range(-0.10,0.10)))
+			if spark%4==0:
+				Sounds.play_at(self,&"prod_zap",head,22.0,-6.0,randf_range(0.92,1.08))
 	if time>=float(plan[1]) and not job.done:
 		job.done = true
+		if job.style==GONG or job.style==CLUB and tool(player)==&"pan":
+			Sounds.play_at(self,&"pan_gong",job.get("head",player.global_position),34.0,0.0,0.82)
 		if player.is_multiplayer_authority():
 			player.gear.execution_shot(job.style)
 		if multiplayer.is_server() and victim:
@@ -540,14 +573,14 @@ func _kill(peer: int, player: CharacterBody3D, victim: Citizen, job: Dictionary)
 	if job.style in SILENT:
 		var guard: bool = victim.get_parent()!=world.population
 		var slit: bool = job.style in [SLIT,SLASH]
-		_finish(peer,victim,from,head,Vector3.ZERO if slit else way*0.9,Gore.BRIEF|((Gore.THROAT|2<<8) if slit else (Gore.DRY|1<<8) if job.style==SEAR else (2<<8) if job.style==IMPALE else 1<<8),STEALTH_HEAL)
+		_finish(peer,victim,from,head,Vector3.ZERO if slit else way*0.9,Gore.BRIEF|((Gore.THROAT|2<<8) if slit else (Gore.DRY|1<<8) if job.style in [SEAR,JOLT] else (2<<8) if job.style==IMPALE else 1<<8),STEALTH_HEAL)
 		if slit:
 			world.bodies.grab(peer,"heist_"+String(victim.name) if guard else world.bodies.latest())
 		return
-	var parts := (Gore.THROAT|2<<8) if job.style==KNIFE else (Gore.DRY|1<<8) if job.style==BURN else (Gore.HEAD|(4 if job.style in [LONG,CLEAVE] else 3)<<8)
+	var parts := (Gore.THROAT|2<<8) if job.style==KNIFE else (Gore.DRY|1<<8) if job.style==BURN else (Gore.CHARRED|Gore.DRY) if job.style==SHOCK else (3<<8) if job.style in [PRONG,GONG] else (Gore.HEAD|(4 if job.style in [LONG,CLEAVE,CRUSH] else 3)<<8)
 	if job.style in GROUND:
 		way = Vector3.DOWN*0.4
-	_finish(peer,victim,from,head,way*(2.6 if shot else 1.7),parts,HEAL)
+	_finish(peer,victim,from,head,way*(2.6 if shot else 4.6 if job.style==PRONG else 1.7),parts,HEAL)
 
 
 ## Raketenwerfer: Die Rakete reißt den Mann mit und explodiert dahinter. Flammenwerfer: ein langer Schub, er verkohlt.

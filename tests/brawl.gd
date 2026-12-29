@@ -66,13 +66,19 @@ func run() -> void:
 	var still := func(cover := ""): b._set_beat(1,"stagger",0,0,99.0); entry.guard = cover
 	# Schläge
 	var before: float
-	for blow in [["Haken links",&"fire",[Vector2(80,0)],1],["Haken rechts",&"aim_weapon",[Vector2(-80,0)],1],["Aufwärtshaken",&"aim_weapon",[Vector2(0,70),Vector2(0,-80)],2],["Von oben",&"fire",[Vector2(0,-70),Vector2(0,80)],3]]:
-		entry.hp = 60.0; still.call(); before = entry.hp; b.stamina = 1.0
+	for blow in [["Haken links",&"fire",[Vector2(-130,0),Vector2(80,0)],1],["Haken rechts",&"aim_weapon",[Vector2(130,0),Vector2(-80,0)],1],["Aufwärtshaken",&"aim_weapon",[Vector2(0,70),Vector2(0,-80)],2],["Von oben",&"fire",[Vector2(0,-70),Vector2(0,80)],3]]:
+		entry.hp = 60.0; entry.tilt = 0.0; still.call(); before = entry.hp; b.stamina = 1.0
 		press(blow[1]); for m in blow[2]: mouse(m,8)
 		check(not b._swing.is_empty() and b._swing.type==blow[3] and b._swing.hand==int(blow[1]==&"aim_weapon"),"%s mit der %s Hand" % [blow[0],"rechten" if blow[1]==&"aim_weapon" else "linken"])
 		await frames(9); await own(blow[0].replace(" ","_")); if blow[3]>0: await third(blow[0].replace(" ","_")+"3",foe)
 		await frames(30); press(blow[1],false)
 		check(entry.hp<before-6.0,"%s trifft (-%.0f)" % [blow[0],before-entry.hp])
+	var took := []
+	for pull in [0.0,60.0,110.0,175.0]:
+		entry.hp = 60.0; entry.tilt = 0.0; entry.most = 400.0; still.call(); b.stamina = 1.0; b._wait = 0.0; before = entry.hp; press(&"fire"); if pull>0.0: mouse(Vector2(-pull,0),8)
+		check(absf(b.pulled()-pull*0.006)<0.08 or pull>=167.0 and b.pulled()>0.97,"Anzeige: %d Punkte gezogen = %.2f" % [pull,b.pulled()]); if pull==110.0: b._panel.queue_redraw(); await own("wucht")
+		mouse(Vector2(80,0),5); await frames(40); press(&"fire",false); took.append(snappedf(before-entry.hp,0.1))
+	print("  Schaden nach Zugweite: ",took); check(took[0]<took[1] and took[1]<took[2] and took[2]<took[3] and took[3]>took[0]*2.5,"weiter gezogen, mehr Schaden"); entry.most = 60.0
 	still.call(); press(&"fire"); mouse(Vector2(0,90)); check(b._swing.is_empty() and b._load=="low" and b.intent()=="low_left","nur nach unten ziehen schlägt nicht, es holt aus"); await own("ausholen"); press(&"fire",false); await frames(12)
 	press(&"fire"); mouse(Vector2(0,-90)); check(b._swing.is_empty() and b._load=="top" and b.intent()=="top","nur nach oben auch nicht: keine Gerade in die Mitte mehr"); press(&"fire",false); await frames(12)
 	entry.hp = 60.0; entry.tilt = 0.0; still.call(); b.stamina = 1.0; b._wait = 0.0; before = entry.hp; var middle := InputEventMouseButton.new(); middle.button_index = MOUSE_BUTTON_MIDDLE; middle.pressed = true; p.gear.handle_input(middle)

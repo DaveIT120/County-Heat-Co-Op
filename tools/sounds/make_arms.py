@@ -1,4 +1,4 @@
-"""Armbrust und anlaufende Minigun, selbst berechnet (keine fremden Aufnahmen)."""
+"""Armbrust, anlaufende Minigun, Bratpfanne und Viehtreiber, selbst berechnet (keine fremden Aufnahmen)."""
 import numpy as np, wave, os
 R=44100; rng=np.random.default_rng(11); OUT=os.path.join(os.path.dirname(__file__),"../../assets/audio/arms/")
 def low(x,f):
@@ -19,3 +19,10 @@ p=2*np.pi*np.cumsum(f)/R; e=np.minimum(1,t/0.10)*np.where(t>0.8,np.exp(-(t-0.8)*
 x=(np.sin(p)+0.5*np.sin(2*p)+0.35*np.sin(3.02*p)+0.2*np.sin(6*p))*e*(0.8+0.2*np.sin(p/6))
 x+=low(rng.standard_normal(n),1800)*e*0.6
 save("minigun_spin",low(x,4200),0.5)
+n=int(1.3*R); t=np.arange(n)/R; x=np.zeros(n)
+for f,a,d in [(412,1.0,4.2),(823,0.55,5.5),(1187,0.5,7.0),(1734,0.35,9.5),(2560,0.22,14.0),(3390,0.14,20.0)]: x+=a*np.sin(2*np.pi*f*t+rng.uniform(0,6))*np.exp(-t*d)*(1+0.12*np.sin(2*np.pi*5.5*t))
+x+=low(rng.standard_normal(n),5200)*np.exp(-t*120)*2.0
+save("pan_gong",x,0.7)
+n=int(0.42*R); t=np.arange(n)/R; gate=(np.sin(2*np.pi*100*t)>0.35).astype(float)*(0.6+0.4*rng.random(n))
+x=(rng.standard_normal(n)*0.8+np.sign(np.sin(2*np.pi*100*t))*0.5)*gate*np.exp(-t*2.2); x=x-low(x,700)
+save("prod_zap",x,0.55)

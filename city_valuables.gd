@@ -7,7 +7,7 @@ const DRINK_CASES := {
 	&"champagne_case":["CHAMPAGNER","#285343","#214334"]
 }
 const Arms := preload("res://melee_arms.gd")
-const MELEE := [&"knife", &"brass_knuckles", &"flashlight", &"baton", &"bat", &"crowbar", &"hammer", &"hatchet", &"machete", &"katana", &"spy_watch"]
+const MELEE := [&"knife", &"brass_knuckles", &"flashlight", &"baton", &"bat", &"crowbar", &"hammer", &"hatchet", &"machete", &"katana", &"spy_watch", &"sledge", &"cleaver", &"pan", &"prod", &"pitchfork"]
 # Display name, stack, trunk footprint, rarity, description, average value.
 const ITEMS := {
 	&"bandage":["Verband",5,Vector2i.ONE,1,"Heilt einen gebrochenen Knochen und 30 Gesundheit.",15],
@@ -32,6 +32,11 @@ const ITEMS := {
 	&"hatchet":["Beil",1,Vector2i.ONE,3,"Nahkampfwaffe für Slot 4. Klinge, von oben am stärksten.",70],
 	&"machete":["Machete",1,Vector2i(2,1),3,"Nahkampfwaffe für Slot 4. Lange Klinge, stark beim Haken.",95],
 	&"katana":["Katana",1,Vector2i(2,1),5,"Nahkampfwaffe für Slot 4. Die schärfste Klinge im Landkreis, mit großer Reichweite.",900],
+	&"sledge":["Vorschlaghammer „Überstunde“",1,Vector2i(2,1),3,"Nahkampfwaffe für Slot 4. Langsam und schwer, schlägt die halbe Deckung einfach weg.",120],
+	&"cleaver":["Hackebeil",1,Vector2i.ONE,3,"Nahkampfwaffe für Slot 4. Wer getroffen wird, blutet weiter und verliert nach und nach Kraft.",85],
+	&"pan":["Bratpfanne „Sonntagsbraten“",1,Vector2i.ONE,2,"Nahkampfwaffe für Slot 4. Blocken kostet damit nichts und bringt den Gegner jedes Mal ins Wanken. Gong!",40],
+	&"prod":["Viehtreiber",1,Vector2i(2,1),4,"Nahkampfwaffe für Slot 4. Der Stromschlag geht auch durch die Deckung und lässt den Gegner zucken.",260],
+	&"pitchfork":["Mistgabel",1,Vector2i(2,1),2,"Nahkampfwaffe für Slot 4. Die größte Reichweite von allen, am stärksten gerade nach vorn.",35],
 	&"spy_watch":["Laseruhr",1,Vector2i.ONE,5,"Nahkampfwaffe für Slot 4.",0],
 	&"antique_clock":["Kaminuhr",1,Vector2i(2,2),3,"Schwere Sammleruhr. Braucht beide Hände.",125],
 	&"gold_watch":["Goldene Armbanduhr",1,Vector2i.ONE,3,"Elegante Herrenuhr mit goldenem Gehäuse, weißem Zifferblatt und braunem Lederarmband, leicht glänzend",650],
@@ -189,7 +194,7 @@ static func model(root: Node3D,id: StringName) -> void:
 			Props.box(root,Vector3(0.010,0.006,0.024),Vector3(0,0.022,-0.045),brass)
 		&"spy_watch":
 			preload("res://melee_arms.gd").watch(root,Vector2(0.108,0.098))
-		&"baton",&"bat",&"crowbar",&"hammer",&"hatchet",&"machete",&"katana":
+		&"baton",&"bat",&"crowbar",&"hammer",&"hatchet",&"machete",&"katana",&"sledge",&"cleaver",&"pan",&"prod",&"pitchfork":
 			Arms.model(root,id)
 		&"brass_knuckles":
 			# Vier Ringe über den Knöcheln, davor die Schlagkante.
