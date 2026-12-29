@@ -1,6 +1,6 @@
 # County Heat Co-Op
 
-A PvE heist game for up to three players for co-op play over Hamachi.
+A PvE heist game for up to three players for online co-op with a room code, or local co-op over LAN or Hamachi.
 
 ## Play the prototype
 
@@ -34,7 +34,7 @@ The sedan is parked to the left of the spawn road. Look at the driver's door and
 
 Hard impacts damage the sedan. It catches fire at 10% body condition and explodes at 0%. The **WERKSTATT** pallet next to the car supplies spares and fuel. The range stocks tier 2–5 upgrades. Open the hood with **E** for engine-bay work or stand at a wheel to replace tires. Choose **Am Auto nutzen** in the inventory and complete the part's installation steps. Close the hood before starting the engine.
 
-Press **Tab** to open the co-op menu. One player selects **Hosten**. Up to two guests enter the host's Hamachi IPv4 address and select **Beitreten**. The host listens on UDP port 7000 and can start with one or both guests. For local testing, enter `127.0.0.1` in each guest window.
+Press **Tab** to open the co-op menu. **Online-Koop:** one player selects **Raum erstellen** and sends the code, up to two friends enter it and select **Beitreten**. No Hamachi needed. **Lokaler Koop:** one player selects **Hosten**, the guests enter the host's LAN or Hamachi IPv4 address and select **Beitreten**. The host listens on UDP port 7000 and can start with one or both guests. For local testing, enter `127.0.0.1` in each guest window.
 
 Use a separate profile for each player so the host can restore their progress. All three players can share a car. Guests use the passenger door in turn to take the front and rear seats.
 

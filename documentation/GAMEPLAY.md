@@ -153,7 +153,7 @@ Take standard parts from the **WERKSTATT** pallet next to the spawn car and high
 
 - `county_landscape.gd`, `county_ground.gdshader`, and `county_roads.gd` build the terrain, woods, roads and viaduct. Use the landscape ground-height sample to place new points of interest.
 - `hud.gd` tracks local health, the active slot, caliber, ammunition, throwables and directional hit feedback. Update it from gameplay state.
-- `coop.gd` manages host and guest, player spawning and menus. ENet uses UDP 7000. Use the host's Hamachi IPv4 address or `127.0.0.1` for two copies on one machine. Use the same build on both peers. Escape or **Weiterspielen** closes the session dialog and returns to gameplay once the host has started. Before the start, Escape or **Zurück** hides the lobby and keeps the connection. Reopen **Multiplayer** from the main menu or press **Tab** during gameplay. **Verlassen** in the session dialog disconnects.
+- `coop.gd` manages host and guest, player spawning and menus. **Lokaler Koop** uses ENet on UDP 7000 with the host's IP address (same network or Hamachi, `127.0.0.1` for two copies on one machine). **Online-Koop** needs no Hamachi, see [Online rooms](#online-rooms-version-and-saves). Both peers need the same version. Escape or **Weiterspielen** closes the session dialog and returns to gameplay once the host has started. Before the start, Escape or **Zurück** hides the lobby and keeps the connection. Reopen the co-op menu from the main menu or press **Tab** during gameplay. **Verlassen** in the session dialog disconnects.
 - `cheat_chat.gd` supports local command completion, reserve supplies and flight. Do not treat the command editor as an inventory or multiplayer authority.
 - Verify features in the normal scene, then test both host and guest before publishing. See the [shared Git workflow](AGENTS.md).
 
@@ -397,7 +397,7 @@ Every old-town house with two or more storeys has stairs. `row_house.gd` picks t
 
 ## Melee weapons
 
-The first blow outside the fight mode does almost no damage and puts the attacker into the fight mode (`county_brawl.open_with`). `melee_arms.gd` lists the weapons: they sit in the right hand and strengthen only that hand, brass knuckles strengthen both. Blades end a fight with a death instead of a knock-out. Officers and the FBI shadow fight with a baton, gang members sometimes with a bat, crowbar or knuckles. Add a weapon to `melee_arms.gd` (values and model), `city_valuables.gd` (`MELEE`, `ITEMS`) and a loot pool in `property_profile.gd`.
+The first blow outside the fight mode does almost no damage and puts the attacker into the fight mode (`county_brawl.open_with`). `melee_arms.gd` lists the weapons: they sit in the right hand and strengthen only that hand, brass knuckles strengthen both. Blades end a fight with a death instead of a knock-out. Officers and the FBI shadow fight with a baton, gang members sometimes with a bat, crowbar or knuckles. Melee kills slowly now (`harm`, capped at a sixth of the victim's health per blow); only a silent kill from behind is instant. Every melee weapon has a first-pickup animation, a silent and an open execution (`county_execution.gd`). The setting **Hinrichtung mit der Nahkampfwaffe** (`tool_finishes`) chooses between weapon and fists. Blood from silent kills alarms nobody and fades after 5 seconds. Add a weapon to `melee_arms.gd` (values and model), `city_valuables.gd` (`MELEE`, `ITEMS`) and a loot pool in `property_profile.gd`.
 
 ## Motorbike and bicycle
 
@@ -438,3 +438,17 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - `field_tank.gd` is drivable: `/spawn panzer`, or one of two on the air base. Inside there are no windows, only four screens (`tank_cabin.gd`); one small camera is drawn per frame and the normal view draws only the cabin.
 - Right click aims through the gun (`tank_sight.gd`), left click fires. Alone, the driver also has the gun, and third person works.
 - With friends the first passenger sits in the open hatch, has the gun and can be shot. Aiming pulls them inside and closes the lid. R moves between the hatch and an inside seat; while the hatch is empty, the driver has the gun.
+
+## Locks, laser watch and the secret room
+- Locked things show a real padlock (`county_locks.gd`, group `lockable`). Shooting it off opens it and draws people within 32 m; a silencer or the laser does not. A silencer costs $2400.
+- The laser watch (`spy_watch`, `laser_beam.gd`) sits on the left wrist. Right click zooms and aims a short red beam, left click burns locks, glass and people without a sound until the battery is empty.
+- `secret_agent.gd`: a metal door with a keypad in an old-town alley. The four digits are painted on the outermost alley walls in the north, east, south and west, in that order. Behind it waits Agent Null, once per player. The code belongs to the player (`user://secret_room.cfg`). `/geheim` helps with testing.
+
+## Online rooms, version and saves
+- `online_rooms.gd`: the host gets an eight-letter room code, friends enter it. Both sides ask a STUN server for their public address, exchange it through public MQTT brokers (`mqtt_client.gd`), encrypted with a key made from the code, and then send packets at the same time so both routers let the direct ENet connection through. UPnP and IPv6 are tried as well. The game itself always runs directly between the players.
+- It can fail when a router uses a new port for every target (some mobile and provider networks). Then the other player should host, or use **Lokaler Koop**.
+- **Öffentlich** puts the room, including its code, into a list everybody can read. It is off by default.
+- A running solo game can be opened as it is, for both kinds of co-op. Friends join straight away.
+- Version: one number in `project.godot` (`application/config/version`, Project Settings → Application → Config). Raise it with every build that friends receive. `game_version.gd` compares it before any other network message (`auth_callback` in `coop.gd`); a different number cannot join. From the editor, a fingerprint of the scripts also warns when the numbers match but the files differ.
+- Saves (`county_checkpoint.gd`, `county_save_list.gd`): the first manual save asks for a name, **Spielstände** renames, loads and deletes. Every 15 minutes the game saves itself into one copy that belongs to the last manual save and overwrites itself; the next manual save replaces it and starts a new copy. In co-op the host saves for everybody.
+- Tests: `tests/save_slots.gd`, `tests/online_room.sh` (one machine, fake broker) and `tests/online_room_nat.sh` (two simulated home routers, needs root).

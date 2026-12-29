@@ -5,6 +5,9 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 ## Regeln
 
 - Unbewegte Teile am Ende des Aufbaus mit `static_merge.gd` zusammenfassen: `merge(wurzel, [bewegliche Teile], zellgröße)`. Bewegliches in die Liste oder mit `set_meta("keep_live", true)` markieren.
+- `Merge.plain(wurzel)` (und `plain_skin()` für einzelne Meshes) fasst alles Einfarbige zu **einem** Mesh zusammen, auch über verschiedene Materialien hinweg: Farbe steckt in den Eckpunkten, Rauheit und Metall in den UVs. Materialien, die sich später ändern (Blinker, Lampen, Lack), brauchen `material.set_meta("live",true)`, sonst wirkt die Änderung nicht. Ein Knoten mit zehn Boxen kostet damit einen Draw Call statt zehn.
+- Kleinteile werfen keinen Schatten (`sim_lod.gd`, `_limit_speck`). Figuren haben dafür eine eigene einfache Schattenform.
+- Wiederholte Suchen über alle Türen, Autos oder Ziele auf Bilder verteilen (Beispiel `_open_doorway` in `field_site.gd`). Wartezeiten in Physikbildern zählen, nicht in Millisekunden.
 - In Innenräumen kleine Zellen (7–14 m) nehmen, weil höchstens 8 Lampen je Mesh wirken.
 - `sim_lod.gd` blendet Teile aus, die kleiner als etwa 1,3 Pixel wären. Figuren sind ausgenommen.
 - Räume außerhalb der Karte brauchen eine eigene Sichtweite (siehe `FAR` in `underground_bar_config.gd`).
@@ -23,6 +26,8 @@ Das Spiel wird vom **Prozessor** gebremst, nicht von der Grafikkarte: Der Render
 ## Messen
 
 - `tests/perf_compare.gd`: 15 feste Kameras, Zeit und Draw Calls; mit `BILDER=ordner` je ein Bild zum Vergleichen.
+- `leistung.log`: Aus dem Editor gestartet schreibt das Spiel alle 10 s Bilder pro Sekunde, Ort, Draw Calls und Rechenzeiten in den Projektordner (`fps_counter.gd`, nicht im Git).
+- `tests/deck_bench.tscn` mit F6 starten: feste Kamerafahrt, Ergebnis in `deck_report.txt`.
 - `tests/profile_report.gd`: Bericht auf echter Hardware.
 - `tests/boss_always_visible.gd`, `tests/bar_view_distance.gd`, `tests/transit_jump.gd`, `tests/physics_engine.gd`: Regressionstests.
 - `tests/clothing_first_person.gd`: Ärmel, Handschuhe und Licht auf Händen und Waffe.
