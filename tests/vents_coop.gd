@@ -53,7 +53,7 @@ func run() -> void:
 	var Plan = load("res://vent_plan.gd")
 	var site: Node3D = w.city.buildings.filter(func(s): return Plan.has(s) and s.get_meta("kind","")=="house" and s.storeys>=1)[0]
 	var list: Array = Plan.spots(site,0); var index := -1
-	for i in list.size(): if list[i].low and not list[i].outside: index = i
+	for i in list.size(): if list[i].low and not list[i].outside and not Plan.welded(site,0,i): index = i
 	print("NETZ ",hash([list.map(func(s): return [s.at.snappedf(0.01),s.low]),Plan.level(site,0).edges.keys(),Plan.level(site,1).edges.keys()]))
 	var pose: Transform3D = site.global_transform*Plan.pose(site,0,list[index])
 	player.teleport_on_foot(Vector3(pose.origin.x,site.global_position.y+1.0,pose.origin.z)+pose.basis.z*(1.0 if not host else 2.4)); await create_timer(4.0).timeout
@@ -63,7 +63,7 @@ func run() -> void:
 		check(await until(func(): return not w.vents._cuts.is_empty(),6.0),"Host sieht den Gast hineinkriechen")
 	var crawler: CharacterBody3D = friend if host else player
 	check(await until(func(): return w.vents.inside(crawler.global_position),8.0),"Gast ist im Schacht"); await create_timer(1.5).timeout
-	check(w.vents.site_at(crawler.global_position)==site and w.vents.nets.size()==1 and crawler.prone>0.8,"richtiges Haus, liegt auf beiden Seiten")
+	check(w.vents.site_at(crawler.global_position)==site and w.vents.nets.size()==1 and crawler.prone>0.8,"richtiges Haus, liegt auf beiden Seiten"); check(w.vents.loose.size()==1,"das Gitter ist auf beiden Seiten lose")
 	# Beamter im Schacht jagt den Gast
 	if host:
 		w.crime._confirm(guest,crawler.global_position); w.crime._state(guest).next_dispatch = 1e9; await create_timer(0.3).timeout
@@ -73,7 +73,7 @@ func run() -> void:
 	check(w.vents.inside(cop.global_position) and cop.low>0.5,"sie kriecht")
 	if host: w.extras.remove(w.extras.of(&"vent_cop")[0].id)
 	else:
-		await create_timer(1.0).timeout; var grill: Dictionary = Plan.level(site,0).grills[0]; player.teleport_on_foot(w.vents.point(site,0,grill.node)+Vector3.UP*0.92); await create_timer(0.5).timeout; w.vents.perform(player,"peek"); await create_timer(0.5).timeout; w.vents.climb_out()
+		await create_timer(1.0).timeout; var grill: Dictionary = Plan.level(site,0).grills.filter(func(g): return not Plan.welded(site,0,list.find(g.spot)))[0]; player.teleport_on_foot(w.vents.point(site,0,grill.node)+Vector3.UP*0.92); await create_timer(0.5).timeout; w.vents.perform(player,"peek"); await create_timer(0.5).timeout; w.vents.climb_out()
 	check(await until(func(): return not w.vents.inside(crawler.global_position),10.0),"Gast ist wieder draußen"); await create_timer(1.5).timeout
 	# FBI tritt den Gast um
 	var spot: Dictionary = w.characters.sidewalk(Vector2(0,60)); var side := Vector3(spot.direction.x,0,spot.direction.y)

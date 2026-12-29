@@ -13,6 +13,13 @@ const BODY := 0.92
 const REACH := 1.5
 const INTO := 1.70
 const STEEL := Color("#59666a")
+## Ein festes Gitter abschrauben dauert. Danach bleibt es lose.
+const UNSCREW := 3.6
+const CUT := 2.4
+## Über diesem Tempo (m/s) scheppert das Blech.
+const LOUD := 1.32
+## So lange darf man sich vor der Polizei im Schacht verstecken, dann kommt Reizgas.
+const PATIENCE := 18.0
 
 var world: Node3D
 ## Haus: {root, levels: {Etage: Node3D}, idle}
@@ -33,6 +40,12 @@ var _tick := 0.0
 var _spots_near: Array = []
 var _spots_at := Vector3.INF
 var _flank := 9.0
+## Lose Gitter: "Haus/Etage/Nummer" -> true
+var loose := {}
+## Ausgeschaltete Sensoren und Ventilatoren: "Haus/Etage/Nummer" -> bis wann
+var _off := {}
+## Host, je Spieler: {at, pace, noise, stay, bite, hit}
+var _crawlers := {}
 
 
 func setup(owner: Node3D) -> void:
@@ -82,8 +95,18 @@ func setup(owner: Node3D) -> void:
 
 func reset_session() -> void:
 	_leave_act()
+	loose.clear()
+	_off.clear()
+	_crawlers.clear()
 	for key in nets.keys():
 		_drop_net(key)
+
+
+func sync_peer(peer: int) -> void:
+	for key in loose:
+		_loosen.rpc_id(peer,key)
+	for key in _off:
+		_switch_off.rpc_id(peer,key,_off[key])
 
 
 # ---------------------------------------------------------------- Orte
@@ -163,6 +186,7 @@ func ensure(site: Node3D, level: int) -> void:
 	for index in [level,level+1,level-1]:
 		if index>=0 and index<=site.storeys and not net.levels.has(index):
 			net.levels[index] = _build(net.root,site,index)
+			_build_hazards(net.levels[index],site,index)
 			if index!=level:
 				return
 
@@ -311,12 +335,51 @@ func offers(player: CharacterBody3D) -> Array:
 	if not act.is_empty() or player.car_pose>0.03:
 		return []
 	if inside(player.global_position):
-		var grill := grill_near(player)
-		if grill.is_empty():
-			return []
-		return [{"id":"peek","text":"Durchs Gitter schauen","sign":"door"}]
+		var rows := []
+		if not grill_near(player).is_empty():
+			rows.append({"id":"peek","text":"Durchs Gitter schauen","sign":"door"})
+		var snag := hazard_near(player)
+		if not snag.is_empty():
+			rows.append({"id":"cut","text":"Sensor kappen" if snag.kind=="sensor" else "Ventilator anhalten","sign":"door"})
+		return rows
 	var near := spot_near(player)
-	return [] if near.is_empty() else [{"id":"enter","text":"In die Lüftung kriechen","sign":"door"}]
+	if near.is_empty():
+		return []
+	var shut := Plan.welded(near.site,near.level,near.index)
+	return [{"id":"enter","text":"Verschweißtes Gitter" if shut else "In die Lüftung kriechen" if loose.has(_key(near)) else "Gitter abschrauben","sign":"door"}]
+
+
+static func _key(entry: Dictionary) -> String:
+	return "%s/%d/%d" % [entry.site.name,entry.level,entry.index]
+
+
+@rpc("any_peer","call_remote","reliable")
+func _loosen(key: String) -> void:
+	loose[key] = true
+
+
+func _open_up(entry: Dictionary) -> void:
+	_loosen(_key(entry))
+	if not multiplayer.get_peers().is_empty():
+		_loosen.rpc(_key(entry))
+
+
+## Lärm an einem Ort im Haus. Bewohner und Geräuschmelder hören ihn.
+func _noise(at: Vector3, radius: float) -> void:
+	if multiplayer.is_server():
+		world.security.hear(at,radius,multiplayer.get_unique_id())
+	else:
+		_request_noise.rpc_id(1,at,radius)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_noise(at: Vector3, radius: float) -> void:
+	if not multiplayer.is_server():
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	var player := world.players.get_node_or_null(str(peer)) as Node3D
+	if player and at.is_finite() and whereabouts(player).distance_to(at)<6.0:
+		world.security.hear(at,clampf(radius,0.0,9.0),peer)
 
 
 ## Einstieg vor dem Spieler: {site, level, index, spot}.
@@ -360,9 +423,19 @@ func perform(player: CharacterBody3D, what: String) -> void:
 		var near := spot_near(player)
 		if near.is_empty() or not near.site or world.brawl.mine():
 			return
+		if Plan.welded(near.site,near.level,near.index):
+			player.gear.notice("Verschweißt. Hier geht es nur durch die Tür.")
+			return
 		act = near
-		act.merge({"kind":"in","t":0.0,"from":player.global_position,"yaw":player._view_yaw})
-		_show_crawl(player,act,false)
+		act.merge({"kind":"screw","t":0.0,"from":player.global_position,"yaw":player._view_yaw,"turns":0})
+		if loose.has(_key(near)):
+			_go_in(player)
+	elif what=="cut":
+		var snag := hazard_near(player)
+		if not snag.is_empty():
+			act = snag
+			act.merge({"t":0.0,"what":snag.kind},true)
+			act.kind = "cut"
 	elif what=="peek":
 		var grill := grill_near(player)
 		if grill.is_empty():
@@ -380,6 +453,14 @@ func perform(player: CharacterBody3D, what: String) -> void:
 		Sounds.play_effect(player,&"heist_grate_bolt",-16.0,1.1)
 
 
+func _go_in(player: CharacterBody3D) -> void:
+	act.kind = "in"
+	act.t = 0.0
+	act.from = player.global_position
+	act.yaw = player._view_yaw
+	_show_crawl(player,act,false)
+
+
 static func _pose_of(entry: Dictionary) -> Transform3D:
 	return entry.site.global_transform*Plan.pose(entry.site,entry.level,entry.spot)
 
@@ -393,7 +474,16 @@ func _load_room(entry: Dictionary) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if act.is_empty() or act.kind!="peek" or act.t<0.15:
+	if act.is_empty() or act.t<0.15:
+		return
+	if act.kind in ["screw","cut"]:
+		for way in ["move_forward","move_back","move_left","move_right","jump"]:
+			if event.is_action_pressed(way):
+				get_viewport().set_input_as_handled()
+				_leave_act()
+				return
+		return
+	if act.kind!="peek":
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 		act.turn = Vector2(clampf(act.turn.x-event.relative.x*0.0022,-1.0,1.0),clampf(act.turn.y-event.relative.y*0.0022,-1.0,0.45))
@@ -409,6 +499,13 @@ func climb_out() -> void:
 	var player := _me()
 	if not player or act.is_empty() or act.kind!="peek":
 		return
+	if Plan.welded(act.site,act.level,act.index):
+		player.gear.notice("Verschweißt. Hier kommst du nicht hinaus.")
+		return
+	if act.spot.low and not loose.has(_key(act)):
+		# Von innen tritt man es auf: schnell, aber laut.
+		_open_up(act)
+		_noise(surface(player.global_position),7.5)
 	player._set_third_person(player.third_person)
 	_bars.hide()
 	act.kind = "out" if act.spot.low else "drop"
@@ -443,6 +540,8 @@ func drive(player: CharacterBody3D, delta: float) -> void:
 		_leave_act()
 		return
 	match act.kind:
+		"screw": _unscrew(player,delta)
+		"cut": _cut_hazard(player,delta)
 		"in": _crawl_in(player,delta)
 		"out": _crawl_out(player,delta)
 		"drop": _drop_down(player,delta)
@@ -453,7 +552,9 @@ func drive(player: CharacterBody3D, delta: float) -> void:
 			player._render_and_sync(delta,Vector2.ZERO,true,0.0)
 	if act.is_empty():
 		return
-	_prompt.show_text("[F] %s     [%s] In der Lüftung bleiben" % ["Hinauskriechen" if act.spot.low else "In den Raum springen",Bindings.display_name(&"jump")] if act.kind=="peek" else "")
+	_prompt.show_text("[F] %s     [%s] In der Lüftung bleiben" % ["Verschweißt" if Plan.welded(act.site,act.level,act.index) else "In den Raum springen (laut)" if not act.spot.low else "Hinauskriechen" if loose.has(_key(act)) else "Gitter auftreten (laut)",Bindings.display_name(&"jump")] if act.kind=="peek" \
+		else "Gitter abschrauben … %d %%     [%s] Abbrechen" % [int(act.t/UNSCREW*100.0),Bindings.display_name(&"jump")] if act.kind=="screw" \
+		else "%s … %d %%" % ["Sensor kappen" if act.what=="sensor" else "Ventilator anhalten",int(act.t/CUT*100.0)] if act.kind=="cut" else "")
 
 
 func _lay(player: CharacterBody3D, yaw: float, share: float) -> void:
@@ -465,6 +566,247 @@ func _lay(player: CharacterBody3D, yaw: float, share: float) -> void:
 	player._prone_heading = yaw
 	player.rotation.y = yaw
 	player._view_yaw = yaw
+
+
+func _unscrew(player: CharacterBody3D, delta: float) -> void:
+	player._render_and_sync(delta,Vector2.ZERO,true,0.0)
+	if act.t>=float(act.turns)*0.85+0.2:
+		act.turns += 1
+		Sounds.play_effect(player,&"heist_grate_bolt",-15.0,randf_range(0.9,1.15))
+	if act.t<UNSCREW:
+		return
+	_open_up(act)
+	_noise(player.global_position,4.5)
+	_go_in(player)
+
+
+func _cut_hazard(player: CharacterBody3D, delta: float) -> void:
+	player._render_and_sync(delta,Vector2.ZERO,true,0.0)
+	if act.t<CUT:
+		return
+	_switch_off(act.key,world.clock.seconds()+60.0)
+	if not multiplayer.get_peers().is_empty():
+		_switch_off.rpc(act.key,world.clock.seconds()+60.0)
+	Sounds.play_effect(player,&"heist_keypad_beep",-14.0,0.7)
+	_leave_act()
+
+
+@rpc("any_peer","call_remote","reliable")
+func _switch_off(key: String, until: float) -> void:
+	_off[key] = until
+
+
+# ---------------------------------------------------------------- Hindernisse im Gang
+
+## Mitte des Gangstücks, an dem das Hindernis hängt (unten in der Schachtebene).
+func _hazard_at(site: Node3D, level: int, hazard: Dictionary) -> Vector3:
+	return (point(site,level,hazard.a)+point(site,level,hazard.b))*0.5
+
+
+func hazard_key(site: Node3D, level: int, hazard: Dictionary) -> String:
+	return "%s/%d/%d" % [site.name,level,hazard.id]
+
+
+## Arbeitet gerade? Der Takt kommt aus der gemeinsamen Uhr, ein Augenblick zum Durchkriechen bleibt immer.
+func hazard_on(site: Node3D, level: int, hazard: Dictionary) -> bool:
+	var now: float = world.clock.seconds()
+	if now<float(_off.get(hazard_key(site,level,hazard),0.0)) or world.power.out.has(String(site.name)):
+		return false
+	return fposmod(now+hazard.id*1.7,4.6)<2.5 if hazard.kind=="sensor" else fposmod(now+hazard.id*1.7,5.4)<2.9
+
+
+func hazard_near(player: CharacterBody3D) -> Dictionary:
+	var site := site_at(player.global_position)
+	if not site or not Plan.has(site):
+		return {}
+	var level := level_at(site,player.global_position)
+	for hazard in Plan.hazards(site,level):
+		var gap := _hazard_at(site,level,hazard)-player.global_position
+		if Vector2(gap.x,gap.z).length()<1.05 and world.clock.seconds()>=float(_off.get(hazard_key(site,level,hazard),0.0)):
+			return {"site":site,"level":level,"kind":hazard.kind,"key":hazard_key(site,level,hazard)}
+	return {}
+
+
+func _build_hazards(body: Node3D, site: Node3D, index: int) -> void:
+	var parts := []
+	for hazard in Plan.hazards(site,index):
+		var from := Plan.place(site,hazard.a)
+		var to := Plan.place(site,hazard.b)
+		var node := Node3D.new()
+		body.add_child(node)
+		var middle := from.lerp(to,0.5)
+		node.position = Vector3(middle.x,0,middle.y)
+		var way := from.direction_to(to)
+		node.rotation.y = atan2(-way.x,-way.y)
+		var half: float = Plan.WIDE*0.5
+		var moving := Node3D.new()
+		node.add_child(moving)
+		if hazard.kind=="sensor":
+			_part(node,[[Vector3(-half+0.03,0.42,0),Vector3(0.05,0.34,0.09),Color("#22292c")],[Vector3(half-0.03,0.42,0),Vector3(0.05,0.34,0.09),Color("#22292c")]],false)
+			_part(moving,[[Vector3(0,0.30,0),Vector3(Plan.WIDE-0.1,0.014,0.014),Color("#ff4a3d")],[Vector3(0,0.52,0),Vector3(Plan.WIDE-0.1,0.014,0.014),Color("#ff4a3d")]],true)
+		else:
+			_part(node,[[Vector3(0,0.03,0),Vector3(Plan.WIDE,0.05,0.12),Color("#c2a23a")],[Vector3(0,Plan.HIGH-0.03,0),Vector3(Plan.WIDE,0.05,0.12),Color("#c2a23a")]],false)
+			moving.position.y = Plan.HIGH*0.5
+			_part(moving,[[Vector3.ZERO,Vector3(0.12,0.12,0.14),Color("#40494d")],[Vector3(0,0.18,0),Vector3(0.13,0.30,0.02),Color("#8f9ca1")],[Vector3(0,-0.18,0),Vector3(0.13,0.30,0.02),Color("#8f9ca1")],
+				[Vector3(0.18,0,0),Vector3(0.30,0.13,0.02),Color("#7d8a8f")],[Vector3(-0.18,0,0),Vector3(0.30,0.13,0.02),Color("#7d8a8f")]],false)
+		parts.append({"hazard":hazard,"moving":moving,"turn":0.0,"speed":0.0})
+	body.set_meta("hazards",parts)
+
+
+static func _part(parent: Node3D, list: Array, bright: bool) -> void:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = Plan.boxes(list)
+	mesh.layers = LAYER
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh.material_override = Plan.paint()
+	if bright:
+		var shine := StandardMaterial3D.new()
+		shine.vertex_color_use_as_albedo = true
+		shine.vertex_color_is_srgb = true
+		shine.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mesh.material_override = shine
+	parent.add_child(mesh)
+
+
+func _move_hazards(delta: float) -> void:
+	for net in nets.values():
+		if not is_instance_valid(net.site):
+			continue
+		for index in net.levels:
+			for part in net.levels[index].get_meta("hazards",[]):
+				var on := hazard_on(net.site,index,part.hazard)
+				if part.hazard.kind=="sensor":
+					part.moving.visible = on
+				else:
+					part.speed = move_toward(part.speed,16.0 if on else 0.0,delta*30.0)
+					part.turn = fposmod(part.turn+part.speed*delta,TAU)
+					part.moving.rotation.z = part.turn
+
+
+## Host, jeden Schritt: Lärm, Sensoren, Ventilatoren und Reizgas für alle Spieler in Schächten.
+func _watch_crawlers(delta: float) -> void:
+	var now: float = world.clock.seconds()
+	for player in world.players.get_children():
+		var peer: int = player.get_multiplayer_authority()
+		if player.health<=0 or not inside(player.global_position):
+			if _crawlers.has(peer):
+				# Kurz den Kopf hinausstrecken setzt die Geduld der Polizei nicht zurück.
+				_crawlers[peer].stay = maxf(0.0,_crawlers[peer].stay-delta*0.5)
+				_crawlers[peer].at = Vector3.INF
+			continue
+		var data: Dictionary = _crawlers.get_or_add(peer,{"at":Vector3.INF,"pace":0.0,"noise":0.0,"stay":0.0,"bite":0.0,"hit":0.0,"warned":false})
+		var here: Vector3 = player.global_position
+		var before: Vector3 = data.at
+		data.at = here
+		if not before.is_finite() or before.distance_to(here)>1.5:
+			continue
+		data.pace = lerpf(data.pace,before.distance_to(here)/maxf(delta,0.001),minf(1.0,delta*1.6))
+		var site := site_at(here)
+		if not site or not Plan.has(site):
+			continue
+		var level := level_at(site,here)
+		data.noise -= delta
+		if data.pace>LOUD and data.noise<=0.0:
+			data.noise = 0.7
+			world.security.hear(surface(here),6.0,peer)
+			_all(&"_clatter",[here,surface(here)])
+		for hazard in Plan.hazards(site,level):
+			var middle := _hazard_at(site,level,hazard)
+			var way := (point(site,level,hazard.b)-point(site,level,hazard.a)).normalized()
+			var was := (before-middle).dot(way)
+			var along := (here-middle).dot(way)
+			if ((here-middle)-way*along).slide(Vector3.UP).length()>0.6 or (absf(along)>0.22 and was*along>0.0) or absf(along)>1.0 or now<float(data.hit) or not hazard_on(site,level,hazard):
+				continue
+			if hazard.kind=="sensor":
+				if world.crime.masked(peer):
+					data.hit = now+13.0
+					_all(&"_beep",[here])
+					world.crime.alarm(peer,surface(here))
+			else:
+				data.hit = now+1.2
+				var back := signf(was if absf(was)>0.02 else along)
+				_fan_hit.rpc_id(peer,middle+way*back*0.62+Vector3.UP*BODY) if peer!=multiplayer.get_unique_id() else _fan_hit(middle+way*back*0.62+Vector3.UP*BODY)
+				world.security.hear(surface(here),6.0,peer)
+		_smoke_out(player,peer,data,site,delta,now)
+
+
+func _all(method: StringName, args: Array) -> void:
+	callv(method,args)
+	if not multiplayer.get_peers().is_empty():
+		callv(&"rpc",[method]+args)
+
+
+@rpc("authority","call_remote","unreliable")
+func _clatter(at: Vector3, above: Vector3) -> void:
+	for spot in [at,above]:
+		Sounds.play_at(self,&"heist_grate_bolt",spot,11.0,-13.0,randf_range(0.6,0.8))
+
+
+@rpc("authority","call_remote","reliable")
+func _beep(at: Vector3) -> void:
+	Sounds.play_at(self,&"heist_laser_trip",at,14.0,-4.0,1.2)
+
+
+@rpc("authority","call_remote","reliable")
+func _fan_hit(to: Vector3) -> void:
+	var player := _me()
+	if player and inside(player.global_position):
+		_leave_act()
+		player.global_position = to
+		player.velocity = Vector3.ZERO
+		player.apply_damage(16,to)
+		Sounds.play_effect(player,&"heist_grate_off",-6.0,1.3)
+		player.gear.notice("Der Ventilator! Warte, bis er steht.")
+
+
+## Gesuchte, die sich im Schacht verkriechen, holt die Polizei mit Reizgas heraus.
+func _smoke_out(player: Node3D, peer: int, data: Dictionary, site: Node3D, delta: float, now: float) -> void:
+	if world.crime.wanted(peer)<=0 or _cops_near(site.global_position if site.storeys==0 else surface(player.global_position),40.0)<2:
+		data.stay = maxf(0.0,data.stay-delta*0.5)
+		data.warned = data.warned and data.stay>PATIENCE-6.0
+		return
+	data.stay += delta
+	if data.stay>PATIENCE-6.0 and not data.warned:
+		data.warned = true
+		_tell(peer,"Die Polizei leitet gleich Reizgas ein. Raus aus dem Schacht!",0)
+	if data.stay>PATIENCE and now>=float(data.bite):
+		data.bite = now+1.1
+		_tell(peer,"Reizgas!",6)
+
+
+func _tell(peer: int, text: String, damage: int) -> void:
+	if peer==multiplayer.get_unique_id():
+		_told(text,damage)
+	else:
+		_told.rpc_id(peer,text,damage)
+
+
+@rpc("authority","call_remote","reliable")
+func _told(text: String, damage: int) -> void:
+	var player := _me()
+	if not player:
+		return
+	player.gear.notice(text)
+	if damage>0:
+		player.apply_damage(damage,player.global_position)
+		for i in 5:
+			world.ordnance.puff(player.global_position+Vector3(randf_range(-0.8,0.8),-0.5,randf_range(-0.8,0.8)),Vector3(0,0.12,0),1.6,0.2,0.6,3,1.0)
+		Sounds.play_effect(player,&"gas",-14.0,1.0)
+	else:
+		player.gear._message_time = 4.0
+
+
+func _cops_near(at: Vector3, reach: float) -> int:
+	var close := 0
+	for unit: Dictionary in world.population._dispatches:
+		for officer in unit.crew:
+			close += int(is_instance_valid(officer) and officer.health>0 and officer.global_position.distance_to(at)<reach)
+	return close
+
+
+## Kriechtempo im Schacht: ruhig ist leise, mit Rennen-Taste schnell und laut (player.gd).
+func pace() -> float:
+	return 2.05 if Input.is_action_pressed("fly_boost") else 1.35
 
 
 func _crawl_in(player: CharacterBody3D, delta: float) -> void:
@@ -554,6 +896,7 @@ func _drop_down(player: CharacterBody3D, delta: float) -> void:
 	player._set_collider_crouched(true)
 	player.velocity = pose.basis.z*1.1
 	Sounds.play_effect(player,&"land",-9.0,0.9)
+	_noise(ground+Vector3.UP,7.0)
 	create_tween().tween_property(_fade,"color",Color.TRANSPARENT,0.25)
 
 
@@ -705,6 +1048,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if not _cuts.is_empty():
 		_cut_bodies()
+	if not nets.is_empty():
+		_move_hazards(delta)
+	if multiplayer.is_server():
+		_watch_crawlers(delta)
 	_tick -= delta
 	if _tick>0.0:
 		return
@@ -723,7 +1070,7 @@ func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
 		_flank -= 0.2
 		if _flank<=0.0:
-			_flank = randf_range(9.0,15.0)
+			_flank = randf_range(7.0,11.0)
 			_send_flanker()
 
 
@@ -971,17 +1318,13 @@ func _send_flanker(sure := false) -> Dictionary:
 		return {}
 	for player in world.players.get_children():
 		var peer: int = player.get_multiplayer_authority()
-		if player.health<=0 or world.crime.wanted(peer)<=0 or world.crime.nonlethal(peer) or not sure and randf()>0.16:
+		if player.health<=0 or world.crime.wanted(peer)<=0 or world.crime.nonlethal(peer) or not sure and randf()>(0.42 if inside(player.global_position) else 0.16):
 			continue
 		var here := whereabouts(player)
 		var site: Node3D = world.city.nearest_building(here,0.5)
 		if not Plan.has(site) or world.crime.escape_left(peer)>=0.0 and not sure:
 			continue
-		var close := 0
-		for unit: Dictionary in world.population._dispatches:
-			for officer in unit.crew:
-				close += int(is_instance_valid(officer) and officer.health>0 and officer.global_position.distance_to(here)<35.0)
-		if close<2 and not sure:
+		if not sure and _cops_near(here,35.0)<2:
 			continue
 		# Der entfernteste Einstieg der Etage: Er hat einen Weg vor sich.
 		var level: int = site.floor_for(here-Vector3.UP*0.6)

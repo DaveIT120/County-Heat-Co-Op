@@ -1129,7 +1129,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	if prone>0.3 or _prone_held:
 		# Kriechen, in Schüben mit den Ellbogen.
 		_crawl = fposmod(_crawl+direction.length()*delta*4.2,TAU)
-		movement_speed = PRONE_SPEED*(1.6 if field_site.get_parent().vents.inside(global_position) else 1.0)*(0.72+0.42*sin(_crawl*2.0))*(1.0 if _prone_held and prone>0.8 else 0.35)*heist_time_scale
+		movement_speed = PRONE_SPEED*(field_site.get_parent().vents.pace() if field_site.get_parent().vents.inside(global_position) else 1.0)*(0.72+0.42*sin(_crawl*2.0))*(1.0 if _prone_held and prone>0.8 else 0.35)*heist_time_scale
 	if is_downed():
 		movement_speed = CRAWL_SPEED
 		running = false

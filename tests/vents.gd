@@ -85,6 +85,7 @@ func run() -> void:
 	p._view_yaw = atan2(pose.basis.z.x,pose.basis.z.z); p.camera.rotation.x = -0.5; await frames(25); await own("gitter")
 	check(p.gear._options.any(func(r): return r.id==&"vent:enter"),"Lüftung wird angeboten (%s)" % [p.gear._options.map(func(r): return r.id)])
 	p._set_third_person(true); var cam := Camera3D.new(); w.add_child(cam); var side := pose.basis.x*1.7+pose.basis.z*1.5+Vector3.UP*1.0
+	v.loose["%s/0/%d" % [site.name,index]] = true; w.power.out[String(site.name)] = 1
 	v.perform(p,"enter"); check(v.acting(1),"kriecht los"); await frames(36)
 	if shots: cam.look_at_from_position(pose.origin+side,pose.origin); cam.make_current(); await own("hinein1"); await frames(22); await own("hinein2"); cam.look_at_from_position(pose.origin-pose.basis.z*1.6+Vector3.UP*1.2+pose.basis.x*0.7,pose.origin); await own("andere_seite"); p.third_person_camera.make_current()
 	p._set_third_person(false)

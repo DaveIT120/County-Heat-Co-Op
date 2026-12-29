@@ -60,6 +60,62 @@ static func ramp(site: Node3D, level: int) -> Dictionary:
 	return {"foot":nodes[0],"top":nodes[-1],"between":nodes.slice(1,-1)}
 
 
+## Zimmer, in denen sich Einbrecher lohnen: In besseren Häusern sind ihre Gitter verschweißt.
+const VALUABLE := ["study","manager","server","stock","archive","parts","sales"]
+
+
+## Dieses Gitter lässt sich nicht öffnen. Ein Einstieg je Etage bleibt immer.
+static func welded(site: Node3D, index: int, at: int) -> bool:
+	var book := _book(site)
+	if not book.has("welded"):
+		book.welded = {}
+	if not book.welded.has(index):
+		var shut := {}
+		var list := spots(site,index)
+		var plan: Dictionary = site.generated_floor(index)
+		if site.get("profile")!=null and float(site.profile.difficulty)>=4.5:
+			for i in list.size():
+				if not list[i].outside and plan.rooms[list[i].room].use in VALUABLE:
+					shut[i] = true
+			var open := range(list.size()).filter(func(i): return list[i].low and not shut.has(i))
+			if open.is_empty():
+				for i in list.size():
+					if list[i].low:
+						shut.erase(i)
+						break
+		book.welded[index] = shut
+	return book.welded[index].has(at)
+
+
+## Hindernisse im Gang: Luftsensor (blinkt, löst Alarm aus) und Ventilator (läuft im Takt). [{kind, edge, a, b, id}]
+static func hazards(site: Node3D, index: int) -> Array:
+	var book := _book(site)
+	if not book.has("hazards"):
+		book.hazards = {}
+	if book.hazards.has(index):
+		return book.hazards[index]
+	var found := []
+	book.hazards[index] = found
+	var difficulty: float = site.profile.difficulty if site.get("profile")!=null else 0.0
+	var wanted: Array[String] = []
+	if difficulty>=3.4:
+		wanted.append("sensor")
+	if difficulty>=5.6:
+		wanted.append("fan")
+	if difficulty>=7.6:
+		wanted.append("sensor")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([book.key[0],index,"hindernis"])
+	var free: Array = level(site,index).edges.keys()
+	free = free.filter(func(way): return place(site,Vector2i(way.x,way.y)).distance_to(place(site,Vector2i(way.z,way.w)))>=WIDE+0.55)
+	for kind in wanted:
+		if free.is_empty():
+			break
+		var way: Vector4i = free.pop_at(rng.randi_range(0,free.size()-1))
+		found.append({"kind":kind,"edge":way,"a":Vector2i(way.x,way.y),"b":Vector2i(way.z,way.w),"id":found.size()})
+	return found
+
+
 static func edge(a: Vector2i, b: Vector2i) -> Vector4i:
 	return Vector4i(a.x,a.y,b.x,b.y) if a.x<b.x or a.x==b.x and a.y<b.y else Vector4i(b.x,b.y,a.x,a.y)
 

@@ -2210,6 +2210,8 @@ func _roster_ready(roster: Array) -> void:
 		military_base.sync_peer(peer_id)
 		taxi.sync_peer(peer_id)
 		security.sync_test_sites(peer_id)
+		security.gadgets.sync_peer(peer_id)
+		vents.sync_peer(peer_id)
 		casino.lounge.sync(peer_id)
 		population.sync_response(peer_id)
 		clock.sync_clock.rpc_id(peer_id,clock.minutes,clock.seconds())

@@ -45,10 +45,14 @@ var _devices := {}
 var _disabled := {}
 var _operations := {}
 var _repair_jobs := {}
+## Die übrigen Geräte: Bewegungsmelder, Druckplatte, Drohne …
+var gadgets := preload("res://security_gadgets.gd").new()
 
 
 func _ready() -> void:
 	add_to_group("county_security")
+	gadgets.setup(world,self)
+	add_child(gadgets)
 	_cones = MeshInstance3D.new()
 	add_child(_cones)
 	_cone_material = StandardMaterial3D.new()
@@ -837,7 +841,7 @@ func _install_floor(site: Node3D, floor_index: int) -> void:
 		# Der Kasten am anderen Ende gehört zum selben Kabel: Man kommt von beiden Seiten heran.
 		var action: StringName = laser.get_meta("action")
 		_devices[action].other = Props.area(laser,Vector3(0.34,0.32,0.32),Vector3.LEFT*half_span,action)
-	_installed[site][floor_index] = {"root":root,"cameras":cameras,"laser":laser}
+	_installed[site][floor_index] = {"root":root,"cameras":cameras,"laser":laser,"gadgets":gadgets.install(root,site,floor_index,layout)}
 
 
 ## Leuchtet auch im dunklen Zimmer: Der Strahl wird nach der Raumdunkelheit gezeichnet (Rang über
@@ -899,6 +903,9 @@ func _update_cameras() -> void:
 	var moment: float = world.clock.seconds()
 	for floors: Dictionary in _installed.values():
 		for floor_data: Dictionary in floors.values():
+			if floor_data.laser:
+				# Bei Stromausfall geht auch der Strahl aus.
+				floor_data.laser.get_meta("beam").visible = _device_active(floor_data.laser)
 			for camera: Node3D in floor_data.cameras:
 				if not _device_active(camera):
 					continue
@@ -962,6 +969,9 @@ func _scan_vision() -> void:
 					if not nearby.any(func(at): return absf(at.y-base.y)<3.0):
 						continue
 					_record_vision(camera,base,13.0,"camera",local,allow,space,vertices)
+	for watcher in gadgets.watchers():
+		if nearby.any(func(at): return absf(at.y-watcher[1].y)<3.0 and at.distance_squared_to(watcher[1])<900.0):
+			_record_vision(watcher[0],watcher[1],watcher[2],watcher[3],local,allow,space,vertices)
 	for watcher in world.characters.watchers():
 		if nearby.any(func(at): return absf(at.y-watcher[1].y)<3.0 and at.distance_squared_to(watcher[1])<900.0):
 			_record_vision(watcher[0],watcher[1],watcher[2],"camera",local,allow,space,vertices)
@@ -986,7 +996,22 @@ func _player_awareness(player: Node3D, space: PhysicsDirectSpaceState3D) -> void
 	var questions: Array[NodePath] = []
 	var masked: bool = world.crime.masked(peer)
 	if masked:
+		for notice in gadgets.noticed(player,space):
+			var eye: Node3D = notice[0]
+			var seen_by := eye.get_instance_id()
+			if world.crime.wanted(peer)>0:
+				world.crime.spot(peer,player.global_position)
+				continue
+			visible[seen_by] = true
+			var grown := float(scores.get(seen_by,{}).get("value",0.0))+float(notice[1])
+			if grown>=1.0:
+				world.crime.alarm(peer,player.global_position)
+				scores.erase(seen_by)
+				continue
+			scores[seen_by] = {"value":grown,"at":eye.global_position+Vector3.UP*2.0,"suspect":player.global_position-Vector3.UP*0.85,"seen":true,"camera":true,"guest":false,"hold_until":world.clock.seconds()+1.6}
 		for source in vision_sources:
+			if source.kind=="sensor":
+				continue
 			var actor: Node3D = source.body
 			var camera: bool = source.kind=="camera"
 			var eyes := actor.global_position
@@ -1093,6 +1118,7 @@ func _awareness(warning: Array[Dictionary], questions: Array[NodePath]) -> void:
 func hear(at: Vector3, radius: float, source_peer := 0) -> void:
 	if not multiplayer.is_server() or (source_peer>0 and not world.crime.masked(source_peer)):
 		return
+	gadgets.heard(at,radius,source_peer)
 	var now: float = world.clock.seconds()
 	var space := get_world_3d().direct_space_state
 	for actor: Node3D in get_tree().get_nodes_in_group("county_actor"):
@@ -1277,7 +1303,12 @@ func restore_broken_cameras(actions: Array) -> void:
 
 
 func _device_active(equipment: Node3D) -> bool:
-	return not _disabled.has(equipment.get_meta("action", &""))
+	var action: StringName = equipment.get_meta("action",&"")
+	if _disabled.has(action):
+		return false
+	# Ohne Strom ist alles tot. Nur der Stolperdraht braucht keinen.
+	var data: Dictionary = _devices.get(action,{})
+	return data.is_empty() or data.kind=="tripwire" or not is_instance_valid(data.site) or not world.power.out.has(String(data.site.name))
 
 
 func device_prompt(action: StringName) -> String:
@@ -1285,9 +1316,13 @@ func device_prompt(action: StringName) -> String:
 	if data.is_empty():
 		return ""
 	if _disabled.has(action):
+		if data.has("gadget") and is_inf(float(_disabled[action])):
+			return gadgets.prompt(data,true)
 		return "Kamera zerstört" if is_inf(float(_disabled[action])) else "Kabel getrennt"
 	if not world.crime.masked(multiplayer.get_unique_id()):
 		return "Maske zum Manipulieren aufsetzen"
+	if data.has("gadget"):
+		return gadgets.prompt(data,false)
 	return "Kamera manipulieren" if data.kind=="camera" else "Laser manipulieren"
 
 
@@ -1377,7 +1412,9 @@ func _apply_disable(action: StringName, until: float) -> void:
 	var data: Dictionary = _devices.get(action,{})
 	if data.is_empty() or not is_instance_valid(data.equipment):
 		return
-	if data.kind=="laser":
+	if data.has("gadget"):
+		gadgets.switched(data,until)
+	elif data.kind=="laser":
 		data.equipment.get_meta("beam").visible = until<=0.0
 	elif is_inf(until):
 		var camera: Node3D = data.equipment
@@ -1767,6 +1804,7 @@ func _hide_lock() -> void:
 
 
 func reset_session() -> void:
+	gadgets.reset_session()
 	_suspicion.clear()
 	_questions.clear()
 	_footfalls.clear()

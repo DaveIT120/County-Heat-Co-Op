@@ -496,3 +496,17 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 
 ## House guests
 - `house_guests.gd`: about four in ten homes have one of five special residents per day. Sleepwalker (running, shots or bumping wake him), Opa Flinte (asleep in his chair with a sawed-off), collector (intimidate her and she hands over a treasure), cleaner (running over wet floor makes you slip), gamer (hears nothing, but his stream reports masked players after nine seconds in view).
+
+## Security devices
+- `security_gadgets.gd` adds thirteen devices to cameras and lasers: tripwire, microphone, motion sensor, pressure plate, dome camera, siren, pulsing laser, fog cannon, shock grid, shutter, drone, gas nozzle, sentry gun. `KINDS` holds name, lowest difficulty, place and the hint players see the first time.
+- Which devices a floor gets follows from the house name and floor, so every computer builds the same ones. Below difficulty 2.8 there are none, at most four per ground floor and three upstairs (upstairs only from 6). Shock grid, shutter, drone, gas and sentry gun never hang in ordinary homes.
+- They only react to masked players. Every device has a control box with a light (red on, green off); **F** switches it off for 55 seconds, residents may repair it. Microphone, motion sensor, dome, siren, drone and sentry gun can be shot for good. A blackout stops everything, cameras and lasers included, except the tripwire.
+- Siren, fog, shutter, gas and sentry gun wait until a wanted masked player is in the house (`alerts`, host decides) and warn before they act.
+- Tests: `tests/security_gadgets.gd`, `tests/security_coop.gd` (host and guest).
+
+## Vent rules
+- A closed grille takes 3.6 s to unscrew and makes a little noise; it stays loose for the session. Kicking a closed one open from inside is quick and loud, so is jumping from a ceiling grille.
+- From difficulty 4.5 the grilles of rooms worth robbing (`VALUABLE` in `vent_plan.gd`) are welded: look through, but use the door. One way in per floor always stays.
+- Crawling normally is quiet. Holding **Shift** is faster but rattles, and residents and microphones hear it.
+- Better houses have obstacles (`hazards`): a sensor from 3.4 that blinks and raises the alarm, a fan from 5.6 that turns in intervals and hurts. Wait for the pause or press **F** next to it to switch it off for a minute.
+- With at least two officers at the house, wanted players get tear gas after 18 seconds in the shaft, with a warning six seconds earlier. Officers also crawl in more often. Test: `tests/vents_rules.gd`.
