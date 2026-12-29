@@ -75,6 +75,10 @@ func run() -> void:
 		world.clock.sync_clock.rpc_id(world.motion_peer,world.clock.minutes,world.clock.seconds())
 		var guest_id: int = world.motion_peer
 		var vesper: Node3D = world.bar.cast.members.vesper
+		# Der Auftrag ist erst frei, wenn das Gebiet am Uhrwerk geräumt ist. Hier zählt nur der Heist selbst.
+		world.gangs.found_all()
+		for area in world.gangs.areas:
+			if area.kind=="uhrwerk": area.done = true
 		heist._place_peer(guest_id,vesper.global_position+Vector3.BACK*0.8)
 		world.open_lobby()
 		world.groups.open_button.pressed.emit()
