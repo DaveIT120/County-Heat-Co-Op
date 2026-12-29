@@ -2,6 +2,7 @@ extends PanelContainer
 
 var saves := OptionButton.new()
 var resume: Button
+var _manage := Button.new()
 var message := Label.new()
 const Big := preload("res://menu_button.gd")
 const Profiles := preload("res://county_profiles.gd")
@@ -40,14 +41,32 @@ func build(world: Node) -> void:
 	resume = Big.make(&"play","Fortsetzen","Letzter Spielstand, oder unten einen anderen wählen",world.continue_checkpoint)
 	stack.add_child(resume)
 	saves.custom_minimum_size.y = 34
-	stack.add_child(saves)
+	saves.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	saves.clip_text = true
+	var shelf := HBoxContainer.new()
+	stack.add_child(shelf)
+	shelf.add_child(saves)
+	_manage.text = "Verwalten"
+	_manage.pressed.connect(func(): world.save_list.open())
+	shelf.add_child(_manage)
 	stack.add_child(Big.make(&"new","Neues Spiel","Mit leeren Taschen von vorn anfangen",world.new_checkpoint))
-	stack.add_child(Big.make(&"crew","Multiplayer","Hosten oder einer Sitzung beitreten",world.open_lobby))
+	stack.add_child(Big.make(&"crew","Online-Koop","Raum erstellen oder mit Raumcode beitreten",world.open_lobby.bind("online")))
+	stack.add_child(Big.make(&"crew","Lokaler Koop","Über IP-Adresse: gleiches Netz oder Hamachi",world.open_lobby.bind("lokal")))
 	stack.add_child(Big.make(&"person","Charakter","Aussehen und Namen ändern",func(): edit_profile(true)))
 	stack.add_child(Big.make(&"gear","Einstellungen","Grafik, Ton und Tasten",world._show_panel.bind(world.settings_menu)))
 	stack.add_child(Big.make(&"exit","Spiel beenden","",get_tree().quit,true))
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(message)
+	var version := Label.new()
+	version.text = "Version "+preload("res://game_version.gd").number()
+	version.add_theme_font_size_override("font_size",14)
+	version.add_theme_color_override("font_color",Color(1,0.95,0.85,0.75))
+	add_child(version)
+	version.set_as_top_level(true)
+	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	version.offset_left = 16.0
+	version.offset_top = -32.0
+	version.offset_bottom = -12.0
 	add_child(_selector)
 	_selector.set_as_top_level(true)
 	_selector.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -178,6 +197,7 @@ func refresh() -> void:
 		saves.set_item_metadata(saves.item_count-1,file)
 	resume.disabled = saves.item_count==0
 	saves.visible = not resume.disabled
+	_manage.visible = saves.visible
 
 
 func selected_file() -> String:

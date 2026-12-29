@@ -3,24 +3,67 @@ extends RefCounted
 const DIR := "user://checkpoints/"
 
 
+## Kopfzeilen der Dateien, damit Listen nicht jedes Mal alle Spielstände ganz lesen: Datei -> [Änderungszeit, Kopf]
+static var _heads := {}
+
+
+## Neueste zuerst.
 static func files(profile_id := "") -> PackedStringArray:
-	var paths := PackedStringArray()
+	var found := []
 	var dir := DirAccess.open(DIR)
 	if dir:
 		for file in dir.get_files():
-			if file.ends_with(".save") and (profile_id.is_empty() or str(read(file).get("host",{}).get("profile","")) in ["",profile_id]):
-				paths.append(file)
-	paths.sort()
-	paths.reverse()
+			if not file.ends_with(".save"):
+				continue
+			var top := head(file)
+			if profile_id.is_empty() or str(top.get("profile","")) in ["",profile_id]:
+				found.append([str(top.get("at",file)),file])
+	found.sort_custom(func(one,two): return one[0]>two[0] or one[0]==two[0] and one[1]>two[1])
+	var paths := PackedStringArray()
+	for entry in found:
+		paths.append(entry[1])
 	return paths
 
 
-static func write(data: Dictionary) -> Error:
+## {profile, run, run_name, named, auto, base, at}. at = "2026-12-29T04-10-00_…", auch bei alten Dateien.
+static func head(name: String) -> Dictionary:
+	var stamp := FileAccess.get_modified_time(DIR+name)
+	var size := FileAccess.get_size(DIR+name)
+	if _heads.has(name) and _heads[name][0]==stamp and _heads[name][1]==size:
+		return _heads[name][2]
+	var data := read(name)
+	var top := {}
+	if not data.is_empty():
+		var title := str(data.get("run_name","Älterer Spielstand"))
+		top = {"profile":str(data.host.get("profile","")),"run":str(data.get("run","alt")),"run_name":title,"named":data.get("named",not title.begins_with("Spielstand vom ") and title!="Älterer Spielstand"),
+			"auto":data.get("auto",false),"base":str(data.get("base","")),"at":str(data.get("at",name.trim_suffix(".save")))}
+	_heads[name] = [stamp,size,top]
+	return top
+
+
+static func _stamp() -> String:
+	return Time.get_datetime_string_from_system().replace(":", "-")+"_%015d" % Time.get_ticks_usec()
+
+
+## Name der Datei, in die von selbst gespeichert wird: eine je manuellem Speicherpunkt, vor dem ersten eine je Spiel.
+static func auto_file(base: String,run: String) -> String:
+	return "auto_"+(base.trim_suffix(".save") if base!="" else "neu_"+run)+".save"
+
+
+## Legt einen neuen Speicherpunkt an oder überschreibt die genannte Datei. Der Name steht danach in last_file.
+static var last_file := ""
+
+
+static func write(data: Dictionary,name := "") -> Error:
 	var folder := ProjectSettings.globalize_path(DIR)
 	var result := DirAccess.make_dir_recursive_absolute(folder)
 	if result!=OK:
 		return result
-	var name := Time.get_datetime_string_from_system().replace(":", "-")+"_"+str(Time.get_ticks_usec())
+	if not data.has("at"):
+		data.at = _stamp()
+	if name.is_empty():
+		name = str(data.at)+".save"
+	# Erst fertig schreiben, dann tauschen: Ein Absturz mittendrin kostet nie den alten Stand.
 	var file := FileAccess.open(DIR+name+".tmp",FileAccess.WRITE)
 	if not file:
 		return FileAccess.get_open_error()
@@ -30,7 +73,35 @@ static func write(data: Dictionary) -> Error:
 	file.close()
 	if result!=OK:
 		return result
-	return DirAccess.rename_absolute(folder.path_join(name+".tmp"),folder.path_join(name+".save"))
+	_heads.erase(name)
+	last_file = name
+	return DirAccess.rename_absolute(folder.path_join(name+".tmp"),folder.path_join(name))
+
+
+static func remove(name: String) -> void:
+	if name!="" and name==name.get_file() and FileAccess.file_exists(DIR+name):
+		_heads.erase(name)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR+name))
+
+
+## Neuer Name für einen Speicherpunkt. Seine automatische Kopie heißt mit um.
+static func rename(name: String,title: String) -> bool:
+	var top := head(name)
+	if top.is_empty() or title.strip_edges().is_empty():
+		return false
+	var both := [name]
+	if top.auto and top.base!="":
+		both.append(top.base)
+	elif not top.auto:
+		both.append(auto_file(name,""))
+	for file: String in both:
+		var data := read(file)
+		if not data.is_empty():
+			data.at = str(data.get("at",file.trim_suffix(".save")))
+			data.run_name = title.strip_edges().left(40)
+			data.named = true
+			write(data,file)
+	return true
 
 
 static func read(name: String) -> Dictionary:

@@ -41,6 +41,18 @@ var _last_rtt_ms := 0
 ## Aktueller Spielstand (Kampagne). Zuneigung und Heist-Fortschritt gehören zu ihm, nicht zum Rechner.
 var run_id := ""
 var run_name := ""
+## Hat der Spieler seinem Spielstand schon einen Namen gegeben? Sonst fragt das erste Speichern danach.
+var run_named := false
+## Letzter manuell gespeicherter Punkt. Seine automatische Kopie wird alle 15 Minuten überschrieben (county_checkpoint.gd: auto_file).
+var save_base := ""
+const AUTOSAVE_SECONDS := 900.0
+var _auto_left := AUTOSAVE_SECONDS
+var _saving_auto := false
+var save_list := preload("res://county_save_list.gd").new()
+var online := preload("res://online_rooms.gd").new()
+var lobby_box := preload("res://online_lobby.gd").new()
+const Version := preload("res://game_version.gd")
+var _refused := ""
 
 
 var _active_panel: Control
@@ -403,8 +415,16 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_connection_failed)
 	multiplayer.peer_connected.connect(_configure_link)
 	multiplayer.server_disconnected.connect(_server_disconnected)
-	host_button.pressed.connect(_host)
-	join_button.pressed.connect(_join)
+	# Vor dem ersten Funkspruch tauschen beide Seiten ihre Version aus (game_version.gd).
+	var api := multiplayer as SceneMultiplayer
+	api.auth_callback = _check_version
+	api.auth_timeout = 10.0
+	api.peer_authenticating.connect(func(id: int): api.send_auth(id,JSON.stringify(Version.card()).to_utf8_buffer()))
+	api.peer_authentication_failed.connect(_version_silent)
+	online.setup(self)
+	add_child(online)
+	host_button.pressed.connect(func(): _host())
+	join_button.pressed.connect(func(): _join())
 	leave_button.pressed.connect(_leave)
 	$Interface/Menu/Fields/Actions/Resume.pressed.connect(_exit_lobby)
 	car_manager = preload("res://car_manager.gd").new()
@@ -423,6 +443,8 @@ func _ready() -> void:
 	cables.cancelled.connect(security.cancel_lock)
 	$Interface.add_child(home)
 	home.build(self)
+	$Interface.add_child(save_list)
+	save_list.setup(self)
 	_setup_frontend()
 	_show_panel(home)
 	_refresh_hint()
@@ -471,8 +493,9 @@ func open_clothing(dyeing := false) -> void:
 func _setup_frontend() -> void:
 	groups.setup(self)
 	var fields := $Interface/Menu/Fields
+	lobby_box.setup(self,fields)
 	fields.add_child(local_ips)
-	fields.move_child(local_ips,1)
+	fields.move_child(local_ips,2)
 	local_ips.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	fields.add_child(lobby_save)
 	fields.add_child(lobby_start)
@@ -509,10 +532,11 @@ func _build_pause_menu() -> void:
 	fields.add_child(title)
 	for row in [
 		[&"play","Weiterspielen","",_show_panel.bind(null),false],
-		[&"save","Spielstand speichern","",save_checkpoint,false],
+		[&"save","Spielstand speichern","",request_save,false],
+		[&"save","Spielstände","Laden, umbenennen, löschen",func(): save_list.open(),false],
 		[&"car","Meine Garage","Eigene Autos ansehen, rufen und verkaufen",func(): car_manager.open(),false],
 		[&"person","Charakter anpassen","",home.edit_profile.bind(true),false],
-		[&"crew","Koop-Sitzung","Mitspieler einladen oder beitreten",open_lobby,false],
+		[&"crew","Koop","Online mit Raumcode oder lokal über IP",open_lobby,false],
 		[&"gear","Einstellungen","Grafik, Ton und Tasten",_show_panel.bind(settings_menu),false],
 		[&"home","Zum Hauptmenü","",_return_home,false],
 		[&"exit","Spiel beenden","",get_tree().quit,true],
@@ -520,7 +544,7 @@ func _build_pause_menu() -> void:
 		var button := Big.make(row[0],row[1],row[2],row[3],row[4])
 		button.custom_minimum_size.y = 46
 		fields.add_child(button)
-		if row[0]==&"save":
+		if row[1]=="Spielstand speichern":
 			save_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			save_status.add_theme_font_size_override("font_size",13)
 			save_status.visible = false
@@ -567,7 +591,7 @@ func _first_day() -> void:
 	_show_panel(null)
 	starter.grant(1)
 	starter.wake(players.get_node("1"))
-	save_checkpoint()
+	save_checkpoint(true)
 	intro.start()
 
 
@@ -580,6 +604,9 @@ func progress_key(profile_id: String) -> String:
 
 func _new_run(name := "") -> void:
 	run_id = "%d%05d" % [int(Time.get_unix_time_from_system()),randi()%100000]
+	run_named = not name.is_empty()
+	save_base = ""
+	_auto_left = AUTOSAVE_SECONDS
 	run_name = name if not name.is_empty() else "Spielstand vom "+Time.get_datetime_string_from_system(false,true).replace("T"," ")
 	restore_progress({})
 
@@ -592,6 +619,11 @@ func _enter_run(data: Dictionary,file := "") -> void:
 	# Ältere Speicherpunkte ohne Kennung teilen sich den Stand "alt" (erbt einmal die alte Zuneigung).
 	run_id = str(data.get("run","alt"))
 	run_name = str(data.get("run_name","Älterer Spielstand"))
+	_auto_left = AUTOSAVE_SECONDS
+	if file!="":
+		var top := Checkpoint.head(file)
+		run_named = top.get("named",false)
+		save_base = str(top.get("base","")) if top.get("auto",false) else file
 	var progress: Dictionary = data.get("host",{}).get("progress",{})
 	if progress.is_empty() and run_id=="alt":
 		if bar.cast:
@@ -646,14 +678,15 @@ func save_command(words: PackedStringArray,raw: String) -> String:
 			if not multiplayer.is_server():
 				return "Nur der Host speichert."
 			if not rest.is_empty():
-				run_name = rest
+				run_name = rest.left(40)
+				run_named = true
 			save_checkpoint()
 			return "Speichere „%s“ …" % run_name
 		"name":
 			if rest.is_empty():
 				return "/spielstand name <neuer Name>"
-			run_name = rest
-			return "Spielstand heißt jetzt „%s“ (gilt ab dem nächsten Speichern)." % run_name
+			rename_run(rest)
+			return "Spielstand heißt jetzt „%s“." % run_name
 		"neu":
 			if not multiplayer.get_peers().is_empty():
 				return "Neuer Spielstand nur ohne Mitspieler."
@@ -665,7 +698,7 @@ func save_command(words: PackedStringArray,raw: String) -> String:
 				return "Nummer aus /spielstand liste angeben."
 			if action=="löschen":
 				var label := save_label(files[index])
-				DirAccess.remove_absolute(ProjectSettings.globalize_path(Checkpoint.DIR+files[index]))
+				Checkpoint.remove(files[index])
 				home.refresh()
 				return "Gelöscht: "+label
 			if not multiplayer.get_peers().is_empty():
@@ -699,10 +732,52 @@ func _load_run_file(file: String) -> void:
 
 
 static func save_label(file: String) -> String:
-	var data := Checkpoint.read(file)
-	var stamp := file.get_slice("_",0)
-	stamp = stamp.get_slice("T",0)+" "+stamp.get_slice("T",1).left(5).replace("-",":")
-	return "%s · %s" % [str(data.get("run_name","Älterer Spielstand")),stamp]
+	var top := Checkpoint.head(file)
+	var stamp := str(top.get("at",file)).get_slice("_",0)
+	var day := stamp.get_slice("T",0).split("-")
+	if day.size()==3:
+		stamp = "%s.%s.%s %s" % [day[2],day[1],day[0],stamp.get_slice("T",1).left(5).replace("-",":")]
+	return "%s · %s%s" % [str(top.get("run_name","Älterer Spielstand")),stamp," · automatisch" if top.get("auto",false) else ""]
+
+
+## Menü „Spielstand speichern“: Beim ersten Mal einen Namen geben lassen.
+func request_save() -> void:
+	if not in_game or saving:
+		return
+	if multiplayer.is_server() and not run_named:
+		save_list.ask_name("Spielstand benennen","Mein Spielstand",func(title: String):
+			run_name = title
+			run_named = true
+			save_checkpoint())
+		return
+	save_checkpoint()
+
+
+## Neuer Name für das laufende Spiel samt letztem Speicherpunkt und automatischer Kopie.
+func rename_run(title: String) -> void:
+	if title.strip_edges().is_empty():
+		return
+	run_name = title.strip_edges().left(40)
+	run_named = true
+	if save_base!="":
+		Checkpoint.rename(save_base,run_name)
+	else:
+		Checkpoint.rename(Checkpoint.auto_file("",run_id),run_name)
+
+
+func _tick_autosave(delta: float) -> void:
+	if not in_game or not multiplayer.is_server():
+		return
+	_auto_left -= delta
+	if _auto_left>0.0:
+		return
+	var player := players.get_node_or_null("1")
+	# Nicht mitten in Tod, Intro oder einer laufenden Speicherung: kurz danach noch einmal.
+	if saving or intro.phase!="" or not player or player.health<=0:
+		_auto_left = 10.0
+		return
+	_auto_left = AUTOSAVE_SECONDS
+	save_checkpoint(true)
 
 
 func _settings_back() -> void:
@@ -715,21 +790,26 @@ func _return_home() -> void:
 	_start_solo("")
 	_clear_players()
 	in_game = false
+	online.leave()
 	run_id = ""
 	run_name = ""
+	run_named = false
+	save_base = ""
 	saving = false
 	home.refresh()
 	home.message.text = ""
 	_show_panel(home)
 
 
-func save_checkpoint() -> void:
+## auto: überschreibt die automatische Kopie des letzten Speicherpunkts, statt einen neuen anzulegen.
+func save_checkpoint(auto := false) -> void:
 	if not in_game or saving:
 		return
 	if not multiplayer.is_server():
 		_ask_save.rpc_id(1)
 		return
 	save_request += 1
+	_saving_auto = auto
 	var peers := _ready_peers.keys()
 	if peers.is_empty():
 		_write_checkpoint()
@@ -744,7 +824,10 @@ func save_checkpoint() -> void:
 	if saving and save_request==token:
 		saving = false
 		_pending_saves.clear()
-		_save_notice("Speichern fehlgeschlagen: Mitspieler antwortet nicht.")
+		if auto:
+			_auto_left = 60.0
+		else:
+			_save_notice("Speichern fehlgeschlagen: Mitspieler antwortet nicht.")
 
 
 @rpc("any_peer","call_remote","reliable")
@@ -790,9 +873,25 @@ func _write_checkpoint() -> void:
 		_new_run()
 	var host := Checkpoint.character(players.get_node("1"))
 	host.progress = progress_snapshot()
-	var result := Checkpoint.write({"version":1,"host":host,"guests":_guest_saves,"world":Checkpoint.county(self),
-		"run":run_id,"run_name":run_name})
-	var notice := "Spielstand gespeichert." if result==OK else "Speichern fehlgeschlagen: "+error_string(result)
+	var data := {"version":1,"host":host,"guests":_guest_saves,"world":Checkpoint.county(self),
+		"run":run_id,"run_name":run_name,"named":run_named,"game":Version.number()}
+	var old_copy := Checkpoint.auto_file(save_base,run_id)
+	if _saving_auto:
+		data.auto = true
+		data.base = save_base
+		if Checkpoint.write(data,old_copy)!=OK:
+			_save_notice("Automatisches Speichern fehlgeschlagen.")
+		elif intro.phase=="" and is_instance_valid(players.get_node("1").gear):
+			players.get_node("1").gear.notice("Automatisch gespeichert.")
+		_saving_auto = false
+		return
+	var result := Checkpoint.write(data)
+	if result==OK:
+		# Der neue Punkt enthält alles aus der alten Kopie. Ab jetzt läuft eine frische Kopie zu ihm.
+		Checkpoint.remove(old_copy)
+		save_base = Checkpoint.last_file
+		_auto_left = AUTOSAVE_SECONDS
+	var notice := "Gespeichert: "+run_name if result==OK else "Speichern fehlgeschlagen: "+error_string(result)
 	_save_notice(notice)
 	if not multiplayer.get_peers().is_empty():
 		_save_notice.rpc(notice)
@@ -807,7 +906,9 @@ func _save_notice(message: String) -> void:
 		player.gear.notice(message)
 
 
-func open_lobby() -> void:
+## on: "online" oder "lokal", leer = wie zuletzt.
+func open_lobby(on := "") -> void:
+	lobby_box.show_mode(on)
 	groups.open_button.visible = in_game
 	var ips := PackedStringArray()
 	for ip in IP.get_local_addresses():
@@ -815,7 +916,7 @@ func open_lobby() -> void:
 			ips.append(ip)
 	local_ips.text = "Lokale IP: %s   ·   UDP %d" % [", ".join(ips),PORT]
 	lobby_save.clear()
-	lobby_save.add_item("Neue Koop-Sitzung")
+	lobby_save.add_item("Neues Spiel")
 	for file in Checkpoint.files(profiles.active_id):
 		lobby_save.add_item(save_label(file))
 		lobby_save.set_item_metadata(lobby_save.item_count-1,file)
@@ -828,7 +929,7 @@ func _exit_lobby() -> void:
 		_show_panel(null)
 		return
 	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
-		home.message.text = "Koop-Sitzung bleibt verbunden. Öffne Multiplayer, um zur Lobby zurückzukehren."
+		home.message.text = "Die Sitzung bleibt verbunden. Öffne Koop, um zur Lobby zurückzukehren."
 	_show_panel(home)
 
 
@@ -840,6 +941,7 @@ func _return_to_active_lobby() -> bool:
 
 
 func _process(delta: float) -> void:
+	_tick_autosave(delta)
 	_hud_tick -= delta
 	if _hud_tick > 0.0:
 		return
@@ -1296,6 +1398,8 @@ func _input(event: InputEvent) -> void:
 			_show_panel(settings_menu)
 		elif _active_panel == settings_menu:
 			_show_panel(pause_menu)
+		elif _active_panel == save_list:
+			_settings_back()
 		else:
 			_show_panel(null if _active_panel == pause_menu else pause_menu)
 		get_viewport().set_input_as_handled()
@@ -1360,6 +1464,7 @@ func _show_panel(panel: Control) -> void:
 	keypad.visible = panel==keypad
 	cables.visible = panel==cables
 	groups.visible = panel == groups
+	save_list.visible = panel == save_list
 	menu.visible = panel == menu
 	pause_menu.visible = panel == pause_menu
 	settings_menu.visible = panel == settings_menu
@@ -1644,6 +1749,7 @@ func _set_session_active(active: bool) -> void:
 	lobby_save.visible = not active or multiplayer.is_server() and not in_game
 	lobby_back.visible = not in_game
 	$Interface/Menu/Fields/Actions/Resume.visible = in_game
+	lobby_box.refresh()
 
 
 func _start_solo(message: String) -> void:
@@ -1700,11 +1806,19 @@ func _start_solo(message: String) -> void:
 	status.text = message
 
 
-func _host() -> void:
-	var peer := ENetMultiplayerPeer.new()
-	var result := peer.create_server(PORT, MAX_PLAYERS-1, 2)
-	if result != OK:
-		status.text = "Host konnte UDP-Port %s nicht öffnen (%s)." % [PORT, error_string(result)]
+## Ohne Angabe die lokale Sitzung auf PORT. online_rooms.gd bringt seine fertige Verbindung mit.
+func _host(peer: ENetMultiplayerPeer = null) -> void:
+	if not peer:
+		peer = ENetMultiplayerPeer.new()
+		var result := peer.create_server(PORT, MAX_PLAYERS-1, 2)
+		if result != OK:
+			status.text = "Host konnte UDP-Port %s nicht öffnen (%s)." % [PORT, error_string(result)]
+			return
+	if in_game and multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		# Das laufende Spiel bleibt, wie es ist, und wird nur für Mitspieler geöffnet.
+		multiplayer.multiplayer_peer = peer
+		_set_session_active(true)
+		status.text = "Dein Spiel ist offen. Mitspieler steigen direkt ein."
 		return
 	_clear_players()
 	field_site.reset_session()
@@ -1756,19 +1870,23 @@ func _host() -> void:
 	multiplayer.multiplayer_peer = peer
 	in_game = false
 	_set_session_active(true)
-	status.text = "Crew: 1 / %d   ·   Warte auf Mitspieler (UDP %s)." % [MAX_PLAYERS,PORT]
+	status.text = "Crew: 1 / %d   ·   Warte auf Mitspieler." % MAX_PLAYERS
 
 
-func _join() -> void:
-	var target := address.text.strip_edges()
-	if target.is_empty():
-		status.text = "Gib die IP-Adresse des Hosts ein."
-		return
-	var peer := ENetMultiplayerPeer.new()
-	var result := peer.create_client(target, PORT, 2)
-	if result != OK:
-		status.text = "Verbindung konnte nicht gestartet werden (%s)." % error_string(result)
-		return
+func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
+	if not peer:
+		target = address.text.strip_edges()
+		if target.is_empty():
+			status.text = "Gib die IP-Adresse des Hosts ein."
+			return
+		peer = ENetMultiplayerPeer.new()
+		var result := peer.create_client(target, PORT, 2)
+		if result != OK:
+			status.text = "Verbindung konnte nicht gestartet werden (%s)." % error_string(result)
+			return
+	_refused = ""
+	if in_game and multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		save_checkpoint(true)
 	_clear_players()
 	field_site.reset_session()
 	population.reset_session()
@@ -1822,6 +1940,12 @@ func _join() -> void:
 
 
 func _leave() -> void:
+	if online.state!=online.IDLE and not multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		# Raumsuche abgebrochen, bevor etwas verbunden war: Das eigene Spiel läuft einfach weiter.
+		online.leave()
+		open_lobby()
+		status.text = ""
+		return
 	_return_home()
 	open_lobby()
 
@@ -1841,7 +1965,8 @@ func _configure_link(peer_id: int) -> void:
 
 
 func _connected() -> void:
-	status.text = "Mit %s verbunden. Warte auf den Host." % address.text
+	online.connected()
+	status.text = "Verbunden. Warte auf den Host."
 	_ready_for_lobby.rpc_id(1,profiles.current())
 
 
@@ -1865,6 +1990,8 @@ func _refresh_crew() -> void:
 	lobby_start.disabled = _guest_profiles.is_empty()
 	var message := "Crew: %d / %d" % [1+_guest_profiles.size(),MAX_PLAYERS]
 	status.text = message + ("   ·   Sitzung kann starten." if not in_game and not lobby_start.disabled else "")
+	if _drift!="":
+		status.text += "\n"+_drift
 	for peer in _guest_profiles:
 		if peer in multiplayer.get_peers():
 			_crew_status.rpc_id(peer,message)
@@ -1876,8 +2003,54 @@ func _crew_status(message: String) -> void:
 
 
 func _connection_failed() -> void:
+	if online.still_trying():
+		return
 	_leave()
-	status.text = "Verbindung fehlgeschlagen. Prüfe IP und UDP-Port %s." % PORT
+	status.text = _refused if _refused!="" else "Verbindung fehlgeschlagen. Prüfe IP und UDP-Port %s." % PORT
+
+
+## Karte der Gegenseite: Nur bei gleicher Versionsnummer geht es weiter. Läuft noch vor allen anderen Nachrichten.
+func _check_version(peer: int,raw: PackedByteArray) -> void:
+	var api := multiplayer as SceneMultiplayer
+	var other = JSON.parse_string(raw.get_string_from_utf8()) if raw.size()<400 else null
+	var clash := Version.clash(other if other is Dictionary else {})
+	if clash!="":
+		_refused = clash
+		if multiplayer.is_server():
+			status.text = "Mitspieler abgewiesen. "+clash
+			# Etwas warten, damit unsere Karte noch ankommt und drüben dieselbe Meldung steht.
+			await get_tree().create_timer(1.5).timeout
+			if multiplayer.multiplayer_peer is ENetMultiplayerPeer and peer in api.get_authenticating_peers():
+				api.disconnect_peer(peer)
+		else:
+			_give_up_join.call_deferred(clash)
+		return
+	var drift := Version.drift(other)
+	if drift!="":
+		push_warning(drift)
+		_drift = drift
+	api.complete_auth(peer)
+
+
+var _drift := ""
+
+
+func _give_up_join(reason: String) -> void:
+	online.state = online.IDLE
+	_leave()
+	status.text = reason
+
+
+## Die Gegenseite hat keine Versionskarte geschickt: Sie hat einen Stand von vor der Versionsprüfung.
+func _version_silent(_peer: int) -> void:
+	if _refused!="":
+		return
+	var text := "Die andere Seite hat eine ältere Spielversion ohne Versionsprüfung. Hier läuft %s." % Version.number()
+	if multiplayer.is_server():
+		status.text = "Mitspieler abgewiesen. "+text
+	else:
+		_refused = text
+		_give_up_join.call_deferred(text)
 
 
 func _log_disconnect(peer_id: int) -> void:
@@ -1896,7 +2069,7 @@ func _log_disconnect(peer_id: int) -> void:
 func _server_disconnected() -> void:
 	_log_disconnect(1)
 	_leave()
-	status.text = "Verbindung zum Host getrennt."
+	status.text = _refused if _refused!="" else "Verbindung zum Host getrennt."
 
 
 func _start_coop() -> void:
@@ -2063,7 +2236,10 @@ func _peer_disconnected(peer_id: int) -> void:
 		if _pending_saves.has(peer_id):
 			_pending_saves.clear()
 			saving = false
-			_save_notice("Speichern abgebrochen. Mitspieler getrennt.")
+			if _saving_auto:
+				_auto_left = 15.0
+			else:
+				_save_notice("Speichern abgebrochen. Mitspieler getrennt.")
 		for vehicle in get_tree().get_nodes_in_group("county_vehicle"):
 			vehicle.release_peer(peer_id)
 		field_site.release_pickup_claims(peer_id)

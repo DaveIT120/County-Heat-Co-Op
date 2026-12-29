@@ -674,4 +674,4 @@ func _finish() -> void:
 	world.starter.wake(player)
 	world.market.reward(player.get_multiplayer_authority(),PRIZE,0,"Aus der Gasse")
 	player.gear.notice("Deine erste eigene Bude. Das Radio spielt drei Sender, /home bringt dich zurück.")
-	world.save_checkpoint()
+	world.save_checkpoint(true)
