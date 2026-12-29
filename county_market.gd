@@ -524,11 +524,16 @@ func level(peer: int) -> int:
 	return int(account(peer).xp)/120
 
 
+const LEVELS := {&"flare_pistol":3,&"pdw":5,&"vector_smg":7,&"sawed_shotgun":4,&"drum_shotgun":11,&"silent_rifle":10,&"anti_rifle":16,&"burst_carbine":8,&"minigun":20,&"crossbow":6}
+
+
 func weapon_level(item: StringName) -> int:
 	if not Catalog.WEAPONS.has(item):
 		return 0
 	if Catalog.COLLECTORS.has(item):
 		return 0
+	if LEVELS.has(item):
+		return LEVELS[item]
 	if item==&"light_mg":
 		return 8
 	if item==&"glock_auto":
@@ -555,6 +560,16 @@ func price(item: StringName) -> int:
 		return 14000
 	if item==&"flamethrower":
 		return 6500
+	if item==&"minigun":
+		return 16000
+	if item==&"anti_rifle":
+		return 9500
+	if item==&"ammo_flare":
+		return 90
+	if item==&"ammo_arrow":
+		return 60
+	if item==&"piercer":
+		return 950
 	if item==&"ammo_rocket":
 		return 700
 	if item==&"gas_cartridge":

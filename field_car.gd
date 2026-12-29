@@ -1446,7 +1446,7 @@ func receive_bullet_damage(body_hits: int, wheels: Array[int], weapon: StringNam
 	var style: StringName = preload("res://weapon_catalog.gd").weapon(weapon).style
 	var pellet := style in [&"pump", &"tube", &"break"]
 	var resistance := 1.0 - clampf(_durability, 0.0, 0.59)
-	condition.x = maxf(0.0, condition.x - body_hits * (2.1 if pellet else 6.8) * resistance)
+	condition.x = maxf(0.0, condition.x - body_hits * (2.1 if pellet else 34.0 if weapon==&"anti_rifle" else 6.8) * resistance)
 	for index in wheels:
 		var wheel := wheel_entities[index]
 		var armor: float = VehicleParts.item(wheel.part).durability

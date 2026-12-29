@@ -114,6 +114,9 @@ const RECOIL := {
 	&"bolt": Vector4(0.34, 0.04, 0.05, 0.095), &"belt": Vector4(0.10, 0.05, 0.03, 0.040),
 	&"mounted": Vector4(0.08, 0.04, 0.02, 0.030), &"launcher": Vector4(0.50, 0.08, 0.10, 0.140), &"flamethrower": Vector4(0.03, 0.02, 0.01, 0.012),
 }
+## Minigun: wie schnell sich die Läufe drehen (0 bis 1, von player_gear.gd).
+var spin := 0.0
+var _spun := 0.0
 var _kick_side := 0.0
 var _cycle := 1.0
 var _geometry_scale := Vector3.ONE
@@ -901,7 +904,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_flash.hide()
 	if _shot_due:
 		_shot_due = false
-		if _surface.visible:
+		if _surface.visible and _weapon_id not in Catalog.HUSHED:
 			if not is_instance_valid(_blast):
 				_blast = Blast.new()
 				_blast.staged()
@@ -909,13 +912,16 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			_blast.burst(_flash.global_position, -_flash.global_basis.z, _weapon_id, _parts.suppressor.visible, true, false)
 	# Rückstoß: schneller Hochschlag mit weichem Auslaufen, je Bauart verschieden stark.
 	var snap := _recoil * _recoil * (3.0 - 2.0 * _recoil)
-	var profile: Vector4 = Vector4(0.62, 0.09, 0.12, 0.085) if _weapon_id == &"deagle" else Vector4(0.13, 0.06, 0.04, 0.030) if _weapon_id == &"glock_auto" else RECOIL.get(_style, Vector4(0.21, 0.03, 0.04, 0.065))
+	var profile: Vector4 = Vector4(0.62, 0.09, 0.12, 0.085) if _weapon_id == &"deagle" else Vector4(0.13, 0.06, 0.04, 0.030) if _weapon_id == &"glock_auto" else Vector4(0.80, 0.10, 0.12, 0.150) if _weapon_id == &"anti_rifle" else Vector4(0.10, 0.02, 0.02, 0.030) if _weapon_id == &"crossbow" else Vector4(0.05, 0.05, 0.03, 0.018) if _weapon_id == &"minigun" else RECOIL.get(_style, Vector4(0.21, 0.03, 0.04, 0.065))
 	var since := 1.0 - _recoil
 	var blow := smoothstep(0.0, 0.18, since) * (1.0 - smoothstep(0.30, 1.0, since)) if _recoil > 0.0 else 0.0
 	if _style == &"revolver":
 		_parts.magazine.rotation.z += _recoil * delta * 6.0
 	elif _style not in [&"bolt", &"lever", &"break", &"pump"]:
 		_parts.slide.position.z = _slide_rest.z + blow * (0.043 if _style == &"pistol" else 0.06)
+	if spin > 0.0 and _parts.has("front"):
+		_spun = fposmod(_spun + delta * spin * 26.0, TAU)
+		_parts.front.rotation.z = _spun
 	if _style == &"pump":
 		_parts.front.position.z = _front_rest.z + sin((1.0 - _recoil) * PI) * 0.085
 	# Repetieren nach dem Schuss: Kammerstängel hoch, zurück, vor, runter bzw. Unterhebel auf und zu.
@@ -1440,7 +1446,7 @@ func kick() -> void:
 	_kick_side = randf_range(-1.0, 1.0)
 	if _style in [&"bolt", &"lever"]:
 		_cycle = 0.0
-	if _surface.visible:
+	if _surface.visible and _weapon_id not in [&"crossbow", &"flare_pistol"]:
 		var outlet := _geometry.global_transform.translated_local(Vector3(0.035, 0.069, -0.095))
 		Debris.casing(_rig.get_parent(), outlet, _style in [&"pump", &"tube", &"break"], 0.85)
 

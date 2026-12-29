@@ -125,6 +125,17 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 			var shell := Props.cylinder(root,0.032,0.24,Vector3(side*0.045,0,0),Props.material("#4b5340",0.3,0.6))
 			shell.rotation.x = PI*0.5
 			Props.taper(root,0.005,0.038,0.11,1.0,Vector3(side*0.045,0,-0.17),Props.material("#7a2f22")).rotation.x = -PI*0.5
+	elif id==&"ammo_arrow":
+		for k in 3:
+			var shaft := Node3D.new()
+			root.add_child(shaft)
+			shaft.position = Vector3((k-1)*0.022,0.004*(k%2),0)
+			preload("res://more_guns.gd").bolt(shaft)
+	elif id==&"ammo_flare":
+		for side in [-1,1]:
+			Props.cylinder(root,0.024,0.085,Vector3(side*0.028,0,0),Props.material("#d8442c",0.0,0.6))
+			Props.cylinder(root,0.026,0.020,Vector3(side*0.028,-0.040,0),Props.material("#c79a45",0.7,0.3))
+			Props.cylinder(root,0.0245,0.012,Vector3(side*0.028,0.022,0),Props.material("#efe6cf"))
 	elif id==&"gas_cartridge":
 		Props.cylinder(root,0.040,0.135,Vector3.ZERO,Props.material("#c8452e",0.35,0.45))
 		Props.cylinder(root,0.041,0.030,Vector3(0,-0.018,0),Props.material("#efe6cf"))
@@ -262,6 +273,10 @@ static func _attachment(root: Node3D, id: StringName) -> void:
 		var glass := Props.cylinder(root, 0.026, 0.006, Vector3(-0.067, 0, 0), Props.material("#eaf2ff"))
 		glass.rotation.z = PI * 0.5
 		Props.box(root, Vector3(0.070, 0.022, 0.034), Vector3(0.01, 0.034, 0), metal)
+	elif id == &"piercer":
+		for k in 3:
+			var collar := Props.cylinder(root, 0.034 if k == 1 else 0.029, 0.030 if k == 1 else 0.055, Vector3((k-1)*0.040, 0, 0), Props.material("#c79a45", 0.7, 0.3) if k == 1 else metal)
+			collar.rotation.z = PI * 0.5
 	elif id in Catalog.SLOT_PARTS[&"barrel"] or id == &"drum":
 		var ring := Props.cylinder(root, 0.073 if id == &"drum" else 0.030, 0.062 if id == &"drum" else 0.19 if id == &"suppressor" else 0.10, Vector3.ZERO, dark)
 		ring.rotation.z = PI * 0.5

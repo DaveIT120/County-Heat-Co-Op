@@ -11,7 +11,7 @@ func _init() -> void:
 
 
 func run() -> void:
-	var setups := [{},{&"barrel":&"brake"},{&"barrel":&"suppressor"},{&"barrel":&"choke"},{&"light":&"weapon_light"},{&"magazine":&"extended"},{&"magazine":&"drum"},{&"magazine":&"quick_mag"}]
+	var setups := [{},{&"barrel":&"brake"},{&"barrel":&"suppressor"},{&"barrel":&"choke"},{&"barrel":&"piercer"},{&"light":&"weapon_light"},{&"magazine":&"extended"},{&"magazine":&"drum"},{&"magazine":&"quick_mag"}]
 	for sight in [&"dot",&"holo",&"compact_scope",&"scope_4x",&"scope",&"scope_16x"]:
 		setups.append({&"sight":sight})
 	var seen := {}
@@ -24,6 +24,7 @@ func run() -> void:
 		holder.position = Vector3(3,2,1)
 		var model := Guns.build(holder,id)
 		for parts: Dictionary in setups:
+			if parts.keys().any(func(slot): return Catalog.choices(id,slot).is_empty()): continue
 			Guns.show_parts(model,parts)
 			var loose := _loose(holder)
 			checked += 1

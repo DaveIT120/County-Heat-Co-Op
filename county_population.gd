@@ -3278,7 +3278,7 @@ func _in_escape_cone(officer: Citizen, suspect: Node3D) -> bool:
 static func _issue_weapon(role: String, number: int) -> StringName:
 	match role:
 		"mafia","military": return &"light_carbine"
-		"swat": return [&"light_carbine",&"police_smg",&"light_carbine",&"pump_shotgun"][number%4]
+		"swat": return [&"light_carbine",&"police_smg",&"pdw",&"pump_shotgun",&"light_carbine"][number%5]
 	return [&"pistol",&"police_smg",&"pistol",&"pump_shotgun",&"pistol",&"pistol",&"police_smg"][number%7]
 
 

@@ -62,6 +62,10 @@ func burst(at: Vector3, way: Vector3, weapon: StringName, quiet: bool, fire := t
 		spec = [1.65,0.42,7,9]
 	elif weapon==&"glock_auto":
 		spec = [0.85,0.26,2,3]
+	elif weapon==&"anti_rifle":
+		spec = [2.1,0.60,9,12]
+	elif weapon==&"flare_pistol":
+		spec = [1.3,0.30,8,16]
 	_skin.set_shader_parameter("daylight",daylight)
 	var size: float = spec[0]
 	way = way.normalized()

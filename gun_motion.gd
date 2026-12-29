@@ -27,6 +27,8 @@ static func kind(id: StringName, style: StringName, magazine: StringName, boxed:
 		&"machine_pistol": return &"stick"
 		&"glock_auto": return &"flick"
 		&"deagle": return &"cannon"
+		&"pdw",&"drum_shotgun",&"silent_rifle",&"burst_carbine": return &"rifle"
+		&"minigun": return &"belt"
 	match style:
 		&"rifle",&"carbine": return &"rifle"
 		&"mounted": return &"belt"

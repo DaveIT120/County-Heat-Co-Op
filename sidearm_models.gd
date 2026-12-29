@@ -89,6 +89,7 @@ static func build(root: Node3D, id: StringName) -> Dictionary:
 		&"heavy_pistol": _classic(root,slide,mag,result)
 		&"deagle": _cannon(root,slide,mag,result)
 		&"glock_auto": _burst(root,slide,mag,result)
+		&"flare_pistol": _flare(root,slide,mag,result)
 		_: _service(root,slide,mag,result)
 	Props.tidy(root,str(id),result.values().filter(func(v): return v is MeshInstance3D))
 	return result
@@ -194,6 +195,25 @@ static func _cannon(root: Node3D, slide: Node3D, mag: Node3D, result: Dictionary
 	_trigger(root,satin,silver,-0.024,-0.112,-0.052,true)
 	result.stock_feed = plate(mag,[Vector2(0.038,-0.002),Vector2(0.040,-0.018),Vector2(-0.036,-0.022),Vector2(-0.034,-0.006)],0.054,0.003,black)
 	_finish(root,slide,mag,result,-0.282,0.0925,0.050,satin,1.25)
+
+
+## Signalpistole: kurzes, dickes Rohr in Warnorange, Haken und Lanyardring. Eine Patrone, die alles anzündet.
+static func _flare(root: Node3D, slide: Node3D, mag: Node3D, result: Dictionary) -> void:
+	var orange := Props.material("#e8641c",0.05,0.5)
+	var dark := Props.material("#22262a",0.3,0.55)
+	var brass := Props.material("#b98d3e",0.7,0.32)
+	_bore(slide,0.0300,0.190,Vector3(0,0.046,-0.110),orange)
+	_bore(slide,0.0330,0.020,Vector3(0,0.046,-0.200),dark)
+	_bore(slide,0.0235,0.004,Vector3(0,0.046,-0.2095),Props.material("#050607"))
+	_bore(slide,0.0325,0.030,Vector3(0,0.046,-0.006),dark)
+	_bore(slide,0.0140,0.006,Vector3(0,0.046,0.011),brass)
+	plate(slide,[Vector2(-0.020,0.070),Vector2(-0.024,0.080),Vector2(-0.180,0.080),Vector2(-0.190,0.070)],0.010,0.002,dark)
+	plate(root,[Vector2(0.026,-0.004),Vector2(0.032,0.020),Vector2(0.018,0.024),Vector2(-0.120,0.024),Vector2(-0.130,0.010),Vector2(-0.110,-0.008),Vector2(-0.030,-0.010)],0.034,0.004,dark)
+	plate(root,[Vector2(0.024,0.002),Vector2(0.026,-0.030),Vector2(0.040,-0.070),Vector2(0.044,-0.104),Vector2(-0.014,-0.108),Vector2(-0.022,-0.050),Vector2(-0.032,-0.006)],0.040,0.008,orange)
+	plate(root,[Vector2(0.024,0.018),Vector2(0.040,0.030),Vector2(0.046,0.052),Vector2(0.036,0.056),Vector2(0.024,0.036)],0.012,0.002,dark)
+	_trigger(root,brass,dark,-0.020,-0.100,-0.046)
+	result.stock_feed = plate(mag,[Vector2(0.034,0.004),Vector2(0.036,-0.008),Vector2(-0.030,-0.012),Vector2(-0.030,0.0)],0.042,0.002,dark)
+	_finish(root,slide,mag,result,-0.212,0.0800,0.046,dark,1.2)
 
 
 ## Glock 18: kantiger, schwarzer Schlitten mit Fenstern, Umschalter hinten, langes Magazin.

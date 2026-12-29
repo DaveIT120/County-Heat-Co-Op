@@ -22,6 +22,8 @@ const CLIPS := {
 	&"shotgun":["shotgun_1","shotgun_2","shotgun_3"],
 	&"pump_rack":["pump_rack"],
 	&"suppressed_shot":["suppressed"],
+	&"crossbow":["arms/crossbow"],
+	&"minigun_spin":["arms/minigun_spin"],
 	&"land":["land"],
 	&"reload":["reload"],
 	&"repair":["repair"],
@@ -142,10 +144,12 @@ static func track(id: StringName) -> AudioStreamWAV:
 
 
 static func shot(weapon: StringName, quiet: bool) -> StringName:
+	if weapon==&"crossbow":
+		return &"crossbow"
 	if quiet:
 		return &"suppressed_shot"
 	var style: StringName = preload("res://weapon_catalog.gd").weapon(weapon).style
-	if style in [&"pump",&"tube",&"break"] or weapon==&"deagle":
+	if style in [&"pump",&"tube",&"break"] or weapon in [&"deagle",&"anti_rifle",&"flare_pistol"]:
 		return &"shotgun"
 	return &"pistol" if style in [&"pistol",&"revolver",&"smg"] else &"rifle"
 

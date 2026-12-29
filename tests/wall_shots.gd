@@ -1,5 +1,5 @@
 extends SceneTree
-## Durchschlag: eine Wand mit jeder Waffe, zwei mit Deagle und schwerem MG, dahinter viel weniger Schaden.
+## Durchschlag: eine Wand kostet 1, Boden oder Decke 2; Köpfe bleiben tödlich, Körper bekommen viel weniger ab.
 const Catalog := preload("res://weapon_catalog.gd")
 var failures := 0
 var w: Node3D
@@ -14,6 +14,7 @@ func wall(at: Vector3, thick: float) -> StaticBody3D:
 	var body := StaticBody3D.new(); w.add_child(body); body.global_position = at
 	preload("res://prop_mesh.gd").solid_box(body,Vector3(3,3,thick),Vector3.ZERO); return body
 var slot := 80
+var barrel := &""
 func shoot(weapon: StringName, walls: Array, kind := "police", height := 1.0) -> int:
 	var foot := p.global_position-Vector3.UP*0.92
 	var made := []
@@ -22,7 +23,7 @@ func shoot(weapon: StringName, walls: Array, kind := "police", height := 1.0) ->
 	var foe: Node3D = w.population._cheat_npcs[slot]; foe.injure_chance = 0.0; w.population.set_physics_process(false); foe.health = 100
 	await frames(3)
 	var from := foot+Vector3.UP*1.4
-	w.field_site._last_shot.clear()
+	w.field_site._last_shot.clear(); p.gear.attachments[&"barrel"] = barrel
 	w.field_site._resolve_shot(1,from,from.direction_to(foe.global_position+Vector3.UP*height),weapon,0.0)
 	var left: int = 100-foe.health
 	for body in made: body.queue_free()
@@ -33,19 +34,31 @@ func run() -> void:
 	w = load("res://world.tscn").instantiate(); root.add_child(w); current_scene = w
 	w._start_solo("Test"); w.in_game = true; w._show_panel(null); await frames(40)
 	w.characters._cast_tick = INF; w.population.road_traffic.set_physics_process(false); w.alleys._tick = INF; w.events._wait = INF; w.population._patrol_at = INF; w.population.reset_physics_interpolation()
-	p = w.players.get_node("1"); p.godmode = true; w.crime.force_mask(1); p.teleport_on_foot(Vector3(147,0.95,87)); await frames(150); p.set_physics_process(false)
+	p = w.players.get_node("1"); p.godmode = true;  p.gear._weapons[&"battle_rifle"] = {"loaded":9,"parts":Catalog.factory_parts(&"battle_rifle")}; p.gear.weapon_id = &"battle_rifle"; w.crime.force_mask(1); p.teleport_on_foot(Vector3(147,0.95,87)); await frames(150); p.set_physics_process(false)
 	for id in Catalog.WEAPONS:
-		if Catalog.weapon(id).style in [&"launcher",&"flamethrower"]: check(int(Catalog.weapon(id).pierce)==0,"%s ohne Durchschlag" % id); continue
-		if int(Catalog.weapon(id).pierce) not in [1,2]: check(false,"%s hat Durchschlag" % id)
-	check(Catalog.WEAPONS.keys().filter(func(id): return Catalog.weapon(id).pierce==2)==[&"heavy_mg",&"deagle"],"zwei Wände nur MG und Deagle")
-	for id in [&"pistol",&"deagle",&"light_carbine",&"bolt_rifle"]:
-		var free := await shoot(id,[]); var one := await shoot(id,[0.2]); var two := await shoot(id,[0.2,0.2]); var three := await shoot(id,[0.2,0.2,0.2]); var thick := await shoot(id,[1.2])
-		print("  %s frei %d, eine Wand %d, zwei %d, drei %d, dick %d" % [id,free,one,two,three,thick])
-		check(free>0 and one>0 and one*2<=free,"%s: eine Wand, stark weniger Schaden" % id)
-		check((two>0)==(id==&"deagle") and two<one,"%s: zwei Wände" % id)
-		check(three==0 and thick==0,"%s: drei Wände oder dicke Mauer hält" % id)
-	check(await shoot(&"pistol",[0.2],"police",1.55)<100,"Kopf hinter der Wand ist nicht sofort tot")
-	check(await shoot(&"pistol",[0.2],"civilian")<20 and await shoot(&"pistol",[],"civilian")==100,"Zivilist überlebt den Schuss durch die Wand")
+		var own: float = Catalog.weapon(id).pierce; var none: bool = Catalog.weapon(id).style in [&"launcher",&"flamethrower"] or id==&"flare_pistol"
+		if none!=(own==0.0) or own not in [0.0,1.0,1.3,1.5,2.0,3.0]: check(false,"%s hat Durchschlag %.1f" % [id,own])
+	check([&"bolt_rifle",&"marksman_rifle",&"silent_rifle",&"anti_rifle"].all(func(id): return Catalog.weapon(id).pierce==3.0),"Scharfschützenwaffen haben 3")
+	check(Catalog.pierce(&"battle_rifle",&"piercer")==2.0 and Catalog.pierce(&"rocket_launcher",&"piercer")==0.0,"Mündung gibt 0,5 dazu")
+	for id in [&"pistol",&"deagle",&"battle_rifle",&"bolt_rifle"]:
+		var body := []; var head := []
+		for n in 5:
+			var walls := []; walls.resize(n); walls.fill(0.2); body.append(await shoot(id,walls)); head.append(await shoot(id,walls,"police",1.55))
+		var reach := int(Catalog.weapon(id).pierce); print("  %s Körper %s Kopf %s" % [id,body,head])
+		for n in 5: check((body[n]>0)==(n<=reach) and (head[n]==100)==(n<=reach) and (head[n]>0)==(n<=reach),"%s durch %d Wände" % [id,n])
+		check(body[1]*1.9<=body[0] or reach==3,"%s: Körper dahinter bekommt viel weniger" % id)
+		check(await shoot(id,[1.2])==0,"%s: dicke Mauer hält" % id)
+	var plain := 0; var strong := 0; var gear: Node = p.gear; barrel = &""; plain = await shoot(&"battle_rifle",[0.2,0.2],"police",1.55); barrel = &"piercer"; strong = await shoot(&"battle_rifle",[0.2,0.2],"police",1.55); check(plain==0 and strong==100,"verstärkte Mündung: 1,5 + 0,5 reicht für zwei Wände")
+	barrel = &""
+	# Decke: von unten durch eine Platte
+	for row in [[&"pistol",&"",false],[&"battle_rifle",&"",false],[&"battle_rifle",&"piercer",true],[&"deagle",&"",true],[&"bolt_rifle",&"",true]]:
+		var foot := p.global_position-Vector3.UP*0.92
+		var plate := StaticBody3D.new(); w.add_child(plate); plate.global_position = foot+Vector3(0,3.0,0); preload("res://prop_mesh.gd").solid_box(plate,Vector3(5,0.25,5),Vector3.ZERO)
+		slot += 1; w.population._spawn_cheat_npc(slot,"police",Transform3D(Basis.IDENTITY,foot+Vector3(0.3,3.14,-0.6)),100); var foe: Node3D = w.population._cheat_npcs[slot]; foe.injure_chance = 0.0; foe.process_mode = Node.PROCESS_MODE_ALWAYS; await frames(2)
+		var from := foot+Vector3.UP*1.4; w.field_site._last_shot.clear(); gear.attachments[&"barrel"] = row[1]; w.field_site._resolve_shot(1,from,from.direction_to(foe.global_position+Vector3.UP*0.9),row[0],0.0)
+		check((foe.health<100)==row[2],"%s %s durch die Decke: %s" % [row[0],row[1],row[2]]); plate.queue_free(); w.population._remove_cheat_npc(slot); await frames(3)
+	barrel = &""
+	check(await shoot(&"pistol",[0.2],"civilian")<20 and await shoot(&"pistol",[],"civilian")==100,"Zivilist überlebt den Körpertreffer durch die Wand")
 	# Laute
 	var cries: Node = w.cries; var heard := {}
 	for k in 4:

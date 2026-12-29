@@ -11,6 +11,8 @@ const Merge := preload("res://static_merge.gd")
 const Kit := preload("res://paint_kit.gd")
 const RANGE := 60.0
 const LAMP_HEIGHT := 3.75
+## Abstand der Bretter an der Waffenwand.
+const SHELF := 0.40
 ## Mitte des Tresens relativ zur Gebäudemitte.
 const COUNTER := Vector3(0,0.09,-2.7)
 const KEEPER := Vector3(0,0.10,-3.75)
@@ -55,9 +57,9 @@ func build(building: Node3D) -> void:
 	var back := -2.95
 	# In der Mitte bleibt die Hintertür frei (county_building.gd, _build_rear_wall).
 	for side in [-1,1]:
-		Props.box(look,Vector3(3.9,2.5,0.08),Vector3(side*3.05,1.75,back),board)
-		for row in 4:
-			Props.box(look,Vector3(3.8,0.04,0.16),Vector3(side*3.05,0.72+row*0.62,back+0.08),top)
+		Props.box(look,Vector3(3.9,2.95,0.08),Vector3(side*3.05,1.95,back),board)
+		for row in 7:
+			Props.box(look,Vector3(3.8,0.03,0.16),Vector3(side*3.05,0.66+row*SHELF,back+0.08),top)
 	# Deckenleuchten.
 	var glow := Props.material("#f4ead6")
 	glow.emission_enabled = true
@@ -144,11 +146,11 @@ func stock() -> void:
 	var long: Array = Catalog.WEAPONS.keys().filter(func(id): return not Catalog.COLLECTORS.has(id) and Catalog.weapon(id).style not in [&"pistol",&"revolver"])
 	for i in long.size():
 		var row: int = i/4
-		var at := Vector3([-4.0,-2.05,2.05,4.0][i%4]-0.50,0.88+row*0.62,-2.80)
+		var at := Vector3([-4.0,-2.05,2.05,4.0][i%4]-0.50,0.82+row*SHELF,-2.80)
 		_append(tool,long[i],Transform3D(Basis(Vector3.UP,-PI*0.5),at+Vector3(0.35,0,0)))
-	var short: Array = [&"pistol",&"compact_pistol",&"heavy_pistol",&"double_revolver",&"single_revolver",&"machine_pistol",&"glock_auto",&"deagle"]
+	var short: Array = [&"pistol",&"compact_pistol",&"heavy_pistol",&"double_revolver",&"single_revolver",&"machine_pistol",&"glock_auto",&"deagle",&"flare_pistol"]
 	for i in short.size():
-		_append(tool,short[i],Transform3D(Basis(Vector3.UP,0.5)*Basis(Vector3.BACK,PI*0.5),Vector3(-2.10+i*0.60,0.70,0.10)))
+		_append(tool,short[i],Transform3D(Basis(Vector3.UP,0.5)*Basis(Vector3.BACK,PI*0.5),Vector3(-2.10+i*0.52,0.70,0.10)))
 		for side in [-1,1]:
 			if i<4:
 				_append(tool,short[(i+side+1)%short.size()],Transform3D(Basis(Vector3.UP,-0.5+i*0.3)*Basis(Vector3.BACK,PI*0.5),Vector3(side*3.9-0.9+i*0.6,0.85,3.25)))

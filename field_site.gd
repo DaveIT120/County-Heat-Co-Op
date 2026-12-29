@@ -262,15 +262,15 @@ func _red_button(parent: Node3D, at: Vector3, action: StringName) -> void:
 func _build_armory() -> void:
 	var mat := Props.material("#283731")
 	var rows: Array[StaticBody3D] = []
-	for row in range(3):
-		rows.append(_bench(_range_position(-6.75, 11.6 - row * 2.7), 8.0, 1.16))
 	var guns := Catalog.WEAPONS.keys().filter(func(id): return not Catalog.COLLECTORS.has(id))
+	for row in ceili(guns.size()/10.0):
+		rows.append(_bench(_range_position(-6.75, 11.6 - row * 2.7), 8.0, 1.16))
 	for index in range(guns.size()):
 		var id: StringName = guns[index]
-		var table := rows[index / 9]
+		var table := rows[index / 10]
 		var spec := Catalog.weapon(id)
-		var x := (index % 9 - 4.0) * 0.89
-		Props.box(table, Vector3(0.84, 0.018, 0.99), Vector3(x, 0.914, 0), mat)
+		var x := (index % 10 - 4.5) * 0.80
+		Props.box(table, Vector3(0.75, 0.018, 0.99), Vector3(x, 0.914, 0), mat)
 		var holder := Props.pivot(table, Vector3(x + 0.10, 0.962, 0.02))
 		holder.rotation = Vector3(0, -PI * 0.5, PI * 0.5)
 		Models.build(holder, id)
@@ -279,7 +279,7 @@ func _build_armory() -> void:
 			title += "\nDEPLOY ON LEVEL GROUND"
 		var label: Label3D = _sign(table, Vector3(x, 0.98, 0.54), title)
 		label.modulate = Color("#e1cc9a")
-		_add_loot(table, holder, id, id, 1, Vector3(x, 1.025, 0.03), Vector3(0.88, 0.25, 0.99))
+		_add_loot(table, holder, id, id, 1, Vector3(x, 1.025, 0.03), Vector3(0.79, 0.25, 0.99))
 
 	var supplies: Array = Catalog.AMMO.keys() + Catalog.PARTS.keys()
 	for row in range(ceili(float(supplies.size()) / 11.0)):
@@ -916,7 +916,11 @@ static func wound_power(weapon: StringName, distance: float) -> int:
 	var style: StringName = Catalog.weapon(weapon).style
 	if style in [&"pump",&"tube",&"break"]:
 		return 3 if distance<11.0 else 2 if distance<20.0 else 1
-	if style in [&"bolt",&"mounted"] or weapon==&"marksman_rifle" or weapon in Catalog.CANNONS:
+	if weapon==&"sawed_shotgun":
+		return 3 if distance<6.0 else 2 if distance<10.0 else 1
+	if weapon==&"crossbow":
+		return 2
+	if style in [&"bolt",&"mounted"] or weapon in [&"marksman_rifle",&"silent_rifle"] or weapon in Catalog.CANNONS:
 		return 3
 	return 1 if style in [&"pistol",&"revolver",&"smg"] else 2
 
@@ -1150,16 +1154,15 @@ const WALL_THICK := [0.10,0.20,0.32,0.45,0.60]
 const HARD := ["padlock","gadget","security_camera","heist_camera","target_index","air_unit"]
 
 
-## Wo ein Geschoss auf der anderen Seite wieder herauskommt. Leer: zu dick, Boden, Decke oder nichts zum Durchschießen.
+## Wo ein Geschoss auf der anderen Seite wieder herauskommt. cost: 1 je Wand, 2 für Boden oder Decke. Leer: zu dick oder nichts zum Durchschießen.
 func _out_of_wall(collider: Node, hit: Dictionary, way: Vector3) -> Dictionary:
 	if not collider is StaticBody3D or collider is Wheel or hit.is_empty() or HARD.any(func(key): return collider.has_meta(key)):
 		return {}
 	var at: Vector3 = hit.position
 	if collider.is_in_group("county_window"):
-		return {"position":at+way*0.08,"wall":false}
+		return {"position":at+way*0.08,"wall":false,"cost":0.0}
 	var normal: Vector3 = hit.normal
-	if absf(normal.y)>0.6:
-		return {}
+	var level := absf(normal.y)>0.6
 	var space := get_world_3d().direct_space_state
 	var point := PhysicsPointQueryParameters3D.new()
 	point.collision_mask = 1
@@ -1170,8 +1173,28 @@ func _out_of_wall(collider: Node, hit: Dictionary, way: Vector3) -> Dictionary:
 		var back := _ray(point.position,at)
 		if back.is_empty() or back.normal.dot(way)<0.05:
 			return {}
-		return {"position":back.position,"wall":true}
+		return {"position":back.position,"wall":true,"cost":Catalog.FLOOR_COST if level else 1.0}
 	return {}
+
+
+## Leuchtkugel: wer getroffen wird, brennt; sonst brennt es dort, wo sie liegen bleibt.
+func _flare_lands(peer: int, at: Vector3, way: Vector3, struck: Node) -> void:
+	var fires: Node = get_parent().ordnance
+	if is_instance_valid(struck) and struck.is_in_group("county_actor"):
+		fires.burn_actor(struck,peer)
+	fires.ignite(at-way*0.25,peer,9.0)
+
+
+## Der Bolzen bleibt stecken und lässt sich wieder aufheben.
+func _arrow_lands(at: Vector3, way: Vector3) -> void:
+	spawn_collectible(&"ammo_arrow",1,{},at-way*0.22)
+
+
+## Laufaufsatz des Schützen: beim eigenen Spieler aus der Ausrüstung, sonst aus der gemeldeten Haltung.
+func _barrel_of(shooter: CharacterBody3D) -> StringName:
+	if shooter.is_multiplayer_authority():
+		return shooter.gear.attachments.get(&"barrel",&"")
+	return Catalog.decode_parts(int(shooter._remote_kit)>>4).get(&"barrel",&"")
 
 
 func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringName = &"pistol", accuracy := 0.0, suppressed := false, muzzle_shot := false, ejection := Vector3.INF) -> void:
@@ -1184,6 +1207,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	var heading := atan2(-direction.x, -direction.z)
 	if get_parent().crime and not get_parent().crime.can_fire(peer,shooter.global_position):
 		return
+	var pierce := Catalog.pierce(weapon,_barrel_of(shooter))
 	if spec.mounted and not can_fire_mount(shooter, heading):
 		return
 	var now := Time.get_ticks_msec()
@@ -1219,6 +1243,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	var threatened := {}
 	var confirmed := false
 	var lock_hit := &""
+	var struck: Node
 	var vehicle_hits := {}
 	var right := direction.cross(Vector3.UP).normalized() if absf(direction.y) < 0.98 else Vector3.RIGHT
 	var up := right.cross(direction).normalized()
@@ -1229,6 +1254,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 		var far := from + ray_dir * float(spec.range)
 		var start := from
 		var walls := 0
+		var spent := 0.0
 		var force := 1.0
 		while true:
 			var hit := _vehicle_occupant_shot(start,far,_shot_ray(start,far,own),own) if cover.is_empty() else cover
@@ -1251,7 +1277,8 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 				var damage := 52 if region==&"head" else 19 if region==&"right_leg" else 31
 				if weapon in Catalog.CANNONS:
 					damage *= 2
-				damage = maxi(1,roundi(damage*force))
+				# Ein Kopftreffer bleibt auch hinter Wänden ein Kopftreffer.
+				damage = damage if region==&"head" else maxi(1,roundi(damage*force))
 				var power := wound_power(weapon,from.distance_to(contact)) if walls==0 else mini(1,wound_power(weapon,from.distance_to(contact)))
 				var victim: int = other.get_multiplayer_authority()
 				if victim==multiplayer.get_unique_id():
@@ -1285,7 +1312,8 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 				var damage := head_damage if region>head else 31 if region>0.72 else 19
 				if weapon in Catalog.CANNONS and region<=head and walls==0:
 					damage *= 4
-				damage = maxi(1,roundi(damage*force))
+				damage = damage if region>head else maxi(1,roundi(damage*force))
+				struck = collider
 				var health_before: int = collider.health
 				if collider.get("combat_phase")==null:
 					collider.wound_power = wound_power(weapon,from.distance_to(impact)) if walls==0 else 1
@@ -1309,7 +1337,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 				collider = null
 			if collider and collider.has_meta("air_unit"):
 				if population != null:
-					population.air_hit(collider.get_meta("air_unit"),3 if weapon in [&"heavy_mg",&"bolt_rifle",&"marksman_rifle"] else 1)
+					population.air_hit(collider.get_meta("air_unit"),6 if weapon==&"anti_rifle" else 3 if weapon in [&"heavy_mg",&"bolt_rifle",&"marksman_rifle"] else 1)
 				confirmed = true
 				# Kein Einschussloch in der Luft: Der Hubschrauber fliegt weiter.
 				collider = null
@@ -1335,10 +1363,12 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 			_find_threatened_peers(peer, start, impact, threatened)
 			# Durch die Wand hindurch: dahinter kommt nur noch wenig an.
 			var out := _out_of_wall(collider,hit,ray_dir) if cover.is_empty() and not flesh and is_same(hit.get("collider"),collider) else {}
-			if out.is_empty() or walls+int(out.wall)>int(spec.pierce):
+			if out.is_empty() or spent+float(out.cost)>pierce+0.001:
 				break
 			walls += int(out.wall)
-			force *= THROUGH_WALL if out.wall else THROUGH_PANE
+			spent += float(out.cost)
+			# Was vom Durchschlag übrig ist, macht die Kugel dahinter stärker.
+			force *= THROUGH_WALL+0.30*clampf(pierce-spent,0.0,1.0) if out.wall else THROUGH_PANE
 			start = out.position+ray_dir*0.01
 			if out.wall:
 				endpoints.append(out.position)
@@ -1348,7 +1378,11 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 				break
 	get_parent().security.register_warning_shot(shooter,from,endpoints)
 	_notify_threatened(threatened,from)
-	var quiet: bool = suppressed and &"suppressor" in Catalog.choices(weapon, &"barrel")
+	var quiet: bool = weapon in Catalog.HUSHED or suppressed and &"suppressor" in Catalog.choices(weapon, &"barrel")
+	if weapon==&"flare_pistol":
+		_flare_lands(peer,endpoints[0],direction,struck)
+	elif weapon==&"crossbow" and randf()<0.75:
+		_arrow_lands(endpoints[0],direction)
 	# Mit Schalldämpfer hört kein NPC den Schuss. Ohne laufen Zivilisten weg, der Rest sieht nach.
 	if lock_hit!=&"":
 		# Alle ringsum kommen nachsehen, statt wegzulaufen (county_locks.gd).
@@ -1488,10 +1522,10 @@ func police_shot(officer: CharacterBody3D, target: Vector3, player: CharacterBod
 	var holes := []
 	if blind:
 		# Auf gut Glück durch die Wand, hinter der er jemanden vermutet.
-		for i in int(Catalog.weapon(officer.duty_weapon).pierce):
+		for i in 2 if float(Catalog.weapon(officer.duty_weapon).pierce)>=2.0 else 1:
 			var wall := _shot_ray(start,end,excluded)
 			var out := _out_of_wall(wall.get("collider"),wall,direction) if not wall.is_empty() else {}
-			if out.is_empty() or not out.wall:
+			if out.is_empty() or not out.wall or float(out.cost)>1.0:
 				break
 			holes.append([wall.position,wall.normal])
 			holes.append([out.position,direction])
@@ -1796,14 +1830,14 @@ func _sync_dummy_hits(totals: PackedInt32Array) -> void:
 @rpc("authority", "call_remote", "unreliable")
 func _shot_effect(from: Vector3, endpoints: PackedVector3Array, normals: PackedVector3Array, targets: PackedInt32Array, quiet: bool, visible_muzzle := false,
 		ejection := Vector3.INF, direction := Vector3.FORWARD, _peer := 0, wide_case := false, weapon := &"pistol") -> void:
-	if ejection.is_finite():
+	if ejection.is_finite() and weapon not in [&"crossbow",&"flare_pistol"]:
 		var up := Vector3.RIGHT if absf(direction.y) > 0.97 else Vector3.UP
 		Debris.casing(self, Transform3D(Basis.looking_at(direction, up), ejection), wide_case)
 	var barrel := _visible_barrel(_peer,from,weapon,quiet)
 	if not barrel.is_equal_approx(from):
 		from = barrel
 		visible_muzzle = true
-	if _peer>0:
+	if _peer>0 and weapon not in Catalog.HUSHED:
 		_player_blast(_peer,from,direction,weapon,quiet)
 	var cue := Sounds.shot(weapon,quiet)
 	Sounds.play_at(self,cue,from,28.0 if quiet else 120.0 if cue==&"shotgun" else 90.0,-13.0 if quiet else 3.0 if cue==&"shotgun" else -2.0,randf_range(0.96,1.04))

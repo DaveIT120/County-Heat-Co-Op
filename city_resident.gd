@@ -445,7 +445,8 @@ func _may_be_injured() -> bool:
 	# Schrot und schwere Gewehre lassen nur Treffer am Körper überleben, Explosionen nie jemanden.
 	if has_meta("boss"):
 		return false
-	var headless := wound_power==3 and wound_point.is_finite() and to_local(wound_point).y>1.31
+	# In den Kopf ist immer tödlich, auch durch Wände.
+	var headless := wound_point.is_finite() and not by_hand and to_local(wound_point).y>1.31
 	if torn or ko!=0 or lost_arms!=0 or injured_until>=0.0 or wound_power not in [1,2,3] or headless or is_instance_valid(seated_car) or has_method("patrol"):
 		return false
 	var population := get_parent()

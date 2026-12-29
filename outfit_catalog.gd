@@ -253,9 +253,9 @@ static func find_watch(rng: RandomNumberGenerator, luck: float, bonus := 0) -> S
 
 static func _ammo_group(caliber: StringName) -> int:
 	match caliber:
-		&"rounds", &"ammo_45acp", &"ammo_357", &"ammo_45colt", &"ammo_57": return 0
+		&"rounds", &"ammo_45acp", &"ammo_357", &"ammo_45colt", &"ammo_57", &"ammo_flare": return 0
 		&"ammo_12g": return 1
-		&"ammo_556", &"ammo_76239": return 2
+		&"ammo_556", &"ammo_76239", &"ammo_arrow": return 2
 		&"ammo_76251", &"ammo_3030", &"ammo_308": return 3
 		&"ammo_50": return 4
 	return -1

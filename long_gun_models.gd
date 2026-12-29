@@ -5,6 +5,7 @@ extends RefCounted
 
 const Props := preload("res://prop_mesh.gd")
 const Side := preload("res://sidearm_models.gd")
+const More := preload("res://more_guns.gd")
 const BORE := 0.064
 const O := Vector3.ZERO
 
@@ -15,7 +16,7 @@ const LENGTHS := {&"police_smg":0.52,&"quiet_smg":0.52,&"machine_pistol":0.38,&"
 static func build(root: Node3D, id: StringName, style: StringName) -> Dictionary:
 	# Eigener Knoten im Nullpunkt: Die Helfer rechnen mit der Lage des Gelenks, der Träger darf überall stehen.
 	root = Props.pivot(root,Vector3.ZERO)
-	var length: float = LENGTHS.get(id,0.88)
+	var length: float = LENGTHS.get(id,More.LENGTHS.get(id,0.88))
 	var gun := {"root":root,"id":id,"length":length,"muzzle":0.10-length,"top":0.108,"sight":true}
 	gun.front = Props.pivot(root,Vector3(0,0,-length*0.25 if style!=&"break" else -0.13))
 	gun.slide = Props.pivot(root,Vector3(0.026,0.072,-0.10))
@@ -36,7 +37,8 @@ static func build(root: Node3D, id: StringName, style: StringName) -> Dictionary
 		&"lever_rifle": _lever(gun)
 		&"bolt_rifle": _bolt(gun)
 		&"light_mg": _belt(gun)
-		_: _heavy(gun)
+		&"heavy_mg": _heavy(gun)
+		_: More.build(gun,load("res://long_gun_models.gd"))
 	if gun.sight:
 		_p(root,[0.024,0.080,0.016,gun.top+0.0005,-0.008,gun.top+0.0005,-0.018,0.080],0.030,0.003,gun.get("post",_m("#1d2125",0.4,0.5)))
 		# Korn steht auf einem Fuß, der bis auf den Lauf reicht.
@@ -133,7 +135,7 @@ static func _mag(gun: Dictionary, points: Array, width: float, skin: Material, b
 		two = low[0]
 	if base:
 		Side.plate(gun.feed,[one+Vector2(0.004,0.004),one+Vector2(0.004,-0.006),two+Vector2(-0.004,-0.006),two+Vector2(-0.004,0.004)],width+0.005,0.002,base)
-	if gun.id not in [&"pump_shotgun",&"auto_shotgun",&"double_shotgun",&"lever_rifle",&"bolt_rifle"]:
+	if gun.id not in [&"pump_shotgun",&"auto_shotgun",&"double_shotgun",&"lever_rifle",&"bolt_rifle",&"sawed_shotgun",&"anti_rifle",&"crossbow"]:
 		_large(gun,one,two,width,skin)
 
 

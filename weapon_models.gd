@@ -83,6 +83,10 @@ static func build(root: Node3D, id: StringName, paint := {}) -> Dictionary:
 		result.barrel = Props.box(barrel_root, Vector3(0.046, 0.047, 0.068), barrel_at - Vector3.BACK * 0.021, mat.dark)
 	result.suppressor = _tube(barrel_root, 0.030, 0.20, barrel_at - Vector3.BACK * 0.092, mat.dark)
 	result.choke = _tube(barrel_root, 0.021, 0.047, barrel_at - Vector3.BACK * 0.016, mat.steel)
+	# Verstärkte Mündung: dicker Stahlkragen mit Messingring.
+	result.piercer = _tube(barrel_root, 0.027, 0.084, barrel_at - Vector3.BACK * 0.034, mat.steel)
+	for ring in 3:
+		_tube(result.piercer, 0.0295, 0.010, Vector3(0, -0.026 + ring * 0.026, 0), mat.brass if ring == 1 else mat.black).rotation.x = 0.0
 	var lamp := Props.pivot(root, result.get("lamp_at", Vector3(0, -0.006 if sidearm else 0.036, muzzle + (0.060 if sidearm else 0.10))))
 	Props.box(lamp, Vector3(0.026, 0.020, 0.060), Vector3(0, 0.004, 0.012), mat.dark)
 	_tube(lamp, 0.017, 0.074, Vector3(0, -0.012, 0), mat.black)
@@ -107,7 +111,7 @@ static func build(root: Node3D, id: StringName, paint := {}) -> Dictionary:
 
 ## Name eines Teils für die Lackiererei: Baugruppe und laufende Nummer.
 static func piece_name(model: Dictionary, part: Node3D) -> String:
-	for row in [["lamp","Lampe"],["suppressor","Schalldämpfer"],["choke","Choke"],["barrel","Kompensator"],["drum","Trommelmagazin"],["quick_mag","Schnellmagazin"],["extended","Großes Magazin"],["bipod","Zweibein"],["lever","Unterhebel"],["magazine","Magazin"],["slide","Verschluss"],["front","Lauf und Handschutz"]]:
+	for row in [["lamp","Lampe"],["suppressor","Schalldämpfer"],["choke","Choke"],["piercer","Verstärkte Mündung"],["barrel","Kompensator"],["drum","Trommelmagazin"],["quick_mag","Schnellmagazin"],["extended","Großes Magazin"],["bipod","Zweibein"],["lever","Unterhebel"],["magazine","Magazin"],["slide","Verschluss"],["front","Lauf und Handschutz"]]:
 		var group := model.get(row[0]) as Node
 		if group and (group==part or group.is_ancestor_of(part)):
 			if row[0]=="magazine" and model.get("revolver",false):
@@ -158,6 +162,7 @@ static func show_parts(model: Dictionary, parts: Dictionary) -> void:
 	model.barrel.visible = parts.get(&"barrel") == &"brake"
 	model.suppressor.visible = parts.get(&"barrel") == &"suppressor"
 	model.choke.visible = parts.get(&"barrel") == &"choke"
+	model.piercer.visible = parts.get(&"barrel") == &"piercer"
 	model.lamp.visible = parts.get(&"light") == &"weapon_light"
 
 

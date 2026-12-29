@@ -53,6 +53,9 @@ var loaded: int:
 var rig: Rig
 var _seen: Dictionary = {}
 var _fire_delay := 0.0
+## Schüsse, die von einer Salve noch kommen, und Drehzahl der Minigun (0 bis 1).
+var _salvo := 0
+var spin := 0.0
 var _take_pressed := false
 var _fire_pressed := false
 var _third_shot_queued := false
@@ -241,7 +244,19 @@ func wants_shot_pose() -> bool:
 
 
 func _automatic_fire() -> bool:
-	return equipped and Catalog.weapon(weapon_id).automatic and Input.is_action_pressed("fire")
+	return equipped and Catalog.weapon(weapon_id).automatic and Input.is_action_pressed("fire") and (spin>=1.0 or not Catalog.SPIN_UP.has(weapon_id))
+
+
+## Die Minigun läuft an, solange Feuer oder Zielen gehalten wird, und läuft danach aus.
+func _turn_barrels(delta: float) -> void:
+	var turning: bool = equipped and Catalog.SPIN_UP.has(weapon_id) and not busy() and player.input_enabled and player.car_pose<0.03
+	if turning and (Input.is_action_pressed("fire") or Input.is_action_pressed("aim_weapon")):
+		if spin<=0.0:
+			_play_sound(&"minigun_spin")
+		spin = minf(1.0,spin+delta/float(Catalog.SPIN_UP[weapon_id]))
+	else:
+		spin = maxf(0.0,spin-delta*0.9)
+	rig.spin = spin
 
 
 func _can_use_fists() -> bool:
@@ -275,6 +290,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	_pickup_time = maxf(0.0,_pickup_time-delta)
 	_fire_delay = maxf(0.0, _fire_delay - delta)
 	_message_time = maxf(0.0, _message_time - delta)
+	_turn_barrels(delta)
 	var driving: bool = player.car_pose > 0.03
 	var available: bool = player.input_enabled and rig.action==&"" and not customizing and (activity_pose().x<0.0 or dragging()) and not player.is_downed() and not player.tumbling()
 	rig.one_handed = player.lost_arm or player.lean>0.0 and player._passenger_seat==0
@@ -302,7 +318,9 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 			_zoom(target, 0.18)
 		player.third_person_camera.fov = clampf(Catalog.aim_fov(magnification), 53.0, 68.0) if aim else Catalog.BASE_FOV
 	_third_shot_ready = false
-	if (_fire_pressed or _third_shot_queued or _automatic_fire()) and available and (not driving or player.lean>0.6) and equipped \
+	if _salvo>0 and (not equipped or not available or not _has_round_to_fire()):
+		_salvo = 0
+	if (_fire_pressed or _salvo>0 and _fire_delay<=0.0 or _third_shot_queued or _automatic_fire()) and available and (not driving or player.lean>0.6) and equipped \
 		and (not Catalog.weapon(weapon_id).mounted or deploying and deployment_time >= 0.43):
 		_third_shot_queued = false
 		if player.third_person and _has_round_to_fire() and _fire_delay <= 0.0:
@@ -1443,7 +1461,7 @@ func _has_round_to_fire() -> bool:
 
 
 func _fire() -> void:
-	if not equipped or _fire_delay > 0:
+	if not equipped or _fire_delay > 0 or Catalog.SPIN_UP.has(weapon_id) and spin<1.0:
 		return
 	if player.swimming:
 		_fire_delay = 0.6
@@ -1457,6 +1475,10 @@ func _fire() -> void:
 	if spec.mounted and (not deploying or deployment_time < 0.43):
 		return
 	_fire_delay = spec.interval
+	if Catalog.BURSTS.has(weapon_id):
+		_salvo = _salvo-1 if _salvo>0 else int(Catalog.BURSTS[weapon_id])-1
+		if _salvo==0:
+			_fire_delay = 0.30
 	if not _has_round_to_fire():
 		_play_sound(&"latch")
 		notice("Magazine empty")

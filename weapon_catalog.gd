@@ -13,6 +13,7 @@ const WEAPON_RARITY := {
 	&"full_rifle":4, &"bullpup_rifle":4, &"battle_rifle":4, &"marksman_rifle":4,
 	&"light_mg":5, &"heavy_mg":5, &"rocket_launcher":5, &"flamethrower":4,
 	&"glock_auto":3, &"deagle":4,
+	&"flare_pistol":3, &"pdw":3, &"vector_smg":4, &"sawed_shotgun":2, &"drum_shotgun":5, &"silent_rifle":4, &"anti_rifle":5, &"burst_carbine":4, &"minigun":5, &"crossbow":3,
 	&"gold_revolvers":COLLECTOR,
 }
 ## Sammlerwaffen: Fundort und Geschichte. Jeder Spieler findet sie einmal für sich (collectors.gd).
@@ -59,11 +60,36 @@ const WEAPONS := {
 	&"gold_revolvers": ["Kranichs Goldrevolver", &"revolver", &"ammo_357", 12, 0.20, 0.011, false],
 	&"glock_auto": ["Glock 18 Vollautomatik", &"pistol", &"rounds", 33, 0.055, 0.040, true],
 	&"deagle": ["Deagle", &"pistol", &"ammo_357", 7, 0.33, 0.010, false],
+	&"flare_pistol": ["Signalpistole „Seenot“", &"pistol", &"ammo_flare", 1, 0.60, 0.012, false],
+	&"pdw": ["PDW „Hornisse“", &"smg", &"ammo_57", 40, 0.072, 0.025, true],
+	&"vector_smg": ["MP „Nähmaschine“", &"smg", &"ammo_45acp", 25, 0.050, 0.031, true],
+	&"sawed_shotgun": ["Abgesägte Flinte", &"break", &"ammo_12g", 2, 0.20, 0.115, false],
+	&"drum_shotgun": ["Trommelflinte „Rummelplatz“", &"tube", &"ammo_12g", 12, 0.24, 0.070, true],
+	&"silent_rifle": ["Scharfschützengewehr „Flüstern“", &"rifle", &"ammo_308", 10, 0.42, 0.006, false],
+	&"anti_rifle": ["Panzerbüchse „Donnerkeil“", &"bolt", &"ammo_50", 4, 1.35, 0.003, false],
+	&"burst_carbine": ["Salvengewehr „Dreiklang“", &"carbine", &"ammo_556", 30, 0.070, 0.014, false],
+	&"minigun": ["Minigun „Rasenmäher“", &"belt", &"ammo_76251", 120, 0.050, 0.046, true],
+	&"crossbow": ["Armbrust „Amor“", &"bolt", &"ammo_arrow", 1, 0.90, 0.005, false],
 }
-## So viele Wände durchschlägt eine Kugel: jede Schusswaffe eine, diese hier zwei (field_site.gd _out_of_wall).
-const PIERCING := {&"deagle":2,&"heavy_mg":2,&"rocket_launcher":0,&"flamethrower":0}
+## Durchschlag (field_site.gd _out_of_wall): Eine Wand kostet 1, ein Boden oder eine Decke 2. Alles darüber hinaus lässt
+## Körpertreffern mehr Wucht. Kopftreffer bleiben auch dahinter tödlich. Wer hier nicht steht, hat 1.
+const PIERCING := {&"deagle":2.0,&"heavy_mg":2.0,&"bolt_rifle":3.0,&"marksman_rifle":3.0,&"battle_rifle":1.5,&"full_rifle":1.5,&"light_mg":1.5,&"double_revolver":1.5,&"gold_revolvers":1.5,
+	&"heavy_pistol":1.3,&"light_carbine":1.3,&"bullpup_rifle":1.3,&"bullpup_smg":1.3,&"lever_rifle":1.3,&"single_revolver":1.3,&"rocket_launcher":0.0,&"flamethrower":0.0,&"flare_pistol":0.0,
+	&"silent_rifle":3.0,&"anti_rifle":3.0,&"pdw":1.5,&"burst_carbine":1.5,&"minigun":1.5,&"drum_shotgun":1.3,&"crossbow":1.3}
+const PIERCE_MUZZLE := 0.5
+const SPECIAL := {&"flare_pistol":"Setzt in Brand, wen und was sie trifft. ",&"vector_smg":"Schießt schneller als jede andere MP. ",&"sawed_shotgun":"Verheerend aus nächster Nähe, weiter weg harmlos. ",&"drum_shotgun":"Vollautomatische Flinte. ",
+	&"silent_rifle":"Kein NPC hört den Schuss. Durchschlägt drei Wände. ",&"anti_rifle":"Zerreißt Körper, Motoren und drei Wände. Schwer zu tragen. ",&"burst_carbine":"Drei Schuss je Abzug. ",&"minigun":"Muss erst anlaufen, dann hört sie kaum noch auf. Macht langsam. ",&"crossbow":"Lautlos. Bolzen lassen sich oft wieder einsammeln. ",&"pdw":"Klein, schnell, gut gegen Westen und dünne Wände. "}
+const FLOOR_COST := 2.0
 ## Handkanonen: ein Treffer zerreißt den Körper wie Schrot aus der Nähe.
-const CANNONS := [&"deagle"]
+const CANNONS := [&"deagle",&"anti_rifle"]
+## So viele Schuss je Abzug.
+const BURSTS := {&"burst_carbine":3}
+## Läuft erst an, bevor sie schießt (Sekunden).
+const SPIN_UP := {&"minigun":0.55}
+## Von Haus aus lautlos, ohne Schalldämpfer.
+const HUSHED := [&"crossbow"]
+## Wer sie trägt, läuft langsamer.
+const WEIGHT := {&"minigun":0.72,&"anti_rifle":0.84,&"heavy_mg":0.86}
 
 const AMMO := {
 	&"rounds": ["9 mm", 24],
@@ -79,6 +105,8 @@ const AMMO := {
 	&"ammo_308": [".308 Winchester", 18],
 	&"ammo_50": [".50 BMG", 40],
 	&"ammo_rocket": ["Raketen", 2],
+	&"ammo_flare": ["Leuchtkugeln", 6],
+	&"ammo_arrow": ["Bolzen", 12],
 	&"gas_cartridge": ["Gaskartusche", 60],
 }
 
@@ -103,6 +131,7 @@ const PARTS := {
 	&"brake": "Kompensator",
 	&"suppressor": "Schalldämpfer",
 	&"choke": "Würgebohrung",
+	&"piercer": "Verstärkte Mündung",
 	&"weapon_light": "Waffenlampe",
 }
 
@@ -111,7 +140,7 @@ const SLOT_ORDER := [&"sight", &"magazine", &"barrel", &"light"]
 const SLOT_PARTS := {
 	&"sight": [&"dot", &"compact_scope", &"scope", &"holo", &"scope_4x", &"scope_16x"],
 	&"magazine": [&"extended", &"drum", &"quick_mag"],
-	&"barrel": [&"brake", &"suppressor", &"choke"],
+	&"barrel": [&"brake", &"suppressor", &"choke", &"piercer"],
 	&"light": [&"weapon_light"],
 }
 # The four slot indices use three bits each. Zero means the stock configuration.
@@ -141,7 +170,7 @@ static func weapon(id: StringName) -> Dictionary:
 	var sidearm := style in [&"pistol", &"revolver"]
 	var reload := 1.70
 	if style == &"pistol":
-		reload = 1.60 if id == &"deagle" else 1.25
+		reload = 1.60 if id == &"deagle" else 1.45 if id == &"flare_pistol" else 1.25
 	elif style == &"smg":
 		reload = 1.55
 	elif style in [&"revolver", &"lever", &"bolt", &"break"]:
@@ -152,11 +181,15 @@ static func weapon(id: StringName) -> Dictionary:
 		reload = 2.45
 	if id in PAIRS:
 		reload = 2.30
+	elif id == &"minigun":
+		reload = 4.20
+	elif id == &"anti_rifle":
+		reload = 2.60
 	return {
 		"name": row[TITLE], "style": style, "ammo": row[AMMO_ID], "capacity": row[CAPACITY],
 		"interval": row[INTERVAL], "spread": row[SPREAD], "automatic": row[AUTO], "slot": 1 if sidearm else 0,
 		"pellets": 6 if shotgun else 1, "range": 44.0 if shotgun else (115.0 if not sidearm else 75.0),
-		"reload": reload, "pierce": int(PIERCING.get(id,1)), "mounted": style == &"mounted",
+		"reload": reload, "pierce": float(PIERCING.get(id,1.0)), "mounted": style == &"mounted",
 	}
 
 
@@ -194,13 +227,15 @@ static func item(id: StringName) -> Dictionary:
 		if COLLECTORS.has(id):
 			return {"name": spec.name, "stack": 1, "size": Vector2i(2, 1), "rarity": COLLECTOR, "description": COLLECTORS[id].text}
 		return {"name": spec.name, "stack": 1, "size": Vector2i(3 if spec.style in [&"belt", &"mounted", &"launcher", &"flamethrower"] else 2, 1),
-			"rarity": int(WEAPON_RARITY.get(id,1)), "description": ("Handkanone: Ein Treffer zerreißt den Körper. " if id in CANNONS else "") + "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin, Laufaufsatz und Lampe." % [AMMO[spec.ammo][0], spec.capacity]}
+			"rarity": int(WEAPON_RARITY.get(id,1)), "description": ("Handkanone: Ein Treffer zerreißt den Körper. " if id==&"deagle" else str(SPECIAL.get(id,""))) + "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin, Laufaufsatz und Lampe." % [AMMO[spec.ammo][0], spec.capacity]}
 	if id == &"primary_ammo":
 		return {"name": "Primärmunition", "stack": 1, "size": Vector2i(1, 1), "rarity": 1,
 			"description": "Zwei Magazine. Passen sich beim Aufheben der Waffe im Primär-Slot an."}
 	if AMMO.has(id):
 		if id in [&"ammo_rocket",&"gas_cartridge"]:
 			return {"name": AMMO[id][0], "stack": AMMO[id][1], "rarity": 3, "description": "Für den Raketenwerfer. Zwei Stück." if id==&"ammo_rocket" else "Kleine Kartusche für den Flammenwerfer. Reicht für %d Schübe." % AMMO[id][1]}
+		if id in [&"ammo_flare",&"ammo_arrow"]:
+			return {"name": AMMO[id][0], "stack": AMMO[id][1], "rarity": 2, "description": "Für die Signalpistole. Setzt in Brand, was sie trifft." if id==&"ammo_flare" else "Für die Armbrust. Bleibt oft stecken und lässt sich wieder aufheben."}
 		return {"name": AMMO[id][0] + " Munition", "stack": AMMO[id][1], "rarity": 1,
 			"description": "Reserve für Waffen im Kaliber %s. Bis zu %d pro Stapel." % [AMMO[id][0], AMMO[id][1]]}
 	if PARTS.has(id):
@@ -253,20 +288,31 @@ static func part_description(id: StringName) -> String:
 		&"suppressor": return "Laufaufsatz, der Schüsse leiser macht und ihre hörbare Reichweite verkürzt."
 		&"weapon_light": return "Taschenlampe für die Waffe. Ein- und ausschalten mit der Lampentaste."
 		&"choke": return "Laufaufsatz für eine geringere Streuung."
+		&"piercer": return "Laufaufsatz, der den Durchschlag um 0,5 erhöht. Eine Wand braucht 1, Böden und Decken 2."
 	return "Universeller Waffenaufsatz."
 
 
+## Hier passt kein Aufsatz bzw. kein anderes Magazin.
+const SEALED := {&"crossbow":[&"barrel",&"magazine"],&"flare_pistol":[&"barrel",&"magazine"]}
+
+
 static func choices(id: StringName, slot: StringName) -> Array:
-	return SLOT_PARTS.get(slot, []) if WEAPONS.has(id) else []
+	return SLOT_PARTS.get(slot, []) if WEAPONS.has(id) and slot not in SEALED.get(id, []) else []
 
 
 static func factory_parts(id: StringName) -> Dictionary:
 	return {
-		&"sight": &"scope" if id in [&"bolt_rifle", &"marksman_rifle"] else &"",
+		&"sight": &"scope" if id in [&"bolt_rifle", &"marksman_rifle", &"silent_rifle", &"anti_rifle"] else &"",
 		&"magazine": &"",
-		&"barrel": &"suppressor" if id == &"quiet_smg" else &"",
+		&"barrel": &"suppressor" if id in [&"quiet_smg", &"silent_rifle"] else &"",
 		&"light": &"",
 	}
+
+
+## Durchschlag mit Laufaufsatz.
+static func pierce(id: StringName, barrel: StringName) -> float:
+	var own: float = weapon(id).pierce
+	return own+PIERCE_MUZZLE if own>0.0 and barrel==&"piercer" else own
 
 
 static func capacity(id: StringName, magazine: StringName) -> int:
