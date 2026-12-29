@@ -173,7 +173,7 @@ func _fill() -> void:
 		return
 	_name.text = str(car.name)
 	var state: Dictionary = car.state
-	var lines := PackedStringArray(["%s  ·  Wert $%d  ·  %s" % [Sedan.MODEL_NAMES.get(car.style,"Limousine"),car.price,_where(car)]])
+	var lines := PackedStringArray(["%s  ·  Wert $%d  ·  %s" % [preload("res://aircraft_kits.gd").KINDS.get(car.style,{}).get("name",Sedan.MODEL_NAMES.get(car.style,"Limousine")),car.price,_where(car)]])
 	if not state.is_empty():
 		var tires: Vector4 = state.tires
 		lines.append("Karosserie %d %%  ·  Motor %d %%  ·  Zündung %d %%  ·  Leitung %d %%  ·  Reifen %d %%  ·  Tank %d %%" % [ceili(state.condition.x),ceili(state.condition.y),ceili(state.condition.z),ceili(state.condition.w),ceili((tires.x+tires.y+tires.z+tires.w)/4.0),ceili(state.fuel)])
@@ -240,6 +240,13 @@ func _model(entry: Dictionary) -> void:
 		_stand.remove_child(child)
 		child.queue_free()
 	if entry.is_empty():
+		return
+	if preload("res://aircraft_kits.gd").KINDS.has(entry.style):
+		var craft := Node3D.new()
+		_stand.add_child(craft)
+		preload("res://aircraft_kits.gd").show_model(craft,entry.style)
+		craft.scale = Vector3.ONE*0.62
+		_aim()
 		return
 	var car := Sedan.new()
 	car.civilian_style = entry.style

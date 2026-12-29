@@ -12,6 +12,8 @@ const PUFFS := 700
 const SCARS := 48
 const SCAR_LIFE := 240.0
 ## Zünder, Aussehen. Zeit bis zum Knall in Sekunden.
+## Geht nicht nach Zeit los, sondern beim Aufprall.
+const BREAKS := [&"molotov"]
 const FUSE := {&"grenade":2.8,&"smoke_grenade":1.5,&"flashbang":1.7}
 ## Tempo, Schaden im Zentrum, Reichweite der Explosion.
 const ROCKET := {"speed":44.0,"reach":7.5,"drop":0.5}
@@ -169,7 +171,7 @@ func _fly(id: int, kind: StringName, at: Vector3, velocity: Vector3, peer: int) 
 		var steel := Props.material("#4b5340" if kind==&"rocket" else "#53585c",0.3,0.6)
 		var tube := Props.cylinder(model,0.045,0.42,Vector3.ZERO,steel)
 		tube.rotation.x = PI*0.5
-		var tip := Props.taper(model,0.052,0.006,0.16,1.0,Vector3(0,0,-0.28),Props.material("#7a2f22"))
+		var tip := Props.taper(model,0.006,0.052,0.16,1.0,Vector3(0,0,-0.28),Props.material("#7a2f22"))
 		tip.rotation.x = -PI*0.5
 		for i in 4:
 			var fin := Props.box(model,Vector3(0.012,0.10,0.09),Vector3(0,0.06,0.19).rotated(Vector3.BACK,i*PI*0.5),steel)
@@ -208,6 +210,18 @@ func _move_shots(delta: float) -> void:
 			if not shot.rest:
 				shot.velocity.y -= 9.8*delta
 				var next: Vector3 = shot.at+shot.velocity*delta
+				if shot.kind in BREAKS:
+					var crash := _rocket_hit(shot,next+shot.velocity.normalized()*0.06) if age>0.03 else {}
+					shot.trail -= delta
+					if shot.trail<=0.0:
+						shot.trail = 0.03
+						puff(shot.at+Vector3.UP*0.12,Vector3(0,0.4,0),0.28,0.13,0.05,1,0.0)
+					if not crash.is_empty() or age>7.0:
+						shot.at = crash.get("position",next)
+						shot["normal"] = crash.get("normal",Vector3.UP)
+						_remove(shot)
+						_go_off(shot)
+						continue
 				var hit := _ray(shot.at,next+shot.velocity.normalized()*0.06)
 				if hit.is_empty():
 					shot.at = next
@@ -221,7 +235,7 @@ func _move_shots(delta: float) -> void:
 					elif hit.normal.y>0.5:
 						shot.rest = true
 				shot.node.global_position = shot.at
-			if age>=float(FUSE.get(shot.kind,2.5)):
+			if shot.kind not in BREAKS and age>=float(FUSE.get(shot.kind,2.5)):
 				_remove(shot)
 				_go_off(shot)
 
@@ -282,7 +296,40 @@ func _go_off(shot: Dictionary) -> void:
 		&"smoke_grenade":
 			_smokes.append({"at":shot.at+Vector3.UP*1.3,"until":now+SMOKE_TIME,"next":0.0,"since":now,"peer":shot.peer})
 			Sounds.play_at(self,&"heist_drill_stop",shot.at,26.0,-10.0,1.7)
+		&"molotov": _shatter_bottle(shot)
 		&"flashbang": _bang(shot.at+Vector3.UP*0.15,shot.peer)
+
+
+## Molotow: Glas springt, brennendes Benzin läuft über Boden und Leute. Das reicht für einen richtigen Brand.
+func _shatter_bottle(shot: Dictionary) -> void:
+	var at: Vector3 = shot.at+(shot.get("normal",Vector3.UP) as Vector3)*0.15
+	Sounds.play_at(self,&"glass",at,45.0,-2.0,1.1)
+	for i in 22:
+		var out := Vector3(randf_range(-1,1),randf_range(0.1,1.1),randf_range(-1,1))
+		puff(at,out*randf_range(1.0,3.6),randf_range(0.35,0.8),0.45,0.10,1,2.0)
+	for i in 5:
+		puff(at+Vector3.UP*0.6,Vector3(randf_range(-0.5,0.5),1.2,randf_range(-0.5,0.5)),2.2,0.4,1.5,0,0.3)
+	_flame_glow(at+Vector3.UP*0.5)
+	if not multiplayer.is_server():
+		return
+	for i in 7:
+		var turn := i*TAU/6.0
+		ignite(at+(Vector3(cos(turn),0,sin(turn))*randf_range(1.1,1.9) if i<6 else Vector3.ZERO),shot.peer,randf_range(9.0,13.0))
+	for actor in get_tree().get_nodes_in_group("county_actor"):
+		if actor.health>0 and actor.global_position.distance_squared_to(at)<2.3*2.3:
+			burn_actor(actor,shot.peer)
+	_burn_things(at,2.4,shot.peer,0.8)
+	world.population.gunshot(at,shot.peer)
+
+
+## Rauchsäule über einem Brand (county_fires.gd).
+@rpc("authority","call_remote","unreliable")
+func _column(at: Vector3, strength: float) -> void:
+	if not _near_view(at,190.0):
+		return
+	puff(at+Vector3(randf_range(-0.8,0.8),1.6,randf_range(-0.8,0.8)),Vector3(0.35,1.5+strength,0.1),6.0,0.9,3.0+strength*2.4,0,0.05)
+	for i in 7:
+		puff(at+Vector3(randf_range(-1.6,1.6)*strength,0.35,randf_range(-1.6,1.6)*strength),Vector3(0,randf_range(1.0,2.6),0),randf_range(0.6,1.1),0.6+strength*0.7,0.14,1,0.0)
 
 
 # ---------------------------------------------------------------- Explosion
@@ -535,7 +582,9 @@ func ignite(at: Vector3, peer: int, seconds: float) -> void:
 	var spot: Vector3 = hit.position if not hit.is_empty() else at
 	for fire in _fires:
 		if fire.at.distance_squared_to(spot)<0.9*0.9:
-			fire.until = maxf(fire.until,now+seconds)
+			# Nur kurz vor dem Ausgehen nachlegen, damit nicht jede Flamme dauernd über das Netz geht.
+			if fire.until<now+minf(2.5,seconds):
+				_all(_stoke,[fire.at,seconds])
 			return
 	_all(_light_fire,[spot,peer,seconds,randf_range(0.55,0.95)])
 
@@ -544,6 +593,37 @@ func ignite(at: Vector3, peer: int, seconds: float) -> void:
 func _light_fire(at: Vector3, peer: int, seconds: float, size: float) -> void:
 	_fires.append({"at":at,"until":now+seconds,"size":size,"peer":peer})
 	scorch(at,Vector3.UP,size*1.3)
+
+
+@rpc("authority","call_remote","reliable")
+func _stoke(at: Vector3, seconds: float) -> void:
+	for fire in _fires:
+		if fire.at.distance_squared_to(at)<0.3*0.3:
+			fire.until = maxf(fire.until,now+seconds)
+
+
+## Flammen im Umkreis aus: Dampf statt Feuer.
+@rpc("authority","call_remote","reliable")
+func quench(at: Vector3, reach: float) -> void:
+	for i in range(_fires.size()-1,-1,-1):
+		if _fires[i].at.distance_squared_to(at)<reach*reach:
+			puff(_fires[i].at+Vector3.UP*0.3,Vector3(0,0.9,0),2.4,0.4,1.5,3,0.3)
+			_fires.remove_at(i)
+
+
+## Schwall aus dem Löschhubschrauber.
+@rpc("authority","call_remote","reliable")
+func water_drop(from: Vector3, drift: Vector3) -> void:
+	var ground := _ray(from,from+Vector3.DOWN*90.0)
+	var fall: float = from.y-ground.position.y if not ground.is_empty() else 40.0
+	var time := clampf(fall/22.0,0.25,3.0)
+	for i in 70:
+		var out := Vector3(randf_range(-2.4,2.4),randf_range(-26.0,-18.0),randf_range(-2.4,2.4))
+		puff(from,out+drift,time*randf_range(0.8,1.1),0.35,1.6,5,0.0)
+	if not ground.is_empty():
+		await get_tree().create_timer(time).timeout
+		for i in 14:
+			puff(ground.position+Vector3(randf_range(-3,3),0.4,randf_range(-3,3)),Vector3(randf_range(-1,1),0.8,randf_range(-1,1)),1.8,0.6,2.0,3,0.8)
 
 
 @rpc("authority","call_remote","reliable")

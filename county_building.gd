@@ -17,9 +17,9 @@ const RoomLayout := preload("res://county_room_layout.gd")
 const FloorPlan := preload("res://county_floor_plan.gd")
 const Tower := preload("res://county_tower_plan.gd")
 const SIGNS := {"bank":"COUNTY TRUST", "police":"COUNTY POLICE", "jeweler":"OPAL & ORE",
-	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "guns":"COUNTY GUNS", "clothing":"COUNTY CLOTHING", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS", "dealer":"COUNTY AUTO SALES", "hospital":"COUNTY HOSPITAL"}
+	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "guns":"COUNTY GUNS", "clothing":"COUNTY CLOTHING", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS", "dealer":"COUNTY AUTO SALES", "hospital":"COUNTY HOSPITAL", "firehouse":"COUNTY FIRE DEPARTMENT"}
 const ACCENTS := {"bank":"#555d4e", "police":"#344d73", "jeweler":"#22645b", "fuel":"#d45739",
-	"cafe":"#a44337", "guns":"#29424b", "clothing":"#6d2c4c", "market":"#527549", "stash":"#494738", "casino":"#38283f", "garage":"#445e66", "dealer":"#334f65", "hospital":"#1f6fa8"}
+	"cafe":"#a44337", "guns":"#29424b", "clothing":"#6d2c4c", "market":"#527549", "stash":"#494738", "casino":"#38283f", "garage":"#445e66", "dealer":"#334f65", "hospital":"#1f6fa8", "firehouse":"#a8261f"}
 var pieces: Array[Transform3D] = []
 var colors: Array[Color] = []
 static var cube: BoxMesh
@@ -88,9 +88,11 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		wall = "#312132"
 	elif kind=="hospital":
 		wall = "#eef2f1"
+	elif kind=="firehouse":
+		wall = "#8d3b2c"
 	_wall_color = wall
 	var accent: String = ROOFS[variation % ROOFS.size()] if home else ACCENTS[kind]
-	var drive_in := kind in ["garage","dealer"]
+	var drive_in := kind in ["garage","dealer","firehouse"]
 	var opening := 2.6 if drive_in else 1.2
 	front_door = add_door(self,Vector3(0,0.07,front),0.0,2.37,2.55)
 	if drive_in:
@@ -179,9 +181,15 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		_street_sign(kind,w,front,h,accent)
 	if kind=="hospital":
 		preload("res://county_hospital.gd").facade(self,w,d,h)
+		preload("res://county_hospital.gd").wing(self)
 		var ward := preload("res://county_hospital.gd").new()
 		add_child(ward)
 		ward.build(self)
+	if kind=="firehouse":
+		preload("res://fire_station.gd").facade(self,w,d,h)
+		var hall := preload("res://fire_station.gd").new()
+		add_child(hall)
+		hall.build(self)
 	if kind in ["cafe","jeweler","fuel","garage"]:
 		if multilevel:
 			_box(Vector3(-w*0.22,0.58,-d*0.23),Vector3(w*0.34,1.16,1.05),accent,true)
@@ -550,7 +558,7 @@ func _pool(at: Vector3, dims: Vector2) -> void:
 
 # Blade signs face traffic in both directions along the street.
 func _street_sign(kind: String, w: float, front: float, h: float, accent: String) -> void:
-	var titles := {"guns":"GUNS","clothing":"FASHION","police":"POLICE","bank":"BANK","jeweler":"JEWELRY","fuel":"GAS","cafe":"CAFE","market":"GROCERY","garage":"SERVICE","dealer":"AUTO SALES","hospital":"HOSPITAL"}
+	var titles := {"guns":"GUNS","clothing":"FASHION","police":"POLICE","bank":"BANK","jeweler":"JEWELRY","fuel":"GAS","cafe":"CAFE","market":"GROCERY","garage":"SERVICE","dealer":"AUTO SALES","hospital":"HOSPITAL","firehouse":"FIRE DEPT"}
 	var at := Vector3(w*0.36,h+0.9,front+0.8)
 	_box(at-Vector3.UP*0.95,Vector3(0.16,2.4,0.16),DARK)
 	_box(at,Vector3(0.28,1.35,3.8),accent)
@@ -1647,7 +1655,7 @@ func _route_step(steps: Array[Dictionary], at: Vector3, door: Node3D = null, out
 
 func _furnish(kind: String, w: float, d: float, front: float, accent: String) -> void:
 	# Keep the middle aisle open from curb to counter.
-	if kind not in ["market","bank","guns","clothing","hospital"] and not uses_generated_rooms():
+	if kind not in ["market","bank","guns","clothing","hospital","firehouse"] and not uses_generated_rooms():
 		_box(Vector3(-w*0.22,0.58,-d*0.23),Vector3(w*0.34,1.16,1.05),accent,true)
 	match kind:
 		"bank", "police":

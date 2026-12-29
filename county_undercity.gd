@@ -22,7 +22,7 @@ const RUN_TIME := 240.0
 const RUN_PAY := 420
 ## Stand: [Figur, Ort, Blickrichtung, Ware]
 const STALLS := {
-	"waffen":[Vector3(-4.3,0,9),-PI*0.5,[&"pistol",&"heavy_pistol",&"deagle",&"glock_auto",&"police_smg",&"pump_shotgun",&"light_carbine",&"grenade",&"smoke_grenade",&"flashbang"],0.85],
+	"waffen":[Vector3(-4.3,0,9),-PI*0.5,[&"pistol",&"heavy_pistol",&"deagle",&"glock_auto",&"police_smg",&"pump_shotgun",&"light_carbine",&"molotov",&"grenade",&"smoke_grenade",&"flashbang"],0.85],
 	"stoffe":[Vector3(4.3,0,3),PI*0.5,[&"event_jacket",&"event_cap",&"event_sneakers",&"leather_jacket",&"cowboy_hat",&"heart_glasses",&"gold_sneakers",&"leather_pants"],1.0],
 	"krimskrams":[Vector3(-4.3,0,-6),-PI*0.5,[&"knife",&"brass_knuckles",&"machete",&"bat",&"crowbar",&"hatchet",&"baton",&"katana",&"bandage",&"first_aid",&"lockpick",&"light_vest",&"patrol_vest",&"heavy_vest"],0.8],
 	"schmuggler":[Vector3(-3.4,0,31),-PI*0.5,[&"heavy_vest",&"grenade",&"light_carbine",&"gold_watch"],0.7],

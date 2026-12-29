@@ -149,8 +149,8 @@ func _begin(record: Dictionary, act: Dictionary, foe: CharacterBody3D) -> void:
 			world.ordnance.throw_item(0,&"flashbang",hand,_lob(hand,there,1.0))
 		"molotov":
 			_all(&"_sign",["fire",hand,there])
-			for i in 5:
-				world.ordnance.ignite(there+Vector3(randf_range(-1.6,1.6),0,randf_range(-1.6,1.6))*float(i>0),0,randf_range(5.0,8.0))
+			for i in 2:
+				world.ordnance.throw_item(0,&"molotov",hand,_lob(hand,there+Vector3(randf_range(-1,1),0,randf_range(-1,1))*float(i)*3.0,1.0+i*0.15))
 		"ink","smoke":
 			world.ordnance.throw_item(0,&"smoke_grenade",hand,_lob(hand,here.lerp(there,0.75),0.8))
 			world.ordnance.throw_item(0,&"smoke_grenade",hand,Vector3(0,1.5,0))

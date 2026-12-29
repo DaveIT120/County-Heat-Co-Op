@@ -550,6 +550,8 @@ func _fight(record: Dictionary, foe: Dictionary, delta: float) -> bool:
 		return true
 	actor.armed = true
 	world.extras.stand(record,delta,"Bandenkrieg")
+	if _molotov(record,target.global_position,now):
+		return true
 	if now>=float(record.data.get("shot",0.0)):
 		record.data.shot = now+randf_range(0.9,1.7)
 		var gun: StringName = actor.duty_weapon if actor.uniform else actor.civilian_sidearm
@@ -571,6 +573,37 @@ func _fight(record: Dictionary, foe: Dictionary, delta: float) -> bool:
 		if strikes:
 			target.receive_shot(randi_range(22,38),from,0,1.0,end)
 	return true
+
+
+## Etwa jeder Vierte hat Molotows dabei. Zwischen zwei Würfen einer Gruppe vergeht Zeit, sonst brennt gleich alles.
+func _molotov(record: Dictionary, at: Vector3, now: float) -> bool:
+	if not record.data.has("bottles"):
+		record.data.bottles = randi_range(1,2) if randf()<0.28 else 0
+		record.data.bottle_at = now+randf_range(2.0,7.0)
+	if int(record.data.bottles)<=0 or now<float(record.data.bottle_at) or now<_last_bottle+6.0:
+		return false
+	var actor: Node3D = record.actor
+	var gap: float = actor.global_position.distance_to(at)
+	var hand := actor.global_position+Vector3.UP*1.75
+	if gap<7.0 or gap>24.0 or absf(at.y-actor.global_position.y)>4.0 \
+		or not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(hand,at+Vector3.UP*1.2,1)).is_empty() \
+		or not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(hand,hand+Vector3.UP*2.5,1)).is_empty():
+		return false
+	# Nicht auf die eigenen Leute.
+	for other in world.extras.of(&"gang"):
+		if other.data.area==record.data.area and other.actor.health>0 and other.actor.global_position.distance_to(at)<3.4:
+			return false
+	_last_bottle = now
+	record.data.bottles -= 1
+	record.data.bottle_at = now+randf_range(9.0,16.0)
+	actor.strike = 0.30
+	world.extras.flash(record,0)
+	var off := Vector3(randf_range(-1,1),0,randf_range(-1,1))*1.2
+	world.ordnance.throw_item(0,&"molotov",hand,preload("res://boss_powers.gd")._lob(hand,at+off,1.0))
+	return true
+
+
+var _last_bottle := -100.0
 
 
 func _take_over(index: int) -> void:
@@ -1002,6 +1035,10 @@ func _think_member(record: Dictionary, delta: float) -> void:
 		var cop := _cop_near(record)
 		if not cop.is_empty() and _fight(record,cop,delta):
 			return
+	if actor.defense_peer!=0 and player and _molotov(record,player.global_position-Vector3.UP*0.8,now):
+		record.label = "Wirft"
+		world.extras.stand(record,delta,"Wirft")
+		return
 	if world.population.react_with_sidearm(actor,delta,true):
 		record.label = "Greift an"
 		return

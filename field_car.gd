@@ -1458,6 +1458,9 @@ func _explode() -> void:
 				if ordnance:
 					ordnance._count(actor,blame)
 		if ordnance:
+			# Oft brennt das Wrack weiter, dann muss die Feuerwehr kommen.
+			if randf()<0.55:
+				world_site().get_parent().fires.start(global_position+Vector3.UP*0.2,blame,0.5)
 			ordnance._all(ordnance.car_blast,[center,[driver_id,passenger_id,rear_id].filter(func(peer): return peer>0)])
 	wrecked = true
 	burning = false

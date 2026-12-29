@@ -51,6 +51,43 @@ static func facade(site: Node3D, w: float, d: float, h: float) -> void:
 		site._box(Vector3(w*0.33,top+tall*0.5+0.1,z+side*0.05),Vector3(0.62,2.1,0.16),white)
 
 
+## Bettenhaus hinter dem Altbau, wo früher die Hubschrauber standen. Oben landet der Rettungshubschrauber.
+static func wing(site: Node3D) -> void:
+	var white := "#eef2f1"
+	var glass := "#3f6f86"
+	var mid := Vector3(0,0,-14.1)
+	var size := Vector3(20.4,16.2,12.9)
+	site._box(mid+Vector3.UP*size.y*0.5,size,white,true)
+	for level in 5:
+		var y := 1.85+level*3.15
+		for side in [-1,1]:
+			if side<0 or level>=3:
+				site._box(mid+Vector3(0,y,side*size.z*0.5),Vector3(size.x-1.8,1.45,0.10),glass)
+				for i in 10:
+					site._box(mid+Vector3(-size.x*0.5+0.9+i*(size.x-1.8)/9.0,y,side*(size.z+0.06)*0.5),Vector3(0.16,1.5,0.12),white)
+			site._box(mid+Vector3(side*size.x*0.5,y,0),Vector3(0.10,1.45,size.z-1.8),glass)
+			for i in 7:
+				site._box(mid+Vector3(side*(size.x+0.06)*0.5,y,-size.z*0.5+0.9+i*(size.z-1.8)/6.0),Vector3(0.12,1.5,0.16),white)
+	site._box(mid+Vector3.UP*(size.y+0.14),Vector3(size.x+0.5,0.28,size.z+0.5),"#8c989c",true)
+	# Landeplatz
+	var deck := size.y+0.28
+	site._box(mid+Vector3.UP*(deck+0.30),Vector3(11.6,0.60,11.6),"#434c50",true)
+	for side in [-1,1]:
+		site._box(mid+Vector3(side*5.5,deck+0.61,0),Vector3(0.30,0.03,11.2),"#e8bf65")
+		site._box(mid+Vector3(0,deck+0.61,side*5.5),Vector3(11.2,0.03,0.30),"#e8bf65")
+		site._box(mid+Vector3(side*8.2,deck+1.0,-3.2),Vector3(2.2,2.0,2.6),"#a9b3b6",true)
+	var craft := Node3D.new()
+	craft.name = "Dachhubschrauber"
+	craft.position = mid+Vector3(0,deck+0.62,-0.6)
+	site.add_child(craft)
+	preload("res://aircraft_kits.gd").show_model(craft,"medical")
+	for part: GeometryInstance3D in craft.find_children("*","GeometryInstance3D",true,false):
+		part.visibility_range_end = 260.0
+	var body := StaticBody3D.new()
+	craft.add_child(body)
+	Props.solid_box(body,Vector3(2.24,2.25,4.35),Vector3(0,1.12,-0.23))
+
+
 func build(site: Node3D) -> void:
 	name = "Einrichtung"
 	site.set_meta("cashier_station",KEEPER)

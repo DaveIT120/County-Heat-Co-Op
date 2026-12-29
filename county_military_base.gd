@@ -3,6 +3,7 @@ extends StaticBody3D
 const Props := preload("res://prop_mesh.gd")
 const Soldier := preload("res://city_resident.gd")
 const Fighter := preload("res://field_fighter.gd")
+const Helicopter := preload("res://field_helicopter.gd")
 const Vision := preload("res://county_vision.gd")
 const Sedan := preload("res://citizen_car.gd")
 const GATE := Vector2(448,640)
@@ -21,6 +22,7 @@ const CUT_PREFIX := "military_fence_"
 
 var world: Node3D
 var jets: Array[Fighter] = []
+var gunships: Array[Helicopter] = []
 var guards: Array[Soldier] = []
 var launchers: Array[Vector3] = []
 var opened := {}
@@ -232,6 +234,13 @@ func _build_units() -> void:
 		jets.append(jet)
 		_taxi_paths.append([Vector2(x-8,90),Vector2(x-8,545),Vector2(x+8,545),Vector2(x+8,90)])
 		jet.taxiing = index<3
+	for index in 2:
+		var craft := Helicopter.new()
+		craft.name = "AirbaseGunship%d" % index
+		craft.role = "military"
+		craft.position = Vector3(300.0+index*16.0,0.16,409.0)
+		add_child(craft)
+		gunships.append(craft)
 	_build_motor_pool()
 
 
@@ -274,6 +283,8 @@ func reset_session() -> void:
 	for index in jets.size():
 		jets[index].reset_session()
 		jets[index].taxiing = index<3
+	for craft in gunships:
+		craft.reset_session()
 	for car in military_vehicles:
 		car.reset_session()
 		car.traffic_mode = true
@@ -294,6 +305,8 @@ func sync_peer(peer: int) -> void:
 		_set_cut.rpc_id(peer,id,true)
 	for jet in jets:
 		jet.sync_peer(peer)
+	for craft in gunships:
+		craft.sync_peer(peer)
 	for car in military_vehicles:
 		car.sync_peer(peer)
 

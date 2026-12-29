@@ -124,12 +124,25 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		for side in [-1,1]:
 			var shell := Props.cylinder(root,0.032,0.24,Vector3(side*0.045,0,0),Props.material("#4b5340",0.3,0.6))
 			shell.rotation.x = PI*0.5
-			Props.taper(root,0.038,0.005,0.11,1.0,Vector3(side*0.045,0,-0.17),Props.material("#7a2f22")).rotation.x = -PI*0.5
+			Props.taper(root,0.005,0.038,0.11,1.0,Vector3(side*0.045,0,-0.17),Props.material("#7a2f22")).rotation.x = -PI*0.5
 	elif id==&"gas_cartridge":
 		Props.cylinder(root,0.040,0.135,Vector3.ZERO,Props.material("#c8452e",0.35,0.45))
 		Props.cylinder(root,0.041,0.030,Vector3(0,-0.018,0),Props.material("#efe6cf"))
-		Props.taper(root,0.040,0.014,0.030,1.0,Vector3(0,0.082,0),Props.material("#c8452e",0.35,0.45))
+		Props.taper(root,0.014,0.040,0.030,1.0,Vector3(0,0.082,0),Props.material("#c8452e",0.35,0.45))
 		Props.cylinder(root,0.011,0.024,Vector3(0,0.106,0),Props.material("#b48a4a",0.7,0.35))
+	elif id == &"molotov":
+		var bottle := Props.material("#4f7a3a",0.1,0.12)
+		Props.cylinder(root,0.040,0.150,Vector3(0,-0.02,0),bottle)
+		Props.taper(root,0.015,0.040,0.050,1.0,Vector3(0,0.080,0),bottle)
+		Props.cylinder(root,0.015,0.055,Vector3(0,0.130,0),bottle)
+		Props.cylinder(root,0.041,0.055,Vector3(0,-0.02,0),Props.material("#e8ddc2"))
+		var rag := Props.box(root,Vector3(0.020,0.075,0.016),Vector3(0.010,0.180,0),Props.material("#cfc3a6",0.0,0.95))
+		rag.rotation.z = -0.35
+		var ember := Props.material("#ffae3a")
+		ember.emission_enabled = true
+		ember.emission = Color("#ff8a2a")
+		ember.emission_energy_multiplier = 1.8
+		Props.box(root,Vector3(0.022,0.022,0.018),Vector3(0.026,0.220,0),ember)
 	elif id == &"grenade":
 		var body := Props.material("#626752", 0.23)
 		Props.ellipsoid(root, Vector3(0.055, 0.068, 0.055), Vector3.ZERO, body)

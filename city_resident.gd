@@ -134,7 +134,7 @@ func build(identity: Dictionary, police := false) -> void:
 	collider.shape = capsule
 	collider.position.y = 0.84
 	add_child(collider)
-	_jacket = Color("#364954" if response_uniform=="security" else "#566349" if response_uniform=="military" else "#0e0f11" if response_uniform=="swat_shield" else "#9c1c1c" if response_uniform=="swat_medic" else "#303740" if response_uniform=="swat" else "#28282d" if response_uniform=="mafia" else "#141d2b" if response_uniform=="fbi" else "#0d0e10" if response_uniform=="ghost" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
+	_jacket = Color("#2c2a26" if response_uniform=="fire" else "#364954" if response_uniform=="security" else "#566349" if response_uniform=="military" else "#0e0f11" if response_uniform=="swat_shield" else "#9c1c1c" if response_uniform=="swat_medic" else "#303740" if response_uniform=="swat" else "#28282d" if response_uniform=="mafia" else "#141d2b" if response_uniform=="fbi" else "#0d0e10" if response_uniform=="ghost" else "#354e75" if police else PALETTE[int(identity.seed)%PALETTE.size()])
 	_jacket = identity.get("uniform_color",_jacket)
 	_proxy = Proxy.new()
 	add_child(_proxy)

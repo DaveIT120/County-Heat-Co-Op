@@ -115,6 +115,8 @@ func build(host: Node3D, landscape: Node3D, county: Node3D, county_clock: Node) 
 			_destinations.police.append(building)
 		elif kind=="hospital":
 			_destinations.hospital = building
+		elif kind=="firehouse":
+			_destinations.fire = _destinations.get("fire",[])+[building]
 		elif kind in ["office","hotel"]:
 			_destinations.work.append(building)
 		elif String(building.name).begins_with("Parking"):
@@ -2728,6 +2730,16 @@ func _report_incident(at: Vector3, peer: int, medical: bool, subject := NodePath
 		_dispatch_unit(_medical_base(at,station),at,clock.seconds()+7.0,"medical",0,subject)
 
 
+## Ein Brand, der nicht von selbst ausgeht: Löschfahrzeug von der nächsten Wache (county_fires.gd).
+func report_fire(at: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	var stations: Array = _destinations.get("fire",[])
+	var station := _nearest(stations,at) if not stations.is_empty() else _nearest(_destinations.police,at)
+	if station:
+		_dispatch_unit(station,at,clock.seconds()+3.0,"fire",0,NodePath(),3)
+
+
 ## Rettungswagen kommen vom Krankenhaus, außer die nächste Wache ist deutlich näher.
 func _medical_base(at: Vector3, station: Node3D) -> Node3D:
 	var clinic: Node3D = _destinations.get("hospital")
@@ -3293,13 +3305,13 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 	var trade := role=="electrician"
 	if trade:
 		car.civilian_style = "van"
-	elif medical:
+	elif medical or role=="fire":
 		car.civilian_style = "bigvan"
 	car.name = "Response%d" % serial
 	car.set_meta("plain_seed",serial*7+5)
 	car.transform = global_transform.affine_inverse() * pose
 	add_child(car)
-	car.build(0,not medical and role!="mafia" and not trade,medical,"fbi" if phase.get("fbi",false) else "undercover" if _undercover(serial,role,phase) else role)
+	car.build(0,not medical and role not in ["mafia","fire"] and not trade,medical,"fbi" if phase.get("fbi",false) else "undercover" if _undercover(serial,role,phase) else role)
 	if trade:
 		car.set_body_paint(Color("#eef0ee"))
 		for side in [-1,1]:
@@ -3317,10 +3329,12 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 		var responder := Citizen.new()
 		responder.name = "%s_Crew%d" % [car.name,index]
 		add_child(responder)
-		responder.build({"owner":"County EMS" if medical else "Mafia" if role=="mafia" else "FBI" if phase.get("fbi",false) else "County SWAT" if role=="swat" else "County Military" if role=="military" else "County Police",
-			"description":"Rettungsdienst" if medical else "Spezialeinheit" if role=="swat" else "Militär" if role=="military" else "Maskierter" if role=="mafia" else "Streife",
-			"seed":32+index,"uniform":"fbi" if phase.get("fbi",false) else role}.merged({"uniform_color":Color("#e2582a")} if medical else {}) if not trade else preload("res://merchants.gd").identity(&"egon",{"seed":32}),not medical and not trade)
-		if not trade:
+		responder.build({"owner":"County Fire Dept." if role=="fire" else "County EMS" if medical else "Mafia" if role=="mafia" else "FBI" if phase.get("fbi",false) else "County SWAT" if role=="swat" else "County Military" if role=="military" else "County Police",
+			"description":"Feuerwehr" if role=="fire" else "Rettungsdienst" if medical else "Spezialeinheit" if role=="swat" else "Militär" if role=="military" else "Maskierter" if role=="mafia" else "Streife",
+			"seed":32+index,"uniform":"fbi" if phase.get("fbi",false) else role}.merged({"uniform_color":Color("#e2582a")} if medical else {}) if not trade else preload("res://merchants.gd").identity(&"egon",{"seed":32}),not medical and role!="fire" and not trade)
+		if role=="fire":
+			responder.set_meta("fireproof",true)
+		if not trade and role!="fire":
 			responder.duty_weapon = _issue_weapon(role,serial*3+index)
 		responder.occupy_vehicle(true,car,index)
 		responder.pose_driver(0.0)
@@ -3637,7 +3651,7 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 		_relocate_unit(data,lead,now)
 		return
 	# Am Unfall versperren oft die Wracks die Straße: das letzte Stück zu Fuß.
-	if data.peer==0 and data.arrival<0.0 and data.role in ["police","medical"] and not data.has("fleeing"):
+	if data.peer==0 and data.arrival<0.0 and data.role in ["police","medical","fire"] and not data.has("fleeing"):
 		var left := _xy(car.global_position).distance_to(_xy(data.approach))
 		if left<13.0 or left<45.0 and now-float(data.get("moved_at",now))>4.0:
 			_disembark(data)
@@ -3730,7 +3744,9 @@ func _update_dispatch(data: Dictionary, delta: float, pedestrians: PackedVector2
 					_passenger_engagement(data,responder,suspect_car,now)
 					responder.pose_driver(delta)
 		return
-	if not wanted and now-data.arrival > 65.0 and _dismiss(data):
+	if data.role=="fire" and world.fires.near(data.approach,48.0).is_empty() and now-maxf(data.arrival,float(data.get("last_fire",0.0)))>14.0 and _dismiss(data):
+		return
+	if not wanted and now-data.arrival > (240.0 if data.role=="fire" else 65.0) and _dismiss(data):
 		return
 	car.blink(0,now)
 	var can_reboard := wanted and not car.wrecked and not car.player_owned
@@ -4627,6 +4643,12 @@ func _respond(data: Dictionary, officer: Citizen, index: int, now: float, delta:
 		officer.pose(delta,Vector3.ZERO,"",false)
 		return
 	if world.security.pose_subdued(officer,delta):
+		return
+	if data.role=="fire":
+		if not world.fires.fight(data,officer,index,now,delta):
+			world.fires._nozzle(officer,false)
+			officer.response_look = Vector3.INF
+			officer.pose(delta,Vector3.ZERO,"Räumt auf",false)
 		return
 	var subject := get_node_or_null(data.subject) as Citizen if not data.subject.is_empty() else null
 	var suspect := world.players.get_node_or_null(str(data.peer)) as CharacterBody3D if not data.has("dismissed_at") and (data.role=="mafia" or world.crime.wanted(data.peer)>0) else null

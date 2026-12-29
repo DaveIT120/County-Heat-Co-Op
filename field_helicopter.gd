@@ -1,6 +1,16 @@
 extends "res://field_car.gd"
 
 const Bindings := preload("res://keybindings.gd")
+const Kits := preload("res://aircraft_kits.gd")
+const ROCKETS := 8
+const TANKS := 6
+## Ausführung, siehe aircraft_kits.gd. Vor dem Einhängen setzen.
+var role := "civil"
+## Raketen bzw. Wasserladungen, füllen sich am Boden wieder auf (Host).
+var charges := 0
+var _ready_at := 0.0
+var _refill := 0.0
+var _photo := 0.0
 const FLIGHT_CEILING := 240.0
 const CLIMB_SPEED := 10.0
 const DESCENT_SPEED := 8.0
@@ -18,13 +28,18 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	body_color = Color("#d8813d")
+	body_color = Color(str(Kits.KINDS[role].paint))
+	charges = ROCKETS if role=="military" else TANKS
 	_paint = Props.material(body_color.to_html(),0.36,0.44)
 	_faded_paint = _paint
 	Props.solid_box(self,Vector3(2.24,2.25,4.35),Vector3(0,1.12,-0.23))
 	Props.solid_box(self,Vector3(0.52,0.75,3.8),Vector3(0,1.41,3.35))
 	var shell := build_shell(self,_paint)
 	var trim: Material = shell.trim
+	var kit := Node3D.new()
+	add_child(kit)
+	Kits.build(kit,role)
+	preload("res://static_merge.gd").merge(kit)
 	_rotor = shell.rotor
 	_tail_rotor = shell.tail
 	_driver_door = shell.door
@@ -181,6 +196,7 @@ func _update_attitude(control: Vector3, forward_input: float, grounded: bool, de
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	_duty(delta)
 	if lod_skipped:
 		return
 	_rotor_speed = move_toward(_rotor_speed,33.0 if engine_on and not wrecked else 0.0,20.0*delta)
@@ -190,6 +206,100 @@ func _physics_process(delta: float) -> void:
 	_instruments.text = "%02d km/h · %dm\nTANK %d%%" % [roundi(absf(speed)*3.6),roundi(global_position.y),ceilf(fuel)]
 
 
+# ---------------------------------------------------------------- Einsatz per Linksklick
+
+func _unhandled_input(event: InputEvent) -> void:
+	if driver_id==0 or driver_id!=multiplayer.get_unique_id() or role in ["civil","news"] or not event.is_action_pressed("fire"):
+		return
+	var pilot := _peer_player(driver_id)
+	var view := get_viewport().get_camera_3d()
+	if not pilot or not view or not pilot._movement_enabled() or pilot.car_pose<0.95:
+		return
+	get_viewport().set_input_as_handled()
+	var way := -view.global_basis.z
+	if multiplayer.is_server():
+		work(way)
+	else:
+		_ask_work.rpc_id(1,way)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_work(way: Vector3) -> void:
+	if multiplayer.is_server() and multiplayer.get_remote_sender_id()==driver_id and way.is_finite():
+		work(way)
+
+
+## Nur Host: Rakete, Wasser oder Versorgung.
+func work(way: Vector3) -> void:
+	var world: Node3D = world_site().get_parent()
+	var now: float = world.clock.seconds()
+	if wrecked or now<_ready_at or _door_time>0.0:
+		return
+	var player := _peer_player(driver_id)
+	match role:
+		"military":
+			if charges<=0:
+				world.market._workshop_feedback(driver_id,"Raketen leer. Am Boden wird nachgeladen.")
+				return
+			_ready_at = now+0.55
+			# Nur nach vorn, höchstens 40 Grad neben den Bug.
+			var nose := -global_basis.z
+			var off := nose.angle_to(way.normalized())
+			var aim := way.normalized() if off<0.7 else nose.slerp(way.normalized(),0.7/off)
+			charges -= 1
+			world.ordnance.launch(driver_id,&"rocket",to_global(Vector3(1.78 if charges%2 else -1.78,0.76,-0.6)),aim)
+			world.population.gunshot(global_position,driver_id)
+		"fire":
+			if charges<=0:
+				world.market._workshop_feedback(driver_id,"Tank leer. Am Boden wird aufgefüllt.")
+				return
+			_ready_at = now+0.9
+			charges -= 1
+			world.ordnance._all(world.ordnance.water_drop,[to_global(Vector3(0,0.1,0.15)),velocity*0.6])
+			world.fires.drop_water(global_position)
+		"medical":
+			if not grounded_for_exit():
+				world.market._workshop_feedback(driver_id,"Zum Versorgen erst landen.")
+				return
+			_ready_at = now+45.0
+			for other: CharacterBody3D in world.players.get_children():
+				if other.health>0 and other.global_position.distance_to(global_position)<9.0:
+					world.market.treat(other)
+			world.market._workshop_feedback(driver_id,"Alle ringsum versorgt.")
+	if player:
+		_publish_state()
+
+
+## Nachfüllen am Boden, Bilder für die Nachrichten.
+func _duty(delta: float) -> void:
+	if not multiplayer.is_server() or wrecked:
+		return
+	var most := ROCKETS if role=="military" else TANKS if role=="fire" else 0
+	if charges<most and absf(speed)<1.0 and test_move(global_transform,Vector3.DOWN*0.3):
+		_refill += delta
+		if _refill>1.6:
+			_refill = 0.0
+			charges += 1
+	if role=="news" and driver_id!=0:
+		_photo += delta
+		if _photo>6.0:
+			_photo = 0.0
+			var world: Node3D = world_site().get_parent()
+			if global_position.y>world.population._ground(Vector2(global_position.x,global_position.z)).y+12.0 and _story(world):
+				world.market.reward(driver_id,45,2,"Aufnahmen verkauft")
+
+
+## Etwas zu filmen? Ein Brand oder ein anderer Gesuchter in der Nähe.
+func _story(world: Node3D) -> bool:
+	if not world.fires.near(global_position,110.0).is_empty():
+		return true
+	for other: CharacterBody3D in world.players.get_children():
+		var peer := other.get_multiplayer_authority()
+		if peer!=driver_id and world.crime.wanted(peer)>=2 and other.global_position.distance_to(global_position)<110.0:
+			return true
+	return world.population._dispatches.any(func(unit): return is_instance_valid(unit.car) and unit.role in ["police","swat","military","fire","medical"] and unit.arrival>=0.0 and unit.car.global_position.distance_to(global_position)<90.0)
+
+
 func _refresh_dashboard() -> void:
 	super._refresh_dashboard()
-	_display.text = "%s ↑  %s ↓" % [Bindings.display_name(&"jump"),Bindings.display_name(&"fly_down")]
+	_display.text = "%s ↑  %s ↓%s" % [Bindings.display_name(&"jump"),Bindings.display_name(&"fly_down"),{"military":"\nKlick: Rakete","fire":"\nKlick: Wasser","medical":"\nKlick: Versorgen"}.get(role,"")]

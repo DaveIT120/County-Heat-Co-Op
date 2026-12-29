@@ -12,10 +12,11 @@ const Space := preload("res://vehicle_spawn_space.gd")
 const CAR_LIMIT := 16
 const LOAD_DISTANCE := 92.0
 const UNLOAD_DISTANCE := 128.0
-const HELICOPTER_SEED := -1
+const Kits := preload("res://aircraft_kits.gd")
+const HELICOPTERS := {"helicopter":"civil","military_helicopter":"military","ambulance_helicopter":"medical","news_helicopter":"news","fire_helicopter":"fire"}
 const SPAWN_MODELS := {"sedan":0,"sportscar":1,"offroad":2,"van":3,"pickup":4,"rambo":5,"bigvan":9,
-	"hatchback":6,"wagon":7,"muscle":8,"taxi":Sedan.TAXI_SEED,"ambulance":Sedan.AMBULANCE_SEED,
-	"helicopter":HELICOPTER_SEED,"fighterjet":FIGHTER_SEED,"motorbike":MOTORBIKE_SEED,"bicycle":BICYCLE_SEED,"military_jeep":Sedan.ARMY_JEEP_SEED,"military_truck":Sedan.ARMY_TRUCK_SEED}
+	"hatchback":6,"wagon":7,"muscle":8,"taxi":Sedan.TAXI_SEED,"ambulance":Sedan.AMBULANCE_SEED,"fire_engine":Sedan.FIRE_SEED,
+	"helicopter":-21,"military_helicopter":-22,"ambulance_helicopter":-23,"news_helicopter":-24,"fire_helicopter":-25,"fighterjet":FIGHTER_SEED,"motorbike":MOTORBIKE_SEED,"bicycle":BICYCLE_SEED,"military_jeep":Sedan.ARMY_JEEP_SEED,"military_truck":Sedan.ARMY_TRUCK_SEED}
 var _cheat_serial := 0
 
 var world: Node3D
@@ -59,6 +60,8 @@ func setup(host: Node3D, homes: Array[Dictionary]) -> void:
 			var bays: Array = preload("res://county_hospital.gd").BAYS
 			for i in bays.size():
 				_register("%s_Bay%d" % [site.name,i],site.global_transform*Transform3D(Basis(Vector3.UP,PI),bays[i]),Sedan.AMBULANCE_SEED,null)
+		elif site.get_meta("kind","")=="firehouse":
+			_register("%s_Bay0" % site.name,site.global_transform*Transform3D(Basis(Vector3.UP,PI),preload("res://fire_station.gd").BAY),Sedan.FIRE_SEED,null)
 	_park_two_wheelers()
 
 
@@ -85,8 +88,9 @@ func _register(id: String, pose: Transform3D, seed_value: int, home: Node3D, dea
 
 
 func _make_vehicle(data: Dictionary) -> Node:
-	var fighter: bool = data.get("cheat_seed")==FIGHTER_SEED
-	var aircraft: bool = fighter or data.get("cheat_seed")==HELICOPTER_SEED
+	var plan: int = data.get("cheat_seed",data.get("own_seed",0))
+	var fighter: bool = data.has("cheat_seed") and plan==FIGHTER_SEED
+	var aircraft: bool = fighter or Kits.SEEDS.has(plan)
 	if data.has("own_seed") and not _records.has(data.home):
 		_register(data.home,data.pose,data.own_seed,null)
 		_records[data.home].own_seed = data.own_seed
@@ -98,6 +102,8 @@ func _make_vehicle(data: Dictionary) -> Node:
 	var car: Car = Fighter.new() if fighter else Helicopter.new() if aircraft else Bike.new() if bike else Sedan.new()
 	if bike:
 		car.pedal = int(record.seed)==BICYCLE_SEED
+	elif aircraft and not fighter:
+		car.role = Kits.SEEDS[plan]
 	elif not aircraft:
 		car.civilian_style = Sedan.civilian_variant(record.seed)
 	car.name = ("Fighter_" if fighter else "Helicopter_" if aircraft else "Bike_" if bike else "Sedan_")+data.home
@@ -250,7 +256,7 @@ func cheat_spawn(peer: int, model: String) -> String:
 	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	if not player or player.health<=0 or player.car_pose>0.03:
 		return "Zum Spawnen außerhalb eines Fahrzeugs stehen."
-	var pose := _cheat_spawn_pose(player,model in ["bigvan","military_truck","ambulance"],model in ["helicopter","fighterjet"],model=="fighterjet")
+	var pose := _cheat_spawn_pose(player,model in ["bigvan","military_truck","ambulance","fire_engine"],HELICOPTERS.has(model) or model=="fighterjet",model=="fighterjet")
 	if not pose.origin.is_finite():
 		return "Kein freier Platz für das Fahrzeug."
 	if $Vehicles.get_child_count()>=CAR_LIMIT:
@@ -374,12 +380,62 @@ func garage_list(peer: int) -> Array:
 		for field in ["condition","fuel","tires","parts","paint","paint_job","mods","room"]:
 			if state.has(field):
 				light[field] = state[field]
-		var style := Sedan.civilian_variant(record.seed)
-		var price := Sedan.price_of(style)
+		var style: String = Kits.SEEDS[int(record.seed)] if Kits.SEEDS.has(int(record.seed)) else Sedan.civilian_variant(record.seed)
+		var price := _worth(record)
 		result.append({"id":id,"name":vehicles[id].name,"style":style,"seed":record.seed,"state":light,"price":price,
 			"at":car.global_position if live else record.pose.origin,"busy":live and (car.driver_id!=0 or car.has_passengers() or car.burning or car.in_service),
 			"wrecked":state.get("wrecked",false) or live and car.despawned,"sell":roundi(price*RESALE),"rebuild":roundi(price*REBUILD)})
 	return result
+
+
+static func _worth(record: Dictionary) -> int:
+	return int(Kits.KINDS[Kits.SEEDS[int(record.seed)]].price) if Kits.SEEDS.has(int(record.seed)) else Sedan.price_of(Sedan.civilian_variant(record.seed))
+
+
+## Hubschrauber übers Handy: steht danach bei den eigenen Fahrzeugen und wird gleich vor einem abgesetzt.
+func order_helicopter(role: String) -> void:
+	if multiplayer.is_server():
+		_order_helicopter(multiplayer.get_unique_id(),role)
+	else:
+		_ask_helicopter.rpc_id(1,role)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_helicopter(role: String) -> void:
+	if multiplayer.is_server():
+		_order_helicopter(multiplayer.get_remote_sender_id(),role)
+
+
+func _order_helicopter(peer: int, role: String) -> void:
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	if not player or player.health<=0 or not Kits.KINDS.has(role):
+		return
+	var kit: Dictionary = Kits.KINDS[role]
+	var profile := str(player.appearance.get("id",""))
+	if profile.is_empty():
+		world.market._workshop_feedback(peer,"Erstelle ein Profil, um Fahrzeuge zu besitzen.")
+		return
+	if world.market.level(peer)<int(kit.level):
+		world.market._workshop_feedback(peer,"Erst ab Stufe %d." % kit.level)
+		return
+	var pose := _cheat_spawn_pose(player,false,true)
+	if player.car_pose>0.03 or not pose.origin.is_finite():
+		world.market._workshop_feedback(peer,"Zu wenig Platz zum Landen. Stell dich ins Freie.")
+		return
+	if not world.market.pay(peer,int(kit.price)):
+		world.market._workshop_feedback(peer,"Nicht genug Geld.")
+		return
+	var id := "%s%d_%d" % [OWN,int(Time.get_unix_time_from_system()),randi()%10000]
+	_register(id,pose,Kits.seed_of(role),null)
+	_records[id].own_seed = Kits.seed_of(role)
+	_records[id].state = {}
+	var craft: Node = _spawn_vehicle({"home":id,"pose":pose,"state":{}}) if $Vehicles.get_child_count()<CAR_LIMIT else null
+	if craft:
+		craft.player_owned = true
+		craft.traffic_mode = false
+		craft.needs_hotwire = false
+	_enlist(peer,id,profile,str(kit.name))
+	world.market._workshop_feedback(peer,"%s gekauft. Du findest ihn unter „Meine Autos“." % kit.name)
 
 
 func ask_garage() -> void:
@@ -421,7 +477,7 @@ func _manage(peer: int, id: String, action: String, text: String) -> void:
 	var car: Car = record.car
 	var live := is_instance_valid(car)
 	var wallet: Dictionary = world.market.account(peer)
-	var price := Sedan.price_of(Sedan.civilian_variant(record.seed))
+	var price := _worth(record)
 	var note := ""
 	match action:
 		"call":
@@ -496,7 +552,7 @@ func summon_owned(peer: int,id: String) -> void:
 	if not is_instance_valid(car) and ($Vehicles.get_child_count()>=CAR_LIMIT or record.state.get("wrecked",false)):
 		world.market._workshop_feedback(peer,"Das Fahrzeug kann im Moment nicht gerufen werden.")
 		return
-	var pose := _cheat_spawn_pose(player,record.large)
+	var pose := _cheat_spawn_pose(player,record.large,Kits.SEEDS.has(int(record.seed)))
 	if not pose.origin.is_finite():
 		world.market._workshop_feedback(peer,"Kein freier Platz für das Fahrzeug.")
 		return

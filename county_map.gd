@@ -30,6 +30,7 @@ const POIS := {
 	"stash":["Stash-Haus","",Color("#cf92ea")],
 	"police":["Polizei","★",Color("#94b7ff")],
 	"hospital":["Krankenhaus","",Color("#ff8f86")],
+	"firehouse":["Feuerwache","",Color("#ff7a52")],
 	"jeweler":["Juwelier","J",Color("#8be1ce")],
 	"bank":["Bank","B",Color("#ebc97e")],
 	"casino":["Casino","♣",Color("#e0ad63")],
@@ -82,7 +83,7 @@ const FOOTPRINT_COLORS := {
 	"house":Color("#8fb769"), "villa":Color("#9bbc73"), "cafe":Color("#d49e72"),
 	"market":Color("#d5a974"), "parking":Color("#9cabae"), "hotel":Color("#849bc0"),
 	"office":Color("#8dacc2"), "bank":Color("#a8a6c3"), "police":Color("#749dc7"),
-	"garage":Color("#8d9f9e"), "dealer":Color("#8da8c0"), "jeweler":Color("#b69db6"), "hospital":Color("#d98f8a")
+	"garage":Color("#8d9f9e"), "dealer":Color("#8da8c0"), "jeweler":Color("#b69db6"), "hospital":Color("#d98f8a"), "firehouse":Color("#c96a4c")
 }
 var _view_clip := Control.new()
 var _footprints := MultiMeshInstance2D.new()

@@ -18,14 +18,14 @@ const Tracer := preload("res://shot_tracer.gd")
 const IMPACT_SHADER := preload("res://bullet_hole.gdshader")
 const MAX_HOLES := 128
 const NEAR_DISTANCE := 1.45
-const HELIPAD_COURT := Rect2(-57,-19,22,11)
+## Hinter dem Krankenhaus: Bettenhaus mit Dachlandeplatz (county_hospital.gd).
+const HOSPITAL_YARD := Rect2(-57,-19,22,11)
 const RANGE_CENTER := Vector2(568.0, -575.0)
 const RANGE_SIZE := Vector2(41.0, 52.0)
 const LEAVE_RANGE := &"leave_shooting_range"
 
 var interiors := preload("res://city_loot_state.gd").new()
 var car: Car
-var helicopters: Array[Car] = []
 var loot_bags: Array[Node3D] = []
 var focused_car: Car
 var melee: Melee
@@ -76,7 +76,6 @@ func _ready() -> void:
 	add_child(car)
 	focused_car = car
 	_build_start_court()
-	_build_helipads()
 	_build_loot_bags()
 	_range_geometry = Node3D.new()
 	_range_geometry.name = "RangeGeometry"
@@ -117,31 +116,6 @@ func stowed_loot_bag(path: NodePath) -> Node3D:
 		if bag.vehicle_path==path:
 			return bag
 	return null
-
-
-func _build_helipads() -> void:
-	const Helicopter := preload("res://field_helicopter.gd")
-	var paint := Props.material("#434c50")
-	var marking := Props.material("#e8bf65")
-	var middle := HELIPAD_COURT.get_center()
-	var spacing := HELIPAD_COURT.size.x*0.25
-	var pads := [middle-Vector2(spacing,0),middle+Vector2(spacing,0)]
-	for index in pads.size():
-		var at: Vector2 = pads[index]
-		var pad := StaticBody3D.new()
-		pad.name = "Helipad%d" % (index+1)
-		add_child(pad)
-		pad.position = Vector3(at.x,_ground(at.x,at.y),at.y)
-		Props.box(pad,Vector3(7.6,0.10,8.35),Vector3(0,0.045,0.3),paint)
-		Props.solid_box(pad,Vector3(7.6,0.10,8.35),Vector3(0,0.045,0.3))
-		for side in [-1,1]:
-			Props.box(pad,Vector3(0.17,0.02,2.4),Vector3(side*0.66,0.10,-0.1),marking)
-		Props.box(pad,Vector3(1.3,0.02,0.17),Vector3(0,0.10,-0.1),marking)
-		var helicopter := Helicopter.new()
-		helicopter.name = "CountyHelicopter%d" % (index+1)
-		helicopter.position = pad.position+Vector3(0,0.17,-0.65)
-		add_child(helicopter)
-		helicopters.append(helicopter)
 
 
 func _ground(x: float, z: float) -> float:
@@ -382,8 +356,6 @@ func reset_session() -> void:
 	car.reset_session()
 	for bag in loot_bags:
 		bag.reset()
-	for helicopter in helicopters:
-		helicopter.reset_session()
 	_landscape.reset_saplings()
 	_last_shot.clear()
 	_deployed.clear()
@@ -430,8 +402,6 @@ func sync_peer(peer: int) -> void:
 	car.sync_peer(peer)
 	for bag in loot_bags:
 		bag.sync_peer(peer)
-	for helicopter in helicopters:
-		helicopter.sync_peer(peer)
 	interiors.snapshot.rpc_id(peer,interiors.states)
 	if multiplayer.is_server():
 		_sync_dummy_hits.rpc_id(peer, _dummy_hits)

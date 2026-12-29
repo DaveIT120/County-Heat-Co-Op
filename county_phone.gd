@@ -187,6 +187,7 @@ func _build_store() -> void:
 
 
 const LOADOUTS := "Loadouts"
+const AIRCRAFT := "Luftfahrt"
 
 
 func _fill_shelf() -> void:
@@ -201,7 +202,7 @@ func _fill_shelf() -> void:
 		for child in box.get_children():
 			box.remove_child(child)
 			child.queue_free()
-	for part: String in world.furniture.catalog().keys()+[LOADOUTS]:
+	for part: String in world.furniture.catalog().keys()+[LOADOUTS,AIRCRAFT]:
 		var filled := 0
 		for item in _cart:
 			if world.furniture.catalog().get(part,{}).has(item):
@@ -214,6 +215,9 @@ func _fill_shelf() -> void:
 		_departments.add_child(choose)
 	if _department==LOADOUTS:
 		_fill_loadouts()
+		return
+	if _department==AIRCRAFT:
+		_fill_aircraft()
 		return
 	for section in sections:
 		var inside := 0
@@ -312,6 +316,29 @@ func _fill_loadouts() -> void:
 			world.loadouts.remove(index)
 			_fill_shelf.call_deferred(),34))
 		card.add_child(HSeparator.new())
+
+
+## Hubschrauber: ab einer Stufe zu kaufen, kommen sofort vor einem herunter.
+func _fill_aircraft() -> void:
+	var peer := multiplayer.get_unique_id()
+	var kits := preload("res://aircraft_kits.gd").KINDS
+	for role: String in kits:
+		var kit: Dictionary = kits[role]
+		var open: bool = world.market.level(peer)>=int(kit.level)
+		var title := Label.new()
+		title.text = "%s · $%d" % [kit.name,kit.price]
+		_label_style(title,INK if open else MUTED,16)
+		_shelf.add_child(title)
+		var text := Label.new()
+		text.text = kit.text
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_label_style(text,MUTED,12)
+		_shelf.add_child(text)
+		var buy := _button("Kaufen" if open else "Ab Stufe %d" % kit.level,func():
+			world.population.fleet.order_helicopter(role)
+			_fill_shelf.call_deferred(),34)
+		buy.disabled = not open or int(world.market.account(peer).money)<int(kit.price)
+		_shelf.add_child(buy)
 
 
 func _change_cart(item: String, change: int) -> void:

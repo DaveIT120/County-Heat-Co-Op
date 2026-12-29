@@ -1,6 +1,7 @@
 extends Node3D
 
 const Building := preload("res://county_building.gd")
+const FIREHOUSES := ["garage_0418","garage_0204","garage_0293"]
 const START_CAFE := Vector2(-27,8)
 const START_COURT := Rect2(-57,-6,22,25)
 const CENTRES := [Vector2.ZERO, Vector2(-1040,-150), Vector2(970,210), Vector2(510,-620), Vector2(-400,920), Vector2(-810,410)]
@@ -36,7 +37,7 @@ func build(land, roads) -> void:
 	# Krankenhaus auf dem früheren Startplatz (county_hospital.gd), davor die Rettungswagen.
 	_place("hospital",Vector2(-46,2),Vector2.DOWN,SIZE.hospital,511,START_COURT,roads)
 	roads.public_lots.append(START_COURT)
-	var helipads: Rect2 = preload("res://field_site.gd").HELIPAD_COURT
+	var helipads: Rect2 = preload("res://field_site.gd").HOSPITAL_YARD
 	occupied.append(helipads)
 	roads.public_lots.append(helipads)
 	_reserve_parking(roads)
@@ -667,6 +668,9 @@ func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, varia
 		building.tower_levels = 30 + variation%13
 		office_towers += 1
 	building.name = "%s_%04d" % [kind, occupied.size()]
+	# Drei der Werkstätten sind Feuerwachen; der Name bleibt, damit alte Spielstände passen.
+	if str(building.name) in FIREHOUSES:
+		kind = "firehouse"
 	building.position = Vector3(pos.x,pad.x,pos.y)
 	if kind=="stash":
 		building.set_meta("stash_pad",pad)

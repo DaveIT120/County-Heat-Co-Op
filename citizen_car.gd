@@ -6,6 +6,7 @@ const ARMY_JEEP_SEED := -3
 const ARMY_TRUCK_SEED := -4
 const TAXI_SEED := -5
 const AMBULANCE_SEED := -6
+const FIRE_SEED := -7
 var lamps: Array[MeshInstance3D] = []
 var roof_lights: Array[Node3D] = []
 var siren: AudioStreamPlayer3D
@@ -24,7 +25,7 @@ static func civilian_variant(serial: int) -> String:
 		return ""
 	if serial==ARMY_JEEP_SEED:
 		return "offroad"
-	if serial in [ARMY_TRUCK_SEED,AMBULANCE_SEED]:
+	if serial in [ARMY_TRUCK_SEED,AMBULANCE_SEED,FIRE_SEED]:
 		return "bigvan"
 	match posmod(serial,24):
 		6: return "hatchback"
@@ -157,9 +158,13 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 	if serial==AMBULANCE_SEED:
 		medical = true
 		variant = "medical"
+	var fire := serial==FIRE_SEED or variant=="fire"
+	if fire:
+		medical = true
+		variant = "fire"
 	if variant=="undercover":
 		color = "#"+Kit.street_base(int(get_meta("plain_seed",serial))).to_html(false)
-	set_body_paint(Color("#505840" if army else "#151618" if variant in ["mafia","fbi"] else "#f3f4ef" if medical else "#d9dedb" if police and variant!="undercover" else color))
+	set_body_paint(Color("#505840" if army else "#151618" if variant in ["mafia","fbi"] else "#b3201a" if fire else "#f3f4ef" if medical else "#d9dedb" if police and variant!="undercover" else color))
 	if serial==TAXI_SEED:
 		set_body_paint(Color("#e5b842"))
 		_build_taxi_trim()
@@ -187,7 +192,7 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 	if not police and not medical:
 		_build_distance_model(serial)
 		return
-	emergency = "medical" if medical else "police"
+	emergency = "fire" if fire else "medical" if medical else "police"
 	if variant=="fbi":
 		for side in [-1,1]:
 			var plate := Label3D.new()
@@ -204,7 +209,10 @@ func build(serial: int, police := false, medical := false, variant := "") -> voi
 		_build_distance_model(serial)
 		return
 	if medical and civilian_style=="bigvan":
-		_build_ambulance()
+		if fire:
+			_build_fire_engine()
+		else:
+			_build_ambulance()
 		_add_siren()
 		_build_distance_model(serial)
 		return
@@ -299,6 +307,78 @@ func _build_ambulance() -> void:
 	preload("res://static_merge.gd").merge(look)
 
 
+## Löschfahrzeug: roter Kastenwagen mit weißem Band, Rolltoren für das Gerät, Schlauchtrommel, Leiter auf dem Dach,
+## Stoßstange mit Winde und Lichtbalken.
+func _build_fire_engine() -> void:
+	var white := Props.material("#f4f2ea",0.0,0.45)
+	var lime := Props.material("#dcef3e",0.0,0.5)
+	var steel := Props.material("#a3adb1",0.65,0.3)
+	var dark := Props.material("#1f2528",0.3,0.45)
+	var red := Props.material("#b3201a",0.1,0.4)
+	var hose := Props.material("#e0d9c2",0.0,0.9)
+	var look := Node3D.new()
+	add_child(look)
+	for side: float in [-1.0,1.0]:
+		Props.box(look,Vector3(0.016,0.16,4.15),Vector3(side*1.128,0.96,0.62),white)
+		Props.box(look,Vector3(0.018,0.05,4.15),Vector3(side*1.129,0.84,0.62),lime)
+		# Drei Rolltore je Seite
+		for i in 3:
+			var z: float = 0.86+i*0.78
+			Props.box(look,Vector3(0.020,0.98,0.70),Vector3(side*1.130,1.66,z),steel)
+			for row in 7:
+				Props.box(look,Vector3(0.026,0.012,0.70),Vector3(side*1.131,1.24+row*0.14,z),dark)
+			Props.box(look,Vector3(0.032,0.05,0.22),Vector3(side*1.134,1.22,z),dark)
+		_livery("FEUERWEHR",Vector3(side*1.140,2.30,1.66),side*PI*0.5,0.0038,Color("#fdfbf2"))
+		_livery("112",Vector3(side*1.12,0.98,-0.98),side*PI*0.5,0.0030,Color("#b3201a"))
+		# Leiter auf dem Dach: Holme, dazwischen Sprossen
+		Props.box(look,Vector3(0.07,0.10,3.9),Vector3(side*0.30-0.42,2.74,1.05),steel)
+		Props.box(look,Vector3(0.08,0.30,0.08),Vector3(side*0.30-0.42,2.62,2.65),dark)
+		Props.box(look,Vector3(0.08,0.30,0.08),Vector3(side*0.30-0.42,2.62,0.75),dark)
+	for i in 12:
+		Props.box(look,Vector3(0.62,0.045,0.045),Vector3(-0.42,2.74,-0.75+i*0.33),steel)
+	# Dachmonitor und Schlauchkasten
+	Props.cylinder(look,0.10,0.24,Vector3(0.62,2.66,1.9),dark)
+	var gun := Props.cylinder(look,0.055,0.72,Vector3(0.62,2.84,1.62),steel)
+	gun.rotation.x = PI*0.5-0.25
+	Props.box(look,Vector3(0.62,0.16,1.2),Vector3(0.62,2.60,0.72),red)
+	# Heck: Pumpe mit Anzeigen, Schlauchtrommel, Trittbrett
+	Props.box(look,Vector3(1.86,0.92,0.03),Vector3(0,1.62,3.02),steel)
+	var drum := Props.cylinder(look,0.36,0.52,Vector3(0,1.66,3.14),hose)
+	drum.rotation.z = PI*0.5
+	for side: float in [-1.0,1.0]:
+		var plate := Props.cylinder(look,0.42,0.03,Vector3(side*0.28,1.66,3.14),red)
+		plate.rotation.z = PI*0.5
+		for i in 2:
+			var dial := Props.cylinder(look,0.075,0.03,Vector3(side*(0.58+i*0.20),1.90,3.04),white)
+			dial.rotation.x = PI*0.5
+			var port := Props.cylinder(look,0.065,0.10,Vector3(side*(0.58+i*0.20),1.42,3.07),dark)
+			port.rotation.x = PI*0.5
+		Props.box(look,Vector3(0.26,0.13,0.05),Vector3(side*0.92,1.22,3.02),lime)
+	Props.box(look,Vector3(2.0,0.06,0.42),Vector3(0,0.42,3.20),steel)
+	# Front: Stoßstange mit Winde, weißes Dach über der Kabine
+	Props.box(look,Vector3(2.02,0.26,0.24),Vector3(0,0.52,-2.36),white)
+	var winch := Props.cylinder(look,0.08,0.44,Vector3(0,0.56,-2.50),dark)
+	winch.rotation.z = PI*0.5
+	_livery("FEUERWEHR",Vector3(0,1.02,-2.02),PI,0.0024,Color("#fdfbf2")).rotation.x = -0.9
+	Props.box(look,Vector3(1.80,0.05,1.34),Vector3(0,2.165,-0.24),white)
+	Props.box(look,Vector3(1.72,0.07,0.34),Vector3(0,2.21,-0.62),dark)
+	for index in 2:
+		var side := -1.0 if index==0 else 1.0
+		var beacon := Props.material("#2f7dff")
+		beacon.emission_enabled = true
+		beacon.emission = Color("#2f7dff")
+		beacon.emission_energy_multiplier = 2.2
+		for at: Vector3 in [Vector3(side*0.56,2.30,-0.62),Vector3(side*0.94,2.60,2.86)]:
+			Props.box(look,Vector3(0.50,0.13,0.28) if at.z<0.0 else Vector3(0.24,0.12,0.20),at,Props.material("#1d4d86",0.2,0.2))
+		var lamp := Props.pivot(self,Vector3.ZERO)
+		Props.box(lamp,Vector3(0.52,0.15,0.30),Vector3(side*0.56,2.30,-0.62),beacon)
+		Props.box(lamp,Vector3(0.26,0.14,0.22),Vector3(side*0.94,2.60,2.86),beacon)
+		Props.box(lamp,Vector3(0.16,0.07,0.03),Vector3(side*0.34,0.80,-2.30),beacon)
+		lamp.hide()
+		roof_lights.append(lamp)
+	preload("res://static_merge.gd").merge(look)
+
+
 func _livery(text: String, at: Vector3, yaw: float, size: float, tint: Color) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
@@ -314,7 +394,7 @@ func _livery(text: String, at: Vector3, yaw: float, size: float, tint: Color) ->
 
 ## Welche Silhouette von weitem: Der Rettungswagen ist ein Kastenwagen.
 func _far_style() -> String:
-	return civilian_style if emergency=="" or emergency=="medical" else response_model
+	return civilian_style if emergency in ["","medical","fire"] else response_model
 
 
 ## Zivilstreife: sieht aus wie jeder andere Wagen. Das Blaulicht sitzt hinter Scheibe und Kühlergrill und ist erst

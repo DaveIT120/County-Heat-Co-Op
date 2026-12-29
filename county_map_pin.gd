@@ -8,6 +8,7 @@ const SHAPES := {
 	"stash":[[Vector2(-6,5),Vector2(-6,-1),Vector2(0,-6),Vector2(6,-1),Vector2(6,5),Vector2(-6,5)],[Vector2(-2,0),Vector2(2,0),Vector2(2,3),Vector2(-2,3),Vector2(-2,0)],[Vector2(-1,0),Vector2(-1,-1.5),Vector2(1,-1.5),Vector2(1,0)]],
 	"guns":[[Vector2(-6,-4),Vector2(6,-4),Vector2(6,-1),Vector2(1,-1),Vector2(0,5),Vector2(-4,5),Vector2(-3,0),Vector2(-6,0),Vector2(-6,-4)]],
 	"clothing":[[Vector2(-3,-5),Vector2(-7,-2),Vector2(-5,1),Vector2(-3,0),Vector2(-3,6),Vector2(3,6),Vector2(3,0),Vector2(5,1),Vector2(7,-2),Vector2(3,-5),Vector2(0,-3),Vector2(-3,-5)]],
+	"firehouse":[[Vector2(0,-7),Vector2(4,-2),Vector2(5,2),Vector2(3,6),Vector2(-3,6),Vector2(-5,2),Vector2(-3,-1),Vector2(-1,1),Vector2(0,-7)],[Vector2(0,1),Vector2(2,3),Vector2(0,6),Vector2(-2,3),Vector2(0,1)]],
 	"hospital":[[Vector2(-2,-6),Vector2(2,-6),Vector2(2,-2),Vector2(6,-2),Vector2(6,2),Vector2(2,2),Vector2(2,6),Vector2(-2,6),Vector2(-2,2),Vector2(-6,2),Vector2(-6,-2),Vector2(-2,-2),Vector2(-2,-6)]],
 	"jeweler":[[Vector2(-6,-2),Vector2(-3,-5),Vector2(3,-5),Vector2(6,-2),Vector2(0,5),Vector2(-6,-2),Vector2(6,-2)]],
 	"bank":[[Vector2(-6,-2),Vector2(0,-6),Vector2(6,-2),Vector2(-6,-2)],[Vector2(-6,5),Vector2(6,5)],[Vector2(-4,-1),Vector2(-4,4)],[Vector2(0,-1),Vector2(0,4)],[Vector2(4,-1),Vector2(4,4)]],

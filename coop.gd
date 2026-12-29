@@ -71,6 +71,7 @@ var casino: Node
 var taxi: Node3D
 var lighting: Node3D
 var loadouts: Node
+var fires: Node3D
 var gore: Node3D
 var traffic_stops: Node3D
 var races: Node3D
@@ -260,6 +261,9 @@ func _ready() -> void:
 	tumble = preload("res://county_tumble.gd").new()
 	add_child(tumble)
 	tumble.setup(self)
+	fires = preload("res://county_fires.gd").new()
+	fires.setup(self)
+	add_child(fires)
 	ordnance = preload("res://county_ordnance.gd").new()
 	add_child(ordnance)
 	ordnance.setup(self)

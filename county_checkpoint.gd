@@ -155,7 +155,7 @@ static func restore_county(world,data: Dictionary) -> void:
 	fleet.restore_state(car,data.car)
 	car.traffic_mode = false
 	for key in data.garages:
-		if not fleet._records.has(key) and data.garages[key].size()>2 and data.garages[key][2]>=0:
+		if not fleet._records.has(key) and data.garages[key].size()>2 and data.garages[key][2]!=-1:
 			fleet._register(key,data.garages[key][0],data.garages[key][2],null)
 			fleet._records[key].own_seed = data.garages[key][2]
 		if fleet._records.has(key):

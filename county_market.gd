@@ -603,6 +603,15 @@ func pay(peer: int, amount: int) -> bool:
 	return true
 
 
+## Kostenlos aus dem Rettungshubschrauber (Host).
+func treat(player: CharacterBody3D) -> void:
+	var peer := player.get_multiplayer_authority()
+	if peer==multiplayer.get_unique_id():
+		_hospital_done()
+	else:
+		_hospital_done.rpc_id(peer)
+
+
 ## Behandlung im Krankenhaus: Der Spieler nennt seine Verletzungen, der Host kassiert, danach ist alles heil.
 func hospital_treat() -> void:
 	var player: Node3D = world.players.get_node_or_null(str(multiplayer.get_unique_id()))

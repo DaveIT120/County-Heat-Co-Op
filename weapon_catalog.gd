@@ -80,6 +80,7 @@ const AMMO := {
 const THROWN := {
 	&"grenade": ["Granate",160,"Explodiert knapp drei Sekunden nach dem Wurf."],
 	&"smoke_grenade": ["Rauchgranate",90,"Dichter Rauch. Niemand sieht hindurch, auch die Polizei nicht."],
+	&"molotov": ["Molotow",55,"Zerspringt beim Aufprall und setzt alles in Brand. Brennt weiter, bis die Feuerwehr kommt."],
 	&"flashbang": ["Blendgranate",110,"Blendet alle, die sie sehen, für ein paar Sekunden. Auch dich."],
 }
 

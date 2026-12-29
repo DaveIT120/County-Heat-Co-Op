@@ -88,7 +88,7 @@ var expression: StringName = &""
 func build(jacket_color: Color, police := false, response_uniform := "", appearance := {}) -> void:
 	_plain_color = jacket_color
 	_shirt_material = _material(jacket_color)
-	var pants := Props.material("#46533b" if response_uniform=="military" else "#101113" if response_uniform=="swat_shield" else "#4a1416" if response_uniform=="swat_medic" else "#252a30" if response_uniform=="swat" else "#25272a" if response_uniform=="mafia" else "#1a1d22" if response_uniform=="fbi" else "#0b0c0e" if response_uniform=="ghost" else "#223347" if police else "#355880")
+	var pants := Props.material("#46533b" if response_uniform=="military" else "#101113" if response_uniform=="swat_shield" else "#4a1416" if response_uniform=="swat_medic" else "#252a30" if response_uniform=="swat" else "#2a2520" if response_uniform=="fire" else "#25272a" if response_uniform=="mafia" else "#1a1d22" if response_uniform=="fbi" else "#0b0c0e" if response_uniform=="ghost" else "#223347" if police else "#355880")
 	var seam := Props.material("#36465a" if police else "#6984a0")
 	var leather := Props.material("#272727")
 	var sole := Props.material("#252622" if police else "#d2c8a9")
@@ -159,6 +159,8 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		_build_riot_gear()
 	elif response_uniform=="swat_medic":
 		_build_medic_gear()
+	elif response_uniform=="fire":
+		_build_firefighter()
 	elif response_uniform=="mafia":
 		_build_mafia_mask()
 	elif response_uniform=="fbi":
@@ -319,6 +321,34 @@ func _build_riot_gear() -> void:
 		(child as MeshInstance3D).material_override = shell if child.mesh.size.x>0.3 else rim
 	var pad := Props.material("#141518", 0.3, 0.5)
 	Props.box(_torso, Vector3(0.50, 0.10, 0.28), Vector3(0, 0.40, 0), pad)
+
+
+## Feuerwehr: breiter Helm mit Nackenschutz und Schild, schwere Jacke mit Leuchtstreifen, Atemschutzflasche, Handschuhe.
+func _build_firefighter() -> void:
+	var shell := Props.material("#c42a20", 0.1, 0.35)
+	var gold := Props.material("#d8b24a", 0.6, 0.3)
+	var coat := Props.material("#2c2a26", 0.0, 0.9)
+	var glow := Props.material("#dfee4a", 0.0, 0.5)
+	var silver := Props.material("#dfe3e2", 0.2, 0.4)
+	var tank := Props.material("#e0b63a", 0.3, 0.4)
+	var helmet := Props.pivot(_head, Vector3.ZERO)
+	helmet.name = "Helmet"
+	Props.box(helmet, Vector3(0.20, 0.035, 0.24), Vector3(0, 0.340, 0.005), shell)
+	Props.box(helmet, Vector3(0.27, 0.075, 0.30), Vector3(0, 0.290, 0.005), shell)
+	Props.box(helmet, Vector3(0.38, 0.022, 0.40), Vector3(0, 0.246, 0.020), shell)
+	Props.box(helmet, Vector3(0.30, 0.10, 0.04), Vector3(0, 0.205, 0.200), shell).rotation.x = 0.35
+	Props.box(helmet, Vector3(0.035, 0.030, 0.30), Vector3(0, 0.366, 0.005), gold)
+	Props.box(helmet, Vector3(0.10, 0.12, 0.014), Vector3(0, 0.312, -0.160), gold)
+	Props.box(helmet, Vector3(0.276, 0.016, 0.306), Vector3(0, 0.266, 0.005), glow)
+	Props.box(_torso, Vector3(0.50, 0.43, 0.29), Vector3(0, 0.235, 0), coat)
+	for y: float in [0.10, 0.27]:
+		Props.box(_torso, Vector3(0.506, 0.045, 0.296), Vector3(0, y, 0), glow)
+		Props.box(_torso, Vector3(0.510, 0.015, 0.300), Vector3(0, y, 0), silver)
+	Props.box(_torso, Vector3(0.035, 0.40, 0.012), Vector3(0, 0.24, -0.149), silver)
+	Props.cylinder(_torso, 0.075, 0.36, Vector3(0, 0.26, 0.215), tank)
+	Props.box(_torso, Vector3(0.05, 0.05, 0.05), Vector3(0, 0.47, 0.215), silver)
+	for side in [-1.0, 1.0]:
+		Props.box(_torso, Vector3(0.045, 0.40, 0.012), Vector3(side*0.15, 0.27, -0.150), Props.material("#15171a"))
 
 
 ## Sanitäter: rote Jacke und Weste, weiße Kreuze vorn, hinten und am Helm, rote Helmschale.

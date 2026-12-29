@@ -47,6 +47,10 @@ void fragment() {
 	} else if (kind > 2.5 && kind < 3.5) {
 		tint = (vec3(0.78, 0.80, 0.82) + 0.12 * edge) * daylight;
 		solid = 0.94;
+	} else if (kind > 4.5) {
+		// Wasserstrahl
+		tint = (vec3(0.70, 0.83, 0.92) + 0.20 * edge) * daylight;
+		solid = 0.62;
 	} else if (kind > 3.5) {
 		tint = vec3(1.0, 0.82, 0.36);
 		body = step(0.35, edge);
