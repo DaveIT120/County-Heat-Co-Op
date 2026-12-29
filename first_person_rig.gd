@@ -912,7 +912,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			_blast.burst(_flash.global_position, -_flash.global_basis.z, _weapon_id, _parts.suppressor.visible, true, false)
 	# Rückstoß: schneller Hochschlag mit weichem Auslaufen, je Bauart verschieden stark.
 	var snap := _recoil * _recoil * (3.0 - 2.0 * _recoil)
-	var profile: Vector4 = Vector4(0.62, 0.09, 0.12, 0.085) if _weapon_id == &"deagle" else Vector4(0.13, 0.06, 0.04, 0.030) if _weapon_id == &"glock_auto" else Vector4(0.80, 0.10, 0.12, 0.150) if _weapon_id == &"anti_rifle" else Vector4(0.10, 0.02, 0.02, 0.030) if _weapon_id == &"crossbow" else Vector4(0.05, 0.05, 0.03, 0.018) if _weapon_id == &"minigun" else RECOIL.get(_style, Vector4(0.21, 0.03, 0.04, 0.065))
+	var profile: Vector4 = Vector4(0.62, 0.09, 0.12, 0.085) if _weapon_id == &"deagle" else Vector4(0.13, 0.06, 0.04, 0.030) if _weapon_id == &"glock_auto" else Vector4(0.80, 0.10, 0.12, 0.130) if _weapon_id == &"anti_rifle" else Vector4(0.10, 0.02, 0.02, 0.030) if _weapon_id == &"crossbow" else Vector4(0.05, 0.05, 0.03, 0.018) if _weapon_id == &"minigun" else RECOIL.get(_style, Vector4(0.21, 0.03, 0.04, 0.065))
 	var since := 1.0 - _recoil
 	var blow := smoothstep(0.0, 0.18, since) * (1.0 - smoothstep(0.30, 1.0, since)) if _recoil > 0.0 else 0.0
 	if _style == &"revolver":
