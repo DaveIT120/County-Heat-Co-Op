@@ -2,7 +2,7 @@ extends Node3D
 
 const Props := preload("res://prop_mesh.gd")
 const Debris := preload("res://weapon_debris.gd")
-const Swap := preload("res://reload_swap.gd")
+const Motion := preload("res://gun_motion.gd")
 const Models := preload("res://weapon_models.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Marks := preload("res://fight_marks.gd")
@@ -39,8 +39,7 @@ var _weapon_style: StringName
 var _mag_rest: Vector3
 var _feed_rest: Vector3
 var _slide_rest: Vector3
-var _new_clip: Node3D
-var _clip_released := false
+var _gun_dropped := false
 var _kit := 0
 var _plain_color: Color
 var _shirt_material: StandardMaterial3D
@@ -1126,8 +1125,7 @@ func animate(delta: float, planar_motion: Vector2, grounded: bool, pitch: float,
 	else:
 		if is_instance_valid(_twin):
 			_twin.hide()
-		_clear_new_clip()
-		_clip_released = false
+		_gun_dropped = false
 	if seated_passenger:
 		for i in 2:
 			var side := -1.0 if i==0 else 1.0
@@ -1651,53 +1649,52 @@ func _pose_weapon_action(kit: int, progress: float) -> void:
 	var slide: Node3D = _held_parts.slide
 	var front: Node3D = _held_parts.get("front")
 	feed.show()
-	var swapping: bool = (kit & 4) != 0 and not is_instance_valid(_twin) and _weapon_style not in [&"pump",&"tube",&"break"] and (_weapon_style in Catalog.BOX_PROFILES or Catalog.decode_parts(kit >> 4).magazine != &"")
-	if not swapping:
-		_clear_new_clip()
-		_clip_released = false
 	chamber.position = _mag_rest
 	chamber.rotation = Vector3.ZERO
-	feed.position = _feed_rest
 	slide.position = _slide_rest
-	if front != null:
-		front.rotation.x = 0.0
+	for joint: String in _held_parts.rests:
+		if joint != "magazine" and (joint != "slide" or _weapon_style != &"revolver"):
+			_held_parts[joint].transform = _held_parts.rests[joint]
+	for i in _held_parts.rounds.size() if _held_parts.has("rounds") else 0:
+		_held_parts.rounds[i].transform = _held_parts.round_rests[i]
+		_held_parts.rounds[i].visible = _weapon_style == &"break" and not npc_render
 	_held_pistol.rotation = Vector3(-1.40, 0.0, 0.0)
 	if is_instance_valid(_twin):
 		_twin_parts.magazine.transform = chamber.transform
 	if (kit & 12) == 0:
+		_gun_dropped = false
 		return
 	if is_instance_valid(_twin):
 		_pose_pair(kit,progress,chamber)
 		return
-	var lift := smoothstep(0.0, 0.19, progress) * (1.0 - smoothstep(0.77, 1.0, progress))
-	_head.rotation.x -= (0.23 if (kit & 4) != 0 else 0.18) * lift
-	var touch: Vector3 = _held_parts.support
-	var right := _arms[1]
-	var elbow := _forearms[1]
-	if (kit & 4) != 0:
-		var exchange := smoothstep(0.20, 0.42, progress) * (1.0 - smoothstep(0.56, 0.80, progress))
-		right.rotation.x -= lift * 0.30
-		elbow.rotation.x += lift * 0.56
-		_held_pistol.rotation += Vector3(lift * 0.25, -lift * 0.19, -lift * 0.48)
-		if swapping:
-			_pose_feed_swap(feed, progress, lift)
-			return
-		elif _weapon_style == &"revolver":
-			chamber.position.x -= 0.065 * exchange
-			chamber.rotation.z = PI * 0.45 * exchange
-			touch = chamber.position + Vector3(-0.028, -0.020, 0.01)
-		elif _weapon_style == &"break" and front != null:
-			front.rotation.x = -0.70 * exchange
-			touch = front.position + Vector3(-0.027, 0.010, -0.085)
-		else:
-			slide.position.z += 0.085 * exchange
-			touch = slide.position + Vector3(-0.045, 0.018, 0.016)
-	else:
-		var roll := lerpf(-0.92, 0.74, smoothstep(0.31, 0.70, progress))
-		right.rotation.x += lift * 0.10
-		elbow.rotation.x += lift * 0.27
-		_held_pistol.rotation += Vector3(0.24, roll * 0.48, roll) * lift
-	_reach_hand(0, _torso.to_local(_geometry.to_global(touch)), lift)
+	# Dieselbe Bewegung wie in der Ich-Ansicht (gun_motion.gd), vor der Brust ausgeführt.
+	var worn: StringName = Catalog.decode_parts(kit >> 4).magazine if (kit & 4) != 0 else &""
+	var what := Motion.kind(_weapon_id, _weapon_style, worn, _weapon_style in Catalog.BOX_PROFILES)
+	var act: StringName = &"inspect" if (kit & 4) == 0 else &"reload_shell" if worn == &"" and _weapon_style in [&"pump",&"tube"] else &"reload"
+	var plan := Motion.plan(what, act)
+	var lift := smoothstep(0.0, 0.10, progress) * (1.0 - smoothstep(0.90, 1.0, progress))
+	_head.rotation.x -= 0.20 * lift
+	var at: Vector3 = Motion.sample(plan.at, progress) if plan.has("at") else Motion.SHELL_AT
+	var turn: Vector3 = Motion.sample(plan.turn, progress) if plan.has("turn") else Motion.SHELL_TURN
+	var sidearm := _weapon_style in [&"pistol",&"revolver"]
+	_reach_hand(1, (Vector3(0.12,0.30,-0.36) if sidearm else Vector3(0.09,0.19,-0.20)) + at * 0.7, lift)
+	var aimed := _torso.global_basis.orthonormalized() * Basis.from_euler(turn)
+	if plan.has("spin"):
+		aimed = aimed * Basis(Vector3.RIGHT, Motion.sample(plan.spin, progress))
+	_held_pistol.global_basis = _held_pistol.global_basis.orthonormalized().slerp(aimed, smoothstep(0.0, 0.7, lift))
+	var back := _geometry.global_transform.affine_inverse() * _torso.global_transform
+	var hand := Motion.drive(_held_parts, _geometry, plan, progress, {&"rest": _held_parts.support, &"pocket": back * Vector3(-0.23, -0.063, 0.035), &"away": back * Vector3(-0.20, 0.06, -0.22)})
+	_reach_hand(0, _torso.to_local(_geometry.to_global(hand)), lift)
+	if progress < 0.1:
+		_gun_dropped = false
+	elif not _gun_dropped and act == &"reload" and plan.has("drop") and progress >= plan.drop:
+		_gun_dropped = true
+		var falling: Array = [feed] if plan.get("take", Motion.FEED) == Motion.FEED else _held_parts.rounds if not npc_render else []
+		for part: Node3D in falling:
+			var copy := part.duplicate() as Node3D
+			copy.show()
+			Debris.spawn(get_parent().get_parent().get_parent(), copy, part.global_transform, -global_basis.x * 0.65 + Vector3.DOWN * 0.78,
+				Vector3(6, 3, 5), Vector3(0.08, 0.15, 0.09) if part == feed else Vector3(0.03,0.03,0.06), Debris.MAGAZINE_LIFETIME, "DiscardedMagazine")
 
 
 ## Zwei Waffen: beide Hände vor die Brust, Bewegung wie in der Ich-Ansicht (pair_motion.gd).
@@ -1719,38 +1716,6 @@ func _pose_pair(kit: int, progress: float, chamber: Node3D) -> void:
 		if hand==0:
 			_twin.rotation = Vector3(-1.40,0,0)
 		gun.global_basis = gun.global_basis.orthonormalized().slerp(aimed,smoothstep(0.0,0.6,lift))
-
-
-func _pose_feed_swap(feed: Node3D, progress: float, lift: float) -> void:
-	feed.position = _feed_rest + Vector3(-0.042, -0.13, 0.024) * Swap.pull(progress) if progress < Swap.INSERT else _feed_rest
-	if progress >= Swap.RELEASE and not _clip_released:
-		_clip_released = true
-		var pose := feed.global_transform
-		Debris.spawn(get_parent().get_parent().get_parent(), feed.duplicate(), pose, -global_basis.x * 0.65 + Vector3.DOWN * 0.78,
-			Vector3(6, 3, 5), Vector3(0.08, 0.15, 0.09), Debris.MAGAZINE_LIFETIME, "DiscardedMagazine")
-	feed.visible = progress < Swap.RELEASE or progress >= Swap.INSERT
-	var pocket := Vector3(-0.23, -0.063, 0.035)
-	var feed_pose := _torso.global_transform.affine_inverse() * _geometry.global_transform
-	var socket: Vector3 = feed_pose * (_feed_rest + Vector3(0, -0.018, 0))
-	var touch: Vector3 = feed_pose * (feed.position + Vector3(-0.034, -0.035, 0.014))
-	if progress < Swap.DRAW:
-		touch = touch.lerp(pocket, Swap.pocket(progress))
-	elif progress < Swap.INSERT:
-		if not is_instance_valid(_new_clip):
-			_new_clip = Swap.new_magazine(feed, _torso)
-		_new_clip.position = socket.lerp(pocket, Swap.pocket(progress))
-		_new_clip.basis = feed_pose.basis
-		touch = _new_clip.position + Vector3(-0.027, -0.029, 0.014)
-	else:
-		_clear_new_clip()
-	_reach_hand(0, touch, lift)
-
-
-func _clear_new_clip() -> void:
-	if is_instance_valid(_new_clip):
-		_new_clip.hide()
-		_new_clip.queue_free()
-		_new_clip = null
 
 
 static func build_phone_prop(root: Node3D) -> void:
@@ -1931,7 +1896,11 @@ func _show_weapon(weapon: StringName, kit: int) -> void:
 	if is_instance_valid(_twin):
 		Models.show_parts(_twin_parts, Catalog.decode_parts(kit >> 4))
 	if npc_render and not _geometry.has_meta("batched"):
-		Props.compact_boxes(_geometry,true)
+		# Die Waffe einer NPC-Figur ist ein einziges Mesh, das sich alle Träger derselben Waffe teilen.
+		var look := "npc/%s/%d/%s" % [weapon,kit,str(_finish) if not _finish.is_empty() else ""]
+		Props.fuse(_geometry,look)
+		if is_instance_valid(_twin):
+			Props.fuse(_twin_geometry,look)
 		_geometry.set_meta("batched",true)
 
 

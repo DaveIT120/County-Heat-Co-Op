@@ -14,7 +14,7 @@ static func build(root: Node3D, top: float, muzzle: float, sidearm: bool, dark: 
 	var eyes := {}
 	var radii := {}
 	var iron := Props.pivot(root, Vector3.ZERO)
-	var iron_rear := Vector3(0, top + (0.008 if fine else 0.021), 0.005 if sidearm else 0.05)
+	var iron_rear := Vector3(0, top + (0.008 if fine else 0.021), 0.005 if sidearm or fine else 0.05)
 	if fine:
 		# Flache Kimme und schmales Korn direkt auf dem Verschluss.
 		for side in [-1, 1]:
@@ -42,7 +42,8 @@ static func build(root: Node3D, top: float, muzzle: float, sidearm: bool, dark: 
 
 	for id in TUBES:
 		var dimensions: Vector3 = TUBES[id]
-		var rear := Vector3(0, top + dimensions.z + 0.015, 0.090 if sidearm else 0.118)
+		# Der hintere Ring steht immer noch auf dem Gehäuse, sonst hinge das Glas dahinter in der Luft.
+		var rear := Vector3(0, top + dimensions.z + 0.015, 0.008 + dimensions.x * 0.335)
 		var tube := Props.pivot(root, rear)
 		_scope_tube(tube, dimensions, dark, trim)
 		mounts[id] = tube

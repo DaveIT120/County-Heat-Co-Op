@@ -6,7 +6,6 @@ signal animation_cue(action: StringName)
 const Props := preload("res://prop_mesh.gd")
 const Debris := preload("res://weapon_debris.gd")
 const Pair := preload("res://pair_motion.gd")
-const Swap := preload("res://reload_swap.gd")
 const Pistol := preload("res://pistol_spec.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Models := preload("res://weapon_models.gd")
@@ -15,6 +14,7 @@ const Clothes := preload("res://wearable_models.gd")
 const BLUR := preload("res://customize_blur.gdshader")
 const Melee := preload("res://melee_input.gd")
 const Execution := preload("res://county_execution.gd")
+const Motion := preload("res://gun_motion.gd")
 const SCOPE_VIEW := preload("res://scope_view.gdshader")
 ## Waffe nah am Körper. Lange Waffen reichen mit dem Schaft neben die Kamera; das aufgebaute MG bleibt weiter vorn.
 const READY_PISTOL := Vector3(0.150, -0.172, -0.455)
@@ -54,7 +54,6 @@ var _carried_id: StringName
 var _carried_twin: Node3D
 var _service_prop: Node3D
 var _service_id: StringName
-var _reload_shell: MeshInstance3D
 var _sleeve: StandardMaterial3D
 var _skin: Array[StandardMaterial3D] = []
 var _glove: StandardMaterial3D
@@ -95,8 +94,13 @@ var _magazine_part: StringName
 var _slide_rest: Vector3
 var _front_rest: Vector3
 var _reload_time := 1.10
-var _new_clip: Node3D
-var _clip_released := false
+## Wie viele Patronen beim Nachladen hineinkommen (Kippflinte: nur die abgeschossenen).
+var fresh := 2
+## Laufende Bewegung aus gun_motion.gd, leer ohne Aktion.
+var _plan := {}
+## Flinte zum Laden gekippt: bleibt es zwischen zwei Patronen.
+var _shell_ready := 0.0
+var _dropped := false
 var _action_duration := 1.0
 ## Rückstoß je Bauart: x = Hochschlag, y = Seitenruck, z = Verkippen, w = Rückweg (m).
 const RECOIL := {
@@ -611,8 +615,6 @@ static func _bounds(root: Node3D, skip: Array) -> AABB:
 
 
 func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false, throw_charge := -1.0, magnification := 1, fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, deployment := 0.0) -> void:
-	if _reload_shell:
-		_reload_shell.hide()
 	_surface.visible = visible_view
 	_guard_lift = 0.0
 	if fists.z>1.5:
@@ -900,6 +902,22 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 			var bounce := Vector3(sin(_phase) * 0.012, absf(cos(_phase)) * 0.020, 0.0) * _motion
 			_weapon.position = _weapon.position.lerp(Vector3(0.235, -0.195, -0.47) + bounce, up)
 			_weapon.rotation = _weapon.rotation.lerp(Vector3(1.36, -0.06, 0.10 + sin(_phase) * 0.05), up)
+	# Wirbelt die Waffe um den Finger, bleibt die Hand ruhig.
+	var spun := 0.0
+	_shell_ready = move_toward(_shell_ready, 1.0 if action == &"reload_shell" else 0.0, delta * 6.0)
+	if _shell_ready > 0.0 and action in [&"", &"reload_shell"] and not _customizing:
+		var ready := smoothstep(0.0, 1.0, _shell_ready)
+		if action != &"":
+			_weapon.position = _hold()
+			_weapon.rotation = _lean()
+		_weapon.position += Motion.SHELL_AT * ready
+		_weapon.rotation += Motion.SHELL_TURN * ready
+	elif not _plan.is_empty():
+		var p := action_progress()
+		_weapon.position = _hold() + Motion.sample(_plan.at, p)
+		_weapon.rotation = _lean() + Motion.sample(_plan.turn, p)
+		if _plan.has("spin"):
+			spun = Motion.sample(_plan.spin, p)
 	var whirl := 0.0
 	if pair and action != &"":
 		var move := Pair.pose(action, action_progress())
@@ -917,6 +935,8 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	_left.rotation = _weapon.rotation
 	var sidearm := _style in [&"pistol", &"revolver"]
 	_right.position = _weapon.position + _weapon.basis * (_geometry.transform * (PISTOL_GRIP_AT if sidearm else GRIP_AT))
+	if spun > 0.0:
+		_weapon.transform = Pair.spun(_weapon.transform, spun)
 	var hand_rest: Vector3 = CUP_AT if sidearm else SUPPORT_AT + Vector3(0, 0, _parts.support.z)
 	var reload_offset: Vector3 = _parts.magazine.position - _mag_rest
 	_left.position = _weapon.position + _weapon.basis * (_geometry.transform * (hand_rest + reload_offset))
@@ -954,21 +974,11 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_left.position = _left.position.lerp(Vector3(-0.17, -0.25, -0.66), grab)
 		_left.basis = _left.basis.slerp(Basis(Vector3.RIGHT, -0.25)*Basis(Vector3.BACK, -0.5), grab)
 	# Dreht sich die Mündung nach rechts (Ansehen, Anpassen), müssten sich die Arme kreuzen: links loslassen.
-	var turning := action in [&"inspect",&"pickup"] or _customizing
+	var turning := action == &"pickup" or _customizing
 	_release = move_toward(_release,smoothstep(0.02,0.25,-_weapon.rotation.y) if turning and not pair else 0.0,delta*4.2)
 	_left.position = _left.position.lerp(Vector3(-0.25,-0.37,-0.40),smoothstep(0.0,1.0,_release))
-	if action == &"reload" and _uses_detachable_feed():
-		_pose_feed_swap(action_progress(), visible_view)
-	elif action==&"reload_shell":
-		var phase := action_progress()
-		var insert := smoothstep(0.16,0.68,phase)
-		var support_point := _left.position
-		var feed := _weapon.position+_weapon.basis*(_geometry.transform*Vector3(-0.025,-0.073,-0.07))
-		_left.position = Vector3(-0.26,-0.48,-0.48).lerp(feed,insert).lerp(support_point,smoothstep(0.72,0.98,phase))
-		if not _reload_shell:
-			_reload_shell = Props.cylinder(_left,0.011,0.055,Vector3(0.014,0.031,-0.027),Props.material("#9b4339"))
-			_reload_shell.rotation.x = PI/2.0
-		_reload_shell.visible = phase<0.73
+	if not _plan.is_empty():
+		_drive_plan(visible_view, hand_rest)
 	_connect_arms(lerpf(0.105, 0.146, _running))
 
 
@@ -1287,22 +1297,18 @@ func play_action(next: StringName) -> void:
 			_timeline.tween_callback(animation_cue.emit.bind(action))
 			_pose(INSPECT + Vector3(0, 0.02, -0.025), Vector3(6, 28, -14), 0.49)
 			_pose(_hold(), _tilt(), Pistol.PICKUP_TIME - 0.98)
-		&"reload":
-			_action_duration = _reload_time
-			_pose(_hold() + Vector3(-0.07, 0.055, 0.012), Vector3(13, -17, -23), 0.22)
-			_reload_motion()
-			_pose(_hold(), _tilt(), 0.28)
-		&"reload_shell":
-			_action_duration = 0.42
-			_pose(_hold()+Vector3(-0.02,0.07,0.015),Vector3(10,-11,-24),0.11)
-			_pose(_hold()+Vector3(-0.015,0.055,0.012),Vector3(8,-7,-17),0.18)
-			_pose(_hold(),_tilt(),0.13)
-		&"inspect":
-			_action_duration = Pistol.INSPECT_TIME
-			_pose(INSPECT, Vector3(9, -51, 15), 0.36)
-			_press_check()
-			_pose(INSPECT + Vector3(0, 0.015, 0), Vector3(17, 40, -26), 0.40)
-			_pose(_hold(), _tilt(), Pistol.INSPECT_TIME - 1.00)
+		_:
+			var worn: StringName = _magazine_part if action != &"inspect" else &""
+			var what := Motion.kind(_weapon_id, _style, worn, _style in Catalog.BOX_PROFILES)
+			_plan = Motion.plan(what, action)
+			_dropped = false
+			_action_duration = Motion.seconds(what, action, _reload_time)
+			var at := 0.0
+			for cue: Array in _plan.cues:
+				_timeline.tween_interval((float(cue[0]) - at) * _action_duration)
+				_timeline.tween_callback(animation_cue.emit.bind(cue[1]))
+				at = cue[0]
+			_timeline.tween_interval((1.0 - at) * _action_duration)
 	_timeline.finished.connect(_finish_action.bind(next))
 
 
@@ -1311,99 +1317,43 @@ func play_action(next: StringName) -> void:
 func _apply_feel(_delta: float, cycling: float) -> void:
 	var rot := Vector3(0.0, 0.0, -cycling * (0.22 if _style == &"bolt" else 0.12))
 	var pos := Vector3(0.0, cycling * 0.012, 0.0)
-	if action == &"reload" and _uses_detachable_feed():
-		var p := action_progress()
-		var slap := smoothstep(Swap.INSERT - 0.02, Swap.INSERT + 0.03, p) * (1.0 - smoothstep(Swap.INSERT + 0.03, Swap.INSERT + 0.13, p))
-		rot.x += slap * 0.11
-		pos.y += slap * 0.012
-		if _style == &"pistol":
-			var locked := 1.0 - smoothstep(Swap.INSERT + 0.03, Swap.INSERT + 0.07, p)
-			_parts.slide.position.z = _slide_rest.z + locked * smoothstep(0.02, 0.10, p) * 0.040
-		elif _style not in [&"belt", &"mounted", &"revolver"]:
-			var rack := smoothstep(0.88, 0.92, p) * (1.0 - smoothstep(0.93, 0.98, p))
-			_parts.slide.position.z = _slide_rest.z + rack * 0.075
-			rot.z -= rack * 0.25
 	_geometry.transform = Transform3D(Basis.from_euler(rot).scaled(_geometry_scale), pos)
 
 
-func _uses_detachable_feed() -> bool:
-	return not is_instance_valid(_twin) and (_style in Catalog.BOX_PROFILES or _magazine_part != &"")
-
-
-func _pose_feed_swap(progress: float, visible_view: bool) -> void:
-	var feed: Node3D = _parts.feed_mount
-	var pulled := _feed_rest + Vector3(-0.045, -0.14, 0.025) * Swap.pull(progress)
-	feed.position = pulled if progress < Swap.INSERT else _feed_rest
-	if progress >= Swap.RELEASE and not _clip_released:
-		_clip_released = true
-		if visible_view:
-			Debris.spawn(_rig.get_parent(), feed.duplicate(), feed.global_transform, Vector3(-0.42, -1.0, -0.31),
-				Vector3(6, 3, 5), Vector3(0.075, 0.14, 0.08), 0.75, "ViewMagazine")
-	feed.visible = progress < Swap.RELEASE or progress >= Swap.INSERT
-	var pocket := Vector3(-0.31, -0.78, -0.47)
-	var insertion: Vector3 = _weapon.transform * (_geometry.transform * (_feed_rest + Vector3(0, -0.018, 0)))
-	var pulling := _weapon.transform * (_geometry.transform * (pulled + Vector3(-0.055, -0.045, 0.014)))
-	if progress < Swap.DRAW:
-		_left.position = _left.position.lerp(pulling, smoothstep(0.03, 0.18, progress)).lerp(pocket, Swap.pocket(progress))
-	elif progress < Swap.INSERT:
-		if not is_instance_valid(_new_clip):
-			_new_clip = Swap.new_magazine(feed, _rig)
-		_new_clip.position = insertion.lerp(pocket, Swap.pocket(progress))
-		_new_clip.basis = _weapon.basis * _geometry.basis
-		_left.position = _new_clip.position + Vector3(-0.054, -0.045, 0.012)
+## Bewegliche Teile und linke Hand nach der Tafel in gun_motion.gd, dazu fallen Magazin und Hülsen zu Boden.
+func _drive_plan(visible_view: bool, hand_rest: Vector3) -> void:
+	var p := action_progress()
+	var frame := _weapon.transform * _geometry.transform
+	var back := frame.affine_inverse()
+	var hand := Motion.drive(_parts, _geometry, _plan, p, {&"rest": hand_rest, &"pocket": back * Vector3(-0.31, -0.78, -0.47), &"away": back * Vector3(-0.27, -0.46, -0.42)}, fresh)
+	_left.position = frame * hand
+	if _dropped or p < float(_plan.get("spill", _plan.get("drop", 9.0))):
+		return
+	_dropped = true
+	if not visible_view:
+		return
+	if _plan.has("spill"):
+		_drop_brass(_parts.magazine, 6)
+	elif _plan.get("take", Motion.FEED) == Motion.ROUND:
+		for shell: Node3D in _parts.rounds.slice(-fresh):
+			_drop(shell, shell.global_basis.z * 1.5 + Vector3(0, 0.5, 0), Vector3(0.03, 0.03, 0.05))
 	else:
-		_clear_new_clip()
+		_drop(_parts.feed_mount, Vector3(-0.42, -1.0, -0.31), Vector3(0.075, 0.14, 0.08))
 
 
-func _clear_new_clip() -> void:
-	if is_instance_valid(_new_clip):
-		_new_clip.hide()
-		_new_clip.queue_free()
-		_new_clip = null
+func _drop(part: Node3D, push: Vector3, size: Vector3) -> void:
+	var copy := part.duplicate() as Node3D
+	copy.show()
+	Debris.spawn(_rig.get_parent(), copy, part.global_transform, push, Vector3(6, 3, 5), size, 0.75, "ViewMagazine")
 
 
-func _reload_motion() -> void:
-	var duration := _reload_time - 0.50
-	if _uses_detachable_feed():
-		_timeline.tween_interval(duration * 0.76)
-		_timeline.tween_callback(animation_cue.emit.bind(action))
-		_timeline.tween_interval(duration * 0.24)
-	elif _style == &"revolver":
-		_timeline.tween_property(_parts.magazine, "position:x", _mag_rest.x - 0.062, duration * 0.30)
-		_timeline.tween_property(_parts.magazine, "rotation:z", PI * 0.55, duration * 0.30)
-		_timeline.tween_callback(animation_cue.emit.bind(action))
-		_timeline.tween_property(_parts.magazine, "position:x", _mag_rest.x, duration * 0.40)
-	elif _style == &"break":
-		_timeline.tween_property(_parts.front, "rotation:x", -0.78, duration * 0.44)
-		_timeline.tween_callback(animation_cue.emit.bind(action))
-		_timeline.tween_property(_parts.front, "rotation:x", 0.0, duration * 0.56)
-	elif _style in [&"pump", &"tube", &"lever", &"bolt"]:
-		_timeline.tween_property(_parts.magazine, "position:y", _mag_rest.y - 0.12, duration * 0.40)
-		_timeline.tween_callback(animation_cue.emit.bind(action))
-		_timeline.tween_property(_parts.magazine, "position:y", _mag_rest.y, duration * 0.60)
-	else:
-		_timeline.tween_property(_parts.magazine, "position:y", _mag_rest.y - 0.17, duration * 0.45)
-		_timeline.tween_callback(animation_cue.emit.bind(action))
-		_timeline.tween_property(_parts.magazine, "position:y", _mag_rest.y, duration * 0.55)
-
-
-## Kurze Patronenkontrolle beim Inspizieren (0.24 s), passend zur Bauart.
-func _press_check() -> void:
-	_timeline.tween_property(_weapon, "rotation_degrees", Vector3(14, -40, 26), 0.12)
-	match _style:
-		&"revolver":
-			_timeline.parallel().tween_property(_parts.magazine, "rotation:z", TAU / 3.0, 0.24)
-			_timeline.tween_interval(0.12)
-		&"break":
-			_timeline.parallel().tween_property(_parts.front, "rotation:x", -0.35, 0.12)
-			_timeline.tween_property(_parts.front, "rotation:x", 0.0, 0.12)
-		&"pump":
-			_timeline.parallel().tween_property(_parts.front, "position:z", _front_rest.z + 0.05, 0.12)
-			_timeline.tween_property(_parts.front, "position:z", _front_rest.z, 0.12)
-		_:
-			var travel := 0.03 if _style == &"pistol" else 0.055
-			_timeline.parallel().tween_property(_parts.slide, "position:z", _slide_rest.z + travel, 0.12)
-			_timeline.tween_property(_parts.slide, "position:z", _slide_rest.z, 0.12)
+func _drop_brass(from: Node3D, count: int) -> void:
+	var brass := Props.material("#c79a45", 0.7, 0.3)
+	for i in count:
+		var shell := Node3D.new()
+		Props.cylinder(shell, 0.0062, 0.034, Vector3.ZERO, brass).rotation.x = PI * 0.5
+		var at := from.global_transform * Transform3D(Basis.IDENTITY, Vector3(cos(i * TAU / count) * 0.022, sin(i * TAU / count) * 0.022, 0.04))
+		Debris.spawn(_rig.get_parent(), shell, at, from.global_basis.z * 0.6 + Vector3(randf_range(-0.15, 0.15), 0, randf_range(-0.1, 0.1)), Vector3(randf_range(-9, 9), 4, 5), Vector3(0.013, 0.013, 0.034), 0.75, "ViewMagazine")
 
 
 func _hold() -> Vector3:
@@ -1424,8 +1374,12 @@ func _pose(at: Vector3, angles: Vector3, duration: float) -> void:
 
 
 func _reset_weapon_pose() -> void:
-	_clear_new_clip()
-	_clip_released = false
+	_plan = {}
+	for i in _parts.rounds.size() if _parts.has("rounds") else 0:
+		_parts.rounds[i].transform = _parts.round_rests[i]
+		_parts.rounds[i].visible = _style == &"break"
+	if _parts.has("cover"):
+		_parts.cover.transform = _parts.rests.cover
 	_pair_dumped = false
 	for loader in _loaders:
 		loader.hide()
@@ -1434,7 +1388,7 @@ func _reset_weapon_pose() -> void:
 	_weapon.rotation = Vector3.ZERO
 	_parts.magazine.position = _mag_rest
 	_parts.magazine.rotation = Vector3.ZERO
-	_parts.feed_mount.position = _feed_rest
+	_parts.feed_mount.transform = _parts.rests.feed_mount
 	_parts.slide.position = _slide_rest
 	_parts.slide.rotation = Vector3.ZERO
 	if _parts.has("lever"):

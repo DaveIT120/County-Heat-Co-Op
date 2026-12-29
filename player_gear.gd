@@ -1465,9 +1465,11 @@ func reload() -> void:
 	elif inventory.count(Catalog.weapon(weapon_id).ammo) == 0:
 		notice("No spare ammunition")
 	else:
-		if Catalog.weapon(weapon_id).pellets>1:
+		# Nur Röhrenmagazine werden Patrone für Patrone geladen; mit Trommel oder anderem Magazin wird gewechselt.
+		if Catalog.weapon(weapon_id).style in [&"pump",&"tube"] and attachments.get(&"magazine",&"")==&"":
 			rig.play_action(&"reload_shell")
 		else:
+			rig.fresh = mini(magazine_capacity()-loaded,inventory.count(Catalog.weapon(weapon_id).ammo))
 			_start_action(&"reload")
 
 
@@ -1505,7 +1507,7 @@ func inspect() -> void:
 
 
 func _start_action(action: StringName) -> void:
-	if action==&"reload":
+	if action==&"reload" and weapon_id in Catalog.PAIRS:
 		_play_sound(&"reload")
 	if action == &"pickup":
 		_camera_was_third = player.third_person
@@ -1520,7 +1522,6 @@ func _finish_action(action: StringName) -> void:
 		var ammo: StringName = Catalog.weapon(weapon_id).ammo
 		if loaded<magazine_capacity():
 			loaded += inventory.remove(ammo,1)
-			_play_sound(&"lockpick")
 			_refresh()
 		if loaded<magazine_capacity() and inventory.count(ammo)>0 and player.health>0 and (player.car_pose<0.03 or player.lean>0.3) and player.input_enabled:
 			rig.play_action(&"reload_shell")
@@ -1544,6 +1545,8 @@ func _zoom(target: float, time: float) -> void:
 func _animation_sound(action: StringName) -> void:
 	if action==&"pair_latch":
 		_play_sound(&"latch")
+	elif Sounds.CLIPS.has(action) and action not in [&"reload",&"pickup"]:
+		_play_sound(action)
 	elif action!=&"reload":
 		_play_sound(&"cloth" if action==&"inspect" else &"pickup")
 

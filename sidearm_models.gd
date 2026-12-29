@@ -83,12 +83,14 @@ static func _trigger(root: Node3D, skin: Material, guard: Material, from: float,
 static func build(root: Node3D, id: StringName) -> Dictionary:
 	var slide := Props.pivot(root,Vector3.ZERO)
 	var mag := Props.pivot(root,Vector3(0,-0.105,0.015))
-	var result := {"slide":slide,"magazine":mag}
+	var result := {"slide":slide,"magazine":mag,"grab":Vector3(-0.012,-0.052,0.012)}
 	match id:
 		&"compact_pistol": _compact(root,slide,mag,result)
 		&"heavy_pistol": _classic(root,slide,mag,result)
 		&"deagle": _cannon(root,slide,mag,result)
+		&"glock_auto": _burst(root,slide,mag,result)
 		_: _service(root,slide,mag,result)
+	Props.tidy(root,str(id),result.values().filter(func(v): return v is MeshInstance3D))
 	return result
 
 
@@ -164,33 +166,58 @@ static func _classic(root: Node3D, slide: Node3D, mag: Node3D, result: Dictionar
 ## Deagle: Handkanone. Massiger Keilschlitten mit harten Kanten, Laufschiene oben, riesige Mündung, breiter Griff.
 static func _cannon(root: Node3D, slide: Node3D, mag: Node3D, result: Dictionary) -> void:
 	var satin := Props.material("#a9b0b5",0.62,0.30)
+	var silver := Props.material("#8f979d",0.62,0.34)
 	var black := Props.material("#17191c",0.35,0.42)
 	var rubber := Props.material("#101214",0.0,0.92)
 	var hole := Props.material("#030404")
 	# Verschluss hinten: hoher Block mit schräger Rückseite
-	plate(slide,[Vector2(0.038,0.020),Vector2(0.029,0.084),Vector2(0.018,0.0915),Vector2(-0.056,0.0915),Vector2(-0.082,0.070),Vector2(-0.082,0.020)],0.064,0.005,black)
-	_ribs(slide,0.020,5,0.0095,0.028,0.074,0.0645,satin,0.13)
+	plate(slide,[Vector2(0.038,0.020),Vector2(0.029,0.084),Vector2(0.018,0.0915),Vector2(-0.056,0.0915),Vector2(-0.082,0.070),Vector2(-0.082,0.020)],0.064,0.005,satin)
+	_ribs(slide,0.020,5,0.0095,0.028,0.074,0.0645,silver,0.13)
 	# Fester Lauf: oben schmal, unten breit, vorn scharf angeschnitten
 	plate(root,[Vector2(-0.080,0.018),Vector2(-0.080,0.066),Vector2(-0.066,0.082),Vector2(-0.262,0.082),Vector2(-0.278,0.066),Vector2(-0.278,0.030),Vector2(-0.262,0.018)],0.060,0.010,satin)
-	plate(root,[Vector2(-0.070,0.080),Vector2(-0.070,0.091),Vector2(-0.250,0.091),Vector2(-0.264,0.080)],0.026,0.003,black)
+	plate(root,[Vector2(-0.070,0.080),Vector2(-0.070,0.091),Vector2(-0.250,0.091),Vector2(-0.264,0.080)],0.026,0.003,satin)
 	for i in 6:
-		Props.box(root,Vector3(0.0275,0.004,0.008),Vector3(0,0.0905,-0.090-i*0.026),satin)
-	_bore(root,0.0205,0.006,Vector3(0,0.050,-0.2775),black)
+		Props.box(root,Vector3(0.0275,0.004,0.008),Vector3(0,0.0905,-0.090-i*0.026),silver)
+	_bore(root,0.0205,0.006,Vector3(0,0.050,-0.2775),silver)
 	_bore(root,0.0145,0.008,Vector3(0,0.050,-0.2790),hole)
 	for side in [-1,1]:
 		# Lange, schräge Fräsung an der Laufseite
-		plate(root,[Vector2(-0.100,0.040),Vector2(-0.112,0.056),Vector2(-0.236,0.056),Vector2(-0.224,0.040)],0.003,0.001,black,side*0.0302)
+		plate(root,[Vector2(-0.100,0.040),Vector2(-0.112,0.056),Vector2(-0.236,0.056),Vector2(-0.224,0.040)],0.003,0.001,silver,side*0.0302)
 	# Rahmen mit kantigem Unterzug
-	plate(root,[Vector2(0.044,0.010),Vector2(0.036,0.020),Vector2(-0.258,0.020),Vector2(-0.248,-0.002),Vector2(-0.176,-0.014),Vector2(-0.030,-0.014),Vector2(0.030,-0.010)],0.058,0.004,black)
+	plate(root,[Vector2(0.044,0.010),Vector2(0.036,0.020),Vector2(-0.258,0.020),Vector2(-0.248,-0.002),Vector2(-0.176,-0.014),Vector2(-0.030,-0.014),Vector2(0.030,-0.010)],0.058,0.004,silver)
 	plate(root,[Vector2(0.040,0.012),Vector2(0.030,-0.024),Vector2(0.044,-0.070),Vector2(0.052,-0.112),Vector2(-0.018,-0.116),Vector2(-0.028,-0.060),Vector2(-0.036,-0.008)],0.052,0.008,rubber)
 	for side in [-1,1]:
 		for i in 6:
 			Props.box(root,Vector3(0.002,0.004,0.046),Vector3(side*0.0262,-0.030-i*0.013,0.004+i*0.0030),black).rotation.x = 0.10
 		_bore(root,0.0065,0.003,Vector3(side*0.0300,0.006,0.006),satin).rotation = Vector3(0,0,PI*0.5)
 	plate(root,[Vector2(0.034,0.034),Vector2(0.046,0.044),Vector2(0.054,0.070),Vector2(0.044,0.076),Vector2(0.036,0.058)],0.014,0.002,satin)
-	_trigger(root,satin,black,-0.024,-0.112,-0.052,true)
+	_trigger(root,satin,silver,-0.024,-0.112,-0.052,true)
 	result.stock_feed = plate(mag,[Vector2(0.038,-0.002),Vector2(0.040,-0.018),Vector2(-0.036,-0.022),Vector2(-0.034,-0.006)],0.054,0.003,black)
 	_finish(root,slide,mag,result,-0.282,0.0925,0.050,satin,1.25)
+
+
+## Glock 18: kantiger, schwarzer Schlitten mit Fenstern, Umschalter hinten, langes Magazin.
+static func _burst(root: Node3D, slide: Node3D, mag: Node3D, result: Dictionary) -> void:
+	var black := Props.material("#14171a",0.35,0.42)
+	var frame := Props.material("#292d31",0.12,0.7)
+	var steel := Props.material("#525d63",0.64,0.36)
+	var bright := Props.material("#aab1af",0.65,0.32)
+	plate(slide,[Vector2(0.020,0.019),Vector2(0.020,0.062),Vector2(0.016,0.0665),Vector2(-0.216,0.0665),Vector2(-0.226,0.058),Vector2(-0.226,0.030),Vector2(-0.218,0.019)],0.052,0.004,black)
+	_ribs(slide,0.012,6,0.0085,0.026,0.058,0.0525,steel)
+	for z: float in [-0.128,-0.172]:
+		# Fenster im Schlitten, darin der blanke Lauf
+		plate(slide,[Vector2(z+0.016,0.045),Vector2(z+0.012,0.059),Vector2(z-0.016,0.059),Vector2(z-0.012,0.045)],0.0532,0.0008,steel)
+	_bore(slide,0.0125,0.010,Vector3(0,0.042,-0.226),steel)
+	_bore(root,0.0080,0.004,Vector3(0,0.042,-0.2305),Props.material("#050607"))
+	_bore(slide,0.0065,0.058,Vector3(0,0.050,0.010),bright).rotation = Vector3(0,0,PI*0.5)
+	plate(root,[Vector2(0.034,0.012),Vector2(0.022,0.020),Vector2(-0.204,0.020),Vector2(-0.204,-0.004),Vector2(-0.194,-0.012),Vector2(-0.120,-0.012),Vector2(-0.110,-0.006),Vector2(-0.030,-0.010)],0.046,0.004,frame)
+	plate(root,[Vector2(0.032,0.010),Vector2(0.030,-0.026),Vector2(0.046,-0.074),Vector2(0.048,-0.106),Vector2(-0.016,-0.110),Vector2(-0.024,-0.060),Vector2(-0.034,-0.006)],0.048,0.007,frame)
+	for side in [-1,1]:
+		plate(root,[Vector2(0.020,-0.018),Vector2(0.034,-0.072),Vector2(0.036,-0.096),Vector2(-0.008,-0.098),Vector2(-0.018,-0.022)],0.004,0.001,black,side*0.0235)
+	_trigger(root,bright,frame,-0.022,-0.102,-0.044,true)
+	result.stock_feed = plate(mag,[Vector2(0.030,0.010),Vector2(0.050,-0.120),Vector2(-0.006,-0.128),Vector2(-0.026,0.006)],0.040,0.003,black)
+	plate(result.stock_feed,[Vector2(0.054,-0.116),Vector2(0.056,-0.130),Vector2(-0.008,-0.138),Vector2(-0.010,-0.124)],0.046,0.002,frame)
+	_finish(root,slide,mag,result,-0.232,0.066,0.042,black)
 
 
 ## Großes Magazin und Kompensator, wie sie jede Pistole braucht.
@@ -208,3 +235,64 @@ static func _finish(root: Node3D, slide: Node3D, mag: Node3D, result: Dictionary
 	result.muzzle_at = muzzle
 	result.top_at = top
 	result.muzzle_y = high
+
+
+## Revolver: Rahmen aus einem Stück, drehbare Trommel (magazine), Lauf im eigenen Gelenk (slide), Hahn und Griffschalen.
+static func revolver(root: Node3D, id: StringName) -> Dictionary:
+	var golden := id==&"gold_revolvers"
+	var frontier := id==&"single_revolver"
+	var body := Props.material("#f0c04c",0.42,0.24) if golden else Props.material("#b9b4a8",0.65,0.30) if frontier else Props.material("#20252b",0.5,0.32)
+	var trim := Props.material("#b57f1e",0.45,0.30) if golden else Props.material("#9a7a3a",0.6,0.36) if frontier else Props.material("#59636b",0.6,0.34)
+	var grip := Props.material("#432525",0.08,0.45) if golden else Props.material("#e8dec4",0.0,0.5) if frontier else Props.material("#15171a",0.0,0.95)
+	var inlay := Props.material("#dca737",0.42,0.26) if golden else Props.material("#b8872f",0.6,0.35) if frontier else Props.material("#7d1118",0.1,0.6)
+	var hole := Props.material("#050607")
+	var long := 0.205 if frontier else 0.235 if golden else 0.095
+	var end := -0.092-long
+	# Rahmen: umschließt die Trommel mit Steg oben und unten
+	plate(root,[Vector2(0.040,-0.002),Vector2(0.034,0.040),Vector2(0.022,0.064),Vector2(0.014,0.0725),Vector2(-0.020,0.0725),Vector2(-0.098,0.0725),Vector2(-0.108,0.060),Vector2(-0.108,0.004),Vector2(-0.096,-0.006),Vector2(-0.030,-0.008)],0.026,0.004,body)
+	plate(root,[Vector2(0.038,0.002),Vector2(0.032,0.042),Vector2(0.014,0.060),Vector2(-0.034,0.060),Vector2(-0.034,0.004),Vector2(-0.024,-0.006)],0.044,0.007,body)
+	var barrel := Props.pivot(root,Vector3.ZERO)
+	_bore(barrel,0.0165,long+0.006,Vector3(0,0.046,-0.092-long*0.5+0.003),body)
+	_bore(barrel,0.0088,0.003,Vector3(0,0.046,end-0.001),hole)
+	if frontier:
+		_bore(barrel,0.0085,long*0.62,Vector3(-0.008,0.026,-0.092-long*0.30),body)
+		plate(barrel,[Vector2(-0.092-long*0.56,0.018),Vector2(-0.092-long*0.56,0.046),Vector2(-0.092-long*0.63,0.046),Vector2(-0.092-long*0.63,0.018)],0.014,0.002,trim,-0.006)
+	else:
+		# Voller Unterlauf und belüftete Schiene
+		plate(barrel,[Vector2(-0.092,0.014),Vector2(-0.092,0.044),Vector2(end+0.004,0.044),Vector2(end+0.004,0.030),Vector2(end+0.020,0.014)],0.024,0.004,body)
+	plate(barrel,[Vector2(-0.092,0.056),Vector2(-0.092,0.0725),Vector2(end+0.020,0.0705),Vector2(end+0.006,0.056)],0.013,0.002,body)
+	plate(root,[Vector2(0.026,0.040),Vector2(0.040,0.050),Vector2(0.052,0.072),Vector2(0.042,0.080),Vector2(0.032,0.066),Vector2(0.022,0.060)],0.011,0.002,trim)
+	# Griff
+	if frontier:
+		plate(root,[Vector2(0.036,0.010),Vector2(0.048,-0.020),Vector2(0.066,-0.070),Vector2(0.086,-0.100),Vector2(0.078,-0.112),Vector2(0.026,-0.110),Vector2(0.012,-0.060),Vector2(-0.012,-0.006)],0.040,0.010,grip)
+	elif golden:
+		plate(root,[Vector2(0.036,0.010),Vector2(0.040,-0.024),Vector2(0.060,-0.080),Vector2(0.070,-0.112),Vector2(0.008,-0.116),Vector2(-0.002,-0.060),Vector2(-0.018,-0.006)],0.042,0.009,grip)
+		plate(root,[Vector2(0.071,-0.106),Vector2(0.073,-0.118),Vector2(0.006,-0.122),Vector2(0.008,-0.110)],0.044,0.004,inlay)
+	else:
+		plate(root,[Vector2(0.036,0.008),Vector2(0.038,-0.030),Vector2(0.056,-0.078),Vector2(0.056,-0.092),Vector2(0.008,-0.096),Vector2(-0.004,-0.074),Vector2(0.002,-0.054),Vector2(-0.008,-0.040),Vector2(-0.016,-0.006)],0.042,0.009,grip)
+	for side in [-1,1]:
+		_bore(root,0.0075,0.004,Vector3(side*0.0205,-0.050,0.026),inlay).rotation = Vector3(0,0,PI*0.5)
+	_trigger(root,trim,body,-0.014,-0.088,-0.042)
+	if golden:
+		for side in [-1,1]:
+			# Gravierte Bänder an Lauf und Rahmen
+			plate(barrel,[Vector2(-0.104,0.022),Vector2(-0.104,0.034),Vector2(end+0.030,0.034),Vector2(end+0.044,0.022)],0.003,0.001,trim,side*0.0122)
+			plate(root,[Vector2(0.020,0.014),Vector2(0.012,0.046),Vector2(-0.018,0.050),Vector2(-0.024,0.016)],0.003,0.001,trim,side*0.0220)
+	var hinge := Props.pivot(root,Vector3(0,0.037,-0.069))
+	var drum := _bore(hinge,0.0335,0.060,Vector3.ZERO,body)
+	(drum.mesh as CylinderMesh).radial_segments = 24
+	for ring in 6:
+		var angle := TAU*ring/6.0
+		_bore(hinge,0.0072,0.062,Vector3(cos(angle)*0.022,sin(angle)*0.022,0),hole)
+		var flute := Props.box(hinge,Vector3(0.0030,0.010,0.040),Vector3(cos(angle+PI/6.0)*0.0325,sin(angle+PI/6.0)*0.0325,-0.008),trim)
+		flute.rotation.z = angle+PI/6.0
+	Props.tidy(root,str(id),[])
+	# Schnelllader mit sechs Patronen
+	var loader := Props.pivot(hinge,Vector3(0,0,0.014))
+	for ring in 6:
+		var angle := TAU*ring/6.0
+		_bore(loader,0.0064,0.044,Vector3(cos(angle)*0.022,sin(angle)*0.022,0),Props.material("#c79a45",0.7,0.3))
+	_bore(loader,0.0310,0.007,Vector3(0,0,0.025),Props.material("#1b1f23",0.3,0.5))
+	_bore(loader,0.0100,0.022,Vector3(0,0,0.037),trim)
+	loader.hide()
+	return {"slide":barrel,"magazine":hinge,"rounds":[loader],"lamp_at":Vector3(0,0.006,end+0.050)}

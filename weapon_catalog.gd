@@ -132,10 +132,16 @@ static func weapon(id: StringName) -> Dictionary:
 	var style: StringName = row[STYLE]
 	var shotgun := style in [&"pump", &"tube", &"break"]
 	var sidearm := style in [&"pistol", &"revolver"]
-	var reload := 1.10
-	if style in [&"revolver", &"lever", &"pump", &"tube"]:
+	var reload := 1.70
+	if style == &"pistol":
+		reload = 1.60 if id == &"deagle" else 1.25
+	elif style == &"smg":
 		reload = 1.55
-	elif style in [&"belt", &"mounted", &"launcher", &"flamethrower"]:
+	elif style in [&"revolver", &"lever", &"bolt", &"break"]:
+		reload = 1.90
+	elif style in [&"belt", &"mounted"]:
+		reload = 3.10
+	elif style in [&"launcher", &"flamethrower"]:
 		reload = 2.45
 	if id in PAIRS:
 		reload = 2.30
