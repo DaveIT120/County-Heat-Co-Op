@@ -52,6 +52,26 @@ const PEOPLE := {
 		"look":{"police":true,"uniform":"kranich"},"guns":[],"loot":[[&"gold_revolvers",100]]},
 	&"psycho":{"group":4,"name":"Maskierter Mörder","life":130,"rarity":4,"where":"Sehr selten zwischen den Passanten","text":"Schleicht jemandem hinterher, bis keiner hinsieht. Wer ihn stoppt, wird belohnt.",
 		"look":{"sets":["h_haube","b_mantel","x_axt"],"tint":"#5a1f1f"},"guns":[],"loot":[[&"cash_bundle",100],[&"gold_watch",20],[&"watch",12]]},
+	&"blitzer":{"group":0,"name":"Blitzer","life":140,"rarity":3,"where":"Ab drei Sternen zwischen den Streifen","text":"Trägt einen Akku auf dem Rücken. Lädt hörbar auf und schickt dann einen Blitz. Geh vorher in Deckung.",
+		"look":{"sets":["h_visier","b_swat"],"tint":"#2f7f9a","kit":true},"guns":[],"loot":[[&"prod",35],[&"tactical_gloves",40],[&"cash_bundle",100],[&"gold_watch",20],[&"watch",12]]},
+	&"rammbock":{"group":0,"name":"Rammbock","life":320,"rarity":4,"where":"Ab drei Sternen, selten allein","text":"Stürmt geradeaus und wirft jeden um. Weich aus: Läuft er gegen eine Wand, ist er benommen und ungeschützt.",
+		"look":{"sets":["h_swat","b_swat"],"tint":"#6a5a2a","kit":true},"guns":[],"loot":[[&"heavy_vest",60],[&"sledge",30],[&"cash_bundle",100],[&"gold_watch",20],[&"watch",12]]},
+	&"nadel":{"group":0,"name":"Nadel","life":100,"rarity":4,"where":"Ab drei Sternen, weit weg vom Geschehen","text":"Zielt knapp zwei Sekunden mit rotem Laser. Der Laser hängt hinterher, Bewegung und Deckung retten dich.",
+		"look":{"sets":["h_haube","b_streife"],"tint":"#4a5a3a","kit":true},"guns":[&"bolt_rifle"],"loot":[[&"scope",30],[&"cash_bundle",100],[&"gold_watch",20],[&"watch",12]]},
+	&"nebelkraehe":{"group":0,"name":"Nebelkrähe","life":130,"rarity":3,"where":"Ab drei Sternen","text":"Wirft Rauch und kommt mit der Flinte hindurch. Ihr Gasfilter macht ihr nichts aus dem Nebel.",
+		"look":{"sets":["h_gas","b_swat"],"tint":"#59636b","kit":true},"guns":[&"pump_shotgun"],"loot":[[&"smoke_grenade",80],[&"cash_bundle",100],[&"gold_watch",20],[&"watch",12]]},
+	&"zuendler":{"group":2,"name":"Zündler","life":150,"rarity":4,"where":"In Bandenvierteln, sobald gekämpft wird","text":"Flammenwerfer auf kurze Strecke, selbst feuerfest. Nach seinem Tod geht der Tank hoch, also Abstand.",
+		"look":{"sets":["h_brand","b_leder"],"tint":"#c2561c","kit":true},"guns":[],"loot":[[&"gas_cartridge",90],[&"molotov",50],[&"flamethrower",6],[&"cash_bundle",100],[&"gold_watch",20],[&"watch",12]]},
+	&"knallfrosch":{"group":2,"name":"Knallfrosch","life":110,"rarity":3,"where":"In Bandenvierteln, sobald gekämpft wird","text":"Wirft Granaten aus der Entfernung. Aus der Nähe fällt ihm nichts mehr ein.",
+		"look":{"sets":["h_irokese","b_weste","x_patronen"],"tint":"#a3212b","kit":true},"guns":[],"loot":[[&"grenade",85],[&"flashbang",35],[&"cash_bundle",100],[&"gold_watch",20],[&"watch",12]]},
+	&"einpeitscher":{"group":2,"name":"Einpeitscher","life":130,"rarity":3,"where":"In Bandenvierteln, sobald gekämpft wird","text":"Brüllt durchs Megafon, heilt damit alle ringsum und treibt sie an. Zuerst ausschalten.",
+		"look":{"sets":["h_grinsen","b_samt"],"tint":"#6d3a8a","kit":true},"guns":[],"loot":[[&"first_aid",60],[&"gold_ingot",20],[&"cash_bundle",100],[&"gold_watch",20],[&"watch",12]]},
+	&"fallensteller":{"group":4,"name":"Fallensteller","life":140,"rarity":4,"where":"Selten, wenn man mit Maske unterwegs ist","text":"Schießt ein Netz dorthin, wo du gerade stehst. Hängst du drin, reiß dich mit der Benutzen-Taste los.",
+		"look":{"sets":["h_klappe","b_pelz","x_schal"],"tint":"#5b6b3a","kit":true},"guns":[],"loot":[[&"baton",50],[&"crossbow",12],[&"ammo_arrow",60],[&"cash_bundle",100],[&"gold_watch",20],[&"watch",12]]},
+	&"kettenhund":{"group":4,"name":"Kettenhund","life":230,"rarity":4,"where":"Selten, wenn man mit Maske unterwegs ist, eher nachts","text":"Man hört ihn, bevor man ihn sieht. Harte Treffer bringen ihn aus dem Tritt.",
+		"look":{"sets":["h_eisen","b_kutte","x_kette"],"tint":"#7a2a1c","kit":true},"guns":[],"loot":[[&"chainsaw",100],[&"cleaver",25],[&"cash_bundle",100],[&"gold_watch",20],[&"watch",12]]},
+	&"schattenklinge":{"group":4,"name":"Schattenklinge","life":120,"rarity":5,"where":"Selten, wenn man mit Maske unterwegs ist, eher nachts","text":"Löst sich in Rauch auf und steht hinter dir. Sofort umdrehen oder losrennen.",
+		"look":{"sets":["h_witwe","b_mantel"],"tint":"#2a2438","kit":true},"guns":[],"loot":[[&"katana",20],[&"smoke_grenade",50],[&"cash_bundle",100],[&"gold_watch",20],[&"watch",12]]},
 	&"agent_null":{"group":4,"name":"Agent Null","life":0,"rarity":5,"where":"Hinter einer Metalltür mit Zahlencode","text":"Offiziell gibt es ihn nicht. Den Raum auch nicht.",
 		"look":{"color":"#23272c","face":{"skin":1,"hair":0,"cut":0,"face":0,"eyes":1},"outfit":{&"shirt":&"navy_suit",&"pants":&"suit_pants",&"shoes":&"dress_shoes",&"eyewear":&"sunglasses"},"dyes":{&"navy_suit":"#23272c",&"suit_pants":"#23272c"}},"guns":[],"loot":[[&"spy_watch",100]]},
 }
@@ -180,7 +200,7 @@ static func kind_of(actor: Node3D, world: Node3D) -> StringName:
 		return &"psycho"
 	if actor.has_meta("extra"):
 		var kind: StringName = world.extras.all.get(actor.get_meta("extra"),{}).get("kind",&"")
-		if kind in [&"crooked",&"bodyguard"]:
+		if kind in [&"crooked",&"bodyguard"] or actor.has_meta("villain"):
 			return kind
 		if kind==&"gang_double":
 			return &""
@@ -218,6 +238,11 @@ static func model(root: Node3D, id: StringName) -> Node3D:
 	var dress: String = look.get("uniform","")
 	var coat := Color(look.get("color",{"security":"#364954","military":"#566349","swat_shield":"#0e0f11","swat_medic":"#9c1c1c","swat":"#303740","mafia":"#28282d","fbi":"#141d2b","ghost":"#0d0e10"}.get(dress,"#354e75" if look.get("police",false) else "#3a3f45")))
 	body.build(coat,look.get("police",false),dress,face)
+	if look.get("kit",false):
+		var Villains := load("res://county_villains.gd")
+		Villains.dress(body,bare(id))
+		if Villains.KINDS[bare(id)].tool!=&"":
+			body.set_carried_item(Villains.KINDS[bare(id)].tool)
 	if look.has("outfit"):
 		body.set_outfit(look.outfit,look.get("dyes",{}))
 	var guns: Array = who.get("guns",[])

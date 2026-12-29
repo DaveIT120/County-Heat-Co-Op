@@ -76,6 +76,19 @@ def inline():
     found["boss"] = set(strings(text[text.index("const LAST_WORDS"):text.index("func _finale")]))
     text = open(os.path.join(ROOT, "county_characters.gd"), encoding="utf-8").read()
     found["mood"] = {s for row in text[text.index("const MOODS"):text.index("const LIMIT")].splitlines() if "[[" not in row for s in strings(row.split(",[", 1)[1] if ",[" in row else "")}
+    # Spezialgegner und Hausbewohner: Stimme steht in KINDS
+    text = open(os.path.join(ROOT, "county_villains.gd"), encoding="utf-8").read()
+    for voice, lines in re.findall(r'"voice":"(\w+)".*?"lines":\[(.*?)\]\}', text, re.S):
+        found.setdefault("+" + voice, set()).update(strings(lines))
+    text = open(os.path.join(ROOT, "house_guests.gd"), encoding="utf-8").read()
+    voices = dict(re.findall(r'&"(\w+)":\{"name":"[^"]+","voice":"(\w+)"', text))
+    func = ""
+    for row in text.splitlines():
+        hit = re.match(r"func _(?:think_)?(\w+)", row)
+        func = hit.group(1) if hit else func
+        who = voices.get("sammlerin" if func == "watch" else func)
+        if who and ("_say(record,[" in row or "extras.say(record," in row):
+            found.setdefault("+" + who, set()).update(s for s in strings(row) if len(s) > 4)
     return found
 
 
@@ -107,6 +120,9 @@ def main():
             texts.setdefault(role["voice"], set()).update(role.get("beg", []))
             for block in role.get("says", {}).values():
                 texts[role["voice"]].update(block)
+    for who, lines in code.items():
+        if who.startswith("+"):
+            texts.setdefault(who[1:], set()).update(lines)
     os.makedirs(OUT, exist_ok=True)
     loaded, table, joined, at = {}, {}, bytearray(), 0
     for who, lines in texts.items():

@@ -1,4 +1,4 @@
-"""Armbrust, anlaufende Minigun, Bratpfanne und Viehtreiber, selbst berechnet (keine fremden Aufnahmen)."""
+"""Armbrust, anlaufende Minigun, Bratpfanne, Viehtreiber und Kettensäge, selbst berechnet (keine fremden Aufnahmen)."""
 import numpy as np, wave, os
 R=44100; rng=np.random.default_rng(11); OUT=os.path.join(os.path.dirname(__file__),"../../assets/audio/arms/")
 def low(x,f):
@@ -26,3 +26,8 @@ save("pan_gong",x,0.7)
 n=int(0.42*R); t=np.arange(n)/R; gate=(np.sin(2*np.pi*100*t)>0.35).astype(float)*(0.6+0.4*rng.random(n))
 x=(rng.standard_normal(n)*0.8+np.sign(np.sin(2*np.pi*100*t))*0.5)*gate*np.exp(-t*2.2); x=x-low(x,700)
 save("prod_zap",x,0.55)
+for name,rate,dur,grit in [("saw_idle",62,1.55,0.5),("saw_cut",128,1.55,1.0)]:
+    n=int(dur*R); t=np.arange(n)/R; f=rate*(1+0.05*np.sin(2*np.pi*3.1*t)+0.03*rng.random()); p=np.cumsum(f)/R
+    x=np.tanh(3.0*(np.mod(p,1)-0.5)*np.exp(-np.mod(p,1)*3))+0.5*np.tanh(2*np.sin(2*np.pi*2.0*p))+0.35*np.sin(2*np.pi*5*p)
+    x+=low(rng.standard_normal(n),3000)*grit*(0.5+0.5*np.mod(p,1)); e=np.minimum(1,t/0.05)*np.minimum(1,(dur-t)/0.18)
+    save(name,low(x,3600)*e,0.6)

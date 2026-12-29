@@ -10,7 +10,7 @@ const OUTLINE := preload("res://outline.gdshader")
 const Voices := preload("res://voice_bank.gd")
 const SYNC := 0.12
 const TELL := 150.0
-const AMBIENT := [&"hero",&"influencer",&"rich",&"bodyguard",&"drunk",&"granny",&"thief",&"prophet",&"nerd",&"neighbor",&"jogger",&"tourist",&"geek",&"alley"]
+const AMBIENT := [&"hero",&"influencer",&"rich",&"bodyguard",&"drunk",&"granny",&"thief",&"prophet",&"nerd",&"neighbor",&"jogger",&"tourist",&"geek",&"alley",&"schlafwandler",&"sammlerin",&"putzkraft",&"zocker"]
 
 var world: Node3D
 ## id: {id, kind, actor, data (nur Host), label, look, net…}

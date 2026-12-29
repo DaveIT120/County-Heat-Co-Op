@@ -469,13 +469,26 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 
 ## Fist fights: attacks, kick and feints
 - There is no straight punch any more. Hold a mouse button and pull sideways for a hook, down and then up for an uppercut, up and then down for an overhead punch. Pulling alone only winds up (`_load` in `county_brawl.gd`).
+- The damage and balance hit depend on how far the hand was pulled back: 45 % without winding up, 145 % at full pull (`force()`, `_pull`). The ring shows the pull as a band, a filled field and "Wucht … %" (`_draw_pull`). Moving back slowly loses it again.
 - Middle mouse button (`kick`, can be rebound) kicks: a little more damage than a punch and about two thirds of the balance bar. Enemies kick too. Arms in the middle of the ring parry a kick, and the kicker staggers.
 - An enemy covers one direction at all times except while he attacks or staggers. The white arc in the ring and his arms show which one. He follows the player's hand after 0.2 to 0.5 s depending on skill, so a feint opens another side.
 
 ## Shooting through walls
-- `pierce` in `weapon_catalog.gd`: every gun goes through one wall, Deagle and heavy machine gun through two, rockets and flames through none. Walls up to 0.6 m thick, never floors or ceilings (`field_site.gd` `_out_of_wall`).
-- Each wall leaves 35 % of the damage. Nothing is torn off and a head shot is no longer an instant kill. Window panes do not count as walls.
+- `PIERCING` in `weapon_catalog.gd` is a number per gun: 1 for most, 1.3 and 1.5 for stronger ones, 2 for Deagle and heavy machine gun, 3 for sniper rifles, 0 for rockets, flames and flares. A wall costs 1, a floor or ceiling 2 (`FLOOR_COST`). The reinforced muzzle (`piercer`) adds 0.5. Walls count up to 0.6 m thickness (`field_site.gd` `_out_of_wall`).
+- A head shot stays deadly behind every wall the bullet gets through. Body shots keep 35 % per wall, a little more when penetration is left over. Window panes do not count as walls.
 - Police who have just lost sight of a suspect nearby sometimes guess and shoot through the wall (`guess_shot`). About one in ten of those shots hits, for single-digit damage.
 
 ## Cries
 - `county_cries.gd` plays pain, death, punch and burning sounds; the host decides, everybody hears them. Silent kills and head losses stay silent. Built with `tools/voices/make_cries.py` from the Piper voices.
+
+## Ten more guns, five melee weapons, ten heist masks
+- Models: `more_guns.gd` (long guns) and `_flare` in `sidearm_models.gd`. Special behaviour sits in small tables in `weapon_catalog.gd`: `BURSTS` (three shots per pull), `SPIN_UP` (minigun), `HUSHED` (crossbow, silent), `WEIGHT` (slower walking), `SEALED` (no attachments there). The flare gun ignites its target, crossbow bolts can be picked up again. `tests/new_guns.gd`, `tests/gun_models.gd`.
+- Melee traits in `melee_arms.gd`: `crush` (half the damage through a block), `bleed`, `gong` (blocking is free and unbalances him), `shock` (goes through a block). Each has its own finisher from the front (`OWN` in `county_execution.gd`). `tests/new_melee.gd`.
+- Heist masks: items `heist_*` in `outfit_catalog.gd`, shapes in `wearable_models.gd` `_heist`. Always append new masks at the end, the index goes over the network and is limited to 63.
+
+## Special enemies
+- `county_villains.gd`: ten types, each with one announced ability and a counter. Four come with the police from three stars (Blitzer, Rammbock, Nadel, Nebelkrähe), three with a gang that is already fighting (Zündler, Knallfrosch, Einpeitscher), three hunt masked players without stars, at most one every seven minutes (Fallensteller, Kettenhund, Schattenklinge). They ignore players without mask and stars unless attacked.
+- New type: row in `KINDS`, `_do_<kind>`, `drops`, `dress`, an entry in `bestiary.gd`, and the name in `SPAWN_NPCS`. `/spawn rammbock` and so on attack at once. `tests/villains.gd`.
+
+## House guests
+- `house_guests.gd`: about four in ten homes have one of five special residents per day. Sleepwalker (running, shots or bumping wake him), Opa Flinte (asleep in his chair with a sawed-off), collector (intimidate her and she hands over a treasure), cleaner (running over wet floor makes you slip), gamer (hears nothing, but his stream reports masked players after nine seconds in view).

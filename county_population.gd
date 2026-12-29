@@ -23,7 +23,8 @@ const REPLACE_AFTER := 20.0
 ## Wagen ohne lebende Besatzung bleiben mindestens so lange stehen, und solange ein Spieler in der Nähe ist.
 const DESERTED_TIME := 180.0
 const DESERTED_LIMIT := 8
-const SPAWN_NPCS := ["npc","civilian","armed_civilian","police","stash_guard","armored_guard","shady_dealer","hero","hero_taser","influencer","rich","drunk","granny","thief","prophet","fbi_ghost"]
+const SPAWN_NPCS := ["npc","civilian","armed_civilian","police","stash_guard","armored_guard","shady_dealer","hero","hero_taser","influencer","rich","drunk","granny","thief","prophet","fbi_ghost",
+	"blitzer","rammbock","nadel","nebelkraehe","zuendler","knallfrosch","einpeitscher","fallensteller","kettenhund","schattenklinge","schlafwandler","opa_flinte","sammlerin","putzkraft","zocker"]
 const MAX_CHEAT_NPCS := 16
 ## Schüsse ohne Schalldämpfer: Hörweite im Freien, durch Wände, Dauer und Tempo der Flucht.
 const PANIC_RANGE := 45.0
@@ -2240,6 +2241,12 @@ func cheat_spawn_npc(peer: int, model: String) -> String:
 	if model=="hero_taser" or world.characters.KINDS.has(StringName(model)):
 		world.characters.place(&"hero" if model=="hero_taser" else StringName(model),pose.origin,{"taser":model=="hero_taser"} if model.begins_with("hero") else {})
 		return "%s gespawnt." % model
+	if world.villains.KINDS.has(StringName(model)):
+		world.villains.place(StringName(model),pose.origin,peer).data.angry = true
+		return "%s gespawnt und greift an." % world.villains.KINDS[StringName(model)].name
+	if world.guests.KINDS.has(StringName(model)):
+		world.guests.place(StringName(model),pose.origin,world.city.nearest_building(pose.origin,0.5))
+		return "%s gespawnt." % world.guests.KINDS[StringName(model)].name
 	if model=="fbi_ghost":
 		world.fbi.spawn(pose.origin,player)
 		return "Der Schatten ist da. Ohne Stern verschwindet er wieder."

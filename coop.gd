@@ -103,6 +103,8 @@ var quests: Node3D
 ## Viertel und wem sie gehören: county_gangs.gd
 var gangs: Node3D
 ## Zivilisten mit Eigenheiten: county_characters.gd
+var villains: Node3D
+var guests: Node3D
 var characters: Node3D
 ## Spieler als Ragdoll: county_tumble.gd
 var tumble: Node3D
@@ -251,6 +253,12 @@ func _ready() -> void:
 	characters = preload("res://county_characters.gd").new()
 	add_child(characters)
 	characters.setup(self)
+	villains = preload("res://county_villains.gd").new()
+	add_child(villains)
+	villains.setup(self)
+	guests = preload("res://house_guests.gd").new()
+	add_child(guests)
+	guests.setup(self)
 	gangs = preload("res://county_gangs.gd").new()
 	add_child(gangs)
 	street_cops.setup(self)
@@ -1784,6 +1792,8 @@ func _start_solo(message: String) -> void:
 	secret.reset_session()
 	tumble.reset_session()
 	characters.reset_session()
+	villains.reset_session()
+	guests.reset_session()
 	gangs.reset_session()
 	extras.reset_session()
 	quests.reset_session()
@@ -1852,6 +1862,8 @@ func _host(peer: ENetMultiplayerPeer = null) -> void:
 	secret.reset_session()
 	tumble.reset_session()
 	characters.reset_session()
+	villains.reset_session()
+	guests.reset_session()
 	gangs.reset_session()
 	extras.reset_session()
 	quests.reset_session()
@@ -1921,6 +1933,8 @@ func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
 	secret.reset_session()
 	tumble.reset_session()
 	characters.reset_session()
+	villains.reset_session()
+	guests.reset_session()
 	gangs.reset_session()
 	extras.reset_session()
 	quests.reset_session()
