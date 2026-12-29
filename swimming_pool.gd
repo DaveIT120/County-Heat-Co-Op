@@ -19,6 +19,7 @@ func build(dims: Vector2) -> void:
 	for step in 3:
 		var rise := 0.30+step*0.28
 		_solid(bowl,Vector3(0.95,rise,0.49),Vector3(dims.x/2+0.53+float(2-step)*0.46,rise/2,0),border)
+	preload("res://static_merge.gd").plain(self,[],1000.0)
 	var water := Props.material("#50b5ca",0.15,0.22)
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	water.albedo_color = Color(0.24,0.65,0.78,0.43)

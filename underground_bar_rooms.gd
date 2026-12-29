@@ -216,7 +216,7 @@ func door(root: Node3D,at: Vector3,yaw: float,id: String, tone: String,arched :=
 	root.add_child(instance)
 	instance.position = at
 	instance.rotation.y = yaw
-	instance.build_door(C.WIDTH,C.HEIGHT)
+	instance.build_door(C.WIDTH,C.HEIGHT,0,false)
 	instance.remove_from_group(instance.action)
 	instance._swing.set_meta("interaction",StringName(id))
 	for child in instance.door.get_children():

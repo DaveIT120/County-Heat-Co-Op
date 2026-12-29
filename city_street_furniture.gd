@@ -16,8 +16,10 @@ func build(roads) -> void:
 	glass.emission = Color("#ffd68c")
 	for i in 6:
 		lenses.append(StandardMaterial3D.new())
+		lenses[-1].set_meta("live",true)
 	for i in 2:
 		walk_lenses.append(StandardMaterial3D.new())
+		walk_lenses[-1].set_meta("live",true)
 	for crossing in roads.crossings:
 		for side in [-1,1]:
 			var along: Vector2 = crossing.along * side
@@ -101,6 +103,7 @@ func build(roads) -> void:
 				piece.visibility_range_end = 145
 	_process(0)
 	# Tausende Einzelteile (Masten, Ampeln, Bänke) zu wenigen Meshes zusammenfassen – sieht gleich aus.
+	preload("res://static_merge.gd").plain(self)
 	preload("res://static_merge.gd").merge(self)
 
 

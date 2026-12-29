@@ -53,6 +53,8 @@ func build_hall(land: Node3D) -> void:
 	for i in definitions.size():
 		_track(i,definitions[i])
 	Props.compact_boxes(self)
+	preload("res://static_merge.gd").plain(self,sliding_doors,96.0,true)
+	preload("res://static_merge.gd").merge(self,sliding_doors)
 
 
 func _dome() -> void:

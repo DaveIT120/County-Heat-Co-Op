@@ -44,7 +44,7 @@ var _host_heading := 0.0
 var _host_aim := Vector3.INF
 var _circle: MeshInstance3D
 var _query := PhysicsRayQueryParameters3D.new()
-var _skip := false
+var _drawn := Vector3.INF
 
 
 func _ready() -> void:
@@ -76,7 +76,6 @@ func _ready() -> void:
 	Merge.merge(self,[rotor,tail_rotor])
 	Merge.merge(rotor)
 	Merge.merge(tail_rotor)
-	_skip = slot%2==1
 	angle = slot*TAU/3.0
 	# Nur Kugeln treffen diesen Körper; für Autos, Figuren und Sichtlinien ist er Luft.
 	_body = AnimatableBody3D.new()
@@ -295,10 +294,13 @@ func draw_circle(suspect: Node3D, night: bool) -> void:
 		return
 	if light.visible:
 		light.look_at(aim,Vector3.FORWARD)
-	# Jedes zweite Bild neu abtasten reicht und halbiert die Kosten.
-	_skip = not _skip
-	if not _skip:
-		_circle.mesh = _circle_mesh(footprint(suspect))
+	# Jedes vierte Bild neu abtasten, reihum je Hubschrauber. Dazwischen wandert der Kreis als Ganzes mit.
+	if _drawn.is_finite() and (Engine.get_process_frames()+slot)%4!=0 and aim.distance_squared_to(_drawn)<4.0:
+		_circle.global_position = aim-_drawn
+		return
+	_drawn = aim
+	_circle.global_position = Vector3.ZERO
+	_circle.mesh = _circle_mesh(footprint(suspect))
 
 
 func _circle_mesh(points: PackedVector3Array) -> ArrayMesh:

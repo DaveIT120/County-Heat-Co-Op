@@ -86,6 +86,9 @@ static func _open_sight(parent: Node3D, holo: bool, dark: Material, trim: Materi
 			Props.box(parent, Vector3(0.0010, 0.004, 0.001), Vector3(0, side * 0.017, -0.006), light)
 
 
+static var _housings := {}
+
+
 ## Zielfernrohr wie im echten Leben: Okular, schlankes Rohr mit zwei Verstelltürmen und Ringen, vorn das
 ## geriffelte Objektiv. Gehäuse und Anbauteile sind ein einziges Mesh.
 static func _scope_tube(parent: Node3D, dimensions: Vector3, dark: Material, trim: Material) -> void:
@@ -93,21 +96,24 @@ static func _scope_tube(parent: Node3D, dimensions: Vector3, dark: Material, tri
 	var bell := dimensions.y
 	var eyepiece := dimensions.z
 	var slim := minf(bell,eyepiece)*0.60
-	var turned := Turned.new()
-	var ribs := 0.0016
-	# Von hinten nach vorn: Abstand (Anteil der Länge), Radius, Riffelung.
-	turned.lathe([[0.0,eyepiece*0.94,0.0],[0.012,eyepiece,0.0],[0.17,eyepiece,0.0],[0.19,eyepiece*0.90,0.0],[0.195,eyepiece*1.02,ribs],[0.25,eyepiece*1.02,ribs],
-		[0.255,eyepiece*0.86,0.0],[0.30,slim,0.0],[0.60,slim,0.0],[0.68,bell*0.92,0.0],[0.685,bell,ribs*1.5],[0.95,bell,ribs*1.5],[0.955,bell*0.97,0.0],[1.0,bell*0.97,0.0]],length)
-	var middle := -length*0.45
-	turned.box(Vector3(slim*2.3,slim*2.3,length*0.10),Vector3(0,0,middle))
-	turned.knob(Vector3(0,slim*1.05,middle),Vector3.UP,slim*0.92,slim*1.55)
-	turned.knob(Vector3(slim*1.05,0,middle),Vector3.RIGHT,slim*0.92,slim*1.35)
-	var foot := eyepiece+0.015
-	for at in [-length*0.335,-length*0.565]:
-		turned.band(at,slim*1.24,0.012)
-		turned.box(Vector3(slim*1.5,foot-slim*0.9,0.012),Vector3(0,-(foot+slim*0.9)*0.5,at))
+	# Einmal je Maß gebaut: Jeder Polizist mit Zielfernrohr rechnete es sonst neu.
+	if not _housings.has(dimensions):
+		var turned := Turned.new()
+		var ribs := 0.0016
+		# Von hinten nach vorn: Abstand (Anteil der Länge), Radius, Riffelung.
+		turned.lathe([[0.0,eyepiece*0.94,0.0],[0.012,eyepiece,0.0],[0.17,eyepiece,0.0],[0.19,eyepiece*0.90,0.0],[0.195,eyepiece*1.02,ribs],[0.25,eyepiece*1.02,ribs],
+			[0.255,eyepiece*0.86,0.0],[0.30,slim,0.0],[0.60,slim,0.0],[0.68,bell*0.92,0.0],[0.685,bell,ribs*1.5],[0.95,bell,ribs*1.5],[0.955,bell*0.97,0.0],[1.0,bell*0.97,0.0]],length)
+		var middle := -length*0.45
+		turned.box(Vector3(slim*2.3,slim*2.3,length*0.10),Vector3(0,0,middle))
+		turned.knob(Vector3(0,slim*1.05,middle),Vector3.UP,slim*0.92,slim*1.55)
+		turned.knob(Vector3(slim*1.05,0,middle),Vector3.RIGHT,slim*0.92,slim*1.35)
+		var foot := eyepiece+0.015
+		for at in [-length*0.335,-length*0.565]:
+			turned.band(at,slim*1.24,0.012)
+			turned.box(Vector3(slim*1.5,foot-slim*0.9,0.012),Vector3(0,-(foot+slim*0.9)*0.5,at))
+		_housings[dimensions] = turned.finish()
 	var housing := MeshInstance3D.new()
-	housing.mesh = turned.finish()
+	housing.mesh = _housings[dimensions]
 	# Auch von innen zeichnen, sonst sieht man schräg durch die Rohrwand.
 	var wall: StandardMaterial3D = dark.duplicate()
 	wall.cull_mode = BaseMaterial3D.CULL_DISABLED

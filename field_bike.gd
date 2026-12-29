@@ -30,6 +30,8 @@ func _build() -> void:
 	body_color = Color([ "#b3392f","#2c5f8a","#2f2f33","#d08a2a","#3f7a4d","#7b4aa0"][absi(hash(str(name)))%6])
 	_paint = Props.material(body_color.to_html(),0.36,0.44)
 	_faded_paint = _paint
+	# Lackierbar, darum darf der Lack nicht mit den anderen Farben verschmelzen.
+	_paint.set_meta("live",true)
 	_frame = Props.pivot(self,Vector3.ZERO)
 	_fork = Props.pivot(_frame,Vector3(0,0,-0.62 if not pedal else -0.46))
 	_hood = Props.pivot(_frame,Vector3.ZERO)
@@ -44,6 +46,7 @@ func _build() -> void:
 		_bicycle()
 	else:
 		_motorbike()
+	_weld()
 	_display = _dashboard_label(Vector3(0,1.16,-0.40),18)
 	_instruments = _dashboard_label(Vector3(0,1.13,-0.44),18)
 	_condition_display = _dashboard_label(Vector3(0,1.5,0),20)
@@ -55,6 +58,20 @@ func _build() -> void:
 	_latch.stream = Sounds.track(&"cloth")
 	_blast_audio = _source(Vector3(0,0.7,0),-5.0,38.0)
 	_blast_audio.stream = Sounds.track(&"car_blast")
+
+
+## Rund 45 Einzelteile werden je bewegliche Gruppe zu ein, zwei Meshes.
+func _weld() -> void:
+	const Merge := preload("res://static_merge.gd")
+	var apart: Array = [_fork,_hood]
+	for i in _wheels.size():
+		wheel_entities[i].rubber.set_meta("keep_live",true)
+		apart.append(_wheels[i])
+		Merge.plain(_wheels[i],[],1000.0)
+	if _crank:
+		apart.append(_crank)
+	Merge.plain(_frame,apart,1000.0)
+	Merge.plain(_fork,[_steering],1000.0)
 
 
 ## Vier Radstellen für field_car.gd, zu sehen ist je eine vorn und hinten.

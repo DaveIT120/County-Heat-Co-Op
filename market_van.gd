@@ -67,6 +67,7 @@ func build(manager: Node3D, key: StringName, rate: float) -> void:
 	_vendor.npc_render = true
 	_vendor.build(JACKET,false,"",{"merchant":merchant,"cut":2})
 	_vendor.position = Vector3(-0.52,1.02,-1.46)
+	preload("res://static_merge.gd").plain(self,[_driver_glass,_vendor],1000.0)
 	trunk.name = "BlackMarketTrunk"
 	add_child(trunk)
 

@@ -944,7 +944,7 @@ func _open_doorway(player: CharacterBody3D) -> StringName:
 		_doors_all = get_tree().get_nodes_in_group("room_door")
 		_doors_wait = 0
 	var here := player.global_position
-	var until := mini(_doors_wait+380,_doors_all.size())
+	var until := mini(_doors_wait+140,_doors_all.size())
 	while _doors_wait<until:
 		var door: Variant = _doors_all[_doors_wait]
 		if is_instance_valid(door) and door.is_inside_tree() and door.global_position.distance_squared_to(here)<20.0:
@@ -1045,10 +1045,18 @@ func driven_car(peer: int) -> Car:
 	return car if car and car.driver_id==peer else null
 
 
+## Zu Fuß ist die häufigste Antwort „keins“: Die gilt für den Rest des Schritts.
+var _afoot := {}
+
+
 func occupied_car(peer: int) -> Car:
+	var step := Engine.get_physics_frames()
+	if int(_afoot.get(peer,-1))==step:
+		return null
 	for vehicle in get_tree().get_nodes_in_group("county_vehicle"):
 		if vehicle.has_occupant(peer):
 			return vehicle
+	_afoot[peer] = step
 	return null
 
 

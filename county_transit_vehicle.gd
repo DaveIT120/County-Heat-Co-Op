@@ -107,6 +107,10 @@ func _build_coach(service: String, cabin_length: float, tint: Color, ends: Array
 		driver.position = Vector3(-0.74,0.89,-cabin_length*0.41)
 		driver.animate(0.05,Vector2.ZERO,true,0.0,0.0,0.0,0,1.0,&"",0.0)
 	Props.compact_boxes(self)
+	const Merge := preload("res://static_merge.gd")
+	Merge.plain(self,_doors,1000.0,true)
+	for panel in _doors:
+		Merge.plain(panel,[],1000.0,true)
 	_update_own_doors(1.0)
 
 

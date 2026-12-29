@@ -200,7 +200,10 @@ func _build_portal(at: Vector2, interior: Vector2, width: float) -> void:
 	label.outline_size = 0
 	label.pixel_size = 0.019
 	root.add_child(label)
-
+	Merge.plain(root,[],1000.0)
+	for part in root.get_children():
+		if part is MeshInstance3D:
+			part.visibility_range_end = 700.0
 
 
 func _portal_piece(root: StaticBody3D,at: Vector3,dims: Vector3,angle: float,material: Material) -> void:

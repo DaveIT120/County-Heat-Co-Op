@@ -69,6 +69,7 @@ func setup(host: Node3D) -> void:
 	station = _land.station
 	for spec in station.services:
 		_rail_service(spec)
+	preload("res://static_merge.gd").plain(self,[],256.0)
 	preload("res://static_merge.gd").merge(self,[],256.0)
 	for part in get_children():
 		if part is MeshInstance3D and part.name.begins_with("Zusammengefasst"):
@@ -540,6 +541,9 @@ func _physics_process(delta: float) -> void:
 	for line in lines:
 		if line.has("rail"):
 			line.display_distance = float(line.rail_distance) if line.stop >= 0 else lerpf(float(line.display_distance),float(line.rail_distance),factor)
+		# Unsichtbar weit weg: Der Fahrplan läuft in _drive() weiter, das Bild braucht nur jede Achtelsekunde eins.
+		if not line.get("near",true) and (Engine.get_physics_frames()+hash(line.code))%8!=0:
+			continue
 		line.display = line.display.lerp(line.position, factor)
 		line.display_yaw = lerp_angle(line.display_yaw, line.heading, factor)
 		if is_finite(line.height):
@@ -556,6 +560,7 @@ func _place(line: Dictionary, force := false) -> void:
 		if origin.distance_squared_to(at) < 225.0*225.0:
 			nearby = true
 			break
+	line.near = nearby
 	if vehicle.visible != nearby:
 		vehicle.visible = nearby
 	if not nearby:

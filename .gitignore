@@ -1,3 +1,5 @@
 .godot/
 /bin/
 __pycache__/
+deck_report.txt
+leistung.log

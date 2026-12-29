@@ -63,17 +63,30 @@ static func cap_range(root: Node, limit: float) -> void:
 
 
 func _limit_speck(mesh: GeometryInstance3D) -> void:
-	if mesh is Label3D or mesh.visibility_range_end > 0.0 or mesh.visibility_range_begin > 0.0:
+	if mesh is Label3D:
 		return
 	var size := (mesh.global_transform * mesh.get_aabb()).size.length()
 	if size <= 0.0 or size > 6.0:
 		return
+	var casts := mesh.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Der Schatten von Knöpfen, Pupillen, Spiegeln oder Radmuttern liegt im Schatten des Ganzen.
+	if casts and size < 0.16:
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var walk: Node = mesh.get_parent()
 	while walk:
-		if walk is SubViewport or walk is Camera3D or walk.is_in_group("county_actor") or walk.has_method("raise_hands"):
+		if walk.has_method("raise_hands"):
+			# Passanten und Beamte werfen den Schatten eines einzigen unsichtbaren Körpers (crew_model.gd build).
+			if casts and walk.get("npc_render"):
+				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			return
+		if walk is SubViewport or walk is Camera3D or walk.is_in_group("county_actor"):
+			return
+		if casts and size < 0.98 and walk.is_in_group("county_vehicle") and not walk.is_in_group("two_wheeler"):
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			break
 		walk = walk.get_parent()
-	mesh.visibility_range_end = maxf(SPECK_MIN, size * SPECK)
+	if mesh.visibility_range_end <= 0.0 and mesh.visibility_range_begin <= 0.0:
+		mesh.visibility_range_end = maxf(SPECK_MIN, size * SPECK)
 
 
 func _limit_label(node: Node) -> void:

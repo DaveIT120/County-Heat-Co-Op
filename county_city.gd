@@ -116,6 +116,7 @@ func build(land, roads) -> void:
 	_fill_public_spaces(roads)
 	preload("res://city_public_spaces.gd").new().bridge_park(self,bridge_lawn.get_center())
 	# Parks, Plätze und Sportfelder bestehen aus rund 1000 festen Einzelteilen.
+	preload("res://static_merge.gd").plain(self)
 	preload("res://static_merge.gd").merge(self)
 	_build_old_town(roads)
 

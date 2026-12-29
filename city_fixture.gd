@@ -20,7 +20,7 @@ func _enter_tree() -> void:
 	add_to_group("lockable")
 
 
-func build_door(width: float, height: float, season := 0) -> void:
+func build_door(width: float, height: float, season := 0, weld := true) -> void:
 	kind = "door"
 	doorway_width = width
 	var cell := Vector3i((global_position*10).round())
@@ -35,9 +35,12 @@ func build_door(width: float, height: float, season := 0) -> void:
 	Props.solid_box(_swing, Vector3(width, height, 0.095), Vector3(width/2,height/2,0))
 	Props.box(door, Vector3(width, height, 0.095), Vector3(width/2,height/2,0), Props.material("#855d48"))
 	for side in [-1,1]:
-		var handle := Props.box(door, Vector3(0.13,0.055,0.09), Vector3(width-0.18,1.00,side*0.08), Props.material("#c8ad74"))
-		handle.visibility_range_end = 48.0
-		handle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		Props.box(door, Vector3(0.13,0.055,0.09), Vector3(width-0.18,1.00,side*0.08), Props.material("#c8ad74"))
+	if weld:
+		_weld(door,StringName("door_%.2f_%.2f" % [width,height]))
+	for leaf in door.get_children():
+		if leaf is MeshInstance3D:
+			leaf.visibility_range_end = 340.0
 	var state = get_tree().get_first_node_in_group("city_loot_state")
 	if state and state.states.has(action):
 		apply(state.states[action])
@@ -89,9 +92,47 @@ func build(type: String, seed_value: int, property_kind := "house", fixed_reward
 				# Unten ist Platz für eine Leiche (county_body_storage.gd).
 				add_to_group("body_container")
 			show_unsearched_loot(h+.22)
+			_weld(self,StringName(kind+"_body"),[door,_loot_marker])
+			_weld(door,StringName(kind+"_leaf"))
+			# Drinnen: Die Sonne kommt nicht an die Schränke, ihr Schatten kostete nur Zeit.
+			for part in find_children("*","MeshInstance3D",true,false):
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if part!=_loot_marker:
+					part.visibility_range_end = 74.0
+	if kind in ["loose","painting","vase"]:
+		for part in find_children("*","MeshInstance3D",true,false):
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var state = get_tree().get_first_node_in_group("city_loot_state")
 	if state and state.states.has(action):
 		apply(state.states[action])
+
+
+## Alle Bretter und Beschläge werden ein Mesh. Gleiche Möbel teilen sich dasselbe.
+static var _welded := {}
+
+
+func _weld(under: Node3D, key: StringName, skip: Array = []) -> void:
+	var parts: Array = []
+	_loose_parts(under,under,Transform3D.IDENTITY,skip,parts)
+	if parts.is_empty():
+		return
+	const Merge := preload("res://static_merge.gd")
+	if not _welded.has(key):
+		_welded[key] = Merge.bake(parts,true)
+	for part in parts:
+		part[3].get_parent().remove_child(part[3])
+		part[3].queue_free()
+	Props.piece(under,_welded[key],Vector3.ZERO,Merge.plain_skin())
+
+
+static func _loose_parts(root: Node3D, node: Node, pose: Transform3D, skip: Array, parts: Array) -> void:
+	for child in node.get_children():
+		if child in skip or not child is Node3D:
+			continue
+		var there: Transform3D = pose*child.transform
+		if child is MeshInstance3D:
+			parts.append([child.mesh,0,there,child,child.material_override])
+		_loose_parts(root,child,there,skip,parts)
 
 
 func _container_panel(size: Vector3, at: Vector3, material: Material) -> void:

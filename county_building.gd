@@ -265,6 +265,7 @@ func _build_rear_wall() -> void:
 	var above := Vector3(x,(ground_height+2.42)/2,front)
 	props.box(_rear_shell,lintel,above,material)
 	props.solid_box(_rear_shell,lintel,above)
+	preload("res://static_merge.gd").merge(_rear_shell,[rear_door],1000.0)
 
 
 func add_door(parent: Node3D, at: Vector3, yaw: float, width: float, height: float, epoch := 0) -> Fixture:
@@ -273,6 +274,11 @@ func add_door(parent: Node3D, at: Vector3, yaw: float, width: float, height: flo
 	door.rotation.y = yaw
 	parent.add_child(door)
 	door.build_door(width, height, epoch)
+	if parent!=_rear_shell and parent.has_meta("layout_epoch"):
+		# Zimmertür: von draußen nur durch Fenster zu sehen, und Sonne fällt keine darauf.
+		for leaf in door.find_children("*","MeshInstance3D",true,false):
+			leaf.visibility_range_end = 78.0
+			leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return door
 
 

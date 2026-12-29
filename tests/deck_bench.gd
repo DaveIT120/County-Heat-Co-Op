@@ -5,7 +5,11 @@ var w: Node3D
 var p: CharacterBody3D
 var root: Window
 func _ready() -> void: go.call_deferred()
-func out(t: String) -> void: print(t)
+var log_file: FileAccess
+func out(t: String) -> void:
+	print(t)
+	if not log_file: log_file = FileAccess.open("res://deck_report.txt",FileAccess.WRITE)
+	if log_file: log_file.store_line(t); log_file.flush()
 func frames(n: int) -> void:
 	for i in n: await get_tree().process_frame
 func gauge(label: String, count := 90) -> Dictionary:
@@ -18,7 +22,7 @@ func gauge(label: String, count := 90) -> Dictionary:
 		cpu += RenderingServer.viewport_get_measured_render_time_cpu(view)+RenderingServer.get_frame_setup_time_cpu(); gpu += RenderingServer.viewport_get_measured_render_time_gpu(view)
 		draws += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME); proc += Performance.get_monitor(Performance.TIME_PROCESS)*1000.0; phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0
 	var ms := (last-start)/1000.0/count; list.sort()
-	if label!="": out("%-30s %5.1f FPS  Bild %5.1f  schlecht(95%%) %5.1f  max %5.1f | Zeichnen CPU %5.1f GPU %5.1f | Prozess %5.1f Physik %5.1f | Draws %5d Prim %5dk" % [label,1000.0/ms,ms,list[int(count*0.95)],list[count-1],cpu/count,gpu/count,proc/count,phys/count,draws/count,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)/1000])
+	if label!="": out("%-30s %5.1f FPS  Bild %5.1f  schlecht(95%%) %5.1f  max %5.1f | Zeichnen CPU %5.1f GPU %5.1f | Prozess %5.1f Physik %5.1f | Draws %5d Prim %5dk" % [label,1000.0/ms,ms,list[int(count*0.95)],list[count-1],cpu/count,gpu/count,proc/count,phys/count,draws/count,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)/1000.0])
 	return {"ms":ms,"cpu":cpu/count,"gpu":gpu/count}
 func at(place: Vector3, yaw: float) -> void:
 	p.teleport_on_foot(place); p._view_yaw = yaw; p.rotation.y = yaw; p._sync_cameras(); await frames(150)

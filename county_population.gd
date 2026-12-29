@@ -4525,10 +4525,19 @@ func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: 
 	return movement
 
 
+var _sidestep_frame := -1
+
+
 ## An Möbeln oder einer Mauerkante hängen geblieben: an ihr entlang, bis der Weg zum nächsten Punkt frei ist.
 func _sidestep(actor: Citizen, waypoint: Vector3) -> bool:
-	if actor.nav_blocked<0.75:
+	# 128 Probeschritte: höchstens einer je Bild, die anderen kommen im nächsten dran.
+	if actor.nav_blocked<0.75 or _sidestep_frame==Engine.get_physics_frames():
 		return false
+	var now := Time.get_ticks_msec()
+	if now<int(actor.get_meta("sidestep_at",0)):
+		return false
+	actor.set_meta("sidestep_at",now+300)
+	_sidestep_frame = Engine.get_physics_frames()
 	var best := Vector3.INF
 	var shortest := INF
 	var toward := (waypoint-actor.global_position).slide(Vector3.UP).normalized()
