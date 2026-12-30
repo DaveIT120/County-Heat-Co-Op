@@ -569,7 +569,8 @@ func _refresh() -> void:
 	# Neue Zeile → die Figur spricht sie (KI-Stimme), jede Zeile nur einmal.
 	if _line!=_spoken and not _line.is_empty() and dialog.visible:
 		_spoken = _line
-		Voice.say(self, str(character.NAME), _line)
+		if not Voice.scene:
+			Voice.say(self, str(character.NAME), _line)
 	elif _line.is_empty():
 		_spoken = ""
 	var me := multiplayer.get_unique_id()

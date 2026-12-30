@@ -641,6 +641,33 @@ static func _bounds(root: Node3D, skip: Array) -> AABB:
 	return result if not first else AABB(Vector3(-0.12,0,-0.12),Vector3(0.24,0.27,0.24))
 
 
+## Vom Spieler gesetzt: wo im Doppelschritt die Füße gerade sind (0 bis TAU, -1 = steht) und Umläufe je Meter.
+var step_phase := -1.0
+var step_rate := 1.67
+
+
+## Wie weit diese Hand gerade vorn ist, 0 bis 1. Die Arme schwingen gegengleich, weich an den Umkehrpunkten.
+func _swing_of(side: float) -> float:
+	return 0.5 + 0.5 * sin(_phase + (PI if side > 0.0 else 0.0))
+
+
+## Freie Hände: im Stand locker im Bild, beim Gehen hängen sie tiefer und pendeln, beim Rennen pumpen sie angewinkelt:
+## vorn bis vor die Brust, hinten aus dem Bild.
+func _free_hand(side: float, low: float) -> Vector3:
+	var ahead := _swing_of(side)
+	var idle := Vector3(side * 0.21, -0.325 + low * 0.047, -0.57)
+	var walk := Vector3(side * lerpf(0.25, 0.20, ahead), lerpf(-0.425, -0.350, ahead * ahead) + low * 0.04, lerpf(-0.42, -0.60, ahead))
+	var run := Vector3(side * lerpf(0.30, 0.150, ahead), lerpf(-0.46, -0.215, smoothstep(0.0, 1.0, ahead)), lerpf(-0.33, -0.55, ahead))
+	return idle.lerp(walk, minf(_motion * 1.15, 1.0)).lerp(run, smoothstep(0.0, 1.0, _running))
+
+
+func _free_turn(side: float) -> Vector3:
+	var ahead := _swing_of(side)
+	var walk := Vector3(lerpf(-0.16, 0.10, ahead), side * 0.10, side * 0.06) * _motion
+	var run := Vector3(lerpf(-0.30, 0.52, ahead), side * lerpf(0.10, 0.34, ahead), side * lerpf(0.10, 0.26, ahead))
+	return (Vector3(0, side * 0.07, 0) * (1.0 - _motion) + walk).lerp(run, smoothstep(0.0, 1.0, _running))
+
+
 func update_view(delta: float, visible_view: bool, planar_speed: float, grounded: bool, sprinting := false, aiming := false, throw_charge := -1.0, magnification := 1, fists := Vector3.ZERO, service := Vector2(-1, 0), service_item: StringName = &"", posture := Vector2.ZERO, deployment := 0.0) -> void:
 	_surface.visible = visible_view
 	_guard_lift = 0.0
@@ -680,17 +707,23 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	var target := clampf(planar_speed / 6.0, 0.0, 1.0) * (1.0 - posture.y * 0.85) if grounded and not _customizing else 0.0
 	_motion = lerpf(_motion, target, 1.0 - exp(-10.0 * delta))
 	_running = move_toward(_running, 1.0 if sprinting and target > 0.0 else 0.0, delta * 6.5)
-	_phase = fposmod(_phase + delta * (4.5 + planar_speed * 0.56 + _running * 3.8), TAU)
-	_rig.position.y = cos(_phase * 2.0) * _motion * lerpf(0.009, 0.023, _running) * unsteady
-	_rig.rotation.z = sin(_phase) * _motion * lerpf(0.012, 0.036, _running) * unsteady
-	_rig.position.x = 0.0
+	# Ein Umlauf sind zwei Schritte. Beim Gehen führt der hörbare Schritt (player.gd), sonst schwingt es langsam aus.
+	if step_phase >= 0.0 and target > 0.0:
+		_phase = fposmod(_phase + delta * planar_speed * step_rate, TAU)
+		_phase = fposmod(_phase + angle_difference(_phase, step_phase) * minf(1.0, delta * 7.0), TAU)
+	else:
+		_phase = fposmod(_phase + delta * (1.6 + planar_speed * 1.1), TAU)
+	# Tiefster Punkt, wenn der Fuß aufsetzt. Quer eine liegende Acht statt nur auf und ab.
+	_rig.position.y = -cos(_phase * 2.0) * _motion * lerpf(0.007, 0.015, _running) * unsteady
+	_rig.rotation.z = sin(_phase) * _motion * lerpf(0.007, 0.017, _running) * unsteady
+	_rig.position.x = sin(_phase) * _motion * lerpf(0.005, 0.011, _running) * unsteady
 	if lean != 0.0:
 		# Um die Blickachse gedreht bleibt das Visier in der Mitte; aus der Hüfte bleibt die Waffe an ihrem Platz.
 		var cant := -clampf(lean, -1.0, 1.0) * 0.36 - (lean - clampf(lean, -1.0, 1.0)) * 0.14
 		var rest := Vector2(0.10, -0.20) * unsteady
 		var moved := rest - rest.rotated(cant)
 		_rig.rotation.z += cant
-		_rig.position.x = moved.x
+		_rig.position.x += moved.x
 		_rig.position.y += moved.y
 	var optical := can_aim and not is_instance_valid(_twin) and _ads_weight > 0.66 and Catalog.OPTICAL_ZOOM.has(_sight)
 	var sniper := _sight in Catalog.SNIPER_OPTICS
@@ -857,7 +890,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		return
 	if not _pistol_held:
 		if _carried_id != &"":
-			_carried.position = Vector3(0.105, -0.23, -0.69 + sin(_phase) * _motion * 0.029)
+			_carried.position = Vector3(0.105 + sin(_phase) * _motion * 0.008, -0.23 - absf(sin(_phase)) * _motion * 0.010, -0.69 + sin(_phase) * _motion * 0.014)
 			_right.position = _carried.position + Vector3(0.083, -0.059, 0.042)
 			_left.position = _carried.position + Vector3(-0.13, -0.065, 0.055)
 			_right.rotation = Vector3(0.12, -0.18, 0.17)
@@ -887,17 +920,13 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 				_carried.rotation_degrees = Vector3(8, -15, 2)
 			_connect_arms(0.119)
 			return
-		var stride := sin(_phase) * _motion
-		var lift := stride * lerpf(0.033, 0.087, _running)
-		var reach := stride * lerpf(0.058, 0.137, _running)
-		var height := lerpf(-0.31, -0.226, _running) + posture.y * 0.047
-		_left.position = Vector3(-0.20, height + lift, -0.60 - reach)
-		_right.position = Vector3(0.20, height - lift, -0.60 + reach)
-		_left.rotation = Vector3(-stride * 0.29, -0.07, -0.15 * _running)
-		_right.rotation = Vector3(stride * 0.29, 0.07, 0.15 * _running)
+		_left.position = _free_hand(-1.0, posture.y)
+		_right.position = _free_hand(1.0, posture.y)
+		_left.rotation = _free_turn(-1.0)
+		_right.rotation = _free_turn(1.0)
 		if absf(fists.y) > 0.003 or fists.z > 0.003:
 			_pose_fists(fists)
-		_connect_arms(lerpf(0.072, 0.18, _running))
+		_connect_arms(lerpf(0.10, 0.20, _running))
 		return
 	_recoil = move_toward(_recoil, 0.0, delta * 7.5)
 	# Der alte Blitzklotz bleibt nur noch als Ort der Mündung, das Feuer malt muzzle_blast.gd.
@@ -942,14 +971,16 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 	if pair and _shot_side == 1:
 		snap = 0.0
 	if action == &"" and not _customizing:
-		var hip := _hold() + Vector3(sin(_phase) * _motion * 0.017, -0.079 * _running - posture.y * 0.055, snap * profile.w + _running * 0.071)
+		# Die Waffe folgt den Schultern: quer im Schritt, beim Rennen etwas vor und zurück.
+		var sway := sin(_phase) * _motion
+		var hip := _hold() + Vector3(sway * lerpf(0.007, 0.020, _running), -0.050 * _running - posture.y * 0.055 - absf(sway) * lerpf(0.003, 0.012, _running), snap * profile.w + _running * 0.071 + sway * 0.012 * _running)
 		var eye: Vector3 = _geometry.transform * _parts.optics.eyes.get(_sight, _parts.optics.eyes[&"iron"])
 		var sighted := Vector3(0.0, 0.0, -_aim_distance() + _recoil * 0.012) - eye
 		if pair:
 			# Zwei Läufe nebeneinander, dazwischen freie Sicht.
 			sighted += Vector3(0.078, -0.030, -0.06)
 		_weapon.position = hip.lerp(sighted, _ads_weight)
-		_weapon.rotation = Vector3(snap * profile.x - _running * 0.38 - posture.y * 0.16, _running * 0.18 + _kick_side * snap * profile.y, -_running * 0.27 + posture.y * 0.13 + _kick_side * snap * profile.z) * unsteady
+		_weapon.rotation = Vector3(snap * profile.x - _running * 0.38 - posture.y * 0.16, _running * 0.18 + sway * 0.05 * _running + _kick_side * snap * profile.y, -_running * 0.27 + sway * lerpf(0.006, 0.045, _running) + posture.y * 0.13 + _kick_side * snap * profile.z) * unsteady
 		_weapon.rotation += _lean()*unsteady
 		if _style == &"mounted":
 			var planting := sin(deployment * PI)

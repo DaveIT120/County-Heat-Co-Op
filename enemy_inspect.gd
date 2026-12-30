@@ -38,7 +38,9 @@ func show_entry(next: int) -> void:
 		for child in list.get_children():
 			list.remove_child(child)
 			child.queue_free()
-	_row(_stats,"Besiegt","%d ×" % Beasts.count(id))
+	var civil: bool = int(who.group)==Beasts.GROUPS.size()-1
+	if not civil:
+		_row(_stats,"Besiegt","%d ×" % Beasts.count(id))
 	if int(who.life)>0:
 		_row(_stats,"Leben",str(int(who.life)))
 	for line in [str(who.text),"Wo:  "+str(who.where)]:
@@ -46,7 +48,7 @@ func show_entry(next: int) -> void:
 		text.text = line
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.custom_minimum_size.x = 240
-	_mods_panel.show()
+	_mods_panel.visible = not civil
 	var pool := Beasts.loot(id)
 	var have := pool.filter(func(row): return Beasts.had(row[0])).size()
 	_label(_mods,17,INK).text = "Mögliche Beute  %d / %d" % [have,pool.size()]

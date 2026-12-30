@@ -323,7 +323,7 @@ func _draw_outline(record: Dictionary) -> void:
 
 
 func say(record: Dictionary, text: String, seconds := 3.4) -> void:
-	if record.is_empty():
+	if record.is_empty() or not Voices.first_time("extra%d" % int(record.id),text):
 		return
 	_say(record.id,text,seconds)
 	if not multiplayer.get_peers().is_empty():
@@ -331,7 +331,7 @@ func say(record: Dictionary, text: String, seconds := 3.4) -> void:
 
 
 @rpc("authority","call_remote","reliable")
-func _say(id: int, text: String, seconds: float) -> void:
+func _say(id: int, text: String, seconds: float, silent := false) -> void:
 	var record: Dictionary = all.get(id,{})
 	if record.is_empty() or not is_instance_valid(record.actor) or record.actor.health<=0:
 		return
@@ -357,7 +357,8 @@ func _say(id: int, text: String, seconds: float) -> void:
 	bubble.text = "„%s“" % text
 	bubble.show()
 	record.hush = seconds
-	Voices.speak(record.actor,_voice(record),text)
+	if not silent:
+		Voices.speak(record.actor,_voice(record),text)
 
 
 ## Wer spricht: eigene Stimme für seltene Bosse und besondere Leute, sonst eine passende aus dem Vorrat.

@@ -29,7 +29,7 @@ func run() -> void:
 	await frames(60)
 	for x in root.find_children("*","Window",true,false): x.hide()
 	var p: CharacterBody3D = w.players.get_node("1"); p.godmode = true
-	Book.use("bestiarium"); Beasts._for = "?"; Beasts._load(Book); Beasts._beaten = {}; Book._found = {}
+	Book.import_state("bestiarium",{})
 	var bad := []
 	for id in Beasts.people():
 		for row in Beasts.loot(id):

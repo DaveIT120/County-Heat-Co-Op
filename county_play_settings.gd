@@ -8,6 +8,8 @@ const STEALTH := ["Waffe ersetzt das Würgen","Beides zur Wahl (Mausrad)"]
 static var both_stealth := false
 ## Mit leeren Händen: Die Nahkampfwaffe aus Platz 4 wird für die Hinrichtung gezogen, statt die Fäuste zu nehmen.
 static var tool_finishes := true
+## Der Blick federt beim Gehen und Rennen leicht mit.
+static var head_bob := true
 const FINISH := ["Nahkampfwaffe ersetzt die Fäuste","Mit den Fäusten"]
 
 
@@ -35,6 +37,16 @@ static func setup(fields: VBoxContainer) -> void:
 	talk.toggled.connect(func(on: bool) -> void:
 		Voices.chatter = on
 		saved.set_value("play","chatter",on)
+		saved.save(FILE))
+	head_bob = bool(saved.get_value("play","head_bob",true))
+	var bob := CheckButton.new()
+	bob.text = "Kopf wippt beim Laufen"
+	bob.button_pressed = head_bob
+	fields.add_child(bob)
+	fields.move_child(bob,6)
+	bob.toggled.connect(func(on: bool) -> void:
+		head_bob = on
+		saved.set_value("play","head_bob",on)
 		saved.save(FILE))
 	tool_finishes = bool(saved.get_value("play","tool_finishes",true))
 	var heading := Label.new()

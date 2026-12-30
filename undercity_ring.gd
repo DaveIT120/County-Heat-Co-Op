@@ -289,7 +289,9 @@ func _play(delta: float) -> void:
 		if _once("jubel",1.7):
 			cheer()
 	if _once("ruf",3.2 if _round==0 else 0.3) and is_instance_valid(_caller):
+		Voices.staged = true
 		Voices.speak(_caller,"bande_2",CALLS[_round])
+		Voices.staged = false
 	if _once("jubel2",(7.0-shift)):
 		cheer(false)
 	# Einlauf

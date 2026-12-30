@@ -62,6 +62,13 @@ var reaction_ready_at := 0.0
 
 var ejected := 0.0
 var call_progress := -1.0
+## Wer getroffen wird, verliert das Telefon: bis dahin (ms) kann er nicht anrufen (county_crime.gd).
+var phone_lost := 0
+const PHONE_LOST := 9000
+
+
+func no_phone() -> bool:
+	return ko!=0 or Time.get_ticks_msec()<phone_lost
 var navigation: Array[Dictionary] = []
 var nav_target := Vector3.INF
 var nav_retry := 0.0
@@ -371,6 +378,8 @@ const Cries := preload("res://county_cries.gd")
 
 ## blade: Messer. Alles andere schlägt nur k. o.; wer schon liegt, stirbt am nächsten Schlag.
 func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, heavy := false, blade := false) -> bool:
+	if attacker>0:
+		phone_lost = Time.get_ticks_msec()+PHONE_LOST
 	if has_meta("boxer") and ko==0 and health>0:
 		# Ringkämpfer der Unterstadt gehen erst zu Boden, wenn die Kraft weg ist.
 		reaction = 0.35
@@ -500,20 +509,20 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 			wound |= lost_arms
 	health = maxi(0,health-damage)
 	last_attacker = attacker
+	if attacker>0:
+		phone_lost = Time.get_ticks_msec()+PHONE_LOST
 	reaction = 0.63
 	var direction := global_position - from
 	direction.y = 0.0
 	knock = direction.normalized() * shove
 	if health == 0:
 		preload("res://voice_bank.gd").hush(self)
+		Cries.quiet(self)
 		injured_until = -1.0
 		collision_layer = 0
 		nameplate.hide()
 	if health>0:
 		Cries.give(self,"schlag" if by_hand else "treffer")
-	elif (wound&(128|1))==0 and ko==0 and execution_pose.x<0.0:
-		# Lautlos Getötete und Kopflose bleiben still.
-		Cries.give(self,"tod")
 	var population := get_parent()
 	if population.has_method("publish_actor"):
 		population.publish_actor(self)

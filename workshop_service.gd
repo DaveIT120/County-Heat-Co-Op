@@ -308,8 +308,10 @@ func _act(job: Dictionary, delta: float) -> void:
 			if fresh:
 				_hood(job,false)
 				var rig := worker.get_node_or_null("MerchantRig")
-				if rig:
+				if rig and (watching.is_empty() or job==watching):
+					Merchants.Voices.staged = true
 					rig.speak("sale")
+					Merchants.Voices.staged = false
 			# Dreht sich zur Kamera und klopft sich die Hände ab.
 			var face: Vector3 = part.face
 			if job==watching:

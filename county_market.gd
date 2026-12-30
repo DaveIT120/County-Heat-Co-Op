@@ -255,7 +255,8 @@ func _build_workshop(building: Node3D) -> void:
 	var stripe := Props.material("#d2a648")
 	for side in [-1,1]:
 		Props.box(bay,Vector3(0.10,0.02,5.6),Vector3(side*1.6,0.025,0),stripe)
-	var counter := Props.pivot(building,Vector3(-3.45,0.095,-1.7))
+	# Links neben der Glasscheibe, hinter der der Auftraggeber steht (vent_plan.gd panes).
+	var counter := Props.pivot(building,Vector3(-6.1,0.095,-1.7))
 	var title := Label3D.new()
 	title.text = "WERKSTATT · SERVICE"
 	title.font_size = 30
@@ -338,7 +339,8 @@ func _workshop_purchase(peer: int, action: StringName, order: Dictionary) -> voi
 			_hand_over(peer,service,1)
 		return
 	var cost := workshop_cost({"service":service,"own":own})
-	_merchant_says(peer,"sale")
+	# Der Auftraggeber schweigt: Gleich spricht der Mechaniker in seiner Szene (workshop_service.gd).
+	_merchant_says(peer,"deal")
 	pay(peer,cost)
 	if Parts.PARTS.has(service) and not own and not order.get("install",true):
 		_hand_over(peer,service,1)

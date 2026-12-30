@@ -65,6 +65,7 @@ var workshop: Node3D
 var collectors: Node3D
 ## Fallen gelassene Sachen nach dem Tod und der Totenkopf auf der Karte.
 var remains: Node3D
+const Book := preload("res://encyclopedia.gd")
 var bestiary := preload("res://county_bestiary.gd").new()
 var cries := preload("res://county_cries.gd").new()
 var diving := preload("res://county_diving.gd").new()
@@ -668,6 +669,7 @@ func _enter_run(data: Dictionary,file := "") -> void:
 			bar.cast.affection.load_for(progress_key(profiles.active_id))
 		if heist:
 			heist.apply_run_progress()
+		Book.import_state(profiles.active_id,Book.legacy(profiles.active_id))
 		return
 	restore_progress(progress)
 
@@ -680,6 +682,7 @@ func progress_snapshot() -> Dictionary:
 		data.affection = bar.cast.affection.export_state()
 	if heist:
 		data.uhrwerk = heist.export_progress()
+	data.book = Book.export_state()
 	return data
 
 
@@ -689,6 +692,8 @@ func restore_progress(progress: Dictionary) -> void:
 		bar.cast.affection.import_state(key,progress.get("affection",{}))
 	if heist:
 		heist.import_progress(progress.get("uhrwerk",{}))
+	# Neuer Spielstand: leer. Alter Spielstand ohne eigene Enzyklopädie: die bisherige des Profils.
+	Book.import_state(profiles.active_id,progress.book if progress.get("book") is Dictionary else {} if progress.is_empty() else Book.legacy(profiles.active_id))
 
 
 ## /spielstand [liste|speichern [name]|laden <nr>|neu [name]|name <name>|löschen <nr>]

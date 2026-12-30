@@ -450,7 +450,7 @@ func perform(player: CharacterBody3D, what: String) -> void:
 		_camera.make_current()
 		_bars.show()
 		_lamp.hide()
-		Sounds.play_effect(player,&"heist_grate_bolt",-16.0,1.1)
+		Sounds.play_effect(player,&"heist_grate_bolt",-27.0,1.1)
 
 
 func _go_in(player: CharacterBody3D) -> void:
@@ -572,7 +572,7 @@ func _unscrew(player: CharacterBody3D, delta: float) -> void:
 	player._render_and_sync(delta,Vector2.ZERO,true,0.0)
 	if act.t>=float(act.turns)*0.85+0.2:
 		act.turns += 1
-		Sounds.play_effect(player,&"heist_grate_bolt",-15.0,randf_range(0.9,1.15))
+		Sounds.play_effect(player,&"heist_grate_bolt",-26.0,randf_range(0.9,1.15))
 	if act.t<UNSCREW:
 		return
 	_open_up(act)
@@ -587,7 +587,7 @@ func _cut_hazard(player: CharacterBody3D, delta: float) -> void:
 	_switch_off(act.key,world.clock.seconds()+60.0)
 	if not multiplayer.get_peers().is_empty():
 		_switch_off.rpc(act.key,world.clock.seconds()+60.0)
-	Sounds.play_effect(player,&"heist_keypad_beep",-14.0,0.7)
+	Sounds.play_effect(player,&"heist_keypad_beep",-22.0,0.7)
 	_leave_act()
 
 
@@ -739,12 +739,12 @@ func _all(method: StringName, args: Array) -> void:
 @rpc("authority","call_remote","unreliable")
 func _clatter(at: Vector3, above: Vector3) -> void:
 	for spot in [at,above]:
-		Sounds.play_at(self,&"heist_grate_bolt",spot,11.0,-13.0,randf_range(0.6,0.8))
+		Sounds.play_at(self,&"heist_grate_bolt",spot,9.0,-27.0,randf_range(0.6,0.8))
 
 
 @rpc("authority","call_remote","reliable")
 func _beep(at: Vector3) -> void:
-	Sounds.play_at(self,&"heist_laser_trip",at,14.0,-4.0,1.2)
+	Sounds.play_at(self,&"heist_laser_trip",at,14.0,-14.0,1.2)
 
 
 @rpc("authority","call_remote","reliable")
@@ -755,7 +755,7 @@ func _fan_hit(to: Vector3) -> void:
 		player.global_position = to
 		player.velocity = Vector3.ZERO
 		player.apply_damage(16,to)
-		Sounds.play_effect(player,&"heist_grate_off",-6.0,1.3)
+		Sounds.play_effect(player,&"heist_grate_off",-17.0,1.3)
 		player.gear.notice("Der Ventilator! Warte, bis er steht.")
 
 
@@ -791,7 +791,7 @@ func _told(text: String, damage: int) -> void:
 		player.apply_damage(damage,player.global_position)
 		for i in 5:
 			world.ordnance.puff(player.global_position+Vector3(randf_range(-0.8,0.8),-0.5,randf_range(-0.8,0.8)),Vector3(0,0.12,0),1.6,0.2,0.6,3,1.0)
-		Sounds.play_effect(player,&"gas",-14.0,1.0)
+		Sounds.play_effect(player,&"gas",-22.0,1.0)
 	else:
 		player.gear._message_time = 4.0
 
@@ -895,7 +895,7 @@ func _drop_down(player: CharacterBody3D, delta: float) -> void:
 	player._wants_crouch = true
 	player._set_collider_crouched(true)
 	player.velocity = pose.basis.z*1.1
-	Sounds.play_effect(player,&"land",-9.0,0.9)
+	Sounds.play_effect(player,&"land",-16.0,0.9)
 	_noise(ground+Vector3.UP,7.0)
 	create_tween().tween_property(_fade,"color",Color.TRANSPARENT,0.25)
 
@@ -990,7 +990,7 @@ func _crawl(path: NodePath, home: String, level: int, index: int) -> void:
 	_cuts.append({"who":who,"plane":Vector4(normal.x,normal.y,normal.z,normal.dot(pose.origin)+0.02),"hidden":{},"until":world.clock.seconds()+1.9})
 	var flap := _flap(site,level,index)
 	if flap:
-		Sounds.play_effect(who,&"heist_grate_off",-8.0,1.0)
+		Sounds.play_effect(who,&"heist_grate_off",-20.0,1.0)
 		var tween := flap.create_tween()
 		tween.tween_property(flap,"rotation:x",-1.75,0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tween.tween_interval(1.25)

@@ -45,7 +45,7 @@ func run() -> void:
 	check(w.knockout.captive(p)==man,"tragen angeboten"); var scenes: int = w.gore._scenes.size(); w.knockout.request_carry(p); await frames(50)
 	check(w.bodies.carrying(1) and w.bodies.alive(w.bodies.carried_by(1)) and not man.visible,"wird getragen"); await shot("ko4",p.global_position+Vector3(2.2,0.4,-1.2),p.global_position-Vector3.UP*0.2)
 	p.teleport_on_foot(S+Vector3(6,0.95,0)); p._view_yaw = 0.0; var box: Node3D = w.storage.build(w.storage,"dumpster","test_x",S+Vector3(6,0,-1.6),0.0); await frames(20)
-	var id: String = w.bodies.carried_by(1); w.storage.request_stow(w.storage.near(p,true)); await frames(200)
+	var id: String = w.bodies.carried_by(1); OS.delay_msec(120); w.storage.request_stow(w.storage.near(p,true)); await frames(200)
 	check(w.bodies._bodies.has(id) and w.bodies._bodies[id].store=="test_x","im Container verschwunden"); check(w.gore._scenes.size()==scenes and w.crime.wanted(1)==0,"kein Tatort, kein Mord")
 	# Wieder aufwachen
 	var other := person(82,S+Vector3(-4,0,-1.5)); await frames(10); p.teleport_on_foot(S+Vector3(-4,0.95,0)); other.receive_strike(80,p.global_position,1,1.0); await frames(60)

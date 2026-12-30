@@ -335,7 +335,9 @@ func _say(text: String) -> void:
 
 
 func _speak(who: Node3D, voice: String, line: String) -> void:
+	Voices.staged = true
 	Voices.speak(who,voice,LINES[line])
+	Voices.staged = false
 
 
 ## Bewegung einer Figur zwischen zwei Punkten der Bühne, mit Laufanimation in Blickrichtung.

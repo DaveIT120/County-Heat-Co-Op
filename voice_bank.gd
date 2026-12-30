@@ -145,6 +145,51 @@ static func _next(player: AudioStreamPlayer) -> void:
 			return
 
 
+# ---------------------------------------------------------------- Jede Zeile nur einmal
+
+## Wer (Figur) schon was gesagt hat.
+static var _said := {}
+
+
+## Darf diese Figur die Zeile noch sagen? Merkt sie sich gleich.
+static func first_time(who: String, text: String) -> bool:
+	var lines: Dictionary = _said.get_or_add(who,{})
+	if lines.has(text):
+		return false
+	lines[text] = true
+	return true
+
+
+## Eine noch nicht gesagte Zeile, "" wenn alles gesagt ist.
+static func fresh_line(who: String, lines: Array) -> String:
+	var said: Dictionary = _said.get(who,{})
+	var left := lines.filter(func(text): return not said.has(text))
+	return "" if left.is_empty() else str(left.pick_random())
+
+
+static func forget_lines() -> void:
+	_said.clear()
+
+
+# ---------------------------------------------------------------- Story-Szenen
+
+## Läuft gerade eine Story-Szene? Dann schweigen alle, die nicht mitspielen (voice_chat.gd schaltet um).
+static var scene := false
+## Wahr, während die Szene selbst jemanden sprechen lässt.
+static var staged := false
+static var _mouths: Array[AudioStreamPlayer3D] = []
+
+
+static func set_scene(on: bool) -> void:
+	if on==scene:
+		return
+	scene = on
+	if on:
+		for player in _mouths:
+			if is_instance_valid(player) and player.playing and not player.get_meta("staged",false):
+				player.stop()
+
+
 # ---------------------------------------------------------------- Wer redet, redet allein
 
 ## Einstellung „Gerede der Leute" (county_play_settings.gd). Aus: Passanten sagen gar nichts.
@@ -156,7 +201,7 @@ const EARSHOT := 24.0
 
 ## Darf hier jemand nebenbei etwas sagen? In Hörweite redet immer nur einer. book: Platz gleich belegen.
 static func may_talk(at: Vector3, seconds: float, book := true) -> bool:
-	if not chatter:
+	if not chatter or scene and not staged:
 		return false
 	var now := Time.get_ticks_msec()
 	for i in range(_talks.size()-1,-1,-1):
@@ -197,6 +242,8 @@ static func speak(at: Node3D, voice: String, text: String, height := 1.55) -> vo
 			_plan = JSON.parse_string(file.get_as_text())
 	var clean := text.trim_prefix("„").trim_suffix("“").strip_edges()
 	var spot: Array = _plan.get(voice,{}).get(clean,[])
+	if scene and not staged:
+		return
 	if spot.is_empty() or not is_instance_valid(at) or not at.is_inside_tree() or not ResourceLoader.exists(FIGURES+".ogg"):
 		return
 	var player := at.get_node_or_null("Stimme3D") as AudioStreamPlayer3D
@@ -209,6 +256,9 @@ static func speak(at: Node3D, voice: String, text: String, height := 1.55) -> vo
 		player.volume_db = 2.0
 		player.position.y = height
 		at.add_child(player)
+		_mouths = _mouths.filter(func(old): return is_instance_valid(old))
+		_mouths.append(player)
+	player.set_meta("staged",staged)
 	player.stream = load(FIGURES+".ogg")
 	player.play(float(spot[0]))
 	var token := randi()

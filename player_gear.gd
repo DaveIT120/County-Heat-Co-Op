@@ -659,7 +659,9 @@ func _gather_options(available: bool, driving: bool) -> void:
 	elif available and not driving:
 		var free: bool = not carrying_cargo() and not busy() and not deploying
 		var victim: Node3D = world.execution.target(player) if can_execute() else null
-		var urgent: bool = victim!=null and (victim.is_injured() or world.execution.cowed(victim))
+		# Wer schon am Boden liegt, ist nie der erste Vorschlag.
+		var bound: bool = victim!=null and victim.ko!=0
+		var urgent: bool = victim!=null and not bound and (victim.is_injured() or world.execution.cowed(victim))
 		var kill := {"id":&"execute","key":use,"text":"Hinrichten","sign":"skull"}
 		if free and world.knockout.target(player):
 			list.append({"id":&"arrest","key":use,"text":"Festnehmen","sign":"hand"})
@@ -679,7 +681,7 @@ func _gather_options(available: bool, driving: bool) -> void:
 			list.append({"id":&"throw_out","key":use,"text":"Leiche herausziehen" if dead else "Nur Fahrer rauswerfen","sign":"body" if dead else "throw"})
 		if world.crime.masked(multiplayer.get_unique_id()) and is_instance_valid(world.security.local_intimidation_target):
 			list.append({"id":&"intimidate","key":use,"text":"Einschüchtern","sign":"alert"})
-		if victim and not urgent:
+		if victim and not urgent and not bound:
 			list.append(kill)
 		if free:
 			var hidden: Node3D = world.storage.near(player,false)
@@ -710,6 +712,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 			list.append({"id":&"give","key":use,"text":"$%d geben" % world.alleys.GIFT,"sign":"hand"})
 		if _cleanable:
 			list.append({"id":&"clean","key":use,"text":"Blut wegwischen","sign":"drop"})
+		if bound:
+			list.insert(mini(1,list.size()),kill)
 	else:
 		list = focus
 	var ids := ""
@@ -1848,7 +1852,6 @@ func _refresh() -> void:
 	_trade_in()
 	if player.is_multiplayer_authority():
 		const Book := preload("res://encyclopedia.gd")
-		Book.use(str(player.appearance.get("id","")))
 		for entry in inventory.slots:
 			# Sammlerstücke vom Mitspieler zählen nicht: Die muss jeder selbst finden (collectors.gd).
 			if not Book.found(entry.item) and not Catalog.is_collector(entry.item):

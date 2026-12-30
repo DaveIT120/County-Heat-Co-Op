@@ -1,6 +1,7 @@
 extends RefCounted
-## Gegner für die Enzyklopädie: wer es ist, wo man ihn trifft, was er bei sich haben kann und wie oft dieses Profil ihn besiegt hat.
-## Nur Leute, die man bekämpfen soll. Zivilisten, Händler und Kontakte gehören nicht hinein.
+## Gegner für die Enzyklopädie: wer es ist, wo man ihn trifft, was er bei sich haben kann und wie oft man ihn besiegt hat.
+## Zivilisten stehen in CIVILIANS: Sie gelten als bekannt, sobald man sie einmal gesehen hat (county_bestiary.gd).
+## Händler und Kontakte gehören nicht hinein.
 ##
 ## Neuer Gegner: Eintrag in PEOPLE, Erkennung in kind_of(). Die Beute muss zu city_resident.gd (take_death_items) passen.
 
@@ -10,7 +11,7 @@ const Bosses := preload("res://bosses.gd")
 const Looks := preload("res://gang_looks.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const PREFIX := "gegner_"
-const GROUPS := ["Polizei und Armee","Wachleute","Banden","Bosse","Einzelgänger"]
+const GROUPS := ["Polizei und Armee","Wachleute","Banden","Bosse","Einzelgänger","Zivilisten"]
 
 ## group, name, life, where, text, look, guns (sicher eine davon), loot: [Gegenstand, Prozent]
 const PEOPLE := {
@@ -76,6 +77,33 @@ const PEOPLE := {
 		"look":{"color":"#23272c","face":{"skin":1,"hair":0,"cut":0,"face":0,"eyes":1},"outfit":{&"shirt":&"navy_suit",&"pants":&"suit_pants",&"shoes":&"dress_shoes",&"eyewear":&"sunglasses"},"dyes":{&"navy_suit":"#23272c",&"suit_pants":"#23272c"}},"guns":[],"loot":[[&"spy_watch",100]]},
 }
 
+## Zivilisten. Neuer Eintrag: hier und in civil_kind().
+const CIVILIANS := {
+	&"bewohner":{"group":5,"name":"Bewohner","life":0,"rarity":1,"where":"Überall, zu Hause und auf dem Gehweg","text":"Grüßt, meckert oder redet über Laminat. Ruft die Polizei, wenn er etwas sieht.","look":{"outfit":{&"shirt":&"flannel_shirt"},"seed":4}},
+	&"kassierer":{"group":5,"name":"Kassierer","life":0,"rarity":1,"where":"Hinter der Kasse in Läden und Banken","text":"Hände hoch bei vorgehaltener Waffe. Manche drücken vorher den Knopf unter der Theke.","look":{"outfit":{&"shirt":&"white_shirt"},"seed":12}},
+	&"neighbor":{"group":5,"name":"Nachbar","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Bäcker, Lehrerin, Postbote. Freundlich, solange man es auch ist.","look":{"outfit":{&"shirt":&"olive_tee"},"seed":7}},
+	&"jogger":{"group":5,"name":"Jogger","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Trainiert für den Halbmarathon. Läuft auch vor Ärger ziemlich schnell weg.","look":{"outfit":{&"shirt":&"red_track_jacket",&"pants":&"track_pants",&"shoes":&"white_sneakers"},"seed":15}},
+	&"tourist":{"group":5,"name":"Tourist","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Auf Städtereise und beeindruckt von allem.","look":{"outfit":{&"shirt":&"white_tee",&"headwear":&"bucket_hat",&"eyewear":&"sunglasses"},"seed":21}},
+	&"granny":{"group":5,"name":"Rentnerin","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Hat Zeit, eine Handtasche und zu allem eine Meinung.","look":{"outfit":{&"shirt":&"brown_leather_jacket",&"eyewear":&"round_glasses"},"face":{"hair":4,"style":3,"skin":1,"build":1}}},
+	&"rich":{"group":5,"name":"Reicher","life":0,"rarity":2,"where":"Auf den Gehwegen, nie allein","text":"Goldene Uhr, dicke Brieftasche, ein bis zwei Leibwächter.","look":{"outfit":{&"shirt":&"gold_suit",&"shoes":&"dress_shoes",&"eyewear":&"sunglasses"},"seed":33}},
+	&"influencer":{"group":5,"name":"Influencer","life":0,"rarity":2,"where":"Auf den Gehwegen","text":"Filmt alles, auch dich. Vor allem dich.","look":{"outfit":{&"shirt":&"pink_hoodie",&"eyewear":&"heart_glasses",&"shoes":&"white_sneakers"},"seed":38}},
+	&"drunk":{"group":5,"name":"Stammgast","life":0,"rarity":2,"where":"Rund um die Kneipen","text":"Kommt aus der Kneipe und sucht den Weg. Den findet er meistens nicht.","look":{"outfit":{&"shirt":&"flannel_shirt",&"headwear":&"beanie"},"seed":41}},
+	&"hero":{"group":5,"name":"Held des Alltags","life":0,"rarity":2,"where":"Auf den Gehwegen","text":"Greift ein, wenn jemand in Not ist. Manchmal mit Taser.","look":{"outfit":{&"shirt":&"red_track_jacket",&"pants":&"track_pants",&"headwear":&"red_cap"},"seed":44}},
+	&"prophet":{"group":5,"name":"Prophet","life":0,"rarity":3,"where":"Selten, an Straßenecken","text":"Kennt die Wahrheit und gibt sie kostenlos weiter.","look":{"outfit":{&"shirt":&"white_shirt",&"headwear":&"cowboy_hat"},"seed":52}},
+	&"thief":{"group":5,"name":"Taschendieb","life":0,"rarity":3,"where":"Sehr selten in der Menge","text":"Sieht aus wie jeder andere, bis deine Tasche leichter ist. Festnehmen bringt Geld.","look":{"outfit":{&"shirt":&"grey_hoodie",&"pants":&"cargo_pants",&"headwear":&"black_cap"},"seed":58}},
+	&"geek":{"group":5,"name":"Nerd an der Sonne","life":0,"rarity":3,"where":"Sehr selten draußen","text":"Blinzelt viel. Will nur etwas essen und wieder nach Hause.","look":{"outfit":{&"shirt":&"black_hoodie",&"eyewear":&"round_glasses"},"seed":61}},
+	&"nerd":{"group":5,"name":"Technik-Nerd","life":0,"rarity":3,"where":"In Häusern voller Kameras","text":"Sitzt am Laptop, lässt eine Drohne fliegen und sieht über seine Kameras mit.","look":{"outfit":{&"shirt":&"black_hoodie",&"eyewear":&"round_glasses"},"seed":64}},
+	&"gasse":{"group":5,"name":"Leute aus der Gasse","life":0,"rarity":1,"where":"In den Gassen zwischen den Häusern","text":"Raucher, Obdachlose, Arbeiter in der Pause. Hören viel und sagen wenig der Polizei.","look":{"outfit":{&"shirt":&"olive_tee",&"headwear":&"rag_beanie"},"seed":71}},
+	&"unterstadt":{"group":5,"name":"Bewohner der Unterstadt","life":0,"rarity":2,"where":"In der Unterstadt","text":"Lebt lieber unter der Straße als darüber.","look":{"outfit":{&"shirt":&"brown_leather_jacket",&"headwear":&"beanie"},"seed":76}},
+	&"schlafwandler":{"group":5,"name":"Schlafwandler","life":0,"rarity":3,"where":"Nachts in manchen Wohnhäusern","text":"Läuft im Schlaf durchs Haus. Leise bleiben, sonst wacht er auf.","look":{"outfit":{&"shirt":&"white_tee",&"headwear":&"rag_beanie"},"seed":81}},
+	&"opa_flinte":{"group":5,"name":"Opa Flinte","life":0,"rarity":3,"where":"Im Sessel mancher Wohnhäuser","text":"Schläft fest, bis es laut wird. Neben ihm lehnt eine Flinte.","look":{"outfit":{&"shirt":&"flannel_shirt",&"eyewear":&"round_glasses"},"face":{"hair":4,"style":2,"skin":1,"build":2}}},
+	&"sammlerin":{"group":5,"name":"Sammlerin","life":0,"rarity":3,"where":"In manchen Wohnhäusern","text":"Hat ein ganz besonderes Stück versteckt. Eingeschüchtert verrät sie, wo.","look":{"outfit":{&"shirt":&"red_suit",&"eyewear":&"round_glasses"},"seed":86}},
+	&"putzkraft":{"group":5,"name":"Putzkraft","life":0,"rarity":3,"where":"In manchen Wohnhäusern","text":"Wischt gründlich. Wer auf dem nassen Boden rennt, fliegt hin.","look":{"outfit":{&"shirt":&"olive_tee",&"gloves":&"work_gloves"},"seed":89}},
+	&"zocker":{"group":5,"name":"Zocker","life":0,"rarity":3,"where":"Am Rechner mancher Wohnhäuser","text":"Hört unter dem Kopfhörer nichts, überträgt aber alles live.","look":{"outfit":{&"shirt":&"pink_hoodie"},"seed":93}},
+	&"medic":{"group":5,"name":"Rettungsdienst","life":0,"rarity":2,"where":"Kommt, wenn jemand verletzt ist","text":"Versorgt Verletzte und bringt sie ins Krankenhaus.","look":{"uniform":"medic","color":"#e2582a","seed":5}},
+	&"fire":{"group":5,"name":"Feuerwehr","life":0,"rarity":2,"where":"Kommt, wenn es brennt","text":"Löscht brennende Autos und Häuser. Hat für Diskussionen keine Zeit.","look":{"uniform":"fire","seed":8}},
+}
+
 static var _all := {}
 
 
@@ -97,7 +125,7 @@ static func people() -> Dictionary:
 
 
 static func entry(id: StringName) -> Dictionary:
-	return people().get(bare(id),{})
+	return people().get(bare(id),CIVILIANS.get(bare(id),{}))
 
 
 static func bare(id: StringName) -> StringName:
@@ -133,47 +161,47 @@ static func watches() -> Array:
 	return Outfits.list(&"watch").filter(func(id): return id!=&"" and not Outfits.ITEMS[id].has("friend"))
 
 
-## Hatte dieses Profil den Gegenstand schon einmal?
+## Hatte man den Gegenstand schon einmal?
 static func had(item: StringName) -> bool:
 	if item==&"watch":
 		return watches().any(func(id): return Book.found(id))
 	return Book.found(item) or Book.found(Outfits.ITEMS.get(item,{}).get("old",&""))
 
 
-# ---------------------------------------------------------------- Besiegt (je Profil auf dem eigenen Rechner)
+# ---------------------------------------------------------------- Besiegt und gesehen (liegt im Spielstand, siehe encyclopedia.gd)
 
 static var _beaten := {}
-static var _for := "?"
-
-
-static func _load(book: GDScript) -> void:
-	if _for==book._profile:
-		return
-	_for = book._profile
-	_beaten = {}
-	var file := ConfigFile.new()
-	if file.load(book.FILE)==OK:
-		_beaten = file.get_value(_for,"beaten",{})
+## Zivilisten, denen man schon begegnet ist
+static var _seen := {}
 
 
 static func count(id: StringName) -> int:
-	_load(Book)
 	return int(_beaten.get(String(bare(id)),0))
 
 
 ## Zählt einen Sieg. true = zum ersten Mal.
 static func beat(id: StringName) -> bool:
-	_load(Book)
 	if not people().has(id):
 		return false
 	var before := count(id)
 	_beaten[String(id)] = before+1
-	if not Book.dry:
-		var file := ConfigFile.new()
-		file.load(Book.FILE)
-		file.set_value(_for,"beaten",_beaten)
-		file.save(Book.FILE)
 	return before==0
+
+
+static func seen(id: StringName) -> bool:
+	return _seen.has(String(bare(id)))
+
+
+## Einem Zivilisten zum ersten Mal begegnet? true = neu.
+static func meet(id: StringName) -> bool:
+	if not CIVILIANS.has(id) or seen(id):
+		return false
+	_seen[String(id)] = true
+	return true
+
+
+static func civil_progress() -> Vector2i:
+	return Vector2i(CIVILIANS.keys().filter(seen).size(),CIVILIANS.size())
 
 
 static func progress() -> Vector2i:
@@ -217,6 +245,20 @@ static func kind_of(actor: Node3D, world: Node3D) -> StringName:
 	if str(actor.profile.get("description",""))=="Casino-Sicherheitsdienst":
 		return &"security"
 	return &""
+
+
+## Zu welchem Zivilisten-Eintrag gehört diese Figur? &"" = keiner (Gegner, Händler, Auftragspersonen).
+static func civil_kind(actor: Node3D, world: Node3D) -> StringName:
+	if actor.has_meta("extra"):
+		var kind: StringName = world.extras.all.get(actor.get_meta("extra"),{}).get("kind",&"")
+		return {&"alley":&"gasse",&"under":&"unterstadt"}.get(kind,kind if CIVILIANS.has(kind) else &"")
+	if actor.profile.has("merchant") or actor.has_meta("shady_dealer") or actor.has_meta("casino_owner") or preload("res://county_quests.gd").protected(actor):
+		return &""
+	if actor.response_uniform in ["medic","fire"]:
+		return StringName(actor.response_uniform)
+	if kind_of(actor,world)!=&"" or actor.uniform or actor.response_uniform!="":
+		return &""
+	return &"kassierer" if actor.has_meta("cashier") else &"bewohner"
 
 
 # ---------------------------------------------------------------- Modell

@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const Play := preload("res://county_play_settings.gd")
 const SPEED := 6.0
 const RUN_SPEED := 9.5
 const CROUCH_SPEED := 3.1
@@ -71,6 +72,10 @@ var field_site: Node3D
 var gear: Gear
 var running := false
 var _step_distance := 0.0
+var _step_side := false
+## Kopf im Gehen: 0 aus, 1 voll. Weich ein- und ausgeblendet, nur Ich-Ansicht.
+var _bob := 0.0
+var _bob_phase := 0.0
 var car_pose := 0.0
 var vehicle: Car
 var phone_raised := false
@@ -359,10 +364,23 @@ func _cycle_camera_view() -> void:
 	_camera_view = (_camera_view + 1) % CAMERA_OFFSETS.size()
 
 
+## Takt der Schritte an Hände und Kopf weitergeben, damit Bild und Schrittgeräusch zusammenpassen.
+func _feel_steps(delta: float) -> void:
+	var stride := 2.13 if running else 1.75 if _crouched else 1.88
+	var walking := is_on_floor() and _step_distance>0.0
+	gear.rig.step_phase = (_step_distance/stride+float(_step_side))*PI if walking else -1.0
+	gear.rig.step_rate = PI/stride
+	_bob = move_toward(_bob,(1.0 if running else 0.42) if walking and Play.head_bob and not _crouched and not gear.wants_aim() else 0.0,delta*4.0)
+	if walking:
+		_bob_phase = gear.rig.step_phase
+
+
 func _sync_cameras() -> void:
 	var drop := _eye_drop(_posture,prone) + (1.05 if is_downed() else 0.0)
 	var over_shoulder := smoothstep(0.65, 2.45, absf(_car_look_yaw)) * car_pose
 	camera.position = _eye_offset + Vector3(0.23 * over_shoulder, 0.035 * over_shoulder - drop, 0.035 * over_shoulder)
+	if _bob>0.001:
+		camera.position += Vector3(sin(_bob_phase)*0.012,-absf(cos(_bob_phase))*0.026+0.013,0.0)*_bob
 	camera_arm.position.y = _arm_height - drop
 	camera.rotation.y = angle_difference(rotation.y, _view_yaw)
 	if tilt!=0.0 or _tilted:
@@ -1188,6 +1206,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 			var stride := 2.13 if running else 1.75 if _crouched else 1.88
 			if _step_distance>=stride:
 				_step_distance -= stride
+				_step_side = not _step_side
 				var cue := &"run" if running else &"walk"
 				if not _step_is_on_pavement():
 					cue = &"gravel_run" if running else &"gravel_walk"
@@ -1196,6 +1215,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 					field_site.get_parent().security.footfall(running)
 		else:
 			_step_distance = 0.0
+	_feel_steps(delta)
 
 	_track_safe_spot(delta)
 	if _fell_out_of_map():

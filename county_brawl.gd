@@ -125,6 +125,14 @@ func fight_of(player: Node) -> Dictionary:
 	return fights.get(player.get_multiplayer_authority(),{})
 
 
+## Steht diese Figur gerade mit jemandem im Faustkampf?
+func engaged(actor: Node3D) -> bool:
+	for entry in fights.values():
+		if is_instance_valid(entry.get("foe")) and entry.foe==actor:
+			return true
+	return false
+
+
 func _foe(entry: Dictionary) -> Node3D:
 	if entry.has("rival"):
 		return world.players.get_node_or_null(str(entry.rival))

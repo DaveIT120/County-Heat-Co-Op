@@ -315,7 +315,8 @@ func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked
 	if not is_instance_valid(witness) or witness.health <= 0 or witness.call_progress>=0.0:
 		return
 	_start_call(peer,at,witness,false)
-	_calls[peer][witness.get_instance_id()]["murder"] = _saw_murder(peer,witness)
+	if _calls.get(peer,{}).has(witness.get_instance_id()):
+		_calls[peer][witness.get_instance_id()]["murder"] = _saw_murder(peer,witness)
 
 
 func office_call(peer: int, at: Vector3, owner: Node3D) -> void:
@@ -323,7 +324,14 @@ func office_call(peer: int, at: Vector3, owner: Node3D) -> void:
 		_start_call(peer,at,owner,true)
 
 
+## Mitten im Faustkampf, gerade getroffen oder bewusstlos: Da telefoniert niemand.
+func _cannot_phone(actor: Node3D) -> bool:
+	return actor.has_method("no_phone") and actor.no_phone() or world.brawl.engaged(actor)
+
+
 func _start_call(peer: int, at: Vector3, witness: Node3D, trespass: bool) -> void:
+	if _cannot_phone(witness):
+		return
 	var start: float = world.clock.seconds()
 	if not _calls.has(peer):
 		_calls[peer] = {}
@@ -337,7 +345,8 @@ func blood_call(peer: int, at: Vector3, witness: Node3D, place: int) -> void:
 	if wanted(peer)>0 and not nonlethal(peer) or hidden_in_bar(peer):
 		return
 	_start_call(peer,at,witness,true)
-	_calls[peer][witness.get_instance_id()]["blood"] = place
+	if _calls.get(peer,{}).has(witness.get_instance_id()):
+		_calls[peer][witness.get_instance_id()]["blood"] = place
 
 
 ## Der Anrufer ist ausgeschaltet.
@@ -646,7 +655,7 @@ func _tick_host() -> void:
 		for id in calls.keys():
 			var call: Dictionary = calls[id]
 			var actor := instance_from_id(id) as Node3D
-			var silenced: bool = is_instance_valid(actor) and world.security.is_subdued(actor)
+			var silenced: bool = is_instance_valid(actor) and (world.security.is_subdued(actor) or _cannot_phone(actor))
 			var finished := not silenced and now-float(call.start)>=CALL_TIME
 			var reportable: bool = call.get("trespass",false) or masked(peer)
 			# Bei einem blauen Stern zählt noch, wer einen Toten meldet.

@@ -13,7 +13,8 @@ var seed_value: int
 static var floor_finishes := {}
 static var fabrics := {}
 static var soft_mesh: SphereMesh
-static var security_glazing: StandardMaterial3D
+static var counter_glazing: StandardMaterial3D
+var security_glazing: StandardMaterial3D
 
 
 const VentPlan := preload("res://vent_plan.gd")
@@ -73,6 +74,7 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 	var property := room.get_parent() as Node3D
 	_reserve_doorways(property,layout,ground)
 	VentPlan.dress(room,property,_level(property),y)
+	var panes := VentPlan.panes(property,layout) if ground else []
 	for edge in layout.walls:
 		var mid: Vector2 = edge.from.lerp(edge.to,0.5)
 		var openings: Array[Dictionary] = []
@@ -84,7 +86,7 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 		for aperture in openings:
 			var first: Vector2 = aperture.at-axis*float(aperture.width)/2
 			var last: Vector2 = aperture.at+axis*float(aperture.width)/2
-			_generated_wall(start,first,height,0.0,along_x)
+			_glazed_wall(start,first,height,along_x,panes)
 			var clear_height := 2.30
 			_generated_wall(first,last,height-clear_height,clear_height,along_x)
 			var at := Vector3(aperture.at.x,y,aperture.at.y)
@@ -103,7 +105,7 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 					portal.set_meta("restricted_room",true)
 				doors[edge.id] = portal
 			start = last
-		_generated_wall(start,edge.to,height,0.0,along_x)
+		_glazed_wall(start,edge.to,height,along_x,panes)
 	_furnishing = true
 	for i in layout.rooms.size():
 		var spec: Dictionary = layout.rooms[i]
@@ -119,6 +121,34 @@ func furnish_generated(building: Node3D, layout: Dictionary, height: float, seed
 			_furnish_generated_room(spec,layout.walls,i,y)
 	_furnishing = false
 	room.set_meta("door_keepouts",_door_clearances)
+
+
+## Wandstück, in dem vielleicht eine Glasscheibe sitzt.
+func _glazed_wall(from: Vector2, to: Vector2, height: float, along_x: bool, panes: Array) -> void:
+	for pane in panes:
+		if along_x and is_equal_approx(pane.from.y,from.y) and pane.from.x>=from.x-0.01 and pane.to.x<=to.x+0.01:
+			const Props := preload("res://prop_mesh.gd")
+			const LOW := 0.92
+			const HIGH := 2.12
+			_generated_wall(from,pane.from,height,0.0,true)
+			_generated_wall(pane.from,pane.to,LOW,0.0,true)
+			_generated_wall(pane.from,pane.to,height-HIGH,HIGH,true)
+			_generated_wall(pane.to,to,height,0.0,true)
+			var wide: float = pane.to.x-pane.from.x
+			var glass := StaticBody3D.new()
+			room.add_child(glass)
+			glass.add_to_group("county_security_glass")
+			glass.set_meta("counter_glass",true)
+			glass.position = Vector3((pane.from.x+pane.to.x)*0.5,(LOW+HIGH)*0.5,from.y)
+			Props.solid_box(glass,Vector3(wide,HIGH-LOW,0.06),Vector3.ZERO)
+			if not counter_glazing:
+				counter_glazing = Props.material("#a9cfd62e",0.1,0.08)
+				counter_glazing.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			Props.box(glass,Vector3(wide,HIGH-LOW,0.03),Vector3.ZERO,counter_glazing).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for edge in [[Vector3(0,-0.60,0),Vector3(wide,0.05,0.17)],[Vector3(0,0.60,0),Vector3(wide,0.05,0.17)],[Vector3(-wide*0.5+0.025,0,0),Vector3(0.05,1.2,0.17)],[Vector3(wide*0.5-0.025,0,0),Vector3(0.05,1.2,0.17)]]:
+				Props.box(glass,edge[1],edge[0],Props.material("#3b464b"))
+			return
+	_generated_wall(from,to,height,0.0,along_x)
 
 
 func _generated_wall(from: Vector2,to: Vector2,height: float,lower: float,along_x: bool) -> void:

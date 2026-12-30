@@ -1,6 +1,6 @@
 extends RefCounted
-## Enzyklopädie: alles, was man aufheben kann, und was dieses Profil schon gefunden hat. Liegt auf dem eigenen
-## Rechner. Sammlerwaffen sind hier „freigeschaltet“, sobald man sie einmal aufgehoben hat (collectors.gd).
+## Enzyklopädie: alles, was man aufheben kann, und was man in diesem Spielstand schon gefunden hat. Liegt im
+## Spielstand (coop.gd progress_snapshot), auch für Gäste. Sammlerwaffen sind hier „freigeschaltet“, sobald man sie einmal aufgehoben hat (collectors.gd).
 
 const Catalog := preload("res://weapon_catalog.gd")
 const Outfits := preload("res://outfit_catalog.gd")
@@ -12,7 +12,7 @@ const TABS := ["Sammlerstücke","Waffen","Aufsätze","Munition","Kleidung","Beut
 static var _profile := ""
 static var _found := {}
 static var _loaded := false
-## Für Tests: nichts auf die Platte schreiben.
+## Früher für Tests nötig; geschrieben wird nur noch mit dem Spielstand.
 static var dry := false
 
 
@@ -24,9 +24,39 @@ static func use(profile: String) -> void:
 	_loaded = true
 	_profile = profile
 	_found = {}
+
+
+## Fortschritt für den Spielstand: Fundstücke, besiegte Gegner, gesehene Zivilisten.
+static func export_state() -> Dictionary:
+	var Beasts: GDScript = load("res://bestiary.gd")
+	return {"found":_found.duplicate(),"beaten":Beasts._beaten.duplicate(),"seen":Beasts._seen.duplicate()}
+
+
+static func import_state(profile: String, state: Dictionary) -> void:
+	var Beasts: GDScript = load("res://bestiary.gd")
+	_loaded = true
+	_profile = profile if profile!="" else "gast"
+	_found = _names(state.get("found",{}))
+	Beasts._beaten = _names(state.get("beaten",{}))
+	Beasts._seen = _names(state.get("seen",{}))
+
+
+static func _names(raw: Variant) -> Dictionary:
+	var clean := {}
+	if raw is Dictionary:
+		for key in raw:
+			if key is String and clean.size()<4000:
+				clean[key] = maxi(1,int(raw[key])) if raw[key] is int or raw[key] is float else true
+	return clean
+
+
+## Bis 0.7 hing die Enzyklopädie am Profil. Ältere Spielstände erben sie einmal.
+static func legacy(profile: String) -> Dictionary:
 	var file := ConfigFile.new()
-	if file.load(FILE)==OK:
-		_found = file.get_value(profile,"found",{})
+	if file.load(FILE)!=OK:
+		return {}
+	var who := profile if profile!="" else "gast"
+	return {"found":file.get_value(who,"found",{}),"beaten":file.get_value(who,"beaten",{})}
 
 
 static func found(id: StringName) -> bool:
@@ -38,11 +68,6 @@ static func find(id: StringName) -> bool:
 	if id==&"" or found(id) or String(id).begins_with("vault_note_"):
 		return false
 	_found[String(id)] = true
-	if not dry:
-		var file := ConfigFile.new()
-		file.load(FILE)
-		file.set_value(_profile,"found",_found)
-		file.save(FILE)
 	return true
 
 

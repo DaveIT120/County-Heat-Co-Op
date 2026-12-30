@@ -12,6 +12,7 @@ const FILLS := {Book.State.LOCKED:Color("#343c40"),Book.State.BUYABLE:Color("#2f
 const MEANING := [[Color("#343c40"),"Gesperrt"],[Color("#2fae57"),"Kaufbar"],[Color("#eef1ee"),"Noch zu finden"]]
 const Beasts := preload("res://bestiary.gd")
 const ENEMIES := "Gegner"
+const CIVILIANS := "Zivilisten"
 static var tab := "Sammlerstücke"
 var gear: Node
 var market: Node
@@ -29,9 +30,9 @@ func _ready() -> void:
 	var tabs := HFlowContainer.new()
 	add_child(tabs)
 	var group := ButtonGroup.new()
-	for title: String in Book.TABS+[ENEMIES]:
+	for title: String in Book.TABS+[ENEMIES,CIVILIANS]:
 		var button := Button.new()
-		var share := Beasts.progress() if title==ENEMIES else Book.progress(title)
+		var share := Beasts.progress() if title==ENEMIES else Beasts.civil_progress() if title==CIVILIANS else Book.progress(title)
 		button.text = "%s %d/%d" % [title,share.x,share.y]
 		button.toggle_mode = true
 		button.button_group = group
@@ -92,6 +93,9 @@ func _fill() -> void:
 	if tab==ENEMIES:
 		_fill_enemies()
 		return
+	if tab==CIVILIANS:
+		_fill_civilians()
+		return
 	var share := Book.progress(tab)
 	_count.text = "%d von %d gefunden   ·   Gefundenes anklicken zum Ansehen" % [share.x,share.y]
 	for id in Book.entries(tab):
@@ -122,6 +126,32 @@ func _fill_enemies() -> void:
 			card.pressed.connect(_open_enemy.bind(id))
 		card.set_meta("enemy",id)
 		_grid.add_child(card)
+
+
+## Zivilisten stehen da, sobald man sie zum ersten Mal gesehen hat.
+func _fill_civilians() -> void:
+	var share := Beasts.civil_progress()
+	_count.text = "%d von %d Zivilisten begegnet   ·   Bekannte anklicken zum Ansehen" % [share.x,share.y]
+	for id: StringName in Beasts.CIVILIANS:
+		var who: Dictionary = Beasts.CIVILIANS[id]
+		var known := Beasts.seen(id)
+		var card := Card.new()
+		card.build(Beasts.picture_id(id),who.name if known else "???","Begegnet" if known else str(who.where),Catalog.rarity_color(int(who.rarity)),not known,"",Color.TRANSPARENT if known else FILLS[Book.State.MISSING])
+		if known:
+			card.pressed.connect(_open_civilian.bind(id))
+		card.set_meta("civilian",id)
+		_grid.add_child(card)
+
+
+func _open_civilian(id: StringName) -> void:
+	var list: Array[Dictionary] = []
+	var at := 0
+	for other: StringName in Beasts.CIVILIANS:
+		if Beasts.seen(other):
+			if other==id:
+				at = list.size()
+			list.append({"item":Beasts.picture_id(other),"quantity":0,"slot":-1,"book":true})
+	inspect_wanted.emit(list,at)
 
 
 func _open_enemy(id: StringName) -> void:

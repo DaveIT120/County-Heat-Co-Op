@@ -5,6 +5,7 @@ extends Node3D
 ## die anderen halten sich heraus. Ab und zu besucht eine Bande die nächste, um dort Ärger zu machen. Oben im Bild zählt dann ein Totenkopf (gang_sign.gd), am Ende tritt der Boss an. Danach
 ## übernimmt irgendwann jemand anderes. Der Host verwaltet alles, die Karte zeigt es (gang_panel.gd).
 
+const Voices := preload("res://voice_bank.gd")
 const Sounds := preload("res://field_audio.gd")
 const Crew := preload("res://crew_model.gd")
 const CELL := 24.0
@@ -1210,7 +1211,8 @@ func _film_death(actor: Node3D, front: Vector3, side: Vector3, foot: Vector3) ->
 	var low := smoothstep(1.0,2.0,_show)
 	_place_cam(foot+front.rotated(Vector3.UP,orbit)*lerpf(3.3,2.9,smoothstep(0.0,3.4,_show))+Vector3.UP*lerpf(1.45,1.05,low),foot+Vector3.UP*lerpf(1.20,0.62,low)+front*0.3*smoothstep(3.2,4.0,_show))
 	if _show>1.9 and _under.get_meta("line","")!="":
-		world.extras._say(actor.get_meta("extra"),str(_under.get_meta("line")),1.8)
+		# Wer stirbt, bleibt stumm: Das letzte Wort steht nur da.
+		world.extras._say(actor.get_meta("extra"),str(_under.get_meta("line")),1.8,true)
 		_under.set_meta("line","")
 	if is_instance_valid(body):
 		fall(body,_show)
@@ -1311,7 +1313,9 @@ func _film(delta: float) -> void:
 		var t := smoothstep(2.1,SHOW_TIME,_show)
 		_place_cam(foot+front*lerpf(1.55,1.15,t)+side*lerpf(0.75,0.45,t)+Vector3.UP*1.62,foot+Vector3.UP*1.50+side*0.28)
 		if _under.has_meta("line") and _under.get_meta("line")!="":
+			Voices.staged = true
 			world.extras._say(actor.get_meta("extra"),str(_under.get_meta("line")),2.6)
+			Voices.staged = false
 			_under.set_meta("line","")
 	var size := get_viewport().get_visible_rect().size
 	_title.position = Vector2(size.x*0.07,size.y*0.60)

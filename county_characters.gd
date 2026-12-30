@@ -54,6 +54,7 @@ func reset_session() -> void:
 		_clear_nerd(key)
 	_nerd_done.clear()
 	_said.clear()
+	Voices.forget_lines()
 	_cast_tick = 4.0
 
 
@@ -90,11 +91,13 @@ func _small_talk() -> void:
 	_said[best.name] = now
 	var mood: Array = MOODS[mood_of(best)]
 	if randf()<float(mood[1]):
-		bubble(best,mood[2].pick_random())
+		var line := Voices.fresh_line(str(best.name),mood[2])
+		if line!="":
+			bubble(best,line)
 
 
 func bubble(actor: Node3D, text: String) -> void:
-	if not Voices.may_talk(actor.global_position,2.6+text.length()*0.035):
+	if not Voices.may_talk(actor.global_position,2.6+text.length()*0.035) or not Voices.first_time(str(actor.name),text):
 		return
 	var label := actor.get_node_or_null("Blase") as Label3D
 	if not label:
@@ -272,7 +275,9 @@ func _say(record: Dictionary, lines: Array, pause := 6.0) -> void:
 		record.data.talk = now+randf_range(1.5,3.0)
 		return
 	record.data.talk = now+pause
-	world.extras.say(record,lines.pick_random())
+	var line := Voices.fresh_line("extra%d" % int(record.id),lines)
+	if line!="":
+		world.extras.say(record,line)
 
 
 static func armed(player: CharacterBody3D) -> bool:

@@ -1,14 +1,14 @@
 extends Node3D
-## Schmerz- und Todeslaute der Leute (Aufnahmen: tools/voices/make_cries.py). Der Host meldet, wer gerade was abbekommt,
-## jeder Rechner spielt es am Ort ab. Arten: schlag, treffer, tod, feuer.
+## Kurze Ausrufe der Leute (Aufnahmen: tools/voices/make_cries.py): „Uff!“ bei Schlägen, „Autsch!“ oder „Ich blute!“ bei
+## Treffern, Schreie nur, wenn jemand brennt. Wer stirbt, ist sofort still. Der Host meldet es, jeder Rechner spielt es ab.
 
 const Voices := preload("res://voice_bank.gd")
 const FILE := "res://assets/voice/schreie"
 const VOICES := 10
-const REACH := {"schlag":18.0,"treffer":45.0,"tod":45.0,"feuer":60.0}
-const LOUD := {"schlag":-3.0,"treffer":2.0,"tod":1.0,"feuer":3.0}
+const REACH := {"schlag":18.0,"treffer":40.0,"feuer":55.0}
+const LOUD := {"schlag":-4.0,"treffer":0.0,"feuer":2.0}
 ## So lange muss jemand mindestens still sein, bevor er wieder etwas von sich gibt (Sekunden).
-const PAUSE := 0.40
+const PAUSE := 0.9
 
 static var stage: Node3D
 var _plan := {}
@@ -46,15 +46,22 @@ func cry(actor: Node3D, kind: String) -> void:
 	var id := actor.get_instance_id()
 	var now := Time.get_ticks_msec()
 	var before: Array = _busy.get(id,[0,-1])
-	if kind!="tod" and now<int(before[0]):
+	if now<int(before[0]) or actor.health<=0:
 		return
 	var voice := voice_of(actor)
 	var takes: Array = _plan.get(voice,{}).get(kind,[])
 	if takes.is_empty():
 		return
-	var pick := randi()%takes.size()
-	if pick==int(before[1]):
-		pick = (pick+1)%takes.size()
+	# Ganze Sätze (dritter Wert) sagt jeder nur einmal, kurze Ausrufe nie zweimal hintereinander.
+	var choice := []
+	for i in takes.size():
+		if i!=int(before[1]) and not (takes[i].size()>2 and Voices._said.get("ruf_"+str(actor.name),{}).has("%s%d" % [kind,i])):
+			choice.append(i)
+	if choice.is_empty():
+		return
+	var pick: int = choice.pick_random()
+	if takes[pick].size()>2:
+		Voices.first_time("ruf_"+str(actor.name),"%s%d" % [kind,pick])
 	if _busy.size()>200:
 		_busy.clear()
 	_busy[id] = [now+roundi((PAUSE+float(takes[pick][1])*(0.6 if kind!="feuer" else 1.0))*1000.0),pick]
@@ -65,11 +72,28 @@ func cry(actor: Node3D, kind: String) -> void:
 		_play.rpc(id,voice,kind,pick,pitch,at)
 
 
+## Wer stirbt, verstummt mitten im Laut. Wirkt nur beim Host, der sagt es allen.
+static func quiet(actor: Node3D) -> void:
+	if is_instance_valid(stage) and stage.is_inside_tree() and is_instance_valid(actor) and stage.multiplayer.is_server():
+		var id := actor.get_instance_id()
+		if stage._busy.has(id):
+			stage._stop(id)
+			if not stage.multiplayer.get_peers().is_empty():
+				stage._stop.rpc(id)
+
+
+@rpc("authority","call_remote","reliable")
+func _stop(id: int) -> void:
+	for source in _sources:
+		if source.playing and int(source.get_meta("id",0))==id:
+			source.stop()
+
+
 @rpc("authority","call_remote","unreliable")
 func _play(id: int, voice: String, kind: String, pick: int, pitch: float, at: Vector3) -> void:
 	var takes: Array = _plan.get(voice,{}).get(kind,[])
 	var camera := get_viewport().get_camera_3d()
-	if pick<0 or pick>=takes.size() or not at.is_finite() or not is_finite(pitch) or camera and camera.global_position.distance_to(at)>float(REACH[kind]):
+	if Voices.scene or pick<0 or pick>=takes.size() or not at.is_finite() or not is_finite(pitch) or camera and camera.global_position.distance_to(at)>float(REACH[kind]):
 		return
 	var source: AudioStreamPlayer3D = null
 	for other in _sources:
@@ -81,17 +105,13 @@ func _play(id: int, voice: String, kind: String, pick: int, pitch: float, at: Ve
 			source = other
 	if source==null:
 		if _sources.size()>=VOICES:
-			if kind!="tod":
-				return
-			source = _sources[0]
-			_sources.push_back(_sources.pop_front())
-		else:
-			source = AudioStreamPlayer3D.new()
-			source.bus = Voices.BUS if AudioServer.get_bus_index(Voices.BUS)>=0 else &"Master"
-			source.stream = load(FILE+".ogg")
-			source.unit_size = 6.0
-			add_child(source)
-			_sources.append(source)
+			return
+		source = AudioStreamPlayer3D.new()
+		source.bus = Voices.BUS if AudioServer.get_bus_index(Voices.BUS)>=0 else &"Master"
+		source.stream = load(FILE+".ogg")
+		source.unit_size = 6.0
+		add_child(source)
+		_sources.append(source)
 	var take: Array = takes[pick]
 	source.set_meta("id",id)
 	source.set_meta("kind",kind)

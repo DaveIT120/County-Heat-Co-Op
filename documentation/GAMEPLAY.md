@@ -523,3 +523,15 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - Settings > Sprachchat (`voice_menu.gd`) is built from the table `OPTIONS`: microphone, gain, talk mode, voice effects, range, falloff, walls, direction, buffer, ducking, display, plus volume and mute for each crew member. Saved in `user://county_voice.cfg`. A new setting is one row in `OPTIONS`.
 - Sneaking: speech louder than the set limit counts as noise for a masked player. The packet carries how far, the host passes it to `security.hear`, so residents, guards and microphones react. The bar at the left shows the level and the limit. Every player can turn this off for the own voice ("Bewohner und Geräuschmelder hören mich").
 - Tests: `tests/voice_chat.gd`, `tests/voice_coop.gd` (host and guest).
+
+## Voices, calls and the encyclopedia (0.8)
+- Every NPC says each line once (`Voices.first_time`, `fresh_line`, reset with the session). After the last one he stays quiet. Merchants too.
+- While a story scene runs (`voice_chat.gd story()`), only the scene itself speaks: it sets `Voices.staged` around its own call. Crew voice chat is muted as well unless the player allows it.
+- `county_cries.gd`: short spoken "Uff!", "Autsch!", "Ich blute!" for hits, screams only on fire. Nobody makes a sound when dying; last words of bosses are text only.
+- A witness cannot phone while in a fist fight, for 9 s after any hit, or when knocked out. A running call ends at once (`county_crime.gd _cannot_phone`).
+- Someone knocked out or arrested can be executed. That is always the second option, never the first.
+- The encyclopedia belongs to the save (`progress.book`), for guests too. Older saves inherit the old profile encyclopedia once.
+- Tab "Zivilisten": entries in `bestiary.gd CIVILIANS`, unlocked by seeing them within 16 m (also through a vent grille) or killing them (`county_bestiary.gd`).
+- Workshops have a glass pane in front of the merchant (`vent_plan.gd panes`). During the install scene only the mechanic talks.
+- First person: hands and head follow the real step (`player.gd _feel_steps`, `first_person_rig.gd _free_hand`). Head movement can be switched off in the settings.
+- Test: `tests/voices_and_book.gd`.

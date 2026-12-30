@@ -8,6 +8,7 @@ signal changed()
 
 const Codec := preload("res://voice_codec.gd")
 const Vision := preload("res://county_vision.gd")
+const Voices := preload("res://voice_bank.gd")
 const FILE := "user://county_voice.cfg"
 const MIC := &"Mikrofon"
 const OUT := &"Sprachchat"
@@ -39,6 +40,7 @@ const OPTIONS := {
 	"everywhere":[false,"Hören","Immer hören, egal wie weit weg","bool"],
 	"walls":[70.0,"Hören","Wände dämpfen","range",0.0,100.0,5.0,"%"],
 	"side":[80.0,"Hören","Richtung hörbar (links und rechts)","range",0.0,100.0,5.0,"%"],
+	"scenes":[false,"Hören","Mitspieler auch in Story-Szenen hören","bool"],
 	"buffer":[100.0,"Hören","Puffer gegen Aussetzer","range",40.0,400.0,10.0,"ms"],
 	"duck":[30.0,"Hören","Spiel leiser, wenn jemand redet","range",0.0,100.0,5.0,"%"],
 	"noise":[true,"Schleichen","Bewohner und Geräuschmelder hören mich","bool"],
@@ -249,6 +251,11 @@ func _build_mic() -> void:
 		AudioServer.input_device = wanted
 
 
+## Läuft vor dem eigenen Spieler gerade eine Story-Szene?
+func story() -> bool:
+	return world.intro.showing() or not world.workshop.watching.is_empty() or world.undercity.ring.showing() or world.gangs._show>=0.0 or world.heist!=null and not world.heist.cinema.id.is_empty()
+
+
 ## Soll das Mikrofon überhaupt laufen?
 func listening() -> bool:
 	if not settings.on:
@@ -288,6 +295,7 @@ func _key(just := false) -> bool:
 func _process(delta: float) -> void:
 	if not world:
 		return
+	Voices.set_scene(world.in_game and story())
 	_run_mic(listening())
 	var now := Time.get_ticks_msec()*0.001
 	if settings.mode==TALK_TOGGLE and _mic and _key(true):
@@ -495,6 +503,8 @@ func _place(delta: float, now: float) -> void:
 			speaker.wall = 0.0
 			pan.pan = 0.0
 		volume *= 1.0-speaker.wall*0.5
+		if Voices.scene and not settings.scenes and peer!=0:
+			volume = 0.0
 		speaker.volume = volume
 		filter.cutoff_hz = 18000.0*pow(650.0/18000.0,speaker.wall)
 		AudioServer.set_bus_volume_db(bus,linear_to_db(maxf(volume,0.0001)))

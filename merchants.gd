@@ -4,6 +4,7 @@ extends RefCounted
 ##
 ## swing: bewegliche Anhängsel {Teil: [Gelenk, Drehpunkt]}. Reihenfolge je Ort = Reihenfolge im Wechsel.
 
+const Voices := preload("res://voice_bank.gd")
 const PLACES := {
 	"black":[&"kraehe",&"motte",&"qualm",&"silas"],
 	"van":[&"eisenzoll",&"vito"],
@@ -164,7 +165,11 @@ static func face(appearance: Dictionary) -> Dictionary:
 
 static func line(id: StringName, mood: String) -> String:
 	var lines: Array = person(id).get(mood,[])
-	return "" if lines.is_empty() else "„%s“" % lines.pick_random()
+	var fresh := Voices.fresh_line("händler_"+str(id),lines)
+	if fresh=="":
+		return ""
+	Voices.first_time("händler_"+str(id),fresh)
+	return "„%s“" % fresh
 
 
 static func identity(id: StringName, base: Dictionary) -> Dictionary:
@@ -184,6 +189,7 @@ static func react(tree: SceneTree, at: Vector3, mood: String) -> void:
 			reach = gap
 			best = rig
 	if best:
-		best.speak(mood)
-		if mood=="sale" and tree.current_scene and tree.current_scene.get("quests"):
+		if mood!="deal":
+			best.speak(mood)
+		if mood in ["sale","deal"] and tree.current_scene and tree.current_scene.get("quests"):
 			tree.current_scene.quests.gain(str(best.id),"deal")

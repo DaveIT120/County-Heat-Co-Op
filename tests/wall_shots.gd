@@ -72,7 +72,7 @@ func run() -> void:
 		for source in cries._sources:
 			if source.playing and source.get_meta("id")==man.get_instance_id(): heard[source.get_meta("kind")] = true
 		if k==0: check(heard.has("schlag"),"Schlag ist zu hören")
-	print("  ",heard.keys()); check(heard.size()==4,"Schlag, Treffer, Tod und Feuer haben Laute")
+	print("  ",heard.keys()); check(heard.has("schlag") and heard.has("treffer") and heard.has("feuer") and not heard.has("tod"),"Schlag, Treffer und Feuer haben Laute, der Tod nicht")
 	var quiet_before: int = cries._busy.size(); w.population._spawn_cheat_npc(66,"civilian",Transform3D(Basis.IDENTITY,p.global_position+Vector3(0,-0.9,-4)),100); var still: Node3D = w.population._cheat_npcs[66]
 	still.wound = 128; still.suffer(500,p.global_position,1,0.0); check(cries._busy.size()==quiet_before,"lautlos Getötete bleiben still")
 	await create_timer(3.0).timeout; check(cries._sources.all(func(s): return not s.playing or s.get_meta("kind")=="feuer"),"Laute enden von selbst")

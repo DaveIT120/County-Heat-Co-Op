@@ -277,7 +277,7 @@ func _handled(entry: Dictionary, actor: Citizen, now: float) -> bool:
 			entry.ring = now+3.0
 	elif is_instance_valid(entry.get("caller")):
 		var caller: Citizen = entry.caller
-		if caller.health<=0 or caller.ko!=0 or world.security.is_subdued(caller) or caller.panic_until>=0.0:
+		if caller.health<=0 or caller.ko!=0 or world.security.is_subdued(caller) or caller.panic_until>=0.0 or caller.no_phone() or world.brawl.engaged(caller):
 			# Anruf verhindert: Vielleicht findet ihn noch jemand.
 			caller.call_progress = -1.0
 			entry.called = 0.0

@@ -303,6 +303,27 @@ static func _wall_spot(site: Node3D, plan: Dictionary, index: int, room: int, gr
 
 
 ## Tür, offene Wand, Treppe oder Haustür an dieser Stelle?
+## Glasscheiben in Innenwänden: in Werkstätten vor dem Auftraggeber, damit man ihn von der Halle aus sieht. [{from, to}]
+const COUNTER := -2.64
+
+
+static func panes(site: Node3D, plan: Dictionary) -> Array:
+	var found := []
+	if str(site.get_meta("kind",""))!="garage" or site.player_owned_layout:
+		return found
+	for wall in plan.walls:
+		if not wall.has("a") or not is_equal_approx(wall.from.y,wall.to.y) or "workshop" not in [plan.rooms[wall.a].use,plan.rooms[wall.b].use]:
+			continue
+		var door: float = (wall.from.x+wall.to.x)*0.5
+		var half: float = float(wall.get("width",0.0))*0.5 if wall.kind!="wall" else 0.0
+		for piece in [Vector2(wall.from.x+0.16,door-half-0.16),Vector2(door+half+0.16,wall.to.x-0.16)]:
+			var from := maxf(piece.x,COUNTER-1.7)
+			var to := minf(piece.y,COUNTER+1.7)
+			if to-from>0.7:
+				found.append({"from":Vector2(from,wall.from.y),"to":Vector2(to,wall.from.y),"wall":wall})
+	return found
+
+
 static func _taken(site: Node3D, plan: Dictionary, index: int, at: Vector2, from: Vector2, to: Vector2, ground: bool) -> bool:
 	var along_x := is_equal_approx(from.y,to.y)
 	for wall in plan.walls:
@@ -313,6 +334,10 @@ static func _taken(site: Node3D, plan: Dictionary, index: int, at: Vector2, from
 		if absf((middle.y if along_x else middle.x)-(at.y if along_x else at.x))<0.25 and is_equal_approx(wall.from.y,wall.to.y)==along_x \
 			and absf((middle.x if along_x else middle.y)-(at.x if along_x else at.y))<wide*0.5+0.62:
 			return true
+	if index==0 and along_x:
+		for pane in panes(site,plan):
+			if absf(pane.from.y-at.y)<0.25 and at.x>pane.from.x-0.35 and at.x<pane.to.x+0.35:
+				return true
 	for door in ([site.front_door,site.rear_door] if index==0 else [site.balcony_doors.get(index)]):
 		if is_instance_valid(door):
 			var point: Vector3 = site.to_local(door.global_position)
