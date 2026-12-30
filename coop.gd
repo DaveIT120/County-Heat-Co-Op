@@ -111,6 +111,8 @@ var tumble: Node3D
 var tanks: Node3D
 var plan_editor: PanelContainer
 var power: Node3D
+var voice: Node
+var voice_menu: Control
 var sleep_picker: Control
 var wounds: Node3D
 var storage: Node3D
@@ -244,6 +246,8 @@ func _ready() -> void:
 	traffic_stops.name = "TrafficStops"
 	add_child(traffic_stops)
 	traffic_stops.setup(self)
+	voice = preload("res://voice_chat.gd").new()
+	add_child(voice)
 	power = preload("res://county_power.gd").new()
 	add_child(power)
 	power.setup(self)
@@ -451,6 +455,20 @@ func _ready() -> void:
 	$Interface.add_child(car_manager)
 	car_manager.setup(self)
 	$Interface/Settings/Fields/Keybindings.pressed.connect(_show_panel.bind(binding_menu))
+	voice.setup(self)
+	var voice_hud := preload("res://voice_hud.gd").new()
+	voice_hud.chat = voice
+	$Interface.add_child(voice_hud)
+	$Interface.move_child(voice_hud,0)
+	voice_menu = preload("res://voice_menu.gd").new()
+	$Interface.add_child(voice_menu)
+	voice_menu.setup(voice)
+	voice_menu.back_requested.connect(_show_panel.bind(settings_menu))
+	var voice_button := Button.new()
+	voice_button.text = "Sprachchat"
+	voice_button.pressed.connect(_show_panel.bind(voice_menu))
+	$Interface/Settings/Fields.add_child(voice_button)
+	$Interface/Settings/Fields.move_child(voice_button,$Interface/Settings/Fields/Keybindings.get_index()+1)
 	$Interface/Settings/Fields/Back.pressed.connect(_settings_back)
 	binding_menu.back_requested.connect(_show_panel.bind(settings_menu))
 	binding_menu.bindings_changed.connect(_refresh_hint)
@@ -1417,7 +1435,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed("pause_menu"):
-		if _active_panel == binding_menu:
+		if _active_panel in [binding_menu,voice_menu]:
 			_show_panel(settings_menu)
 		elif _active_panel == settings_menu:
 			_show_panel(pause_menu)
@@ -1492,6 +1510,7 @@ func _show_panel(panel: Control) -> void:
 	pause_menu.visible = panel == pause_menu
 	settings_menu.visible = panel == settings_menu
 	binding_menu.visible = panel == binding_menu
+	voice_menu.visible = panel == voice_menu
 	field_menu.visible = panel == field_menu
 	service_dialog.visible = panel == service_dialog
 	car_manager.visible = panel == car_manager

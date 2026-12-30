@@ -516,3 +516,10 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - `level` runs from 0 to 1 with the difficulty of the house. Escape stops without consequences. Every mistake makes a small noise, the third one sets the device off: alarm, or the rattle, shock or gas of that device.
 - Solved, the device is off for 55 seconds, without a mistake for 90. The world keeps running meanwhile. The host checks distance, mask and time (`_game_over` in `security_gadgets.gd`).
 - New device: a row in `KINDS` and a game file with the same name. `tests/security_games.gd` plays every game with a bot on three levels.
+
+## Proximity voice chat
+- `voice_chat.gd` records, packs (`voice_codec.gd`, IMA ADPCM, 6 to 12 KB/s) and sends 40 ms blocks to the crew over transfer channel 2. The microphone only runs with crew members around, during the test in the menu, or alone when the player asks for it.
+- The listener works out volume, walls, direction and range from the own settings. Vents count as the place in the house above them. Talk key: **CapsLock** (`voice_talk`), can be rebound.
+- Settings > Sprachchat (`voice_menu.gd`) is built from the table `OPTIONS`: microphone, gain, talk mode, voice effects, range, falloff, walls, direction, buffer, ducking, display, plus volume and mute for each crew member. Saved in `user://county_voice.cfg`. A new setting is one row in `OPTIONS`.
+- Sneaking: speech louder than the set limit counts as noise for a masked player. The packet carries how far, the host passes it to `security.hear`, so residents, guards and microphones react. The bar at the left shows the level and the limit. Every player can turn this off for the own voice ("Bewohner und Geräuschmelder hören mich").
+- Tests: `tests/voice_chat.gd`, `tests/voice_coop.gd` (host and guest).

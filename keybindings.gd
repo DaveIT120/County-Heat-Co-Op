@@ -5,7 +5,7 @@ const SLOT_ACTIONS := [&"select_primary", &"select_secondary", &"select_throwabl
 const VEHICLE_MOVEMENT := {&"vehicle_forward":&"move_forward",&"vehicle_reverse":&"move_back",
 	&"vehicle_left":&"move_left",&"vehicle_right":&"move_right"}
 const SHARED := [&"pause_menu",&"coop_menu",&"command_chat",&"command_chat_alt",&"interact",&"field_inventory",
-	&"world_map",&"phone",&"property_info",&"toggle_mask",&"wardrobe",&"customize_weapon",&"toggle_flashlight"]
+	&"world_map",&"phone",&"property_info",&"toggle_mask",&"wardrobe",&"customize_weapon",&"toggle_flashlight",&"voice_talk"]
 ## Neue Standardtasten seit Fassung 2. Wer hier noch die alte Taste gespeichert hat, bekommt die neue.
 ## Fassung 3: Q lehnt links, E rechts; was vorher dafür gespeichert war, gilt nicht mehr.
 const LAYOUT := 3
@@ -62,6 +62,7 @@ const ACTIONS := {
 	&"vehicle_brake": ["Handbremse / Driften", KEY_SPACE],
 	&"vehicle_autopilot": ["Auto zum Kartenmarker fahren", KEY_J],
 	&"race_challenge": ["Rennfahrer herausfordern (im Auto)", KEY_U],
+	&"voice_talk": ["Sprechen (Sprachchat)", KEY_CAPSLOCK],
 	&"preview_damage": ["Trefferfeedback testen", KEY_F4],
 }
 
