@@ -8,7 +8,9 @@ const SHARED := [&"pause_menu",&"coop_menu",&"command_chat",&"command_chat_alt",
 	&"world_map",&"phone",&"property_info",&"toggle_mask",&"wardrobe",&"customize_weapon",&"toggle_flashlight",&"voice_talk"]
 ## Neue Standardtasten seit Fassung 2. Wer hier noch die alte Taste gespeichert hat, bekommt die neue.
 ## Fassung 3: Q lehnt links, E rechts; was vorher dafür gespeichert war, gilt nicht mehr.
-const LAYOUT := 3
+## Fassung 4: X heilt, Y sieht die Waffe an (vorher umgekehrt). Wer beide Tasten selbst verändert hat, behält seine.
+const LAYOUT := 4
+const SWAPPED := {&"inspect_weapon":KEY_X,&"use_medicine":KEY_Y}
 const RESET := [&"lean_left",&"lean_right"]
 const MOVED := {&"interact":KEY_E,&"inspect_weapon":KEY_F,&"toggle_flashlight":KEY_Q,&"vehicle_brake":KEY_X}
 const PLAYER := 1
@@ -43,7 +45,7 @@ const ACTIONS := {
 	&"zoom_in": ["Visier stärker zoomen", MOUSE_BUTTON_WHEEL_UP, true],
 	&"zoom_out": ["Visier schwächer zoomen", MOUSE_BUTTON_WHEEL_DOWN, true],
 	&"reload": ["Nachladen", KEY_R],
-	&"inspect_weapon": ["Waffe ansehen", KEY_X],
+	&"inspect_weapon": ["Waffe ansehen", KEY_Y],
 	&"customize_weapon": ["Waffe anpassen / im Inventar ablegen", KEY_G],
 	&"field_inventory": ["Inventar", KEY_I],
 	&"world_map": ["Gesamtkarte", KEY_M],
@@ -54,7 +56,7 @@ const ACTIONS := {
 	&"toggle_flashlight": ["Taschenlampe / Autolicht", KEY_Z],
 	&"toss_coin": ["1-Dollar-Münze werfen", KEY_K],
 	&"holster": ["Waffe ziehen / wegstecken", KEY_H],
-	&"use_medicine": ["Verband oder Erste Hilfe benutzen", KEY_Y],
+	&"use_medicine": ["Verband oder Erste Hilfe benutzen", KEY_X],
 	&"vehicle_forward": ["Beschleunigen", KEY_W],
 	&"vehicle_reverse": ["Bremsen / Rückwärtsfahren", KEY_S],
 	&"vehicle_left": ["Links lenken", KEY_A],
@@ -83,6 +85,9 @@ func load_bindings() -> void:
 			var clean := normalize(saved)
 			if clean != null and not (older and MOVED.has(action) and signature(clean)=="key:%d" % MOVED[action]):
 				pending[action] = clean
+	if version<4 and SWAPPED.keys().all(func(action): return pending.has(action) and signature(pending[action])=="key:%d" % SWAPPED[action]):
+		for action in SWAPPED:
+			pending.erase(action)
 	# Save files represent the whole layout. Validate together so that swaps
 	# between two default keys are restored in either action order.
 	var layout := {}
@@ -109,7 +114,7 @@ func load_bindings() -> void:
 static func context(action: StringName) -> int:
 	if SHARED.has(action):
 		return PLAYER | VEHICLE
-	return VEHICLE if String(action).begins_with("vehicle_") else PLAYER
+	return VEHICLE if String(action).begins_with("vehicle_") or action==&"race_challenge" else PLAYER
 
 
 static func _taken(layout: Dictionary,action: StringName,event: InputEvent) -> bool:
