@@ -1,7 +1,8 @@
 extends Node3D
 ## Straßenrennen zu fünft: Im Verkehr fährt ab und zu einer der vier getunten Fahrer mit (merchants.gd, "racer"). Wer
 ## mit dem Auto neben ihm anhält, kann ihn vom Sitz aus herausfordern; die anderen drei kommen dann auch. Die Straße wird
-## geräumt, alle stehen am Start, dann geht es gut 600 m quer durch die Stadt. Gegner bleiben normale Fahrten im Verkehr
+## geräumt, alle stehen am Start. Gefahren wird ein Rundkurs mit mehreren Runden: Start und Ziel sind dieselbe Linie, Pfeile
+## und Tafeln zeigen den Weg, vor dem Start ist die ganze Strecke als Karte zu sehen. Gegner bleiben normale Fahrten im Verkehr
 ## (county_road_traffic.gd), nur mit eigener Fahrweise: Kampflinie, Überholen, Driften, Rempeln.
 ## Wer hinten seitlich getroffen wird, dreht sich (PIT), wer zu viel abbekommt, fliegt raus und stirbt manchmal.
 ## Gewertet wird, bis alle im Ziel sind; nach dem Ersten läuft eine Uhr, danach zählt der Rest als DNF.
@@ -20,15 +21,18 @@ const CARS := [
 	{"who":&"vera","style":"supercar","paint":"#17191c","accent":"#dca737","mods":[&"mod_crane_wings",&"mod_ornament",&"mod_splitter",&"mod_skirts",&"mod_jet",&"mod_glow_gold"],"prize":1200,"skill":1.0},
 	{"who":&"toni","style":"supercar","paint":"#d02027","accent":"#f4f4f0","mods":[&"mod_biplane",&"mod_scoop",&"mod_fin",&"mod_sidepipes",&"mod_twin",&"mod_glow_cyan"],"prize":800,"skill":0.96},
 ]
-const LENGTH := 640.0
-const SHORTEST := 300.0
+## Eine Runde: so lang soll sie sein, so kurz und so lang darf sie sein. Zusammen kommt etwa DISTANCE heraus.
+const LAP := 850.0
+const LAP_MIN := 430.0
+const LAP_MAX := 1500.0
+const DISTANCE := 2700.0
 const REACH := 9.0
 const PASSING := 5.3
-const COUNTDOWN := 5.0
-const TIME_LIMIT := 150.0
+## Erst die Streckenkarte, dann 3, 2, 1.
+const COUNTDOWN := 9.0
 const COPS := 0.45
 ## So lange nach dem Sieger darf man noch ins Ziel kommen.
-const LATE := 30.0
+const LATE := 40.0
 ## Anteil am Preisgeld für Platz 1, 2, 3
 const SHARES := [1.0,0.4,0.15]
 ## Startaufstellung: Meter hinter dem Ersten, Meter links der Spur. Der Spieler steht vorn links.
@@ -50,6 +54,10 @@ var _shown := -1
 var _gates := {}
 var _beep: AudioStreamWAV
 var _voice := AudioStreamPlayer.new()
+var _preview: PanelContainer
+var _plan: Plan
+var _plan_text: Label
+var _off := false
 
 
 func setup(owner: Node3D) -> void:
@@ -93,6 +101,23 @@ func setup(owner: Node3D) -> void:
 	_bar.add_theme_stylebox_override("normal",strip)
 	_bar.hide()
 	_layer.add_child(_bar)
+	_preview = PanelContainer.new()
+	_preview.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_preview.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_preview.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview.add_theme_stylebox_override("panel",plate)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview.add_child(column)
+	_plan_text = _label(18)
+	column.add_child(_plan_text)
+	_plan = Plan.new()
+	_plan.custom_minimum_size = Vector2(430,380)
+	_plan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_plan)
+	_preview.hide()
+	_layer.add_child(_preview)
 
 
 func _label(size: int) -> Label:
@@ -187,7 +212,7 @@ func _challenge(peer: int, id: int) -> void:
 		return
 	var plan := _course(traffic.rides[id])
 	if plan.is_empty():
-		world.traffic_stops._tell(peer,"Hier ist die Strecke zu kurz. Versuch es an der nächsten Straße.")
+		world.traffic_stops._tell(peer,"Von hier aus gibt es keine Runde. Versuch es an der nächsten Straße.")
 		return
 	traffic.reroute(id,plan.nodes,plan.at)
 	if not multiplayer.get_peers().is_empty():
@@ -196,7 +221,11 @@ func _challenge(peer: int, id: int) -> void:
 	var total: float = ride.length[-1]
 	# Hinter der ersten Reihe muss noch Platz für die anderen sein.
 	var from: float = maxf(ride.gone,18.5)
-	var goal := minf(from+LENGTH,total-14.0)
+	var lap := _lap_length(ride,from)
+	if lap<=0.0 or from+lap*int(plan.laps)>total-10.0:
+		world.traffic_stops._tell(peer,"Von hier aus gibt es keine Runde. Versuch es an der nächsten Straße.")
+		return
+	var goal: float = from+lap*int(plan.laps)
 	traffic.clear_way(ride,id,from-30.0,from+190.0)
 	var at: Vector3 = traffic._point_at(ride,from)
 	var way: Vector3 = (traffic._point_at(ride,from+3.0)-traffic._point_at(ride,from-1.0)).normalized()
@@ -229,11 +258,12 @@ func _challenge(peer: int, id: int) -> void:
 	var finish: Vector3 = traffic._point_at(ride,goal)
 	var race := {"peer":peer,"phase":LINE,"from":from,"goal":goal,"finish":finish,"way":(finish-traffic._point_at(ride,goal-3.0)).normalized(),
 		"start":at,"start_way":way,"until":world.clock.seconds()+COUNTDOWN,"prize":int(data.prize),"who":data.who,"car":world.get_path_to(car),
-		"cops":from+(goal-from)*randf_range(0.3,0.6) if randf()<COPS else -1.0,"bust":0.0,"done":from,"field":field,"place":0,"home":0,"late":0.0,"points":ride.points.duplicate(),"lengths":PackedFloat32Array(ride.length)}
+		"cops":from+(goal-from)*randf_range(0.3,0.6) if randf()<COPS else -1.0,"bust":0.0,"done":from,"field":field,"place":0,"home":0,"late":0.0,"laps":int(plan.laps),"lap":lap}
+	race.merge(_one_lap(ride,from,lap))
 	_publish(id,race)
 
 
-## Von hier aus möglichst geradeaus durch die Stadt, bis es lang genug ist.
+## Eine Runde um ein paar Blocks, die hier vorbeiführt: {nodes, at, laps}. nodes enthält alle Runden hintereinander.
 func _course(ride: Dictionary) -> Dictionary:
 	var traffic: Node3D = world.population.road_traffic
 	var travel = world.population.roads.travel
@@ -248,55 +278,120 @@ func _course(ride: Dictionary) -> Dictionary:
 	if edge.direction.dot(way)<0.0:
 		a = edge.segment.b
 		b = edge.segment.a
-	if not travel.lanes.has(Vector2i(a,b)):
+	if not _open(traffic,travel,a,b):
 		return {}
-	var best := {}
-	for attempt in 16:
-		var nodes := PackedInt32Array([a,b])
-		var length := here.distance_to(graph.get_point_position(b))
-		while length<LENGTH+60.0 and nodes.size()<40:
-			var next := _straight_on(traffic,graph,nodes,attempt)
-			if next<0:
-				break
-			length += graph.get_point_position(nodes[-1]).distance_to(graph.get_point_position(next))
-			nodes.append(next)
-		var turns := 0
-		for i in range(2,nodes.size()):
-			var before := graph.get_point_position(nodes[i-2]).direction_to(graph.get_point_position(nodes[i-1]))
-			turns += int(absf(before.angle_to(graph.get_point_position(nodes[i-1]).direction_to(graph.get_point_position(nodes[i]))))>0.7)
-		# Ein bis drei echte Kurven, damit auch gedriftet wird.
-		var worth := minf(length,LENGTH+50.0)+(120.0 if turns in [1,2,3] else 0.0)
-		if worth>float(best.get("worth",0.0)):
-			best = {"nodes":nodes,"length":length,"at":here,"worth":worth}
-		if worth>LENGTH+160.0:
-			break
-	if best.is_empty() or best.length<SHORTEST or best.nodes.size()<4:
+	var best := PackedInt32Array()
+	var length := 0.0
+	var worth := -INF
+	for attempt in 14:
+		_budget = 260
+		var path := PackedInt32Array([a,b])
+		var round := _walk(traffic,travel,path,graph.get_point_position(a).distance_to(graph.get_point_position(b)),randf_range(0.25,0.6)*LAP)
+		if round<0.0:
+			continue
+		var value := -absf(round-LAP)+minf(8.0,_corners(graph,path))*22.0
+		if value>worth:
+			worth = value
+			best = path
+			length = round
+	if best.is_empty():
 		return {}
 	# Zu dicht an der Kreuzung: Start auf dem nächsten Stück.
+	var at := here
 	if here.distance_to(graph.get_point_position(b))<34.0:
-		var c: int = best.nodes[2]
-		best.nodes = best.nodes.slice(1)
-		best.at = graph.get_point_position(b).move_toward(graph.get_point_position(c),minf(26.0,graph.get_point_position(b).distance_to(graph.get_point_position(c))*0.4))
-	return best
+		best = best.slice(1)+PackedInt32Array([a])
+		var c := graph.get_point_position(best[1])
+		at = graph.get_point_position(b).move_toward(c,minf(26.0,graph.get_point_position(b).distance_to(c)*0.4))
+	var laps := clampi(roundi(DISTANCE/length),2,5)
+	var nodes := PackedInt32Array()
+	for lap in laps+1:
+		nodes.append_array(best)
+	return {"nodes":nodes,"at":at,"laps":laps,"loop":best,"length":length}
 
 
-func _straight_on(traffic: Node3D, graph: AStar2D, nodes: PackedInt32Array, attempt: int) -> int:
-	var here := graph.get_point_position(nodes[-1])
-	var way := graph.get_point_position(nodes[-2]).direction_to(here)
-	var best := -1
-	var score := -9.0
-	for next in graph.get_point_connections(nodes[-1]):
-		if next in nodes or traffic._dead_ends.has(next) or traffic._closed_roads.has(Vector2i(nodes[-1],next)):
+var _budget := 0
+
+
+func _open(traffic: Node3D, travel, from: int, to: int) -> bool:
+	return travel.lanes.has(Vector2i(from,to)) and not traffic._dead_ends.has(to) and not traffic._closed_roads.has(Vector2i(from,to))
+
+
+## Zufälliger Weg, der nach „out“ Metern wieder nach Hause strebt. Füllt path und liefert die Rundenlänge, -1 = keine.
+func _walk(traffic: Node3D, travel, path: PackedInt32Array, length: float, out: float) -> float:
+	var graph: AStar2D = travel.graph
+	_budget -= 1
+	if _budget<=0:
+		return -1.0
+	var last := path[-1]
+	var here := graph.get_point_position(last)
+	var way := graph.get_point_position(path[-2]).direction_to(here)
+	var home := graph.get_point_position(path[0])
+	var options := []
+	for next in graph.get_point_connections(last):
+		if next!=path[0] and next in path or not _open(traffic,travel,last,next):
 			continue
-		var ahead := way.dot(here.direction_to(graph.get_point_position(next)))
-		if ahead< -0.5:
+		var there := graph.get_point_position(next)
+		var step := here.distance_to(there)
+		# Keine Spitzkehren, und der Heimweg muss noch hineinpassen.
+		if way.dot(here.direction_to(there))< -0.35 or length+step+there.distance_to(home)>LAP_MAX:
 			continue
-		# Ab und zu eine Kurve, sonst wäre es ein Beschleunigungsrennen.
-		var value := ahead+randf()*(0.7+attempt*0.15)
-		if value>score:
-			score = value
-			best = next
-	return best
+		if next==path[0]:
+			if length+step<LAP_MIN or here.direction_to(home).dot(home.direction_to(graph.get_point_position(path[1])))< -0.35:
+				continue
+			return length+step
+		var pull := here.direction_to(there).dot(here.direction_to(home))
+		options.append([randf()+(pull*1.6 if length>out else -pull*0.3),next,step])
+	options.sort_custom(func(x,y): return x[0]>y[0])
+	for option in options:
+		path.append(option[1])
+		var found := _walk(traffic,travel,path,length+option[2],out)
+		if found>=0.0:
+			return found
+		path.remove_at(path.size()-1)
+	return -1.0
+
+
+static func _corners(graph: AStar2D, path: PackedInt32Array) -> int:
+	var count := 0
+	for i in path.size():
+		var here := graph.get_point_position(path[i])
+		var before := graph.get_point_position(path[i-1]).direction_to(here)
+		var after := here.direction_to(graph.get_point_position(path[(i+1)%path.size()]))
+		count += int(absf(before.angle_to(after))>0.7)
+	return count
+
+
+## Wo die Strecke zum zweiten Mal über die Startlinie führt.
+func _lap_length(ride: Dictionary, from: float) -> float:
+	var traffic: Node3D = world.population.road_traffic
+	var start: Vector3 = traffic._point_at(ride,from)
+	var best := 6.0*6.0
+	var result := 0.0
+	for i in range(ride.points.size()-1):
+		var gone: float = ride.length[i]
+		if gone<from+LAP_MIN*0.6:
+			continue
+		if result>0.0 and gone>result+20.0:
+			break
+		var a := Vector2(ride.points[i].x,ride.points[i].z)
+		var b := Vector2(ride.points[i+1].x,ride.points[i+1].z)
+		var near := Geometry2D.get_closest_point_to_segment(Vector2(start.x,start.z),a,b)
+		var gap := near.distance_squared_to(Vector2(start.x,start.z))
+		if gap<best:
+			best = gap
+			result = gone+a.distance_to(near)
+	return result-from if result>0.0 else 0.0
+
+
+## Punkte einer einzigen Runde, damit beim Mitspieler nicht jedes Mal die ganze Strecke ankommt.
+static func _one_lap(ride: Dictionary, from: float, lap: float) -> Dictionary:
+	var points := PackedVector3Array()
+	var lengths := PackedFloat32Array()
+	for i in ride.points.size():
+		if float(ride.length[i])>=from and float(ride.length[i])<from+lap:
+			points.append(ride.points[i])
+			lengths.append(ride.length[i])
+	return {"points":points,"lengths":lengths}
 
 
 # ---------------------------------------------------------------- Ablauf (Host)
@@ -325,7 +420,7 @@ func _judge(id: int, race: Dictionary, _delta: float) -> void:
 		elif now>=float(race.until):
 			car.race_hold = false
 			race.phase = RUN
-			race.until = now+TIME_LIMIT
+			race.until = now+45.0+(float(race.goal)-float(race.from))/8.0
 			_publish(id,race)
 		return
 	var changed := false
@@ -340,7 +435,7 @@ func _judge(id: int, race: Dictionary, _delta: float) -> void:
 			changed = true
 		else:
 			race.done = _progress(race,car)
-			if Vector2(car.global_position.x-race.finish.x,car.global_position.z-race.finish.z).length()<13.0:
+			if race.done>float(race.goal)-35.0 and Vector2(car.global_position.x-race.finish.x,car.global_position.z-race.finish.z).length()<13.0:
 				race.home += 1
 				race.place = race.home
 				_reward(id,race)
@@ -546,15 +641,20 @@ func _progress(race: Dictionary, car: Node3D) -> float:
 	var best := 28.0*28.0
 	var result: float = race.done
 	var points: PackedVector3Array = race.points
+	_off = true
 	for i in range(points.size()):
-		var gone: float = race.lengths[i]
-		if gone<float(race.done)-20.0 or gone>float(race.done)+150.0:
-			continue
 		var gap := at.distance_squared_to(Vector2(points[i].x,points[i].z))
-		if gap<best:
-			best = gap
-			result = gone
-	return maxf(race.done,result)
+		if gap<40.0*40.0:
+			_off = false
+		if gap>=best:
+			continue
+		for lap in int(race.laps)+1:
+			var gone: float = race.lengths[i]+lap*float(race.lap)
+			if gone>float(race.done)-20.0 and gone<float(race.done)+150.0:
+				best = gap
+				result = gone
+				break
+	return clampf(result,race.done,maxf(race.done,race.goal))
 
 
 func _finish(id: int, why: String) -> void:
@@ -757,9 +857,10 @@ func _receive(id: int, race: Dictionary) -> void:
 		else:
 			ride.erase("race")
 	if fresh:
-		_gates[id] = [_gate(race.start,race.start_way,"START",Color("#2f9e44")),_gate(race.finish,race.way,"ZIEL",Color("#d02027"))]
+		_gates[id] = [_gate(race.start,race.start_way,"START · ZIEL",Color("#2f9e44")),_track(race)]
 		if _mine(race):
-			world.waypoints.place(Vector2(race.finish.x,race.finish.z))
+			world.waypoints.clear()
+			_show_plan(race)
 			_shown = -1
 			_cheered = 0
 			Merchants.react(get_tree(),race.start,"greet")
@@ -797,6 +898,7 @@ func _over(id: int, why: String) -> void:
 	if not _mine(race):
 		return
 	_bar.hide()
+	_preview.hide()
 	world.waypoints.clear()
 	if race.phase==LINE:
 		_say(why)
@@ -852,6 +954,7 @@ func _process(delta: float) -> void:
 		if _layer:
 			_offer.hide()
 			_bar.hide()
+			_preview.hide()
 		return
 	_layer.visible = world._active_panel==null
 	for id: int in races:
@@ -879,16 +982,17 @@ func _show_race(_id: int, race: Dictionary) -> void:
 	_offer.hide()
 	if race.phase==LINE:
 		var left := ceili(float(race.until)-world.clock.seconds())
+		_preview.visible = left>3
 		if left!=_shown:
 			_shown = left
 			if left<=3 and left>0:
 				_shout(str(left),Color("#ff5a4a") if left>1 else Color("#ffc46b"))
 				_tone(440.0)
-			elif left>3:
-				_shout(name_of(race.who),Color("#f7f3e6"),1.6)
 		return
 	if _shown!=0:
 		_shown = 0
+		_lap_seen = 1
+		_preview.hide()
 		_shout("LOS!",Color("#5fe08a"),1.0)
 		_tone(880.0)
 	var car: Node3D = world.get_node_or_null(race.car)
@@ -907,13 +1011,167 @@ func _show_race(_id: int, race: Dictionary) -> void:
 		if rival.state=="drive" and not ride.is_empty() and float(ride.gone)>float(race.done):
 			place += 1
 			next = minf(next,float(ride.gone)-float(race.done))
-	var text := "%d. Platz von 5  ·  noch %d m" % [place,roundi(maxf(0.0,float(race.goal)-float(race.done)))]
+	var lap := clampi(int((float(race.done)-float(race.from))/float(race.lap))+1,1,int(race.laps))
+	if lap>_lap_seen:
+		_lap_seen = lap
+		_shout("LETZTE RUNDE" if lap==int(race.laps) else "RUNDE %d" % lap,Color("#ffc46b"),1.4)
+	if _off:
+		_bar.text = "Zurück auf die Strecke! Die Pfeile auf der Straße und die Linie auf der Karte zeigen den Weg."
+		_bar.show()
+		return
+	var text := "Runde %d/%d  ·  %d. Platz von 5  ·  noch %d m" % [lap,int(race.laps),place,roundi(maxf(0.0,float(race.goal)-float(race.done)))]
 	if next<INF:
 		text += "  ·  %d m zum Vordermann" % roundi(next)
 	if float(race.late)>0.0:
 		text += "  ·  Zeit %d s" % maxi(0,ceili(float(race.late)-world.clock.seconds()))
 	_bar.text = text
 	_bar.show()
+
+
+var _lap_seen := 1
+
+
+## Eigene Rennstrecke für die Karte (county_map.gd), leer = kein Rennen.
+func own_track() -> PackedVector3Array:
+	for race: Dictionary in races.values():
+		if _mine(race):
+			return race.points
+	return PackedVector3Array()
+
+
+func _show_plan(race: Dictionary) -> void:
+	_plan_text.text = "Rundkurs  ·  %d Runden zu %d m  ·  zusammen %s km" % [race.laps,roundi(race.lap),("%.1f" % ((float(race.goal)-float(race.from))/1000.0)).replace(".",",")]
+	_plan.roads = world.population.roads.travel
+	_plan.track = race.points
+	_plan.queue_redraw()
+	_preview.show()
+
+
+## Die Strecke von oben: Straßen grau, Rundkurs pink mit Pfeilen, Start und Ziel kariert.
+class Plan extends Control:
+	var roads
+	var track := PackedVector3Array()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("#1b252b"))
+		if track.size()<3:
+			return
+		var box := Rect2(Vector2(track[0].x,track[0].z),Vector2.ZERO)
+		for point in track:
+			box = box.expand(Vector2(point.x,point.z))
+		var scale_by := minf((size.x-70.0)/maxf(60.0,box.size.x),(size.y-70.0)/maxf(60.0,box.size.y))
+		var middle := box.get_center()
+		var flat := func(at: Vector2) -> Vector2: return size*0.5+(at-middle)*scale_by
+		var frame := Rect2(Vector2.ZERO,size)
+		for road: Dictionary in roads.street_segments:
+			var a: Vector2 = flat.call(roads.graph.get_point_position(road.a))
+			var b: Vector2 = flat.call(roads.graph.get_point_position(road.b))
+			if not frame.intersects(Rect2(a,b-a).abs().grow(1.0)):
+				continue
+			# Am Rand abschneiden, damit nichts aus dem Fenster ragt.
+			var from := _inside(a,b,frame)
+			var to := _inside(b,a,frame)
+			draw_line(from,to,Color("#46565f"),maxf(3.0,8.0*scale_by),true)
+		var line := PackedVector2Array()
+		for point in track:
+			line.append(flat.call(Vector2(point.x,point.z)))
+		line.append(line[0])
+		draw_polyline(line,Color("#120a10"),9.0,true)
+		draw_polyline(line,Color("#ff3f9a"),5.0,true)
+		var gone := 0.0
+		for i in line.size()-1:
+			var step := line[i].distance_to(line[i+1])
+			if fmod(gone,64.0)+step>=64.0:
+				var way := line[i].direction_to(line[i+1])
+				var side := way.orthogonal()
+				var tip := line[i]+way*8.0
+				draw_colored_polygon(PackedVector2Array([tip,line[i]-way*5.0+side*7.0,line[i]-way*5.0-side*7.0]),Color("#fff3d8"))
+			gone += step
+		var way := line[0].direction_to(line[1])
+		for row in 2:
+			for column in 6:
+				var at: Vector2 = line[0]+way*(row-0.5)*5.0+way.orthogonal()*(column-2.5)*5.0
+				draw_rect(Rect2(at-Vector2(2.5,2.5),Vector2(5,5)),Color("#f4f4f0") if (row+column)%2==0 else Color("#111315"))
+		var spot := line[0]+Vector2(14,-12)
+		draw_string_outline(ThemeDB.fallback_font,spot,"Start und Ziel",HORIZONTAL_ALIGNMENT_LEFT,-1,15,6,Color("#0c1012"))
+		draw_string(ThemeDB.fallback_font,spot,"Start und Ziel",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("#fff3d8"))
+
+	static func _inside(at: Vector2, other: Vector2, frame: Rect2) -> Vector2:
+		if frame.has_point(at):
+			return at
+		var best := at
+		var near := INF
+		var corners := [frame.position,Vector2(frame.end.x,frame.position.y),frame.end,Vector2(frame.position.x,frame.end.y)]
+		for i in 4:
+			var hit: Variant = Geometry2D.segment_intersects_segment(at,other,corners[i],corners[(i+1)%4])
+			if hit is Vector2 and at.distance_squared_to(hit)<near:
+				near = at.distance_squared_to(hit)
+				best = hit
+		return best
+
+
+## Die Fahrbahn: Pfeile auf der Straße und vor jeder Kurve eine Tafel, die in die richtige Straße zeigt.
+## Zwei Meshes für die ganze Strecke, ohne Kollision.
+func _track(race: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	var arrows := SurfaceTool.new()
+	var boards := SurfaceTool.new()
+	arrows.begin(Mesh.PRIMITIVE_TRIANGLES)
+	boards.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var points: PackedVector3Array = race.points
+	var count := points.size()
+	var chevron := func(tool: SurfaceTool, at: Vector3, ahead: Vector3, side: Vector3, wide: float, deep: float, thick: float):
+		# Zwei Balken, vorn in der Spitze verbunden.
+		for hand in [-1.0,1.0]:
+			var tip := at+ahead*deep
+			var back: Vector3 = at+side*wide*hand
+			for corner: Vector3 in [tip,back,back-ahead*thick,tip,back-ahead*thick,tip-ahead*thick]:
+				tool.add_vertex(corner)
+	var next_arrow := 16.0
+	var next_board := 0.0
+	for i in count:
+		var gone: float = race.lengths[i]-float(race.from)
+		var way := points[i].direction_to(points[(i+2)%count])
+		way = Vector3(way.x,0,way.z).normalized()
+		if way==Vector3.ZERO:
+			continue
+		if gone>=next_arrow and gone<float(race.lap)-10.0:
+			next_arrow = gone+17.0
+			chevron.call(arrows,points[i]+Vector3.UP*0.03+Vector3.UP.cross(way)*2.65,way,way.cross(Vector3.UP),1.25,2.4,1.5)
+		if gone<next_board:
+			continue
+		# Kommt in den nächsten Metern eine echte Kurve?
+		var j := i
+		while j<i+count and points[i].distance_to(points[j%count])<24.0:
+			j += 1
+		var later := points[j%count].direction_to(points[(j+2)%count])
+		var bend := Vector2(way.x,way.z).angle_to(Vector2(later.x,later.z))
+		if absf(bend)<0.7:
+			continue
+		next_board = gone+45.0
+		var right := way.cross(Vector3.UP)
+		var turn := right*signf(bend)
+		var stand := points[i]+way*34.0-right*2.65
+		for piece in 4:
+			chevron.call(boards,stand+Vector3.UP*2.1+turn*(piece-1.5)*1.7,turn,Vector3.UP,0.7,0.7,0.75)
+		for post in [-1.0,1.0]:
+			var foot: Vector3 = stand+right*3.6*post
+			for corner: Vector3 in [Vector3(-1,0,0),Vector3(1,0,0),Vector3(1,1,0),Vector3(-1,0,0),Vector3(1,1,0),Vector3(-1,1,0)]:
+				boards.add_vertex(foot+right*corner.x*0.07+Vector3.UP*corner.y*3.0)
+	for pair in [[arrows,Color("#ff3f9a",0.62)],[boards,Color("#ffd23a",1.0)]]:
+		var skin := StandardMaterial3D.new()
+		skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		skin.cull_mode = BaseMaterial3D.CULL_DISABLED
+		skin.albedo_color = pair[1]
+		if pair[1].a<1.0:
+			skin.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = pair[0].commit()
+		mesh.material_override = skin
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mesh)
+	return root
 
 
 ## Kurzer Ton für den Countdown.

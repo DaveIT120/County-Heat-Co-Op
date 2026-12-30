@@ -324,7 +324,8 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 		and (not Catalog.weapon(weapon_id).mounted or deploying and deployment_time >= 0.43):
 		_third_shot_queued = false
 		if player.third_person and _has_round_to_fire() and _fire_delay <= 0.0:
-			_third_shot_queued = absf(angle_difference(player.rotation.y, player.facing_heading())) > 0.16
+			# Im Auto dreht sich nur der Oberkörper, da gibt es nichts abzuwarten.
+			_third_shot_queued = not driving and absf(angle_difference(player.rotation.y, player.facing_heading())) > 0.16
 			_third_shot_ready = not _third_shot_queued
 		else:
 			_fire()
@@ -364,10 +365,12 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	if deploying and _message_time <= 0.0:
 		_prompt.show_text("MG wird aufgestellt …" if deployment_time < 0.43 else "[%s] MG abbauen" % Bindings.display_name(&"interact"))
 	elif _prompt.visible:
-		var lines := _options
+		# Beim Schießen aus dem Fenster steht nichts vor dem Ziel, nur Meldungen.
+		var offers: Array = _options if player.lean<0.3 else []
+		var lines := offers
 		if _message_time>0.0 and not _message.is_empty():
-			lines = [{"key":"","text":_message,"sign":"note"}]+_options
-		_prompt.show_rows(lines,_choice+lines.size()-_options.size())
+			lines = [{"key":"","text":_message,"sign":"note"}]+offers
+		_prompt.show_rows(lines,_choice+lines.size()-offers.size())
 
 
 func _update_mount(delta: float, available: bool, grounded: bool) -> void:

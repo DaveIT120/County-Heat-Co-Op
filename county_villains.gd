@@ -46,6 +46,29 @@ var _nets: Array[Dictionary] = []
 var _snared := 0.0
 var _mesh_over: Control
 var _hunt_at := 0.0
+## Schattenklinge und der Schatten vom FBI tauchen aus dem Nichts hinter einem auf. Das bleibt etwas Besonderes:
+## ungefähr alle zwei Spielwochen einmal. {Art: Spielminute, ab der er wieder darf}, steht im Spielstand.
+const RARE_DAYS := 14.0
+var rare := {}
+
+
+## Darf er heute? Wer noch keinen Termin hat, bekommt einen.
+func rare_due(kind: StringName) -> bool:
+	if not rare.has(kind):
+		rare[kind] = world.clock.minutes+randf_range(0.3,1.0)*RARE_DAYS*world.clock.DAY
+	return world.clock.minutes>=float(rare[kind])
+
+
+func rare_came(kind: StringName) -> void:
+	rare[kind] = world.clock.minutes+randf_range(0.85,1.15)*RARE_DAYS*world.clock.DAY
+
+
+func import_rare(value: Variant) -> void:
+	rare = {}
+	if value is Dictionary:
+		for kind: Variant in value:
+			if (value[kind] is float or value[kind] is int) and is_finite(value[kind]):
+				rare[StringName(str(kind))] = float(value[kind])
 
 
 func setup(owner: Node3D) -> void:
@@ -65,6 +88,7 @@ func reset_session() -> void:
 	_nets.clear()
 	_snared = 0.0
 	_hunt_at = 0.0
+	rare = {}
 	_tick = 8.0
 
 
@@ -127,8 +151,14 @@ func _send_for(player: CharacterBody3D) -> void:
 		return
 	var pool := KINDS.keys().filter(func(kind): return KINDS[kind].side==side and world.extras.of(kind).filter(func(r): return r.actor.health>0).is_empty())
 	var at := spot_near(player)
-	if not pool.is_empty() and at.is_finite():
-		place(pool.pick_random(),at,peer)
+	if pool.is_empty() or not at.is_finite():
+		return
+	var kind: StringName = pool.pick_random()
+	if kind==&"schattenklinge":
+		if not rare_due(kind):
+			return
+		rare_came(kind)
+	place(kind,at,peer)
 
 
 func spot_near(player: CharacterBody3D) -> Vector3:

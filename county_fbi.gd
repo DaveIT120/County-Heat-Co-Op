@@ -53,8 +53,9 @@ func _physics_process(delta: float) -> void:
 			continue
 		if world.extras.of(KIND).size()>=(2 if stars==5 else 1) or world.heist and world.heist.controls(player):
 			continue
-		if randf()<float(CHANCE[stars]):
-			send(player)
+		if randf()<float(CHANCE[stars]) and world.villains.rare_due(KIND):
+			if not send(player).is_empty():
+				world.villains.rare_came(KIND)
 			_wait = 60.0
 
 

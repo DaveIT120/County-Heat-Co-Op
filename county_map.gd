@@ -677,6 +677,12 @@ static func _vehicle_texture() -> ImageTexture:
 
 
 func _draw_route(chart: Rect2) -> void:
+	var track: PackedVector3Array = world.races.own_track()
+	for i in track.size():
+		var from: Vector2 = chart.get_center()+(_xz(track[i])-_center)*chart.size.x/_span
+		var to: Vector2 = chart.get_center()+(_xz(track[(i+1)%track.size()])-_center)*chart.size.x/_span
+		if chart.has_point(from) and chart.has_point(to):
+			_overlay.draw_line(from,to,Color("#ff3f9a"),3.4,true)
 	var nav: Node3D = world.waypoints
 	if not nav.marker.is_finite():
 		return

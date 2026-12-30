@@ -183,6 +183,12 @@ func _body(peer: int) -> CharacterBody3D:
 	return world.players.get_node_or_null(str(peer)) as CharacterBody3D
 
 
+## Ganz tot, nicht nur am Boden: Dann ist sofort Ruhe, bis er wieder aufsteht. Wer nur am Boden liegt, kann um Hilfe rufen.
+func silenced(peer: int) -> bool:
+	var body := _body(peer)
+	return world.in_game and body!=null and body.health<=0 and not body.is_downed()
+
+
 # ---------------------------------------------------------------- Aufnahme
 
 ## Die Kette am Mikrofon läuft komplett in der Engine: Rumpelfilter, Verstärkung, Stimmeffekt, Tiefpass, Abgriff.
@@ -334,6 +340,10 @@ func feed(samples: PackedFloat32Array, now: float) -> void:
 		TALK_OPEN:
 			_open_until = now+0.1
 	talking = now<_open_until or testing
+	if not testing and silenced(multiplayer.get_unique_id()):
+		talking = false
+		toggled = false
+		_open_until = 0.0
 	if not talking:
 		_agc = lerpf(_agc,1.0,0.02)
 		return
@@ -388,6 +398,8 @@ func _disturb(peer: int, radius: float, now: float) -> void:
 func _voice(packet: PackedByteArray) -> void:
 	var peer := multiplayer.get_remote_sender_id()
 	if packet.size()<=Codec.HEAD or packet.size()>LIMIT or packet[0]>=Codec.RATES.size() or not _body(peer):
+		return
+	if silenced(peer):
 		return
 	var now := Time.get_ticks_msec()*0.001
 	if multiplayer.is_server():
@@ -505,6 +517,10 @@ func _place(delta: float, now: float) -> void:
 		volume *= 1.0-speaker.wall*0.5
 		if Voices.scene and not settings.scenes and peer!=0:
 			volume = 0.0
+		if peer!=0 and silenced(peer):
+			# Mitten im Wort abgeschnitten, auch was noch in der Leitung ist.
+			volume = 0.0
+			speaker.last = minf(speaker.last,now-0.5)
 		speaker.volume = volume
 		filter.cutoff_hz = 18000.0*pow(650.0/18000.0,speaker.wall)
 		AudioServer.set_bus_volume_db(bus,linear_to_db(maxf(volume,0.0001)))

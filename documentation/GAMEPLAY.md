@@ -535,3 +535,16 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - Workshops have a glass pane in front of the merchant (`vent_plan.gd panes`). During the install scene only the mechanic talks.
 - First person: hands and head follow the real step (`player.gd _feel_steps`, `first_person_rig.gd _free_hand`). Head movement can be switched off in the settings.
 - Test: `tests/voices_and_book.gd`.
+
+## Races, scopes, clothes (0.9)
+- Street races are laps now (`street_race.gd`). `_course` looks for a loop around a few blocks that passes the current road (430 to 1500 m, ideally 850 m) and repeats it 2 to 5 times, about 2.7 km in total. Start and finish are the same line. The host sends the points of one lap only.
+- Before the start `Plan` shows the track from above, then 3, 2, 1. Arrows on the road, boards before each corner and a pink line on the map show the way. You only win after all laps (`race.done`), leaving the track shows a hint.
+- Leaning in a scope tilts picture and crosshair (`player.gd lean_roll`, `scope_view.gdshader cant`). `bar_drinks.gd` adds its sway on top instead of overwriting the roll.
+- Leaning out of a car window works in both views. The outside camera moves next to the window (`_sync_chase_camera`).
+- Two-wheelers have their own drawing in `car_status.gd`.
+- Every kind in `county_map.gd POIS` needs a shape in `county_map_pin.gd`.
+- Clothes: the paint view saves exactly what the preview shows. Do not turn equal colours into a base colour, masks and hats derive other shades from it. Helper meshes on a model need the meta `glow`, otherwise `paint_kit.gd pieces` counts them.
+- In exported builds a script error can crash the game. Never touch a panel again after an action that rebuilds it.
+- Schattenklinge and the FBI shadow appear about once every 14 game days (`county_villains.gd rare`, saved in the checkpoint).
+- Voice chat stops when a player is dead (`voice_chat.gd silenced`). Someone who is only down can still call for help.
+- Test: `tests/scope_race_and_more.gd`, `tests/street_race.gd`.

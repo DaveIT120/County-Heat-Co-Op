@@ -86,8 +86,10 @@ func run() -> void:
 	for i in spots.size():
 		for k in i: near = minf(near,spots[i].distance_to(spots[k]))
 	check(near>4.6,"Startaufstellung ohne Überlappung (%.1f m)" % near)
-	check(race.goal-race.from>280.0,"Strecke %d m" % roundi(race.goal-race.from))
-	check(w.waypoints.marker.is_finite(),"Ziel auf der Karte")
+	check(race.goal-race.from>1800.0 and race.laps>=2 and race.lap>400.0,"%d Runden zu %d m, zusammen %d m" % [race.laps,roundi(race.lap),roundi(race.goal-race.from)])
+	check(race.finish.distance_to(race.start)<1.5,"Start und Ziel sind dieselbe Stelle (%.1f m)" % race.finish.distance_to(race.start))
+	check(w.races._preview.visible and w.races._plan.track.size()>40,"Streckenkarte vor dem Start")
+	check(w.races.own_track().size()>40 and w.races._gates[id].size()==2,"Strecke auf der Karte und auf der Straße")
 	await frames(60)
 	await snap("2start")
 	check(car.global_position.distance_to(ride.car.global_position)<8.0,"Vor dem Start bleiben beide stehen")
@@ -96,7 +98,7 @@ func run() -> void:
 	traffic._tick = 0.0
 	var top := 0.0; var drift := 0.0; var jump := 0.0; var last: Vector3 = ride.car.global_position; var time := 0.0
 	var shot := false
-	while w.races.races.has(id) and time<170.0:
+	while w.races.races.has(id) and time<460.0:
 		await physics_frame
 		time += 1.0/60.0
 		top = maxf(top,ride.speed); drift = maxf(drift,absf(ride.car.slip))
@@ -108,8 +110,9 @@ func run() -> void:
 				await snap("3fahrt"); cam.queue_free()
 	check(top>19.0,"Gegner gibt Gas (%.1f m/s)" % top)
 	check(drift>0.2,"Gegner driftet durch Kurven (%.2f)" % drift)
-	check(shots or jump<0.9,"ohne Sprünge (%.2f m)" % jump)
-	check(not w.races.races.has(id) and time<150.0,"nach %.0f s ist das Rennen zu Ende, Rest DNF" % time)
+	# Außerhalb des Bilds wird ein Wagen nur jedes dritte Mal versetzt (sim_lod.gd), das sind bis zu 1,9 m.
+	check(shots or jump<2.2,"ohne Sprünge (%.2f m)" % jump)
+	check(not w.races.races.has(id) and time<450.0,"nach %.0f s ist das Rennen zu Ende, Rest DNF" % time)
 	print("   ",race.field.map(func(r): return [r.who,r.state,r.get("place",0),r.get("dead",false)]))
 	check(race.field.filter(func(r): return r.state=="home").size()>=2,"mehrere kommen ins Ziel")
 	check(w.races._table(race).contains("DNF  Du"),"Ergebnisliste mit DNF")
@@ -127,6 +130,9 @@ func run() -> void:
 	while w.races.races.has(id) and w.races.races[id].phase==Race.LINE: await physics_frame
 	await frames(30)
 	var end: Vector3 = w.races.races[id].finish
+	w.traffic_stops._place_car(w.get_path_to(car),Transform3D(Basis.IDENTITY,end+Vector3.UP*0.3)); await frames(5)
+	check(int(w.races.races[id].place)==0,"Auf der Startlinie stehen reicht nicht zum Sieg")
+	w.races.races[id].done = w.races.races[id].goal-20.0
 	w.traffic_stops._place_car(w.get_path_to(car),Transform3D(Basis.IDENTITY,end+Vector3.UP*0.3))
 	await frames(5)
 	check(w.market.account(1).money==money+600,"Gewonnen: $%d Preisgeld" % (w.market.account(1).money-money))

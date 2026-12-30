@@ -74,7 +74,10 @@ static func parts(model: Node3D, slot: StringName) -> Array[Dictionary]:
 				_skins(result,rests,model._forearms[i],{Body.GLOVE:i})
 		_:
 			var root := loose(model,slot)
-			if root:
+			if slot==&"mask" and root and Kit.pieces(root).is_empty() and model._mask is MeshInstance3D:
+				# Bandanas haben kein eigenes Modell, sie sind das Tuch vor dem Gesicht.
+				result.append({"node":model._mask,"rest":Transform3D.IDENTITY,"places":{0:0},"single":true})
+			elif root:
 				var pieces := Kit.pieces(root)
 				for index in pieces.size():
 					result.append({"node":pieces[index],"rest":Kit.rest_of(pieces[index],root),"places":{0:index},"single":true})

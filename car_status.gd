@@ -155,19 +155,38 @@ static func _sedan() -> Array:
 func _draw_bike(center: Vector2) -> void:
 	var body := BAD if car.wrecked else shade(car.condition.x)
 	var motor := body if car.pedal or car.wrecked else shade(minf(car.condition.y,minf(car.condition.z,car.condition.w)))
-	var at := func(z: float, y: float) -> Vector2: return center+Vector2(z,-(y-0.55))*46.0
+	var at := func(z: float, y: float) -> Vector2: return center+Vector2(z,-(y-0.55))*(46.0 if car.pedal else 54.0)
 	var wide: float = 0.56 if car.pedal else 0.75
 	for wheel in 2:
 		var tire := BAD if car.wrecked else shade(minf(car.wheel_entities[wheel].health,car.wheel_entities[wheel+2].health))
 		var middle: Vector2 = at.call(-wide if wheel==0 else wide,0.34)
-		draw_arc(middle,15.0,0,TAU,26,Color(0,0,0,0.45),4.0)
-		draw_arc(middle,15.0,0,TAU,26,tire,1.7,true)
-	var frame := [[Vector2(-wide,0.34),Vector2(-wide*0.62,1.05)],[Vector2(-wide*0.62,1.05),Vector2(-wide*0.38,1.12)],[Vector2(-wide*0.66,0.86),Vector2(0.02,0.34)],[Vector2(-wide*0.66,0.86),Vector2(0.24,0.86)],[Vector2(0.02,0.34),Vector2(0.24,0.92)],[Vector2(0.24,0.86),Vector2(wide,0.34)],[Vector2(0.02,0.34),Vector2(wide,0.34)],[Vector2(0.10,0.94),Vector2(0.40 if car.pedal else 0.85,0.94)]]
+		draw_arc(middle,15.0 if car.pedal else 18.0,0,TAU,26,Color(0,0,0,0.45),4.0)
+		draw_arc(middle,15.0 if car.pedal else 18.0,0,TAU,26,tire,1.7,true)
+	if not car.pedal:
+		_draw_motorbike(at,body,motor)
+		return
+	var frame := [[Vector2(-wide,0.34),Vector2(-wide*0.62,1.05)],[Vector2(-wide*0.62,1.05),Vector2(-wide*0.38,1.12)],[Vector2(-wide*0.66,0.86),Vector2(0.02,0.34)],[Vector2(-wide*0.66,0.86),Vector2(0.24,0.86)],[Vector2(0.02,0.34),Vector2(0.24,0.92)],[Vector2(0.24,0.86),Vector2(wide,0.34)],[Vector2(0.02,0.34),Vector2(wide,0.34)],[Vector2(0.10,0.94),Vector2(0.40,0.94)]]
 	for line in frame:
 		draw_line(at.call(line[0].x,line[0].y),at.call(line[1].x,line[1].y),body,1.7,true)
-	if not car.pedal:
-		var low: Vector2 = at.call(-0.18,0.66)
-		draw_rect(Rect2(low,Vector2(17,15)),motor,false,1.7)
+
+
+## Motorrad: Gabel, Lenker und Lampe, Tank, Sitzbank mit Heck, Motorblock mit Rippen, Auspuff.
+func _draw_motorbike(at: Callable, body: Color, motor: Color) -> void:
+	var tank := body if car.wrecked or car.fuel>25.0 else shade(car.fuel*1.2)
+	var parts := [
+		[body,[[-0.75,0.34],[-0.50,1.00],[-0.36,1.14]]],[body,[[-0.44,1.12],[-0.26,1.16]]],
+		[body,[[-0.55,0.86],[-0.70,0.90],[-0.70,1.02],[-0.53,1.00]]],[body,[[-0.98,0.62],[-0.76,0.74],[-0.56,0.70]]],
+		[tank,[[-0.46,0.80],[-0.42,1.00],[-0.24,1.07],[0.00,0.99],[0.06,0.82],[-0.46,0.80]]],
+		[body,[[0.02,0.90],[0.18,0.86],[0.52,0.90],[0.62,1.00],[1.04,1.08],[0.96,0.92],[0.66,0.78],[0.06,0.78]]],
+		[body,[[-0.44,0.80],[-0.30,0.30],[0.22,0.30],[0.30,0.78]]],[body,[[0.20,0.36],[0.75,0.34],[0.56,0.80]]],
+		[motor,[[-0.22,0.36],[-0.26,0.72],[0.10,0.74],[0.18,0.36],[-0.22,0.36]]],[motor,[[-0.24,0.54],[0.13,0.55]]],[motor,[[-0.25,0.63],[0.11,0.65]]],
+		[motor,[[-0.20,0.42],[-0.34,0.26],[0.30,0.24],[0.62,0.32],[1.00,0.36],[1.00,0.26],[0.62,0.22]]]]
+	for round in 2:
+		for part in parts:
+			var line := PackedVector2Array()
+			for point in part[1]:
+				line.append(at.call(point[0],point[1]))
+			draw_polyline(line,Color(0,0,0,0.45) if round==0 else part[0],3.6 if round==0 else 1.6,round==1)
 
 
 static func _view() -> Basis:
@@ -185,6 +204,7 @@ func _draw() -> void:
 	var center := Vector2(84,-172)
 	if car.is_in_group("two_wheeler"):
 		_draw_bike(center)
+		_draw_notes(center+Vector2(84,-34),[["Rahmen",car.condition.x]] if car.pedal else [["Rahmen",car.condition.x],["Motor",car.condition.y],["Zündung",car.condition.z],["Leitung",car.condition.w],["Tank",car.fuel]])
 		return
 	var engine: float = minf(car.condition.y,minf(car.condition.z,car.condition.w))
 	var tones := [shade(car.condition.x),shade(engine)]
@@ -200,10 +220,12 @@ func _draw() -> void:
 			draw_multiline(lines[zone],tones[zone],1.3,true)
 	for wheel in car.wheel_entities:
 		_draw_wheel(center,wheel)
-	# Was angeschlagen ist, steht daneben.
+	_draw_notes(center+Vector2(74,-34),[["Karosserie",car.condition.x],["Motor",car.condition.y],["Zündung",car.condition.z],["Leitung",car.condition.w],["Tank",car.fuel]])
+
+
+## Was angeschlagen ist, steht daneben.
+func _draw_notes(row: Vector2, notes: Array) -> void:
 	var font := ThemeDB.fallback_font
-	var row := center+Vector2(74,-34)
-	var notes := [["Karosserie",car.condition.x],["Motor",car.condition.y],["Zündung",car.condition.z],["Leitung",car.condition.w],["Tank",car.fuel]]
 	if car.burning:
 		notes = [["BRENNT!",0.0]]
 	for note in notes:

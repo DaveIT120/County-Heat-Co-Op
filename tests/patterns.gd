@@ -90,9 +90,9 @@ func run() -> void:
 			check(covered(p.model)>4 and gear.rig._forearms[0].material_overlay!=null,"am Spieler, auch am Ärmel der Ich-Ansicht")
 	w._show_panel(null)
 	var sent := Coat.clean(gear.dyes); check(sent.has(&"navy_suit+") and Kit.same(sent[&"navy_suit+"],gear.dyes[&"navy_suit+"]),"übers Netz unverändert")
-	# Einfarbig bleibt einfache Grundfarbe
+	# Einfarbig: gespeichert wird genau, was die Vorschau zeigt, nicht eine Grundfarbe mit abgeleiteten Tönen
 	w.open_cloth_paint(&"dark_jeans"); await frames(3); view.reset_all(); view.scope = 1; view.show_layer(0); view.choose(Color("#7d1118")); var got := []
 	var taken := func(id, base, rest): got.assign([id,base,rest])
-	view.styled.connect(taken,CONNECT_ONE_SHOT); view._finish(); check(got==[&"dark_jeans","7d1118",{}],"einfarbig: nur die Grundfarbe %s" % [got])
+	view.styled.connect(taken,CONNECT_ONE_SHOT); view._finish(); check(got[0]==&"dark_jeans" and got[1]=="" and got[2].size()==3 and got[2].values().all(func(tint): return tint==Color("#7d1118")),"einfarbig: jedes Teil hat die Farbe %s" % [got])
 	gear.style(&"navy_suit","",{}); gear.paint_weapon(&"deagle",{}); p.model.set_finish({}); p.model._show_weapon(&"deagle",0); await frames(3); check(covered(p.model)==0 and gear.rig._forearms[0].material_overlay==null,"zurückgesetzt: nichts bleibt")
 	var before: int = w.market.account(1).money; print("failures: %d" % failures); quit(failures)

@@ -6,6 +6,8 @@ uniform float aperture : hint_range(0.025, 0.5) = 0.12;
 uniform bool sniper = false;
 uniform bool lens_pass = false;
 uniform float lens_zoom = 1.0;
+// Neigung der Waffe beim Lehnen: Das Fadenkreuz kippt mit.
+uniform float cant = 0.0;
 uniform sampler2D world_view : hint_screen_texture, repeat_disable, filter_linear;
 
 void fragment() {
@@ -14,6 +16,9 @@ void fragment() {
 	float pixel = SCREEN_PIXEL_SIZE.y;
 	float rim = smoothstep(aperture * 0.92, aperture * 1.02, distance_from_center);
 	float edge = smoothstep(aperture * 0.61, aperture, distance_from_center);
+	float turn_c = cos(cant);
+	float turn_s = sin(cant);
+	p = vec2(p.x * turn_c - p.y * turn_s, p.x * turn_s + p.y * turn_c);
 	vec2 axes = abs(p);
 	float weight = max(pixel * 0.72, aperture * 0.0018);
 	float heavy_ends = smoothstep(aperture * 0.28, aperture * 0.43, max(axes.x, axes.y));

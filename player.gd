@@ -99,6 +99,8 @@ var _wants_crouch := false
 var prone := 0.0
 var tilt := 0.0
 var _tilted := false
+## Neigung des Bildes beim Lehnen. bar_drinks.gd legt den Schwips darüber.
+var lean_roll := 0.0
 ## Ausfallschritt im Faustkampf (county_brawl.gd), klingt von allein ab.
 var dash := Vector3.ZERO
 var _prone_held := false
@@ -259,7 +261,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if lean>0.0 and gear.lean_input(event,_passenger_seat==0):
 		return
-	if car_pose > 0.03 and _ridden_vehicle() and not phone_raised and lean<=0.0:
+	if car_pose > 0.03 and _ridden_vehicle() and not phone_raised:
 		if event.is_action_pressed("toggle_camera"):
 			_set_third_person(not third_person)
 			_car_view = int(third_person)
@@ -387,7 +389,8 @@ func _sync_cameras() -> void:
 		_tilted = tilt!=0.0
 		var aside := Basis(Vector3.UP,camera.rotation.y)*_lean_shift(tilt)
 		camera.position += aside
-		camera.rotation.z = -tilt*0.10
+		lean_roll = -tilt*lerpf(0.10,0.26,gear.rig.scoped)
+		camera.rotation.z = lean_roll
 		camera_arm.position = Vector3(aside.x,camera_arm.position.y+aside.y,aside.z)
 	if _seat_engaged and car_pose >= 0.999 and is_instance_valid(vehicle):
 		var eyes: Vector3 = vehicle.driver_view_position(_eye_offset,over_shoulder)
@@ -436,6 +439,13 @@ func _sync_chase_camera(ridden: Car) -> void:
 	var offset := _camera_offset.lerp(distance,car_pose)
 	var arm_offset_basis := Basis.looking_at(-offset)
 	var pivot := to_global(Vector3(0,_arm_height,0)).lerp(ridden.global_position+Vector3.UP*_chase_height,car_pose)
+	if lean>0.0:
+		# Rausgelehnt: dicht über die Schulter am Fenster, und das Fadenkreuz folgt der Maus ohne Nachschwingen.
+		var out := smoothstep(0.0,1.0,lean)
+		heading = lerp_angle(heading,_view_yaw,out)
+		pivot = pivot.lerp(_lean_eye()+Vector3.UP*0.25,out)
+		offset = offset.lerp(Vector3(_lean_side()*0.62,0.30,2.7),out)
+		arm_offset_basis = Basis.looking_at(-offset)
 	camera_arm.global_transform = Transform3D(Basis.from_euler(Vector3(pitch,heading,0))*arm_offset_basis,pivot)
 	camera_arm.spring_length = offset.length()
 	third_person_camera.basis = arm_offset_basis.inverse()
@@ -518,7 +528,6 @@ func view_direction() -> Vector3:
 
 ## Aus dem Autofenster lehnen: 0 sitzt, 1 ganz draußen. Rechte Maustaste halten.
 var lean := 0.0
-var _lean_was_third := false
 
 
 func _lean_side() -> float:
@@ -563,15 +572,8 @@ func _update_lean(delta: float) -> void:
 		var ignored: Array[RID] = [vehicle.get_rid()]
 		var way := PhysicsRayQueryParameters3D.create(vehicle.crew_seat_position(_passenger_seat)+Vector3.UP*0.7,_lean_eye(),1,ignored)
 		out = get_world_3d().direct_space_state.intersect_ray(way).is_empty()
-	var before := lean
+	# In beiden Ansichten: Die Außenkamera rückt dabei neben das Fenster (_sync_chase_camera).
 	lean = move_toward(lean,float(out),delta*5.0)
-	if before<=0.0 and lean>0.0:
-		_lean_was_third = third_person
-		if third_person:
-			_set_third_person(false)
-		# Der Blick geht gleich zum eigenen Fenster hinaus, wenn man nach vorn schaut.
-	elif before>0.0 and lean<=0.0 and _lean_was_third and _seat_engaged:
-		_set_third_person(true)
 
 
 func tracer_eye_origin() -> Vector3:

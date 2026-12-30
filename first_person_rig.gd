@@ -42,6 +42,8 @@ var action: StringName
 var _surface: SubViewportContainer
 var _blur: ColorRect
 var _scope_copy: BackBufferCopy
+## 0 bis 1: wie sehr das Auge am Zielfernrohr ist. Dann kippt beim Lehnen das ganze Bild mit (player.gd).
+var scoped := 0.0
 var _scope_view: ColorRect
 var _scope_lens: ColorRect
 var _scope_material: ShaderMaterial
@@ -725,6 +727,7 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_rig.rotation.z += cant
 		_rig.position.x += moved.x
 		_rig.position.y += moved.y
+	scoped = 0.0
 	var optical := can_aim and not is_instance_valid(_twin) and _ads_weight > 0.66 and Catalog.OPTICAL_ZOOM.has(_sight)
 	var sniper := _sight in Catalog.SNIPER_OPTICS
 	_scope_view.visible = optical and sniper
@@ -743,6 +746,8 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_lens_material.set_shader_parameter("aperture", aperture)
 		_lens_material.set_shader_parameter("opacity", fade)
 		_lens_material.set_shader_parameter("sniper", sniper)
+		_lens_material.set_shader_parameter("cant", _rig.rotation.z)
+		scoped = fade
 		_lens_material.set_shader_parameter("lens_zoom", 1.0 if sniper else float(magnification))
 	if servicing and service.y==-19.0 and is_instance_valid(_service_prop) and _service_prop.has_meta("drink"):
 		const Drinks := preload("res://casino_drinks.gd")

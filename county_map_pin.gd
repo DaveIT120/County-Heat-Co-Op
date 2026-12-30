@@ -19,6 +19,9 @@ const SHAPES := {
 	"market":[[Vector2(-6,-5),Vector2(-4,-5),Vector2(-2,2),Vector2(4,2),Vector2(6,-3),Vector2(-3,-3)],[Vector2(-2,5),Vector2(-1,5)],[Vector2(3,5),Vector2(4,5)]],
 	"garage":[[Vector2(-6,5),Vector2(-6,-1),Vector2(0,-5),Vector2(6,-1),Vector2(6,5),Vector2(-6,5)],[Vector2(-3,5),Vector2(-3,-1),Vector2(3,-1),Vector2(3,5)]],
 	"hotel":[[Vector2(-6,4),Vector2(-6,-4),Vector2(-6,1),Vector2(6,1),Vector2(6,4),Vector2(6,-2),Vector2(-6,-2)]],
+	"dealer":[[Vector2(-7,3),Vector2(-7,0),Vector2(-4,-1),Vector2(-2,-4.5),Vector2(3,-4.5),Vector2(5,-1),Vector2(7,0),Vector2(7,3),Vector2(5.6,3)],[Vector2(-5.6,3),Vector2(-7,3)],[Vector2(-2,3),Vector2(2,3)],[Vector2(-4,-1),Vector2(5,-1)],[Vector2(0.5,-4.5),Vector2(0.5,-1)],[Vector2(-5.6,3),Vector2(-4.9,1.6),Vector2(-2.7,1.6),Vector2(-2,3),Vector2(-2.7,4.6),Vector2(-4.9,4.6),Vector2(-5.6,3)],[Vector2(2,3),Vector2(2.7,1.6),Vector2(4.9,1.6),Vector2(5.6,3),Vector2(4.9,4.6),Vector2(2.7,4.6),Vector2(2,3)]],
+	"casino":[[Vector2(0,-6.5),Vector2(2.6,-3.2),Vector2(5.6,0),Vector2(5.4,2.6),Vector2(3.2,3.6),Vector2(0.7,2.2),Vector2(2,6),Vector2(-2,6),Vector2(-0.7,2.2),Vector2(-3.2,3.6),Vector2(-5.4,2.6),Vector2(-5.6,0),Vector2(-2.6,-3.2),Vector2(0,-6.5)]],
+	"mod_garage":[[Vector2(-1,6),Vector2(-1,-1),Vector2(0,-2.6),Vector2(3,-2.6),Vector2(4,-1),Vector2(4,6),Vector2(-1,6)],[Vector2(-1,1.2),Vector2(4,1.2)],[Vector2(0.6,-2.6),Vector2(0.6,-5),Vector2(2.4,-5),Vector2(2.4,-2.6)],[Vector2(-1.4,-4.4),Vector2(-3,-4.4)],[Vector2(-1.4,-5.4),Vector2(-4.6,-6.6)],[Vector2(-1.4,-3.4),Vector2(-4.6,-2.2)]],
 	"black_market":[[Vector2(-6,3),Vector2(-6,-3),Vector2(2,-3),Vector2(6,0),Vector2(6,3),Vector2(-6,3)],[Vector2(-3,3),Vector2(-3,5)],[Vector2(3,3),Vector2(3,5)]],
 }
 

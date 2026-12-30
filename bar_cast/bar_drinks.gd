@@ -342,7 +342,8 @@ func _tick_drunk(delta: float) -> void:
 	for view: Camera3D in [player.camera, player.third_person_camera]:
 		view.h_offset = sin(_time*0.7)*0.05*amount
 		view.v_offset = sin(_time*1.1)*0.03*amount
-		view.rotation.z = roll
+		# Die Neigung vom Lehnen bleibt erhalten, der Schwips kommt obendrauf.
+		view.rotation.z = roll+(player.lean_roll if view==player.camera else 0.0)
 	# Schiefes Gehen: die Blickrichtung driftet langsam.
 	if player.input_enabled and not playing():
 		player._view_yaw = wrapf(player._view_yaw+sin(_time*0.45)*0.22*amount*delta, -PI, PI)
