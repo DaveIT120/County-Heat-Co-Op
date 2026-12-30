@@ -139,7 +139,7 @@ func _build_stands() -> void:
 			var tangent := curve[index-1].direction_to(curve[index+1])
 			var right := Vector2(-tangent.y,tangent.x)
 			var point := curve[index]+right*(float(segment.width)-1.4)
-			if not roads.CITY_BOUNDS.grow(-8.0).has_point(point) or railway.has_point(point):
+			if not roads.in_city(point,-8.0) or railway.has_point(point):
 				continue
 			if _near_stand(point) or _in_bus_bay(roads,point):
 				continue
@@ -169,7 +169,7 @@ func _in_bus_bay(roads: Node3D, point: Vector2) -> bool:
 func _call(peer: int, player: Node3D) -> void:
 	var at := _xz(player.global_position)
 	var roads: Node3D = world.city.get_parent().roads
-	var rural: bool = not roads.CITY_BOUNDS.has_point(at)
+	var rural: bool = not roads.in_city(at)
 	var candidates := _roadside_pickups(roads,at) if rural else stands.duplicate()
 	candidates.sort_custom(func(a: Transform3D,b: Transform3D):
 		return at.distance_squared_to(_xz(a.origin)) < at.distance_squared_to(_xz(b.origin)))
@@ -456,7 +456,7 @@ func _retry_departure(ride: Dictionary) -> void:
 		away = -_xz(car.global_basis.z)
 	var target := origin+away*155.0
 	var roads: Node3D = world.city.get_parent().roads
-	var candidates := stands.duplicate() if roads.CITY_BOUNDS.has_point(origin) else _roadside_pickups(roads,target)
+	var candidates := stands.duplicate() if roads.in_city(origin) else _roadside_pickups(roads,target)
 	candidates.sort_custom(func(a: Transform3D,b: Transform3D):
 		return target.distance_squared_to(_xz(a.origin)) < target.distance_squared_to(_xz(b.origin)))
 	for candidate: Transform3D in candidates.slice(0,8):

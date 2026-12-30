@@ -352,6 +352,8 @@ func spot(peer: int, at: Vector3, contact := true) -> void:
 	if multiplayer.is_server() and wanted(peer) > 0:
 		if world.hideout.hides(peer):
 			return
+		if world.canals.contains(at):
+			at = world.canals.surface(world.players.get_node(str(peer))) if world.players.has_node(str(peer)) else at
 		var state := _state(peer)
 		if not contact and world.lighting.hidden(peer):
 			# Im Dunkeln verborgen: Gemeldet wird nur die Gegend. Genaueres weiß erst, wer ihn wirklich sieht.
@@ -852,7 +854,7 @@ func _guess_area(peer: int, player: Node3D, now: float) -> void:
 	var error := minf(AREA_ERROR+(now-float(state.escape_start))*AREA_ERROR_GROWTH,AREA_ERROR_MAX)
 	var offset := Vector2.from_angle(randf()*TAU)*error*randf_range(0.45,1.0)
 	# Wer im Dunkeln verborgen ist, wird dort vermutet, wo er zuletzt gesehen wurde.
-	var middle: Vector3 = state.position if (world.lighting.hidden(peer) or world.hideout.hides(peer)) and Vector3(state.position).is_finite() else player.global_position
+	var middle: Vector3 = state.position if (world.lighting.hidden(peer) or world.hideout.hides(peer)) and Vector3(state.position).is_finite() else world.canals.surface(player)
 	var at := middle+Vector3(offset.x,0,offset.y)
 	_receive_area(peer,at)
 	if not multiplayer.get_peers().is_empty():

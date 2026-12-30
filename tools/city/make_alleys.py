@@ -11,7 +11,10 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CELL, COLS, ROWS = 256, 8, 6
-OX, OZ = -850, -650
+KURO = "--kurogane" in sys.argv   # zweite Stadt: eigene Dateien, der Graffiti-Bogen bleibt
+RAND = "--vororte" in sys.argv    # Vororte von County Heat, ebenso
+OX, OZ = (-1290, 640) if KURO else (-1290, -730) if RAND else (-850, -650)
+CITY = "kurogane" if KURO else "suburbs" if RAND else "city_infill"
 FONTS = ["/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf", "/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc",
          "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", "/usr/share/fonts/truetype/adf/GilliusADF-BoldCond.otf"]
 PAINT = ["#e8453c", "#f2b632", "#38a3c9", "#5fb84f", "#b55bd0", "#f27d2e", "#ef6fa8", "#f3efe2", "#2fc4a0", "#3557c9"]
@@ -161,11 +164,11 @@ sheet = Image.new("RGBA", (COLS * CELL, ROWS * CELL), (0, 0, 0, 0))
 for i, (kind, what) in enumerate(fields):
     pic = lettering(what, rng) if kind == "wort" else tag(rng, what) if kind == "tag" else drawing("plakat" if kind == "plakat" else what, rng, what if kind == "plakat" else 0)
     sheet.paste(pic, (i % COLS * CELL, i // COLS * CELL))
-sheet.save(os.path.join(ROOT, "assets", "alley_art.png"))
+KURO or RAND or sheet.save(os.path.join(ROOT, "assets", "alley_art.png"))
 
 # --------------------------------------------------------------- Was steht wo?
-city = json.load(open(os.path.join(ROOT, "assets", "city_infill.json")))
-atlas = Image.open(os.path.join(ROOT, "assets", "city_infill.png")).convert("RGB")
+city = json.load(open(os.path.join(ROOT, "assets", CITY + ".json")))
+atlas = Image.open(os.path.join(ROOT, "assets", CITY + ".png")).convert("RGB")
 W, H = atlas.size
 px = atlas.load()
 def solid(x, z):
@@ -188,6 +191,11 @@ THEMES = {
 SPRAY = {"bunt": .75, "verlassen": .55, "trinker": .45, "obdach": .40, "muell": .35, "werkstatt": .30, "lager": .30, "hinterhof": .22, "raeder": .2, "baustelle": .15, "markt": .12, "kinder": .25, "garten": .05, "sauber": .03}
 GROUND = {"kinder": [40, 41, 44, 40], "muell": [42, 45, 43], "trinker": [42, 43], "werkstatt": [42, 45], "verlassen": [42, 46], "baustelle": [43, 47], "hinterhof": [46, 47], "bunt": [45]}
 names = list(THEMES)
+if KURO:
+    # Mehr Räder, Pflanzen, Automaten und Kisten, weniger Müll und Graffiti
+    for name in ("sauber", "garten", "raeder", "markt", "lager", "trinker"): THEMES[name][VENDING] = 4
+    for name in SPRAY: SPRAY[name] *= 0.45
+    names += ["sauber", "garten", "raeder", "markt", "sauber", "garten"]
 corners = {}
 def theme(x, z):
     key = (math.floor((x + 9 * math.sin(z / 31)) / 26), math.floor((z + 9 * math.sin(x / 27)) / 26))
@@ -246,5 +254,5 @@ for number, house in enumerate(city["houses"]):
             if room >= 2.4 and r.random() < 0.42 and not busy(wx + out[0] * .9, wz + out[1] * .9, 1.0):
                 take(wx + out[0] * .9, wz + out[1] * .9, 1.0)
                 spots.append([round(wx, 2), round(wz, 2), round(face, 3), round(room, 1), name])
-json.dump({"decor": decor, "art": art, "spots": spots}, open(os.path.join(ROOT, "assets", "alleys.json"), "w"), separators=(",", ":"), ensure_ascii=False)
+json.dump({"decor": decor, "art": art, "spots": spots}, open(os.path.join(ROOT, "assets", "kurogane_alleys.json" if KURO else "suburbs_alleys.json" if RAND else "alleys.json"), "w"), separators=(",", ":"), ensure_ascii=False)
 print("Dinge", len(decor), "Bilder", len(art), "Plätze", len(spots)); print(Counter(q[0] for q in decor)); print(Counter(q[4] for q in spots))

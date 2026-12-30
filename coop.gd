@@ -128,6 +128,8 @@ var events: Node3D
 var vents: Node3D
 var fbi: Node3D
 var undercity: Node3D
+var canals: Node3D
+var kuro: Node3D
 var knockout: Node
 var tipoff: Node
 var brawl: Node
@@ -292,6 +294,12 @@ func _ready() -> void:
 	undercity = preload("res://county_undercity.gd").new()
 	add_child(undercity)
 	undercity.setup(self)
+	canals = preload("res://county_canals.gd").new()
+	add_child(canals)
+	canals.setup(self)
+	kuro = preload("res://kuro_life.gd").new()
+	add_child(kuro)
+	kuro.setup(self)
 	vents = preload("res://county_vents.gd").new()
 	add_child(vents)
 	vents.setup(self)
@@ -1371,6 +1379,9 @@ func _input(event: InputEvent) -> void:
 	if _active_panel == null and local_gear and power.handle(event):
 		get_viewport().set_input_as_handled()
 		return
+	if _active_panel == null and local_gear and kuro.handle(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _active_panel == null and local_gear and home_use.handle(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -1425,7 +1436,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed("world_map"):
-			if undercity.contains(local_player.global_position):
+			if undercity.contains(local_player.global_position) or canals.contains(local_player.global_position):
 				world_map.show_view(world_map.View.UNDER)
 			elif world_map.view==world_map.View.UNDER:
 				world_map.show_view(world_map.View.COUNTY)
@@ -1841,6 +1852,8 @@ func _start_solo(message: String) -> void:
 	alleys.reset_session()
 	events.reset_session()
 	undercity.reset_session()
+	canals.reset_session()
+	kuro.reset_session()
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()
@@ -1913,6 +1926,8 @@ func _host(peer: ENetMultiplayerPeer = null) -> void:
 	alleys.reset_session()
 	events.reset_session()
 	undercity.reset_session()
+	canals.reset_session()
+	kuro.reset_session()
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()
@@ -1986,6 +2001,8 @@ func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
 	alleys.reset_session()
 	events.reset_session()
 	undercity.reset_session()
+	canals.reset_session()
+	kuro.reset_session()
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()
@@ -2252,6 +2269,8 @@ func _roster_ready(roster: Array) -> void:
 		world_xp.sync_peer(peer_id)
 		events.sync_peer(peer_id)
 		undercity.sync_peer(peer_id)
+		canals.sync_peer(peer_id)
+		kuro.sync_peer(peer_id)
 		gangs.sync_peer(peer_id)
 		races._share_heirs.rpc_id(peer_id,races.heirs)
 		military_base.sync_peer(peer_id)

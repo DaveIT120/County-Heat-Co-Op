@@ -134,7 +134,7 @@ func _alive(side: String, near: Vector3) -> int:
 
 func _send_for(player: CharacterBody3D) -> void:
 	var peer := player.get_multiplayer_authority()
-	if player.health<=0 or player.swimming or world.bar.contains(player.global_position) or world.undercity.contains(player.global_position) or world.secret.contains(player.global_position) or world.heist and world.heist.controls(player):
+	if player.health<=0 or player.swimming or world.bar.contains(player.global_position) or world.undercity.contains(player.global_position) or world.canals.contains(player.global_position) or world.secret.contains(player.global_position) or world.heist and world.heist.controls(player):
 		return
 	var stars: int = world.crime.wanted(peer)
 	var side := ""

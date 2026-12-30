@@ -1,0 +1,404 @@
+[
+ {
+  "id": "hund",
+  "title": "Der Hund, der Bank kann",
+  "kanji": "犬と銀行",
+  "name": "Herr Tanuma",
+  "at": [
+   -350,
+   1090
+  ],
+  "look": 1,
+  "intro": "Mein Hund Pochi hat meine Bankkarte vergraben. Die PIN kennt er auch, er hat zugeschaut. Was soll ich tun?",
+  "choices": [
+   {
+    "text": "Pochi zum Geldautomaten schicken.",
+    "reply": "Genial! Er hebt schon ab! Moment … er überweist an sich selbst. Egal, hier, dein Anteil.",
+    "good": true,
+    "money": 180,
+    "xp": 12
+   },
+   {
+    "text": "Karte sperren lassen.",
+    "reply": "Dann ist Pochi pleite! Er schaut mich nie wieder an! Geh weg!",
+    "good": false
+   }
+  ]
+ },
+ {
+  "id": "held",
+  "title": "Der maskierte Lieferheld",
+  "kanji": "仮面配達",
+  "name": "Bento-Mask",
+  "at": [
+   -520,
+   1240
+  ],
+  "look": 2,
+  "intro": "Ich bin Bento-Mask! Tagsüber liefere ich Aal-Bento, nachts Gerechtigkeit. Nur leider habe ich das Aal-Bento selbst gegessen. Bringst du mir eins?",
+  "choices": [
+   {
+    "text": "Ein Aal-Bento übergeben.",
+    "reply": "Noch warm! Die Gerechtigkeit ist heute pünktlich! Nimm dieses Trinkgeld.",
+    "good": true,
+    "need": {
+     "food": "Aal-Bento"
+    },
+    "money": 260,
+    "xp": 16
+   },
+   {
+    "text": "Die Wahrheit sagen: Er hat gegessen.",
+    "reply": "Ein Held gesteht. Das … das üben wir noch.",
+    "good": false
+   }
+  ]
+ },
+ {
+  "id": "beichte",
+  "title": "Liebesbrief mit Rechtschreibfehlern",
+  "kanji": "恋文",
+  "name": "Kenta",
+  "at": [
+   -210,
+   1170
+  ],
+  "look": 3,
+  "intro": "Ich habe Hana geschrieben: ‚Deine Augen leuchten wie zwei Lampen an einer Baustelle.‘ Gut so?",
+  "choices": [
+   {
+    "text": "Schreib einfach, was du an ihr magst.",
+    "reply": "‚Du lachst über meine schlechten Witze.‘ Das ist es! Danke!",
+    "good": true,
+    "money": 120,
+    "xp": 18
+   },
+   {
+    "text": "Nimm drei Baustellen.",
+    "reply": "Drei! Natürlich! … Sie hat mich blockiert.",
+    "good": false
+   },
+   {
+    "text": "Schick lieber eine Rechnung.",
+    "reply": "Sie hat bezahlt. Aber sie redet nicht mit mir.",
+    "good": false
+   }
+  ]
+ },
+ {
+  "id": "geist",
+  "title": "Der Geist aus Automat 4",
+  "kanji": "自販機の霊",
+  "name": "Verkäuferin Mio",
+  "at": [
+   -600,
+   1060
+  ],
+  "look": 4,
+  "intro": "Unser Getränkeautomat stöhnt nachts. Die Leute sagen, dort wohnt ein Geist. Traust du dich, ihn anzusprechen?",
+  "choices": [
+   {
+    "text": "‚Komm raus und kämpf!‘",
+    "reply": "Das war kein Geist, das waren Schläger, die drin geschlafen haben! Pass auf!",
+    "good": true,
+    "fight": 0,
+    "money": 220,
+    "xp": 20
+   },
+   {
+    "text": "Eine Münze einwerfen und Danke sagen.",
+    "reply": "Klonk. Zwei Dosen für eine! Der Geist ist einfach nur einsam gewesen.",
+    "good": true,
+    "money": 90,
+    "xp": 16
+   }
+  ]
+ },
+ {
+  "id": "meister",
+  "title": "Der letzte Regenschirm",
+  "kanji": "最後の傘",
+  "name": "Schirmmacher Hayato",
+  "at": [
+   -820,
+   1130
+  ],
+  "look": 5,
+  "intro": "Ich baue seit fünfzig Jahren Schirme. Heute kauft jeder die durchsichtigen vom Konbini. Soll ich aufhören?",
+  "choices": [
+   {
+    "text": "Einen Schirm kaufen. ($60)",
+    "reply": "Der hier hält dich trocken, bis du so alt bist wie ich. Danke, mein Freund.",
+    "good": true,
+    "cost": 60,
+    "item": "gold_watch",
+    "xp": 22
+   },
+   {
+    "text": "Durchsichtige Schirme bauen.",
+    "reply": "Durchsichtig … dann sieht man ja, wie gut das Gestell ist! Du bist ein Genie!",
+    "good": true,
+    "money": 150,
+    "xp": 18
+   }
+  ]
+ },
+ {
+  "id": "quiz",
+  "title": "Der Quizmaster ohne Sendung",
+  "kanji": "謎の司会者",
+  "name": "Quiz-Kojiro",
+  "at": [
+   -90,
+   1130
+  ],
+  "look": 6,
+  "intro": "Die Sendung ist abgesetzt, aber ich nicht! Frage eins: Was hat acht Arme und bezahlt nie?",
+  "choices": [
+   {
+    "text": "Ein Tintenfisch.",
+    "reply": "Zehn Arme! Falsch! Aber schön, dass jemand mitmacht.",
+    "good": false
+   },
+   {
+    "text": "Ein Takoyaki.",
+    "reply": "RICHTIG! Acht Arme, und bezahlt hast immer du! Der Hauptpreis!",
+    "good": true,
+    "money": 300,
+    "xp": 14
+   },
+   {
+    "text": "Mein Schwager.",
+    "reply": "Der Applaus sagt Ja, die Jury sagt Nein!",
+    "good": false
+   }
+  ]
+ },
+ {
+  "id": "chor",
+  "title": "Lampenfieber",
+  "kanji": "舞台負け",
+  "name": "Sängerin Ruri",
+  "at": [
+   -330,
+   1230
+  ],
+  "look": 7,
+  "intro": "Morgen singe ich vor Publikum und bekomme keinen Ton heraus. Zeig mir, dass man eine Karaoke-Nacht überleben kann. Sing mindestens 70 Punkte!",
+  "choices": [
+   {
+    "text": "Meine 70 Punkte sprechen für sich.",
+    "reply": "Du hast getroffen, und zwar meistens den richtigen Ton! Jetzt trau ich mich auch!",
+    "good": true,
+    "need": {
+     "song": 70
+    },
+    "money": 240,
+    "xp": 24
+   },
+   {
+    "text": "Stell dir das Publikum in Unterwäsche vor.",
+    "reply": "Jetzt kann ich NIE WIEDER auf eine Bühne.",
+    "good": false
+   }
+  ]
+ },
+ {
+  "id": "boss",
+  "title": "Der Boss auf Diät",
+  "kanji": "親分の減量",
+  "name": "Kleiner Aniki",
+  "at": [
+   -170,
+   1330
+  ],
+  "look": 8,
+  "intro": "Unser Boss ist auf Diät und haut jeden, der isst. Wir verhungern! Kannst du ihn ablenken?",
+  "choices": [
+   {
+    "text": "Ich kämpfe mit euch durch.",
+    "reply": "Zu spät, er hat das Fischbrötchen gerochen! Sie kommen!",
+    "good": true,
+    "fight": 2,
+    "money": 350,
+    "xp": 26
+   },
+   {
+    "text": "Empfiehl ihm Gurkenrollen.",
+    "reply": "Gurkenrollen? Er hat zweiundsiebzig gegessen. Er ist so glücklich!",
+    "good": true,
+    "need": {
+     "food": "Gurkenrolle für Vorsichtige"
+    },
+    "money": 200,
+    "xp": 20
+   }
+  ]
+ },
+ {
+  "id": "katzen",
+  "title": "Bürgermeisterin Miez",
+  "kanji": "猫市長",
+  "name": "Beamter Ueda",
+  "at": [
+   -460,
+   1040
+  ],
+  "look": 9,
+  "intro": "Die Katze hier ist seit gestern Bürgermeisterin. Es gab nur eine Kandidatin. Sie verlangt ein Interview. Was fragst du?",
+  "choices": [
+   {
+    "text": "‚Was tun Sie gegen Mäuse?‘",
+    "reply": "Miau. Das heißt: strukturelle Maßnahmen. Die Presse ist begeistert!",
+    "good": true,
+    "money": 140,
+    "xp": 16
+   },
+   {
+    "text": "‚Darf ich Sie streicheln?‘",
+    "reply": "Kratz! Bestechungsversuch! Raus!",
+    "good": false
+   }
+  ]
+ },
+ {
+  "id": "zeit",
+  "title": "Der Mann aus dem Jahr 1988",
+  "kanji": "昭和の男",
+  "name": "Showa-Shoji",
+  "at": [
+   -690,
+   1240
+  ],
+  "look": 10,
+  "intro": "Ich habe geschlafen und plötzlich sind alle Telefone flach! Wo kann ich hier meine Kassette hören?",
+  "choices": [
+   {
+    "text": "In der Karaokebar.",
+    "reply": "Kassetten-Karaoke! Ihr habt es verbessert! Die Zukunft ist wunderbar!",
+    "good": true,
+    "money": 170,
+    "xp": 16
+   },
+   {
+    "text": "Es gibt keine Kassetten mehr.",
+    "reply": "Dann schlafe ich lieber weiter. Weck mich 2050.",
+    "good": false
+   }
+  ]
+ },
+ {
+  "id": "vater",
+  "title": "Der Glücksbringer",
+  "kanji": "お守り",
+  "name": "Yuna vom Talisman-Stand",
+  "at": [
+   -740,
+   1010
+  ],
+  "look": 11,
+  "intro": "Papa verkauft Glücksbringer, aber heute hat er selbst kein Glück. Kannst du ihm welches geben? Du hast doch bestimmt am Schrein eins gezogen!",
+  "choices": [
+   {
+    "text": "Mein Omikuji weitergeben.",
+    "reply": "Papa hat gelacht! Heute verkauft er bestimmt alles! Das hier ist für dich, ein altes Erbstück.",
+    "good": true,
+    "need": {
+     "fortune": 1
+    },
+    "item": "antique_coin",
+    "xp": 28
+   },
+   {
+    "text": "Glück kann man nicht verschenken.",
+    "reply": "Doch. Du willst bloß nicht.",
+    "good": false
+   }
+  ]
+ },
+ {
+  "id": "spion",
+  "title": "Agent Tofu",
+  "kanji": "豆腐諜報員",
+  "name": "Agent Tofu",
+  "at": [
+   -40,
+   1010
+  ],
+  "look": 12,
+  "intro": "Pssst. Codewort? Ich gebe dir einen Hinweis: Es ist weiß, weich und liegt in Wasser.",
+  "choices": [
+   {
+    "text": "Tofu.",
+    "reply": "Das ist mein Name, nicht das Codewort! … Gut, es ist beides. Übergabe erfolgt.",
+    "good": true,
+    "money": 190,
+    "xp": 14
+   },
+   {
+    "text": "Dein Chef in der Badewanne.",
+    "reply": "Woher weißt du das?! Agenten! Zugriff!",
+    "good": true,
+    "fight": 3,
+    "money": 280,
+    "xp": 22
+   }
+  ]
+ },
+ {
+  "id": "koch",
+  "title": "Stufe elf",
+  "kanji": "十一辛",
+  "name": "Curry-Schüler Taro",
+  "at": [
+   -900,
+   1160
+  ],
+  "look": 13,
+  "intro": "Professor Kare sagt, Stufe zehn ist die Grenze. Ich glaube, es gibt Stufe elf. Aber wer hat überhaupt Stufe zehn überlebt?",
+  "choices": [
+   {
+    "text": "Ich. Mein Mund brennt noch.",
+    "reply": "Diese Tränen lügen nicht! Mit dir als Zeugen schreibe ich Geschichte!",
+    "good": true,
+    "need": {
+     "food": "Vulkan-Curry Stufe 10"
+    },
+    "money": 280,
+    "xp": 22
+   },
+   {
+    "text": "Stufe elf ist nur Stufe zehn mit Angst.",
+    "reply": "Tief. Falsch, aber tief.",
+    "good": false
+   }
+  ]
+ },
+ {
+  "id": "abschied",
+  "title": "Der letzte Zug",
+  "kanji": "終電",
+  "name": "Alter Bahnwärter",
+  "at": [
+   95,
+   1015
+  ],
+  "look": 14,
+  "intro": "Vierzig Jahre habe ich den letzten Zug abgewinkt. Heute ist mein letzter Abend. Bleibst du kurz stehen?",
+  "choices": [
+   {
+    "text": "Mit ihm winken.",
+    "reply": "Er hat gehupt. Hast du das gehört? Er hat gehupt. … Danke, dass ich nicht allein winken musste.",
+    "good": true,
+    "money": 100,
+    "item": "coin_album",
+    "xp": 35
+   },
+   {
+    "text": "‚Der nächste kommt doch morgen.‘",
+    "reply": "Ja. Aber nicht für mich.",
+    "good": false
+   }
+  ]
+ }
+]

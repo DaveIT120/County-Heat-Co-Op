@@ -35,6 +35,47 @@ var keep_clear: Array[Rect2] = []
 var signal_junctions: Array[Dictionary] = []
 var travel := preload("res://city_routes.gd").new()
 const CITY_BOUNDS := Rect2(-690,-490,1380,980)
+## Zweite Stadt im Süden: Kurogane, drei Viertel so groß wie County Heat (kurogane.gd). Nur ein grober Rahmen, der
+## wahre Umriss beider Städte ist unregelmäßig: assets/town_plan.json und town_gap.png (tools/city/plan_towns.py).
+const KURO := Rect2(-1260,650,1700,1060)
+const PLAN := "res://assets/town_plan.json"
+## Bahnlinien, die durch Kurogane laufen (county_station.gd): Anfang, Ende
+const KURO_RAILS := [[Vector2(100,575),Vector2(230,2012)],[Vector2(-690,540),Vector2(-1950,1500)]]
+static var _gap := PackedByteArray()
+
+
+## Meter bis zum Stadtrand, innen negativ (höchstens 254).
+static func town_gap(at: Vector2) -> float:
+	if _gap.is_empty():
+		var picture: Image = (load("res://assets/town_gap.png") as Texture2D).get_image()
+		if picture.is_compressed():
+			picture.decompress()
+		picture.convert(Image.FORMAT_L8)
+		_gap = picture.get_data()
+	var x := clampf((at.x+HALF)*0.25-0.5,0.0,1022.99)
+	var z := clampf((at.y+HALF)*0.25-0.5,0.0,1022.99)
+	var i := int(z)*1024+int(x)
+	var u := x-int(x)
+	return (lerpf(lerpf(_gap[i],_gap[i+1],u),lerpf(_gap[i+1024],_gap[i+1025],u),z-int(z))-128.0)*2.0
+
+
+## 0 County Heat, 1 Kurogane, -1 draußen
+static func town_at(at: Vector2, margin := 0.0) -> int:
+	return (1 if at.y>640.0 else 0) if in_city(at,margin) else -1
+
+
+## Liegt das ganze Grundstück in dieser Stadt? 0 alter Kern von County Heat, 1 Kurogane, 2 Vororte
+static func town_holds(city: int, lot: Rect2) -> bool:
+	if city==0:
+		return CITY_BOUNDS.encloses(lot)
+	for corner in [lot.position,lot.end,Vector2(lot.end.x,lot.position.y),Vector2(lot.position.x,lot.end.y)]:
+		if town_gap(corner)>-2.0 or (corner.y>640.0)!=(city==1):
+			return false
+	return true
+
+
+static func in_city(at: Vector2, margin := 0.0) -> bool:
+	return CITY_BOUNDS.grow(margin).has_point(at) or town_gap(at)<=margin
 
 
 func build(heist_layout: Script = null) -> void:
@@ -76,6 +117,7 @@ func build(heist_layout: Script = null) -> void:
 	_link_bridge(Vector2(-112,-40),Vector2(112,-40),11)
 	_link_bridge(Vector2(-508,-1610),Vector2(-252,-1610),8)
 	_link_bridge(Vector2(1200,836),Vector2(1200,1124),9)
+	_lay_towns()
 	_plan_bus_bays()
 	travel.join_crossings(SPANS)
 	_build_viaduct("WestLink",WEST_LINK,10.5)
@@ -83,6 +125,89 @@ func build(heist_layout: Script = null) -> void:
 	_build_viaduct("CentralViaduct", CENTRAL, 10.5)
 	_build_viaduct("NorthPass", NORTHERN, 13.0)
 	_build_viaduct("SouthCrossing", SOUTHERN, 9.0)
+
+
+# ---------------------------------------------------------------- Kurogane und Vororte
+
+var plan := {}
+var _new_streets: Array[Dictionary] = []
+
+
+static func _spot(pair: Array) -> Vector2:
+	return Vector2(float(pair[0]),float(pair[1]))
+
+
+## Straßen anmelden, damit Wege, Busse und Kreuzungen sie kennen. Auf den Boden kommen sie erst mit stamp_towns(),
+## sonst verschöben sich beim Bebauen die alten Häuser (und mit ihnen die Namen in den Spielständen).
+func _lay_towns() -> void:
+	plan = JSON.parse_string(FileAccess.get_file_as_string(PLAN))
+	var first: int = travel.street_segments.size()
+	for town in ["kurogane","county"]:
+		for entry in plan[town].streets:
+			_new_streets.append({"points":entry.points.map(_spot),"radius":int(entry.radius),"city":1 if town=="kurogane" else 2})
+	for street in _new_streets:
+		street.curve = _smooth(street.points)
+		travel.add_street(street.points,street.curve,street.radius,false)
+		paved_routes.append({"curve":street.curve,"radius":street.radius,"urban":true,"gravel":false})
+	for junction in plan.kurogane.junctions:
+		travel.intersections[_spot(junction.centre)] = true
+	travel.build_sidewalks(first)
+	travel.join_walks()
+
+
+func stamp_towns() -> void:
+	for route in paved_routes:
+		if not route.urban:
+			for point in route.curve.get_baked_points():
+				if town_gap(point)<0.0:
+					_stamp_free(Vector2i(point.round())+Vector2i.ONE*HALF,route.radius+4)
+	for street in _new_streets:
+		for point in street.curve.get_baked_points():
+			_stamp_free(Vector2i(point.round())+Vector2i.ONE*HALF,street.radius+4)
+	for street in _new_streets:
+		var curve: Curve2D = street.curve
+		for point in curve.get_baked_points():
+			_stamp(Vector2i(point.round())+Vector2i.ONE*HALF,street.radius,Color.RED)
+		_dash(curve.get_baked_points())
+		var distance := 18.0
+		while distance<curve.get_baked_length()-15.0:
+			var tangent := curve.sample_baked(distance-2).direction_to(curve.sample_baked(distance+2))
+			frontages.append({"point":curve.sample_baked(distance),"normal":tangent.orthogonal(),"radius":street.radius,"urban":true,"city":street.city})
+			distance += 23.0
+	for junction in plan.kurogane.junctions:
+		var centre := _spot(junction.centre)
+		var east := _spot(junction.east)
+		var south := _spot(junction.south)
+		crossings.append({"centre":centre,"along":east,"width":int(junction.row),"offset":13})
+		crossings.append({"centre":centre,"along":south,"width":int(junction.col),"offset":13})
+		signal_junctions.append({"centre":centre,"east":east,"south":south,"city":1})
+
+
+## Gehweg nur dort, wo noch keine Fahrbahn liegt.
+func _stamp_free(center: Vector2i, radius: int) -> void:
+	for y in range(-radius,radius+1):
+		var span := roundi(sqrt(radius*radius-y*y))
+		for x in range(-span,span+1):
+			var pixel := center+Vector2i(x,y)
+			if atlas.get_pixelv(pixel).r<0.1:
+				atlas.set_pixelv(pixel,Color(0,0.5,1))
+
+
+func _dash(samples: PackedVector2Array) -> void:
+	for i in samples.size()-1:
+		if i%8<3:
+			atlas.fill_rect(Rect2i(Vector2i(samples[i].round())+Vector2i.ONE*HALF,Vector2i(1,2)),Color.YELLOW)
+
+
+func _smooth(points: Array) -> Curve2D:
+	var curve := Curve2D.new()
+	curve.bake_interval = 2.0
+	for i in points.size():
+		var before: Vector2 = points[maxi(0,i-1)]
+		var after: Vector2 = points[mini(points.size()-1,i+1)]
+		var tangent := before.direction_to(after)
+		curve.add_point(points[i],-tangent*before.distance_to(points[i])/3,tangent*after.distance_to(points[i])/3)
+	return curve
 
 
 func _link_bridge(start: Vector2, end: Vector2, width: int) -> void:
@@ -156,6 +281,8 @@ func _bay_conflict(at: Vector2) -> bool:
 	var pixel := Vector2i(at.round())+Vector2i.ONE*HALF
 	if not Rect2i(Vector2i.ZERO,atlas.get_size()).has_point(pixel):
 		return true
+	if town_gap(at)<30.0 and _new_streets.any(func(street): return street.curve.get_closest_point(at).distance_to(at)<street.radius+3.0):
+		return true
 	var colour := atlas.get_pixelv(pixel)
 	if colour.r>0.7 or colour.b>0.8:
 		return true
@@ -210,13 +337,7 @@ func _junction(x: float, z: float) -> Vector2:
 
 
 func _route(points: Array, radius: int, urban := false, sidewalks_only := false, gravel := false) -> void:
-	var curve := Curve2D.new()
-	curve.bake_interval = 2.0
-	for i in points.size():
-		var before: Vector2 = points[maxi(0, i - 1)]
-		var after: Vector2 = points[mini(points.size() - 1, i + 1)]
-		var tangent := before.direction_to(after)
-		curve.add_point(points[i], -tangent * before.distance_to(points[i]) / 3, tangent * after.distance_to(points[i]) / 3)
+	var curve := _smooth(points)
 	var samples := curve.get_baked_points()
 	if not sidewalks_only:
 		travel.add_street(points,curve,radius,not urban)
@@ -246,10 +367,7 @@ func _route(points: Array, radius: int, urban := false, sidewalks_only := false,
 	for point in samples:
 		_stamp(Vector2i(point.round()) + Vector2i.ONE * HALF, radius, Color.RED)
 	if radius >= 5 and not gravel:
-		for i in samples.size() - 1:
-			if i % 8 < 3:
-				var pixel := Vector2i(samples[i].round()) + Vector2i.ONE * HALF
-				atlas.fill_rect(Rect2i(pixel, Vector2i(1, 2)), Color.YELLOW)
+		_dash(samples)
 
 
 func _stamp(center: Vector2i, radius: int, color: Color) -> void:

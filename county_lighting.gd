@@ -349,7 +349,7 @@ func _process(delta: float) -> void:
 	_place_own()
 	if _own_lit or not _lit_cars.is_empty() or not _bearers.is_empty() or not _phone_users.is_empty() or _phones_on or _volumes.cone_count()>0:
 		_place_cones()
-	_volumes.tick(view,night_weight,_home,delta)
+	_volumes.tick(view,night_weight,_home if is_instance_valid(_home) else null,delta)
 	_shop_lights.tick(view,night_weight,delta)
 
 

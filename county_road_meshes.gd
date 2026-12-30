@@ -15,8 +15,9 @@ var _tiles := {}
 var _bus_cells := {}
 var _street_cells := {}
 var _crossing_cells := {}
-var _level_city: Rect2
-var _marking_city: Rect2
+var _junction_cells := {}
+## Dieses Straßenstück liegt ganz in der Stadt, also auf Höhe null (spart die Prüfung je Punkt).
+var _inside := false
 var _asphalt := Props.material("#41484a", 0.0, 0.98)
 var _gravel := Props.material("#8a826f",0.0,0.98)
 var _walk_surface: StandardMaterial3D
@@ -25,11 +26,11 @@ var _walk_surface: StandardMaterial3D
 func build(land: Node3D, roads: Node3D) -> void:
 	_land = land
 	_roads = roads
-	_level_city = roads.CITY_BOUNDS.grow(15.0)
-	_marking_city = roads.CITY_BOUNDS.grow(20.0)
 	_walk_surface = _asphalt.duplicate()
 	_walk_surface.albedo_color = Color("#89877e")
 	_index_street_edges()
+	for centre: Vector2 in roads.travel.intersections:
+		_index(_junction_cells,centre,centre,18.0,centre)
 	for crossing in roads.crossings:
 		for side in [-1,1]:
 			var at: Vector2 = crossing.centre+crossing.along*float(crossing.offset)*side
@@ -48,7 +49,7 @@ func build(land: Node3D, roads: Node3D) -> void:
 		_bus_bay(bay)
 	for i in roads.paved_routes.size():
 		var route: Dictionary = roads.paved_routes[i]
-		_pave(route.curve,route.radius,route.urban,float(i)*0.00072,route.get("gravel",false))
+		_pave(route.curve,route.radius,route.urban,float(i%40)*0.00072,route.get("gravel",false))
 	for crossing in roads.crossings:
 		_crossing(crossing)
 	var paint := StandardMaterial3D.new()
@@ -113,18 +114,20 @@ func _pave(curve: Curve2D, width: float, urban: bool, walk_offset: float, gravel
 		var normal_b := curve.sample_baked(maxf(0.0, end - 1.0)).direction_to(curve.sample_baked(minf(length, end + 1.0))).orthogonal() * -1.0
 		if not forward.is_zero_approx():
 			var tile := _tile(mid)
+			_inside = _roads.in_city(mid,-14.0)
 			if gravel and not tile.has("gravel"):
 				tile.gravel = SurfaceTool.new()
 				tile.gravel.begin(Mesh.PRIMITIVE_TRIANGLES)
 			var surface: SurfaceTool = tile.gravel if gravel else tile.road
 			# Short cross-section intervals keep the asphalt on the terrain on sloped roads.
-			var strips := ceili(width / 2.0)
+			# In der Stadt ist alles eben, da genügt ein Streifen je Fahrbahnhälfte.
+			var strips := 1 if _inside else ceili(width / 2.0)
 			for i in range(-strips, strips):
 				var low := width * float(i) / strips
 				var high := width * float(i + 1) / strips
 				_strip(surface,a,b,normal_a,normal_b,low,high,ROAD_HEIGHT-(0.008 if gravel else 0.0))
 			var bridge := _on_bridge_ramp(mid,forward)
-			if not bridge and (urban or _marking_city.has_point(mid) or _settlement_pavement(mid)):
+			if not bridge and (urban or _roads.in_city(mid,20.0) or _settlement_pavement(mid)):
 				for side in [-1.0,1.0]:
 					_pave_sidewalk(tile,curve.get_instance_id(),a,b,normal_a*float(side),normal_b*float(side),width,walk_offset)
 
@@ -136,6 +139,7 @@ func _pave(curve: Curve2D, width: float, urban: bool, walk_offset: float, gravel
 						var edge := (width - 0.4) * float(side)
 						_strip(tile.paint, a, b, normal_a, normal_b, edge - 0.06, edge + 0.06, PAINT_HEIGHT, WHITE)
 		distance = end
+	_inside = false
 
 
 func _index_street_edges() -> void:
@@ -208,8 +212,7 @@ func _walk_box(tile: Dictionary,a: Vector2,b: Vector2,c: Vector2,d: Vector2,firs
 	var mid_b := _point(b.lerp(d,0.5),last_height)
 	var shell := [inside_a,inside_b,mid_a,inside_b,mid_b,mid_a,mid_a,mid_b,outside_a,mid_b,outside_b,outside_a,
 		inside_a+drop,inside_b+drop,inside_a,inside_b+drop,inside_b,inside_a,
-		outside_a,outside_b,outside_a+drop,outside_b,outside_b+drop,outside_a+drop,
-		outside_a+drop,inside_b+drop,inside_a+drop,outside_a+drop,outside_b+drop,inside_b+drop]
+		outside_a,outside_b,outside_a+drop,outside_b,outside_b+drop,outside_a+drop]
 	if (b-a).cross(c-a)<0.0:
 		shell.reverse()
 	var surface: SurfaceTool = tile.walk
@@ -255,12 +258,12 @@ func _settlement_pavement(at: Vector2) -> bool:
 
 
 func _near_crossing(at: Vector2) -> bool:
-	if not _marking_city.has_point(at):
+	if not _roads.in_city(at,20.0):
 		return false
 	var colour: Color = _roads.atlas.get_pixelv(Vector2i(at + Vector2.ONE * _roads.HALF).clamp(Vector2i.ZERO, _roads.atlas.get_size() - Vector2i.ONE))
 	if colour.r > 0.9 and colour.b > 0.9:
 		return true
-	for centre: Vector2 in _roads.travel.intersections:
+	for centre: Vector2 in _junction_cells.get(Vector2i((at/24.0).floor()),[]):
 		if at.distance_squared_to(centre) < 18.0 * 18.0:
 			return true
 	return false
@@ -312,7 +315,7 @@ func _strip(surface: SurfaceTool, a: Vector2, b: Vector2, na: Vector2, nb: Vecto
 
 
 func _point(at: Vector2, height: float) -> Vector3:
-	var downtown := _level_city.has_point(at)
+	var downtown: bool = _inside or _roads.in_city(at,15.0)
 	var terrain: float = 0.0 if downtown else _land._ground_y(at.x,at.y)
 	if not downtown:
 		height += 0.075

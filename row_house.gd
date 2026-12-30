@@ -51,6 +51,8 @@ func prepare(house: Array, height: float) -> void:
 	set_meta("kind",kind)
 	set_meta("row",true)
 	profile = Property.make(absi(String(name).hash())+number,kind)
+	if house.size()>7:
+		Property.kurogane(profile,kind)
 	if style!=FAMILY:
 		profile.title = {STAIRWELL:"Treppenhaus Nr. %d",FLAT:"Kleine Wohnung Nr. %d",SHED:"Schuppen Nr. %d",NARROW:"Schmales Haus Nr. %d"}[style] % (number%190+1)
 		# Kleine Wohnungen haben selten teure Technik.
@@ -72,6 +74,8 @@ func prepare(house: Array, height: float) -> void:
 		stair = clampf(across*0.27,0.80,1.15)
 	_plan = {"floors":[],"rear":0.0,"hall_x":0.0,"landing":0.0}
 	_wall_color = ["#ded3bd","#c9d2c6","#d9c3b0","#cfd3d8","#e0d9c4"][number%5]
+	if house.size()>7:
+		_wall_color = ["#e8dfc9","#ddd2b6","#e3dccb"][number%3]
 
 
 ## U: quer zur Treppe, V: entlang der Treppe.

@@ -12,6 +12,7 @@ varying float up;
 varying flat float seed;
 varying flat float levels;
 varying flat float front;
+varying flat float japan; // 1: Kurogane, Fachwerk mit Papierfenstern
 varying flat float gate; // 1: Haustür ist ausgeschnitten, dahinter steht row_house.gd
 
 float hash(vec2 p) {
@@ -29,6 +30,7 @@ void vertex() {
 	seed = INSTANCE_CUSTOM.x + (side ? 0.13 : 0.0) + (NORMAL.x + NORMAL.z < 0.0 ? 0.37 : 0.0);
 	levels = INSTANCE_CUSTOM.y;
 	gate = INSTANCE_CUSTOM.z;
+	japan = INSTANCE_CUSTOM.w;
 	if (beyond > 0.0) {
 		vec3 centre = MODEL_MATRIX[3].xyz;
 		vec2 middle = (floor(centre.xz / tile) + 0.5) * tile;
@@ -50,7 +52,7 @@ void fragment() {
 	// Putz oder Ziegel
 	float blotch = hash(floor(wall * 0.9) + seed) * 0.05;
 	paint *= 0.94 + blotch;
-	if (fract(seed * 7.31) > 0.62) {
+	if (fract(seed * 7.31) > 0.62 && japan < 0.5) {
 		vec2 brick = vec2(wall.x * 3.6 + step(1.0, mod(wall.y * 11.0, 2.0)) * 0.5, wall.y * 11.0);
 		vec2 f = fract(brick);
 		float joint = max(step(f.x, 0.07), step(f.y, 0.13));
@@ -77,7 +79,7 @@ void fragment() {
 			float frame = 1.0 - smoothstep(0.10, 0.10 + soft, edge);
 			float pane = 1.0 - smoothstep(-0.02, -0.02 + soft, edge);
 			float bars = max(1.0 - smoothstep(0.03, 0.03 + soft, abs(x)), 1.0 - smoothstep(0.03, 0.03 + soft, abs(h - storey * 0.60)));
-			if (fract(seed * 3.77) > 0.45) {
+			if (fract(seed * 3.77) > 0.45 && japan < 0.5) {
 				// Fensterläden
 				vec2 s = abs(vec2(abs(x) - 0.80, h - storey * 0.53)) - vec2(0.20, 0.72);
 				float flap = 1.0 - smoothstep(0.0, soft, max(s.x, s.y));
@@ -92,7 +94,26 @@ void fragment() {
 			paint = mix(paint, glass, pane * (1.0 - bars));
 			glow = vec3(1.0, 0.72, 0.38) * lit * pane * (1.0 - bars) * (0.55 + 0.35 * pick);
 			shine = mix(shine, 0.25, pane * (1.0 - bars));
+			if (japan > 0.5 && levels < 3.5) {
+				// Papierfenster: helles Gitter, abends oft warm erleuchtet
+				vec2 g = abs(fract(vec2(x * 4.0, h * 3.2)) - 0.5);
+				float grid = smoothstep(0.42, 0.46, max(g.x, g.y)) * (1.0 - smoothstep(0.25, 0.7, soft * 4.0));
+				float on = step(hash(vec2(column, level) + seed * 31.0), 0.46) * night;
+				vec3 paper = mix(vec3(0.80, 0.77, 0.67), vec3(0.16, 0.10, 0.07), grid);
+				paint = mix(paint, mix(paper, vec3(0.16, 0.10, 0.07), frame * (1.0 - pane)), max(frame, pane));
+				glow = vec3(1.0, 0.66, 0.32) * on * pane * (1.0 - grid) * (0.42 + 0.3 * pick);
+				shine = 0.8;
+			}
 		}
+	}
+	if (japan > 0.5 && levels > 0.5 && levels < 3.5) {
+		// Dunkle Balken: Pfosten, Schwelle, Riegel
+		float gap = wide / max(2.0, floor(wide / 1.9));
+		float post = abs(fract((wall.x + wide * 0.5) / gap + 0.5) - 0.5) * gap;
+		float beam = min(abs(h - storey + 0.10), abs(h - 0.10));
+		float wood = 1.0 - smoothstep(0.075, 0.075 + soft, min(post, beam));
+		wood *= step(0.62, wall.y);
+		paint = mix(paint, vec3(0.135, 0.090, 0.066), wood * (1.0 - 0.8 * step(0.01, glow.r)));
 	}
 	ALBEDO = paint;
 	EMISSION = glow;

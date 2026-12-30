@@ -135,7 +135,8 @@ func _me() -> CharacterBody3D:
 func _place() -> void:
 	var spots: Array = world.city.infill.spots
 	var ends := [[],[],[],[]]
-	for spot in spots:
+	var county: Array = spots.slice(0,world.city.infill.county_spots)
+	for spot in county:
 		var far := [-float(spot[1]),float(spot[0]),float(spot[1]),-float(spot[0])]
 		for i in 4:
 			if ends[i].is_empty() or far[i]>float(ends[i][1]):
@@ -143,7 +144,7 @@ func _place() -> void:
 	# Die Tür: ein stiller Hof, weder in der Mitte noch am Rand, immer derselbe.
 	var best := []
 	var least := INF
-	for spot in spots:
+	for spot in county:
 		var there := Vector2(float(spot[0]),float(spot[1])).length()
 		if float(spot[3])<3.2 or float(spot[3])>5.0 or there<150.0 or there>280.0 or str(spot[4]) not in ["sauber","verlassen"]:
 			continue

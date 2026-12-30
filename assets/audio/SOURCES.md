@@ -31,6 +31,7 @@ The project ships mono WAV edits of these recordings. The edits select individua
 | Katalog-Meldung (`unlock`, `unlock_big`) | selbst gerechnet mit `tools/music/make_unlock.py` | eigenes Werk |
 | Laseruhr und Schlösser (`gun/laser_on`, `gun/laser_burn`, `gun/lock_break`) | selbst gerechnet mit `art/make_laser.py` | eigenes Werk |
 | Nachladen und Waffe ansehen (`gun/*.wav`) | selbst gerechnet mit `art/make_gun_foley.py` | eigenes Werk |
+| Karaoke in Kurogane (`music/karaoke_*.ogg`) | selbst gerechnet mit `tools/music/make_karaoke.py`, eigene Melodien | eigenes Werk |
 | Continuous rail and cabin sound | soundofsong, [on train.wav](https://freesound.org/people/soundofsong/sounds/650570/) | CC0 |
 
 [Creative Commons CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)

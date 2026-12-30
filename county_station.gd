@@ -48,7 +48,7 @@ func build_hall(land: Node3D) -> void:
 		["ICE 1","Schnellzug West","express",Vector2(-2020,-670),Vector2(-915,-303),Color("#b34350")],
 		["ICE 2","Schnellzug Ost","express",Vector2(2020,710),Vector2(776,170),Color("#cf7046")],
 		["RE 3","Regionalzug Südwest","regional",Vector2(-1950,1500),Vector2(-690,540),Color("#7f54b9")],
-		["RE 2","Regionalzug Süd","regional",Vector2(230,2012),Vector2(100,575),Color("#378057")]
+		["RE 2","Regionalzug Kurogane","regional",Vector2(230,2012),Vector2(100,575),Color("#378057")]
 	]
 	for i in definitions.size():
 		_track(i,definitions[i])
@@ -463,6 +463,9 @@ func _track(i: int, data: Array) -> void:
 		path.append(Vector3(point.x,elevation,point.y))
 	var upper_ramp := path.size()-1
 	var middle := _station_runway(exit,edge,heading)
+	if data[0]=="RE 2":
+		# Der Bahnsteig von Kurogane liegt zwischen zwei Querstraßen am Ostrand der Stadt.
+		middle = exit+heading*(952.0-exit.y)/heading.y
 	var platform_y := 0.0
 	for distance in range(-92,93,4):
 		var at := middle+heading*float(distance)

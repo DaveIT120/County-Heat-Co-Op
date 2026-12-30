@@ -22,6 +22,18 @@ static func make(seed_value: int, kind: String) -> Dictionary:
 		"description": job, "sidearm":sidearm, "seed": seed_value}
 
 
+const KURO_FIRST := ["Aiko","Haruto","Yuki","Kenta","Sakura","Ren","Emi","Takumi","Hana","Sota","Naomi","Kazuo","Mei","Shiro"]
+const KURO_FAMILY := ["Tanaka","Sato","Suzuki","Yamamoto","Kobayashi","Mori","Ishikawa","Fujita","Ogawa","Nakamura","Hayashi","Endo","Aoki","Ueda"]
+const KURO_TITLES := {"office":"Kurogane Tower","hotel":"Grand Hotel Kurogane","market":"Konbini Kurogane","fuel":"Tankstelle Kurogane","bank":"Kurogane-Bank","jeweler":"Juwelier Hoseki","police":"Polizeiwache Kurogane","garage":"Werkstatt Seibi","dealer":"Autohaus Kurogane","cafe":"Ramen Kokuryu"}
+
+
+## Bewohner und Läden in Kurogane.
+static func kurogane(profile: Dictionary, kind: String) -> void:
+	var number := absi(int(profile.seed))
+	profile.owner = "%s %s" % [KURO_FIRST[number%KURO_FIRST.size()],KURO_FAMILY[(number/17)%KURO_FAMILY.size()]]
+	profile.title = "Haus von %s" % profile.owner if kind in HOMES else KURO_TITLES.get(kind,profile.title)
+
+
 # Hospitals, galleries and casinos share loot with existing professional and collector sites.
 const POOLS := {
 	"house":[&"bandage",&"gold_watch",&"jewelry_box",&"laptop",&"game_console",&"silver_cutlery",&"television",&"vintage_guitar",&"collector_card",&"cash_bundle",&"antique_clock",&"bat",&"hammer",&"pan",&"cleaver",&"stim_speed",&"stim_pain"],

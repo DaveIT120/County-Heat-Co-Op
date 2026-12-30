@@ -17,7 +17,15 @@ const CLOCK_SITE := Rect2(-640,-665,250,140)
 ## Ein angefangener Kampf ist nach dieser Zeit ohne neuen Toten vergessen.
 const FORGET := 240.0
 const VERSION := 2
-const AREAS := 9
+const AREAS := 14
+## Die ersten neun liegen in County Heat, die übrigen in Kurogane: dort heißen die Banden und Bosse anders.
+const COUNTY := 9
+const KURO_NAMES := ["Kurogane-Mitte","Schreinviertel","Bahnhofsviertel","Pagodenviertel","Westgassen"]
+const KURO_SPOTS := [Vector2(-330,1190),Vector2(-760,1080),Vector2(-20,950),Vector2(-520,1500),Vector2(-960,1240)]
+const KURO_GANGS := ["Kurokawa-gumi","Tetsuo-kai","Akagi-gumi","Shirogane-kai","Oni-rengo","Hachikawa-gumi","Raijin-kai","Kageyama-gumi","Neon-rengo","Drei-Schwerter-kai"]
+const KURO_FIRST := ["Kenji","Goro","Ryuichi","Daigo","Masaru","Takeshi","Shinji","Hideo"]
+const KURO_LADIES := ["Reiko","Ayame","Sayuri","Misaki"]
+const KURO_LAST := ["Kurokawa","Akagi","Shirogane","Hachikawa","Kageyama","Onizuka","Tetsuyama","Aramaki"]
 const WARNINGS := 0
 ## Verstärkung: so lange dauert der Anruf, so groß ist ein Trupp.
 const CALL_TIME := 3.2
@@ -129,13 +137,13 @@ func _survey() -> void:
 	var spots: Array[Vector2] = []
 	for site in world.city.buildings:
 		var at := Vector2(site.global_position.x,site.global_position.z)
-		if at.length()<1100.0:
+		if at.length()<1100.0 and site.get_meta("style","")=="" and world.city.get_parent().roads.town_at(at)!=1:
 			spots.append(at.snappedf(0.01))
 	spots.sort_custom(func(a,b): return a.x<b.x or a.x==b.x and a.y<b.y)
 	if spots.is_empty():
 		return
 	_centers = [spots[spots.size()/2]]
-	while _centers.size()<AREAS:
+	while _centers.size()<COUNTY:
 		var best := spots[0]
 		var far := -1.0
 		for i in range(0,spots.size(),2):
@@ -149,21 +157,21 @@ func _survey() -> void:
 	for turn in 8:
 		var sums: Array[Vector2] = []
 		var counts: Array[int] = []
-		sums.resize(AREAS)
-		counts.resize(AREAS)
+		sums.resize(COUNTY)
+		counts.resize(COUNTY)
 		for spot in spots:
 			var area := _nearest(spot)
 			sums[area] += spot
 			counts[area] += 1
-		for i in AREAS:
+		for i in COUNTY:
 			if counts[i]>0:
 				_centers[i] = sums[i]/counts[i]
 	var clock_home := _clock_home()
-	var stations: Array = world.city.buildings.filter(func(site): return site.get_meta("kind","")=="police").map(func(site): return Vector2(site.global_position.x,site.global_position.z))
+	var stations: Array = world.city.buildings.filter(func(site): return site.get_meta("kind","")=="police" and site.get_meta("style","")=="").map(func(site): return Vector2(site.global_position.x,site.global_position.z))
 	var clockwork := _nearest(clock_home)
 	_centers[clockwork] = clock_home
 	var taken_station := false
-	for i in AREAS:
+	for i in COUNTY:
 		if i==clockwork:
 			continue
 		# Mitte auf ein Haus legen, damit der Block wirklich aus Häusern besteht. Eines bekommt die Wache.
@@ -180,6 +188,16 @@ func _survey() -> void:
 			taken_station = true
 			_centers[near] = station
 			_station = near
+	for near: Vector2 in KURO_SPOTS:
+		var best := near
+		var gap := INF
+		for site in world.city.buildings:
+			var at := Vector2(site.global_position.x,site.global_position.z).snappedf(0.01)
+			if site.get_meta("style","")=="japan" and site.get_meta("kind","")!="police" and at.distance_squared_to(near)<gap and at not in _centers:
+				gap = at.distance_squared_to(near)
+				best = at
+		_centers.append(best)
+		spots.append(best)
 	for spot in spots+[clock_home]:
 		var middle := Vector2i((spot/CELL).floor())
 		for x in range(-2,3):
@@ -201,11 +219,11 @@ func _survey() -> void:
 				other = k
 		_fronts.append([i,other,[_centers[i]+(_centers[other]-_centers[i]).normalized()*BLOCK]])
 	var middle_of_town := Vector2.ZERO
-	for center in _centers:
-		middle_of_town += center/AREAS
+	for center in _centers.slice(0,COUNTY):
+		middle_of_town += center/COUNTY
 	var used := {}
-	for center in _centers:
-		var away := center-middle_of_town
+	for center in _centers.slice(0,COUNTY):
+		var away: Vector2 = center-middle_of_town
 		var word := ""
 		if away.length()<130.0:
 			word = "Altstadt"
@@ -215,6 +233,7 @@ func _survey() -> void:
 			word = {"Altstadt":"Neustadt","Ostend":"Osthafen","Südkai":"Südstadt","Westhang":"Westring","Nordhafen":"Nordviertel"}.get(word,"Außen-"+word)
 		used[word] = true
 		_names.append(word)
+	_names.append_array(KURO_NAMES)
 
 
 func _clock_home() -> Vector2:
@@ -245,7 +264,7 @@ func _found(kind: String, area: int, rng: RandomNumberGenerator) -> Dictionary:
 			var taken := areas.map(func(entry): return entry.get("title",""))
 			var paints := areas.filter(func(entry): return entry.kind=="gang").map(func(entry): return entry.color)
 			while title=="" or title in taken:
-				title = SINGLE[rng.randi_range(0,SINGLE.size()-1)] if rng.randf()<0.4 else "%s %s" % [FIRST[rng.randi_range(0,FIRST.size()-1)],SECOND[rng.randi_range(0,SECOND.size()-1)]]
+				title = KURO_GANGS[rng.randi_range(0,KURO_GANGS.size()-1)] if area>=COUNTY else SINGLE[rng.randi_range(0,SINGLE.size()-1)] if area>=COUNTY or rng.randf()<0.4 else "%s %s" % [FIRST[rng.randi_range(0,FIRST.size()-1)],SECOND[rng.randi_range(0,SECOND.size()-1)]]
 			var tries := 0
 			while tries<30 and (tries==0 or color.to_html(false) in paints.map(func(c): return Color(c).to_html(false))):
 				color = Color(COLORS[rng.randi_range(0,COLORS.size()-1)])
@@ -273,6 +292,8 @@ func _found(kind: String, area: int, rng: RandomNumberGenerator) -> Dictionary:
 				_recent.pop_front()
 		else:
 			boss = Looks.boss(kind,color,rng,areas.map(func(entry): return entry.boss.get("head","")))
+		if area>=COUNTY and not boss.has("id"):
+			boss.name = "%s „%s“ %s" % [(KURO_LADIES if boss.head in Looks.WOMEN else KURO_FIRST)[rng.randi_range(0,3)],boss.nick,KURO_LAST[rng.randi_range(0,KURO_LAST.size()-1)]]
 		boss.trait = TRAITS.keys()[rng.randi_range(1,TRAITS.size()-1)] if rng.randf()<0.45 else ""
 		boss.title = ("Seltener Boss · " if boss.has("id") else "Boss · " if kind=="gang" else "Revierleiter · " if kind=="police" else "Eigentümer · ")+str(boss.get("title",title))
 		boss.police = kind=="police"
@@ -344,7 +365,7 @@ func found_all(seed_value := 0) -> void:
 	if _station>=0:
 		kinds[_station] = "police"
 	var posh := -1
-	for i in AREAS:
+	for i in COUNTY:
 		if not kinds.has(i) and (posh<0 or villas[i]>villas[posh]):
 			posh = i
 	kinds[posh] = "rich"
@@ -384,10 +405,15 @@ func export_state() -> Array:
 
 func restore(state: Array) -> void:
 	_survey()
-	if state.size()!=AREAS or state.any(func(area): return int(area.get("v",0))!=VERSION):
+	if state.size()!=AREAS and state.size()!=COUNTY or state.any(func(area): return int(area.get("v",0))!=VERSION):
 		found_all()
 		return
 	areas = state.duplicate(true)
+	# Spielstände von vor Kurogane: die neuen Viertel kommen dazu.
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	while areas.size()<AREAS:
+		areas.append(_found("gang",areas.size(),rng))
 	for area in areas:
 		area.until = float(area.until)+world.clock.seconds()
 	_publish()

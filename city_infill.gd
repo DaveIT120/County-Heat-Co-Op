@@ -9,19 +9,33 @@ extends Node3D
 ## Fußgänger, Polizei und Banden finden mit route() durch die Gassen.
 
 const DATA := "res://assets/city_infill.json"
-const MAP := "res://assets/city_infill.png"
+const GROUND := "res://assets/town_ground.png"
+const SOLID := "res://assets/town_solid.png"
+const BLOCKS := "res://assets/town_blocks.png"
+## Kurogane (kurogane.gd) steckt in denselben Listen, hinten angehängt: Alle alten Nummern bleiben.
+const KURO_DATA := "res://assets/kurogane.json"
+const KURO_ALLEYS := "res://assets/kurogane_alleys.json"
+## Vororte von County Heat, ganz hinten angehängt
+const SUBURBS := "res://assets/suburbs.json"
+const SUBURB_ALLEYS := "res://assets/suburbs_alleys.json"
 const Props := preload("res://prop_mesh.gd")
 const Dressing := preload("res://alley_dressing.gd")
 const TILE := 64.0
 const NEAR := 190.0
+const FIELD := 384.0
 const CLOSE := 78.0
 const STOREY := 3.05
 const LAMPS := 3
+const NEON := [Color("#ff8a5a"),Color("#ff5a78"),Color("#e07aff"),Color("#6ab8ff"),Color("#ffb060")]
 const LAMP_REACH := 34.0
 ## Lage der Karte (1 Pixel = 1 m)
-const ORIGIN := Vector2i(-850,-650)
-const SIZE := Vector2i(1700,1300)
+const ORIGIN := Vector2i(-1290,-730)
+const SIZE := Vector2i(2200,2450)
+const COUNTY_PART := Rect2i(0,0,2200,1370)
+const KURO_PART := Rect2i(0,1370,2200,1080)
 const PLASTER := ["#d8c6a4","#c9b79a","#b98a6c","#a9654e","#c7cbb9","#9fb0a8","#d9cfbe","#b7a184","#8d9aa0","#c4a08a","#cdbb83","#a27f69"]
+const KURO_PLASTER := ["#e6ddcb","#d9cdb4","#cfc4ae","#8f7a62","#6f5a47","#b9b2a4","#e9e4da","#7d6a58","#a99a86","#5f5146","#c8bfae","#94897a"]
+const KURO_TILES := ["#39424b","#2f3840","#46505a","#3d3a38","#33474a","#4a4038"]
 const TILES := ["#734a3e","#5f3d35","#47515b","#3f454c","#6a4b38","#586754"]
 const DOORS := ["#5b3a28","#2f4a3f","#6b2a24","#2d3b52","#7a5a34","#3a3a3a"]
 const Row := preload("res://row_house.gd")
@@ -37,6 +51,8 @@ var lamps: Array = []
 var _lines: Array = []
 ## Freie Plätze an den Hauswänden der Gassen: [x, z, Drehung, Breite, Thema] (county_alleys.gd)
 var spots: Array = []
+## So viele der Plätze liegen in County Heat.
+var county_spots := 0
 var _decor: Array = []
 var _art: Array = []
 var _solid := PackedByteArray()
@@ -66,20 +82,30 @@ func prepare(roads) -> void:
 	_lines = data.lines
 	var alleys: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Dressing.FILE))
 	_decor = alleys.decor
+	_art = alleys.art
+	spots = alleys.spots
+	county_spots = spots.size()
+	for town in [[KURO_DATA,KURO_ALLEYS],[SUBURBS,SUBURB_ALLEYS]]:
+		if not FileAccess.file_exists(town[0]):
+			continue
+		data = JSON.parse_string(FileAccess.get_file_as_string(town[0]))
+		if town[0]==KURO_DATA:
+			for thing in data.houses+data.lamps:
+				thing.append(1)
+		houses.append_array(data.houses)
+		lamps.append_array(data.lamps)
+		_lines.append_array(data.lines)
+		if not FileAccess.file_exists(town[1]):
+			continue
+		alleys = JSON.parse_string(FileAccess.get_file_as_string(town[1]))
+		_decor.append_array(alleys.decor)
+		_art.append_array(alleys.art)
+		spots.append_array(alleys.spots)
 	for house in houses:
 		# Zu klein für eine Treppe: dann auch nur ein Stockwerk hoch.
 		if int(house[5])>=2 and not Row.climbable(float(house[2]),float(house[3])):
 			house[5] = 1
-	_art = alleys.art
-	spots = alleys.spots
-	var map: Image = (load(MAP) as Texture2D).get_image()
-	if map.is_compressed():
-		map.decompress()
-	map.convert(Image.FORMAT_RGB8)
-	var bytes := map.get_data()
-	_solid.resize(SIZE.x*SIZE.y)
-	for i in _solid.size():
-		_solid[i] = 255 if bytes[i*3+1]>127 else 0
+	_solid = _picture(SOLID,Image.FORMAT_L8).get_data()
 	for thing in _decor:
 		# Wege führen um sperrige Dinge herum.
 		if Dressing.SOLID.has(int(thing[0])):
@@ -87,20 +113,26 @@ func prepare(roads) -> void:
 			_solid[block.y*SIZE.x+block.x] = 255
 	_index_rows()
 	# Bebaute Flächen: Hier wachsen keine Bäume, und die Karte zeigt Stadt.
-	var stamp := Image.create(SIZE.x,SIZE.y,false,Image.FORMAT_RGB8)
-	stamp.fill(Color.BLUE)
-	var mask := Image.create_from_data(SIZE.x,SIZE.y,false,Image.FORMAT_RGB8,bytes)
-	mask.convert(Image.FORMAT_RGBA8)
-	var alpha := mask.get_data()
-	for i in range(0,alpha.size(),4):
-		alpha[i+3] = 255 if alpha[i+2]>127 else 0
-	mask = Image.create_from_data(SIZE.x,SIZE.y,false,Image.FORMAT_RGBA8,alpha)
-	roads.atlas.blit_rect_mask(stamp,mask,Rect2i(Vector2i.ZERO,SIZE),ORIGIN+Vector2i.ONE*int(roads.HALF))
+	stamp(roads,COUNTY_PART)
+
+
+static func _picture(path: String, format: Image.Format) -> Image:
+	var picture: Image = (load(path) as Texture2D).get_image()
+	if picture.is_compressed():
+		picture.decompress()
+	picture.convert(format)
+	return picture
+
+
+func stamp(roads, part: Rect2i) -> void:
+	var blue := Image.create(SIZE.x,SIZE.y,false,Image.FORMAT_RGB8)
+	blue.fill(Color.BLUE)
+	roads.atlas.blit_rect_mask(blue,_picture(BLOCKS,Image.FORMAT_RGBA8),part,ORIGIN+part.position+Vector2i.ONE*int(roads.HALF))
 
 
 ## Pflaster statt Wiese (county_ground.gdshader).
 static func pave(ground: ShaderMaterial) -> void:
-	ground.set_shader_parameter("city_map",load(MAP))
+	ground.set_shader_parameter("city_map",load(GROUND))
 	ground.set_shader_parameter("city_rect",Vector4(ORIGIN.x,ORIGIN.y,SIZE.x,SIZE.y))
 
 
@@ -209,14 +241,17 @@ func build() -> void:
 		slot.shape = tile.shapes[slot.wall]
 		slot.wall_batch = tile.wall_batch
 		slot.trim_batch = tile.trim_batch
-	# Ferne: jedes Viertel der Altstadt in drei Aufrufen, was hinter der Kamera liegt, fällt weg. Nahe Kacheln blendet der Shader aus.
+	# Ferne: jedes Feld von FIELD Metern in drei Aufrufen, was hinter der Kamera liegt, fällt weg. Nahe Kacheln blendet der Shader aus.
 	var far_roof := ShaderMaterial.new()
 	far_roof.shader = preload("res://infill_roof.gdshader")
 	far_roof.set_shader_parameter("beyond",NEAR-6.0)
 	far_roof.set_shader_parameter("tile",TILE)
 	for set_of in [[cube,_far,all_walls],[cube,far_roof,all_flat],[prism,far_roof,all_gable]]:
-		for part in 4:
-			_batch(self,set_of[0],set_of[1],set_of[2].filter(func(entry): return int(entry[0].origin.x>0.0)+2*int(entry[0].origin.z>0.0)==part),Vector3.ZERO,0.0,false)
+		var parts := {}
+		for entry in set_of[2]:
+			parts.get_or_add(Vector2i(floori(entry[0].origin.x/FIELD),floori(entry[0].origin.z/FIELD)),[]).append(entry)
+		for part in parts.values():
+			_batch(self,set_of[0],set_of[1],part,Vector3.ZERO,0.0,false)
 	for i in LAMPS:
 		var light := OmniLight3D.new()
 		light.light_color = Color("#ffcf94")
@@ -268,17 +303,20 @@ func _house(tile: Dictionary, house: Array, slot: Dictionary) -> void:
 	var high := (2.6 if shed else levels*STOREY+0.35)+float(number%7)*0.09
 	slot.high = high
 	slot.wall = tile.walls.size()
-	var tint := Color(PLASTER[number%PLASTER.size()])
+	var kuro := house.size()>7
+	var tint := Color((KURO_PLASTER if kuro else PLASTER)[number%12])
 	if (number/13)%4==0:
 		tint = tint.darkened(0.12)
-	var mark := Color(float(number%997)/997.0,0.0 if shed else levels,0,0)
+	var mark := Color(float(number%997)/997.0,0.0 if shed else levels,0,1.0 if kuro else 0.0)
 	tile.walls.append([Transform3D(turn*Basis.from_scale(Vector3(w,high,d)),base+Vector3.UP*high*0.5),tint,mark,yaw])
-	var cover := Color(TILES[(number/7)%TILES.size()])
+	var cover := Color((KURO_TILES if kuro else TILES)[(number/7)%6])
 	var put := func(list: Array, at: Vector3, size: Vector3, colour: Color) -> void:
 		list.append([Transform3D(turn*Basis.from_scale(size),base+turn*at),colour])
 	if shed:
 		put.call(tile.flat,Vector3(0,high+0.05,0),Vector3(w+0.2,0.1,d+0.2),Color("#5b5f60"))
-	elif (number/3)%5<3:
+	elif kuro and levels<4:
+		_tiled_roof(tile,put,turn,base,w,d,high,number,cover)
+	elif not kuro and (number/3)%5<3:
 		# Satteldach, First quer oder längs
 		var rise := clampf(minf(w,d)*0.32,1.2,3.0)
 		var across := (number/11)%2==0
@@ -332,6 +370,24 @@ func _house(tile: Dictionary, house: Array, slot: Dictionary) -> void:
 		# Blumenkasten
 		put.call(trim,Vector3(w*0.28,STOREY+0.72,front+0.13),Vector3(1.0,0.18,0.22),Color("#7a4a36"))
 		put.call(trim,Vector3(w*0.28,STOREY+0.90,front+0.13),Vector3(0.92,0.20,0.20),Color("#4d7a44"))
+
+
+## Ziegeldach mit weitem Überstand, dunklem First und einem kleinen Vordach über dem Eingang.
+func _tiled_roof(tile: Dictionary, put: Callable, turn: Basis, base: Vector3, w: float, d: float, high: float, number: int, cover: Color) -> void:
+	var rise := clampf(minf(w,d)*0.26,0.9,2.2)
+	var across := w>=d
+	var pitch := turn if across else turn*Basis(Vector3.UP,PI*0.5)
+	var long := (w if across else d)+1.0
+	var deep := (d if across else w)+1.1
+	tile.gable.append([Transform3D(pitch*Basis(Vector3.UP,PI*0.5)*Basis.from_scale(Vector3(deep,rise,long)),base+Vector3.UP*(high+rise*0.5)),cover])
+	put.call(tile.flat,Vector3(0,high+0.02,0),Vector3(w+0.9,0.10,d+0.9),cover.darkened(0.35))
+	var ridge := Basis(Vector3.UP,0.0 if across else PI*0.5)
+	tile.flat.append([Transform3D(turn*ridge*Basis.from_scale(Vector3(long+0.1,0.22,0.30)),base+Vector3.UP*(high+rise+0.02)),cover.darkened(0.2)])
+	for end in [-1,1]:
+		tile.trim.append([Transform3D(turn*ridge*Basis.from_scale(Vector3(0.22,0.42,0.36)),base+turn*ridge*Vector3(end*long*0.5,0,0)+Vector3.UP*(high+rise+0.14)),cover.darkened(0.3)])
+	if high>4.0:
+		var slope := Basis(Vector3.RIGHT,0.38)
+		tile.flat.append([Transform3D(turn*slope*Basis.from_scale(Vector3(w+0.3,0.09,1.0)),base+turn*Vector3(0,2.86,d*0.5+0.40)),cover])
 
 
 func _laundry(trim: Array, line: Array) -> void:
@@ -465,6 +521,7 @@ func _process(delta: float) -> void:
 		if i<near.size():
 			var lamp: Array = near[i][1]
 			_lights[i].position = Vector3(float(lamp[0])+sin(float(lamp[2]))*0.7,2.6,float(lamp[1])+cos(float(lamp[2]))*0.7)
+			_lights[i].light_color = NEON[(int(lamp[0])&0xff)%NEON.size()] if lamp.size()>3 else Color("#ffcf94")
 			_lights[i].light_energy = 1.15*dark*(1.0-smoothstep(LAMP_REACH*0.6,LAMP_REACH,sqrt(float(near[i][0]))))
 
 

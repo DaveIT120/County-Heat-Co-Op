@@ -49,7 +49,7 @@ func _physics_process(delta: float) -> void:
 	for player in world.players.get_children():
 		var peer: int = player.get_multiplayer_authority()
 		var stars := clampi(world.crime.wanted(peer),0,5)
-		if player.health<=0 or stars==0 or world.crime.nonlethal(peer) or world.crime.hidden_in_bar(peer) or world.undercity.contains(player.global_position) or world.secret.contains(player.global_position):
+		if player.health<=0 or stars==0 or world.crime.nonlethal(peer) or world.crime.hidden_in_bar(peer) or world.undercity.contains(player.global_position) or world.canals.contains(player.global_position) or world.secret.contains(player.global_position):
 			continue
 		if world.extras.of(KIND).size()>=(2 if stars==5 else 1) or world.heist and world.heist.controls(player):
 			continue

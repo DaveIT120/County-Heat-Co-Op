@@ -1025,7 +1025,7 @@ func itinerary_paths(found: Dictionary, from: Vector2, goal: Vector2) -> Diction
 
 func _walk_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var points := PackedVector2Array([from])
-	if from.distance_squared_to(to)>225.0 and _roads.CITY_BOUNDS.has_point(from) and _roads.CITY_BOUNDS.has_point(to):
+	if from.distance_squared_to(to)>225.0 and _roads.in_city(from) and _roads.in_city(to):
 		for step in _roads.travel.foot_route(from,to):
 			points.append(step.at)
 	points.append(to)
@@ -1138,7 +1138,7 @@ func _exit_point(line: Dictionary,seat := 0) -> Vector3:
 			return Vector3(door.x,stop.height,door.z)
 		if stop.has("furniture"):
 			var at: Vector2 = stop.at
-			return _ground(at,0.27 if _roads.CITY_BOUNDS.grow(15).has_point(at) else 0.345)
+			return _ground(at,0.27 if _roads.in_city(at,15) else 0.345)
 	return line.car.boarding_point()
 
 

@@ -3,16 +3,29 @@
 
 Eingabe: Freiflächen aus dem Spiel (tests/_exp.gd: city.json + atlas.png). Ausgabe: assets/city_infill.json, gelesen von
 city_infill.gd: {"homes": begehbare Häuser [x,z,Winkel,Seed], "houses": Reihenhäuser [x,z,Breite,Tiefe,Winkel,Etagen,Seed]}.
-Aufruf: pack_infill.py <city.json> <atlas.png> <ausgabe.json> [bild.png]
+Aufruf: pack_infill.py <city.json> <atlas.png> <ausgabe.json> [bild.png] [--kurogane | --vororte]
 """
-import json, sys, math, random
+import json, os, sys, math, random
 import numpy as np, cv2
 
 S = 2            # Pixel je Meter
-OX, OY = 850, 650
+KURO = "--kurogane" in sys.argv   # zweite Stadt: anderer Ausschnitt, keine großen Wohnhäuser, flachere Häuser
+RAND = "--vororte" in sys.argv    # Vororte von County Heat; die alte Innenstadt (city_infill.json) bleibt stehen
+NEW = KURO or RAND
+sys.argv = [a for a in sys.argv if not a.startswith("--")]
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OX, OY = (1290, -640) if KURO else (1290, 730) if RAND else (850, 650)
+LIMIT = [-690, -490, 1380, 980]
+CORE = (-330, 1190) if KURO else (0, 0)
 random.seed(4711)
 d = json.load(open(sys.argv[1]))
 atlas = cv2.imread(sys.argv[2], 0)
+if NEW:
+    # Ausschnitt aus der gemeinsamen Karte beider Städte (tools/city/export_towns.gd)
+    atlas = atlas[1370:] if KURO else atlas[:1370]
+    here = lambda y: (y > 640) == KURO
+    for key in ("front", "bodies", "rail"): d[key] = [q for q in d[key] if here(q[1])]
+    d["buildings"] = [b for b in d["buildings"] if here(b[3])]
 H, W = atlas.shape
 big = cv2.resize(atlas, (W * S, H * S), interpolation=cv2.INTER_NEAREST)
 px = lambda x, y: ((x + OX) * S, (y + OY) * S)
@@ -29,6 +42,15 @@ def corners(x, y, w, dd, a, grow=0.0):
     return np.array([px(x + s[0] * i * hw + f[0] * j * hd, y + s[1] * i * hw + f[1] * j * hd) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], np.float32)
 
 
+def smooth(points, step=3.0):
+    P = [np.array(p, float) for p in points]; out = []; n = len(P)
+    T = [(P[min(n - 1, i + 1)] - P[max(0, i - 1)]) / max(1e-6, np.linalg.norm(P[min(n - 1, i + 1)] - P[max(0, i - 1)])) for i in range(n)]
+    for i in range(n - 1):
+        L = np.linalg.norm(P[i + 1] - P[i]); a, b, c, e = P[i], P[i] + T[i] * L / 3, P[i + 1] - T[i + 1] * L / 3, P[i + 1]
+        for t in np.linspace(0, 1, max(3, int(L / step))): out.append((1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * e)
+    return out
+
+
 def poly(img, pts, val=255):
     cv2.fillConvexPoly(img, np.round(pts * 16).astype(np.int32), val, shift=4)
 
@@ -38,10 +60,29 @@ road = (big > 200).astype(np.uint8) * 255
 # Stadt: innerhalb des Rings und ein Streifen dahinter
 near = np.zeros_like(paved)
 for f in d["front"]:
+    if RAND and f[5] != 2: continue
     p = px(f[0], f[1]); cv2.circle(near, (round(p[0]), round(p[1])), 47 * S, 255, -1)
 cnts, _ = cv2.findContours(near, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
 city = np.zeros_like(paved); cv2.drawContours(city, [max(cnts, key=cv2.contourArea)], -1, 255, -1)
-lim = np.zeros_like(paved); rect(lim, [-690, -490, 1380, 980], 42); city &= lim
+lim = np.zeros_like(paved)
+if NEW:
+    if RAND: city = near
+    shape = json.load(open(os.path.join(ROOT, "assets/town_plan.json")))["kurogane" if KURO else "county"]["outline"]
+    cv2.fillPoly(lim, [np.array([px(*q) for q in shape], np.int32)], 255)
+else: rect(lim, LIMIT, 42)
+city &= lim
+OLD, DEAD = [], []
+if RAND:
+    stock = json.load(open(os.path.join(ROOT, "assets/city_infill.json")))
+    lanes = np.zeros_like(paved)
+    for q in json.load(open(os.path.join(ROOT, "assets/town_plan.json")))["county"]["streets"]: cv2.polylines(lanes, [np.array([px(*v) for v in smooth(q["points"])], np.int32)], False, 255, 20 * S)
+    for b in d["buildings"]:
+        if b[1] != "parking": poly(lanes, corners(b[2], b[3], b[5], b[6], b[4], 1.2))
+    for i, h in enumerate(stock["houses"]):
+        m = np.zeros((60 * S, 60 * S), np.uint8); c = corners(*h[:5]); o = np.floor(c.min(0)).astype(int); poly(m, c - o, 1)
+        part = lanes[max(0, o[1]):o[1] + 60 * S, max(0, o[0]):o[0] + 60 * S]
+        (DEAD if (part[:, :] * m[:part.shape[0], :part.shape[1]]).any() else OLD).append(i)
+    print("alte Häuser im Weg:", len(DEAD))
 
 block = np.zeros_like(paved)
 block |= cv2.dilate(paved, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * S // 2 + 1,) * 2))
@@ -50,10 +91,11 @@ HAS = [(b[2], b[3]) for b in d["buildings"] if b[1] != "parking"]
 for r in d["occupied"]:
     # Grundstücke mit Haus: Es zählt das Haus selbst (unten), nicht der Rasen darum.
     if not any(r[0] < x < r[0] + r[2] and r[1] < y < r[1] + r[3] for x, y in HAS): rect(soft, r, 1.9)
+for i in OLD: poly(soft, corners(*stock["houses"][i][:5], 2.7))
 for r in d["public"]: rect(soft, r, 1.0)
 for r in d["keep"]: rect(soft, r, 0.5)
 for r in d["spans"]: rect(soft, r, 6)
-for r in d["sites"][:4] + d["sites"][6:11] + d["sites"][12:]: rect(soft, r, 3)
+for r in d["sites"] if NEW else d["sites"][:4] + d["sites"][6:11] + d["sites"][12:]: rect(soft, r, 3)
 for x, z in d["rail"]: rect(soft, [x, z, 4, 4], 2)
 for x, z, tag in d["bodies"]:
     if tag.startswith(("Landscape/Ground/", "Landscape/RoadGeometry", "Landscape/City/", "Landscape/CitySidewalk")) or "Street" in tag or "Lamp" in tag:
@@ -91,6 +133,25 @@ for name, kind, x, y, a, w, dd, st, gs, bs, ramp in d["buildings"]:
             length = dd / 2 + 6
         mid = (dd / 2 + length) / 2
         poly(block, corners(cx + f[0] * mid, cy + f[1] * mid, wide, length - dd / 2 + 1, a))
+if NEW:
+    # Durchfahrten: Alle rund 110 m bleibt zwischen Randstraße und Wiese ein Weg für Autos frei.
+    doors = []
+    outside = (lim == 0)
+    for f in d["front"]:
+        if f[5] == 0: continue
+        for side in (-1, 1):
+            n = (f[2] * side, f[3] * side); length = f[4] + 6.0; good = False
+            while length < 95:
+                q = px(f[0] + n[0] * length, f[1] + n[1] * length); u, v = int(q[0]), int(q[1])
+                if not (0 <= u < W * S and 0 <= v < H * S) or outside[v, u]: good = True; break
+                if road[v, u]: break
+                length += 1.0
+            mid = (f[4] + length) / 2 + 2; a = math.atan2(n[0], n[1]); c = corners(f[0] + n[0] * mid, f[1] + n[1] * mid, 9.4, length - f[4] + 4, a)
+            if not good or any(math.hypot(f[0] - t[0], f[1] - t[1]) < 110 for t in doors): continue
+            test = np.zeros_like(paved); poly(test, corners(f[0] + n[0] * mid, f[1] + n[1] * mid, 7.6, length - f[4] - 8, a))
+            if (test & soft).any(): continue
+            doors.append((f[0], f[1])); poly(block, c)
+    print("Durchfahrten", len(doors))
 free = (city > 0) & (block == 0)
 free = free.astype(np.uint8)
 start_free = int(free.sum()) / S / S
@@ -126,15 +187,15 @@ dist = cv2.distanceTransform((paved == 0).astype(np.uint8), cv2.DIST_L2, 5) / S
 
 
 def levels(x, y):
-    core = max(0.0, 1.0 - math.hypot(x / 330, y / 270))
-    return max(1, min(6, round(random.gauss(2.9 + 2.1 * core, 0.9))))
+    core = max(0.0, 1.0 - math.hypot((x - CORE[0]) / 330, (y - CORE[1]) / 270))
+    return max(1, min(6, round(random.gauss((2.1 + 2.6 * core) if KURO else 1.9 if RAND else 2.9 + 2.1 * core, 0.9))))
 
 
 # Begehbare zuerst: echte Wohnhäuser an der Straße
 HOME, LOT = (18.0, 16.0), (19.6, 20.0)
 order = [f for f in d["front"]]; random.shuffle(order)
-for x0, y0, nx, ny, rad in order:
-    if len(homes) >= 64: break
+for x0, y0, nx, ny, rad in ([] if NEW else order):
+    if len(homes) >= 64 or NEW: break
     for side in random.sample((-1, 1), 2):
         f = (nx * side, ny * side); a = math.atan2(f[0], f[1])
         done = False
@@ -211,10 +272,11 @@ print("frei %.0f m2, Haeuser %d (%.0f m2), begehbar %d, Rest %.0f m2" % (start_f
 # Gehbar? Türen vorn und hinten müssen vom Gehweg erreichbar sein
 wall = np.zeros_like(paved)
 for h in houses: poly(wall, corners(h[0], h[1], h[2], h[3], h[4], 0.4))
+for i in OLD: poly(wall, corners(*stock["houses"][i][:5], 0.4))
 for h in homes: poly(wall, corners(h[0], h[1], *HOME, h[2], 0.4))
 for b in d["buildings"]:
     if b[1] != "parking": poly(wall, corners(b[2], b[3], b[5], b[6], b[4], 0.4))
-walk = ((wall == 0) & (city > 0)).astype(np.uint8)
+walk = ((wall == 0) & ((city > 0) | (paved > 0))).astype(np.uint8)
 n, lab = cv2.connectedComponents(walk, connectivity=4)
 main = np.bincount(lab[(paved > 0) & (walk > 0)]).argmax()
 bad = 0
@@ -246,7 +308,9 @@ for i, h in enumerate(houses):
         elif gap < 9 and random.random() < 0.16 and all(math.hypot(x - l[0], y - l[1]) > 17 for l in lamps[-160:]):
             lamps.append([round(x + n[0] * half, 2), round(y + n[1] * half, 2), round(b, 3)])
 cnt, _ = cv2.findContours(city, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-json.dump({"homes": homes, "houses": houses, "lines": lines, "lamps": lamps}, open(sys.argv[3], "w"), separators=(",", ":"))
+out = {"homes": homes, "houses": houses, "lines": lines, "lamps": lamps}
+if RAND: out["dead"] = DEAD
+json.dump(out, open(sys.argv[3], "w"), separators=(",", ":"))
 print("Leinen", len(lines), "Laternen", len(lamps))
 # Karte je Meter: R Pflaster statt Gras, G hier steht ein Haus (Fußwege), B im Straßenplan als bebaut eintragen
 green = np.zeros_like(paved)
@@ -254,6 +318,7 @@ for r in d["public"]:
     if abs(r[2] - 36) < 0.6 and abs(r[3] - 26) < 0.6 or abs(r[2] - 38) < 0.1 and abs(r[3] - 31) < 0.1: rect(green, r)
 wall = np.zeros_like(paved)
 for h in houses: poly(wall, corners(h[0], h[1], h[2], h[3], h[4], 0.30))
+for i in OLD: poly(wall, corners(*stock["houses"][i][:5], 0.30))
 for h in homes: poly(wall, corners(h[0], h[1], *HOME, h[2], 0.30))
 for b in d["buildings"]:
     if b[1] == "parking": continue
@@ -274,4 +339,4 @@ if len(sys.argv) > 4:
     for b in d["buildings"]: poly(img, corners(b[2], b[3], b[5], b[6], b[4]), (50, 60, 200))
     for h in homes: poly(img, corners(h[0], h[1], *HOME, h[2]), (200, 60, 200))
     for h in houses: poly(img, corners(h[0], h[1], h[2], h[3], h[4]), (60, 60 + h[5] * 30, 230)); cv2.polylines(img, [np.round(corners(h[0], h[1], h[2], h[3], h[4])).astype(int)], True, (30, 60, 110), 1)
-    cv2.imwrite(sys.argv[4], img[300:2300, 200:3200])
+    cv2.imwrite(sys.argv[4], img if NEW else img[300:2300, 200:3200])

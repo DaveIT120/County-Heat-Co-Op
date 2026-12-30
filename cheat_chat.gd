@@ -127,7 +127,7 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home", "/intro", "/ereignis", "/weltxp", "/gasse", "/schießstand", "/geheim", "/tauchen"])
+	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home", "/intro", "/ereignis", "/weltxp", "/gasse", "/schießstand", "/geheim", "/tauchen", "/kurogane"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
@@ -144,6 +144,7 @@ func _suggest(value: String) -> void:
 			"/boss": candidates = PackedStringArray(["zufall"]+preload("res://bosses.gd").PEOPLE.keys().map(func(id): return str(id)))
 			"/time": candidates = PackedStringArray(["day","night"])
 			"/ereignis": candidates = PackedStringArray(preload("res://county_events.gd").KINDS.keys())
+			"/kurogane": candidates = PackedStringArray(["hin","schläger","bär","käfig","pass","glut","stile"])
 			"/weltxp": candidates = PackedStringArray(["0","50","120","320"])
 			"/gasse": candidates = PackedStringArray(player.field_site.get_parent().alleys.talk.keys().filter(func(key): return not player.field_site.get_parent().alleys.talk[key].get("event",false)))
 			"/spielstand": candidates = PackedStringArray(["liste","speichern","laden","neu","name","löschen"])
@@ -249,7 +250,7 @@ func _submit(value: String) -> void:
 	elif not words.is_empty() and words[0]=="/heist":
 		var heist: Node3D = player.field_site.get_parent().heist
 		result = heist.debug(words.slice(1),player) if heist else "Das Zentralamt-Paket fehlt."
-	elif not words.is_empty() and words[0] in ["/ereignis","/weltxp","/gasse"]:
+	elif not words.is_empty() and words[0] in ["/ereignis","/weltxp","/gasse","/kurogane"]:
 		result = _world_command(words)
 	elif words.size()==1 and words[0]=="/intro":
 		if not multiplayer.get_peers().is_empty():
@@ -394,6 +395,8 @@ func _world_command(words: PackedStringArray) -> String:
 	if not multiplayer.is_server():
 		return "Das geht nur beim Host."
 	match words[0]:
+		"/kurogane":
+			return world.kuro.cheat(words[1] if words.size()>1 else "",player)
 		"/ereignis":
 			var kinds: Dictionary = preload("res://county_events.gd").KINDS
 			var kind: String = words[1] if words.size()>1 else str(kinds.keys().pick_random())

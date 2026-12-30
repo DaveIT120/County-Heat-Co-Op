@@ -221,7 +221,7 @@ func _append_leg(ride: Dictionary, a: int, b: int, next: int) -> void:
 	var travel = land.roads.travel
 	var lane: PackedVector2Array = travel.lanes[Vector2i(a,b)]
 	var length := _lane_length(lane)
-	var rural: bool = not land.roads.CITY_BOUNDS.has_point(lane[lane.size()/2])
+	var rural: bool = not land.roads.in_city(lane[lane.size()/2])
 	var cruise := 15.0 if rural else 9.5+float(int(ride.seed)%5)*0.45
 	var from := _trim(a,length)
 	var to := length-_trim(b,length)
@@ -339,6 +339,9 @@ func _next_node(a: int, b: int) -> int:
 
 # ---------------------------------------------------------------- Entstehen und verschwinden (Host)
 
+var _beat := 0
+
+
 func _physics_process(delta: float) -> void:
 	# Der Vorrat entsteht schon im Startmenü.
 	_stock_up()
@@ -351,8 +354,21 @@ func _physics_process(delta: float) -> void:
 	if _people_tick<=0.0:
 		_people_tick = LOOK_TIME
 		_look_around()
+	_beat += 1
 	for id in rides.keys():
-		_advance(id,rides[id],delta)
+		# Weit weg reicht jeder zweite oder dritte Schritt mit der aufgelaufenen Zeit, das sieht man nicht.
+		var ride: Dictionary = rides[id]
+		var every := 1
+		if is_instance_valid(ride.car) and not ride.has("race"):
+			var gap := INF
+			for eye in SimLod.focus:
+				gap = minf(gap,eye.distance_squared_to(ride.car.global_position))
+			every = 1 if gap<85.0*85.0 else 2 if gap<170.0*170.0 else 3
+		ride.owed = float(ride.get("owed",0.0))+delta
+		if every==1 or (_beat+id)%every==0:
+			var step: float = ride.owed
+			ride.owed = 0.0
+			_advance(id,ride,step)
 	if not multiplayer.is_server():
 		return
 	_tick -= delta
@@ -546,7 +562,7 @@ func _store(car: Vehicle) -> void:
 func _wanted_count(player: Node3D) -> int:
 	if world.crime.wanted(player.get_multiplayer_authority())>=2:
 		return COUNT_CHASE
-	if not land.roads.CITY_BOUNDS.grow(40.0).has_point(_xz(player.global_position)):
+	if not land.roads.in_city(_xz(player.global_position),40.0):
 		return COUNT_COUNTRY
 	return COUNT_NIGHT if world.clock.night else COUNT
 

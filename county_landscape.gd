@@ -36,12 +36,19 @@ func _ready() -> void:
 	if ResourceLoader.exists(HEIST_LAYOUT):
 		heist_layout = load(HEIST_LAYOUT)
 	roads.build(heist_layout)
-	_build_road_grades()
-	_limit_road_terrain()
+	_shape_terrain()
 	var city := preload("res://county_city.gd").new()
 	city.name = "City"
 	add_child(city)
 	city.build(self, roads)
+	# Die alten Häuser suchten ihren Platz auf dem alten Gelände, damit kein Spielstand sein Haus verliert.
+	_kuro_flat = true
+	var before := city.stash_sites.map(func(site): return _ground_y(site.position.x,site.position.z))
+	_shape_terrain()
+	for i in city.stash_sites.size():
+		_settle(city.stash_sites[i],before[i])
+	roads.stamp_towns()
+	city.build_kurogane(roads)
 	var streets := preload("res://city_street_furniture.gd").new()
 	streets.name = "StreetFurniture"
 	add_child(streets)
@@ -61,6 +68,34 @@ func _ready() -> void:
 	_reserve_road_tunnel_verges()
 	_grow_woodland()
 
+
+
+var _kuro_flat := false
+
+
+## Liegt ein Lagerhaus jetzt an einem Hang, den die Stadt flacher gemacht hat, rückt es mit seinem Vorplatz hinterher.
+func _settle(site: Node3D, before: float) -> void:
+	var pad: Vector3 = site.get_meta("stash_pad")
+	var ground := _ground_y(site.position.x,site.position.z)
+	if absf(ground-before)<0.6:
+		return
+	var face := site.global_basis.z
+	var foot := Vector2(site.position.x+face.x*42.0,site.position.z+face.z*42.0)
+	var level := _ground_y(foot.x,foot.y)
+	site.position.y = level+pad.z
+	site.set_meta("stash_pad",Vector3(level+pad.z,pad.y,pad.z))
+	for at: Vector2 in _height_cache:
+		var far := at.distance_to(Vector2(site.position.x,site.position.z))
+		if far<120.0:
+			_height_cache[at] = lerpf(level,_height_cache[at],smoothstep(62.0,120.0,far))
+
+
+func _shape_terrain() -> void:
+	_grade_cells.clear()
+	_height_cache.clear()
+	_grade_weights.clear()
+	_build_road_grades()
+	_limit_road_terrain()
 
 
 func _reserve_road_tunnel_verges() -> void:
@@ -187,7 +222,7 @@ func _natural_height(x: float, z: float) -> float:
 		distance_to_grade = minf(distance_to_grade, p.distance_to(p.clamp(span.position, span.end)))
 	for site: Rect2 in roads.SITES.values():
 		distance_to_grade = minf(distance_to_grade, p.distance_to(p.clamp(site.position, site.end)))
-	var height := (63.0+60.0*hills.get_noise_2d(x,z))*smoothstep(85.0,450.0,distance_to_clearing)*smoothstep(48,350,distance_to_grade)
+	var height := (63.0+60.0*hills.get_noise_2d(x,z))*smoothstep(85.0,450.0,distance_to_clearing)*smoothstep(48,350,distance_to_grade)*(smoothstep(62,140,roads.town_gap(p)) if _kuro_flat else 1.0)
 	var pad := Airbase.SITE.grow(35)
 	var from_pad := p.distance_to(p.clamp(pad.position,pad.end))
 	height = lerpf(Airbase.FLOOR,height,smoothstep(0.0,105.0,from_pad))
@@ -346,6 +381,8 @@ func _halfplane(points: PackedVector3Array, plane: Vector3) -> PackedVector3Arra
 func _ground_y(x: float, z: float) -> float:
 	# Die flache Stadtmitte gilt nicht am Rand des Uhrwerk-Geländes: dort hebt das Plateau das
 	# Gelände (siehe _height) – sonst lägen Straßenbelag, Karte und Van unter dem sichtbaren Boden.
+	if _kuro_flat and roads.town_gap(Vector2(x,z))<15.0:
+		return 0.0
 	if LEVEL_CENTER.has_point(Vector2(x,z)) and not (heist_layout and heist_layout.SITE.grow(125).has_point(Vector2(x,z))):
 		return 0.0
 	var x0 := floorf(x / STEP) * STEP

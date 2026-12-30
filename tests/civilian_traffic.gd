@@ -199,6 +199,7 @@ func run() -> void:
 			best = minf(best,chaser.car.global_position.distance_to(getaway.global_position))
 		if best<12.0:
 			break
+	print("   von ",road.at," nach ",goal," Wagen ",chaser.car.global_position if is_instance_valid(chaser.car) else "weg")
 	check(best<14.0,"Streife fährt %d m quer über das Gelände bis auf %.1f m heran" % [road.at.distance_to(goal),best])
 	print("failures: ",failures)
 	quit(failures)

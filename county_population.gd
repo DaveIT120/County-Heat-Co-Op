@@ -171,6 +171,7 @@ func reset_session() -> void:
 	for serial in _cheat_npcs.keys():
 		_remove_cheat_npc(serial)
 	road_traffic.reset()
+	_survey = {}
 	_shoulder_jobs.clear()
 	_set_occupancy({})
 	for data: Dictionary in _active.values():
@@ -314,9 +315,12 @@ func _physics_process(delta: float) -> void:
 	_steps = maxi(1,roundi(delta*60.0))
 	_refresh -= delta
 	_plan_ahead()
-	if _refresh <= 0.0:
-		_refresh = 0.80
-		_stream()
+	if not _survey.is_empty():
+		if _step_survey(SURVEY_HOMES,1):
+			_survey = {}
+			_refresh = 0.72
+	elif _refresh <= 0.0:
+		_begin_survey()
 		_stream_station_people()
 	var crossing_people := _crossing_people()
 	if multiplayer.is_server():
@@ -388,14 +392,49 @@ func _planned_activity(record: Dictionary) -> Dictionary:
 	return record.planned.duplicate()
 
 
+## Wer gerade wo zu sehen ist: Alle Haushalte in einem Bild durchzugehen und gleich mehrere Leute zu bauen war ein
+## Ruckler von über 10 ms. Der Durchgang läuft darum in Stücken über mehrere Bilder, höchstens eine neue Person je Bild.
+const SURVEY_HOMES := 48
+var _survey := {}
+
+
+## Alles auf einmal (Sprünge, Tests).
 func _stream() -> void:
+	_begin_survey()
+	while not _step_survey(1000000,1000000):
+		pass
+	_survey = {}
+
+
+func _begin_survey() -> void:
 	var visitors := PackedVector3Array()
 	for player in world.players.get_children():
 		visitors.append(world.vents.whereabouts(player))
-	var candidates := []
-	var projected := {}
-	var occupancy := {}
-	for index in _homes.size():
+	_survey = {"at":0,"visitors":visitors,"candidates":[],"projected":{},"occupancy":{},"wanted":{},"next":-1}
+
+
+## true, wenn der Durchgang fertig ist.
+func _step_survey(homes: int, births: int) -> bool:
+	var visitors: PackedVector3Array = _survey.visitors
+	var candidates: Array = _survey.candidates
+	var projected: Dictionary = _survey.projected
+	var occupancy: Dictionary = _survey.occupancy
+	if int(_survey.next)<0:
+		var until := mini(int(_survey.at)+homes,_homes.size())
+		_look_at_homes(int(_survey.at),until,visitors,candidates,projected,occupancy)
+		_survey.at = until
+		if until<_homes.size():
+			return false
+		_survey.next = 0
+	else:
+		return _fill_up(candidates,births)
+	_share_survey(visitors,projected,occupancy)
+	candidates.sort_custom(func(a,b): return a[0]<b[0])
+	return homes>=1000000 and _fill_up(candidates,births)
+
+
+func _look_at_homes(from: int, until: int, visitors: PackedVector3Array, candidates: Array, projected: Dictionary, occupancy: Dictionary) -> void:
+	for index in range(from,until):
 		var home: Node3D = _homes[index].home
 		if home.get_meta("private_property",false):
 			continue
@@ -460,6 +499,9 @@ func _stream() -> void:
 		var calling: bool = not resident.is_empty() and resident.avatar.call_progress>=0.0
 		if (not abandoned or calling or not resident.is_empty()) and (not resident.is_empty() or int(_actor_states.get(NodePath("Resident%d" % index),{}).get("health",100)) > 0):
 			candidates.append([score,index,timeline])
+
+
+func _share_survey(visitors: PackedVector3Array, projected: Dictionary, occupancy: Dictionary) -> void:
 	fleet.update(visitors,_active,projected)
 	if multiplayer.is_server() and occupancy!=_occupancy:
 		var changes := {}
@@ -472,18 +514,25 @@ func _stream() -> void:
 		_change_occupancy(changes)
 		for peer in world.motion_targets():
 			_change_occupancy.rpc_id(peer,changes)
-	candidates.sort_custom(func(a,b): return a[0]<b[0])
-	var wanted := {}
+
+
+func _fill_up(candidates: Array, births: int) -> bool:
+	var wanted: Dictionary = _survey.wanted
 	var active_feet := PackedVector3Array()
 	for data: Dictionary in _active.values():
 		var resident: Citizen = data.avatar
 		if resident.health>0 and not is_instance_valid(resident.seated_car):
 			active_feet.append(resident.global_position)
-	for item in candidates:
+	while int(_survey.next)<candidates.size():
 		if wanted.size()>=MAX_ACTIVE-_station_people.size():
 			break
+		var item: Array = candidates[_survey.next]
 		var index: int = item[1]
+		if not _active.has(index) and births<=0:
+			return false
+		_survey.next = int(_survey.next)+1
 		if not _active.has(index):
+			births -= 1
 			var visit: Dictionary = _homes[index].get("newcomer",{})
 			var at: Vector3 = visit.from if not visit.is_empty() else _resident_spawn_position(_homes[index],item[2])
 			if not _resident_spawn_room(at,active_feet):
@@ -504,7 +553,7 @@ func _stream() -> void:
 			continue
 		_remove(_active[index])
 		_active.erase(index)
-
+	return true
 
 
 func _stream_station_people() -> void:
@@ -1459,7 +1508,7 @@ func _clear_unattended_lanes(delta: float) -> void:
 				continue
 			var id := car.get_instance_id()
 			var at := _xy(car.global_position)
-			if _shoulder_jobs.has(id) or not roads.CITY_BOUNDS.has_point(at) or absf(car.global_position.y-_ground(at).y)>1.45:
+			if _shoulder_jobs.has(id) or not roads.in_city(at) or absf(car.global_position.y-_ground(at).y)>1.45:
 				continue
 			var pixel := Vector2i(at.round()) + Vector2i.ONE*int(roads.HALF)
 			if roads.atlas.get_pixelv(pixel).r<0.7 or _parking.any(func(slot): return slot.get("car")==car):

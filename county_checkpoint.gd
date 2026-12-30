@@ -120,6 +120,8 @@ static func character(player) -> Dictionary:
 	var position: Vector3 = player.global_position
 	if player.field_site and player.field_site.get_parent().get("vents"):
 		position = player.field_site.get_parent().vents.surface(position)
+		if player.field_site.get_parent().canals.contains(player.global_position):
+			position = player.field_site.get_parent().canals.surface(player)
 		if player.field_site.get_parent().hideout.controls(player):
 			position = player.field_site.get_parent().hideout.outside(player)
 	if is_instance_valid(player.vehicle):
@@ -179,7 +181,7 @@ static func county(world) -> Dictionary:
 	for building in world.city.buildings:
 		if building.room_generation()!=0 or building._refit_pending:
 			layouts.append([str(building.name),building.layout_epoch,building._refit_revision,building._refit_pending])
-	return {"gangs":world.gangs.export_state(),"world_xp":world.world_xp.points,"heirs":world.races.heirs,"rare":world.villains.rare,"minutes":world.clock.minutes,"elapsed":world.clock.seconds(),"loot":loot,"drops":drops,
+	return {"gangs":world.gangs.export_state(),"world_xp":world.world_xp.points,"heirs":world.races.heirs,"rare":world.villains.rare,"canals":world.canals.opened.duplicate(),"kuro":world.kuro.export_state(),"minutes":world.clock.minutes,"elapsed":world.clock.seconds(),"loot":loot,"drops":drops,
 		"layouts":layouts,"property_owners":world.property_owners,"broken_cameras":world.security.broken_cameras(),"interiors":site.interiors.states,"locks":world.security._opened,"empty_registers":world.security.empty_registers,"banks":world.security.bank_records,"subdued":world.security.subdued_until,"robbed":world.crime.robbed_until,
 		"progress":world.crime._loot_progress,"tokens":world.crime._loot_tokens,"serial":world.crime._next_loot_token,
 		"sold":world.market.sold,"host_crime":world.crime._state(1),"windows":site._broken_windows,
@@ -193,6 +195,8 @@ static func restore_county(world,data: Dictionary) -> void:
 	world.world_xp.restore(int(data.get("world_xp",0)))
 	world.races.heirs = data.get("heirs",{}).duplicate()
 	world.villains.import_rare(data.get("rare",{}))
+	world.canals.import_state(data.get("canals",[]))
+	world.kuro.import_state(data.get("kuro",{}))
 	world.security.restore_broken_cameras(data.get("broken_cameras",[]))
 	world.market._set_account(1,data.wallet)
 	world.crime.robbed_until = data.robbed

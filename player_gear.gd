@@ -491,6 +491,12 @@ func _finish_off() -> bool:
 	if String(_finisher).begins_with("under:"):
 		site.get_parent().undercity.act(player,String(_finisher).trim_prefix("under:"))
 		return true
+	if String(_finisher).begins_with("canal:"):
+		site.get_parent().canals.act(player,String(_finisher).trim_prefix("canal:"))
+		return true
+	if String(_finisher).begins_with("kuro:"):
+		site.get_parent().kuro.act(player,String(_finisher).trim_prefix("kuro:"))
+		return true
 	if String(_finisher).begins_with("secret:"):
 		site.get_parent().secret.act(player,String(_finisher).trim_prefix("secret:"))
 		return true
@@ -726,6 +732,10 @@ func _gather_options(available: bool, driving: bool) -> void:
 				list.append({"id":&"event","key":use,"text":chance.text,"sign":chance.sign})
 			for row in world.undercity.offers(player):
 				list.append({"id":StringName("under:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
+			for row in world.canals.offers(player):
+				list.append({"id":StringName("canal:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
+			for row in world.kuro.offers(player):
+				list.append({"id":StringName("kuro:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			for row in world.secret.offers(player):
 				list.append({"id":StringName("secret:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			for row in world.vents.offers(player):

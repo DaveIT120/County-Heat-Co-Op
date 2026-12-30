@@ -1,0 +1,4 @@
+kurogane_font.otf ist ein Ausschnitt von Noto Sans CJK JP Black.
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+Lizenz: SIL Open Font License 1.1, https://openfontlicense.org
+Zugeschnitten mit tools/city/make_font.py.

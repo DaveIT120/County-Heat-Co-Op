@@ -100,7 +100,7 @@ func contains(at: Vector3) -> bool:
 func _place_entry() -> void:
 	var best := []
 	var gap := INF
-	for spot in world.city.infill.spots:
+	for spot in world.city.infill.spots.slice(0,world.city.infill.county_spots):
 		var there := Vector2(float(spot[0]),float(spot[1])).length()
 		if float(spot[3])>=3.0 and there<gap and there>40.0:
 			gap = there

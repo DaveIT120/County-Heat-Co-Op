@@ -11,7 +11,7 @@ const Bosses := preload("res://bosses.gd")
 const Looks := preload("res://gang_looks.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const PREFIX := "gegner_"
-const GROUPS := ["Polizei und Armee","Wachleute","Banden","Bosse","Einzelgänger","Zivilisten"]
+const GROUPS := ["Polizei und Armee","Wachleute","Banden","Bosse","Einzelgänger","Kanäle","Zivilisten"]
 
 ## group, name, life, where, text, look, guns (sicher eine davon), loot: [Gegenstand, Prozent]
 const PEOPLE := {
@@ -79,29 +79,29 @@ const PEOPLE := {
 
 ## Zivilisten. Neuer Eintrag: hier und in civil_kind().
 const CIVILIANS := {
-	&"bewohner":{"group":5,"name":"Bewohner","life":0,"rarity":1,"where":"Überall, zu Hause und auf dem Gehweg","text":"Grüßt, meckert oder redet über Laminat. Ruft die Polizei, wenn er etwas sieht.","look":{"outfit":{&"shirt":&"flannel_shirt"},"seed":4}},
-	&"kassierer":{"group":5,"name":"Kassierer","life":0,"rarity":1,"where":"Hinter der Kasse in Läden und Banken","text":"Hände hoch bei vorgehaltener Waffe. Manche drücken vorher den Knopf unter der Theke.","look":{"outfit":{&"shirt":&"white_shirt"},"seed":12}},
-	&"neighbor":{"group":5,"name":"Nachbar","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Bäcker, Lehrerin, Postbote. Freundlich, solange man es auch ist.","look":{"outfit":{&"shirt":&"olive_tee"},"seed":7}},
-	&"jogger":{"group":5,"name":"Jogger","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Trainiert für den Halbmarathon. Läuft auch vor Ärger ziemlich schnell weg.","look":{"outfit":{&"shirt":&"red_track_jacket",&"pants":&"track_pants",&"shoes":&"white_sneakers"},"seed":15}},
-	&"tourist":{"group":5,"name":"Tourist","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Auf Städtereise und beeindruckt von allem.","look":{"outfit":{&"shirt":&"white_tee",&"headwear":&"bucket_hat",&"eyewear":&"sunglasses"},"seed":21}},
-	&"granny":{"group":5,"name":"Rentnerin","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Hat Zeit, eine Handtasche und zu allem eine Meinung.","look":{"outfit":{&"shirt":&"brown_leather_jacket",&"eyewear":&"round_glasses"},"face":{"hair":4,"style":3,"skin":1,"build":1}}},
-	&"rich":{"group":5,"name":"Reicher","life":0,"rarity":2,"where":"Auf den Gehwegen, nie allein","text":"Goldene Uhr, dicke Brieftasche, ein bis zwei Leibwächter.","look":{"outfit":{&"shirt":&"gold_suit",&"shoes":&"dress_shoes",&"eyewear":&"sunglasses"},"seed":33}},
-	&"influencer":{"group":5,"name":"Influencer","life":0,"rarity":2,"where":"Auf den Gehwegen","text":"Filmt alles, auch dich. Vor allem dich.","look":{"outfit":{&"shirt":&"pink_hoodie",&"eyewear":&"heart_glasses",&"shoes":&"white_sneakers"},"seed":38}},
-	&"drunk":{"group":5,"name":"Stammgast","life":0,"rarity":2,"where":"Rund um die Kneipen","text":"Kommt aus der Kneipe und sucht den Weg. Den findet er meistens nicht.","look":{"outfit":{&"shirt":&"flannel_shirt",&"headwear":&"beanie"},"seed":41}},
-	&"hero":{"group":5,"name":"Held des Alltags","life":0,"rarity":2,"where":"Auf den Gehwegen","text":"Greift ein, wenn jemand in Not ist. Manchmal mit Taser.","look":{"outfit":{&"shirt":&"red_track_jacket",&"pants":&"track_pants",&"headwear":&"red_cap"},"seed":44}},
-	&"prophet":{"group":5,"name":"Prophet","life":0,"rarity":3,"where":"Selten, an Straßenecken","text":"Kennt die Wahrheit und gibt sie kostenlos weiter.","look":{"outfit":{&"shirt":&"white_shirt",&"headwear":&"cowboy_hat"},"seed":52}},
-	&"thief":{"group":5,"name":"Taschendieb","life":0,"rarity":3,"where":"Sehr selten in der Menge","text":"Sieht aus wie jeder andere, bis deine Tasche leichter ist. Festnehmen bringt Geld.","look":{"outfit":{&"shirt":&"grey_hoodie",&"pants":&"cargo_pants",&"headwear":&"black_cap"},"seed":58}},
-	&"geek":{"group":5,"name":"Nerd an der Sonne","life":0,"rarity":3,"where":"Sehr selten draußen","text":"Blinzelt viel. Will nur etwas essen und wieder nach Hause.","look":{"outfit":{&"shirt":&"black_hoodie",&"eyewear":&"round_glasses"},"seed":61}},
-	&"nerd":{"group":5,"name":"Technik-Nerd","life":0,"rarity":3,"where":"In Häusern voller Kameras","text":"Sitzt am Laptop, lässt eine Drohne fliegen und sieht über seine Kameras mit.","look":{"outfit":{&"shirt":&"black_hoodie",&"eyewear":&"round_glasses"},"seed":64}},
-	&"gasse":{"group":5,"name":"Leute aus der Gasse","life":0,"rarity":1,"where":"In den Gassen zwischen den Häusern","text":"Raucher, Obdachlose, Arbeiter in der Pause. Hören viel und sagen wenig der Polizei.","look":{"outfit":{&"shirt":&"olive_tee",&"headwear":&"rag_beanie"},"seed":71}},
-	&"unterstadt":{"group":5,"name":"Bewohner der Unterstadt","life":0,"rarity":2,"where":"In der Unterstadt","text":"Lebt lieber unter der Straße als darüber.","look":{"outfit":{&"shirt":&"brown_leather_jacket",&"headwear":&"beanie"},"seed":76}},
-	&"schlafwandler":{"group":5,"name":"Schlafwandler","life":0,"rarity":3,"where":"Nachts in manchen Wohnhäusern","text":"Läuft im Schlaf durchs Haus. Leise bleiben, sonst wacht er auf.","look":{"outfit":{&"shirt":&"white_tee",&"headwear":&"rag_beanie"},"seed":81}},
-	&"opa_flinte":{"group":5,"name":"Opa Flinte","life":0,"rarity":3,"where":"Im Sessel mancher Wohnhäuser","text":"Schläft fest, bis es laut wird. Neben ihm lehnt eine Flinte.","look":{"outfit":{&"shirt":&"flannel_shirt",&"eyewear":&"round_glasses"},"face":{"hair":4,"style":2,"skin":1,"build":2}}},
-	&"sammlerin":{"group":5,"name":"Sammlerin","life":0,"rarity":3,"where":"In manchen Wohnhäusern","text":"Hat ein ganz besonderes Stück versteckt. Eingeschüchtert verrät sie, wo.","look":{"outfit":{&"shirt":&"red_suit",&"eyewear":&"round_glasses"},"seed":86}},
-	&"putzkraft":{"group":5,"name":"Putzkraft","life":0,"rarity":3,"where":"In manchen Wohnhäusern","text":"Wischt gründlich. Wer auf dem nassen Boden rennt, fliegt hin.","look":{"outfit":{&"shirt":&"olive_tee",&"gloves":&"work_gloves"},"seed":89}},
-	&"zocker":{"group":5,"name":"Zocker","life":0,"rarity":3,"where":"Am Rechner mancher Wohnhäuser","text":"Hört unter dem Kopfhörer nichts, überträgt aber alles live.","look":{"outfit":{&"shirt":&"pink_hoodie"},"seed":93}},
-	&"medic":{"group":5,"name":"Rettungsdienst","life":0,"rarity":2,"where":"Kommt, wenn jemand verletzt ist","text":"Versorgt Verletzte und bringt sie ins Krankenhaus.","look":{"uniform":"medic","color":"#e2582a","seed":5}},
-	&"fire":{"group":5,"name":"Feuerwehr","life":0,"rarity":2,"where":"Kommt, wenn es brennt","text":"Löscht brennende Autos und Häuser. Hat für Diskussionen keine Zeit.","look":{"uniform":"fire","seed":8}},
+	&"bewohner":{"group":6,"name":"Bewohner","life":0,"rarity":1,"where":"Überall, zu Hause und auf dem Gehweg","text":"Grüßt, meckert oder redet über Laminat. Ruft die Polizei, wenn er etwas sieht.","look":{"outfit":{&"shirt":&"flannel_shirt"},"seed":4}},
+	&"kassierer":{"group":6,"name":"Kassierer","life":0,"rarity":1,"where":"Hinter der Kasse in Läden und Banken","text":"Hände hoch bei vorgehaltener Waffe. Manche drücken vorher den Knopf unter der Theke.","look":{"outfit":{&"shirt":&"white_shirt"},"seed":12}},
+	&"neighbor":{"group":6,"name":"Nachbar","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Bäcker, Lehrerin, Postbote. Freundlich, solange man es auch ist.","look":{"outfit":{&"shirt":&"olive_tee"},"seed":7}},
+	&"jogger":{"group":6,"name":"Jogger","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Trainiert für den Halbmarathon. Läuft auch vor Ärger ziemlich schnell weg.","look":{"outfit":{&"shirt":&"red_track_jacket",&"pants":&"track_pants",&"shoes":&"white_sneakers"},"seed":15}},
+	&"tourist":{"group":6,"name":"Tourist","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Auf Städtereise und beeindruckt von allem.","look":{"outfit":{&"shirt":&"white_tee",&"headwear":&"bucket_hat",&"eyewear":&"sunglasses"},"seed":21}},
+	&"granny":{"group":6,"name":"Rentnerin","life":0,"rarity":1,"where":"Auf den Gehwegen","text":"Hat Zeit, eine Handtasche und zu allem eine Meinung.","look":{"outfit":{&"shirt":&"brown_leather_jacket",&"eyewear":&"round_glasses"},"face":{"hair":4,"style":3,"skin":1,"build":1}}},
+	&"rich":{"group":6,"name":"Reicher","life":0,"rarity":2,"where":"Auf den Gehwegen, nie allein","text":"Goldene Uhr, dicke Brieftasche, ein bis zwei Leibwächter.","look":{"outfit":{&"shirt":&"gold_suit",&"shoes":&"dress_shoes",&"eyewear":&"sunglasses"},"seed":33}},
+	&"influencer":{"group":6,"name":"Influencer","life":0,"rarity":2,"where":"Auf den Gehwegen","text":"Filmt alles, auch dich. Vor allem dich.","look":{"outfit":{&"shirt":&"pink_hoodie",&"eyewear":&"heart_glasses",&"shoes":&"white_sneakers"},"seed":38}},
+	&"drunk":{"group":6,"name":"Stammgast","life":0,"rarity":2,"where":"Rund um die Kneipen","text":"Kommt aus der Kneipe und sucht den Weg. Den findet er meistens nicht.","look":{"outfit":{&"shirt":&"flannel_shirt",&"headwear":&"beanie"},"seed":41}},
+	&"hero":{"group":6,"name":"Held des Alltags","life":0,"rarity":2,"where":"Auf den Gehwegen","text":"Greift ein, wenn jemand in Not ist. Manchmal mit Taser.","look":{"outfit":{&"shirt":&"red_track_jacket",&"pants":&"track_pants",&"headwear":&"red_cap"},"seed":44}},
+	&"prophet":{"group":6,"name":"Prophet","life":0,"rarity":3,"where":"Selten, an Straßenecken","text":"Kennt die Wahrheit und gibt sie kostenlos weiter.","look":{"outfit":{&"shirt":&"white_shirt",&"headwear":&"cowboy_hat"},"seed":52}},
+	&"thief":{"group":6,"name":"Taschendieb","life":0,"rarity":3,"where":"Sehr selten in der Menge","text":"Sieht aus wie jeder andere, bis deine Tasche leichter ist. Festnehmen bringt Geld.","look":{"outfit":{&"shirt":&"grey_hoodie",&"pants":&"cargo_pants",&"headwear":&"black_cap"},"seed":58}},
+	&"geek":{"group":6,"name":"Nerd an der Sonne","life":0,"rarity":3,"where":"Sehr selten draußen","text":"Blinzelt viel. Will nur etwas essen und wieder nach Hause.","look":{"outfit":{&"shirt":&"black_hoodie",&"eyewear":&"round_glasses"},"seed":61}},
+	&"nerd":{"group":6,"name":"Technik-Nerd","life":0,"rarity":3,"where":"In Häusern voller Kameras","text":"Sitzt am Laptop, lässt eine Drohne fliegen und sieht über seine Kameras mit.","look":{"outfit":{&"shirt":&"black_hoodie",&"eyewear":&"round_glasses"},"seed":64}},
+	&"gasse":{"group":6,"name":"Leute aus der Gasse","life":0,"rarity":1,"where":"In den Gassen zwischen den Häusern","text":"Raucher, Obdachlose, Arbeiter in der Pause. Hören viel und sagen wenig der Polizei.","look":{"outfit":{&"shirt":&"olive_tee",&"headwear":&"rag_beanie"},"seed":71}},
+	&"unterstadt":{"group":6,"name":"Bewohner der Unterstadt","life":0,"rarity":2,"where":"In der Unterstadt","text":"Lebt lieber unter der Straße als darüber.","look":{"outfit":{&"shirt":&"brown_leather_jacket",&"headwear":&"beanie"},"seed":76}},
+	&"schlafwandler":{"group":6,"name":"Schlafwandler","life":0,"rarity":3,"where":"Nachts in manchen Wohnhäusern","text":"Läuft im Schlaf durchs Haus. Leise bleiben, sonst wacht er auf.","look":{"outfit":{&"shirt":&"white_tee",&"headwear":&"rag_beanie"},"seed":81}},
+	&"opa_flinte":{"group":6,"name":"Opa Flinte","life":0,"rarity":3,"where":"Im Sessel mancher Wohnhäuser","text":"Schläft fest, bis es laut wird. Neben ihm lehnt eine Flinte.","look":{"outfit":{&"shirt":&"flannel_shirt",&"eyewear":&"round_glasses"},"face":{"hair":4,"style":2,"skin":1,"build":2}}},
+	&"sammlerin":{"group":6,"name":"Sammlerin","life":0,"rarity":3,"where":"In manchen Wohnhäusern","text":"Hat ein ganz besonderes Stück versteckt. Eingeschüchtert verrät sie, wo.","look":{"outfit":{&"shirt":&"red_suit",&"eyewear":&"round_glasses"},"seed":86}},
+	&"putzkraft":{"group":6,"name":"Putzkraft","life":0,"rarity":3,"where":"In manchen Wohnhäusern","text":"Wischt gründlich. Wer auf dem nassen Boden rennt, fliegt hin.","look":{"outfit":{&"shirt":&"olive_tee",&"gloves":&"work_gloves"},"seed":89}},
+	&"zocker":{"group":6,"name":"Zocker","life":0,"rarity":3,"where":"Am Rechner mancher Wohnhäuser","text":"Hört unter dem Kopfhörer nichts, überträgt aber alles live.","look":{"outfit":{&"shirt":&"pink_hoodie"},"seed":93}},
+	&"medic":{"group":6,"name":"Rettungsdienst","life":0,"rarity":2,"where":"Kommt, wenn jemand verletzt ist","text":"Versorgt Verletzte und bringt sie ins Krankenhaus.","look":{"uniform":"medic","color":"#e2582a","seed":5}},
+	&"fire":{"group":6,"name":"Feuerwehr","life":0,"rarity":2,"where":"Kommt, wenn es brennt","text":"Löscht brennende Autos und Häuser. Hat für Diskussionen keine Zeit.","look":{"uniform":"fire","seed":8}},
 }
 
 static var _all := {}
@@ -115,6 +115,11 @@ static func people() -> Dictionary:
 		for id: StringName in PEOPLE:
 			if int(PEOPLE[id].group)==group:
 				_all[id] = PEOPLE[id]
+		if group==5:
+			var Canal := load("res://canal_people.gd")
+			for id: StringName in Canal.KINDS:
+				var row: Dictionary = Canal.KINDS[id]
+				_all[id] = {"group":5,"name":row.name,"life":row.life,"rarity":row.rarity,"where":row.where,"text":row.text,"look":{"canal":true},"guns":[],"loot":Canal.drops(id)}
 		if group==3:
 			for who: StringName in Bosses.PEOPLE:
 				var boss: Dictionary = Bosses.PEOPLE[who]
@@ -273,6 +278,11 @@ static func model(root: Node3D, id: StringName) -> Node3D:
 	face["detail_seed"] = absi(seed_value*31+7)
 	if look.has("sets"):
 		face = Looks.mix(look.sets,seed_value,Color(look.tint))
+	elif look.get("canal",false):
+		var row: Dictionary = load("res://canal_people.gd").KINDS[bare(id)]
+		face = Looks.mix(row.sets,seed_value,Color(row.tint))
+		if row.has("skin"):
+			face.tints.skin = row.skin
 	elif look.has("face"):
 		face = look.face.duplicate()
 	elif look.has("merchant"):
@@ -285,6 +295,11 @@ static func model(root: Node3D, id: StringName) -> Node3D:
 		Villains.dress(body,bare(id))
 		if Villains.KINDS[bare(id)].tool!=&"":
 			body.set_carried_item(Villains.KINDS[bare(id)].tool)
+	if look.get("canal",false):
+		var Canal := load("res://canal_people.gd")
+		Canal.dress(body,bare(id))
+		if Canal.KINDS[bare(id)].get("tool",&"")!=&"":
+			body.set_carried_item(Canal.KINDS[bare(id)].tool)
 	if look.has("outfit"):
 		body.set_outfit(look.outfit,look.get("dyes",{}))
 	var guns: Array = who.get("guns",[])

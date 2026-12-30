@@ -20,6 +20,12 @@ const SIGNS := {"bank":"COUNTY TRUST", "police":"COUNTY POLICE", "jeweler":"OPAL
 	"fuel":"MILEPOST FUEL", "cafe":"COPPER CUP", "guns":"COUNTY GUNS", "clothing":"COUNTY CLOTHING", "market":"GREENWAY GROCERIES", "garage":"COUNTY MOTOR WORKS", "dealer":"COUNTY AUTO SALES", "hospital":"COUNTY HOSPITAL", "firehouse":"COUNTY FIRE DEPARTMENT"}
 const ACCENTS := {"bank":"#555d4e", "police":"#344d73", "jeweler":"#22645b", "fuel":"#d45739",
 	"cafe":"#a44337", "guns":"#29424b", "clothing":"#6d2c4c", "market":"#527549", "stash":"#494738", "casino":"#38283f", "garage":"#445e66", "dealer":"#334f65", "hospital":"#1f6fa8", "firehouse":"#a8261f"}
+## Kurogane: Beton und dunkle Dächer, Schilder auf Japanisch mit einem Wort zum Verstehen.
+const KURO_WALLS := ["#b9b4a8","#8f8a80","#cfc8b8","#7d8488","#a89c8a"]
+const KURO_ROOFS := ["#39424b","#2f3840","#4a4038"]
+const KURO_SIGNS := {"bank":"黒金銀行  BANK","police":"警察署  POLICE","jeweler":"宝石店  JEWELRY","fuel":"石油  GAS","cafe":"黒龍ラーメン  RAMEN","market":"コンビニ  OPEN 24H","garage":"自動車整備  SERVICE","dealer":"自動車販売  CARS"}
+const KURO_BLADES := {"bank":"銀行","police":"警察","jeweler":"宝石","fuel":"石油","cafe":"ラーメン","market":"コンビニ","garage":"整備","dealer":"自動車"}
+var japan := false
 var pieces: Array[Transform3D] = []
 var colors: Array[Color] = []
 static var cube: BoxMesh
@@ -63,7 +69,10 @@ func _box(p: Vector3, size: Vector3, tint: String, solid := false) -> void:
 
 func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> void:
 	set_meta("kind",kind)
+	japan = get_meta("style","")=="japan"
 	profile = Property.make(absi(String(name).hash()) + variation, kind)
+	if japan:
+		Property.kurogane(profile,kind)
 	if kind=="casino":
 		profile.title = "County Grand Casino"
 		profile.difficulty = 7.5
@@ -83,7 +92,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 		var bottom := -front+7.0
 		var center_x := float(basement_side)*(w/2+RAMP_WIDTH/2+0.38)
 		parking_ramp = Rect2(center_x-RAMP_WIDTH/2,bottom,RAMP_WIDTH,front+2.6-bottom)
-	var wall: String = WALLS[variation % WALLS.size()] if home else "#dfd4bd"
+	var wall: String = (KURO_WALLS if japan else WALLS)[variation % WALLS.size()] if home else "#c9c2b2" if japan else "#dfd4bd"
 	if kind=="casino":
 		wall = "#312132"
 	elif kind=="hospital":
@@ -91,7 +100,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 	elif kind=="firehouse":
 		wall = "#8d3b2c"
 	_wall_color = wall
-	var accent: String = ROOFS[variation % ROOFS.size()] if home else ACCENTS[kind]
+	var accent: String = (KURO_ROOFS if japan else ROOFS)[variation % ROOFS.size()] if home else ACCENTS[kind]
 	var drive_in := kind in ["garage","dealer","firehouse"]
 	var opening := 2.6 if drive_in else 1.2
 	front_door = add_door(self,Vector3(0,0.07,front),0.0,2.37,2.55)
@@ -153,7 +162,9 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 			_underground_parking(w,d)
 		if kind == "hotel":
 			var sign_label := Label3D.new()
-			sign_label.text = "COUNTY GRAND HOTEL"
+			sign_label.text = "黒金大旅館  GRAND HOTEL" if japan else "COUNTY GRAND HOTEL"
+			if japan:
+				sign_label.font = load("res://assets/kurogane_font.otf")
 			sign_label.font_size = 60
 			sign_label.pixel_size = 0.012
 			sign_label.position = Vector3(0, 3.55, front+0.29)
@@ -169,7 +180,9 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 	elif not multilevel and kind!="stash":
 		_box(Vector3(0,h-0.55,front+0.24),Vector3(w-0.3,1.0,0.38),accent)
 		var sign_label := Label3D.new()
-		sign_label.text = SIGNS[kind]
+		sign_label.text = KURO_SIGNS.get(kind,SIGNS[kind]) if japan else SIGNS[kind]
+		if japan:
+			sign_label.font = load("res://assets/kurogane_font.otf")
 		sign_label.font_size = 60
 		sign_label.pixel_size = 0.012
 		sign_label.outline_size = 2
@@ -570,7 +583,9 @@ func _street_sign(kind: String, w: float, front: float, h: float, accent: String
 	_box(at,Vector3(0.28,1.35,3.8),accent)
 	for side in [-1,1]:
 		var label := Label3D.new()
-		label.text = titles[kind]
+		label.text = KURO_BLADES.get(kind,titles[kind]) if japan else titles[kind]
+		if japan:
+			label.font = load("res://assets/kurogane_font.otf")
 		label.font_size = 60
 		label.pixel_size = 0.012
 		label.position = at+Vector3.RIGHT*side*0.16

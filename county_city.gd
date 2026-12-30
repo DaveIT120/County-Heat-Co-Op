@@ -143,6 +143,60 @@ func _build_old_town(roads) -> void:
 	infill.build()
 
 
+## Kurogane: Läden, Türme und Wohnhäuser an den Straßen; alles dazwischen füllt kurogane.gd.
+var kuro: Node3D
+var _styled := ""
+const KURO_PLAN := [["police",-820,790],["police",70,1450],["bank",-250,1165],["jeweler",-150,1250],["jeweler",-640,1240],
+	["market",-560,1120],["market",-60,1000],["market",-830,1390],["market",110,1200],["cafe",-330,1230],["cafe",-200,1080],["cafe",-700,900],["cafe",40,860],["cafe",-420,1420],
+	["garage",-880,1220],["garage",140,1000],["dealer",-640,1450],["fuel",-60,760]]
+const SUBURB_PLAN := [["market",-800,-100],["cafe",-740,-40],["garage",-850,20],["market",300,-600],["cafe",250,-560],["market",800,-240],["cafe",770,-330],["fuel",830,-180],
+	["market",760,360],["cafe",700,480],["garage",840,470],["market",240,560],["cafe",-20,560]]
+const KURO_TOWERS := [["hotel",-210,1240,18],["office",-330,1120,31],["office",-90,1170,24],["office",-280,1330,20],["office",-560,1230,16],["office",20,1090,14]]
+
+
+func build_kurogane(roads) -> void:
+	_styled = "japan"
+	kuro = preload("res://kurogane.gd").new()
+	kuro.name = "Kurogane"
+	occupied.append_array(kuro.PLACES)
+	for rail in roads.KURO_RAILS:
+		var length: float = rail[0].distance_to(rail[1])
+		for step in range(0,ceili(length),8):
+			var at: Vector2 = rail[0].move_toward(rail[1],step)
+			if roads.in_city(at,60.0):
+				# Am Bahnsteig samt Treppe mehr Platz.
+				occupied.append(Rect2(at-Vector2.ONE*7.0,Vector2(20.0 if at.x>0.0 and at.y>850.0 and at.y<1056.0 else 14.0,14)))
+	for place: Rect2 in kuro.PLACES:
+		roads.public_lots.append(place)
+		roads.atlas.fill_rect(Rect2i(place.position.floor()+Vector2.ONE*roads.HALF,place.size.ceil()),Color.BLUE)
+	_parking_spots(roads,[Vector2(-610,830),Vector2(-160,1380),Vector2(-760,1290),Vector2(90,930)],1,7)
+	for entry in KURO_TOWERS:
+		_district_frontage(roads,Vector2(entry[1],entry[2]),entry[0],entry[3],1)
+	for entry in KURO_PLAN:
+		_district_frontage(roads,Vector2(entry[1],entry[2]),entry[0],0,1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7781
+	for column in 7:
+		for row in 5:
+			_district_frontage(roads,Vector2(-1040+column*185+rng.randf_range(-40,40),760+row*195+rng.randf_range(-40,40)),"apartment",0,1)
+	# Vororte von County Heat: Läden, Tankstellen und Mietshäuser an den neuen Straßen.
+	_styled = "vorort"
+	for entry in SUBURB_PLAN:
+		_district_frontage(roads,Vector2(entry[1],entry[2]),entry[0],0,2)
+	for street in roads.plan.county.streets:
+		for spot in street.points:
+			_district_frontage(roads,Vector2(float(spot[0])+rng.randf_range(-30,30),float(spot[1])+rng.randf_range(-30,30)),"apartment",0,2)
+	for building in buildings:
+		if building.get_meta("style","")!="":
+			if building.storeys>0:
+				multilevel_buildings.append(building)
+			if building.parking_ramp.has_area():
+				_index_garage(building)
+	infill.stamp(roads,infill.KURO_PART)
+	add_child(kuro)
+	kuro.build(self,roads)
+
+
 func _list_estates() -> void:
 	for stash in stash_sites:
 		estate_listings[String(stash.name)] = stash
@@ -188,19 +242,24 @@ func _rural_parcel(center: Vector2,lot: Rect2,face: Vector2,kind: String,roads,l
 	return {}
 
 
-func _district_frontage(roads,target: Vector2,kind: String,levels := 0) -> void:
-	var streets: Array = roads.frontages.filter(func(f): return f.urban)
-	streets.sort_custom(func(a,b): return target.distance_squared_to(a.point) < target.distance_squared_to(b.point))
+func _district_frontage(roads,target: Vector2,kind: String,levels := 0,city := 0) -> bool:
+	var streets: Array = roads.frontages.filter(func(f): return f.urban and int(f.get("city",0))==city)
+	var order := []
+	for i in streets.size():
+		order.append([target.distance_squared_to(streets[i].point),i])
+	order.sort()
 	var dims: Vector2 = SIZE[kind]
-	for street in streets:
+	for entry in order:
+		var street: Dictionary = streets[entry[1]]
 		for side in [-1,1]:
 			var face: Vector2 = street.normal*side
 			var center: Vector2 = street.point-face*(street.radius+13+dims.y/2)
 			var extent := face.abs()*(dims.y/2+3) + face.orthogonal().abs()*(dims.x/2+1)
 			var lot := Rect2(center-extent,2*extent)
-			if roads.CITY_BOUNDS.encloses(lot) and _available(lot,roads):
+			if roads.town_holds(city,lot) and _available(lot,roads):
 				_place(kind,center,face,dims,int(absf(target.x)),lot,roads,levels)
-				return
+				return true
+	return false
 
 
 func _reserve_parking(roads) -> void:
@@ -266,10 +325,13 @@ func _fill_public_spaces(roads) -> void:
 
 
 func _reserve_parking_lots(roads) -> void:
-	var targets := [Vector2(-440,-90),Vector2(-300,140),Vector2(350,-170),Vector2(490,120),Vector2(-180,-300),Vector2(140,310),Vector2(12,104)]
+	_parking_spots(roads,[Vector2(-440,-90),Vector2(-300,140),Vector2(350,-170),Vector2(490,120),Vector2(-180,-300),Vector2(140,310),Vector2(12,104)],0,0)
+
+
+func _parking_spots(roads,targets: Array,city: int,first: int) -> void:
 	for index in targets.size():
 		var target: Vector2 = targets[index]
-		var candidates: Array = roads.frontages.filter(func(f): return f.urban)
+		var candidates: Array = roads.frontages.filter(func(f): return f.urban and int(f.get("city",0))==city)
 		candidates.sort_custom(func(a,b): return target.distance_squared_to(a.point) < target.distance_squared_to(b.point))
 		var placed := false
 		for street in candidates:
@@ -281,11 +343,11 @@ func _reserve_parking_lots(roads) -> void:
 				if not _available(lot,roads):
 					continue
 				var parking := preload("res://city_parking_lot.gd").new()
-				parking.name = "SurfaceParking%d" % index
+				parking.name = "SurfaceParking%d" % (index+first)
 				parking.position = Vector3(center.x,0,center.y)
 				parking.rotation.y = atan2(facing.x,facing.y)
 				add_child(parking)
-				parking.build_lot(index+1)
+				parking.build_lot(index+first+1)
 				occupied.append(lot)
 				roads.public_lots.append(lot)
 				_register(parking,"parking")
@@ -318,20 +380,54 @@ func _physics_process(delta: float) -> void:
 			room_timer = 0.0
 	# Ein Raum kostet mehrere Millisekunden. Höchstens einer pro Schritt, der nächste gleich im
 	# folgenden Bild, damit beim Rennen durch die Stadt nichts ruckelt.
-	for building in buildings:
+	var near := _around(visitors)
+	for building in near:
 		var had_room: bool = is_instance_valid(building.ground_room)
 		building.stream_ground_room(visitors)
 		if not had_room and is_instance_valid(building.ground_room):
 			room_timer = 0.0
 			return
-	for building in multilevel_buildings:
-		if building.update_rooms(visitors):
+	for building in near:
+		if building.storeys>0 and building.update_rooms(visitors):
 			room_timer = 0.0
 	var clock = get_parent().get_parent().clock
 	if clock and multiplayer.is_server():
 		for building in buildings:
 			if building._refit_pending:
 				renew_property(building,clock.layout_epoch(),visitors)
+
+
+const BLOCK := 64.0
+var _blocks := {}
+var _blocks_for := -1
+var _roomy := {}
+var _full_round := 0
+
+
+## Häuser, um die es gerade geht: rund um die Besucher und alle, die noch Räume gebaut haben. Bei über 500 Häusern
+## kostete der volle Durchgang alle Viertelsekunde ein bis zwei Millisekunden; den gibt es nur noch jedes achte Mal.
+func _around(visitors: PackedVector3Array) -> Array:
+	_full_round = (_full_round+1)%8
+	if _full_round==0:
+		_roomy.clear()
+		for building in buildings:
+			if is_instance_valid(building.ground_room) or not building.loaded_rooms.is_empty():
+				_roomy[building] = true
+	if _blocks_for!=buildings.size():
+		_blocks_for = buildings.size()
+		_blocks.clear()
+		for building in buildings:
+			var key := Vector2i(floori(building.global_position.x/BLOCK),floori(building.global_position.z/BLOCK))
+			_blocks.get_or_add(key,[]).append(building)
+	var near := _roomy.duplicate()
+	for visitor in visitors:
+		var middle := Vector2i(floori(visitor.x/BLOCK),floori(visitor.z/BLOCK))
+		for x in range(-1,2):
+			for z in range(-1,2):
+				for building in _blocks.get(middle+Vector2i(x,z),[]):
+					near[building] = true
+					_roomy[building] = true
+	return near.keys()
 
 
 func _layout_visitors() -> PackedVector3Array:
@@ -679,6 +775,8 @@ func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, varia
 	building.rotation.y = atan2(facing.x,facing.y)
 	add_child(building)
 	building.garage_side = garage_side
+	if _styled!="":
+		building.set_meta("style",_styled)
 	building.build(kind,size_xz,variation,Building.STASH_APRON if kind=="stash" else 3.0)
 	_register(building,kind)
 	occupied.append(lot)
@@ -795,6 +893,9 @@ func _place_frontage(kind: String, center: Vector2, facing: Vector2, dims: Vecto
 				return
 
 
+const EARLY := [Vector2.ZERO,Vector2.ONE,Vector2(1,0),Vector2(0,1),Vector2(0.5,0.5),Vector2(0.5,0),Vector2(0,0.5),Vector2(1,0.5),Vector2(0.5,1)]
+
+
 func _available(lot: Rect2, roads, own := Rect2()) -> bool:
 	var heist_layout: Script = get_parent().heist_layout
 	if heist_layout and lot.intersects(heist_layout.SITE.grow(15)):
@@ -809,6 +910,14 @@ func _available(lot: Rect2, roads, own := Rect2()) -> bool:
 	var field := preload("res://field_site.gd")
 	if lot.intersects(Rect2(field.RANGE_CENTER - field.RANGE_SIZE / 2, field.RANGE_SIZE).grow(5)):
 		return false
+	# Zuerst ein paar der Bildpunkte von unten: Meist scheitert es an der Straße, und das ist schnell geprüft.
+	var first := Vector2i(floori(lot.position.x)-1,floori(lot.position.y)-1)
+	var steps := Vector2i((ceili(lot.end.x)+1-first.x)/2,(ceili(lot.end.y)+1-first.y)/2)
+	for share: Vector2 in EARLY:
+		var spot := first+Vector2i(int(steps.x*share.x),int(steps.y*share.y))*2
+		var early: Color = roads.atlas.get_pixel(spot.x+roads.HALF,spot.y+roads.HALF)
+		if early.r>0.5 or early.g>0.4:
+			return false
 	for span: Rect2 in roads.SPANS:
 		if lot.intersects(span.grow(5)):
 			return false

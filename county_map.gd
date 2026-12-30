@@ -282,6 +282,20 @@ func _draw_overlay() -> void:
 	_overlay.draw_rect(chart, Color("#6a7c7c"), false, 1.0)
 	_text(chart.position + Vector2(9, 20), "N", 14, MAP_INK)
 	_draw_bridge(chart)
+	if expanded and _span>1300.0:
+		for town in [["COUNTY HEAT",Vector2(-150,-520)],["KUROGANE",Vector2(-560,650)]]:
+			var at: Vector2 = chart.get_center()+(town[1]-_center)*chart.size.x/_span
+			if chart.grow(-30.0).has_point(at):
+				var wide := ThemeDB.fallback_font.get_string_size(town[0],HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+				_text(at-Vector2(wide*0.5,0),town[0],17,MAP_INK)
+	if expanded and _span<1150.0 and _center.y>500.0:
+		for venue in world.kuro.venues:
+			_marker(chart,_xz(venue.at),venue.tint,venue.name if _span<520.0 else "")
+		_marker(chart,_xz(world.kuro.cage_at),Color("#ff5a3a"),"Drachenkäfig" if _span<900.0 else "")
+		_marker(chart,_xz(world.kuro._shrine),Color("#e8604a"),"Schrein" if _span<900.0 else "")
+		for story in world.kuro.stories:
+			if story.has("spot") and world.kuro._story_open(story.id):
+				_marker(chart,_xz(story.spot),Color("#ffe071"),"!" if _span<900.0 else "")
 	if taxi_mode:
 		if taxi_destination.is_finite():
 			_marker(chart,taxi_destination,Accent,"Ziel")
@@ -526,6 +540,8 @@ func _spot(player: Node3D) -> Vector3:
 		return bar.outside
 	if world.get("undercity") and world.undercity.contains(player.global_position):
 		return world.undercity._entry
+	if world.get("canals") and world.canals.contains(player.global_position):
+		return world.canals.surface(player)
 	if world.get("secret") and world.secret.contains(player.global_position):
 		return world.secret.door
 	return world.vents.whereabouts(player) if world.get("vents") else player.global_position
@@ -1403,11 +1419,56 @@ func _pick_area(at: Vector2) -> void:
 ## Steht der Spieler in der Unterstadt? Dann zeigt die kleine Karte deren Plan.
 func _below() -> bool:
 	var player := _local_player()
-	return not expanded and player!=null and world.undercity!=null and world.undercity.contains(player.global_position)
+	return not expanded and player!=null and world.undercity!=null and (world.undercity.contains(player.global_position) or world.canals.contains(player.global_position))
+
+
+## Plan der Kanäle: die Ebene, auf der man gerade ist. Tiefer als Ebene 1 zeigt er nur, wo man schon war.
+func _draw_canals(chart: Rect2, player: Node3D) -> void:
+	var canals: Node3D = world.canals
+	var level: int = canals.level_at(player.global_position)
+	var there: RefCounted = canals.plan(level)
+	_overlay.draw_rect(chart,Color("#14130f"))
+	var here := Vector2(player.global_position.x-there.base.x,player.global_position.z-there.base.z)/float(there.CELL)
+	var window := (92.0 if level==1 else float(there.size.x)) if expanded else 26.0
+	var middle := here if level==1 or not expanded else Vector2(there.size)*0.5
+	var ratio := chart.size.x/window
+	var region := Rect2(middle-chart.size*0.5/ratio,chart.size/ratio)
+	var shown := region.intersection(Rect2(Vector2.ZERO,Vector2(there.size)))
+	if shown.has_area():
+		_overlay.draw_texture_rect_region(canals.picture(level),Rect2(chart.position+(shown.position-region.position)*ratio,shown.size*ratio),shown)
+	var known := func(cell: Vector2i) -> bool: return level==1 or (canals._pictures[level][0] as Image).get_pixelv(cell).a>0.5 if expanded else (Vector2(cell)-here).length()<window
+	var mark := func(spot: Array, tint: Color, text: String) -> void:
+		if spot.is_empty():
+			return
+		var at: Vector2 = chart.position+(Vector2(spot[0])+Vector2.ONE*0.5-region.position)*ratio
+		if chart.grow(-5).has_point(at) and known.call(spot[0]):
+			_overlay.draw_circle(at,5.0 if expanded else 4.0,Color("#14130f"))
+			_overlay.draw_circle(at,3.6 if expanded else 2.8,tint)
+			if expanded and text!="":
+				_text(at+Vector2(7,4),text,11,tint)
+	if level==1:
+		for spot in there.shafts:
+			mark.call(spot,Color("#8ee0ad"),"")
+	else:
+		mark.call(there.up,Color("#cfe6ff"),"Ebene %d" % (level-1))
+		mark.call(there.ladder,Color("#8ee0ad"),"Leiter")
+	for spot in there.downs:
+		mark.call(spot,Color("#ffb07a"),"Ebene %d" % (level+1))
+	var dot: Vector2 = chart.position+(here-region.position)*ratio
+	var way := Vector3.FORWARD.rotated(Vector3.UP,player.facing_heading())
+	_overlay.draw_circle(dot,5.0,Color("#14130f"))
+	_overlay.draw_circle(dot,3.8,Accent)
+	_overlay.draw_line(dot,dot+Vector2(way.x,way.z)*11.0,Accent,2.0)
+	_overlay.draw_rect(chart,Color("#6a7c7c"),false,1.0)
+	_text(chart.position+Vector2(8,16),"Ebene %d · %s" % [level,there.theme().name] if expanded else "Ebene %d" % level,13,Ink)
 
 
 ## Plan der Unterstadt: Marktstraße, Ringhalle, Kai, Händler. Klein folgt er dem Spieler, groß zeigt er alles.
 func _draw_under(chart: Rect2) -> void:
+	var diver := _local_player()
+	if diver and world.canals.contains(diver.global_position):
+		_draw_canals(chart,diver)
+		return
 	var under: Node3D = world.undercity
 	_overlay.draw_rect(chart,Color("#17131a"))
 	var player := _local_player()

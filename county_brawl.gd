@@ -49,6 +49,11 @@ var _sync := 0.0
 
 # Nur für den eigenen Spieler
 var stamina := 1.0
+## Glut (0–1): wächst mit Treffern und guten Paraden. Voll = Glutschlag mit der Kamerataste. Stil: kuro_data.gd STYLES.
+var heat := 0.0
+var style := "raufer"
+var _styles_of := {}
+const Kuro := preload("res://kuro_data.gd")
 var grab := -1
 var drag := Vector2.ZERO
 var guard := false
@@ -215,11 +220,11 @@ func _begin(peer: int, path: NodePath, most := 0.0, skill := -1.0, gentle := fal
 				info.most = other.most
 				info.hp = other.hp
 		if not info.has("hp"):
-			info.most = most if most>0.0 else 200.0 if target.has_meta("boxer") else 124.0 if target.has_meta("gang") or target.has_meta("psycho") else 150.0 if target.response_uniform in ["swat","military","fbi"] else 118.0 if target.uniform else 100.0
+			info.most = most if most>0.0 else float(target.get_meta("brawn")) if target.has_meta("brawn") else 200.0 if target.has_meta("boxer") else 124.0 if target.has_meta("gang") or target.has_meta("psycho") else 150.0 if target.response_uniform in ["swat","military","fbi"] else 118.0 if target.uniform else 100.0
 			info.hp = info.most
 		info.name = str(target.profile.get("owner","Gegner"))
 		info.held = fair(target)
-		info.skill = skill if skill>=0.0 else 0.85 if target.has_meta("boxer") else 0.55 if target.has_meta("gang") else 0.66 if target.response_uniform in ["swat","military","fbi"] else 0.48 if target.uniform else 0.25+0.02*float(posmod(target.get_instance_id(),10))
+		info.skill = skill if skill>=0.0 else float(target.get_meta("skill")) if target.has_meta("skill") else 0.85 if target.has_meta("boxer") else 0.55 if target.has_meta("gang") else 0.66 if target.response_uniform in ["swat","military","fbi"] else 0.48 if target.uniform else 0.25+0.02*float(posmod(target.get_instance_id(),10))
 	else:
 		info.name = str(target.appearance.get("name","Mitspieler"))
 		info.held = false
@@ -379,6 +384,15 @@ func input(event: InputEvent, gear: Node) -> bool:
 	if event.is_action_pressed("lean_far"):
 		slip()
 		return true
+	if event.is_action("toggle_camera"):
+		if event.is_action_pressed("toggle_camera"):
+			ember()
+		return true
+	for i in 3:
+		if event.is_action([&"select_primary",&"select_secondary",&"select_throwable"][i]):
+			if event.is_pressed() and not event.is_echo():
+				_take_style(Kuro.STYLES.keys()[i])
+			return true
 	return event.is_action("inspect_weapon") or event.is_action("zoom_in") or event.is_action("zoom_out")
 
 
@@ -448,8 +462,9 @@ func throw(type: int, hand: int, power: float) -> void:
 	if stamina<0.12:
 		power *= 0.5
 	var item := _held(me()) if type!=KICK else &""
-	stamina = maxf(0.0,stamina-COST[type]*(0.7+power*0.3)*Arms.value(item,hand,"cost"))
-	_swing = {"type":type,"hand":hand,"t":0.0,"secs":SWING*[1.35,1.0,1.1,1.25][type]*Arms.value(item,hand,"pace"),"power":power,"sent":false}
+	var way: Dictionary = Kuro.STYLES[style]
+	stamina = maxf(0.0,stamina-COST[type]*(0.7+power*0.3)*Arms.value(item,hand,"cost")*float(way.cost))
+	_swing = {"type":type,"hand":hand,"t":0.0,"secs":SWING*[1.35,1.0,1.1,1.25][type]*Arms.value(item,hand,"pace")*float(way.get("pace",1.0)),"power":power,"sent":false}
 	grab = -1
 	_trail.clear()
 	_load = ""
@@ -678,7 +693,8 @@ func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: in
 			var arm: StringName = Arms.of_actor(foe) if foe is Citizen and type!=KICK else &""
 			if type==KICK:
 				player.dash = (player.global_position-foe.global_position).slide(Vector3.UP).normalized()*4.6
-			var loss := roundi(HURT[type]*(1.0+(Arms.boost(arm,1,type)-1.0)*0.55))
+			var loss := roundi(HURT[type]*(1.0+(Arms.boost(arm,1,type)-1.0)*0.55)*float(Kuro.STYLES[style].hurt))
+			stoke(-0.07)
 			Sounds.play_effect(world,&"gore_hit" if type==OVER else &"object_impact",-7.0,randf_range(1.1,1.35))
 			if entry.get("gentle",false) and world.intro.phase!="fight" and player.health-loss<14:
 				# Boxring: Wer nicht mehr kann, verliert, stirbt aber nicht.
@@ -704,10 +720,12 @@ func _incoming(player: CharacterBody3D, foe: Node3D, entry: Dictionary, type: in
 				stamina = maxf(0.0,stamina-0.05)
 				Sounds.play_effect(world,&"object_impact",-13.0,1.7)
 			player.hud.confirm_hit(&"parry" if perfect else &"blocked")
+			stoke(0.15 if perfect else 0.04)
 			_say("Tritt pariert – er wankt!" if parried else "Perfekt geblockt!" if perfect else "Geblockt")
 		"dodged":
 			Sounds.play_effect(world,&"swish",-10.0,0.85)
 			_say("Ausgewichen")
+			stoke(0.07)
 	if result!="hit":
 		if multiplayer.is_server():
 			_answered(multiplayer.get_unique_id(),result=="dodged" or perfect,parried)
@@ -805,6 +823,10 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 		loss *= 1.35
 	# Auch der beste Treffer nimmt höchstens ein Sechstel: Niemand geht nach zwei, drei Schlägen zu Boden.
 	loss = minf(loss,float(entry.most)/6.0)*world.stims.fists(peer)
+	loss *= float(Kuro.STYLES[_styles_of.get(peer,"raufer")].harm)
+	if entry.get("ember",false):
+		entry.ember = false
+		loss += float(entry.most)*0.34
 	entry.hp = maxf(0.0,float(entry.hp)-loss)
 	actor.reaction = 0.0 if lying else 0.30
 	var tilt: float = entry.get("tilt",0.0)
@@ -955,6 +977,7 @@ func _marked(peer: int, kind: String, type: int, hand: int, hp: float, tilt: flo
 		_bleed_foe(peer,foe,type,hand,1.0-hp/maxf(1.0,float(entry.get("most",60.0))))
 	if peer==multiplayer.get_unique_id():
 		if kind=="hit":
+			stoke(0.085)
 			world.field_site.hit_feedback(peer,&"melee")
 		if kind=="parried":
 			return
@@ -1476,12 +1499,102 @@ func _paint() -> void:
 	_panel.draw_rect(Rect2(-81,y,162,8),Color("#10151acc"))
 	_panel.draw_rect(Rect2(-79,y+2,158.0*stamina,4),Color("#f0c24a") if stamina>0.15 else Color("#ff6a3a"))
 	_balance(font,Vector2(-81,y+11),162.0,float(tilts.get(multiplayer.get_unique_id(),0.0)),floored())
+	_paint_heat(font,Vector2(-81,y+25),162.0)
 	if not floored():
 		_ring(entry,Vector2(0,height*0.5),centred,height)
 	if _now()<_said_until:
-		centred.call(_said,height*0.5+155.0,15,Color("#fff1d6"))
-	centred.call("Maustaste halten und ausholen, je weiter, desto härter:  nach außen, dann zurück = Haken   ·   runter, dann hoch = Aufwärtshaken   ·   hoch, dann runter = von oben   ·   [%s] Tritt" % Bindings.display_name(&"kick"),height*0.5+172.0,11,Color("#d8dcd8"))
-	centred.call("[%s] Block, mit der Maus dorthin, wo der Schlag herkommt, Mitte pariert Tritte   ·   [Q]/[E]/[ALT] ausweichen%s" % [Bindings.display_name(&"interact"),"" if entry.get("gentle",false) else "   ·   [%s] beenden" % Bindings.display_name(&"reload")],height*0.5+186.0,11,Color("#d8dcd8"))
+		centred.call(_said,height*0.5+171.0,15,Color("#fff1d6"))
+	centred.call("Maustaste halten und ausholen, je weiter, desto härter:  nach außen, dann zurück = Haken   ·   runter, dann hoch = Aufwärtshaken   ·   hoch, dann runter = von oben   ·   [%s] Tritt" % Bindings.display_name(&"kick"),height*0.5+187.0,11,Color("#d8dcd8"))
+	centred.call("[%s] Block, mit der Maus dorthin, wo der Schlag herkommt, Mitte pariert Tritte   ·   [Q]/[E]/[ALT] ausweichen%s" % [Bindings.display_name(&"interact"),"" if entry.get("gentle",false) else "   ·   [%s] beenden" % Bindings.display_name(&"reload")],height*0.5+201.0,11,Color("#d8dcd8"))
+
+
+# ---------------------------------------------------------------- Glut und Kampfstil
+
+func stoke(amount: float) -> void:
+	var full := heat>=1.0
+	heat = clampf(heat+amount,0.0,1.0)
+	if heat>=1.0 and not full and mine():
+		Sounds.play_effect(world,&"whirl",-8.0,1.3)
+		_say("Glut voll: [%s] Glutschlag!" % Bindings.display_name(&"toggle_camera"))
+
+
+func _take_style(next: String) -> void:
+	if next not in world.kuro.state.styles:
+		_say("Den Stil %s lehrt ein Meister in Kurogane." % Kuro.STYLES[next].name)
+		return
+	if next==style:
+		return
+	style = next
+	Sounds.play_effect(world,&"cloth",-6.0,1.3)
+	_say("Stil: %s" % Kuro.STYLES[next].name)
+	if multiplayer.is_server():
+		_styles_of[multiplayer.get_unique_id()] = next
+	else:
+		_ask_style.rpc_id(1,next)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_style(next: String) -> void:
+	if multiplayer.is_server() and next in world.kuro.state.styles and Kuro.STYLES.has(next):
+		_styles_of[multiplayer.get_remote_sender_id()] = next
+
+
+## Glutschlag: ein Treffer, den keine Deckung aufhält und der den Gegner umwirft.
+func ember() -> void:
+	if heat<1.0 or not mine() or floored() or _wait>0.0:
+		return
+	heat = 0.0
+	stamina = 1.0
+	_swing = {"type":UPPER,"hand":1,"t":0.0,"secs":SWING*1.5,"power":FULL,"sent":true}
+	if multiplayer.is_server():
+		_ember(multiplayer.get_unique_id())
+	else:
+		_ask_ember.rpc_id(1)
+
+
+var _ember_ready := {}
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_ember() -> void:
+	if multiplayer.is_server():
+		_ember(multiplayer.get_remote_sender_id())
+
+
+func _ember(peer: int) -> void:
+	var entry: Dictionary = fights.get(peer,{})
+	# Zwischen zwei Glutschlägen liegen immer ein paar Sekunden, egal was der andere Rechner meldet.
+	if entry.is_empty() or entry.has("rival") or _now()<float(_ember_ready.get(peer,0.0)):
+		return
+	_ember_ready[peer] = _now()+6.0
+	entry.ember = true
+	entry.guard = "mid"
+	entry.tilt = 1.0
+	if entry.beat.kind!="down":
+		entry.beat = {"kind":"stagger","type":0,"side":0,"since":_now(),"secs":0.5}
+	var player: Node3D = world.players.get_node_or_null(str(peer))
+	var move: Array = Kuro.FINISH.pick_random()
+	if player:
+		world.kuro._shout([move[1],move[0],Color("#ffb03a")],player.global_position)
+	_land(peer,UPPER,1,FULL)
+	if fights.has(peer):
+		fights[peer].ember = false
+
+
+func _paint_heat(font: Font, at: Vector2, wide: float) -> void:
+	var way: Dictionary = Kuro.STYLES[style]
+	var tint := Color(way.tint)
+	_panel.draw_rect(Rect2(at.x,at.y,wide,11),Color("#10151acc"))
+	var fire := Color("#ff6a2a").lerp(Color("#fff0b0"),0.5+0.5*sin(_now()*14.0)) if heat>=1.0 else Color("#ff6a2a")
+	_panel.draw_rect(Rect2(at.x+2,at.y+2,(wide-4.0)*heat,7),fire)
+	var text := "[%s] Glutschlag!" % Bindings.display_name(&"toggle_camera") if heat>=1.0 else "Glut"
+	_panel.draw_string_outline(font,at+Vector2(wide+7.0,10.0),text,HORIZONTAL_ALIGNMENT_LEFT,-1,13,5,Color("#10151a"))
+	_panel.draw_string(font,at+Vector2(wide+7.0,10.0),text,HORIZONTAL_ALIGNMENT_LEFT,-1,13,fire if heat>=1.0 else Color("#f0f3f0"))
+	if world.kuro.state.styles.size()>1:
+		var label := "Stil: %s" % way.name
+		var size := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
+		_panel.draw_string_outline(font,at+Vector2(-size-8.0,10.0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,13,5,Color("#10151a"))
+		_panel.draw_string(font,at+Vector2(-size-8.0,10.0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,13,tint)
 
 
 ## Balance-Balken: lädt sich mit jedem Treffer, voll blinkt er.

@@ -322,9 +322,9 @@ func _add_point(points: Array[Dictionary], at: Vector2, controlled := false, eas
 		points.append({"at": at, "controlled": controlled, "east": east, "turn": turn})
 
 
-func build_sidewalks() -> void:
+func build_sidewalks(from_segment := 0) -> void:
 	var corners := {}
-	for segment in street_segments:
+	for segment in street_segments.slice(from_segment):
 		var curve: PackedVector2Array = segment.curve
 		var start := curve[0].direction_to(curve[1])
 		var end := curve[-2].direction_to(curve[-1])
@@ -372,6 +372,77 @@ func build_sidewalks() -> void:
 					nearest = b
 			if nearest != -1 and not sidewalks.are_points_connected(a,nearest):
 				sidewalks.connect_points(a,nearest)
+
+
+## Gehwege neuer Viertel an die alten anschließen: Jede Insel im Wegenetz bekommt Übergänge zu ihren nächsten Nachbarn.
+func join_walks() -> void:
+	var island := {}
+	var groups := []
+	for id in sidewalks.get_point_ids():
+		if island.has(id):
+			continue
+		var members := [id]
+		island[id] = groups.size()
+		var at := 0
+		while at<members.size():
+			for next in sidewalks.get_point_connections(members[at]):
+				if not island.has(next):
+					island[next] = groups.size()
+					members.append(next)
+			at += 1
+		groups.append(members)
+	if groups.size()<2:
+		return
+	const FIELD := 40.0
+	var cells := {}
+	for id in island:
+		var spot := sidewalks.get_point_position(id)
+		cells.get_or_add(Vector2i((spot/FIELD).floor()),[]).append(id)
+	var links := []
+	for id in island:
+		var here := sidewalks.get_point_position(id)
+		var cell := Vector2i((here/FIELD).floor())
+		for x in range(-1,2):
+			for y in range(-1,2):
+				for other in cells.get(cell+Vector2i(x,y),[]):
+					if other>id and island[other]!=island[id]:
+						var gap := here.distance_to(sidewalks.get_point_position(other))
+						if gap<38.0:
+							links.append([gap,id,other])
+	links.sort()
+	var used := {}
+	var root := range(groups.size())
+	var top := func(group: int) -> int:
+		while root[group]!=group:
+			group = root[group]
+		return group
+	for link in links:
+		# Höchstens ein paar kurze Übergänge je Paar, nie zweimal am selben Punkt.
+		var pair := Vector2i(mini(island[link[1]],island[link[2]]),maxi(island[link[1]],island[link[2]]))
+		if int(used.get(pair,0))>=6 or used.has(link[1]) or used.has(link[2]) or link[0]>20.0 and used.has(pair):
+			continue
+		used[pair] = int(used.get(pair,0))+1
+		used[link[1]] = true
+		used[link[2]] = true
+		sidewalks.connect_points(link[1],link[2])
+		root[top.call(island[link[1]])] = top.call(island[link[2]])
+	# Was noch allein liegt (die andere Stadt), hängt am nächsten Punkt der größten Insel.
+	var main := 0
+	for group in groups.size():
+		if groups[group].size()>groups[main].size():
+			main = group
+	for group in groups.size():
+		if top.call(group)==top.call(main):
+			continue
+		var best := []
+		for id in groups[group]:
+			var spot := sidewalks.get_point_position(id)
+			for other in groups[main]:
+				var gap := spot.distance_squared_to(sidewalks.get_point_position(other))
+				if best.is_empty() or gap<best[0]:
+					best = [gap,id,other]
+		sidewalks.connect_points(best[1],best[2])
+		root[top.call(group)] = top.call(main)
 
 
 func _walk_point(at: Vector2) -> int:
