@@ -524,6 +524,23 @@ func has_drawn_firearm() -> bool:
 	return (_remote_kit & 1)!=0 and Catalog.WEAPONS.has(_remote_weapon)
 
 
+## Wohin das Fadenkreuz zeigt, von den Augen aus. In der Außenansicht steht es neben der Figur: Dann zählt der Punkt,
+## auf dem es wirklich liegt, nicht die Blickrichtung der Ich-Ansicht.
+func gaze() -> Vector3:
+	var eye := camera.global_position
+	if not is_multiplayer_authority():
+		return view_direction()
+	if not third_person or not third_person_camera.is_inside_tree():
+		return -camera.global_basis.z
+	var from := third_person_camera.global_position
+	var ahead := -third_person_camera.global_basis.z
+	# Erst ab Höhe der Figur suchen, sonst träfe man, was hinter ihr steht.
+	var start := from+ahead*maxf(0.0,(eye-from).dot(ahead)-0.1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(start,start+ahead*9.0,1,[get_rid()]))
+	var spot: Vector3 = start+ahead*9.0 if hit.is_empty() else hit.position+ahead*0.02
+	return eye.direction_to(spot) if eye.distance_to(spot)>0.15 else ahead
+
+
 func view_direction() -> Vector3:
 	var pitch := camera.rotation.x if is_multiplayer_authority() else _remote_pitch
 	return Vector3.FORWARD.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,facing_heading())
@@ -1266,7 +1283,7 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		# Fallnetz: zurück auf den letzten sicheren Boden statt durch die Welt zu fallen.
 		teleport_on_foot(_safe_spot+Vector3.UP*0.35)
 		gear.notice("Zurückgesetzt – dort ging es aus der Karte.")
-	elif not noclip and _pool==null and global_position.y < -8.0 and not field_site.get_parent().bar.contains(global_position) and not field_site.get_parent().undercity.contains(global_position) and not field_site.get_parent().secret.contains(global_position) and not field_site.get_parent().canals.contains(global_position) and not field_site.get_parent().vents.inside(global_position) and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
+	elif not noclip and _pool==null and global_position.y < -8.0 and not field_site.get_parent().bar.contains(global_position) and not field_site.get_parent().undercity.contains(global_position) and not field_site.get_parent().secret.contains(global_position) and not field_site.get_parent().canals.contains(global_position) and not field_site.get_parent().plots.holds(global_position) and not field_site.get_parent().vents.inside(global_position) and not field_site.get_parent().get_node("Landscape").station.permits_depth(global_position):
 		global_transform = spawn_transform
 		health = 100
 		_reset_body_health()
@@ -1688,7 +1705,7 @@ func _fell_out_of_map() -> bool:
 	if noclip or flying or _pool!=null or not _safe_spot.is_finite() or velocity.y>-6.0:
 		return false
 	var world: Node = field_site.get_parent()
-	if world.bar.contains(global_position) or world.vents.inside(global_position):
+	if world.bar.contains(global_position) or world.vents.inside(global_position) or world.plots.holds(global_position):
 		return false
 	var land: Node = world.get_node("Landscape")
 	if land.station.permits_depth(global_position):

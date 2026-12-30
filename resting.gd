@@ -143,7 +143,7 @@ func prompt(player: CharacterBody3D) -> String:
 ## Was liegt vor dem Spieler? {kind, pose (Fuß der Sitzfläche, Blick nach -Z), top, item}
 func find(player: CharacterBody3D) -> Dictionary:
 	var from: Vector3 = player.camera.global_position
-	var way: Vector3 = -player.camera.global_basis.z
+	var way: Vector3 = player.gaze()
 	var space := get_world_3d().direct_space_state
 	var ray := PhysicsRayQueryParameters3D.create(from,from+way*REACH,1,[player.get_rid()])
 	var hit := space.intersect_ray(ray)

@@ -4521,7 +4521,10 @@ func _follow_building_route(actor: Citizen, goal: Vector3, speed: float, delta: 
 		var garage: Node3D = city.garage_at(goal)
 		var in_garage: Node3D = city.garage_at(actor.global_position)
 		actor.navigation.clear()
-		if garage or in_garage:
+		var plot_way: Array[Dictionary] = world.plots.route(actor.global_position,goal) if world.plots else []
+		if not plot_way.is_empty():
+			actor.navigation.append_array(plot_way)
+		elif garage or in_garage:
 			var owner := garage if garage else in_garage
 			for point in owner.parking_route(actor.global_position,goal,garage!=null):
 				actor.navigation.append({"p":point,"door":null,"outdoor":false})

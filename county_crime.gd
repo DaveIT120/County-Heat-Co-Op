@@ -242,7 +242,8 @@ func can_change_mask(peer: int, player: Node3D) -> bool:
 	if world.furniture.home_for(peer)!="" and (not masked(peer) or wanted(peer)==0):
 		return true
 	if masked(peer):
-		if wanted(peer)>0 or world.city.garage_at(player.global_position):
+		# Draußen immer, auch mit Sternen. Nur drinnen bleibt sie auf.
+		if world.city.garage_at(player.global_position):
 			return false
 		if not site or not site.inside_footprint(player.global_position,0.0):
 			return true

@@ -424,7 +424,7 @@ func _find(player: CharacterBody3D) -> Dictionary:
 	if is_instance_valid(_game) or player.gear.busy() or player.gear._focus!=&"" or world.furniture.placing():
 		return {}
 	var eye: Vector3 = player.camera.global_position
-	var way: Vector3 = -player.camera.global_basis.z
+	var way: Vector3 = player.gaze()
 	for plate in _switches:
 		var gap: float = eye.distance_to(plate.at)
 		if gap<1.9 and way.dot(eye.direction_to(plate.at))>cos(minf(0.6,0.16/gap+0.10)):

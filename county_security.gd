@@ -1863,7 +1863,7 @@ func _threatens_cashier(player: CharacterBody3D, actor: Citizen) -> bool:
 		return false
 	var eyes: Vector3 = player.tracer_eye_origin()
 	var face := actor.global_position+Vector3.UP*1.50
-	if absf(eyes.y-face.y)>1.15 or player.view_direction().dot(eyes.direction_to(face))<0.88:
+	if absf(eyes.y-face.y)>1.15 or player.gaze().dot(eyes.direction_to(face))<0.88:
 		return false
 	var ray := PhysicsRayQueryParameters3D.create(eyes,face,1|Citizen.ACTOR_LAYER,[player.get_rid(),actor.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
@@ -1974,7 +1974,7 @@ func _intimidation_target(player: CharacterBody3D) -> Citizen:
 	if not in_shop and not _in_office(player,shop) and not player.has_drawn_firearm():
 		return null
 	var eyes: Vector3 = player.tracer_eye_origin()
-	var ray := PhysicsRayQueryParameters3D.create(eyes,eyes+player.view_direction()*5.0,1|Citizen.ACTOR_LAYER,[player.get_rid()])
+	var ray := PhysicsRayQueryParameters3D.create(eyes,eyes+player.gaze()*5.0,1|Citizen.ACTOR_LAYER,[player.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	var actor := hit.get("collider") as Citizen
 	if not actor or actor.health<=0 or is_instance_valid(actor.seated_car):

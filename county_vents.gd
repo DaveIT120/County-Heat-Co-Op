@@ -709,7 +709,6 @@ func _watch_crawlers(delta: float) -> void:
 		if data.pace>LOUD and data.noise<=0.0:
 			data.noise = 0.7
 			world.security.hear(surface(here),6.0,peer)
-			_all(&"_clatter",[here,surface(here)])
 		for hazard in Plan.hazards(site,level):
 			var middle := _hazard_at(site,level,hazard)
 			var way := (point(site,level,hazard.b)-point(site,level,hazard.a)).normalized()
@@ -734,12 +733,6 @@ func _all(method: StringName, args: Array) -> void:
 	callv(method,args)
 	if not multiplayer.get_peers().is_empty():
 		callv(&"rpc",[method]+args)
-
-
-@rpc("authority","call_remote","unreliable")
-func _clatter(at: Vector3, above: Vector3) -> void:
-	for spot in [at,above]:
-		Sounds.play_at(self,&"heist_grate_bolt",spot,9.0,-27.0,randf_range(0.6,0.8))
 
 
 @rpc("authority","call_remote","reliable")

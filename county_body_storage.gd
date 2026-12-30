@@ -231,7 +231,7 @@ func _stream() -> void:
 			_outside.erase(key)
 	var built := 0
 	for site in world.city.get_children():
-		if site.get("footprint")==null or site.get("ground_height")==null or site.global_position.distance_to(here)>BUILD_RANGE:
+		if site.has_meta("plot") or site.get("footprint")==null or site.get("ground_height")==null or site.global_position.distance_to(here)>BUILD_RANGE:
 			continue
 		var key := "%s/draussen" % site.name
 		if _outside.has(key) or _spots.has(key) and _spots[key].is_empty():

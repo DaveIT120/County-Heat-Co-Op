@@ -1042,7 +1042,7 @@ func _give_hint() -> void:
 		if _hinted.has(data.kind) or not active(data):
 			continue
 		var at: Vector3 = (data.get("head",data.node) as Node3D).global_position
-		if at.distance_to(player.global_position)<5.5 and player.view_direction().dot(player.global_position.direction_to(at))>0.5:
+		if at.distance_to(player.global_position)<5.5 and player.gaze().dot(player.global_position.direction_to(at))>0.5:
 			_hinted[data.kind] = true
 			_hint = 5.0
 			player.gear.notice("%s: %s" % [KINDS[data.kind].name,KINDS[data.kind].hint])

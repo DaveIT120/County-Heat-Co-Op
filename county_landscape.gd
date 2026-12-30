@@ -2,6 +2,7 @@ extends Node3D
 
 const HALF_WIDTH := 2048
 const Airbase := preload("res://county_military_base.gd")
+const Plots := preload("res://plots.gd")
 const HEIST_LAYOUT := "res://heist_central/central_layout.gd"
 var heist_layout: Script
 const STEP := 32
@@ -62,6 +63,8 @@ func _ready() -> void:
 		register_parking_cut(Transform3D.IDENTITY,heist_layout.DRAIN_ENTRANCE)
 	# The concrete slab supplies the surface and collision inside the fence.
 	register_parking_cut(Transform3D.IDENTITY, Airbase.SITE)
+	# Grundstücke bringen ihren eigenen Boden mit, der sich ausheben lässt.
+	Plots.cut_terrain(self)
 
 	_build_ground()
 	preload("res://county_road_meshes.gd").new().build(self, roads)
@@ -464,6 +467,8 @@ func _grow_woodland() -> void:
 				var basis := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * s)
 				var base := Vector3(point.x - x, _ground_y(point.x, point.y), point.y - z)
 				var stem := Transform3D(basis, base + Vector3.UP * 1.95 * s)
+				if Plots.reserved(point):
+					continue
 				if small:
 					var owner_id := saplings.create_shape_owner(saplings)
 					saplings.shape_owner_set_transform(owner_id, stem)

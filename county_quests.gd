@@ -812,7 +812,7 @@ func _watch_target(id: String, quest: Dictionary) -> bool:
 func _looks_at(player: CharacterBody3D, actor: Node3D) -> bool:
 	var eye := player.global_position+Vector3.UP*0.6
 	var to := actor.global_position+Vector3.UP*1.3
-	var way: Vector3 = player.view_direction() if player.is_multiplayer_authority() else -player.global_basis.z
+	var way: Vector3 = player.gaze() if player.is_multiplayer_authority() else -player.global_basis.z
 	if way.dot(eye.direction_to(to))<0.55:
 		return false
 	var ignored: Array[RID] = [player.get_rid(),actor.get_rid()]

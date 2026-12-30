@@ -130,6 +130,7 @@ var fbi: Node3D
 var undercity: Node3D
 var canals: Node3D
 var kuro: Node3D
+var plots: Node3D
 var knockout: Node
 var tipoff: Node
 var brawl: Node
@@ -300,6 +301,9 @@ func _ready() -> void:
 	kuro = preload("res://kuro_life.gd").new()
 	add_child(kuro)
 	kuro.setup(self)
+	plots = preload("res://plots.gd").new()
+	add_child(plots)
+	plots.setup(self)
 	vents = preload("res://county_vents.gd").new()
 	add_child(vents)
 	vents.setup(self)
@@ -1085,21 +1089,25 @@ func _open_property(building: Node3D, from_map: bool) -> void:
 	_property_from_map = from_map
 	_selected_property = building
 	var info: Dictionary = building.profile
-	_property_text.text = "%s\nSchwierigkeit %.1f / 10\n\nBeutepool\n%s" % [info.title,info.difficulty,building.loot_pool()]
-	if crime.remaining(building)>0.0:
+	_property_text.text = "%s\nSchwierigkeit %.1f / 10\n\nBeutepool\n%s" % [info.title,info.difficulty,building.loot_pool() if not building.has_meta("plot") else ""]
+	if building.has_meta("plot"):
+		_property_text.text = "%s\n%d × %d m Bauland\n\nHier baust du, was du willst: Wände, Etagen, Tiefgarage, Aufzug, Pool. Der Kaufpreis ist nur der Boden." % [info.title,building.plot.size,building.plot.size]
+	elif crime.remaining(building)>0.0:
 		_property_text.text += "\n\n"+crime.timer_text(building)
 	var owner: Dictionary = property_owners.get(str(building.name),{})
 	if not owner.is_empty():
 		_property_text.text = "%s\nOwned by %s" % [owner.get("title",info.title),owner.name]
 	var peer := multiplayer.get_unique_id()
 	_buy_property.visible = not from_map and owner.is_empty() and _property_price(building)>0 and not crime.masked(peer) and crime.wanted(peer)==0
-	_buy_property.text = "Haus kaufen · $%d" % _property_price(building)
+	_buy_property.text = ("Grundstück" if building.has_meta("plot") else "Haus")+" kaufen · $%d" % _property_price(building)
 	_show_panel(property_panel)
 
 
 func _property_price(building: Node3D) -> int:
 	if city.estate_listings.get(String(building.name)) != building:
 		return 0
+	if building.has_meta("plot"):
+		return int(building.plot.price)
 	if building.has_meta("stash_tier"):
 		return [350000,650000,950000][int(building.get_meta("stash_tier"))-1]
 	var footprint: Vector2 = building.footprint
@@ -1377,6 +1385,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _active_panel == null and local_gear and power.handle(event):
+		get_viewport().set_input_as_handled()
+		return
+	if _active_panel == null and local_gear and plots.editor.handle(event):
 		get_viewport().set_input_as_handled()
 		return
 	if _active_panel == null and local_gear and kuro.handle(event):
@@ -1854,6 +1865,7 @@ func _start_solo(message: String) -> void:
 	undercity.reset_session()
 	canals.reset_session()
 	kuro.reset_session()
+	plots.reset_session()
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()
@@ -1928,6 +1940,7 @@ func _host(peer: ENetMultiplayerPeer = null) -> void:
 	undercity.reset_session()
 	canals.reset_session()
 	kuro.reset_session()
+	plots.reset_session()
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()
@@ -2003,6 +2016,7 @@ func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
 	undercity.reset_session()
 	canals.reset_session()
 	kuro.reset_session()
+	plots.reset_session()
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()
@@ -2271,6 +2285,7 @@ func _roster_ready(roster: Array) -> void:
 		undercity.sync_peer(peer_id)
 		canals.sync_peer(peer_id)
 		kuro.sync_peer(peer_id)
+		plots.sync_peer(peer_id)
 		gangs.sync_peer(peer_id)
 		races._share_heirs.rpc_id(peer_id,races.heirs)
 		military_base.sync_peer(peer_id)

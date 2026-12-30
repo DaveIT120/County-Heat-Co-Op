@@ -659,6 +659,13 @@ func pay(peer: int, amount: int) -> bool:
 	return true
 
 
+## Geld zurück, ohne Meldung (nur Host).
+func refund(peer: int, amount: int) -> void:
+	var wallet := account(peer)
+	wallet.money += amount
+	_publish(peer,wallet)
+
+
 ## Kostenlos aus dem Rettungshubschrauber (Host).
 func treat(player: CharacterBody3D) -> void:
 	var peer := player.get_multiplayer_authority()

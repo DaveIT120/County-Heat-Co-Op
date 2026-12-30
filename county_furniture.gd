@@ -91,6 +91,10 @@ func home_for(peer: int) -> String:
 		if not can_order(peer,key):
 			continue
 		var site := world.city.get_node_or_null(NodePath(key)) as Node3D
+		if site and site.has_method("holds"):
+			if site.holds(actor.global_position):
+				return key
+			continue
 		if site and site.inside_footprint(actor.global_position,0.0):
 			var height := site.to_local(actor.global_position).y
 			if height>0.15 and height<site.floor_height(int(site.storeys))+2.7:
@@ -784,7 +788,7 @@ func _install(peer: int, key: String, item: String, at: Vector3, yaw: float) -> 
 	var stock: Dictionary = owner.get("stock",{})
 	var actor := world.players.get_node_or_null(str(peer)) as CharacterBody3D
 	var placed: Array = owner.get("furniture",[])
-	if int(stock.get(item,0))<=0 or placed.size()>=MAX_PLACED or actor.global_position.distance_to(at)>REACH+1.5 or not _clear(actor,key,item,at,yaw):
+	if int(stock.get(item,0))<=0 or placed.size()>=(MAX_PLACED if not world.plots.sites.has(key) else 500) or actor.global_position.distance_to(at)>REACH+1.5 or not _clear(actor,key,item,at,yaw):
 		return
 	stock[item] = int(stock[item])-1
 	if stock[item]<=0:
@@ -872,6 +876,8 @@ func _clear(actor: CharacterBody3D, key: String, item: String, at: Vector3, yaw:
 		var local := site.to_local(at+facing*Vector3(corner.x*dims.x*0.5,0,corner.y*dims.z*0.5))
 		if absf(local.x)>site.footprint.x*0.5-0.14 or absf(local.z)>site.footprint.y*0.5-0.14:
 			return false
+		if site.has_method("holds"):
+			continue
 		if local.y<0.0 or local.y>site.floor_height(int(site.storeys))+2.6:
 			return false
 	if MOUNT.has(item):

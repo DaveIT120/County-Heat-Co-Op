@@ -104,7 +104,7 @@ func prompt(player: CharacterBody3D) -> String:
 
 func _find(player: CharacterBody3D) -> Dictionary:
 	var eye: Vector3 = player.camera.global_position
-	var way: Vector3 = -player.camera.global_basis.z
+	var way: Vector3 = player.gaze()
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye,eye+way*REACH,1,[player.get_rid()]))
 	if hit.is_empty() or not hit.collider is Node3D or not hit.collider.has_meta("furniture_id"):
 		return {}
@@ -151,7 +151,7 @@ func _find(player: CharacterBody3D) -> Dictionary:
 func _aim_goods(player: CharacterBody3D, entry: Dictionary, aim: Dictionary) -> void:
 	var goods: Array = entry.get("goods",[])
 	var eye: Vector3 = player.camera.global_position
-	var way: Vector3 = -player.camera.global_basis.z
+	var way: Vector3 = player.gaze()
 	var best := -1
 	var angle := 0.24
 	for i in goods.size():

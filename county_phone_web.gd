@@ -1,7 +1,7 @@
 extends VBoxContainer
 
 const CountyMap := preload("res://county_map.gd")
-const KIND_NAMES := {"house":"Einfamilienhaus", "terrace":"Reihenhaus", "villa":"Villa", "stash":"Stash-Haus", "apartment":"Wohnung"}
+const KIND_NAMES := {"house":"Einfamilienhaus", "terrace":"Reihenhaus", "villa":"Villa", "stash":"Stash-Haus", "apartment":"Wohnung","plot":"Grundstück"}
 
 var world: Node3D
 var _tabs := TabContainer.new()
@@ -214,7 +214,7 @@ func refresh() -> void:
 	for i in available.size():
 		var key := available[i]
 		var site: Node3D = world.city.estate_listings[key]
-		var prefix := "Eigentum" if world.property_owners.has(key) else "Stash" if site.has_meta("stash_tier") else "Haus"
+		var prefix := "Eigentum" if world.property_owners.has(key) else "Stash" if site.has_meta("stash_tier") else "Bauland" if site.has_meta("plot") else "Haus"
 		var text := "%s · %s" % [prefix,_address(key)]
 		if not world.property_owners.has(key):
 			text += " · $%d" % world._property_price(site)
