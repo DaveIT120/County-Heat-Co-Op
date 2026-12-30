@@ -670,7 +670,7 @@ func _dress_figure() -> void:
 				_stock[piece] = Color(base,1.0)
 	_keys.sort()
 	for node: MeshInstance3D in _figure.find_children("*","MeshInstance3D",true,false):
-		if not node.is_visible_in_tree() or not node.mesh:
+		if not node.is_visible_in_tree() or not node.mesh or node.has_meta("glow"):
 			continue
 		if not mine.has(node):
 			_entries.append({"node":node,"key":-1,"rest":Transform3D.IDENTITY,"garment":false})
@@ -941,16 +941,10 @@ func stick(at: Vector2) -> bool:
 	return true
 
 
-## Hat jedes Teil dieselbe Farbe und sonst nichts, reicht die Grundfarbe; der Stoff bleibt dann sichtbar.
+## Gespeichert wird genau das, was die Figur in der Vorschau trägt. Früher wurde eine einheitliche Farbe zur Grundfarbe:
+## Westen kannten die nicht, und Masken leiteten daraus andere Töne für ihre übrigen Teile ab.
 func _finish_cloth(result: Dictionary) -> void:
-	var id := StringName(String(cloth))
-	var base := str(_figure_dyes.get(cloth,""))
-	var main := _keys.filter(func(key): return not (Coat.NAMES.has(Outfits.item(cloth).slot) and key==Coat.NAMES[Outfits.item(cloth).slot].size()-1 and Outfits.item(cloth).slot in [&"shirt",&"shoes"]))
-	if not main.is_empty() and main.all(func(key): return result.has(key) and result[key]==result[main[0]]):
-		base = (result[main[0]] as Color).to_html(false)
-		for key in main:
-			result.erase(key)
-	styled.emit(id,base,result)
+	styled.emit(StringName(String(cloth)),str(_figure_dyes.get(cloth,"")),result)
 
 
 func select(key: int) -> void:
@@ -1117,6 +1111,7 @@ func _show_glow() -> void:
 func _shine(node: Node3D, mesh: Mesh) -> void:
 	var glow := MeshInstance3D.new()
 	glow.mesh = mesh
+	glow.set_meta("glow",true)
 	glow.material_override = _glow_skin
 	node.add_child(glow)
 	_glows.append(glow)

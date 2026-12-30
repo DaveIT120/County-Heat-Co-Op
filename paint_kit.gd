@@ -182,10 +182,12 @@ static func hex(text: String) -> Variant:
 	return Color(value)
 
 
+## Das Aufleuchten des gewählten Teils (paint_view.gd) hängt mit am Modell und darf die Nummern nicht verschieben.
 static func pieces(root: Node) -> Array[MeshInstance3D]:
 	var result: Array[MeshInstance3D] = []
 	for part: MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
-		result.append(part)
+		if not part.has_meta("glow"):
+			result.append(part)
 	return result
 
 

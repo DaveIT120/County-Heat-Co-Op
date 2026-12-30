@@ -464,8 +464,8 @@ func set_shirt(outfit: Dictionary, plain_color: Color, style := 0, dyes := {}, m
 			Coat.palm(palm,Coat.design(dyes,outfit.get(&"gloves",&"")) if _gloved else {},i,model)
 	var trousers: StringName = outfit.get(&"pants",&"")
 	var shoes: StringName = outfit.get(&"shoes",&"")
-	_leg_cloth.albedo_color = Outfits.color(trousers,dyes) if trousers!=&"" else _skin[0].albedo_color
-	_leg_shoe.albedo_color = Outfits.color(shoes,dyes) if shoes!=&"" else _skin[0].albedo_color
+	_leg_cloth.albedo_color = Coat.design(dyes,trousers).get(1,Outfits.color(trousers,dyes)) if trousers!=&"" else _skin[0].albedo_color
+	_leg_shoe.albedo_color = Coat.design(dyes,shoes).get(0,Outfits.color(shoes,dyes)) if shoes!=&"" else _skin[0].albedo_color
 	if is_instance_valid(_wrist_watch):
 		Kit.dress(_wrist_watch,Coat.design(dyes,clock),true)
 

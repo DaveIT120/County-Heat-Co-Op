@@ -776,7 +776,7 @@ func set_outfit(outfit: Dictionary, dyes: Variant = null) -> void:
 			_vest_mesh = null
 		if Outfits.item(vest).get("slot") == &"vest":
 			_vest_mesh = Props.pivot(_vest_root, Vector3.ZERO)
-			Clothes.vest(_vest_mesh, vest)
+			Clothes.vest(_vest_mesh, vest, _dyes)
 	var top_hat: bool = outfit.get(&"headwear",&"")==&"vespers_hat"
 	if top_hat and not is_instance_valid(_heist_hat):
 		_heist_hat = Props.pivot(_head,Vector3(0,0.275,0.016))

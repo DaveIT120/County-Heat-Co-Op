@@ -7,7 +7,7 @@ const Kit := preload("res://paint_kit.gd")
 const Body := preload("res://crew_body_rig.gd")
 const NAMES := {
 	&"shirt":["Rumpf","Linker Ärmel","Rechter Ärmel","Kragen und Details"],
-	&"pants":["Hüfte","Linkes Bein","Rechtes Bein"],
+	&"pants":["Hüfte","Linkes Bein","Rechtes Bein","Flicken und Fransen"],
 	&"shoes":["Linker Schuh","Rechter Schuh","Sohlen"],
 	&"gloves":["Linker Handschuh","Rechter Handschuh"],
 }
@@ -53,12 +53,19 @@ static func parts(model: Node3D, slot: StringName) -> Array[Dictionary]:
 				if is_instance_valid(extra) and extra.visible:
 					var joint: Node = extra.get_parent()
 					for part in ([extra] if extra is MeshInstance3D else Kit.pieces(extra)):
-						result.append({"node":part,"rest":rests.get(joint,Transform3D.IDENTITY)*Kit.rest_of(part,joint),"places":{0:3},"single":true})
+						if not _skin_shows(part,model):
+							result.append({"node":part,"rest":rests.get(joint,Transform3D.IDENTITY)*Kit.rest_of(part,joint),"places":{0:3},"single":true})
 		&"pants":
 			_skins(result,rests,model._hips,{Body.PANTS:0,Body.SEAM:0})
 			for i in 2:
 				_skins(result,rests,model._thighs[i],{Body.PANTS:1+i,Body.SEAM:1+i})
 				_skins(result,rests,model._shins[i],{Body.PANTS:1+i,Body.SEAM:1+i})
+			for extra in model._pants_extras:
+				if is_instance_valid(extra) and not extra.is_queued_for_deletion() and extra.visible:
+					var joint: Node = extra.get_parent()
+					for part in ([extra] if extra is MeshInstance3D else Kit.pieces(extra)):
+						if not _skin_shows(part,model):
+							result.append({"node":part,"rest":rests.get(joint,Transform3D.IDENTITY)*Kit.rest_of(part,joint),"places":{0:3},"single":true})
 		&"shoes":
 			for i in 2:
 				_skins(result,rests,model._shins[i],{Body.SHOE:i,Body.SOLE:2})
@@ -72,6 +79,11 @@ static func parts(model: Node3D, slot: StringName) -> Array[Dictionary]:
 				for index in pieces.size():
 					result.append({"node":pieces[index],"rest":Kit.rest_of(pieces[index],root),"places":{0:index},"single":true})
 	return result
+
+
+## Haut, die durch ein Loch im Stoff schaut, wird nicht mitgefärbt.
+static func _skin_shows(part: MeshInstance3D, model: Node3D) -> bool:
+	return part.material_override==model._skin_material or part.has_meta("char_source") and part.get_meta("char_source")==model._skin_material
 
 
 ## Stücke mit eigenem Modell.

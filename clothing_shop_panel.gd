@@ -160,14 +160,6 @@ func _dye_box() -> void:
 	open.pressed.connect(func(): world.open_cloth_paint(chosen))
 	_detail.add_child(open)
 	_text(_detail,"Jedes Teil einzeln färben, Muster auflegen und Aufkleber anbringen.",12,Color("#8fa3a5"),true)
-	if gear.dyes.has(chosen) or gear.dyes.has(preload("res://crew_coat.gd").key(chosen)):
-		var reset := Button.new()
-		reset.focus_mode = FOCUS_NONE
-		reset.text = "Wie ab Werk (gratis)"
-		reset.pressed.connect(func():
-			gear.style(chosen,"",{})
-			_fill())
-		_detail.add_child(reset)
 
 
 func _text(parent: Node, value: String, size_of: int, tint: Color, wrap := false) -> Label:

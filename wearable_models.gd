@@ -578,12 +578,12 @@ static func _tanks(root: Node3D, id: StringName) -> void:
 	Props.box(root,Vector3(0.060,0.046,0.040),Vector3(0.058,0.284,-0.162),steel)
 
 
-static func vest(root: Node3D, id: StringName) -> void:
+static func vest(root: Node3D, id: StringName, dyes := {}) -> void:
 	var data := Outfits.item(id)
 	if data.has("air"):
 		_tanks(root,id)
 		return
-	var cloth := Props.material(data.color)
+	var cloth := Props.material(Outfits.color(id,dyes).to_html(false))
 	var webbing := Props.material("#292e2d")
 	var edge := Props.material("#a29c82" if id == &"light_vest" else "#5c6969")
 	var depth := 0.080 if id == &"heavy_vest" else 0.055
