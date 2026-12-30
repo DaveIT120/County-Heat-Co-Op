@@ -33,6 +33,7 @@ func run() -> void:
 	var other: int = mp.get_peers()[0] if host else 1
 	w.motion_peer = other
 	for id in [mp.get_unique_id(),other]: w.players.add_child(w._make_player(id))
+	w.security.gadgets.only = [&"plate",&"turret",&"shutter",&"drone"]
 	w.in_game = true; w._show_panel(null)
 	var guest: int = other if host else mp.get_unique_id()
 	var player: CharacterBody3D = w.players.get_node(str(mp.get_unique_id()))
@@ -43,7 +44,6 @@ func run() -> void:
 	for body in w.players.get_children(): body.appearance = preload("res://county_profiles.gd").sanitize({"id":("a" if body.name==&"1" else "b").repeat(32),"name":"Spieler %s" % body.name})
 	w.gangs.set_physics_process(false); w.fbi._wait = INF; w.villains._tick = INF; w.guests._tick = INF; w.population.set_physics_process(not host)
 	var g: Node3D = w.security.gadgets; var s: Node3D = w.security
-	g.only = [&"plate",&"turret",&"shutter",&"drone"]
 	var site: Node3D = null
 	for candidate in w.city.buildings:
 		if candidate.has_method("uses_generated_rooms") and candidate.uses_generated_rooms() and candidate.profile.difficulty>=6.0 and w.crime.viable(candidate) and g.choose(candidate,0,candidate.generated_floor(0)).size()==4: site = candidate; break
