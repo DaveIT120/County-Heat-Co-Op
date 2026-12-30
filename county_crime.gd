@@ -142,6 +142,90 @@ func unit_on_scene(peer: int) -> void:
 		state.arrived = world.clock.seconds()
 
 
+## Sekunden, die noch gesucht wird, bevor das Entkommen anfängt; -1 = keine Fahndung oder schon auf der Flucht.
+## Solange man gesehen wird, bleibt die Uhr oben stehen.
+func chase_left(peer: int) -> float:
+	var state := _state(peer)
+	if int(state.stars)<=0 or float(state.escape_until)>0.0 or int(heist_locks.get(peer,-1))>0:
+		return -1.0
+	return maxf(0.0,float(state.get("cold_at",0.0))-world.clock.seconds()) if float(state.get("cold_at",0.0))>0.0 else -1.0
+
+
+## Nur Host: Wann ist die Spur kalt? Nur große Sprünge gehen übers Netz, den Rest zählt jeder selbst.
+func _share_chase(peer: int, state: Dictionary, now: float) -> void:
+	var from := maxf(float(state.last_seen),float(state.arrived)) if float(state.arrived)>0.0 else float(state.last_seen)
+	var cold := float(state.since)+RESPONSE_TIME if float(state.arrived)<=0.0 and not state.engaged else from+SEARCH_TIME
+	if absf(cold-float(state.get("cold_at",0.0)))<0.8 and now<cold:
+		return
+	state.cold_at = cold
+	if peer!=multiplayer.get_unique_id() and multiplayer.get_peers().has(peer):
+		_receive_chase.rpc_id(peer,cold)
+
+
+@rpc("authority","call_remote","unreliable_ordered")
+func _receive_chase(cold: float) -> void:
+	_state(multiplayer.get_unique_id()).cold_at = cold
+
+
+## Bestechen: was es kostet, die Fahndung am Telefon verschwinden zu lassen. Jeder weitere Anruf am selben Tag
+## kostet die Hälfte mehr.
+const BRIBE := [0,350,900,2000,4200,8000]
+
+
+func bribe_price(peer: int) -> int:
+	var stars := clampi(wanted(peer),0,5)
+	if stars==0:
+		return 0
+	var state := _state(peer)
+	var again: int = int(state.get("bribes",0)) if int(state.get("bribe_day",-1))==world.clock.day_index() else 0
+	return roundi((150 if nonlethal(peer) else int(BRIBE[stars]))*(1.0+0.5*again)/10.0)*10
+
+
+func request_bribe() -> void:
+	if multiplayer.is_server():
+		_bribe(multiplayer.get_unique_id())
+	else:
+		_ask_bribe.rpc_id(1)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_bribe() -> void:
+	if multiplayer.is_server():
+		_bribe(multiplayer.get_remote_sender_id())
+
+
+func _bribe(peer: int) -> void:
+	var state := _state(peer)
+	var player := world.players.get_node_or_null(str(peer)) as CharacterBody3D
+	var cost := bribe_price(peer)
+	if cost<=0 or not player or player.health<=0:
+		return
+	if heist_locks.has(peer) and int(heist_locks[peer])>0:
+		world.market._workshop_feedback(peer,"„Dafür reicht kein Geld der Welt.“")
+		return
+	if not world.market.pay(peer,cost):
+		world.market._workshop_feedback(peer,"Das kostet $%d. So viel hast du nicht." % cost)
+		return
+	state.bribes = 1+(int(state.get("bribes",0)) if int(state.get("bribe_day",-1))==world.clock.day_index() else 0)
+	state.bribe_day = world.clock.day_index()
+	if peer!=multiplayer.get_unique_id():
+		_bribed.rpc_id(peer,state.bribes,state.bribe_day)
+	drop_calls(peer)
+	state.stars = 0
+	state.traffic = false
+	state.victims = 0
+	state.next_dispatch = 0.0
+	_set_escape(peer,0.0)
+	_publish(peer)
+	world.market._workshop_feedback(peer,"„Welche Akte?“ Die Sterne sind weg. · $%d" % cost)
+
+
+@rpc("authority","call_remote","reliable")
+func _bribed(times: int, day: int) -> void:
+	_state(multiplayer.get_unique_id()).bribes = times
+	_state(multiplayer.get_unique_id()).bribe_day = day
+
+
 func escape_time(stars: int) -> float:
 	return ESCAPE_BASE+ESCAPE_PER_STAR*stars
 
@@ -266,6 +350,8 @@ func can_fire(peer: int, at: Vector3) -> bool:
 ## Meldung an alle Einheiten: Hubschrauber, Streifen, Beamte zu Fuß, Zeugen und Kameras.
 func spot(peer: int, at: Vector3, contact := true) -> void:
 	if multiplayer.is_server() and wanted(peer) > 0:
+		if world.hideout.hides(peer):
+			return
 		var state := _state(peer)
 		if not contact and world.lighting.hidden(peer):
 			# Im Dunkeln verborgen: Gemeldet wird nur die Gegend. Genaueres weiß erst, wer ihn wirklich sieht.
@@ -296,7 +382,7 @@ func _receive_lead(peer: int, at: Vector3, time: float) -> void:
 
 
 func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked := false) -> void:
-	if not multiplayer.is_server() or not masked(peer) or int(heist_locks.get(peer,-1))==0:
+	if not multiplayer.is_server() or not masked(peer) or int(heist_locks.get(peer,-1))==0 or world.hideout.hides(peer):
 		return
 	if is_instance_valid(witness) and ((witness is Citizen and not witness.reports_to_police()) or witness.has_meta("cashier") or world.security.is_subdued(witness)):
 		return
@@ -633,6 +719,8 @@ func _physics_process(delta: float) -> void:
 		player.hud.crime_display(masked(peer),wanted(peer),progress if progress<1.0 else -1.0,
 			clampf((now-call)/CALL_TIME,0.0,1.0) if call>=0.0 else -1.0)
 		player.hud.set_escape(escape_left(peer))
+		var chase := chase_left(peer)
+		player.hud.set_chase(chase,chase>=SEARCH_TIME-1.5)
 		player.hud.set_blue_star(int(nonlethal(peer) or world.traffic_stops.blue(peer)>0))
 
 
@@ -715,6 +803,8 @@ func _tick_host() -> void:
 				state.stars = 0
 			elif now>=float(state.next_area):
 				_guess_area(peer,player,now)
+			if not lost:
+				_share_chase(peer,state,now)
 		if state.stars!=before:
 			state.next_dispatch = 0.0
 			if state.stars==0:
@@ -762,7 +852,7 @@ func _guess_area(peer: int, player: Node3D, now: float) -> void:
 	var error := minf(AREA_ERROR+(now-float(state.escape_start))*AREA_ERROR_GROWTH,AREA_ERROR_MAX)
 	var offset := Vector2.from_angle(randf()*TAU)*error*randf_range(0.45,1.0)
 	# Wer im Dunkeln verborgen ist, wird dort vermutet, wo er zuletzt gesehen wurde.
-	var middle: Vector3 = state.position if world.lighting.hidden(peer) and Vector3(state.position).is_finite() else player.global_position
+	var middle: Vector3 = state.position if (world.lighting.hidden(peer) or world.hideout.hides(peer)) and Vector3(state.position).is_finite() else player.global_position
 	var at := middle+Vector3(offset.x,0,offset.y)
 	_receive_area(peer,at)
 	if not multiplayer.get_peers().is_empty():

@@ -228,6 +228,9 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority() or not input_enabled or health <= 0 or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
+	if field_site.get_parent().hideout.controls(self):
+		field_site.get_parent().hideout.input(event,self)
+		return
 	if gear.interrupt(event):
 		return
 	if is_instance_valid(vehicle) and vehicle.driver_id==multiplayer.get_unique_id() and event.is_action_pressed("vehicle_autopilot"):
@@ -759,6 +762,9 @@ func _physics_process(delta: float) -> void:
 	if tumbling():
 		field_site.get_parent().tumble.drive(self,delta)
 		return
+	if field_site.get_parent().hideout.controls(self):
+		field_site.get_parent().hideout.drive(self,delta)
+		return
 	var heist: Node3D = field_site.get_parent().heist
 	if heist and heist.controls(self):
 		heist.tick_player(self,delta)
@@ -848,6 +854,10 @@ func set_godmode(enabled: bool) -> String:
 
 
 func wake_clock(delta: float) -> void:
+	# Ein Mitspieler mit Weckruf ist unterwegs: noch etwas liegen bleiben.
+	if _respawn_after>0.0 and _respawn_after-delta<=0.4 and _held_dead<field_site.get_parent().stims.WAIT and field_site.get_parent().stims.help_near(self):
+		_held_dead += delta
+		return
 	_respawn_after -= delta
 
 
@@ -869,6 +879,24 @@ func _hit_wound() -> int:
 	return preload("res://county_wounds.gd").fatal(_hit_power,to_local(_hit_at)+Vector3.UP*0.8,_hit_at.distance_to(_hit_from))
 
 
+## So lange wartet der Tod schon auf Hilfe.
+var _held_dead := 0.0
+
+
+## Weckruf: an Ort und Stelle zurück, ohne Krankenhaus. Was herausgefallen ist, liegt daneben.
+func wake_here(amount: int) -> void:
+	_respawn_after = 0.0
+	_held_dead = 0.0
+	_reset_body_health()
+	health = amount
+	hud.health = amount
+	hud.queue_redraw()
+	field_site.get_parent().wounds.clean(self)
+	field_site.get_parent().wounds.lift()
+	if tumbling():
+		field_site.get_parent().tumble.reset_session()
+
+
 func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &"", region: StringName = &"torso") -> void:
 	if not is_multiplayer_authority() or godmode or amount <= 0 or health == 0:
 		return
@@ -877,6 +905,8 @@ func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &
 	# Am Boden liegend nimmt man keinen weiteren Schaden (man verblutet nur, siehe heist_central).
 	if is_downed():
 		return
+	if field_site:
+		amount = maxi(1,roundi(amount*field_site.get_parent().stims.hurt()))
 	var protected := roundi(float(amount) * Outfits.protection(gear.outfit[&"vest"], caliber)) if region == &"torso" else 0
 	var worn: StringName = gear.outfit[&"vest"]
 	if worn!=&"":
@@ -900,10 +930,14 @@ func apply_damage(amount: int, source_position: Vector3, caliber: StringName = &
 	# Tutorialkampf im Intro: Ein Lebenspunkt bleibt immer.
 	if field_site and field_site.get_parent().intro.phase=="fight":
 		loss = mini(loss,health-1)
+	if loss>=health and field_site and field_site.get_parent().stims.save_from_death(self):
+		hud.show_hit(1, source_position, protected)
+		return
 	health -= loss
 	body_health[region] = maxi(0, int(body_health.get(region,100))-loss)
 	if health == 0:
 		_respawn_after = DEATH_TIME
+		_held_dead = 0.0
 		var remains: Node3D = field_site.get_parent().remains
 		remains.begin()
 		gear.drop_death_items()
@@ -1129,16 +1163,22 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 		jump = false
 	var limping := broken.has(&"left_leg") or broken.has(&"right_leg")
 	var burdened: bool = gear.dragging()
+	var stims: Node = field_site.get_parent().stims
+	if stims.on(&"stim_pain"):
+		limping = false
+	if gear.caring() and gear.service_item in [&"bandage",&"first_aid"]:
+		# Beim Verbinden geht man weiter, rennt aber nicht.
+		sprinting = false
 	if limping and not flight:
 		sprinting = false
 	if burdened:
 		sprinting = false
 		jump = false
 	if jump and is_on_floor() and not _crouched and not is_downed():
-		velocity.y = JUMP_SPEED
+		velocity.y = JUMP_SPEED*stims.leap()
 	running = sprinting and not _crouched and not wet
 	var pace := CROUCH_SPEED if _crouched else RUN_SPEED if running else SPEED
-	var movement_speed := pace*(Outfits.run_multiplier(gear.outfit[&"vest"]) if running else Outfits.movement_multiplier(gear.outfit[&"vest"]))*heist_time_scale*(0.58 if burdened else 1.0)*(0.5 if limping and _limps() else 1.0)*float(field_site.get_parent().gangs.powers.pace())*float(field_site.get_parent().villains.pace())
+	var movement_speed: float = pace*(Outfits.run_multiplier(gear.outfit[&"vest"]) if running else Outfits.movement_multiplier(gear.outfit[&"vest"]))*heist_time_scale*(0.58 if burdened else 1.0)*(0.5 if limping and _limps() else 1.0)*float(field_site.get_parent().gangs.powers.pace())*float(field_site.get_parent().villains.pace())*stims.pace()
 	if gear.equipped:
 		movement_speed *= float(gear.Catalog.WEIGHT.get(gear.weapon_id,1.0))
 	if tilt!=0.0:
@@ -1182,7 +1222,9 @@ func _move_local(delta: float, axes: Vector2, jump: bool, crouch_pressed := fals
 	if not airborne and not flight and not wet and velocity.y<=0.0:
 		_step_threshold(velocity.slide(Vector3.UP)*delta)
 	move_and_slide()
-	if airborne and is_on_floor() and not flight and not wet and impact_speed > 9.5:
+	if airborne and is_on_floor() and stims.on(&"stim_jump"):
+		pass
+	elif airborne and is_on_floor() and not flight and not wet and impact_speed > 9.5:
 		var damage := roundi(pow(impact_speed - 9.5, 1.37) * 2.2)
 		apply_damage(damage / 2,global_position, &"", &"left_leg")
 		apply_damage(damage - damage / 2,global_position, &"", &"right_leg")

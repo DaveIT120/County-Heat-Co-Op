@@ -3054,6 +3054,8 @@ func _spawn_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer :
 	var corpse := Ragdoll.new()
 	add_child(corpse)
 	corpse.add_to_group("county_corpses")
+	if peer>0:
+		corpse.set_meta("fallen_player",peer)
 	# Die Leiche übernimmt das Aussehen der Figur (Spieler-Modell oder NPC-Körper).
 	var source: Node3D = null
 	var temporary := false
@@ -3094,8 +3096,11 @@ func _hide_downed_model(player: CharacterBody3D) -> void:
 	var fell := player.global_position
 	var own := player.is_multiplayer_authority()
 	var spent := 0.0
+	player.remove_meta("woken")
 	while is_instance_valid(player) and spent<20.0:
 		if own and player.health>0 or not own and spent>1.5 and player.global_position.distance_to(fell)>3.0 or not own and spent>9.0:
+			break
+		if player.has_meta("woken"):
 			break
 		player.model.hide()
 		spent += get_process_delta_time()

@@ -44,6 +44,8 @@ var _blur: ColorRect
 var _scope_copy: BackBufferCopy
 ## 0 bis 1: wie sehr das Auge am Zielfernrohr ist. Dann kippt beim Lehnen das ganze Bild mit (player.gd).
 var scoped := 0.0
+## Tempo beim Nachladen (Stim „Flinke Finger“)
+var haste := 1.0
 var _scope_view: ColorRect
 var _scope_lens: ColorRect
 var _scope_material: ShaderMaterial
@@ -727,6 +729,8 @@ func update_view(delta: float, visible_view: bool, planar_speed: float, grounded
 		_rig.rotation.z += cant
 		_rig.position.x += moved.x
 		_rig.position.y += moved.y
+	if _timeline and _timeline.is_valid():
+		_timeline.set_speed_scale(haste if action in [&"reload",&"reload_shell"] else 1.0)
 	scoped = 0.0
 	var optical := can_aim and not is_instance_valid(_twin) and _ads_weight > 0.66 and Catalog.OPTICAL_ZOOM.has(_sight)
 	var sniper := _sight in Catalog.SNIPER_OPTICS

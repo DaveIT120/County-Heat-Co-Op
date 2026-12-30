@@ -7,7 +7,7 @@ const TEXT := Color("#f3f2e9")
 const MUTED := Color("#acb9bb")
 const ACCENT := Color("#ffc46b")
 const HIT := Color("#ff655b")
-const SLOT_NAMES := ["Primär", "Sekundär", "Wurfobjekt", "Nahkampf", "Fäuste"]
+const SLOT_NAMES := ["Primär", "Sekundär", "Wurfobjekt", "Nahkampf", "Fäuste", "Medizin"]
 const HIT_DURATION := 1.1
 const INCOMING_DURATION := 1.15
 
@@ -18,7 +18,7 @@ var protected_now := false:
 			protected_now = value
 			queue_redraw()
 var active_slot := 0
-var item_names := PackedStringArray(["Leer", "Leer", "Leer", "Leer", "Bereit"])
+var item_names := PackedStringArray(["Leer", "Leer", "Leer", "Leer", "Bereit", "Leer"])
 var magazine := PackedInt32Array([0, 0])
 var infinite_ammo := false
 var reserve := PackedInt32Array([0, 0])
@@ -108,6 +108,64 @@ func set_blue_star(count: int) -> void:
 	if count!=_blue:
 		_blue = count
 		queue_redraw()
+
+
+## Leute, die die Spürnase durch Wände wittert (stims.gd)
+var scent: Array[Node3D] = []
+## Laufende Stims: [Name, Rest 0 bis 1, Farbe]
+var _stims := []
+
+
+func set_stims(rows: Array) -> void:
+	if rows.is_empty() and _stims.is_empty():
+		return
+	_stims = rows
+	queue_redraw()
+
+
+func _draw_stims(at: Vector2) -> void:
+	for i in _stims.size():
+		var row: Array = _stims[i]
+		var spot := at - Vector2(0, i * 24.0)
+		_pen.draw_rect(Rect2(spot, Vector2(140, 21)), PANEL)
+		_pen.draw_rect(Rect2(spot + Vector2(0, 18), Vector2(140.0 * float(row[1]), 3)), Color(row[2]))
+		_label(spot + Vector2(8, 14), str(row[0]), 12, Color(row[2]), 124)
+
+
+## Fortschritt beim Heilen, -1 = nichts. moving: Man darf dabei laufen.
+var _care := -1.0
+var _care_title := ""
+
+
+func set_care(share: float, title: String, _moving := true) -> void:
+	if share==_care:
+		return
+	_care = share
+	_care_title = title
+	_live.queue_redraw()
+
+
+func _draw_care(center: Vector2) -> void:
+	var plate := center + Vector2(-105, 62)
+	_pen.draw_rect(Rect2(plate, Vector2(210, 34)), PANEL)
+	_pen.draw_rect(Rect2(plate + Vector2(8, 23), Vector2(194, 6)), Color("#404b50"))
+	_pen.draw_rect(Rect2(plate + Vector2(8, 23), Vector2(194.0 * clampf(_care, 0.0, 1.0), 6)), Color("#81dcaf"))
+	_label(plate + Vector2(8, 16), _care_title, 13, TEXT, 150)
+	_label(plate + Vector2(168, 16), "%d %%" % roundi(_care * 100.0), 13, MUTED, 40)
+
+
+## Sekunden, bis die Suche ins Entkommen übergeht (-1 = nicht gesucht), sicher = gerade gesehen.
+var _chase := -1.0
+var _chase_hot := false
+
+
+func set_chase(left: float, hot: bool) -> void:
+	var next := ceilf(left) if left>=0.0 else -1.0
+	if next==_chase and hot==_chase_hot:
+		return
+	_chase = next
+	_chase_hot = hot
+	_live.queue_redraw()
 
 
 ## Sekunden bis zum Entkommen (-1 = keine Flucht). Gezeichnet wird auf der schnellen Ebene.
@@ -255,6 +313,17 @@ func _label(pos: Vector2, value: String, pixels: int, color: Color, width := -1.
 	_pen.draw_string(ThemeDB.fallback_font, pos, value, HORIZONTAL_ALIGNMENT_LEFT, width, pixels, color)
 
 
+## Lange Namen kleiner schreiben statt abschneiden (bis 10 Punkt).
+var _fits := {}
+func _fitting(value: String, pixels: int, width: float) -> int:
+	if not _fits.has(value):
+		if _fits.size()>200:
+			_fits.clear()
+		var wide := ThemeDB.fallback_font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x
+		_fits[value] = pixels if wide<=width else maxi(10,floori(pixels*width/wide))
+	return _fits[value]
+
+
 func _bearing(origin: Vector3) -> Vector2:
 	var view := get_viewport().get_camera_3d()
 	var forward := -view.global_basis.z if view else -player.global_basis.z
@@ -305,6 +374,13 @@ func _draw_awareness(center: Vector2, scale_factor: float) -> void:
 			_pen.draw_colored_polygon(PackedVector2Array([lens+Vector2(4,0),lens+Vector2(8,-4),lens+Vector2(8,4)]),ink)
 	var camera := get_viewport().get_camera_3d()
 	if camera:
+		for actor in scent:
+			if is_instance_valid(actor) and actor.health>0 and not camera.is_position_behind(actor.global_position):
+				# Spürnase: Umriss durch die Wand.
+				var foot := camera.unproject_position(actor.global_position)/scale_factor
+				var head := camera.unproject_position(actor.global_position+Vector3.UP*1.75)/scale_factor
+				var tall := maxf(6.0,foot.y-head.y)
+				_pen.draw_rect(Rect2(Vector2(foot.x-tall*0.17,head.y),Vector2(tall*0.34,tall)),Color("#ff6a5a") if actor.get("uniform") else Color("#4ff0d0"),false,1.5)
 		for actor in hearing_cues:
 			if not is_instance_valid(actor) or actor.health<=0:
 				continue
@@ -333,6 +409,12 @@ func _draw_live() -> void:
 		_draw_awareness(center,scale_factor)
 	if not _scope_only:
 		_draw_hits(center, area)
+	if _care>=0.0:
+		_draw_care(center)
+	if _chase>=0.0 and _escape<0.0 and county_visible and not _scope_only:
+		var tag := Vector2(area.x/2-76.0,_alert_top()+31.0)
+		_pen.draw_rect(Rect2(tag,Vector2(152,21)),PANEL)
+		_pen.draw_string(ThemeDB.fallback_font,tag+Vector2(0,15),"VERFOLGUNG  %d:%02d" % [int(_chase)/60,int(_chase)%60],HORIZONTAL_ALIGNMENT_CENTER,152,13,Color("#ff5a3c") if _chase_hot else Color("#ffc46b"))
 	if _escape>=0.0 and county_visible and not _scope_only:
 		var plate := Vector2(area.x/2-76.0,_alert_top()+(31.0 if _masked or _wanted>0 or _blue>0 else 0.0))
 		_pen.draw_rect(Rect2(plate,Vector2(152,21)),PANEL)
@@ -382,6 +464,9 @@ func _draw() -> void:
 			var nav: Node3D = player.field_site.get_parent().waypoints if is_instance_valid(player) and player.field_site else null
 			# Mit Wegpunkt steht der Kompass in der Mitte: dann nur so breit, wie links davon Platz ist.
 			var wide := minf(168.0,area.x*0.5-126.0-306.0) if nav and nav.marker.is_finite() else 168.0
+			if _wanted>0 or _blue>0 or _masked:
+				# Die Sterne stehen in der Mitte: bis dorthin, nicht darunter.
+				wide = minf(wide,area.x*0.5-84.0-300.0)
 			_pen.draw_rect(Rect2(Vector2(300,34),Vector2(wide,26)), PANEL)
 			_label(Vector2(310,52),"Welt %d" % world_progress.level,14,Color("#a8e08a"),52)
 			if wide>160.0:
@@ -462,25 +547,26 @@ func _draw() -> void:
 		if armor_full>0:
 			_pen.draw_rect(Rect2(hp + Vector2(12, -9), Vector2(150.0*armor/armor_full, 3)), Color("#5aa8ff"))
 
-	var slots := Vector2(area.x - 544, area.y - 78)
+	var slots := Vector2(area.x - 650, area.y - 78)
 	for i in SLOT_NAMES.size():
 		var pos := slots + Vector2(i * 106, 0)
 		_pen.draw_rect(Rect2(pos, Vector2(102, 60)), PANEL)
 		if i == active_slot:
 			_pen.draw_rect(Rect2(pos, Vector2(102, 3)), ACCENT)
 		_label(pos + Vector2(8, 24), SLOT_NAMES[i], 12, ACCENT if i == active_slot else MUTED,74)
-		var shortcut := Bindings.display_name(Bindings.SLOT_ACTIONS[i])
+		var shortcut := Bindings.display_name(Bindings.SLOT_ACTIONS[i] if i < 5 else &"use_medicine")
 		if shortcut.length() <= 3:
 			_label(pos + Vector2(84, 24), shortcut, 12, MUTED, 16)
-		_label(pos + Vector2(8, 47), item_names[i], 15, TEXT, 86)
+		_label(pos + Vector2(8, 47), item_names[i], _fitting(item_names[i],15,88.0), TEXT, 90)
 	var detail := "Wurfobjekte  × %d" % throwables
 	if active_slot >= 3:
 		detail = item_names[active_slot]
 	if active_slot < 2:
 		var title := calibers[active_slot] if not calibers[active_slot].is_empty() else "Munition"
 		detail = "%s  ·  ∞" % title if infinite_ammo and not calibers[active_slot].is_empty() else "%s  ·  %d / %d" % [title, magazine[active_slot], reserve[active_slot]]
-	_pen.draw_rect(Rect2(slots + Vector2(270, -31), Vector2(256, 28)), PANEL)
-	_label(slots + Vector2(280, -11), detail, 15, TEXT, 238)
+	_draw_stims(slots + Vector2(0, -31))
+	_pen.draw_rect(Rect2(slots + Vector2(376, -31), Vector2(256, 28)), PANEL)
+	_label(slots + Vector2(386, -11), detail, 15, TEXT, 238)
 
 
 func _draw_hits(center: Vector2, area: Vector2) -> void:

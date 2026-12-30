@@ -548,3 +548,14 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - Schattenklinge and the FBI shadow appear about once every 14 game days (`county_villains.gd rare`, saved in the checkpoint).
 - Voice chat stops when a player is dead (`voice_chat.gd silenced`). Someone who is only down can still call for help.
 - Test: `tests/scope_race_and_more.gd`, `tests/street_race.gd`.
+
+## Stims, medicine slot, hiding, chase clock (0.10)
+- Healing (`player_gear.gd use_medicine`) shows a meter and does not stop you walking. Only shooting, switching or similar input cancels it, the item is then kept (`interrupt`, `_while_moving`).
+- Belt slot 4 is medicine on X: tap uses it, hold X and scroll changes the kind. Contents: `stims.gd MEDICINE`.
+- Stims: table `stims.gd STIMS`, items in `city_valuables.gd`, found in the loot pools of `property_profile.gd`, sold at the hospital desk (`hospital_panel.gd`, `county_market.gd buy_medicine`, only inside the hospital). Several can run at once.
+- "Weckruf" brings a dead teammate back on the spot. Other machines only know that someone is dead through `stims.gd down(peer)`; `player.health` of a remote player always stays 100. If a teammate nearby carries one, the dead player waits up to 16 s longer.
+- Loadouts only keep guns the player may buy at his level (`loadouts.gd _drop_locked`). Found guns can always be used.
+- Bribe: phone, police contact, `county_crime.gd BRIBE`. Every further time on the same day costs 50 % more.
+- Chase clock: `chase_left` runs down while nobody sees you, then the escape timer starts. `chase_music.gd` fades to `chase_calm.ogg` during the escape (made from chase.ogg with `tools/music/make_calm_chase.py`).
+- Hiding (`hideout.gd`): every container of `county_body_storage.gd KINDS` and car boots. A new kind needs a row in `SPOTS` (eye, body height, look limits, opening, chance to be searched) and a shape in `hide_view.gdshader`. The player really sits inside, so nobody sees him. Officers within 3.2 m may look inside; whoever was seen climbing in is always pulled out.
+- Test: `tests/stims_and_hiding.gd`, two players: `tests/stims_coop.gd`.

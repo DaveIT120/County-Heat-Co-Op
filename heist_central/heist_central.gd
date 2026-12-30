@@ -2172,6 +2172,8 @@ func _show_notice(message: String) -> void:
 ## Nach BLEED_OUT Sekunden – oder wenn niemand mehr steht – verblutet man (wie bisher: Aufwachen in der Bar).
 const BLEED_OUT := 75.0
 const REVIVE_TIME := 5.0
+## Mit einem Weckruf (stims.gd) in der Tasche.
+const REVIVE_FAST := 0.8
 const REVIVE_HEALTH := 45
 const REVIVE_REACH := 1.9
 var _revive_hold := 0.0
@@ -2258,7 +2260,7 @@ func _handle_down(peer: int,player: CharacterBody3D,action: String,value: Varian
 				return
 			var target: int = int(job.target)
 			var hurt := _player(target)
-			if not is_downed(target) or not hurt or now-float(job.start)<REVIVE_TIME-0.3 or hurt.global_position.distance_to(player.global_position)>REVIVE_REACH+0.6:
+			if not is_downed(target) or not hurt or now-float(job.start)<(REVIVE_FAST if world.stims.can_wake(peer) else REVIVE_TIME)-0.3 or hurt.global_position.distance_to(player.global_position)>REVIVE_REACH+0.6:
 				return
 			quest.revive.erase(peer)
 			quest.downed.erase(target)
@@ -2378,9 +2380,13 @@ func _tick_revive(delta: float) -> void:
 					_revive_hold = 0.0
 					request("revive_start",target)
 				_revive_hold += delta
-				progress = clampf(_revive_hold/REVIVE_TIME,0.0,1.0)
+				var needed := REVIVE_FAST if me.gear.inventory.count(&"stim_revive")>0 else REVIVE_TIME
+				progress = clampf(_revive_hold/needed,0.0,1.0)
 				text = "Spritze setzen … %s" % _crew_name(target)
-				if _revive_hold>=REVIVE_TIME:
+				if _revive_hold>=needed:
+					if needed==REVIVE_FAST:
+						me.gear.inventory.remove(&"stim_revive",1)
+						me.gear._refresh()
 					request("revive_done",target)
 					_revive_target = 0
 					_revive_hold = 0.0

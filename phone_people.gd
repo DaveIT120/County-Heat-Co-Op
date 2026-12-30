@@ -37,7 +37,7 @@ func refresh() -> void:
 	var book: RefCounted = quests.bonds()
 	if not book:
 		return
-	var now := str([person,quests.active,quests.offers.get(person,[]),book.met.keys(),book.points,quests.tracked,world.clock.day_index(),world.tipoff.state() if person=="" else {}])
+	var now := str([person,quests.active,quests.offers.get(person,[]),book.met.keys(),book.points,quests.tracked,world.clock.day_index(),[world.tipoff.state(),world.crime.bribe_price(multiplayer.get_unique_id()),world.market.account(multiplayer.get_unique_id()).money] if person=="" else {}])
 	if now==_stamp:
 		return
 	_stamp = now
@@ -101,6 +101,15 @@ func _police() -> void:
 	row.pressed.connect(func():
 		world.tipoff.request_call()
 		_stamp = "")
+	var peer := multiplayer.get_unique_id()
+	var cost: int = world.crime.bribe_price(peer)
+	if cost>0:
+		var bribe := _row("★","Fahndung verschwinden lassen · $%d" % cost,"„Für den richtigen Betrag habe ich hier nie eine Akte gesehen.“  Alle Sterne weg, sofort.",Color("#ffd23e"))
+		bribe.name = "Bestechen"
+		bribe.disabled = int(world.market.account(peer).money)<cost
+		bribe.pressed.connect(func():
+			world.crime.request_bribe()
+			_stamp = "")
 
 
 func _one(quests: Node3D, book: RefCounted) -> void:

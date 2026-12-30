@@ -415,7 +415,7 @@ func _populate() -> void:
 			_button(storage, "Verstauen " + Catalog.item(gear.held_item).name, trunk.deposit.bind(gear,-1))
 		trunk.measure()
 		_storage_grid(storage, "Inventar · Stapel zum Verstauen anklicken", gear.inventory, false)
-		if range(4).any(func(place): return _belt_index(place)>=0):
+		if range(5).any(func(place): return _belt_index(place)>=0):
 			_belt_slots(storage,true)
 		_storage_grid(storage, "%s · Anklicken zum Einstecken" % van.title if home else "Tasche · Anklicken zum Einstecken" if bag_storage else "Handschuhfach · Anklicken zum Einstecken" if trunk.cabin else "Kofferraum · Anklicken zum Einstecken", trunk.inventory, true)
 		if trade:
@@ -518,7 +518,12 @@ func _populate() -> void:
 		health.add_theme_color_override("font_color",Color("#6fe09e") if gear.player.health>30 else Color("#ff6658"))
 
 
-const BELT := ["Primär","Sekundär","Wurfobjekt","Nahkampf"]
+const BELT := ["Primär","Sekundär","Wurfobjekt","Nahkampf","Medizin"]
+const Stims := preload("res://stims.gd")
+
+
+static func _place_key(place: int) -> String:
+	return Bindings.display_name(&"use_medicine") if place==4 else str(place+1)
 
 
 func _belt_index(place: int) -> int:
@@ -534,7 +539,7 @@ func _belt_slots(parent: Container, to_trunk := false) -> void:
 	var column: Container = HBoxContainer.new() if to_trunk else VBoxContainer.new()
 	column.add_theme_constant_override("separation",6)
 	parent.add_child(column)
-	for place in 4:
+	for place in 5:
 		var index := _belt_index(place)
 		var item: StringName = gear.inventory.slots[index].item if index>=0 else &""
 		var spec := Catalog.item(item) if item!=&"" else {}
@@ -559,14 +564,14 @@ func _belt_slots(parent: Container, to_trunk := false) -> void:
 		icon.self_modulate.a = 1.0 if index>=0 else 0.0
 		row.add_child(icon)
 		if to_trunk:
-			box.tooltip_text = "%d · %s" % [place+1,str(spec.get("name","leer"))]
+			box.tooltip_text = "%s · %s" % [_place_key(place),str(spec.get("name","leer"))]
 		else:
 			var words := VBoxContainer.new()
 			words.mouse_filter = MOUSE_FILTER_IGNORE
 			words.size_flags_horizontal = SIZE_EXPAND_FILL
 			words.add_theme_constant_override("separation",0)
 			row.add_child(words)
-			_label(words,"%d · %s" % [place+1,BELT[place]],11).add_theme_color_override("font_color",Color("#93a5a7"))
+			_label(words,"%s · %s" % [_place_key(place),BELT[place]],11).add_theme_color_override("font_color",Color("#93a5a7"))
 			var count: int = gear.inventory.count(item) if index>=0 else 0
 			var title := _label(words,str(spec.get("name","leer"))+(" ×%d" % count if count>1 else ""),12)
 			title.add_theme_color_override("font_color",tint if index>=0 else Color("#6f8082"))
@@ -582,14 +587,17 @@ func _belt_slots(parent: Container, to_trunk := false) -> void:
 			if to_trunk:
 				trunk.deposit(gear,index)
 			elif event.double_click:
-				gear.hold_slot(index)
+				if place==4:
+					if gear.use_medicine(index): close_requested.emit()
+				else:
+					gear.hold_slot(index)
 			else:
 				_selection = index
 				_populate.call_deferred())
 	# Was gerade nirgends hinpasst, darf nicht unsichtbar werden.
 	for index in gear.inventory.slots.size():
 		var slot: Dictionary = gear.inventory.slots[index]
-		if Inventory.belted(slot) and not range(4).any(func(place): return _belt_index(place)==index):
+		if Inventory.belted(slot) and not range(5).any(func(place): return _belt_index(place)==index):
 			_button(column,"%s · kein Platz" % Catalog.item(slot.item).name,(func(): trunk.deposit(gear,index)) if to_trunk else _drop_slot.bind(index))
 
 
@@ -649,7 +657,11 @@ func _select_item(index: int) -> void:
 			_button(row, "Hand", gear.hold_slot.bind(index))
 		if VehicleParts.is_part(item):
 			_button(row, "Am Auto nutzen", _use_vehicle_part.bind(item))
-		if item in [&"bandage",&"first_aid"]:
+		if item in Stims.MEDICINE and gear.belt_item(4)!=item:
+			_button(row,"Auf Taste %s legen" % Bindings.display_name(&"use_medicine"),func():
+				gear._picks[2] = item
+				gear._refresh())
+		if item in Stims.MEDICINE:
 			_button(row,"Benutzen",func():
 				if gear.use_medicine(index): close_requested.emit())
 		if item==&"blunt":

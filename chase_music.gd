@@ -4,17 +4,23 @@ extends Node
 ## blendet es aus. In Cinematics, in der Bar und während des Bosskampfs auf dem Turm tritt es
 ## zurück, damit Szenen- und Boss-Klänge Platz haben.
 ## Musik: „Chase!“ von Ted Kerr (Wolfgang_), CC0, opengameart.org/node/81088 – siehe assets/audio/SOURCES.md.
+## Sobald der Entkommen-Countdown läuft, blendet es in eine ruhige Fassung desselben Stücks über
+## (tools/music/make_calm_chase.py). Wird man wieder gesehen, kommt das Original zurück.
 ## Fehlt die Datei, bleibt es still.
 
 const TRACK := "res://assets/audio/music/chase.ogg"
+const CALM_TRACK := "res://assets/audio/music/chase_calm.ogg"
 const LOUD := -9.0
+const CALM_LOUD := -7.0
 const SILENT := -60.0
 const FADE_IN := 18.0
 const FADE_OUT := 9.0
 
 var world: Node
 var player := AudioStreamPlayer.new()
+var calm := AudioStreamPlayer.new()
 var _level := SILENT
+var _calm_level := SILENT
 
 
 func setup(game_world: Node) -> void:
@@ -27,6 +33,19 @@ func setup(game_world: Node) -> void:
 			(stream as AudioStreamOggVorbis).loop = true
 		player.stream = stream
 	add_child(player)
+	calm.bus = &"Musik"
+	calm.volume_db = SILENT
+	if ResourceLoader.exists(CALM_TRACK):
+		var soft: AudioStream = load(CALM_TRACK)
+		if soft is AudioStreamOggVorbis:
+			(soft as AudioStreamOggVorbis).loop = true
+		calm.stream = soft
+	add_child(calm)
+
+
+## Läuft gerade der Entkommen-Countdown?
+func escaping() -> bool:
+	return calm.stream!=null and world.crime.escape_left(multiplayer.get_unique_id())>=0.0
 
 
 func wanted() -> bool:
@@ -54,7 +73,15 @@ func wanted() -> bool:
 func _process(delta: float) -> void:
 	if not player.stream:
 		return
-	var on := wanted()
+	var hunted := wanted()
+	var soft := hunted and escaping()
+	_calm_level = move_toward(_calm_level,CALM_LOUD if soft else SILENT,delta*(FADE_IN if soft else FADE_OUT*2.0))
+	calm.volume_db = _calm_level
+	if soft and not calm.playing:
+		calm.play()
+	elif not soft and calm.playing and _calm_level<=SILENT+0.5:
+		calm.stop()
+	var on := hunted and not soft
 	var goal := LOUD if on else SILENT
 	_level = move_toward(_level,goal,delta*(FADE_IN if on else FADE_OUT))
 	player.volume_db = _level

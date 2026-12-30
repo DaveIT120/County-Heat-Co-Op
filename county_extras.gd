@@ -209,7 +209,7 @@ func run_from(record: Dictionary, delta: float, danger: Vector3, speed: float, l
 func sees(actor: Node3D, player: CharacterBody3D, reach: float, wide := false) -> bool:
 	var eye := actor.global_position+Vector3.UP*1.4
 	var target: Vector3 = player.global_position+Vector3.UP*0.3
-	if player.health<=0 or eye.distance_to(target)>reach:
+	if player.health<=0 or world.hideout.controls(player) or eye.distance_to(target)>reach:
 		return false
 	if not wide and (-actor.global_basis.z).dot(eye.direction_to(target))<0.05:
 		return false

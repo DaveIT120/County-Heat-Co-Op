@@ -32,7 +32,8 @@ var weapon_id: StringName
 var _weapons: Dictionary = {}
 var _assigned: Array[StringName] = [&"", &""]
 ## Wurfgeschoss (Platz 3) und Nahkampfwaffe (Platz 4), die man griffbereit trägt; &"" = automatisch, &"-" = keins.
-var _picks: Array[StringName] = [&"",&""]
+var _picks: Array[StringName] = [&"",&"",&""]
+const Stims := preload("res://stims.gd")
 var attachments: Dictionary:
 	get:
 		var parts: Dictionary = _weapons.get(weapon_id, {}).get("parts", {})
@@ -160,7 +161,16 @@ func empty_hands() -> void:
 	_refresh()
 
 
+## Medizin-Taste: antippen benutzt, halten und Mausrad wechselt.
+var _medicine_held := false
+var _medicine_turned := false
+
+
 func handle_input(event: InputEvent) -> bool:
+	if _medicine_held and (event.is_action_pressed("zoom_in") or event.is_action_pressed("zoom_out")):
+		_medicine_turned = true
+		cycle_medicine(-1 if event.is_action_pressed("zoom_in") else 1)
+		return true
 	if event.is_action_pressed("zoom_in") or event.is_action_pressed("zoom_out"):
 		if step_option(-1 if event.is_action_pressed("zoom_in") else 1):
 			return true
@@ -200,7 +210,12 @@ func handle_input(event: InputEvent) -> bool:
 	elif event.is_action_pressed("inspect_weapon"):
 		inspect()
 	elif event.is_action_pressed("use_medicine"):
-		use_medicine()
+		_medicine_held = true
+		_medicine_turned = false
+	elif event.is_action_released("use_medicine") and _medicine_held:
+		_medicine_held = false
+		if not _medicine_turned:
+			use_medicine()
 	elif event.is_action_pressed("holster"):
 		set_equipped(not equipped)
 	elif wants_aim() and (event.is_action_pressed("zoom_in") or event.is_action_pressed("zoom_out")):
@@ -299,7 +314,7 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 	if available and site and _focus==&"" and site.get_parent().get("heist"):
 		_focus = site.get_parent().heist.nearby_focus(player)
 	_cleanable = available and site and not driving and not dragging() and not carrying_cargo() and site.get_parent().gore.reachable(player)!=0
-	_gather_options(available and site!=null and not site.get_parent().brawl.mine(),driving)
+	_gather_options(available and site!=null and not site.get_parent().hideout.controls(player) and not site.get_parent().brawl.mine(),driving)
 	if _take_pressed and available and not _finish_off():
 		_interact()
 	available = available and not busy()
@@ -339,6 +354,8 @@ func update_gear(delta: float, planar_speed: float, grounded: bool) -> void:
 		if not locked():
 			_zoom(42.0 if _laser_zoom else Catalog.BASE_FOV,0.16)
 		player.third_person_camera.fov = 53.0 if _laser_zoom else Catalog.BASE_FOV
+	rig.haste = site.get_parent().stims.hands() if site else 1.0
+	player.hud.set_care(service_pose.x if caring() else -1.0,str(Catalog.item(service_item).name) if caring() else "",caring() and player.health>0)
 	rig.hand_drag = Vector3.ZERO
 	if boxing:
 		fists.pose = site.get_parent().brawl.pose()
@@ -524,6 +541,9 @@ func _finish_off() -> bool:
 	if _finisher==&"throw_out":
 		site.focused_car.request_control(&"throw_out")
 		return true
+	if _finisher==&"hide":
+		site.get_parent().hideout.request(player)
+		return true
 	if _finisher==&"drop_body":
 		site.get_parent().bodies.request_release(false)
 		return true
@@ -582,7 +602,8 @@ func _interact() -> void:
 		site.get_parent().open_clothing(_focus==&"clothing_mirror")
 		return
 	if _focus==&"hospital_desk":
-		site.get_parent().market.hospital_treat()
+		site.get_parent().hospital_panel.refresh()
+		site.get_parent()._show_panel(site.get_parent().hospital_panel)
 		return
 	if _focus==&"buy_dealer_car":
 		site.focused_car.request_control(_focus)
@@ -711,6 +732,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 				list.append({"id":StringName("vent:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			if world.quests.findable(player)!="":
 				list.append({"id":&"find","key":use,"text":"Fund mitnehmen","sign":"box"})
+		if free and player.input_enabled and world.hideout.near(player):
+			list.append({"id":&"hide","key":use,"text":"%s: Kein Platz zum Verstecken" % world.hideout.label() if world.hideout.occupied() else "Verstecken (%s)" % world.hideout.label(),"sign":"box"})
 		if free and player.input_enabled and world.alleys.beggar(player):
 			list.append({"id":&"give","key":use,"text":"$%d geben" % world.alleys.GIFT,"sign":"hand"})
 		if _cleanable:
@@ -790,7 +813,7 @@ func _focus_label() -> String:
 		return "[%s] Paket aufheben" % Bindings.display_name(&"interact")
 	if _focus==&"hospital_desk":
 		var cost: int = site.get_parent().market.hospital_price(player)
-		return "[%s] %s" % [Bindings.display_name(&"interact"),"Behandeln lassen · $%d" % cost if cost>0 else "Am Empfang fragen"]
+		return "[%s] %s" % [Bindings.display_name(&"interact"),"Behandlung und Medizin · $%d" % cost if cost>0 else "Medizin und Stims kaufen"]
 	if _focus==&"clothing_mirror":
 		return "[%s] Kleidung färben" % Bindings.display_name(&"interact")
 	if _focus==&"clothing_shop":
@@ -890,6 +913,9 @@ func request_vehicle_service(item: StringName, wheel := -1) -> String:
 
 ## Verband: ein Knochen und etwas Gesundheit. Erste-Hilfe-Kasten: alles, sogar ein neuer Arm.
 func use_medicine(index := -1) -> bool:
+	var ready := belt_item(4)
+	if index<0 and Stims.STIMS.has(ready):
+		index = inventory.slots.find_custom(func(slot): return slot.item==ready)
 	if index<0:
 		var wanted := [&"first_aid",&"bandage"] if player.lost_arm or player.broken.size()>1 else [&"bandage",&"first_aid"]
 		for item: StringName in wanted:
@@ -897,9 +923,9 @@ func use_medicine(index := -1) -> bool:
 				if index<0 and inventory.slots[i].item==item:
 					index = i
 		if index<0:
-			notice("Du hast keinen Verband und keinen Erste-Hilfe-Kasten.")
+			notice("Du hast nichts zum Heilen dabei.")
 			return false
-	if index>=inventory.slots.size() or not inventory.slots[index].item in [&"bandage",&"first_aid"]:
+	if index>=inventory.slots.size() or not inventory.slots[index].item in Stims.MEDICINE:
 		return false
 	if busy() or activity_pose().x>=0.0 or player.health<=0 or carrying_cargo() or player.tumbling() or player.is_downed() or player.lean>0.0:
 		return false
@@ -907,7 +933,13 @@ func use_medicine(index := -1) -> bool:
 	if item==&"bandage" and player.lost_arm and player.broken.is_empty() and player.health>=100:
 		notice("Ein Verband reicht nicht für einen Arm. Du brauchst einen Erste-Hilfe-Kasten.")
 		return false
-	if player.health>=100 and player.broken.is_empty() and not player.lost_arm:
+	var stim := Stims.STIMS.has(item)
+	if stim:
+		var reason: String = site.get_parent().stims.refuse(item,player)
+		if reason!="":
+			notice(reason)
+			return false
+	elif player.health>=100 and player.broken.is_empty() and not player.lost_arm:
 		notice("Dir fehlt nichts.")
 		return false
 	if inventory.remove_from_slot(index,1)!=1:
@@ -918,12 +950,31 @@ func use_medicine(index := -1) -> bool:
 	_play_sound(&"cloth")
 	var animation := create_tween()
 	_care = animation.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	animation.tween_property(self,"service_pose:x",1.0,2.4 if item==&"bandage" else 4.2)
+	animation.tween_property(self,"service_pose:x",1.0,Stims.seconds_for(item))
 	animation.tween_callback(func():
 		end_service_pose()
 		if player.health>0:
-			player.treat(item))
+			if stim:
+				site.get_parent().stims.inject(item,player)
+			else:
+				player.treat(item)
+		_refresh())
 	return true
+
+
+## Gerade beim Verbinden oder Spritzen.
+func caring() -> bool:
+	return service_pose.y==-14.0 and service_pose.x>=0.0 and service_item!=&""
+
+
+## Mausrad bei gehaltener Taste: nächstes Stück im Medizin-Slot.
+func cycle_medicine(step: int) -> void:
+	var have := Stims.MEDICINE.filter(func(id): return inventory.count(id)>0)
+	if have.is_empty():
+		return
+	_picks[2] = have[posmod(have.find(belt_item(4))+step,have.size())]
+	_play_sound(&"aim")
+	_refresh()
 
 
 func light_blunt(index: int) -> bool:
@@ -1136,6 +1187,8 @@ func activity_pose() -> Vector2:
 
 
 func activity_blocks_movement() -> bool:
+	if caring():
+		return false
 	return _controlled_activity_pose().x>=0.0
 
 
@@ -1499,8 +1552,9 @@ func _fire() -> void:
 		accuracy *= 0.67
 	if player.running:
 		accuracy *= 1.8
-	if player.broken.has(&"left_arm") or player.broken.has(&"right_arm"):
+	if (player.broken.has(&"left_arm") or player.broken.has(&"right_arm")) and not site.get_parent().stims.on(&"stim_pain"):
 		accuracy *= 1.7
+	accuracy *= site.get_parent().stims.spread()
 	if player.lost_arm:
 		accuracy *= 1.4 if int(spec.slot)==1 else 2.2
 	if player.third_person:
@@ -1508,6 +1562,7 @@ func _fire() -> void:
 	site.fire(player, accuracy, weapon_id, attachments.barrel == &"suppressor")
 	rig.kick()
 	var kick := 0.012 if attachments.barrel == &"brake" else (0.047 if spec.pellets > 1 else 0.030)
+	kick *= site.get_parent().stims.spread()
 	player.camera.rotation.x = minf(player.camera.rotation.x + kick, player.MAX_PITCH)
 	if player.lean>0.0:
 		player._seat_pitch = minf(player._seat_pitch+kick,player.MAX_PITCH)
@@ -1552,21 +1607,30 @@ func interrupt(event: InputEvent) -> bool:
 		return false
 	if rig.action==&"inspect":
 		# Beim Ansehen darf man sich frei bewegen, umschauen und die Lampe schalten.
-		for free: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"jump",&"crouch",&"fly_down",&"fly_boost",&"lean_left",&"lean_right",&"lean_far",&"toggle_camera",&"cycle_camera_view",&"toggle_flashlight",&"zoom_in",&"zoom_out",&"property_info"]:
-			if event.is_action(free):
-				return false
+		if _while_moving(event):
+			return false
 		rig.cancel_action()
 		return event.is_action("inspect_weapon")
 	if site.get_parent().gore.clean_progress(player.get_multiplayer_authority())>=0.0:
 		site.get_parent().gore.request_stop()
 		return event.is_action("interact")
 	if _care and _care.is_running() and service_pose.y in [-14.0,-17.0]:
+		# Beim Heilen bewegt man sich frei. Nur Schießen, Waffe wechseln und Ähnliches bricht ab.
+		if _while_moving(event) or event.is_action("voice_talk"):
+			return false
 		_care.kill()
 		if service_pose.y==-14.0 and service_item!=&"":
 			inventory.add(service_item,1)
 		end_service_pose()
 		_refresh()
 		return event.is_action("use_medicine")
+	return false
+
+
+static func _while_moving(event: InputEvent) -> bool:
+	for free: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"jump",&"crouch",&"fly_down",&"fly_boost",&"lean_left",&"lean_right",&"lean_far",&"toggle_camera",&"cycle_camera_view",&"toggle_flashlight",&"zoom_in",&"zoom_out",&"property_info"]:
+		if event.is_action(free):
+			return true
 	return false
 
 
@@ -1707,7 +1771,7 @@ func drop_death_items() -> void:
 	_set_carried_item(&"")
 	for index in range(inventory.slots.size()-1,-1,-1):
 		remove_for_transfer(index)
-	_picks = [&"",&""]
+	_picks = [&"",&"",&""]
 
 
 ## Erst beim Aufwachen: Bis dahin trägt die Leiche alles, was man anhatte.
@@ -1738,10 +1802,15 @@ func remove_for_transfer(index: int) -> void:
 
 
 ## Was in Platz 1 bis 4 (index 0 bis 3) steckt, sonst &"".
+## Was in die Plätze 3 bis 5 passt: Wurfobjekte, Nahkampf, Medizin.
+static func _belt_kinds(index: int) -> Array:
+	return Catalog.THROWN.keys() if index==2 else Catalog.Valuables.MELEE if index==3 else Stims.MEDICINE
+
+
 func belt_item(index: int) -> StringName:
 	if index<2:
 		return _assigned[index]
-	var kinds: Array = Catalog.THROWN.keys() if index==2 else Catalog.Valuables.MELEE
+	var kinds := _belt_kinds(index)
 	if held_item in kinds and not carrying_cargo():
 		_picks[index-2] = held_item
 	var pick := _picks[index-2]
@@ -1759,8 +1828,8 @@ func belt_item(index: int) -> StringName:
 func _belt_free(item: StringName) -> bool:
 	if Catalog.WEAPONS.has(item):
 		return _assigned[Catalog.weapon(item).slot]==&"" and inventory.count(item)==0
-	for index in 2:
-		var kinds: Array = Catalog.THROWN.keys() if index==0 else Catalog.Valuables.MELEE
+	for index in 3:
+		var kinds := _belt_kinds(index+2)
 		if item in kinds:
 			return _picks[index]!=&"-" and not kinds.any(func(other): return inventory.count(other)>0)
 	return false
@@ -1771,7 +1840,7 @@ func _arrange_belt() -> void:
 	if not inventory.belt_free.is_valid():
 		inventory.belt_free = _belt_free
 	var worn: Array[StringName] = []
-	for index in 4:
+	for index in 5:
 		worn.append(belt_item(index))
 	# Je Platz ein Stück. Erst herausnehmen, dann das alte zurücklegen.
 	var done := {}
@@ -1790,7 +1859,7 @@ func _arrange_belt() -> void:
 
 ## Kommt dieses Stück in seinen Platz, muss das bisherige in den Rucksack passen.
 func _can_swap(item: StringName) -> bool:
-	var place: int = int(Catalog.weapon(item).slot) if Catalog.WEAPONS.has(item) else 2 if Catalog.THROWN.has(item) else 3 if item in Catalog.Valuables.MELEE else -1
+	var place: int = int(Catalog.weapon(item).slot) if Catalog.WEAPONS.has(item) else 2 if Catalog.THROWN.has(item) else 3 if item in Catalog.Valuables.MELEE else 4 if item in Stims.MEDICINE else -1
 	var old := belt_item(place) if place>=0 else &""
 	if old==&"" or old==item:
 		return true
@@ -1881,6 +1950,8 @@ func _refresh() -> void:
 		bomb = &"grenade"
 	var grenades := inventory.count(bomb)
 	var blade := belt_item(3)
+	var cure := belt_item(4)
+	player.hud.item_names[5] = "Leer" if cure==&"" else "%d× %s" % [inventory.count(cure),str(Stims.STIMS[cure][3]) if Stims.STIMS.has(cure) else "Verband" if cure==&"bandage" else "Erste Hilfe"]
 	player.hud.item_names[3] = "Leer" if blade==&"" else str(Catalog.item(blade).name)
 	player.set_throwables(Catalog.THROWN[bomb][0], grenades)
 	changed.emit()

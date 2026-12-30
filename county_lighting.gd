@@ -315,6 +315,8 @@ func has_light(observer: Node3D) -> bool:
 
 ## Höchste Entfernung, aus der dieser Beobachter den Spieler erkennen kann.
 func sight_limit(observer: Node3D, peer: int) -> float:
+	if world.hideout.hides(peer):
+		return 0.0
 	return DARK_REACH if hidden(peer) and not has_light(observer) else INF
 
 

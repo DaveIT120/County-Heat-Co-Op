@@ -24,21 +24,21 @@ static func make(seed_value: int, kind: String) -> Dictionary:
 
 # Hospitals, galleries and casinos share loot with existing professional and collector sites.
 const POOLS := {
-	"house":[&"bandage",&"gold_watch",&"jewelry_box",&"laptop",&"game_console",&"silver_cutlery",&"television",&"vintage_guitar",&"collector_card",&"cash_bundle",&"antique_clock",&"bat",&"hammer",&"pan",&"cleaver"],
-	"villa":[&"first_aid",&"pearl_necklace",&"jewelry_box",&"wall_safe",&"ming_vase",&"bronze_statue",&"scarab_amulet",&"antique_coin",&"electric_bike",&"small_painting",&"katana"],
-	"police":[&"first_aid",&"police_badge",&"evidence_usb",&"radio_handset",&"locked_dossier",&"bodycam_dock",&"police_armor",&"medical_case",&"baton"],
+	"house":[&"bandage",&"gold_watch",&"jewelry_box",&"laptop",&"game_console",&"silver_cutlery",&"television",&"vintage_guitar",&"collector_card",&"cash_bundle",&"antique_clock",&"bat",&"hammer",&"pan",&"cleaver",&"stim_speed",&"stim_pain"],
+	"villa":[&"first_aid",&"pearl_necklace",&"jewelry_box",&"wall_safe",&"ming_vase",&"bronze_statue",&"scarab_amulet",&"antique_coin",&"electric_bike",&"small_painting",&"katana",&"stim_second",&"stim_quiet"],
+	"police":[&"first_aid",&"police_badge",&"evidence_usb",&"radio_handset",&"locked_dossier",&"bodycam_dock",&"police_armor",&"medical_case",&"baton",&"stim_aim",&"stim_tough"],
 	"dealer":[&"luxury_car_key",&"gold_watch",&"drill_set",&"electric_bike"],
-	"garage":[&"bandage",&"crowbar",&"hammer",&"hatchet",&"sledge",&"pitchfork",&"prod",&"torque_wrench",&"luxury_car_key",&"drill_set",&"catalytic_converter",&"chainsaw",&"sport_engine",&"electric_bike"],
-	"office":[&"first_aid",&"laptop",&"server_drives",&"locked_dossier",&"medical_case",&"surgery_set",&"ultrasound",&"defibrillator",&"blood_cooler",&"microscope"],
+	"garage":[&"bandage",&"crowbar",&"hammer",&"hatchet",&"sledge",&"pitchfork",&"prod",&"torque_wrench",&"luxury_car_key",&"drill_set",&"catalytic_converter",&"chainsaw",&"sport_engine",&"electric_bike",&"stim_power"],
+	"office":[&"first_aid",&"laptop",&"server_drives",&"locked_dossier",&"medical_case",&"surgery_set",&"ultrasound",&"defibrillator",&"blood_cooler",&"microscope",&"stim_reload",&"stim_sense"],
 	"bank":[&"gold_ingot",&"deposit_box",&"coin_album",&"cash_bundle",&"briefcase",&"antique_coin"],
 	"jeweler":[&"diamond_ring",&"ruby_necklace",&"gold_watch",&"gold_ingot",&"pearl_necklace",&"scarab_amulet"],
-	"hotel":[&"casino_chips",&"aged_whisky",&"hotel_safe",&"roulette_wheel",&"vintage_guitar",&"cash_bundle"],
-	"market":[&"cigarette_carton",&"till_drawer",&"collector_card",&"grow_box",&"game_console",&"cash_bundle"],
-	"fuel":[&"cigarette_carton",&"till_drawer",&"cash_bundle",&"torque_wrench",&"drill_set"],
+	"hotel":[&"casino_chips",&"aged_whisky",&"hotel_safe",&"roulette_wheel",&"vintage_guitar",&"cash_bundle",&"stim_sober",&"stim_quiet"],
+	"market":[&"cigarette_carton",&"till_drawer",&"collector_card",&"grow_box",&"game_console",&"cash_bundle",&"stim_speed",&"stim_sober"],
+	"fuel":[&"cigarette_carton",&"till_drawer",&"cash_bundle",&"torque_wrench",&"drill_set",&"stim_speed"],
 	"clothing":[&"cash_bundle",&"till_drawer",&"gold_watch"],
-	"firehouse":[&"first_aid",&"bandage",&"hatchet",&"crowbar",&"torque_wrench",&"drill_set"],
-	"hospital":[&"first_aid",&"bandage",&"medical_case",&"surgery_set",&"ultrasound",&"defibrillator",&"blood_cooler",&"microscope"],
-	"cafe":[&"aged_whisky",&"cash_bundle",&"till_drawer",&"silver_cutlery"]
+	"firehouse":[&"first_aid",&"bandage",&"hatchet",&"crowbar",&"torque_wrench",&"drill_set",&"stim_regen",&"stim_jump"],
+	"hospital":[&"first_aid",&"bandage",&"medical_case",&"surgery_set",&"ultrasound",&"defibrillator",&"blood_cooler",&"microscope",&"stim_health",&"stim_regen",&"stim_revive",&"stim_team",&"stim_pain",&"stim_full"],
+	"cafe":[&"aged_whisky",&"cash_bundle",&"till_drawer",&"silver_cutlery",&"stim_sober"]
 }
 
 

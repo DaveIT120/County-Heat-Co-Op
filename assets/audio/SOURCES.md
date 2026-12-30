@@ -25,6 +25,7 @@ The project ships mono WAV edits of these recordings. The edits select individua
 | Electric train arrival | Mihacappy, [trainarrive.wav](https://freesound.org/people/Mihacappy/sounds/828151/) | CC0 |
 | Train door warning and departure | Johan_G, [Stockholm commuter train from platform.wav](https://freesound.org/people/Johan_G/sounds/496169/) | CC0 |
 | Chase music (Fahndung) | Ted Kerr (Wolfgang_), [Chase!](https://opengameart.org/node/81088), `assets/audio/music/chase.ogg` | CC0 |
+| Ruhige Fassung beim Entkommen | aus „Chase!“ (Ted Kerr, CC0) abgeleitet mit `tools/music/make_calm_chase.py`: `assets/audio/music/chase_calm.ogg` | CC0 |
 | Radio in der ersten Wohnung | selbst komponiert und gerechnet mit `tools/music/make_radio.py`: Regenfenster, Mitternachtskaffee, Morgensonne | eigenes Werk |
 | Boxring: Publikum, Jubel, Glocke (`ring_crowd`, `ring_cheer`, `ring_bell`) | selbst gerechnet mit `tools/music/make_ring.py` | eigenes Werk |
 | Katalog-Meldung (`unlock`, `unlock_big`) | selbst gerechnet mit `tools/music/make_unlock.py` | eigenes Werk |

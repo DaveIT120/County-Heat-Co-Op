@@ -227,6 +227,19 @@ func _leave() -> void:
 		player._set_third_person(player.third_person)
 
 
+## Aufgeweckt, bevor es vorbei war: Vorhang auf, Blick zurück.
+func lift() -> void:
+	if _tween:
+		_tween.kill()
+	_title.modulate.a = 0.0
+	_under.modulate.a = 0.0
+	_tween = create_tween()
+	_tween.tween_property(_shade,"color:a",0.0,0.5)
+	_tween.tween_callback(_shade.hide)
+	if _watching>=0.0:
+		_leave()
+
+
 ## Schwarzer Vorhang mit einem Wort. after: Sekunden bis zum Abblenden, hold: so lange bleibt es stehen.
 func curtain(word: String, tint: Color, below := "", after := 0.0, fade := 0.7, hold := 2.2) -> void:
 	if _tween:

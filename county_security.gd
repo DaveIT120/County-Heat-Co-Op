@@ -1158,6 +1158,8 @@ func _heard(path: NodePath, at: Vector3, until: float, activity: String) -> void
 
 
 func footfall(loud: bool) -> void:
+	if world.stims.on(&"stim_quiet"):
+		return
 	if multiplayer.is_server():
 		_footfall(multiplayer.get_unique_id(),loud)
 	elif loud:

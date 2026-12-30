@@ -114,6 +114,9 @@ var plan_editor: PanelContainer
 var power: Node3D
 var voice: Node
 var voice_menu: Control
+var stims: Node
+var hideout: Node3D
+var hospital_panel: Control
 var sleep_picker: Control
 var wounds: Node3D
 var storage: Node3D
@@ -247,6 +250,12 @@ func _ready() -> void:
 	traffic_stops.name = "TrafficStops"
 	add_child(traffic_stops)
 	traffic_stops.setup(self)
+	stims = preload("res://stims.gd").new()
+	add_child(stims)
+	stims.setup(self)
+	hideout = preload("res://hideout.gd").new()
+	add_child(hideout)
+	hideout.setup(self)
 	voice = preload("res://voice_chat.gd").new()
 	add_child(voice)
 	power = preload("res://county_power.gd").new()
@@ -461,6 +470,10 @@ func _ready() -> void:
 	voice_hud.chat = voice
 	$Interface.add_child(voice_hud)
 	$Interface.move_child(voice_hud,0)
+	hospital_panel = preload("res://hospital_panel.gd").new()
+	$Interface.add_child(hospital_panel)
+	hospital_panel.setup(self)
+	hospital_panel.closed.connect(_show_panel.bind(null))
 	voice_menu = preload("res://voice_menu.gd").new()
 	$Interface.add_child(voice_menu)
 	voice_menu.setup(voice)
@@ -1516,6 +1529,7 @@ func _show_panel(panel: Control) -> void:
 	settings_menu.visible = panel == settings_menu
 	binding_menu.visible = panel == binding_menu
 	voice_menu.visible = panel == voice_menu
+	hospital_panel.visible = panel == hospital_panel
 	field_menu.visible = panel == field_menu
 	service_dialog.visible = panel == service_dialog
 	car_manager.visible = panel == car_manager
@@ -1830,6 +1844,8 @@ func _start_solo(message: String) -> void:
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()
+	stims.reset_session()
+	hideout.reset_session()
 	fbi.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
@@ -1900,6 +1916,8 @@ func _host(peer: ENetMultiplayerPeer = null) -> void:
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()
+	stims.reset_session()
+	hideout.reset_session()
 	fbi.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
@@ -1971,6 +1989,8 @@ func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()
+	stims.reset_session()
+	hideout.reset_session()
 	fbi.reset_session()
 	world_xp.reset_session()
 	tanks.reset_session()
@@ -2239,6 +2259,8 @@ func _roster_ready(roster: Array) -> void:
 		security.sync_test_sites(peer_id)
 		security.gadgets.sync_peer(peer_id)
 		vents.sync_peer(peer_id)
+		stims.sync_peer(peer_id)
+		hideout.sync_peer(peer_id)
 		casino.lounge.sync(peer_id)
 		population.sync_response(peer_id)
 		clock.sync_clock.rpc_id(peer_id,clock.minutes,clock.seconds())

@@ -154,8 +154,9 @@ func _ask_save(kit: Dictionary, index: int) -> void:
 
 func _save(peer: int, raw: Dictionary, index: int) -> void:
 	var kit := clean(raw)
+	var skipped := _drop_locked(peer,kit)
 	if empty(kit):
-		world.market._workshop_feedback(peer,"Du trägst nichts, was man speichern könnte.")
+		world.market._workshop_feedback(peer,"Du trägst nichts, was man speichern könnte." if skipped.is_empty() else "%s: gefunden, aber für dich noch nicht zu kaufen. Das kommt nicht ins Loadout." % ", ".join(skipped))
 		return
 	var wallet: Dictionary = world.market.account(peer)
 	var list: Array = wallet.get("loadouts",[]).duplicate(true)
@@ -168,7 +169,17 @@ func _save(peer: int, raw: Dictionary, index: int) -> void:
 		list.append(kit)
 	wallet["loadouts"] = list
 	world.market._publish(peer,wallet)
-	world.market._workshop_feedback(peer,"Loadout „%s“ gespeichert." % kit.name)
+	world.market._workshop_feedback(peer,"Loadout „%s“ gespeichert.%s" % [kit.name,"" if skipped.is_empty() else " Ohne %s: Die kannst du noch nicht kaufen." % ", ".join(skipped)])
+
+
+## Waffen über dem eigenen Level darf man finden und benutzen, aber nicht nachkaufen: raus aus dem Loadout.
+func _drop_locked(peer: int, kit: Dictionary) -> PackedStringArray:
+	var names := PackedStringArray()
+	for i in range(kit.guns.size()-1,-1,-1):
+		if not world.market.may_buy(peer,kit.guns[i].item):
+			names.append(str(Catalog.item(kit.guns[i].item).name))
+			kit.guns.remove_at(i)
+	return names
 
 
 func remove(index: int) -> void:
@@ -212,6 +223,10 @@ func _order(peer: int, key: String, index: int) -> void:
 	if index<0 or index>=list.size():
 		return
 	var kit := clean(list[index])
+	_drop_locked(peer,kit)
+	if empty(kit):
+		world.market._workshop_feedback(peer,"Davon kannst du noch nichts kaufen.")
+		return
 	world.furniture.ship(peer,key,{"loadout:%s" % kit.name:1},price(kit),kit)
 
 

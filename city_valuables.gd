@@ -12,6 +12,22 @@ const MELEE := [&"knife", &"brass_knuckles", &"flashlight", &"baton", &"bat", &"
 const ITEMS := {
 	&"bandage":["Verband",5,Vector2i.ONE,1,"Heilt einen gebrochenen Knochen und 30 Gesundheit.",15],
 	&"first_aid":["Erste-Hilfe-Kasten",2,Vector2i.ONE,3,"Heilt alle Brüche, die ganze Gesundheit und näht sogar einen Arm wieder an.",60],
+	&"stim_speed":["Stim: Renner",4,Vector2i.ONE,2,"25 Sekunden lang deutlich schneller auf den Beinen.",45],
+	&"stim_health":["Stim: Lebenssaft",4,Vector2i.ONE,2,"Sofort 60 Gesundheit, auch über 100 hinaus.",60],
+	&"stim_regen":["Stim: Nachtschwester",4,Vector2i.ONE,2,"Heilt 24 Sekunden lang nach und nach.",50],
+	&"stim_revive":["Stim: Weckruf",2,Vector2i.ONE,3,"Holt einen gefallenen Mitspieler an Ort und Stelle zurück und hebt Leute am Boden sofort auf.",140],
+	&"stim_second":["Stim: Zweite Luft",2,Vector2i.ONE,4,"Fängt 90 Sekunden lang einen tödlichen Treffer ab.",170],
+	&"stim_tough":["Stim: Dickhaut",4,Vector2i.ONE,3,"22 Sekunden lang 40 % weniger Schaden.",70],
+	&"stim_power":["Stim: Faustkeil",4,Vector2i.ONE,2,"35 Sekunden lang schlägst du fast doppelt so hart zu.",55],
+	&"stim_aim":["Stim: Ruhige Hand",4,Vector2i.ONE,3,"35 Sekunden lang kaum Streuung und Rückstoß.",65],
+	&"stim_reload":["Stim: Flinke Finger",4,Vector2i.ONE,2,"40 Sekunden lang viel schneller nachladen.",50],
+	&"stim_quiet":["Stim: Samtpfote",4,Vector2i.ONE,3,"45 Sekunden lang hört niemand deine Schritte.",70],
+	&"stim_sense":["Stim: Spürnase",4,Vector2i.ONE,3,"25 Sekunden lang siehst du Leute in der Nähe durch Wände.",80],
+	&"stim_jump":["Stim: Sprungfeder",4,Vector2i.ONE,2,"30 Sekunden lang höher springen und ohne Schaden landen.",40],
+	&"stim_pain":["Stim: Schmerzfrei",4,Vector2i.ONE,1,"60 Sekunden lang stören dich Knochenbrüche nicht.",40],
+	&"stim_team":["Stim: Runde Kraft",3,Vector2i.ONE,3,"60 Gesundheit für dich und alle Mitspieler in zehn Metern.",100],
+	&"stim_sober":["Stim: Katerkiller",4,Vector2i.ONE,1,"Macht auf der Stelle nüchtern.",20],
+	&"stim_full":["Stim: Volle Ladung",1,Vector2i.ONE,5,"15 Sekunden Renner, Dickhaut, Faustkeil und Nachtschwester auf einmal.",300],
 	&"boltcutter":["Bolzenschneider",1,Vector2i(2,1),1,"Öffnet markierte Stellen am Militärzaun.",130],
 	&"island_sample":["Hawaii-Stoffmuster",1,Vector2i.ONE,2,"Beim Schwarzmarkt-Händler für den Kleidungskatalog abgeben.",0],
 	&"tailor_sample":["Muster des Schneiders",1,Vector2i.ONE,3,"Beim Schwarzmarkt-Händler für den Kleidungskatalog abgeben.",0],
@@ -141,6 +157,13 @@ static func model(root: Node3D,id: StringName) -> void:
 			Props.box(root,Vector3(0.055,0.006,0.075),Vector3(0.045,-0.047,0),Props.material("#ece7da"))
 			for bar in [Vector3(0.036,0.012,0.004),Vector3(0.012,0.036,0.004)]:
 				Props.box(root,bar,Vector3(0,0,0.039),Props.material("#c9302c"))
+		&"stim_speed",&"stim_health",&"stim_regen",&"stim_revive",&"stim_second",&"stim_tough",&"stim_power",&"stim_aim",&"stim_reload",&"stim_quiet",&"stim_sense",&"stim_jump",&"stim_pain",&"stim_team",&"stim_sober",&"stim_full":
+			var juice := Props.material(load("res://stims.gd").STIMS[id][2],0.1,0.3)
+			var shell := Props.material("#dfe6e8",0.1,0.35)
+			for part: Array in [[0.021,0.085,0.0,juice],[0.024,0.012,0.046,shell],[0.024,0.012,-0.046,shell],[0.009,0.050,0.075,dark],[0.020,0.008,0.102,dark],[0.0035,0.050,-0.075,brass]]:
+				var piece := Props.cylinder(root,part[0],part[1],Vector3(0,0,part[2]),part[3])
+				piece.rotation.x = PI*0.5
+			Props.box(root,Vector3(0.062,0.008,0.010),Vector3(0,0,0.053),shell)
 		&"first_aid":
 			Props.box(root,Vector3(0.26,0.17,0.10),Vector3.ZERO,Props.material("#c9302c"))
 			Props.box(root,Vector3(0.09,0.020,0.025),Vector3(0,0.098,0),dark)

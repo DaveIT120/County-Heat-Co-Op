@@ -590,6 +590,42 @@ func price(item: StringName) -> int:
 	return 110+135*weapon_level(item)
 
 
+func medicine_price(item: StringName) -> int:
+	const Stims := preload("res://stims.gd")
+	return int(Stims.STIMS[item][1]) if Stims.STIMS.has(item) else int(MEDICINE.get(item,0))
+
+
+## Verbandszeug und Stims am Empfang des Krankenhauses.
+func buy_medicine(item: StringName) -> void:
+	if multiplayer.is_server():
+		_sell_medicine(multiplayer.get_unique_id(),item)
+	else:
+		_request_medicine.rpc_id(1,item)
+
+
+@rpc("any_peer","call_remote","reliable")
+func _request_medicine(item: StringName) -> void:
+	if multiplayer.is_server():
+		_sell_medicine(multiplayer.get_remote_sender_id(),item)
+
+
+func in_hospital(player: Node3D) -> bool:
+	var clinic: Node3D = world.population._destinations.get("hospital")
+	return is_instance_valid(clinic) and clinic.inside_footprint(player.global_position,1.0)
+
+
+func _sell_medicine(peer: int, item: StringName) -> void:
+	var player: CharacterBody3D = world.field_site._pickup_player(peer)
+	if not player or player.health<=0 or medicine_price(item)<=0 or not in_hospital(player) or not pay(peer,medicine_price(item)):
+		return
+	_hand_over(peer,item,1)
+
+
+## Darf man diese Waffe überhaupt kaufen? Benutzen darf man jede, die man findet.
+func may_buy(peer: int, item: StringName) -> bool:
+	return level(peer)>=weapon_level(item)
+
+
 func _in_gun_store(player: Node3D) -> bool:
 	if gun_store:
 		return gun_store.inside_footprint(player.global_position,0.5) and absf(gun_store.to_local(player.global_position).y)<4.0

@@ -50,7 +50,7 @@ func run() -> void:
 	check([gear.belt_item(0),gear.belt_item(1),gear.belt_item(2),gear.belt_item(3)]==[&"light_carbine",&"pistol",&"grenade",&"knife"],"vier Plätze belegt")
 	check(bag.used_cells()==2,"nur Uhr und zweite Granate im Raster (%d)" % bag.used_cells())
 	var menu = w.field_menu; menu.open(gear,false); w._show_panel(menu); await frames(4)
-	var boxes: Array = menu.find_children("Platz*","PanelContainer",true,false); check(boxes.size()==4 and boxes.all(func(b): return b.global_position.x>menu.find_children("*","SubViewportContainer",true,false)[0].global_position.x),"vier Kästen rechts neben der Figur")
+	var boxes: Array = menu.find_children("Platz*","PanelContainer",true,false); check(boxes.size()==5 and boxes.all(func(b): return b.global_position.x>menu.find_children("*","SubViewportContainer",true,false)[0].global_position.x),"fünf Kästen (1 bis 4 und X) rechts neben der Figur")
 	await shot("inventar"); menu._selection = menu._belt_index(3); menu._populate(); await frames(3); await shot("inventar_messer")
 	gear.unequip_slot(3); await frames(2); check(gear.belt_item(3)==&"" and bag.used_cells()==3 and bag.count(&"knife")==1,"Messer in den Rucksack")
 	gear.hold_item(&"knife"); await frames(2); check(gear.belt_item(3)==&"knife" and bag.used_cells()==2,"in die Hand nehmen steckt es wieder in Platz 4")

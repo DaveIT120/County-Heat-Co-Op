@@ -110,7 +110,7 @@ func _resolve(peer: int, direction: Vector3, heavy: bool) -> void:
 		if population != null and collider.health>0 and not collider.uniform and site.get_parent().crime.masked(peer):
 			population.vision_alert(collider,peer,from,true)
 	elif collider.is_in_group("county_actor"):
-		var damage := (11 if heavy else 6) + (4 if using_tool else 0)
+		var damage := roundi(((11 if heavy else 6) + (4 if using_tool else 0))*site.get_parent().stims.fists(peer))
 		if collider.receive_strike(damage,from,peer,3.8 if heavy else 2.4,heavy,Arms.blade(held)):
 			site.hit_feedback(peer,&"melee")
 			if population != null:

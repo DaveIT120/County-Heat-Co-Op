@@ -804,7 +804,7 @@ func _land(peer: int, type: int, hand: int, power: float) -> void:
 	elif beat.kind in ["wind","stagger","down"]:
 		loss *= 1.35
 	# Auch der beste Treffer nimmt höchstens ein Sechstel: Niemand geht nach zwei, drei Schlägen zu Boden.
-	loss = minf(loss,float(entry.most)/6.0)
+	loss = minf(loss,float(entry.most)/6.0)*world.stims.fists(peer)
 	entry.hp = maxf(0.0,float(entry.hp)-loss)
 	actor.reaction = 0.0 if lying else 0.30
 	var tilt: float = entry.get("tilt",0.0)
