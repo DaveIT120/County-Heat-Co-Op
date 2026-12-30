@@ -62,6 +62,7 @@ const Coat := preload("res://crew_coat.gd")
 const CrewBody := preload("res://crew_body_rig.gd")
 const MerchantRig := preload("res://merchant_rig.gd")
 const Merchants := preload("res://merchants.gd")
+const Looks := preload("res://looks.gd")
 const KranichRig := preload("res://heist_central/kranich_rig.gd")
 var npc_render := false
 ## Einzeln gerenderte Figuren (Spieler, Bar, Zwischensequenzen) mit Stofftexturen; siehe texture_up().
@@ -144,7 +145,7 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 			# NPCs: direkt am Rumpf, damit alles in dessen MultiMesh landet.
 			_build_lapels(_torso if npc_render else null)
 	if not appearance.is_empty():
-		_torso.scale.x = [1.0,0.89,1.13][int(appearance.get("build",0))]
+		_torso.scale = Looks.TORSO[clampi(int(appearance.get("build",0)),0,5)]
 	_mask = Props.box(_head,Vector3(0.246,0.091,0.086),Vector3(0,0.086,-0.099),Props.material("#25292d"))
 	_mask.hide()
 	_mask_design = Node3D.new()
@@ -180,6 +181,9 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 		var elbow := _pivot(arm, Vector3(0, -0.191, 0))
 		Props.box(elbow, Vector3(0.108, 0.209, 0.112), Vector3(0, -0.101, 0), _shirt_material if int(appearance.get("style",0))>0 else skin)
 		Props.box(elbow, Vector3(0.115, 0.101, 0.123), Vector3(0, -0.226, -0.005), skin)
+		if int(appearance.get("build",0))>2:
+			var thick: float = Looks.ARMS[clampi(int(appearance.build),0,5)]
+			arm.scale = Vector3(thick/_torso.scale.x,1.0/_torso.scale.y,thick/_torso.scale.z)
 		_arms.append(arm)
 		_forearms.append(elbow)
 
@@ -207,6 +211,8 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	_service_anchor = _pivot(_forearms[1], Vector3(0, -0.23, -0.067))
 	if response_uniform=="kranich" and KranichRig.available():
 		KranichRig.new().dress(self)
+	if Looks.fancy(appearance) and not uniformed:
+		Looks.dress(self,appearance,skin.albedo_color,_hair_material.albedo_color)
 	# Fit custom clothes and hair before replacing the base meshes and batching.
 	if appearance.has("women_style"):
 		_style_woman(int(appearance.women_style))
@@ -400,7 +406,9 @@ func _build_face(skin: StandardMaterial3D, police: bool, appearance: Dictionary)
 			var who: Dictionary = Merchants.face(appearance)
 			hair.albedo_color = Color(who.hair)
 			iris.albedo_color = Color(who.eyes)
-		_head.scale.x = [1.0,0.9,1.08][int(appearance.get("face",0))]
+		_head.scale = Looks.HEAD_SCALE[clampi(int(appearance.get("face",0)),0,5)]
+		if int(appearance.get("build",0))>2:
+			_head.scale /= _torso.scale
 	Props.box(_head, Vector3(0.237, 0.232, 0.219), Vector3(0, 0.156, 0), skin)
 	Props.box(_head, Vector3(0.173, 0.059, 0.185), Vector3(0, 0.052, -0.020), skin)
 	for side in [-1, 1]:
@@ -412,7 +420,10 @@ func _build_face(skin: StandardMaterial3D, police: bool, appearance: Dictionary)
 	Props.box(_head, Vector3(0.037, 0.041, 0.036), Vector3(0, 0.143, -0.124), skin)
 	Props.box(_head, Vector3(0.061, 0.008, 0.007), Vector3(0, 0.091, -0.114), lips)
 	face = Face.new()
-	face.setup(_head, skin.albedo_color, hair.albedo_color, int(appearance.get("detail_seed", -1)), appearance.get("face_detail", {}))
+	face.setup(_head, skin.albedo_color, hair.albedo_color, int(appearance.get("detail_seed", 1 if appearance.has("beard") else -1)), Looks.detail(appearance) if appearance.has("beard") else appearance.get("face_detail", {}))
+	if int(appearance.get("cut",0))>2:
+		# Frisur aus dem Baukasten, siehe unten in build().
+		return
 	if not police and int(appearance.get("cut",0))!=2:
 		Props.box(_head, Vector3(0.244, 0.063, 0.246), Vector3(0, 0.257, 0.004), hair)
 		if int(appearance.get("cut",0))==1:
@@ -756,6 +767,7 @@ func set_outfit(outfit: Dictionary, dyes: Variant = null) -> void:
 		if Outfits.item(hat).has("form"):
 			_hat_root = Props.pivot(_head,Vector3.ZERO)
 			Clothes.hat(_hat_root,hat,_dyes)
+	Looks.cover(self,Outfits.item(hat).has("form") or hat==&"vespers_hat",outfit.get(&"shirt",&"")!=&"" or not _bare,Outfits.cut(outfit,_style)!=&"tee")
 	var clock: StringName = outfit.get(&"watch",&"")
 	if clock!=_outfit.get(&"watch",&""):
 		if is_instance_valid(_watch_root):

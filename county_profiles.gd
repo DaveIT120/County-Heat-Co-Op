@@ -87,6 +87,7 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 	var result := {"id":id,"name":display_name}
 	for key in CHOICES:
 		result[key] = clampi(int(raw.get(key,0)),0,CHOICES[key].size()-1) if key in EDITABLE else 0
+	result.merge(preload("res://looks.gd").clean(raw),true)
 	result.boxers = clampi(int(raw.get("boxers",0)),0,BOXERS.size()-1)
 	return result
 
@@ -97,6 +98,9 @@ static func badge(choices: Dictionary) -> Color:
 
 
 static func color(choices: Dictionary, category: String) -> Color:
+	var own := str(choices.get(category+"_c",""))
+	if own.is_valid_html_color():
+		return Color(own)
 	var colors: Array = PALETTES[category]
 	return Color(colors[clampi(int(choices.get(category,0)),0,colors.size()-1)])
 

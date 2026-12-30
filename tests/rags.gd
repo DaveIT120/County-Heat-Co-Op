@@ -43,7 +43,7 @@ func run() -> void:
 	check(p.gear.outfit[&"shirt"]==&"rag_sweater" and p.gear.outfit[&"pants"]==&"rag_jeans" and p.gear.outfit[&"headwear"]==&"rag_beanie" and p.gear.outfit[&"shoes"]==&"","Start als Penner ohne Schuhe")
 	check(Outfits.decode(Outfits.encode(p.gear.outfit))==p.gear.outfit,"Lumpen kommen beim Mitspieler an")
 	check(p.model._shins[0].get_node("Fuss").visible and not p.model._boxers[0].visible,"nackte Füße, Boxershorts unter der Jeans")
-	var home: Dictionary = w.home.get("_choices"); check(home.has("boxers") and not home.has("shirt") and not home.has("style"),"Charaktereditor ohne Kleidung")
+	w.home._editor.open("Test","T",{}); check(not w.home._editor._tabs.get_children().any(func(b): return b.text=="Kleidung"),"Charaktereditor ohne Kleidung"); w.home._editor.hide()
 	var f: Dictionary = w.get_node("Landscape").roads.frontages.filter(func(q): return q.urban)[40]
 	var at: Vector3 = w.population._ground(f.point)+Vector3.UP*0.92
 	p.teleport_on_foot(at+Vector3(0,0.05,6)); await frames(10)

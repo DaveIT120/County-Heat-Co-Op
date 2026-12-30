@@ -152,7 +152,7 @@ func put(id: int, part: Dictionary) -> void:
 			_chunks[key] = {"parts":{},"node":null}
 		_chunks[key].parts[id] = keys[key]
 		_dirty[key] = true
-	if part.k in ["elevator","duct","stairs","ramp","pool"]:
+	if part.k in ["elevator","duct","stairs","ramp","pool","ladder"]:
 		_cutters[id] = part
 		if part.k=="duct":
 			_ducts[Parts.duct_cell(part.at)] = id
@@ -302,7 +302,7 @@ func _near(part: Dictionary) -> Array:
 	if part.k in ["wall","halfwall","glasswall","slab","slab_glass","path"]:
 		var box := Parts.bounds(part).grow(0.05)
 		for id: int in _cutters:
-			if Parts.bounds(_cutters[id]).grow(0.3).intersects(box):
+			if Parts.bounds(_cutters[id]).grow(1.0 if _cutters[id].k=="ladder" else 0.3).intersects(box):
 				found.append(_cutters[id].duplicate(true))
 	return found
 

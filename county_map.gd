@@ -1030,7 +1030,9 @@ func _draw_remains(chart: Rect2) -> void:
 		if _interior.inside_footprint(remains.at) and _interior.floor_for(remains.at)==_floor:
 			Remains.draw_skull(_overlay,_plan_point(chart,_interior.to_local(remains.at)),remains.tint(),0.9)
 		return
-	var point := chart.get_center()+(_xz(remains.at)-_center)*chart.size.x/_span
+	# Liegt es unter der Erde, zeigt die Karte den Eingang dorthin.
+	var door: Vector3 = world.under_guide.entrance(remains.at)
+	var point := chart.get_center()+(_xz(door)-_center)*chart.size.x/_span
 	var inset := chart.grow(-13.0)
 	if expanded and not inset.has_point(point):
 		return
@@ -1454,6 +1456,19 @@ func _draw_canals(chart: Rect2, player: Node3D) -> void:
 		mark.call(there.ladder,Color("#8ee0ad"),"Leiter")
 	for spot in there.downs:
 		mark.call(spot,Color("#ffb07a"),"Ebene %d" % (level+1))
+	# Weg zum Ziel und die eigenen Sachen.
+	var line := PackedVector2Array()
+	for spot: Vector3 in world.under_guide.trail:
+		var at: Vector2 = chart.position+(Vector2(spot.x-there.base.x,spot.z-there.base.z)/float(there.CELL)-region.position)*ratio
+		if chart.has_point(at):
+			line.append(at)
+	if line.size()>1:
+		_overlay.draw_polyline(line,Color("#2a2410"),5.0)
+		_overlay.draw_polyline(line,world.under_guide._paint.albedo_color,2.4)
+	var remains: Node3D = world.remains
+	if remains and remains.state!=0 and canals.level_at(remains.at)==level:
+		var at: Vector2 = chart.position+(Vector2(remains.at.x-there.base.x,remains.at.z-there.base.z)/float(there.CELL)-region.position)*ratio
+		Remains.draw_skull(_overlay,at.clamp(chart.position+Vector2.ONE*8,chart.end-Vector2.ONE*8),remains.tint(),1.0)
 	var dot: Vector2 = chart.position+(here-region.position)*ratio
 	var way := Vector3.FORWARD.rotated(Vector3.UP,player.facing_heading())
 	_overlay.draw_circle(dot,5.0,Color("#14130f"))

@@ -131,6 +131,8 @@ var undercity: Node3D
 var canals: Node3D
 var kuro: Node3D
 var plots: Node3D
+var climbing: Node3D
+var under_guide: Node3D
 var knockout: Node
 var tipoff: Node
 var brawl: Node
@@ -304,6 +306,12 @@ func _ready() -> void:
 	plots = preload("res://plots.gd").new()
 	add_child(plots)
 	plots.setup(self)
+	climbing = preload("res://climbing.gd").new()
+	add_child(climbing)
+	climbing.setup(self)
+	under_guide = preload("res://under_guide.gd").new()
+	add_child(under_guide)
+	under_guide.setup(self)
 	vents = preload("res://county_vents.gd").new()
 	add_child(vents)
 	vents.setup(self)
@@ -1866,6 +1874,8 @@ func _start_solo(message: String) -> void:
 	canals.reset_session()
 	kuro.reset_session()
 	plots.reset_session()
+	climbing.reset_session()
+	under_guide.reset_session()
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()
@@ -1941,6 +1951,8 @@ func _host(peer: ENetMultiplayerPeer = null) -> void:
 	canals.reset_session()
 	kuro.reset_session()
 	plots.reset_session()
+	climbing.reset_session()
+	under_guide.reset_session()
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()
@@ -2017,6 +2029,8 @@ func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
 	canals.reset_session()
 	kuro.reset_session()
 	plots.reset_session()
+	climbing.reset_session()
+	under_guide.reset_session()
 	diving.reset_session()
 	cries.reset_session()
 	vents.reset_session()

@@ -825,6 +825,9 @@ func _physics_process(delta: float) -> void:
 	if field_site and field_site.get_parent().vents.acting(multiplayer.get_unique_id()):
 		field_site.get_parent().vents.drive(self,delta)
 		return
+	if field_site and field_site.get_parent().climbing.acting(multiplayer.get_unique_id()):
+		field_site.get_parent().climbing.drive(self,delta)
+		return
 	if field_site and field_site.get_parent().storage.acting(multiplayer.get_unique_id()):
 		field_site.get_parent().storage.drive(self,delta)
 		return

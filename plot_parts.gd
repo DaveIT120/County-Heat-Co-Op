@@ -201,6 +201,8 @@ static func cutter(part: Dictionary) -> AABB:
 			# Kopffreiheit: Nur der Teil, über dem man sich sonst den Kopf stößt.
 			var free := clampf((size.y-2.9)/size.y,0.0,0.85)
 			return AABB(Vector3(-size.x*0.5,size.y-0.6,-size.z*0.5),Vector3(size.x,0.62,size.z*(1.0-free)))
+		"ladder":
+			return AABB(Vector3(-0.45,1.2,-0.05),Vector3(0.9,size.y-1.15,1.0))
 		"pool":
 			return AABB(Vector3(-size.x*0.5,-0.2,-size.z*0.5),Vector3(size.x,size.y+0.25,size.z))
 	return AABB()
@@ -403,7 +405,7 @@ static func cuts(part: Dictionary, cutters: Array) -> Array[Rect2]:
 	var flat: bool = part.k in ["slab","slab_glass","path"]
 	var own := AABB(Vector3(-size.x*0.5,0,-size.z*0.5),size)
 	for other: Dictionary in cutters:
-		if other.k=="pool" and not flat or other.k in ["stairs","ramp"] and not flat:
+		if other.k=="pool" and not flat or other.k in ["stairs","ramp","ladder"] and not flat:
 			continue
 		var box: AABB = (back*pose(other))*cutter(other)
 		var over := own.intersection(box)

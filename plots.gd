@@ -477,6 +477,58 @@ func _pass(key: String, state: String, wanted: bool, now: float, hold: float) ->
 		_set_state(key,state,false)
 
 
+## Leitern und senkrechte Schächte in der Nähe, für climbing.gd.
+func climbs(at: Vector3) -> Array:
+	var site := site_at(at,2.0) as Site
+	var list := []
+	if not site:
+		return list
+	var local := site.to_local(at)
+	for id: int in site.parts:
+		var part: Dictionary = site.parts[id]
+		if part.k=="ladder" and Vector2(part.at.x-local.x,part.at.z-local.z).length()<2.0:
+			list.append({"title":"Leiter","base":site.to_global(part.at),"high":part.size.y,"out":site.global_basis*(Basis(Vector3.UP,part.yaw)*Vector3.BACK),"gap":0.42,"kind":"ladder"})
+	var cell := Parts.duct_cell(local-Vector3.UP*0.6)
+	for probe: Vector3i in [cell,cell+Vector3i(0,1,0)]:
+		if not site._ducts.has(probe):
+			continue
+		var low := probe
+		var top := probe
+		while site._ducts.has(low+Vector3i(0,-1,0)):
+			low.y -= 1
+		while site._ducts.has(top+Vector3i(0,1,0)):
+			top.y += 1
+		if top.y>low.y:
+			var foot := Vector3(low)*Parts.DUCT
+			list.append({"title":"Schacht","base":site.to_global(foot),"high":(top.y-low.y+1)*Parts.DUCT-0.6,"out":site.global_basis*Vector3.BACK,"gap":0.0,"kind":"duct","cells":true,"reach":0.8})
+		break
+	return list
+
+
+## Aus dem senkrechten Schacht in den Nachbargang (oder durch eine offene Seite hinaus). null, wenn da nichts ist.
+func duct_exit(at: Vector3, look: Vector3) -> Variant:
+	var site := site_at(at,2.0) as Site
+	if not site:
+		return null
+	var local := site.to_local(at)
+	var way := site.global_basis.inverse()*look
+	var base := Parts.duct_cell(local-Vector3.UP*0.5)
+	var best: Variant = null
+	var value := -9.0
+	for up in [0,1,-1]:
+		var cell := base+Vector3i(0,up,0)
+		if not site._ducts.has(cell):
+			continue
+		for side in [0,1,4,5]:
+			var step: Vector3i = Parts.DUCT_WAYS[side]
+			var free: bool = site._ducts.has(cell+step) or int(site.parts[site._ducts[cell]].get("open",0))&(1<<side)
+			var rating := way.dot(Vector3(step))-absf(up)*0.4
+			if free and rating>value:
+				value = rating
+				best = site.to_global(Vector3(cell+step)*Parts.DUCT+Vector3.UP*0.45)
+	return best
+
+
 # ---------------------------------------------------------------- Ablauf
 
 func _process(delta: float) -> void:

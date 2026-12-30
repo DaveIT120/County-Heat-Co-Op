@@ -497,6 +497,9 @@ func _finish_off() -> bool:
 	if String(_finisher).begins_with("kuro:"):
 		site.get_parent().kuro.act(player,String(_finisher).trim_prefix("kuro:"))
 		return true
+	if String(_finisher).begins_with("climb:"):
+		site.get_parent().climbing.start(player,String(_finisher).trim_prefix("climb:"))
+		return true
 	if String(_finisher).begins_with("plot:"):
 		site.get_parent().plots.act(player,String(_finisher).trim_prefix("plot:"))
 		return true
@@ -739,6 +742,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 				list.append({"id":StringName("canal:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			for row in world.kuro.offers(player):
 				list.append({"id":StringName("kuro:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
+			for row in world.climbing.offers(player):
+				list.append({"id":StringName("climb:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			for row in world.plots.offers(player):
 				list.append({"id":StringName("plot:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			for row in world.secret.offers(player):

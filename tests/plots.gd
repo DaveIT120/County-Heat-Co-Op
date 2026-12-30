@@ -117,6 +117,21 @@ func run() -> void:
 		puts[i+1] = part; i += 1
 	plots.change("plot_03","put",[puts]); await settle(tall,2000); check(tall.parts.size()==puts.size(),"alle %d Bauteile stehen (%d)" % [puts.size(),tall.parts.size()])
 	await shot("all",tall,Vector3(0,26,34),Vector3(0,0,0)); await shot("all_near",tall,Vector3(-14,5,-8),Vector3(-18,1,-22)); await shot("all_mid",tall,Vector3(4,6,4),Vector3(-4,1,-10))
-	plots.editor.leave()
+	# Leiter auf ein Dach, Schacht hinauf und hindurchkriechen
+	plots.change("plot_03","cut",[tall.parts.keys()]); var d := Parts.DUCT; puts = {}
+	puts[1] = Parts.fresh("slab",Vector3(0,3.05,0),0.0,Vector3(8,0.2,8)); puts[2] = Parts.fresh("ladder",Vector3(0,0,4.1),0.0,Vector3(0.6,3.25,0.12))
+	puts[3] = Parts.fresh("slab",Vector3(14,3.05,0),0.0,Vector3(6,0.2,6)); puts[4] = Parts.fresh("ladder",Vector3(14,0,0),0.0,Vector3(0.6,3.25,0.12))
+	for n2 in 4: puts[10+n2] = Parts.fresh("duct",Vector3(-10*d,n2*d,0)); 
+	puts[10].open = 1
+	for n2 in 5: puts[20+n2] = Parts.fresh("duct",Vector3((-9+n2)*d,3*d,0))
+	puts[24].open = 1<<4
+	plots.change("plot_03","put",[puts]); await settle(tall,2000); plots.editor.leave(); await frames(3)
+	var climb := func(way: String, n3: int) -> void:
+		w.climbing.start(p,way); Input.action_press("move_forward"); await frames(n3); Input.action_release("move_forward"); await frames(30)
+	await go(tall,Vector3(0,1.0,4.8)); check(w.climbing.offers(p).size()==1,"Leiter wird angeboten"); await climb.call("up",100); check(tall.to_local(p.global_position).y>3.9 and p.is_on_floor(),"über die Leiter aufs Dach (%s)" % tall.to_local(p.global_position))
+	await go(tall,Vector3(14,1.0,0.6)); await climb.call("up",100); check(tall.to_local(p.global_position).y>3.9,"Leiter durch die Decke (%s)" % tall.to_local(p.global_position))
+	await go(tall,Vector3(-10*d,1.0,0)); check(w.climbing.offers(p).size()==1,"Schacht wird angeboten"); p._view_yaw = tall.global_rotation.y-PI*0.5; w.climbing.start(p,"up"); await frames(40); p._view_yaw = tall.global_rotation.y-PI*0.5; p._sync_cameras(); Input.action_press("move_forward"); await frames(150)
+	check(tall.to_local(p.global_position).y>3.0 and p.prone>0.5,"oben im Quergang angekommen (%s)" % tall.to_local(p.global_position)); await frames(560); Input.action_release("move_forward"); await frames(40)
+	check(tall.to_local(p.global_position).x>-3.5*d,"durch den Schacht gekrochen und am Ende heraus (%s)" % tall.to_local(p.global_position))
 	check(Parts.clean({"k":"wall","at":Vector3(500,0,0),"size":Vector3(4,3,0.2),"yaw":0.0,"look":[]},32.0).is_empty(),"außerhalb wird abgelehnt")
 	print("failures: ",failures); quit(failures)

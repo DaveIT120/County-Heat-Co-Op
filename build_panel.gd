@@ -30,6 +30,15 @@ func _ready() -> void:
 	left.custom_minimum_size.x = 300
 	left.add_theme_constant_override("separation",3)
 	add_child(left)
+	if inside and furniture.world.plots.sites.has(key):
+		var plot := Button.new()
+		plot.text = "Grundstück bebauen: Wände, Etagen, Keller …"
+		plot.focus_mode = FOCUS_NONE
+		plot.custom_minimum_size.y = 44
+		plot.pressed.connect(func():
+			furniture.world._show_panel(null)
+			furniture.world.plots.editor.enter(key))
+		left.add_child(plot)
 	if remodel.is_valid():
 		var plan := Button.new()
 		plan.text = "Grundriss umbauen"
