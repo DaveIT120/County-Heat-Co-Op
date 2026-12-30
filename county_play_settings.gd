@@ -10,6 +10,8 @@ static var both_stealth := false
 static var tool_finishes := true
 ## Der Blick federt beim Gehen und Rennen leicht mit.
 static var head_bob := true
+## Beim Ziehen einer Waffe läuft gleich die Ansehen-Animation (player_gear.gd _flourish).
+static var show_draw := false
 const FINISH := ["Nahkampfwaffe ersetzt die Fäuste","Mit den Fäusten"]
 
 
@@ -47,6 +49,17 @@ static func setup(fields: VBoxContainer) -> void:
 	bob.toggled.connect(func(on: bool) -> void:
 		head_bob = on
 		saved.set_value("play","head_bob",on)
+		saved.save(FILE))
+	show_draw = bool(saved.get_value("play","show_draw",false))
+	var show := CheckButton.new()
+	show.text = "Waffe beim Ziehen ansehen"
+	show.tooltip_text = "Spielt die Ansehen-Animation bei jedem Ziehen. Schießen, Zielen und Nachladen brechen sie sofort ab, Laufen nicht."
+	show.button_pressed = show_draw
+	fields.add_child(show)
+	fields.move_child(show,7)
+	show.toggled.connect(func(on: bool) -> void:
+		show_draw = on
+		saved.set_value("play","show_draw",on)
 		saved.save(FILE))
 	tool_finishes = bool(saved.get_value("play","tool_finishes",true))
 	var heading := Label.new()

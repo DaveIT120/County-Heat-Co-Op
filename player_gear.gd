@@ -1354,7 +1354,17 @@ func equip_weapon(id: StringName) -> void:
 		return
 	if not _can_swap(id):
 		return
+	var fresh := not equipped or weapon_id!=id
 	_draw_weapon(id)
+	if fresh:
+		_flourish()
+
+
+## Einstellung „Waffe beim Ziehen ansehen“. Wer beim Ziehen schon zielt oder schießt, will nichts vorgeführt bekommen.
+func _flourish() -> void:
+	if preload("res://county_play_settings.gd").show_draw and player.is_multiplayer_authority() and player.input_enabled \
+			and not Input.is_action_pressed("fire") and not Input.is_action_pressed("aim_weapon"):
+		inspect()
 
 
 func _draw_weapon(id: StringName) -> void:
@@ -1400,6 +1410,8 @@ func hold_slot(index: int) -> void:
 		rig.set_equipped(false)
 		_set_carried_item(stack.item, stack)
 		_refresh()
+		if stack.item in Catalog.Valuables.MELEE:
+			_flourish()
 
 
 func held_slot() -> int:
