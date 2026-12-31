@@ -50,6 +50,51 @@ var _next_loot_token := 0
 var heist_locks := {}
 
 
+## Notwehr (nur Host): Wer selbst eine Schlägerei mit einem Spieler anfängt, um den kümmert sich die Polizei nicht.
+## [Figur, letzter Ort, gültig bis]
+var _brawlers := []
+const DEFENSE_TIME := 60.0
+const DEFENSE_REACH := 28.0
+
+
+## Diese Figur geht auf den Spieler los. Polizei und wer sich nur wehrt, zählt nicht.
+func struck_first(peer: int, actor: Node3D) -> void:
+	if not multiplayer.is_server() or not actor is Citizen or actor.uniform or actor.response_uniform in ["swat","military","fbi","ghost"] or actor.last_attacker==peer and not actor.has_meta("struck_first"):
+		return
+	actor.set_meta("struck_first",peer)
+	for entry in _brawlers:
+		if is_same(entry[0],actor):
+			entry[1] = actor.global_position
+			entry[2] = world.clock.seconds()+DEFENSE_TIME
+			return
+	_brawlers.append([actor,actor.global_position,world.clock.seconds()+DEFENSE_TIME])
+
+
+## Läuft hier gerade Notwehr? Dann ruft niemand wegen Schlägerei, Waffe oder Schüssen an.
+func defended(at: Vector3, reach := DEFENSE_REACH) -> bool:
+	for i in range(_brawlers.size()-1,-1,-1):
+		var entry: Array = _brawlers[i]
+		if world.clock.seconds()>float(entry[2]):
+			_brawlers.remove_at(i)
+			continue
+		if is_instance_valid(entry[0]):
+			entry[1] = entry[0].global_position
+		if at.distance_to(entry[1])<reach:
+			return true
+	return false
+
+
+## Ist der Tote hier einer, der selbst angefangen hat?
+func _asked_for_it(at: Vector3) -> bool:
+	for entry in _brawlers:
+		if is_instance_valid(entry[0]) and entry[0].health<=0 and not entry[0].has_meta("struck_done") and at.distance_to(entry[0].global_position)<2.6:
+			entry[0].set_meta("struck_done",true)
+			entry[1] = entry[0].global_position
+			entry[2] = world.clock.seconds()+DEFENSE_TIME
+			return true
+	return false
+
+
 func _state(peer: int) -> Dictionary:
 	if not states.has(peer):
 		states[peer] = {"masked":false,"stars":0,"traffic":false,"victims":0,"nonlethal":false,"kill_at":Vector3.INF,"kill_time":-100.0,"star_at":-100.0,"last_seen":-100.0,
@@ -389,8 +434,8 @@ func evidence(peer: int, at: Vector3, witness: Node3D, police := false, attacked
 		return
 	if is_instance_valid(witness) and ((witness is Citizen and not witness.reports_to_police()) or witness.has_meta("cashier") or world.security.is_subdued(witness)):
 		return
-	if wanted(peer)==0 and world.gangs.war_zone(at,peer) and not _saw_murder(peer,witness):
-		# Bandenkrieg: Niemand mischt sich ein, solange kein Unbeteiligter stirbt.
+	if wanted(peer)==0 and (world.gangs.war_zone(at,peer) or defended(at)) and not _saw_murder(peer,witness):
+		# Bandenkrieg oder Notwehr: Niemand mischt sich ein, solange kein Unbeteiligter stirbt.
 		return
 	if wanted(peer)>0:
 		spot(peer,at)
@@ -502,7 +547,7 @@ func killed(peer: int, was_police: bool, at: Vector3) -> void:
 		world.street_cops.lost(at)
 		if was_police and not world.gangs.fallen_here(at):
 			world.gangs.police_down(at)
-	if not multiplayer.is_server() or world.gangs.fallen_here(at):
+	if not multiplayer.is_server() or world.gangs.fallen_here(at) or _asked_for_it(at):
 		return
 	var state := _state(peer)
 	state.kill_at = at
@@ -922,6 +967,7 @@ func set_heist_lock(peer: int, level: int) -> void:
 
 
 func reset_session() -> void:
+	_brawlers.clear()
 	heist_locks.clear()
 	states.clear()
 	robbed_until.clear()

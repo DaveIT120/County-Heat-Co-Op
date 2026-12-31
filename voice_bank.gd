@@ -1,5 +1,5 @@
 extends RefCounted
-## KI-Stimmen (vorab mit Piper erzeugt, siehe tools/voices/make_voices.py). Jede sprechende Figur
+## KI-Stimmen, immer Englisch mit deutschem Text (vorab mit Kokoro erzeugt, siehe tools/voices/make_figures_en.py und make_voices_en.py). Jede sprechende Figur
 ## hat eigene Aufnahmen in res://assets/voice/<figur>/. Zeilen mit Platzhaltern (z. B. Namen der
 ## heutigen Händlerinnen) werden aus Teilstücken zusammengesetzt. Fehlt eine Aufnahme, bleibt es still.
 
@@ -227,7 +227,8 @@ static func hush(actor: Node) -> void:
 
 # ---------------------------------------------------------------- Händler, Bosse, Banden, Passanten
 
-## Eine Datei mit allen Zeilen aller Stimmen, der Plan sagt, wo welche beginnt (tools/voices/make_figures.py).
+## Eine Datei mit allen Zeilen aller Stimmen, der Plan sagt, wo welche beginnt (tools/voices/make_figures_en.py).
+## Gesprochen wird immer Englisch, der angezeigte Text ist Deutsch.
 const FIGURES := "res://assets/voice/figuren"
 static var _plan := {}
 static var _planned := false
@@ -235,13 +236,38 @@ static var _planned := false
 
 ## Spricht die Zeile räumlich am Ort der Figur. Ohne Aufnahme bleibt es still.
 static func speak(at: Node3D, voice: String, text: String, height := 1.55) -> void:
+	_read_plan()
+	var clean := text.trim_prefix("„").trim_suffix("“").strip_edges()
+	var spot: Array = _plan.get(voice,{}).get(clean,[])
+	_speak_at(at,spot,height)
+
+
+## Dieselben Aufnahmen ohne Ort, für Szenen auf eigener Bühne (kuro_games/dice.gd).
+static func speak_flat(player: AudioStreamPlayer, voice: String, text: String) -> void:
+	_read_plan()
+	var spot: Array = _plan.get(voice,{}).get(text,[])
+	player.stop()
+	if spot.is_empty() or not player.is_inside_tree():
+		return
+	player.stream = load(FIGURES+".ogg")
+	player.play(float(spot[0]))
+	if player.has_meta("until") and is_instance_valid(player.get_meta("until")):
+		player.get_meta("until").kill()
+	var until := player.create_tween()
+	until.tween_interval(float(spot[1])+0.05)
+	until.tween_callback(player.stop)
+	player.set_meta("until",until)
+
+
+static func _read_plan() -> void:
 	if not _planned:
 		_planned = true
 		var file := FileAccess.open(FIGURES+".json",FileAccess.READ)
 		if file:
 			_plan = JSON.parse_string(file.get_as_text())
-	var clean := text.trim_prefix("„").trim_suffix("“").strip_edges()
-	var spot: Array = _plan.get(voice,{}).get(clean,[])
+
+
+static func _speak_at(at: Node3D, spot: Array, height: float) -> void:
 	if scene and not staged:
 		return
 	if spot.is_empty() or not is_instance_valid(at) or not at.is_inside_tree() or not ResourceLoader.exists(FIGURES+".ogg"):

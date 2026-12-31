@@ -75,6 +75,7 @@ func setup(owner: Node3D) -> void:
 
 func reset_session() -> void:
 	state = EMPTY.duplicate(true)
+	_bets.clear()
 	pack = {}
 	cage = {}
 	_raid = 75.0
@@ -323,7 +324,9 @@ func _staff(venue: Dictionary, close: bool, delta: float) -> void:
 		var look := {"skin":number%2,"hair":4 if venue.kind in ["yaki","ramen"] else 0,"style":number%3,"build":2 if venue.kind in ["okono","master_bull"] else 1}
 		if woman:
 			look.women_style = 1 if venue.kind in ["yaki","okono"] else number%3
-		cook.build(venue.tint.darkened(0.25),false,"",look)
+		if venue.kind=="dice":
+			look = preload("res://kuro_games/dice.gd").LOOK
+		cook.build(Color("#7a1f26") if venue.kind=="dice" else venue.tint.darkened(0.25),false,"",look)
 		venue.cook = cook
 		var plate := _label(cook,Data.COOKS[venue.kind],Vector3(0,1.12,0),0.0032,34,Color("#fff1d6"))
 		plate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -437,11 +440,7 @@ func _open_venue(venue: Dictionary) -> void:
 		"batting":
 			ask("play",[number,"batting"])
 		"dice":
-			var options := []
-			for stake in [50,250,1000]:
-				options.append(["Gerade · $%d" % stake,func(): ask("dice",[true,stake])])
-				options.append(["Ungerade · $%d" % stake,func(): ask("dice",[false,stake])])
-			talk(venue.name,venue.kanji,"Glatzkopf-Gen: ‚Zwei Würfel, ein Becher. Gerade oder ungerade, mein Freund?‘",options)
+			_offer_dice()
 		"lockers":
 			if state.keys.is_empty():
 				show_pass("In Kurogane sind %d Schlüssel versteckt. %d Fächer sind offen." % [Data.LOCKERS.size(),state.lockers.size()])
@@ -542,10 +541,13 @@ func _do(peer: int, what: String, args: Array) -> void:
 				return
 			var dice := [randi_range(1,6),randi_range(1,6)]
 			var even: bool = (dice[0]+dice[1])%2==0
-			if even==bool(args[0]):
-				world.market.reward(peer,stake*2,2,"%d und %d: %s" % [dice[0],dice[1],"gerade" if even else "ungerade"])
-			else:
-				_tell(peer,"%d und %d: %s. $%d weg." % [dice[0],dice[1],"gerade" if even else "ungerade",stake])
+			# Ausgezahlt wird erst, wenn die Szene durch ist, sonst verrät das Konto das Ergebnis.
+			_settle_bet(peer)
+			_bets[peer] = {"dice":dice,"stake":stake,"won":even==bool(args[0]),"even":even}
+			_send(peer,&"_roll",[dice,stake,bool(args[0])])
+			get_tree().create_timer(16.0).timeout.connect(_settle_bet.bind(peer,_bets[peer]))
+		"dice_seen":
+			_settle_bet(peer)
 		"fortune":
 			if int(state.fortune_day)==_day() or player.global_position.distance_to(_shrine)>6.0:
 				return
@@ -566,6 +568,49 @@ func _do(peer: int, what: String, args: Array) -> void:
 			_share(peer)
 		"cage": _enter(peer,player)
 		"story": _answer(peer,player,str(args[0]),int(args[1]))
+
+
+## Nur Host: offene Wetten der Würfelstube.
+var _bets := {}
+
+
+func _settle_bet(peer: int, only := {}) -> void:
+	var bet: Dictionary = _bets.get(peer,{})
+	if bet.is_empty() or not only.is_empty() and not is_same(only,bet):
+		return
+	_bets.erase(peer)
+	var word: String = "gerade" if bet.even else "ungerade"
+	if bet.won:
+		world.market.reward(peer,int(bet.stake)*2,2,"%d und %d: %s" % [bet.dice[0],bet.dice[1],word])
+	elif world.players.has_node(str(peer)):
+		_tell(peer,"%d und %d: %s. $%d weg." % [bet.dice[0],bet.dice[1],word,bet.stake])
+
+
+@rpc("authority","call_remote","reliable")
+func _roll(dice: Array, stake: int, guess: bool) -> void:
+	close()
+	_game = preload("res://kuro_games/dice.gd").new()
+	_game.dice = dice
+	_game.stake = stake
+	_game.guess = guess
+	_layer.add_child(_game)
+	_game.finished.connect(func(good: bool):
+		close()
+		_offer_dice("%d und %d, %s. %s\n\n" % [dice[0],dice[1],"gerade" if (dice[0]+dice[1])%2==0 else "ungerade","Du gewinnst $%d." % stake if good else "$%d gehören dem Haus." % stake]))
+	_game.tree_exiting.connect(func(): ask("dice_seen",[]))
+	_game.open(self)
+	_hold(true)
+
+
+func _offer_dice(before := "") -> void:
+	var spot: Array = venues.filter(func(venue): return venue.kind=="dice")
+	if spot.is_empty():
+		return
+	var options := []
+	for stake in [50,250,1000]:
+		options.append(["Gerade · $%d" % stake,func(): ask("dice",[true,stake])])
+		options.append(["Ungerade · $%d" % stake,func(): ask("dice",[false,stake])])
+	talk(spot[0].name,spot[0].kanji,before+("Glatzkopf-Gen: ‚Noch eine Runde?‘" if before!="" else "Glatzkopf-Gen: ‚Zwei Würfel, ein Becher. Gerade oder ungerade, mein Freund?‘"),options)
 
 
 func _send(peer: int, method: StringName, args: Array) -> void:
@@ -1026,6 +1071,9 @@ func _run_pack() -> void:
 		"intro":
 			if now-float(pack.since)>2.0:
 				pack.phase = "fight"
+				# Die ganze Truppe hat es so gewollt: keine Sterne, egal womit man sich wehrt.
+				for record in alive:
+					world.crime.struck_first(int(pack.peer),record.actor)
 		"fight":
 			# Einer kämpft, die anderen lauern im Kreis und rücken nach.
 			var front: Dictionary = {}

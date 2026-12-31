@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Leute in den Gassen: schreibt assets/street_talk.json. Dort stehen je Szene die Rollen und Gespräche; gelesen von
-county_alleys.gd und tools/voices/make_figures.py.
+county_alleys.gd und tools/voices/make_figures_en.py.
 
 Rolle: Titel, Stimme, Oberteile, Hosen, Kopf, Tätigkeiten, [x an der Wand, z von der Wand weg, Blickrichtung in Grad
 (0 = von der Wand weg)], Sitz. Gespräch: Liste aus [wer, Satz].

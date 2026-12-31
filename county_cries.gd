@@ -1,5 +1,5 @@
 extends Node3D
-## Kurze Ausrufe der Leute (Aufnahmen: tools/voices/make_cries.py): „Uff!“ bei Schlägen, „Autsch!“ oder „Ich blute!“ bei
+## Kurze Ausrufe der Leute (Aufnahmen: tools/voices/make_figures_en.py, Englisch): „Oof!“ bei Schlägen, „Ouch!“ oder „I'm hit!“ bei
 ## Treffern, Schreie nur, wenn jemand brennt. Wer stirbt, ist sofort still. Der Host meldet es, jeder Rechner spielt es ab.
 
 const Voices := preload("res://voice_bank.gd")

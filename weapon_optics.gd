@@ -65,11 +65,7 @@ static func build_loot(root: Node3D, id: StringName) -> void:
 static func _open_sight(parent: Node3D, holo: bool, dark: Material, trim: Material) -> void:
 	var width := 0.081 if holo else 0.058
 	var height := 0.066 if holo else 0.048
-	var depth := 0.048 if holo else 0.030
-	Props.box(parent, Vector3(width + 0.012, 0.023, depth + 0.022), Vector3(0, -height * 0.5 - 0.011, -0.005), dark)
-	Props.box(parent, Vector3(width, 0.010, depth), Vector3(0, height * 0.5, 0), trim)
-	for side in [-1, 1]:
-		Props.box(parent, Vector3(0.011, height, depth), Vector3(side * width * 0.5, 0, 0), dark)
+	preload("res://attachment_models.gd").sight_frame(parent, holo, dark, trim)
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = Color(0.30, 0.70, 0.78, 0.13)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

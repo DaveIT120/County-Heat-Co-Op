@@ -211,6 +211,8 @@ func _begin(peer: int, path: NodePath, most := 0.0, skill := -1.0, gentle := fal
 			return
 		_end(peer,"")
 	var info := {"gentle":gentle,"loose":loose}
+	if loose:
+		world.crime.struck_first(peer,target)
 	if before.get("foe")==target and before.has("hp"):
 		info.hp = before.hp
 		info.most = before.most

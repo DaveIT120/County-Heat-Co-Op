@@ -6,6 +6,7 @@ const Sidearms := preload("res://sidearm_models.gd")
 const LongGuns := preload("res://long_gun_models.gd")
 const Optics := preload("res://weapon_optics.gd")
 const Kit := preload("res://paint_kit.gd")
+const Extras := preload("res://attachment_models.gd")
 
 const LONG_STYLES := [&"launcher", &"flamethrower", &"carbine", &"rifle", &"bolt", &"lever", &"pump", &"tube", &"break", &"belt", &"mounted"]
 
@@ -54,21 +55,17 @@ static func build(root: Node3D, id: StringName, paint := {}) -> Dictionary:
 	if style not in Catalog.BOX_PROFILES and not charge:
 		var mount_offset := Vector3(0, -0.046 if style == &"revolver" else -0.012 if style == &"break" else -0.030, -0.065 if style == &"revolver" else -0.19)
 		feed_mount = Props.pivot(root, mount_offset)
-		result.extended = Props.box(feed_mount, Vector3(0.046, 0.165, 0.073), Vector3(0, -0.036, 0), mat.steel)
+		result.extended = Extras.extended(feed_mount, Vector3(0, -0.036, 0), mat)
 	elif not result.has("extended"):
-		result.extended = Props.box(feed_mount, Vector3(0.046, 0.165, 0.073), Vector3(0, -0.018, 0), mat.steel)
+		result.extended = Extras.extended(feed_mount, Vector3(0, -0.018, 0), mat)
 	result.feed_mount = feed_mount
 	var lift := 0.020 if charge else 0.0
 	var drum := Props.pivot(feed_mount, Vector3(0, -0.078 + lift, 0.02))
-	_tube(drum, 0.086, 0.071, Vector3.ZERO, mat.dark)
-	_tube(drum, 0.063, 0.076, Vector3.ZERO, mat.steel)
-	_tube(drum, 0.022, 0.081, Vector3.ZERO, mat.dark)
-	Props.box(drum, Vector3(0.051, 0.081, 0.063), Vector3(0, 0.072, -0.019), mat.steel)
+	Extras.drum(drum, mat)
 	result.drum = drum
 	var quick := Props.pivot(feed_mount, Vector3(0, lift, 0))
-	Props.box(quick, Vector3(0.040, 0.158, 0.071), Vector3(0, -0.026, 0), mat.dark)
-	Props.box(quick, Vector3(0.064, 0.025, 0.082), Vector3(0, -0.108, 0), Props.material("#ab7951", 0.25))
-	Props.box(quick, Vector3(0.035, 0.023, 0.044), Vector3(0, -0.127, 0.007), mat.steel)
+	mat.tan = Props.material("#ab7951", 0.25)
+	Extras.quick(quick, mat, style == &"pistol")
 	result.quick_mag = quick
 	var sidearm := style in [&"pistol", &"revolver"]
 	result.optics = Optics.build(root, top, muzzle, sidearm, mat.dark, mat.steel, true)
@@ -80,20 +77,15 @@ static func build(root: Node3D, id: StringName, paint := {}) -> Dictionary:
 	var muzzle_y: float = result.muzzle_y if result.has("muzzle_y") else 0.042 if style == &"pistol" else 0.046 if style == &"revolver" else 0.064
 	var barrel_at := Vector3(0, muzzle_y, muzzle) - (barrel_root.position if barrel_root != root else Vector3.ZERO)
 	if not result.has("barrel"):
-		result.barrel = Props.box(barrel_root, Vector3(0.046, 0.047, 0.068), barrel_at - Vector3.BACK * 0.021, mat.dark)
-	result.suppressor = _tube(barrel_root, 0.030, 0.20, barrel_at - Vector3.BACK * 0.092, mat.dark)
-	result.choke = _tube(barrel_root, 0.021, 0.047, barrel_at - Vector3.BACK * 0.016, mat.steel)
-	# Verstärkte Mündung: dicker Stahlkragen mit Messingring.
-	result.piercer = _tube(barrel_root, 0.027, 0.084, barrel_at - Vector3.BACK * 0.034, mat.steel)
-	for ring in 3:
-		_tube(result.piercer, 0.0295, 0.010, Vector3(0, -0.026 + ring * 0.026, 0), mat.brass if ring == 1 else mat.black).rotation.x = 0.0
+		result.barrel = Extras.brake(barrel_root, barrel_at, mat)
+	result.suppressor = Extras.suppressor(barrel_root, barrel_at, mat)
+	result.choke = Extras.choke(barrel_root, barrel_at, mat)
+	result.piercer = Extras.piercer(barrel_root, barrel_at, mat)
 	var lamp := Props.pivot(root, result.get("lamp_at", Vector3(0, -0.006 if sidearm else 0.036, muzzle + (0.060 if sidearm else 0.10))))
-	Props.box(lamp, Vector3(0.026, 0.020, 0.060), Vector3(0, 0.004, 0.012), mat.dark)
-	_tube(lamp, 0.017, 0.074, Vector3(0, -0.012, 0), mat.black)
 	var glass := Props.material("#f2f6ff")
 	glass.emission_enabled = true
 	glass.emission = Color("#eaf2ff")
-	_tube(lamp, 0.0145, 0.004, Vector3(0, -0.012, -0.038), glass)
+	Extras.lamp(lamp, mat, glass)
 	result.lamp = lamp
 	result.muzzle = Vector3(0, muzzle_y, muzzle - 0.027)
 	result.style = style

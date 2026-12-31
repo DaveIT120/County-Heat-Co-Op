@@ -186,7 +186,7 @@ static func hex(text: String) -> Variant:
 static func pieces(root: Node) -> Array[MeshInstance3D]:
 	var result: Array[MeshInstance3D] = []
 	for part: MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
-		if not part.has_meta("glow"):
+		if not part.has_meta("glow") and not part.has_meta("detail"):
 			result.append(part)
 	return result
 

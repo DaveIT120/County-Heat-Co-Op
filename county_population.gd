@@ -3028,7 +3028,7 @@ func publish_actor(actor: Citizen) -> void:
 		# Niemand ruft von allein an: Erst wer das Blut findet, holt die Polizei (county_gore.gd).
 		# Um Bandenleute kümmert sich niemand.
 		var body_id: String = world.bodies.new_id(actor)
-		if actor.has_meta("gang"):
+		if actor.has_meta("gang") or actor.has_meta("struck_first"):
 			world.bodies.quiet[body_id] = true
 		elif (actor.wound&(128|world.gore.BRIEF))==0 and not world.bodies.quiet.has(body_id):
 			world.gore.add_scene(actor.global_position,actor.last_attacker)

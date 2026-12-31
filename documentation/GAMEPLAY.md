@@ -480,7 +480,7 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - Police who have just lost sight of a suspect nearby sometimes guess and shoot through the wall (`guess_shot`). About one in ten of those shots hits, for single-digit damage.
 
 ## Cries
-- `county_cries.gd` plays pain, death, punch and burning sounds; the host decides, everybody hears them. Silent kills and head losses stay silent. Built with `tools/voices/make_cries.py` from the Piper voices.
+- `county_cries.gd` plays pain, death, punch and burning sounds; the host decides, everybody hears them. Silent kills and head losses stay silent. Built with `tools/voices/make_figures_en.py`.
 
 ## Ten more guns, five melee weapons, ten heist masks
 - Models: `more_guns.gd` (long guns) and `_flare` in `sidearm_models.gd`. Special behaviour sits in small tables in `weapon_catalog.gd`: `BURSTS` (three shots per pull), `SPIN_UP` (minigun), `HUSHED` (crossbow, silent), `WEIGHT` (slower walking), `SEALED` (no attachments there). The flare gun ignites its target, crossbow bolts can be picked up again. `tests/new_guns.gd`, `tests/gun_models.gd`.
@@ -593,3 +593,12 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - **Slot `pierce`**: the reinforced muzzle no longer blocks the suppressor. `weapon_catalog.gd tidy_parts` moves it in old saves, loadouts and pickups. Append new slots at the end of `SLOT_ORDER`, the network kit is packed in that order.
 - **Races**: `street_race.gd collide` pushes every rival out of cars, buses, trams and other rivals (flat boxes from the collision shapes). The host decides. A rival that is stuck backs up and drives around. `field_car.gd race_safe` blocks every loss of condition for all five cars until the race is over.
 - Tests: `muzzle_slot`, `race_collision`.
+
+## Voices, attachments, captives, dice (0.12.2)
+
+- **Rule for all voice acting: spoken lines are English, every text and subtitle is German** (like Vesper). Never generate German recordings. Add the German line in the game, its English version in `tools/voices/figures_en.json`, then run `make_figures_en.py` (Kokoro, one voice per figure). `make_voices_en.py` does the same for the bar and the heist.
+- **Attachments** (`attachment_models.gd`): muzzles, magazines, lamp and open sights. The same shapes are used on the gun, on the floor and in the inventory. Small parts carry the meta `detail` and do not count for paint numbers.
+- **Captives**: putting one down turns the bundle back into the figure (`county_knockout.gd lay_down`), so he can be executed, carried again or left for the police.
+- **Self-defence** (`county_crime.gd struck_first`, `defended`): whoever starts a fist fight brings no stars when he dies, whatever the weapon. Police always count, and so does anyone who only hits back.
+- **Dice house** (`kuro_games/dice.gd`): scene on its own small stage. Space jumps to the result, a second press leaves. The host pays after the scene (`_settle_bet`).
+- Tests: `knockouts`, `self_defense`, `dice_house`, `gun_models`, `voices`.

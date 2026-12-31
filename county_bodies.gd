@@ -248,6 +248,17 @@ func _let_go(peer: int, throw: bool) -> void:
 			speed = ahead*1.7+Vector3.UP*0.5
 		elif throw:
 			speed = ahead*3.0+Vector3.UP*1.9
+		elif alive(id):
+			# Festgenommene legt man richtig hin, Kopf zum Träger. Geht das hier nicht, fällt er erst einmal hin (_rested).
+			var spot := place(id)
+			var chest: Vector3 = player.global_position
+			var gap := Vector2(spot.x-chest.x,spot.z-chest.z)
+			var wall := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest,Vector3(spot.x,chest.y,spot.z)+ahead*0.9,1))
+			var back := 0.0 if wall.is_empty() else clampf(gap.length()+0.9-chest.distance_to(wall.position),0.0,0.8)
+			_bodies[id].carrier = 0
+			if world.knockout.lay_down(id,spot-ahead*back-Vector3.UP*0.3,player.facing_heading()+PI):
+				return
+			_bodies[id].carrier = peer
 	_release(id,shift,speed)
 	if not multiplayer.get_peers().is_empty():
 		_release.rpc(id,shift,speed)
@@ -344,6 +355,9 @@ func _landed(at: Vector3, speed: float, id: String) -> void:
 
 ## Der Host sagt, wo die Leiche liegen geblieben ist; die Physik der anderen weicht leicht ab.
 func _rested(at: Vector3, id: String) -> void:
+	if multiplayer.is_server() and alive(id):
+		var torso: Node3D = _bodies[id].corpse.torso()
+		world.knockout.lay_down.call_deferred(id,at,torso.global_rotation.y if torso else 0.0)
 	if multiplayer.is_server() and _bodies.has(id) and not multiplayer.get_peers().is_empty():
 		_settle_at.rpc(id,at)
 

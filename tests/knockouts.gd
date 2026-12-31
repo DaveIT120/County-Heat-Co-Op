@@ -44,9 +44,25 @@ func run() -> void:
 	check(man.ko==2 and not w.brawl._dolls.has(man) and man.body.visible,"festgenommen: Figur liegt mit Handschellen"); await shot("ko3",man.global_position+Vector3(2.5,1.6,1.5),man.global_position+Vector3.UP*0.2)
 	check(w.knockout.captive(p)==man,"tragen angeboten"); var scenes: int = w.gore._scenes.size(); w.knockout.request_carry(p); await frames(50)
 	check(w.bodies.carrying(1) and w.bodies.alive(w.bodies.carried_by(1)) and not man.visible,"wird getragen"); await shot("ko4",p.global_position+Vector3(2.2,0.4,-1.2),p.global_position-Vector3.UP*0.2)
+	# Ablegen: liegt wieder als Figur da, hinrichtbar, wieder tragbar
+	w.bodies.request_release(false); await frames(40)
+	var laid: Node3D = w.knockout.captive(p); check(laid!=null and laid.ko==2 and laid.health>0 and laid.body.visible and absf(laid.body.rotation.x+PI/2.0)<0.05 and not w.bodies.carrying(1),"abgelegt: liegt normal da, gefesselt"); await shot("ko5",p.global_position+Vector3(2.4,1.0,1.2),p.global_position+Vector3(0,-0.7,-0.8))
+	check(laid.appearance_choices().hash()==man.appearance_choices().hash() and laid.profile.owner==man.profile.owner,"gleiches Aussehen"); check(w.execution.target(p)==laid,"hinrichten angeboten")
+	w.knockout.request_carry(p); await frames(50); check(w.bodies.carrying(1),"wieder aufgehoben")
+	w.bodies.request_release(true); await frames(320); var thrown: Node3D = null
+	for n in w.population._cheat_npcs.values():
+		if n.ko==2 and n.health>0 and n.visible: thrown = n
+	check(thrown!=null,"geworfen: liegt danach auch normal da"); p.teleport_on_foot(thrown.global_position+Vector3(0,0.95,1.0)); p._view_yaw = 0.0; await frames(20)
+	w.knockout.request_carry(p); await frames(50); check(w.bodies.carrying(1),"und lässt sich tragen")
 	p.teleport_on_foot(S+Vector3(6,0.95,0)); p._view_yaw = 0.0; var box: Node3D = w.storage.build(w.storage,"dumpster","test_x",S+Vector3(6,0,-1.6),0.0); await frames(20)
 	var id: String = w.bodies.carried_by(1); OS.delay_msec(120); w.storage.request_stow(w.storage.near(p,true)); await frames(200)
 	check(w.bodies._bodies.has(id) and w.bodies._bodies[id].store=="test_x","im Container verschwunden"); check(w.gore._scenes.size()==scenes and w.crime.wanted(1)==0,"kein Tatort, kein Mord")
+	# Hinrichten nach dem Ablegen
+	w.storage.request_take(box) if w.storage.has_method("request_take") else null; await frames(200)
+	if w.bodies.carrying(1):
+		w.bodies.request_release(false); await frames(40); laid = w.execution.target(p); check(laid!=null and laid.ko==2,"aus dem Container geholt und abgelegt: hinrichtbar")
+		w.execution.request(p,&"execute"); await frames(420); check(laid==null or not is_instance_valid(laid) or laid.health<=0,"hingerichtet"); w.crime.states.clear()
+	else: check(false,"nicht aus dem Container bekommen")
 	# Wieder aufwachen
 	var other := person(82,S+Vector3(-4,0,-1.5)); await frames(10); p.teleport_on_foot(S+Vector3(-4,0.95,0)); other.receive_strike(80,p.global_position,1,1.0); await frames(60)
 	for entry in w.knockout.fallen: entry.until = 0.0

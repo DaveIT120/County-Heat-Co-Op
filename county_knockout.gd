@@ -147,11 +147,74 @@ func _tie(path: NodePath, id: String, killer: int) -> void:
 	bundle.set_meta("alive",true)
 	world.bodies.quiet[id] = true
 	world.bodies.adopt(id,bundle,killer)
+	# Beim Ablegen liegt wieder die Figur selbst da (lay_down), dafür Aussehen und Rolle merken.
+	var identity: Dictionary = actor.profile.duplicate(true)
+	identity["appearance"] = actor.appearance_choices()
+	world.bodies._bodies[id]["person"] = {"profile":identity,"uniform":actor.uniform,"weapon":actor.duty_weapon,"health":maxi(1,actor.health),"culprit":culprit_kind(actor),"struck":int(actor.get_meta("struck_first",0))}
 	actor.hide()
 	actor.collision_layer = 0
 	actor.nameplate.hide()
 	if not multiplayer.is_server():
 		actor.health = 0
+
+
+## Der Festgenommene wurde abgelegt oder ist nach einem Wurf liegen geblieben (nur Host): Aus dem Bündel wird wieder die
+## Figur. Sie liegt normal am Boden, man kann sie hinrichten, wieder aufheben oder der Polizei überlassen.
+func lay_down(id: String, at: Vector3, yaw: float) -> bool:
+	var data: Dictionary = world.bodies._bodies.get(id,{})
+	if not multiplayer.is_server() or not data.has("person") or data.carrier!=0 or data.get("store","")!="" or is_instance_valid(data.get("car")):
+		return false
+	var hit := (world as Node3D).get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.5,at-Vector3.UP*1.3,1))
+	if hit.is_empty() or hit.normal.y<0.6:
+		return false
+	var population: Node3D = world.population
+	population._cheat_npc_serial += 1
+	var serial: int = population._cheat_npc_serial
+	if not multiplayer.get_peers().is_empty():
+		_lay.rpc(id,serial,hit.position,yaw)
+	var by: int = data.killer
+	_lay(id,serial,hit.position,yaw)
+	world.bodies.culprits.erase(id)
+	var actor: Citizen = population._cheat_npcs[serial]
+	population.publish_actor(actor)
+	fallen.append({"actor":actor,"until":world.clock.seconds()+PATIENCE,"by":by,"called":0.0,"freed":0.0,"next":world.clock.seconds()+2.0})
+	return true
+
+
+@rpc("authority","call_remote","reliable")
+func _lay(id: String, serial: int, at: Vector3, yaw: float) -> void:
+	var data: Dictionary = world.bodies._bodies.get(id,{})
+	var person: Dictionary = data.get("person",{})
+	if person.is_empty() or world.population._cheat_npcs.has(serial):
+		return
+	world.bodies._remove(id)
+	world.bodies.quiet.erase(id)
+	var actor := Citizen.new()
+	actor.name = "Captive_%d" % serial
+	world.population.add_child(actor)
+	actor.build(person.profile,person.uniform)
+	actor.duty_weapon = person.weapon
+	actor.global_position = at
+	actor.rotation.y = yaw
+	actor.health = person.health
+	actor.ko = 2
+	actor.always_detailed = true
+	for key in ["stationary","driver"]:
+		actor.set_meta(key,true)
+	actor.set_meta("cheat_npc","civilian")
+	if person.culprit!=&"":
+		actor.set_meta("culprit",person.culprit)
+	if person.struck>0:
+		world.crime.struck_first(person.struck,actor)
+	world.population._cheat_npcs[serial] = actor
+	actor._detail_tick = 0.0
+	actor._select_detail(0.0)
+	if is_instance_valid(actor.body):
+		# Fast schon unten: Das letzte Stück legt ihn pose_out() sanft hin.
+		actor.body.rotation.x = -1.15
+		actor.body.position = Vector3(0,0.34,0)
+	actor.pose_out(0.0)
+	actor.reset_physics_interpolation()
 
 
 ## Bewusstloser direkt vor dem Spieler, den man festnehmen kann.
@@ -236,6 +299,8 @@ func _physics_process(delta: float) -> void:
 
 ## Art des Täters oder &"".
 func culprit_kind(actor: Node) -> StringName:
+	if actor.has_meta("culprit"):
+		return actor.get_meta("culprit")
 	var record: Dictionary = world.extras.record_of(actor)
 	if record.is_empty():
 		return &""
@@ -243,6 +308,8 @@ func culprit_kind(actor: Node) -> StringName:
 
 
 func _criminal(actor: Citizen) -> bool:
+	if actor.has_meta("culprit"):
+		return true
 	var record: Dictionary = world.extras.record_of(actor)
 	return not record.is_empty() and (record.kind in CRIMINALS or record.data.get("role",{}).get("criminal",false))
 
@@ -264,7 +331,7 @@ func _handled(entry: Dictionary, actor: Citizen, now: float) -> bool:
 		if actor.ko==2 and _criminal(actor):
 			if world.extras.nearest_player(actor.global_position,45.0):
 				return false
-			world.extras.remove(int(actor.get_meta("extra")))
+			_take_away(actor)
 			return true
 		_wake(entry,actor,true)
 		return true
@@ -318,16 +385,28 @@ func _witness(actor: Citizen) -> Citizen:
 ## Die Polizei ist da.
 func _resolve(entry: Dictionary, actor: Citizen) -> void:
 	if _criminal(actor):
-		var kind: StringName = world.extras.record_of(actor).kind
-		if kind==&"thief":
+		var kind: StringName = culprit_kind(actor)
+		if kind==&"thief" and not actor.has_meta("culprit"):
 			world.characters._give_back(world.extras.record_of(actor))
 		if entry.has("tip"):
 			world.tipoff.reward(int(entry.tip),kind,world.tipoff.CALLED)
 		elif kind!=&"gang" and int(entry.by)>0 and world.players.has_node(str(entry.by)):
 			world.market.reward(int(entry.by),int(world.tipoff.VALUE.get(kind,60)),20,{&"thief":"Dieb festgenommen",&"psycho":"Mörder gefasst",&"crooked":"Korrupten Polizisten überführt"}.get(kind,"Festnahme"))
-		world.extras.remove(int(actor.get_meta("extra")))
+		_take_away(actor)
 		return
 	_wake(entry,actor,false)
+
+
+func _take_away(actor: Citizen) -> void:
+	if actor.has_meta("extra"):
+		world.extras.remove(int(actor.get_meta("extra")))
+		return
+	var npcs: Dictionary = world.population._cheat_npcs
+	var serial: Variant = npcs.find_key(actor)
+	if serial!=null:
+		world.population._remove_cheat_npc(serial)
+		if not multiplayer.get_peers().is_empty():
+			world.population._remove_cheat_npc.rpc(serial)
 
 
 func _wake(entry: Dictionary, actor: Citizen, scared: bool) -> void:

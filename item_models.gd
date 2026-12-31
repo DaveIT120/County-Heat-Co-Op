@@ -265,22 +265,4 @@ static func _shirt(root: Node3D, held: bool) -> void:
 
 
 static func _attachment(root: Node3D, id: StringName) -> void:
-	var metal := Props.material("#465255", 0.54)
-	var dark := Props.material("#272e33")
-	if id == &"weapon_light":
-		var tube := Props.cylinder(root, 0.030, 0.13, Vector3.ZERO, dark)
-		tube.rotation.z = PI * 0.5
-		var glass := Props.cylinder(root, 0.026, 0.006, Vector3(-0.067, 0, 0), Props.material("#eaf2ff"))
-		glass.rotation.z = PI * 0.5
-		Props.box(root, Vector3(0.070, 0.022, 0.034), Vector3(0.01, 0.034, 0), metal)
-	elif id == &"piercer":
-		for k in 3:
-			var collar := Props.cylinder(root, 0.034 if k == 1 else 0.029, 0.030 if k == 1 else 0.055, Vector3((k-1)*0.040, 0, 0), Props.material("#c79a45", 0.7, 0.3) if k == 1 else metal)
-			collar.rotation.z = PI * 0.5
-	elif id in Catalog.SLOT_PARTS[&"barrel"] or id == &"drum":
-		var ring := Props.cylinder(root, 0.073 if id == &"drum" else 0.030, 0.062 if id == &"drum" else 0.19 if id == &"suppressor" else 0.10, Vector3.ZERO, dark)
-		ring.rotation.z = PI * 0.5
-		Props.box(root, Vector3(0.046, 0.027, 0.061), Vector3(0, -0.031, 0.014), metal)
-	else:
-		Props.box(root, Vector3(0.16, 0.076, 0.09), Vector3.ZERO, dark)
-		Props.box(root, Vector3(0.14, 0.015, 0.08), Vector3(0, 0.041, 0), metal)
+	preload("res://attachment_models.gd").loot(root, id)
