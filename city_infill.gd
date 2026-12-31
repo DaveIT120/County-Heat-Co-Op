@@ -45,6 +45,8 @@ const LEAVE := 46.0
 const CELL := 16.0
 const CLOTH := ["#c9473b","#3f6f9e","#d9a441","#4e8a5a","#8a5a9a","#d8d2c4"]
 
+## Hier steht jetzt der Vorplatz einer Tankstelle (county_city.gd STATIONS). Die Nummern der anderen bleiben.
+const GONE := [5601,5734,6067,6081,6134,6147]
 var houses: Array = []
 var homes: Array = []
 var lamps: Array = []
@@ -111,9 +113,39 @@ func prepare(roads) -> void:
 		if Dressing.SOLID.has(int(thing[0])):
 			var block := Vector2i(floori(float(thing[1])+sin(float(thing[3]))*0.6),floori(float(thing[2])+cos(float(thing[3]))*0.6))-ORIGIN
 			_solid[block.y*SIZE.x+block.x] = 255
+	_clear_plots()
 	_index_rows()
 	# Bebaute Flächen: Hier wachsen keine Bäume, und die Karte zeigt Stadt.
 	stamp(roads,COUNTY_PART)
+
+
+## Stand hier (mit Rand) eines der weggefallenen Häuser?
+func vacated(at: Vector2, margin: float) -> bool:
+	for index: int in GONE:
+		if index<houses.size():
+			var house: Array = houses[index]
+			var local := (at-Vector2(float(house[0]),float(house[1]))).rotated(float(house[4]))
+			if absf(local.x)<float(house[2])*0.5+margin and absf(local.y)<float(house[3])*0.5+margin:
+				return true
+	return false
+
+
+## Kleinkram und Sperren an den weggefallenen Häusern verschwinden mit.
+func _clear_plots() -> void:
+	var inside := vacated
+	lamps = lamps.filter(func(lamp): return not inside.call(Vector2(lamp[0],lamp[1]),1.0))
+	_lines = _lines.filter(func(line): return not inside.call(Vector2(line[0],line[1]),1.5) and not inside.call(Vector2(line[2],line[3]),1.5))
+	_decor = _decor.filter(func(thing): return not inside.call(Vector2(thing[1],thing[2]),2.0))
+	_art = _art.filter(func(sign): return not inside.call(Vector2(sign[1],sign[3]),1.0))
+	for index: int in GONE:
+		if index>=houses.size():
+			continue
+		var middle := Vector2i(Vector2(houses[index][0],houses[index][1]).floor())-ORIGIN
+		for y in range(-11,12):
+			for x in range(-11,12):
+				var pixel := middle+Vector2i(x,y)
+				if inside.call(Vector2(pixel+ORIGIN)+Vector2(0.5,0.5),1.0):
+					_solid[pixel.y*SIZE.x+pixel.x] = 0
 
 
 static func _picture(path: String, format: Image.Format) -> Image:
@@ -153,6 +185,9 @@ func build() -> void:
 	var tiles := {}
 	for index in houses.size():
 		var house: Array = houses[index]
+		if index in GONE:
+			_slots.append({"tile":Vector2i.ZERO,"gone":true})
+			continue
 		var cell := Vector2i(floori(float(house[0])/CELL),floori(float(house[1])/CELL))
 		_cells.get_or_add(cell,PackedInt32Array())
 		_cells[cell].append(index)
@@ -237,6 +272,8 @@ func build() -> void:
 		all_flat.append_array(tile.flat)
 		all_gable.append_array(tile.gable)
 	for slot in _slots:
+		if slot.has("gone"):
+			continue
 		var tile: Dictionary = tiles[slot.tile]
 		slot.shape = tile.shapes[slot.wall]
 		slot.wall_batch = tile.wall_batch

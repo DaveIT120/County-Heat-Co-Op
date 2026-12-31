@@ -43,6 +43,11 @@ func build(_city: Node3D, roads: Node3D) -> void:
 			tiles[key] = {"signs":[],"boxes":[],"lamps":[],"shine":[],"trees":[],"solid":[]}
 		return tiles[key]
 	_tints = data.tints
+	# An den Tankstellen sind Häuser gewichen: Ihre Schilder, Laternen und Bäume auch.
+	var infill: Node3D = _city.infill
+	data.signs = data.signs.filter(func(sign): return not infill.vacated(Vector2(sign[2],sign[4]),1.4))
+	data.lanterns = data.lanterns.filter(func(lamp): return not infill.vacated(Vector2(lamp[0],lamp[1]),1.4))
+	data.trees = data.trees.filter(func(tree): return not infill.vacated(Vector2(tree[0],tree[1]),7.0))
 	for sign in data.signs:
 		_sign(at_tile.call(float(sign[2]),float(sign[4])),sign)
 	for lamp in data.lanterns:

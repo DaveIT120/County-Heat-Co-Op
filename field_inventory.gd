@@ -179,6 +179,28 @@ func move_slot(index: int, cell: Vector2i, rotate_item := false) -> bool:
 	return true
 
 
+## Liegt bei cell ein Stapel derselben Sorte mit Platz?
+func merges(index: int, cell: Vector2i) -> bool:
+	var other := index_at(cell)
+	if index<0 or index>=slots.size() or other<0 or other==index:
+		return false
+	var item: StringName = slots[index].item
+	return slots[other].item==item and (Catalog.AMMO.has(item) or item==&"lockpick" or medicine(item)) and int(slots[other].quantity)<int(Catalog.item(item).stack) \
+		and slots[other].get("seller",0)==slots[index].get("seller",0) and (medicine(item) or slots[other].get("provenance",{})==slots[index].get("provenance",{}))
+
+
+func merge_slot(index: int, cell: Vector2i) -> bool:
+	if not merges(index,cell):
+		return false
+	var onto := slots[index_at(cell)]
+	var moved := mini(int(slots[index].quantity),int(Catalog.item(onto.item).stack)-int(onto.quantity))
+	onto.quantity += moved
+	slots[index].quantity -= moved
+	if slots[index].quantity<=0:
+		slots.remove_at(index)
+	return true
+
+
 func _occupied(skip := -1) -> Dictionary:
 	var occupied := {}
 	for index in slots.size():

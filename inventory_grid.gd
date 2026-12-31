@@ -6,6 +6,8 @@ var trash_target: Control
 signal moved
 signal held(index: int)
 signal dropped(index: int)
+## Nur bei transfer_only: im selben Behälter verschoben oder gedreht.
+signal rearranged(index: int, cell: Vector2i, turned: bool)
 
 const Inventory := preload("res://field_inventory.gd")
 const Catalog := preload("res://weapon_catalog.gd")
@@ -21,6 +23,7 @@ var _pressed := -1
 var _anchor := Vector2i.ZERO
 var _drag_cell := Vector2i.ZERO
 var _dragging := false
+var _strayed := false
 
 
 func _ready() -> void:
@@ -93,17 +96,13 @@ func _draw() -> void:
 	if _dragging:
 		var slot := inventory.slots[_pressed]
 		var target := Rect2(Vector2(_drag_cell) * CELL, Vector2(slot.size) * CELL).grow(-2.0)
-		var valid := inventory.can_place(_pressed, _drag_cell, false)
+		var valid := inventory.can_place(_pressed, _drag_cell, false) or inventory.merges(_pressed,_drag_cell+_anchor)
 		draw_rect(target, Color("#a3e6bf") if valid else Color("#ee9183"), false, 3.0)
 
 
 func _gui_input(event: InputEvent) -> void:
 	if transfer_only:
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-			var index := inventory.index_at(_cell_at(event.position))
-			if index >= 0:
-				accept_event()
-				selected.emit(index)
+		_transfer_input(event)
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and event.double_click:
 		# Doppelklick: in die Hand.
@@ -126,7 +125,7 @@ func _gui_input(event: InputEvent) -> void:
 			active = _pressed
 			var trash := _dragging and is_instance_valid(trash_target) and trash_target.get_global_rect().has_point(get_global_transform()*event.position)
 			var drop := _dragging and drop_boundary != null and not drop_boundary.get_global_rect().has_point(get_global_transform() * event.position)
-			var changed := _dragging and not trash and not drop and inventory.move_slot(active, cell - _anchor)
+			var changed := _dragging and not trash and not drop and (inventory.move_slot(active, cell - _anchor) or inventory.merge_slot(active,cell))
 			_pressed = -1
 			_dragging = false
 			selected.emit(active)
@@ -142,6 +141,53 @@ func _gui_input(event: InputEvent) -> void:
 		_drag_cell = _cell_at(event.position) - _anchor
 		_dragging = _drag_cell != inventory.slots[_pressed].cell
 		queue_redraw()
+
+
+## Kofferraum, Schublade und Ähnliches: Klick räumt um, Ziehen verschiebt, Rechtsklick dreht. Wer etwas auf die andere
+## Seite zieht, räumt es ebenfalls um.
+func _transfer_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and _pressed>=0:
+		_drag_cell = _cell_at(event.position)-_anchor
+		_dragging = _drag_cell!=inventory.slots[_pressed].cell
+		_strayed = _strayed or _dragging
+		queue_redraw()
+		return
+	if not event is InputEventMouseButton:
+		return
+	var cell := _cell_at(event.position)
+	if event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:
+		var index := _pressed if _pressed>=0 else inventory.index_at(cell)
+		accept_event()
+		if index>=0 and inventory.slots[index].size.x!=inventory.slots[index].size.y:
+			var from: Vector2i = inventory.slots[index].cell
+			# Passt es gedreht nicht an dieselbe Stelle, dann ein Feld daneben.
+			for shift: Vector2i in [Vector2i.ZERO,Vector2i(-1,0),Vector2i(0,-1),Vector2i(-2,0),Vector2i(0,-2)]:
+				if inventory.can_place(index,from+shift,true):
+					_pressed = -1
+					rearranged.emit(index,from+shift,true)
+					return
+		return
+	if event.button_index!=MOUSE_BUTTON_LEFT:
+		return
+	accept_event()
+	if event.pressed:
+		_pressed = inventory.index_at(cell)
+		_strayed = false
+		if _pressed>=0:
+			_anchor = cell-inventory.slots[_pressed].cell
+		return
+	var index := _pressed
+	var strayed := _strayed
+	_pressed = -1
+	_dragging = false
+	_strayed = false
+	queue_redraw()
+	if index<0:
+		return
+	if not strayed or not Rect2(Vector2.ZERO,size).grow(CELL*0.6).has_point(event.position):
+		selected.emit(index)
+	elif cell-_anchor!=inventory.slots[index].cell and (inventory.can_place(index,cell-_anchor,false) or inventory.merges(index,cell)):
+		rearranged.emit(index,cell-_anchor if inventory.can_place(index,cell-_anchor,false) else cell,false)
 
 
 func _get_tooltip(at: Vector2) -> String:

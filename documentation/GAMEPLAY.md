@@ -571,3 +571,18 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - **Canals:** use F at a round Gullideckel on the pavement or at a square Gully at a junction. Level 1 runs below every street of both towns, levels 2 to 8 are generated. Ladders open per level and stay open. Monsters, canal dwellers and police fight each other; police only follow when you are wanted.
 - **Commands:** `/kurogane hin · schläger · bär · käfig · pass · glut · stile` (host).
 - **Performance:** residents are surveyed in slices instead of all at once, distant traffic moves every second or third step, rooms are only checked near players, city asphalt uses one strip per lane, and far houses and covers are drawn in fields.
+
+## Plots, people, raids (0.12)
+
+- **Plots** (`plots.gd`, `plot_site.gd`, `plot_parts.gd`, `plot_editor.gd`, `plot_kits.gd`): twelve plots, sold in the phone under Estates. A plot node hangs under the city and answers the same questions as a house (`footprint`, `holds`, `floor_for`, `front_door`). Parts are plain dictionaries, chunks are built in worker threads, walking paths come from a navigation mesh (`plots.route`). A new part is a row in `plot_parts.gd KINDS` and a shape in `build`.
+- **Staff** (`home_staff.gd`, `home_panel.gd`): guards, bodyguards, workers, mercenaries, three robots and residents. The list lives in `property_owners[key].staff`, so it is saved and sent like the furniture. The host spawns the figures as extras of kind `staff` when somebody is near. `data.doors = key` lets a figure open the doors of a plot. `engage()` is the shared NPC against NPC fight.
+- **Looks** (`looks.gd`, `look_editor.gd`): one kit for players and staff. `fixed` keeps the head of robots and residents. `"vito:Kopf"` in a set list takes only that piece of a figure.
+- **Raids** (`home_raids.gd`): thieves and gangs, every 28 to 55 minutes at most, never in the first 25. With a player within 120 m they are real figures (kind `raider`), otherwise the host calculates the result. Command: `/raid diebe` or `/raid bande`.
+- **Own security** (`home_tech.gd`): the devices of `security_gadgets.gd` as furniture, section "Sicherheit" in the shop. Door devices snap into the frame. They only act on raiders. A camera reports to the phone, the police can then be called from the app "Leute".
+- **Residents**: a merchant with a home gets his whereabouts from `staff.lives_at`.
+- **Fuel** (`fuel_stations.gd`): every pump works. `county_city.gd STATIONS` turns six apartment houses into stations and keeps their numbers; `city_infill.gd GONE` leaves out the small houses in front.
+- **Map**: quest signs move aside for shop icons (`_beside_pins`), plain-clothes police never show up. The quest trail follows every step and ends at the giver (`county_quests.gd _lead`).
+- **Inventory**: medicine stacks. In trunks and cupboards drag to move, right click to turn, click to transfer (`inventory_grid.gd _transfer_input`, `car_trunk.gd arrange`).
+- **Typing**: while a text field is being edited, `coop.gd _input` leaves every key to it. Only Escape ends it.
+- **Underground**: `under_guide.gd` leads to the marker and to the own body. `climbing.gd` handles ladders and vertical ducts.
+- Tests: `plots`, `plot_raid`, `home_raid`, `home_coop` (host and guest), `fuel`, `look_editor`, `under_guide`, `third_aim`, `mask_outside`, `show_draw`, `typing_stacks`.

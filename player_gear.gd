@@ -500,6 +500,9 @@ func _finish_off() -> bool:
 	if String(_finisher).begins_with("climb:"):
 		site.get_parent().climbing.start(player,String(_finisher).trim_prefix("climb:"))
 		return true
+	if String(_finisher).begins_with("fuel:"):
+		site.get_parent().fuel_stations.act(player,String(_finisher).trim_prefix("fuel:"))
+		return true
 	if String(_finisher).begins_with("staff:"):
 		site.get_parent().staff.act(player,String(_finisher).trim_prefix("staff:"))
 		return true
@@ -747,6 +750,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 				list.append({"id":StringName("kuro:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			for row in world.climbing.offers(player):
 				list.append({"id":StringName("climb:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
+			for row in world.fuel_stations.offers(player):
+				list.append({"id":StringName("fuel:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			for row in world.staff.offers(player):
 				list.append({"id":StringName("staff:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			for row in world.plots.offers(player):

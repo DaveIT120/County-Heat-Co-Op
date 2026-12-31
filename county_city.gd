@@ -2,6 +2,8 @@ extends Node3D
 
 const Building := preload("res://county_building.gd")
 const FIREHOUSES := ["garage_0418","garage_0204","garage_0293"]
+## Wohnhäuser, an deren Stelle eine Tankstelle steht: je drei in beiden Städten an großen Straßen. Die Nummer bleibt.
+const STATIONS := ["apartment_0235","apartment_0197","apartment_0343","apartment_0641","apartment_0653","apartment_0631"]
 const START_CAFE := Vector2(-27,8)
 const START_COURT := Rect2(-57,-6,22,25)
 const CENTRES := [Vector2.ZERO, Vector2(-1040,-150), Vector2(970,210), Vector2(510,-620), Vector2(-400,920), Vector2(-810,410)]
@@ -768,6 +770,15 @@ func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, varia
 	# Drei der Werkstätten sind Feuerwachen; der Name bleibt, damit alte Spielstände passen.
 	if str(building.name) in FIREHOUSES:
 		kind = "firehouse"
+	var forecourt := str(building.name) in STATIONS
+	if forecourt:
+		kind = "fuel"
+		building.name = str(building.name).replace("apartment","fuel")
+		building.basement_side = 0
+		building.set_meta("forecourt",true)
+		# In Kurogane rückt sie an die Straße vor, wo zwei Häuser gewichen sind (city_infill.gd GONE).
+		pos += facing*(1.5 if _styled=="japan" else (SIZE.fuel.y-size_xz.y)*0.5)
+		size_xz = SIZE.fuel
 	building.position = Vector3(pos.x,pad.x,pos.y)
 	if kind=="stash":
 		building.set_meta("stash_pad",pad)
@@ -777,7 +788,7 @@ func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, varia
 	building.garage_side = garage_side
 	if _styled!="":
 		building.set_meta("style",_styled)
-	building.build(kind,size_xz,variation,Building.STASH_APRON if kind=="stash" else 3.0)
+	building.build(kind,size_xz,variation,Building.STASH_APRON if kind=="stash" else 13.0 if forecourt else 3.0)
 	_register(building,kind)
 	occupied.append(lot)
 	roads.atlas.fill_rect(Rect2i(lot.position.floor()+Vector2.ONE*roads.HALF,lot.size.ceil()),Color.BLUE)

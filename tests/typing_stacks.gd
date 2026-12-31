@@ -42,6 +42,30 @@ func run() -> void:
 		for j in i: worst = minf(worst,w.world_map._pins[i].distance_to(w.world_map._pins[j]))
 	if "shots" in OS.get_cmdline_user_args(): root.get_texture().get_image().save_png("/tmp/perf/x_map.png")
 	w._show_panel(null)
+	# Kofferraum: verschieben, drehen, zusammenlegen
+	var me: CharacterBody3D = w.players.get_node("1"); w.population.fleet.cheat_spawn(1,"sedan"); await frames(30)
+	var car: Node3D = null
+	for one in get_nodes_in_group("county_vehicle"):
+		if one.has_method("cargo_position") and (car==null or one.global_position.distance_to(me.global_position)<car.global_position.distance_to(me.global_position)): car = one
+	me.teleport_on_foot(car.to_global(Vector3(0,1.0,3.2))); await frames(20)
+	var boot: Node = null
+	for child in car.get_children():
+		if child.has_method("arrange") and not child.cabin: boot = child
+	boot.inventory.slots.clear(); boot.inventory.add(&"pistol",1); boot.inventory.add(&"stim_speed",1); boot.inventory.slots.append({"item":&"stim_speed","quantity":2,"cell":Vector2i(4,2),"size":Vector2i.ONE}); boot._publish()
+	w.field_menu.open(me.gear,false,false,boot); w._show_panel(w.field_menu); await frames(6)
+	var grid: Control = w.field_menu._grids.back(); check(grid.inventory.slots.size()==3,"Kofferraum offen")
+	var drag := func(from: Vector2i, to: Vector2i) -> void:
+		var g: Control = w.field_menu._grids.back()
+		for step in 3:
+			var at: Vector2 = (Vector2(from if step==0 else to)+Vector2.ONE*0.5)*g.CELL
+			var event: InputEventMouse = InputEventMouseMotion.new() if step==1 else InputEventMouseButton.new()
+			event.position = at
+			if step!=1: event.button_index = MOUSE_BUTTON_LEFT; event.pressed = step==0
+			g._gui_input(event)
+	drag.call(boot.inventory.slots[0].cell,Vector2i(1,3)); await frames(4); check(boot.inventory.slots.any(func(s): return s.item==&"pistol" and s.cell==Vector2i(1,3)),"Pistole im Kofferraum verschoben %s" % [boot.inventory.slots.map(func(s): return [s.item,s.cell])])
+	var loose: Vector2i = boot.inventory.slots.filter(func(s): return s.item==&"stim_speed")[0].cell; drag.call(loose,Vector2i(4,2)); await frames(4); check(boot.inventory.count(&"stim_speed")==3 and boot.inventory.slots.size()==2,"Stapel zusammengelegt")
+	var turn := InputEventMouseButton.new(); turn.button_index = MOUSE_BUTTON_RIGHT; turn.pressed = true; turn.position = (Vector2(1,3)+Vector2.ONE*0.5)*w.field_menu._grids.back().CELL; w.field_menu._grids.back()._gui_input(turn); await frames(4)
+	check(boot.inventory.slots.any(func(s): return s.item==&"pistol" and s.size==Vector2i(1,2)),"gedreht"); w._show_panel(null); await frames(3)
 	# Spur zieht mit dem Auftrag mit
 	var q: Node = w.quests; var giver: String = q.everyone().filter(func(id): return q.whereabouts(id).is_finite())[0]
 	q.active[giver] = {"type":"story","giver":giver,"title":"Test","step":0,"steps":[["go","","Geh hin"]],"stage":"there","ready":false,"x":300.0,"z":40.0,"kind":"go","reward":1,"xp":1}; q.track(giver); await frames(3)

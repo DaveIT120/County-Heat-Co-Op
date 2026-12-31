@@ -414,6 +414,8 @@ func _populate() -> void:
 		elif gear.carrying_cargo() and gear.held_item!=&"loot_bag":
 			_button(storage, "Verstauen " + Catalog.item(gear.held_item).name, trunk.deposit.bind(gear,-1))
 		trunk.measure()
+		var help := _label(storage,"Klick räumt um · Ziehen verschiebt · Rechtsklick dreht",12)
+		help.modulate = Color("#a9b7b4")
 		_storage_grid(storage, "Inventar · Stapel zum Verstauen anklicken", gear.inventory, false)
 		if range(5).any(func(place): return _belt_index(place)>=0):
 			_belt_slots(storage,true)
@@ -615,6 +617,12 @@ func _storage_grid(parent: Container, title: String,source: Inventory,from_trunk
 			trunk.unload(grid.inventory.slots[index].cell,version)
 		else:
 			trunk.deposit(gear,index))
+	grid.rearranged.connect(func(index, cell, turned):
+		if from_trunk:
+			trunk.arrange(grid.inventory.slots[index].cell,cell,turned,version)
+		elif gear.inventory.move_slot(index,cell,turned) or not turned and gear.inventory.merge_slot(index,cell):
+			gear._refresh()
+			_populate())
 	parent.add_child(grid)
 	_grids.append(grid)
 

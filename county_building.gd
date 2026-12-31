@@ -112,7 +112,7 @@ func build(kind: String, dimensions: Vector2, variation: int, apron: float) -> v
 	if kind=="bank":
 		preload("res://bank_interior.gd").build(self,w,d,apron)
 	else:
-		_box(Vector3(0,0.015,apron/2),Vector3(w+0.72,0.13,d+apron),"#362334" if kind=="casino" else "#a7a49a",true)
+		_box(Vector3(0,0.015,apron/2),Vector3(w+0.72,0.13,d+apron),"#362334" if kind=="casino" else "#6b6f70" if has_meta("forecourt") else "#a7a49a",true)
 	if kind=="stash":
 		_build_stash_pad(w,d,variation)
 	for side in [-1,1]:
@@ -1705,6 +1705,22 @@ func _furnish(kind: String, w: float, d: float, front: float, accent: String) ->
 				_box(Vector3(side*4,2,front+7),Vector3(0.35,4,0.35),DARK,true)
 				_box(Vector3(side*4,1.0,front+6.2),Vector3(1.3,2,0.8),TRIM,true)
 				_box(Vector3(side*4,1.35,front+6.65),Vector3(0.90,0.45,0.12),DARK)
+			if has_meta("forecourt"):
+				# Preistafel an der Straße.
+				_box(Vector3(w*0.5+2.4,1.6,front+12.0),Vector3(0.24,3.2,0.24),DARK,true)
+				_box(Vector3(w*0.5+2.4,4.1,front+12.0),Vector3(2.0,1.9,0.26),accent,true)
+				for face in [0.0,PI]:
+					var board := Label3D.new()
+					board.text = ("石油 GAS" if japan else "MILEPOST")+"\nSuper 1,89\nDiesel 1,74"
+					board.font_size = 48
+					board.pixel_size = 0.0068
+					board.modulate = Color("#fff4dc")
+					board.outline_size = 0
+					board.line_spacing = -4.0
+					board.position = Vector3(w*0.5+2.4,4.1,front+12.0+(0.14 if face==0.0 else -0.14))
+					board.rotation.y = face
+					board.visibility_range_end = 70.0
+					add_child(board)
 
 
 func _batch(draw_distance := 0.0) -> MultiMeshInstance3D:

@@ -174,6 +174,28 @@ func _unload(peer: int,cell: Vector2i,expected_revision: int) -> void:
 		_offer.rpc_id(peer,slot.item,slot.quantity,state)
 
 
+## Im selben Behälter verschieben, drehen oder zusammenlegen.
+func arrange(from: Vector2i, to: Vector2i, turned: bool, expected_revision: int) -> void:
+	if multiplayer.is_server():
+		_arrange(multiplayer.get_unique_id(),from,to,turned,expected_revision)
+	else:
+		request_arrange.rpc_id(1,from,to,turned,expected_revision)
+
+
+@rpc("any_peer","call_remote","reliable")
+func request_arrange(from: Vector2i, to: Vector2i, turned: bool, expected_revision: int) -> void:
+	if multiplayer.is_server():
+		_arrange(multiplayer.get_remote_sender_id(),from,to,turned,expected_revision)
+
+
+func _arrange(peer: int, from: Vector2i, to: Vector2i, turned: bool, expected_revision: int) -> void:
+	if not accessible(get_parent().world_site()._pickup_player(peer)) or revision!=expected_revision or not _claim.is_empty():
+		return
+	var index := inventory.index_at(from)
+	if inventory.move_slot(index,to,turned) or not turned and inventory.merge_slot(index,to):
+		_publish()
+
+
 func _taken(peer: int, cell: Vector2i, amount: int, state: Dictionary) -> void:
 	inventory.remove_from_slot(inventory.index_at(cell),amount)
 	if amount>0 and state.has("loot_token"):

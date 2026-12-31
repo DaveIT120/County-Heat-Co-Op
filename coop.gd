@@ -132,6 +132,7 @@ var canals: Node3D
 var kuro: Node3D
 var plots: Node3D
 var staff: Node3D
+var fuel_stations: Node3D
 var raids: Node3D
 var home_tech: Node3D
 var home_panel: PanelContainer
@@ -310,6 +311,9 @@ func _ready() -> void:
 	plots = preload("res://plots.gd").new()
 	add_child(plots)
 	plots.setup(self)
+	fuel_stations = preload("res://fuel_stations.gd").new()
+	add_child(fuel_stations)
+	fuel_stations.setup(self)
 	home_tech = preload("res://home_tech.gd").new()
 	add_child(home_tech)
 	home_tech.setup(self)
@@ -1915,6 +1919,7 @@ func _start_solo(message: String) -> void:
 	kuro.reset_session()
 	plots.reset_session()
 	home_tech.reset_session()
+	fuel_stations.reset_session()
 	staff.reset_session()
 	raids.reset_session()
 	climbing.reset_session()
@@ -1995,6 +2000,7 @@ func _host(peer: ENetMultiplayerPeer = null) -> void:
 	kuro.reset_session()
 	plots.reset_session()
 	home_tech.reset_session()
+	fuel_stations.reset_session()
 	staff.reset_session()
 	raids.reset_session()
 	climbing.reset_session()
@@ -2076,6 +2082,7 @@ func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
 	kuro.reset_session()
 	plots.reset_session()
 	home_tech.reset_session()
+	fuel_stations.reset_session()
 	staff.reset_session()
 	raids.reset_session()
 	climbing.reset_session()
