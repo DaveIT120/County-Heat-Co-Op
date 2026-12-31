@@ -130,7 +130,13 @@ static func character(player) -> Dictionary:
 	return {"profile":str(player.appearance.get("id","")),"position":position,
 		"yaw":player.rotation.y,"health":player.health,"slots":gear.inventory.slots.duplicate(true),"outfit":gear.outfit.duplicate(),"rags":true,"armor":player.armor,"dyes":gear.dyes.duplicate(),
 		"weapons":gear._weapons.duplicate(true),"assigned":gear._assigned.duplicate(),"weapon":gear.weapon_id,
-		"equipped":gear.equipped,"held":gear.held_slot()}
+		"equipped":gear.equipped,"held":gear.held_slot(),"canal_chart":_canal_chart(player)}
+
+
+## Jeder Spieler hat seine eigene Kanalkarte. Gespeichert und geladen wird sie auf seinem Rechner.
+static func _canal_chart(player) -> Dictionary:
+	var world = player.field_site.get_parent() if player.field_site else null
+	return world.canals.chart.export_state() if world and world.get("canals") else {}
 
 
 static func restore_character(player,data: Dictionary) -> void:
@@ -138,6 +144,8 @@ static func restore_character(player,data: Dictionary) -> void:
 	player.global_position = data.position
 	player.rotation.y = data.yaw
 	player._view_yaw = data.yaw
+	if data.has("canal_chart") and player.field_site and player.field_site.get_parent().get("canals"):
+		player.field_site.get_parent().canals.chart.import_state(data.canal_chart)
 	player.health = data.health
 	player.hud.health = data.health
 	gear.inventory.slots.assign(data.slots)
@@ -184,7 +192,7 @@ static func county(world) -> Dictionary:
 	for building in world.city.buildings:
 		if building.room_generation()!=0 or building._refit_pending:
 			layouts.append([str(building.name),building.layout_epoch,building._refit_revision,building._refit_pending])
-	return {"gangs":world.gangs.export_state(),"world_xp":world.world_xp.points,"heirs":world.races.heirs,"rare":world.villains.rare,"canals":world.canals.opened.duplicate(),"canal_chart":world.canals.chart.export_state(),"kuro":world.kuro.export_state(),"plots":world.plots.export_state(),"minutes":world.clock.minutes,"elapsed":world.clock.seconds(),"loot":loot,"drops":drops,
+	return {"gangs":world.gangs.export_state(),"world_xp":world.world_xp.points,"heirs":world.races.heirs,"rare":world.villains.rare,"canals":world.canals.opened.duplicate(),"kuro":world.kuro.export_state(),"plots":world.plots.export_state(),"minutes":world.clock.minutes,"elapsed":world.clock.seconds(),"loot":loot,"drops":drops,
 		"layouts":layouts,"property_owners":world.property_owners,"broken_cameras":world.security.broken_cameras(),"interiors":site.interiors.states,"locks":world.security._opened,"empty_registers":world.security.empty_registers,"banks":world.security.bank_records,"subdued":world.security.subdued_until,"robbed":world.crime.robbed_until,
 		"progress":world.crime._loot_progress,"tokens":world.crime._loot_tokens,"serial":world.crime._next_loot_token,
 		"sold":world.market.sold,"host_crime":world.crime._state(1),"windows":site._broken_windows,
@@ -199,6 +207,7 @@ static func restore_county(world,data: Dictionary) -> void:
 	world.races.heirs = data.get("heirs",{}).duplicate()
 	world.villains.import_rare(data.get("rare",{}))
 	world.canals.import_state(data.get("canals",[]))
+	# Stand 0.12.5 hatte noch eine gemeinsame Karte. Heute steht sie bei der Figur und kommt in restore_character.
 	world.canals.chart.import_state(data.get("canal_chart",{}))
 	world.kuro.import_state(data.get("kuro",{}))
 	world.plots.import_state(data.get("plots",{}))

@@ -1,5 +1,5 @@
 extends SceneTree
-## Kanal-Dungeon: Karte (ganzer Plan, Räume freischalten, Zoom, Speichern), Schützen, alle Ereignisse, Rausch, Einrichtung. "-- shots" macht Bilder.
+## Kanal-Dungeon: Karte (nur Betretenes sichtbar, Zoom, Speichern), Schützen, alle Ereignisse, Rausch, Einrichtung. "-- shots" macht Bilder.
 const Plan := preload("res://canal_plan.gd")
 const People := preload("res://canal_people.gd")
 var failures := 0
@@ -47,11 +47,22 @@ func run() -> void:
 	c._go(p,5,c.plan(5).up); await until(func(): return not c._moving,4.0); await frames(40)
 	var there: Plan = c.plan(5); var known: int = chart.share(5).x; check(known>=1 and known<there.rooms.size(),"%d von %d Räumen entdeckt" % [known,there.rooms.size()])
 	for room in there.rooms.slice(0,4): await stand(there.place(there._near_floor(room.get_center()))+Vector3(0.2,0,0))
-	check(chart.share(5).x>=4,"betretene Räume werden hell (%d)" % chart.share(5).x); var corner: Vector2i = there._near_floor(there.rooms[0].position+Vector2i.ONE); check(chart.is_known(5,corner),"der ganze Raum auf einmal")
+	check(chart.share(5).x>=4,"betretene Räume erscheinen (%d)" % chart.share(5).x); var corner: Vector2i = there._near_floor(there.rooms[0].position+Vector2i.ONE); check(chart.is_known(5,corner),"der ganze Raum auf einmal")
+	var walk := {}; var steps := there._flood(there.up[0]); for cell: Vector2i in steps:
+		if not there.rooms.any(func(room): return room.has_point(cell)): walk[cell] = true
+	var door := Vector2i.ZERO; var hidden := Rect2i(); for room in there.rooms:
+		if chart.is_known(5,there._near_floor(room.get_center())): continue
+		for cell: Vector2i in walk:
+			if door==Vector2i.ZERO and room.grow(1).has_point(cell): door = cell; hidden = room
+	chart.explore(5,there.place(door)); check(door!=Vector2i.ZERO and chart.is_known(5,door),"Gang vor der Tür ist da"); var leak := 0
+	for y in range(hidden.position.y,hidden.end.y): for x in range(hidden.position.x,hidden.end.x): leak += int(chart.is_known(5,Vector2i(x,y)))
+	check(leak==0,"der Raum dahinter fehlt noch ganz (%d Felder)" % leak)
+	chart._tiles.clear(); var picture := 0; var tile: Image = chart._tile(5,Vector2i.ZERO,true).get_image(); for y in there.size.y: for x in there.size.x: picture += int((tile.get_pixel(x,y).a>0.0)!=chart.is_known(5,Vector2i(x,y)))
+	check(picture==0,"gezeichnet wird nur Entdecktes")
 	w.world_map.show_view(w.world_map.View.CANALS); w._show_panel(w.world_map); await frames(8); check(int(w.world_map._canal.level)==5 and float(w.world_map._canal.span)>=there.size.x,"Karte zeigt die ganze Ebene"); await shot("karte5")
 	var middle: Vector2 = w.world_map._square().get_center(); var span: float = w.world_map._canal.span; for i in 4: wheel(MOUSE_BUTTON_WHEEL_UP,middle+Vector2(90,40))
 	check(w.world_map._canal.span<span*0.5,"Zoom hinein"); await shot("karte5_nah"); for i in 12: wheel(MOUSE_BUTTON_WHEEL_DOWN,middle)
-	check(is_equal_approx(w.world_map._canal.span,maxf(there.size.x,there.size.y)*1.15),"Zoom hinaus, mit Grenze"); wheel(MOUSE_BUTTON_LEFT,chart.level_button(w.world_map._square(),1).get_center()); check(int(w.world_map._canal.level)==1,"andere Ebene wählbar"); await shot("karte1"); wheel(MOUSE_BUTTON_LEFT,chart.level_button(w.world_map._square(),7).get_center()); check(int(w.world_map._canal.level)==1,"unbekannte Ebene bleibt zu")
+	check(is_equal_approx(w.world_map._canal.span,maxf(there.size.x,there.size.y)*1.15),"Zoom hinaus, mit Grenze"); wheel(MOUSE_BUTTON_LEFT,chart.level_button(w.world_map._square(),1).get_center()); check(int(w.world_map._canal.level)==1,"andere Ebene wählbar"); check(chart.is_known(1,Vector2i(chart.centre(1))),"Ausschnitt liegt beim Entdeckten"); await shot("karte1"); wheel(MOUSE_BUTTON_LEFT,chart.level_button(w.world_map._square(),7).get_center()); check(int(w.world_map._canal.level)==1,"unbekannte Ebene bleibt zu")
 	w._show_panel(null); var saved: Dictionary = str_to_var(var_to_str(chart.export_state())); var count: int = chart.share(5).x; chart.import_state(saved); check(chart.share(5).x==count and chart.visited(1),"Karte im Spielstand (%d Bytes)" % var_to_bytes(saved).size()); chart.import_state({5:PackedByteArray([1,2,3]),99:"x"}); chart.import_state(saved)
 	# Einrichtung
 	var kinds := {}; var stuck := 0

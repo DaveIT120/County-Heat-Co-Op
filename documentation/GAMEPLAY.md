@@ -628,7 +628,7 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 ## Canal dungeon rework, TV without download (0.12.5)
 
 - Lore: down there you are on Pilz-Paule's pills, that is why rat and mushroom people exist. `canal_trip.gd` (`canal_trip.gdshader`) wobbles picture and colours, stronger in waves; sometimes the animal heads vanish for a blink. Strength in the settings.
-- Map `canal_chart.gd`, map view "Kanäle": the whole floor is always visible but dark, rooms light up when entered, for all players together, stored in the save (`canal_chart`). Wheel zooms, drag pans, buttons change the floor.
+- Map `canal_chart.gd`, map view "Kanäle": only what you walked yourself is drawn. A room appears as a whole once you enter it, a passage piece by piece and simply breaks off where you have not been. Every player has an own map, saved with the character (`canal_chart` in `county_checkpoint.gd character`). Wheel zooms, drag pans, buttons change the floor.
 - New enemies in `canal_people.gd KINDS`; `gun`/`burst`/`shot`/`keep` make a shooter. `_pick` never repeats the last two kinds and answers drawn guns with more shooters.
 - Events `canal_happenings.gd`: rat flood, blackout, guarded chest, captive, turf war, trader, trip wave with illusions.
 - Room furniture `canal_plan.gd scenes`, built in `county_canals.gd _scene`.

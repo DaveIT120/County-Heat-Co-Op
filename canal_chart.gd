@@ -1,12 +1,14 @@
 extends RefCounted
-## Karte der Kanäle (county_map.gd, Ansicht „Kanäle“): Man sieht immer den ganzen Grundriss, aber dunkel. Was man betreten
-## hat, wird hell: Räume auf einmal, Gänge Stück für Stück. Es gilt für alle Spieler gemeinsam und steht im Spielstand.
+## Karte der Kanäle (county_map.gd, Ansicht „Kanäle“): Gezeichnet wird nur, wo man selbst war: Räume auf einmal,
+## sobald man sie betritt, Gänge Stück für Stück. Alles andere fehlt ganz, ein Gang bricht dort einfach ab.
+## Jeder Spieler hat seine eigene Karte. Sie steht im Spielstand bei seiner Figur (county_checkpoint.gd character).
 ## Gezeichnet wird in Kacheln, damit beim Entdecken nie das ganze Bild neu hochgeladen werden muss.
 
 const Plan := preload("res://canal_plan.gd")
 const TILE := 96
-const SHADE := {false:{Plan.FLOOR:Color("#29292d"),Plan.WATER:Color("#232b30"),Plan.PILLAR:Color("#1b1b1e")},
-	true:{Plan.FLOOR:Color("#7d7d82"),Plan.WATER:Color("#5d717c"),Plan.PILLAR:Color("#47474b")}}
+const SHADE := {Plan.FLOOR:Color("#7d7d82"),Plan.WATER:Color("#5d717c"),Plan.PILLAR:Color("#47474b")}
+## So viele Felder Gang sieht man voraus.
+const AHEAD := 3
 const BACK := Color("#0a0b0c")
 const YELLOW := Color("#e9d873")
 const RED := Color("#ff3b30")
@@ -16,14 +18,14 @@ var canals: Node3D
 var known := {}
 var _tiles := {}
 var _dirty := {}
-var _seen := {}
+var _seen := Vector3i.ZERO
 
 
 func reset() -> void:
 	known.clear()
 	_tiles.clear()
 	_dirty.clear()
-	_seen.clear()
+	_seen = Vector3i.ZERO
 
 
 func book(level: int) -> PackedByteArray:
@@ -33,6 +35,26 @@ func book(level: int) -> PackedByteArray:
 		fresh.resize(there.size.x*there.size.y)
 		known[level] = fresh
 	return known[level]
+
+
+## Entdecktes Feld, das am mittigsten liegt, dorthin springt die Ansicht beim Wechseln der Ebene.
+func centre(level: int) -> Vector2:
+	var there: Plan = canals.plan(level)
+	var page: PackedByteArray = known.get(level,PackedByteArray())
+	var first := page.find(1)
+	if first<0:
+		return Vector2(there.size)*0.5
+	var area := Rect2(Vector2(first%there.size.x,first/there.size.x),Vector2.ONE)
+	var all := PackedVector2Array()
+	while first>=0:
+		all.append(Vector2(first%there.size.x,first/there.size.x)+Vector2.ONE*0.5)
+		area = area.expand(all[-1])
+		first = page.find(1,first+1)
+	var best := all[0]
+	for spot in all:
+		if spot.distance_squared_to(area.get_center())<best.distance_squared_to(area.get_center()):
+			best = spot
+	return best
 
 
 func visited(level: int) -> bool:
@@ -50,34 +72,53 @@ func share(level: int) -> Vector2i:
 	return Vector2i(there.rooms.filter(func(room: Rect2i): return is_known(level,there._near_floor(room.get_center()))).size(),there.rooms.size())
 
 
-## Jeder Rechner führt selbst Buch, für alle Spieler dort unten. Gibt zurück, ob gerade ein neuer Raum dazukam.
-func explore(level: int, at: Vector3, who: int) -> bool:
+## Nur für die eigene Figur. Gibt zurück, ob gerade ein neuer Raum dazukam.
+func explore(level: int, at: Vector3) -> bool:
 	var there: Plan = canals.plan(level)
 	var middle := there.cell_of(at)
 	var stamp := Vector3i(middle.x,middle.y,level)
-	if _seen.get(who)==stamp:
+	if _seen==stamp:
 		return false
-	_seen[who] = stamp
+	_seen = stamp
 	var page := book(level)
 	var fresh := false
-	var area := Rect2i(middle-Vector2i.ONE*3,Vector2i.ONE*7)
+	var cells: Array = []
 	for room in there.rooms:
 		if room.has_point(middle):
 			fresh = not is_known(level,there._near_floor(room.get_center()))
-			area = room.grow(1)
+			var area := room.grow(1)
+			for y in range(area.position.y,area.end.y):
+				for x in range(area.position.x,area.end.x):
+					cells.append(Vector2i(x,y))
 			break
-	area = area.intersection(Rect2i(Vector2i.ZERO,there.size))
+	if cells.is_empty():
+		cells = _passage(there,middle)
 	var changed := false
-	for y in range(area.position.y,area.end.y):
-		for x in range(area.position.x,area.end.x):
-			var index := y*there.size.x+x
-			if page[index]==0 and there.cells[index]!=Plan.ROCK:
-				page[index] = 1
-				changed = true
-				_dirty[Vector3i(level,x/TILE,y/TILE)] = true
+	for cell: Vector2i in cells:
+		var index := cell.y*there.size.x+cell.x
+		if there.at(cell)!=Plan.ROCK and page[index]==0:
+			page[index] = 1
+			changed = true
+			_dirty[Vector3i(level,cell.x/TILE,cell.y/TILE)] = true
 	if changed:
 		known[level] = page
 	return fresh
+
+
+## Der Gang um einen herum, nur so weit er zusammenhängt. Räume bleiben weg, bis man wirklich drinsteht.
+func _passage(there: Plan, middle: Vector2i) -> Array:
+	var near: Array = there.rooms.filter(func(room: Rect2i): return room.grow(AHEAD+1).has_point(middle))
+	var found := {middle:true}
+	var edge: Array = [middle]
+	while not edge.is_empty():
+		var cell: Vector2i = edge.pop_back()
+		for way: Vector2i in [Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN,Vector2i.RIGHT]:
+			var next := cell+way
+			var far := (next-middle).abs()
+			if maxi(far.x,far.y)<=AHEAD and not found.has(next) and there.open(next) and not near.any(func(room: Rect2i): return room.has_point(next)):
+				found[next] = true
+				edge.append(next)
+	return found.keys()
 
 
 func export_state() -> Dictionary:
@@ -115,8 +156,8 @@ func _tile(level: int, spot: Vector2i, may_build: bool) -> ImageTexture:
 		var row := (spot.y*TILE+y)*there.size.x+spot.x*TILE
 		for x in mini(TILE,there.size.x-spot.x*TILE):
 			var kind: int = there.cells[row+x]
-			if kind!=Plan.ROCK:
-				image.set_pixel(x,y,SHADE[not page.is_empty() and page[row+x]==1][kind])
+			if kind!=Plan.ROCK and not page.is_empty() and page[row+x]==1:
+				image.set_pixel(x,y,SHADE[kind])
 	if ready:
 		_tiles[key].update(image)
 	else:
@@ -208,7 +249,7 @@ func draw(canvas: CanvasItem, chart: Rect2, view: Dictionary, me: Node3D) -> voi
 	# Ereignisse
 	for mark: Dictionary in canals.happenings.marks(level):
 		var at: Vector2 = place.call(mark.at)
-		if inner.has_point(at):
+		if inner.has_point(at) and is_known(level,there.cell_of(mark.at)):
 			var pulse := 0.65+0.35*sin(Time.get_ticks_msec()*0.006)
 			var tip := 6.0
 			canvas.draw_colored_polygon(PackedVector2Array([at+Vector2(0,-tip),at+Vector2(tip,0),at+Vector2(0,tip),at+Vector2(-tip,0)]),Color(mark.tint,pulse))

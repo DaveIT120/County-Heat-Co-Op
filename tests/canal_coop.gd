@@ -1,5 +1,5 @@
 extends SceneTree
-## Zwei Spieler im Kanal: gemeinsame Karte, Ereignisse, Schützen und Händler auf beiden Seiten. Aufruf mit "-- host" und "-- guest", CREW_TEST_DIR.
+## Zwei Spieler im Kanal: eigene Karte je Spieler, Ereignisse, Schützen und Händler auf beiden Seiten. Aufruf mit "-- host" und "-- guest", CREW_TEST_DIR.
 var failures := 0
 var network := ENetMultiplayerPeer.new()
 var dir := OS.get_environment("CREW_TEST_DIR")
@@ -42,7 +42,8 @@ func run() -> void:
 	for peer in [1,guest]: c.people._calm[peer] = INF
 	var there: RefCounted = c.plan(5); var rooms: Array = [there.rooms[1],there.rooms[2]]
 	player.teleport_on_foot(there.place(there._near_floor(rooms[0 if host else 1].get_center()))+Vector3.UP*0.95); await create_timer(3.0).timeout
-	check(c.level_at(player.global_position)==5 and rooms.all(func(room): return c.chart.is_known(5,there._near_floor(room.get_center()))),"beide Räume auf beiden Karten hell")
+	check(c.level_at(player.global_position)==5 and c.chart.is_known(5,there._near_floor(rooms[0 if host else 1].get_center())) and c.chart.share(5).x==1,"nur der eigene Raum auf der eigenen Karte")
+	var mine: Dictionary = load("res://county_checkpoint.gd").character(player); c.chart.reset(); load("res://county_checkpoint.gd").restore_character(player,mine); player.teleport_on_foot(there.place(there._near_floor(rooms[0 if host else 1].get_center()))+Vector3.UP*0.95); check(c.chart.share(5).x==1,"eigene Karte steht im Spielstand der Figur")
 	await meet("karte")
 	if host:
 		var gun: Dictionary = c.people.place(&"kanal_schuetze",5,player.global_position+Vector3(1.8,-0.92,1.8)); gun.data.calm = false

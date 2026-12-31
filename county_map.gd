@@ -1518,7 +1518,7 @@ func _canal_input(event: InputEvent) -> void:
 					if world.canals.chart.level_button(chart,level).has_point(event.position):
 						if world.canals.chart.visited(level) and level!=int(_canal.level):
 							var there: RefCounted = world.canals.plan(level)
-							_canal = {"level":level,"middle":Vector2(there.size)*0.5,"span":150.0 if level==1 else float(there.size.x)+2.0}
+							_canal = {"level":level,"middle":world.canals.chart.centre(level) if level==1 else Vector2(there.size)*0.5,"span":150.0 if level==1 else float(there.size.x)+2.0}
 						return
 				_panning = true
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:

@@ -343,14 +343,13 @@ func _ladder_open(level: int) -> void:
 
 
 func sync_peer(peer: int) -> void:
-	_receive_state.rpc_id(peer,opened,holes,chart.export_state())
+	_receive_state.rpc_id(peer,opened,holes)
 	happenings.sync_peer(peer)
 
 
 @rpc("authority","call_remote","reliable")
-func _receive_state(floors: Array, tops: Dictionary, pages: Dictionary) -> void:
+func _receive_state(floors: Array, tops: Dictionary) -> void:
 	import_state(floors)
-	chart.import_state(pages)
 	holes = tops
 
 
@@ -454,11 +453,12 @@ func _physics_process(delta: float) -> void:
 		if level>0:
 			spots.append([level,player.global_position])
 			_need(level,player.global_position,SEE)
-	for player: CharacterBody3D in world.players.get_children():
-		var level := level_at(player.global_position)
-		if level>0 and chart.explore(level,player.global_position,player.get_multiplayer_authority()) and player==_me() and level>1:
+	var me := _me()
+	if me:
+		var level := level_at(me.global_position)
+		if level>0 and chart.explore(level,me.global_position) and level>1:
 			var count := chart.share(level)
-			player.gear.notice("Raum entdeckt · %d von %d auf Ebene %d" % [count.x,count.y,level])
+			me.gear.notice("Raum entdeckt · %d von %d auf Ebene %d" % [count.x,count.y,level])
 	if _chunks.is_empty():
 		return
 	for key: Vector3i in _chunks.keys():
