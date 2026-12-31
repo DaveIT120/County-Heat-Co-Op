@@ -46,7 +46,7 @@ func run() -> void:
 	var site: Plan = f.plan(1); print("   Lage ",f.run.twists," Kreaturen ",f.run.objects," Ausgänge ",["manhole","train","gate"].filter(func(k): return site.spots.has(k))," Ereignisse ",f._events.map(func(e): return e.do))
 	p.godmode = true; check(p.input_enabled,"man darf laufen"); check(await until(func(): return f.now()>f.run.breach+0.5,45.0) and site.doors.all(func(d): return d.kind!="zelle" or f.is_open(1,d.id)),"Ausbruch öffnet die Zellen"); check(f.horror._call.text.begins_with("ACHTUNG") or "stumm" in f.run.twists,"Durchsage"); await frames(30); await shot("ausbruch")
 	# Türen
-	var locked: Array = site.doors.filter(func(d): return d.kind=="karte" and int(d.card)==2); var door: Dictionary = locked[0]; await stand(1,door.cell-door.way); p.teleport_on_foot(site.place(door.cell)-Vector3(door.way.x,0,door.way.y)*1.5+Vector3.UP*0.95); await frames(10); var rows: Array = f.offers(p); check(not rows.is_empty() and "Stufe 2" in rows[0].text,"ohne Ausweis zu"); f.act(p,rows[0].id); await frames(5); check(not f.is_open(1,door.id),"bleibt zu"); g.receive_stack(&"card_3",1,{}); f.act(p,"door/%d" % door.id); await frames(40); check(f.is_open(1,door.id),"mit Ausweis offen")
+	var locked: Array = site.doors.filter(func(d): return d.kind=="karte" and int(d.card)==2); var door: Dictionary = locked[0]; await stand(1,door.cell-door.way); p.teleport_on_foot(site.place(door.cell)-Vector3(door.way.x,0,door.way.y)*1.5+Vector3.UP*0.95); await frames(10); var rows: Array = f.offers(p); check(not rows.is_empty() and "Stufe 2" in rows[0].text,"ohne Ausweis zu %s" % str(rows)); f.act(p,rows[0].id); await frames(5); check(not f.is_open(1,door.id),"bleibt zu"); g.receive_stack(&"card_3",1,{}); f.act(p,"door/%d" % door.id); await frames(40); check(f.is_open(1,door.id),"mit Ausweis offen")
 	if shots:
 		var seen := {}
 		for i in site.rooms.size():
@@ -59,14 +59,14 @@ func run() -> void:
 	for i in site.rooms.size():
 		if site.kinds[i].kind in ["halt_a","lager","kantine","leer_a","halt_x"]: hall = site._near_floor(site.rooms[i].get_center()); break
 	if hall==Vector2i.ZERO: hall = site._near_floor(site.rooms[0].get_center())
-	for row in Teams.OBJECTS:
+	for row in Teams.OBJECTS.filter(func(r): return not r.get("guest",false) and r.id!="939"):
 		f.crew.clear(); await frames(3); p.health = 100; p.godmode = false; f.run.hunt = 1.0; await stand(1,hall); var cell := site.somewhere(hall,2,3); var r: Dictionary = f.crew.object(row.id,1,site.place(cell)); r.data.stare = 0.0
 		var to: Vector3 = r.actor.global_position-p.global_position; p._view_yaw = atan2(-to.x,-to.z); if row.id=="966": g.phone_switch = true
 		await frames(30); await shot("k_"+str(row.id)); var still: Vector3 = r.actor.global_position
 		if row.id=="173":
 			await frames(60); check(r.actor.global_position.distance_to(still)<0.05,"173 steht still, solange man hinsieht"); p._view_yaw += PI
 		if row.id=="096": await frames(70); check(r.data.get("rage",false),"096 merkt den Blick"); await frames(50); await shot("k_096_wach")
-		if row.id in ["610","035","966"]:
+		if row.id in ["610","035","966","049"]:
 			# Tödlich: mit Godmode zählt nur der Zugriff
 			p.godmode = true; if row.id=="035": await stand(1,site.cell_of(r.actor.global_position)); p.teleport_on_foot(r.actor.global_position+Vector3(0.8,0.95,0)); await frames(12); var pick: Array = f.offers(p); check(not pick.is_empty() and "aufheben" in pick[0].text,"Maske liegt als Gegenstand da"); if not pick.is_empty(): f.act(p,pick[0].id)
 			check(await until(func(): return r.actor.strike>0.0,22.0),"%s tötet bei Berührung" % row.name); await shot("k_%s_zugriff" % row.id)
@@ -88,7 +88,7 @@ func run() -> void:
 	f.crew.clear(); await frames(3); var exits: Array = ["manhole","train","gate"].filter(func(k): return site.spots.has(k)); var sly: Dictionary = f.crew.prisoner(1,site.place(site.somewhere(site.spots[exits[0]],3,6)),"schlau"); f.run.breach = f.now()-60.0; check(await until(func(): return not w.extras.all.has(sly.id),30.0),"Schlauer entkommt wirklich")
 	f.crew.clear(); await frames(3); var guard: Dictionary = f.crew.guard(1,site.place(site.somewhere(hall,7,12))); var rat: Dictionary = f.crew.prisoner(1,near.call(1),"petze"); check(await until(func(): return rat.data.has("tattle"),14.0),"Petze verrät einen")
 	# Flummi
-	f.crew.clear(); await frames(3); f.crew.guard(1,site.place(hall)); f.crew.guard(1,site.place(site.somewhere(hall,1,2))); await frames(5); p.teleport_on_foot(site.place(site.spots.spawn[0])+Vector3.UP); w.ordnance.throw_item(1,&"flummi",site.place(hall)+Vector3.UP*1.4,Vector3(9,1,5)); check(await until(func(): return f.crew.locals().filter(func(r): return r.actor.health>0).size()<=1,12.5),"Flummi räumt den Raum")
+	f.crew.clear(); await frames(3); f.crew.guard(1,site.place(hall)); f.crew.guard(1,site.place(site.somewhere(hall,1,2))); await frames(5); p.teleport_on_foot(site.place(site.spots.spawn[0])+Vector3.UP); w.ordnance.throw_item(1,&"flummi",site.place(hall)+Vector3.UP*1.4,Vector3(9,1,5)); check(await until(func(): return f.crew.locals().filter(func(r): return r.actor.health>0).size()<=1,12.5),"Flummi räumt den Raum %s" % str(f.crew.locals().filter(func(r): return r.actor.health>0).map(func(r): return [r.data.id,r.actor.health,r.actor.global_position.distance_to(site.place(hall))])))
 	# Karte
 	f.crew.clear(); await stand(1,hall); check(f.chart.share(1).x>=1 and f.chart.share(1).x<site.rooms.size(),"Karte deckt nur Betretenes auf (%d von %d)" % [f.chart.share(1).x,site.rooms.size()]); w.world_map.show_view(w.world_map.View.CANALS); w._show_panel(w.world_map); await frames(8); await shot("karte"); w._show_panel(null)
 	# Silo und Hof

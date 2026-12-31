@@ -478,6 +478,52 @@ func _prop(kind: String, cell: Vector2i, m: Vector3, bits: int, high: float) -> 
 			box(m+Vector3.UP*2.88,Vector3(1.4,0.04,1.4),tone("#f0f4ff",1.0))
 			box(m+Vector3.UP*0.03,Vector3(2.7,0.06,2.7),tone("#7a8084",0.75))
 			lamps.append([m+Vector3.UP*2.4,Color("#e8f0ff"),1])
+		"rechner":
+			box(m+Vector3.UP*0.42,Vector3(1.9,0.84,0.95),tone("#4a4c4e",0.0))
+			box(m+Vector3(0,1.12,-0.08),Vector3(0.78,0.58,0.62),tone("#8c8468",0.0))
+			box(m+Vector3(0,1.14,0.235),Vector3(0.60,0.42,0.02),tone("#06140a",0.0))
+			for i in 5:
+				box(m+Vector3(-0.12+0.03*((bits>>i)%4),1.28-i*0.066,0.25),Vector3(0.30-0.05*((bits>>i)%3),0.022,0.01),tone("#58ff7a",1.0))
+			box(m+Vector3(0,0.88,0.34),Vector3(0.66,0.05,0.24),tone("#6e684f",0.0))
+			for x in [-1.0,1.0]:
+				box(m+Vector3(x*1.18,1.2,-0.3),Vector3(0.42,2.4,0.7),dark)
+				for i in 9:
+					box(m+Vector3(x*1.18+(-0.1 if (bits>>i)%2 else 0.08),0.4+i*0.2,0.06),Vector3(0.05,0.03,0.02),tone(["#ff4020","#58ff7a"][(bits>>(i+2))%2],1.0))
+				for i in 4:
+					box(m+Vector3(x*(0.55+0.12*i),0.05,0.75+0.1*i),Vector3(0.05,0.05,1.0),tone("#141516",0.0),Basis(Vector3.UP,x*(0.3+0.2*i)))
+			solid(m+Vector3(0,0.9,-0.1),Vector3(2.8,1.8,1.0))
+			lamps.append([m+Vector3(0,1.6,1.1),Color("#58ff7a"),7])
+		"uhrwerk":
+			var brass := tone("#8c6a34",0.0)
+			var iron := tone("#4a4038",0.0)
+			for x in [-1.0,1.0]:
+				# Zwei Kabinen: links hinein, rechts heraus
+				box(m+Vector3(x*1.9,1.25,-0.35),Vector3(1.1,2.5,1.1),iron)
+				box(m+Vector3(x*1.9,1.10,0.22),Vector3(0.74,1.7,0.04),tone("#0c0a08",0.0))
+				box(m+Vector3(x*1.9,2.12,0.24),Vector3(0.7,0.16,0.03),tone("#ffb040" if x<0 else "#58ff7a",1.0))
+				solid(m+Vector3(x*1.9,1.25,-0.35),Vector3(1.1,2.5,1.1))
+			box(m+Vector3(0,1.6,-0.5),Vector3(2.8,3.2,0.7),iron)
+			solid(m+Vector3(0,1.6,-0.5),Vector3(2.8,3.2,0.7))
+			for i in 9:
+				var r := 0.24+0.10*((bits>>i)%5)
+				var hub := m+Vector3(-1.05+(i%5)*0.52,0.75+(i/5)*1.15+0.2*((bits>>(i+3))%3),-0.10+0.03*(i%3))
+				for k in 8:
+					box(hub,Vector3(r*2.0,0.07,0.06),brass if i%2 else tone("#6e5a40",0.0),Basis(Vector3.BACK,PI*k/8.0+i))
+				box(hub+Vector3(0,0,0.05),Vector3(0.12,0.12,0.08),iron)
+			box(m+Vector3(0,1.25,0.10),Vector3(0.62,0.62,0.10),tone("#b08a48",0.0))
+			for k in 5:
+				box(m+Vector3(cos(PI-k*PI/4.0)*0.24,1.25+sin(k*PI/4.0)*0.24,0.165),Vector3(0.07,0.07,0.02),tone("#e8d8a0",1.0 if k==2 else 0.0))
+			box(m+Vector3(0,1.33,0.18),Vector3(0.05,0.24,0.04),dark)
+			lamps.append([m+Vector3(0,2.6,1.3),Color("#ffc070"),1])
+		"luke":
+			box(m+Vector3.UP*0.02,Vector3(1.9,0.04,2.3),tone("#030303",0.0))
+			for x in [-1.0,1.0]:
+				box(m+Vector3(x*1.0,0.5,0),Vector3(0.08,1.0,2.4),steel)
+				solid(m+Vector3(x*1.0,0.5,0),Vector3(0.1,1.0,2.4))
+			box(m+Vector3(0,0.5,-1.2),Vector3(2.1,1.0,0.08),steel)
+			solid(m+Vector3(0,0.5,-1.2),Vector3(2.1,1.0,0.1))
+			for i in 4:
+				box(m+Vector3(0,0.05,0.95-i*0.3),Vector3(1.8,0.03,0.26),tone(Color("#5a5650").darkened(0.22*i),0.0))
 		"gully":
 			box(m+Vector3.UP*0.03,Vector3(1.5,0.06,1.5),tone("#3a3d3f",0.75))
 			box(m+Vector3.UP*0.065,Vector3(1.05,0.02,1.05),tone("#050607",0.0))

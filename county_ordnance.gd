@@ -355,6 +355,17 @@ func _bounce(shot: Dictionary, delta: float, age: float) -> void:
 		shot.velocity = (way.bounce(hit.normal)+twist).normalized()*minf(62.0,maxf(14.0,shot.velocity.length())*1.09)
 		if shot.velocity.normalized().dot(hit.normal)<0.05:
 			shot.velocity = (shot.velocity.normalized()+hit.normal*0.4).normalized()*shot.velocity.length()
+		if hits>=3 and hits%2==1:
+			# Er mag Gesellschaft: Jeder zweite Abpraller geht auf den Nächsten in Sicht.
+			var prey: Node3D = null
+			var gap := 18.0
+			for actor in get_tree().get_nodes_in_group("county_actor"):
+				var there: float = shot.at.distance_to(actor.global_position+Vector3.UP)
+				if actor.health>0 and there<gap and _ray(shot.at,actor.global_position+Vector3.UP).is_empty():
+					gap = there
+					prey = actor
+			if prey:
+				shot.velocity = shot.at.direction_to(prey.global_position+Vector3.UP).lerp(shot.velocity.normalized(),0.15).normalized()*shot.velocity.length()
 		Sounds.play_at(self,&"coin_impact",shot.at,40.0,-4.0,minf(3.2,0.7+hits*0.05))
 		puff(shot.at,hit.normal*0.8,0.25,0.12,0.05,1,0.0)
 	shot.node.global_position = shot.at

@@ -32,7 +32,7 @@ var _heart := 0.0
 var _whisper := 20.0
 var _trick := 25.0
 var _alarm := 0.0
-var _haze := Color.TRANSPARENT
+var _haze := Color(0,0,0,0)
 var _flip := 0.0
 var _slow := 0.0
 var _ghost: Node3D
@@ -56,7 +56,7 @@ func setup(owner: Node3D, home: Node3D) -> void:
 	top.layer = 9
 	add_child(top)
 	_black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_black.color = Color.TRANSPARENT
+	_black.color = Color(0,0,0,0)
 	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_black)
 	for entry: Array in [[_card,26,Color("#e8e4da")],[_call,20,Color("#ffd9c8")],[_clock,17,Color("#ff8a70")],[_hiss,22,Color("#c8b8b0")]]:
@@ -100,10 +100,10 @@ func reset_session() -> void:
 	fear = 0.0
 	_queue.clear()
 	_call_left = 0.0
-	_haze = Color.TRANSPARENT
+	_haze = Color(0,0,0,0)
 	_flip = 0.0
 	_seen.clear()
-	_black.color = Color.TRANSPARENT
+	_black.color = Color(0,0,0,0)
 	_quiet()
 
 
@@ -147,7 +147,7 @@ func knock_out(bang: bool, then: Callable) -> void:
 	flow.parallel().tween_property(self,"fear",1.0,2.0)
 	flow.tween_property(_black,"color",Color.BLACK,1.6)
 	flow.tween_callback(func():
-		_haze = Color.TRANSPARENT
+		_haze = Color(0,0,0,0)
 		_card.text = "Jemand zieht dich über einen kalten Boden.")
 	flow.tween_interval(2.3)
 	flow.tween_callback(func(): _card.text = "Deine Sachen kommen in ein Paket. Jemand schreibt deine Adresse drauf.")
@@ -171,7 +171,7 @@ func wake_up() -> void:
 	flow.tween_interval(3.0)
 	flow.tween_property(_black,"color",Color(0,0,0,0.25),1.0)
 	flow.tween_property(_black,"color",Color(0,0,0,0.95),0.5)
-	flow.tween_property(_black,"color",Color.TRANSPARENT,1.3)
+	flow.tween_property(_black,"color",Color(0,0,0,0),1.3)
 	flow.parallel().tween_callback(func():
 		_card.text = ""
 		if player and is_instance_valid(player):
@@ -185,7 +185,7 @@ func lift() -> void:
 	flow.tween_property(_black,"color",Color.BLACK,0.8)
 	flow.tween_callback(func(): Sounds.play_effect(world,&"heist_barrier",-6.0,0.6))
 	flow.tween_interval(3.2)
-	flow.tween_property(_black,"color",Color.TRANSPARENT,0.8)
+	flow.tween_property(_black,"color",Color(0,0,0,0),0.8)
 
 
 func freedom(how: String) -> void:
@@ -195,7 +195,7 @@ func freedom(how: String) -> void:
 	flow.tween_interval(2.4)
 	flow.tween_callback(func():
 		_card.text = "")
-	flow.tween_property(_black,"color",Color.TRANSPARENT,1.4)
+	flow.tween_property(_black,"color",Color(0,0,0,0),1.4)
 	flow.tween_callback(_quiet)
 
 
@@ -205,7 +205,7 @@ func lost() -> void:
 	var flow := create_tween()
 	flow.tween_interval(3.2)
 	flow.tween_callback(func(): _card.text = "")
-	flow.tween_property(_black,"color",Color.TRANSPARENT,1.6)
+	flow.tween_property(_black,"color",Color(0,0,0,0),1.6)
 	flow.tween_callback(_quiet)
 
 
@@ -244,6 +244,12 @@ func announce(key: String, data: Dictionary) -> void:
 		"nuke_soon": text = "Automatische Selbstzerstörung in 90 Sekunden."
 		"nuke_off": text = "Detonation abgebrochen."
 		"power": text = "Versorgungsbahn hat Strom."
+		"ai_on": text = "Guten Tag. Hier spricht 079. Ich habe jetzt die Kontrolle über diese Anlage."
+		"ai_door": text = "079 · Diese Türen bleiben zu."
+		"ai_spot": text = "079 · D-Klasse gesichtet: %s. Wachen, bitte abholen." % data.where
+		"ai_free": text = "079 · Ich habe jemanden freigelassen. Er freut sich auf euch."
+		"ai_taunt": text = "079 · Ich sehe euch. Lauft ruhig weiter."
+		"ai_off": text = "079 · Nein. Nein, nicht der Steck"
 		"rat_tot": text = "Ein Mitglied des Rates ist gefallen. Das ist nie passiert."
 	_queue.append([clip,text])
 
@@ -513,6 +519,26 @@ func _figure(me: CharacterBody3D) -> void:
 		body.set_meta("left",randf_range(1.6,4.5))
 		_ghost = body
 		return
+
+
+## Etwas springt einem ins Bild, ohne dass man stirbt.
+func lunge(id: String) -> void:
+	var view := get_viewport().get_camera_3d()
+	if not view or is_instance_valid(_face):
+		return
+	Sounds.play_effect(world,&"facility_scream_2",6.0)
+	_face = Node3D.new()
+	view.add_child(_face)
+	var thing: Node3D = preload("res://facility/beast.gd").new()
+	_face.add_child(thing)
+	thing.build(id,[0.3,2.3])
+	thing.position = Vector3(0,-2.06,0)
+	thing.rotation.y = PI
+	_face.position = Vector3(0,0,-1.3)
+	var flow := _face.create_tween()
+	flow.tween_property(_face,"position",Vector3(0,0,-0.42),0.18)
+	flow.tween_interval(0.35)
+	flow.tween_callback(_face.queue_free)
 
 
 ## Tod: Was einen erwischt hat, füllt das Bild.

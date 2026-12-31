@@ -339,7 +339,7 @@ def das_rudel():
         c.bone('ohr_'+n,'kopf',s*.075,1.17,.70)
         for i in range(4): a = -.5+i*.42; c.limb('ohr_'+n,(s*.070,1.165,.71),(s*(.17+.035*i),1.20+.15*np.cos(a),.64-.10*np.sin(a)),.026,.011,ro if i%2 else pa,.025)
         c.carve('ohr_'+n,(s*.125,1.20,.715),(.040,.045,.035),da,.02); c.carve('kopf',(s*.085,1.12,.80),(.016,.010,.055),da,.008); c.carve('kopf',(s*.078,1.10,.90),(.014,.008,.045),da,.008)
-        c.orb('sack',(s*.085,.955,.55),(.075,.085,.095),'#b06a60','sack',10)
+        for i,(y,z,r) in enumerate([(1.00,.40,.040),(1.045,.50,.050),(.985,.545,.036),(1.075,.60,.040),(1.01,.645,.028)]): c.orb('sack',(s*(.098-.006*i),y,z),(r*.7,r,r),'#a08058' if i%2 else '#8a6a50','sack',10)
         for front in (1,0):
             b = ('vor_' if front else 'hin_')+n; z = .26 if front else -.44; x = .165 if front else .125; k = (s*(x+.07),.52,z-.12 if front else z+.13); f = (s*(x+.06),.20 if not front else .14,z+.05 if front else z-.10)
             c.bone(b,'brust' if front else 'wurzel',s*x,.84,z); c.bone(b+'k',b,*k); c.bone(b+'f',b+'k',*f)
@@ -386,8 +386,10 @@ def der_arzt():
     c.mats = {'haut':dict(rough=.75, grain=grain('stein', seed=6), bump=.5), 'messing':dict(rough=.3, metal=.7), 'stahl':dict(rough=.25, metal=.8), 'auge':dict(rough=.05, glow='#d8f0a0', power=1.8), 'glas':dict(rough=.05, alpha=.45)}
     c.bone('wurzel',None,0,1.0,0); c.bone('bauch','wurzel',0,1.15,0); c.bone('brust','bauch',0,1.38,0); c.bone('hals','brust',0,1.62,.02); c.bone('kopf','hals',0,1.74,.05); c.bone('linse','kopf',.10,1.86,.10)
     c.limb('wurzel',(0,.95,0),(0,1.15,0),.150,.140,cl,.06); c.ball('brust',(0,1.36,0),(.190,.20,.125),cl,.06); c.limb('brust',(-.18,1.54,0),(.18,1.54,0),.062,.062,cl,.05); c.limb('hals',(0,1.56,0),(0,1.74,.05),.042,.036,sk,.03)
-    c.ball('bauch',(0,1.14,.045),(.165,.19,.125),le,.05); c.limb('wurzel',(0,1.0,.07),(0,.46,.12),.150,.165,le,.05,.42)
-    for i in range(11): r = np.random.default_rng(i); x, y = r.uniform(-.12,.12), r.uniform(.5,1.3); c.ball('wurzel' if y<1.05 else 'bauch',(x,y,.155 if y>.98 else .175),(r.uniform(.02,.045),r.uniform(.03,.08),.02),bl,.02)
+    c.ball('bauch',(0,1.14,.045),(.165,.19,.125),le,.05); c.limb('wurzel',(-.07,1.04,.10),(-.09,.58,.13),.10,.12,le,.02,.22); c.limb('wurzel',(.07,1.04,.10),(.09,.60,.13),.10,.12,le,.02,.22)
+    def stains(v, n, col):
+        m = np.clip(c.n(v*np.array([1,.45,1]),11)*1.5-.7,0,1)*(v[:,2]>.05)*(v[:,1]<1.42)*(v[:,1]>.40); return col*(1-m[:,None]*.9)+rgb('#6a0c0a')*m[:,None]*.9
+    c.paint = stains
     # Kopf: Sack, oben zugenäht, vorne die Lampe
     c.ball('kopf',(0,1.86,.03),(.095,.125,.105),sk,.03); c.limb('kopf',(0,1.96,.01),(.03,2.05,-.04),.040,.020,sk,.03); c.limb('kopf',(-.07,1.76,.03),(.07,1.76,.03),.030,.030,sk,.03)
     c.cone('kopf',(-.030,1.875,.10),(-.036,1.880,.225),.044,.060,br,'messing',n=12); c.orb('kopf',(-.036,1.880,.205),(.050,.050,.014),'#e8ffc0'); c.cone('kopf',(-.036,1.880,.222),(-.036,1.880,.232),.066,.066,br,'messing',n=12)

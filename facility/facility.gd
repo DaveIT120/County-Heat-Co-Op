@@ -8,6 +8,7 @@ extends Node3D
 
 const Plan := preload("res://facility/plan.gd")
 const Teams := preload("res://facility/teams.gd")
+const Beast := preload("res://facility/beast.gd")
 const Build := preload("res://facility/build.gd")
 const Chart := preload("res://canal_chart.gd")
 const Sounds := preload("res://field_audio.gd")
@@ -44,6 +45,7 @@ const TWISTS := {
 var world: Node3D
 var crew: Node3D
 var horror: CanvasLayer
+var wonders: Node3D
 var gate: Node3D
 var chart := Chart.new()
 var happenings: Node3D
@@ -52,7 +54,7 @@ var plans := {}
 ## Stand des Durchgangs, vom Host verteilt: {on, id, seed, start, breach, twists, nuke, dark, power, hard, hunt, objects}
 var run := {}
 ## Ebene -> {Türnummer: ""/"kaputt"}
-var opened := {1:{},2:{},3:{}}
+var opened := {1:{},2:{},3:{},4:{}}
 var lights := {}
 ## Eigene Ebene, 0 = draußen
 var here := 0
@@ -105,6 +107,9 @@ func setup(owner: Node3D) -> void:
 	horror = preload("res://facility/horror.gd").new()
 	add_child(horror)
 	horror.setup(world,self)
+	wonders = preload("res://facility/wonders.gd").new()
+	add_child(wonders)
+	wonders.setup(world,self)
 	gate = preload("res://facility/gate.gd").new()
 	add_child(gate)
 	gate.setup(world,self)
@@ -112,7 +117,7 @@ func setup(owner: Node3D) -> void:
 
 func reset_session() -> void:
 	run = {}
-	opened = {1:{},2:{},3:{}}
+	opened = {1:{},2:{},3:{},4:{}}
 	lights = {}
 	held = {}
 	_events.clear()
@@ -141,7 +146,8 @@ func plan(level: int) -> Plan:
 		match level:
 			1: made.roll(value)
 			2: made.roll_silo(value)
-			_: made.roll_yard(value)
+			3: made.roll_yard(value)
+			_: made.roll_stairs(value)
 		for door in made.doors:
 			if door.kind in ["halt","zelle"] and not opened[level].has(door.id):
 				made.scenes[door.cell] = "zu"
@@ -152,7 +158,7 @@ func plan(level: int) -> Plan:
 func level_at(at: Vector3) -> int:
 	if at.x<Plan.FAR-50.0 or run.is_empty():
 		return 0
-	for level: int in [1,2,3]:
+	for level: int in [1,2,3,4]:
 		var base_z = -600.0+level*600.0
 		if at.z>base_z-8.0 and at.z<base_z+400.0:
 			return level
@@ -242,7 +248,7 @@ func start_run(seed_value := -1) -> void:
 	rng.seed = seed_value if seed_value>=0 else randi()
 	var twists := []
 	for id: String in TWISTS:
-		if id=="schwarm" and not preload("res://facility/beast.gd").has_model("610"):
+		if id=="schwarm" and not Beast.has_model("610"):
 			continue
 		if rng.randf()<float(TWISTS[id][0]):
 			twists.append(id)
@@ -250,12 +256,13 @@ func start_run(seed_value := -1) -> void:
 	var wait := rng.randf_range(14.0,38.0)
 	var next := {"on":true,"id":randi(),"seed":rng.randi_range(1,2000000000),"start":time,"breach":time+wait,"twists":twists,"power":[],"objects":[],"dark":0.0,
 		"hard":1.35 if "hart" in twists else rng.randf_range(0.9,1.15),"hunt":rng.randf_range(0.25,0.75),"nuke":time+wait+(rng.randf_range(330.0,430.0) if "kurz" in twists else rng.randf_range(780.0,1200.0)),"armed":false}
-	opened = {1:{},2:{},3:{}}
+	opened = {1:{},2:{},3:{},4:{}}
 	_receive_run(next,opened,true)
 	if not multiplayer.get_peers().is_empty():
 		_receive_run.rpc(next,opened,true)
 	_events.clear()
 	_later.clear()
+	wonders.roll(run,rng)
 	_people_in(rng,twists)
 	_schedule(rng,twists,wait)
 	_lay_loot(rng)
@@ -280,7 +287,7 @@ func _people_in(rng: RandomNumberGenerator, twists: Array) -> void:
 		var id: String = known[pick].id
 		objects.append(id)
 		crew.object(id,1,site.place(chamber.cell))
-		if id=="610":
+		if id in ["610","939"]:
 			for n in rng.randi_range(1,3):
 				crew.object(id,1,site.place(chamber.cell))
 		_events.append({"at":float(run.breach)+(rng.randf_range(0.0,3.0) if "sofort" in twists else float(chamber.when)),"do":"halt","door":chamber.door,"id":id})
@@ -304,6 +311,11 @@ func _people_in(rng: RandomNumberGenerator, twists: Array) -> void:
 		var cell := site.somewhere(site.spots.spawn[0],4 if revolt else 6,20 if revolt else 34)
 		if cell.x>=0:
 			crew.prisoner(1,site.place(cell),["held","held","wild","gierig","wahn"][rng.randi_range(0,4)] if revolt and rng.randf()<0.75 else "")
+	if rng.randf()<0.3 and Beast.has_model("131"):
+		var nook := site.somewhere(site.spots.spawn[0],5,18)
+		for i in 2:
+			if nook.x>=0:
+				crew.pod(1,site.place(nook)+Vector3(0.4*i,0,0.3))
 	if site.spots.has("council"):
 		crew.council(1,site.place(site.spots.council),Teams.COUNCIL[rng.randi_range(0,Teams.COUNCIL.size()-1)])
 	_share()
@@ -388,6 +400,8 @@ func _clean_floor() -> void:
 func _receive_run(next: Dictionary, doors: Dictionary, fresh: bool) -> void:
 	if fresh or int(next.get("id",0))!=int(run.get("id",-1)):
 		_drop_plans()
+	if fresh or int(next.get("id",0))!=int(run.get("id",-1)):
+		wonders.reset()
 	run = next
 	opened = doors.duplicate(true)
 	horror.changed()
@@ -532,6 +546,9 @@ func _door(level: int, id: int, how: String) -> void:
 func _press(level: int, id: int) -> void:
 	if not multiplayer.is_server() or not opened.has(level) or id<0 or id>=plan(level).doors.size() or str(opened[level].get(id,""))=="kaputt" or plan(level).doors[id].kind not in ["knopf","karte"]:
 		return
+	if level==1 and wonders.is_barred(id):
+		noise(&"facility_flicker",plan(1).place(plan(1).doors[id].cell),16.0,0.0)
+		return
 	if opened[level].has(id):
 		tell(&"_shut",[level,id])
 	elif int(plan(level).doors[id].card)==0:
@@ -585,7 +602,20 @@ func offers(player: CharacterBody3D) -> Array:
 	for record in crew.locals():
 		if str(record.actor.get_meta("anlage",""))=="objekt/035" and record.actor.health>0 and record.actor.global_position.distance_to(at-Vector3.UP*0.9)<1.7 and float(crew._open.get(record.id,[0.0,0.0])[1])<0.5:
 			return [{"id":"mask/%d" % record.id,"text":"%s aufheben" % Catalog.item(crew.mask_item(record.actor.global_position)).name,"sign":"hand"}]
+	if here==4:
+		return [{"id":"back","text":"Zurück nach oben","sign":"lift"}] if close.call(spots.lift,2.2) else []
 	if here==1:
+		if spots.has("ai") and run.get("ai","")=="an" and close.call(spots.ai,2.6):
+			return [{"id":"ai","text":"079 den Stecker ziehen (14 s, laut)","sign":"note"}]
+		if spots.has("stairs") and close.call(spots.stairs,2.4):
+			return [{"id":"stairs","text":"Die Treppe hinunter. Es zieht kalt herauf.","sign":"down"}]
+		if spots.has("clock") and close.call(spots.clock,3.7):
+			var beside: float = at.x-there.place(spots.clock).x
+			if absf(beside)<1.0:
+				return [{"id":"dial","text":"Regler steht auf %s · weiterdrehen" % wonders.DIAL[int(run.get("dial",2))],"sign":"note"}]
+			var piece: StringName = wonders.offering(player)
+			if beside<0.0 and piece!=&"":
+				return [{"id":"feed","text":"%s ins Uhrwerk legen (%s)" % [Catalog.item(piece).name,wonders.DIAL[int(run.get("dial",2))]],"sign":"box"}]
 		for i in spots.power.size():
 			if close.call(spots.power[i],2.4) and i not in run.get("power",[]):
 				return [{"id":"power/%d" % i,"text":"Hebel umlegen: Strom für die Versorgungsbahn","sign":"note"}]
@@ -650,6 +680,12 @@ func act(player: CharacterBody3D, id: String) -> void:
 		_to_host(&"_ask_power",[int(id.trim_prefix("power/"))])
 		return
 	match id:
+		"ai": _begin_work(player,"ai",14.0,"079 wird abgeschaltet")
+		"stairs": _ride(player,4)
+		"feed": wonders.feed(player)
+		"dial":
+			Sounds.play_effect(player,&"heist_keypad_beep",-8.0,0.6)
+			_to_host(&"_ask_dial",[])
 		"manhole": _begin_work(player,"manhole",22.0,"Gully wird aufgestemmt")
 		"train":
 			if run.get("power",[]).size()>=plan(1).spots.power.size():
@@ -731,7 +767,10 @@ func _do_work(delta: float) -> void:
 		var id: String = _work.id
 		_work = {}
 		horror.progress(-1.0,"")
-		_escape(player,id)
+		if id=="ai":
+			_to_host(&"_ask_unplug",[])
+		else:
+			_escape(player,id)
 
 
 ## Lärm lockt alles an, was in der Nähe ist.
@@ -773,7 +812,7 @@ func _ask_guards(at: Vector3) -> void:
 
 func _ride(player: CharacterBody3D, level: int) -> void:
 	var there := plan(level)
-	var spot: Vector2i = there.spots.lift if level!=1 else plan(1).spots[{2:"silo",3:"gate"}[here]]
+	var spot: Vector2i = there.spots.lift if level!=1 else plan(1).spots[{2:"silo",3:"gate",4:"stairs"}[here]]
 	_busy = true
 	player.input_enabled = false
 	horror.lift()
@@ -790,6 +829,8 @@ func _ride(player: CharacterBody3D, level: int) -> void:
 func _place(player: CharacterBody3D, level: int, at: Vector3, yaw: float) -> void:
 	if not is_instance_valid(player):
 		return
+	if level==4:
+		wonders.tower()
 	_need(level,at,26.0)
 	while not _queue.is_empty():
 		_build_next()
@@ -1029,6 +1070,34 @@ func now_clock() -> float:
 	return world.clock.seconds()
 
 
+@rpc("authority","call_remote","reliable")
+func _spark(index: int, wait: float) -> void:
+	wonders.spark(index,wait)
+
+
+@rpc("authority","call_remote","reliable")
+func _bar(id: int, until: float) -> void:
+	wonders.locked[id] = until
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_unplug() -> void:
+	wonders.silence_machine()
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_dial() -> void:
+	if multiplayer.is_server() and run.get("on",false):
+		run.dial = (int(run.get("dial",0))+1)%5
+		_share()
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_grind(item: StringName) -> void:
+	if multiplayer.is_server() and run.get("on",false) and not Catalog.item(item).is_empty():
+		wonders.grind(item)
+
+
 func site_node() -> Node3D:
 	return world.field_site
 
@@ -1148,6 +1217,11 @@ func view(player: Node3D) -> bool:
 		var sky: Color = {Plan.Zone.LIGHT:Color("#0c0f11"),Plan.Zone.CHECK:Color("#120404"),Plan.Zone.HEAVY:Color("#0b0805"),Plan.Zone.SILO:Color("#100403"),Plan.Zone.YARD:Color("#0b1520"),Plan.Zone.HOLE:Color("#050505")}[zone]
 		var ambient: Color = {Plan.Zone.LIGHT:Color("#a9b8c4"),Plan.Zone.CHECK:Color("#b0584c"),Plan.Zone.HEAVY:Color("#a08c70"),Plan.Zone.SILO:Color("#a0584a"),Plan.Zone.YARD:Color("#6f8fb8"),Plan.Zone.HOLE:Color("#6a6a6a")}[zone]
 		var power: float = {Plan.Zone.LIGHT:0.34,Plan.Zone.CHECK:0.30,Plan.Zone.HEAVY:0.30,Plan.Zone.SILO:0.30,Plan.Zone.YARD:0.95,Plan.Zone.HOLE:0.24}[zone]*(0.62 if alarm and zone==Plan.Zone.LIGHT else 1.0)*(0.16 if dim and zone!=Plan.Zone.YARD else 1.0)
+		if level==4:
+			# Im Treppenhaus wird es mit jeder Stufe dunkler
+			sky = Color("#020202")
+			ambient = Color("#7a8088")
+			power = lerpf(0.20,0.02,clampf((there.base.y-player.global_position.y)/28.0,0.0,1.0))
 		var speed := get_process_delta_time()*2.2
 		_environment.background_color = _environment.background_color.lerp(sky,minf(1.0,speed))
 		_environment.fog_light_color = _environment.background_color.lightened(0.02)
@@ -1238,7 +1312,7 @@ func _watch_me(me: CharacterBody3D, delta: float) -> void:
 		_was_inside = true
 		var level := level_at(me.global_position)
 		# In den Abgrund gefallen
-		if level>0 and me.health>0 and me.global_position.y<plan(level).base.y-9.0 and not me.godmode:
+		if level>0 and me.health>0 and me.global_position.y<plan(level).base.y-(9.0 if level<4 else 130.0) and not me.godmode:
 			horror.effect("schreck",0.4)
 			me.apply_damage(9999,me.global_position)
 		# Gas in der leichten Zone

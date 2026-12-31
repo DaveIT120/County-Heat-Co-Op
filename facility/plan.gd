@@ -7,17 +7,17 @@ extends "res://canal_plan.gd"
 enum Zone { LIGHT, CHECK, HEAVY, SILO, YARD, HOLE }
 const WIDE := 3.2
 const FAR := 20000.0
-const NAMES := ["","Leichte und schwere Zone","Raketensilo","Hof über Gate A"]
+const NAMES := ["","Leichte und schwere Zone","Raketensilo","Hof über Gate A","Treppenhaus"]
 ## Art: [Name, Breite, Tiefe, Höhe]
 const LIGHT := {"zellen":["D-Klasse-Trakt",9,6,3.6],"buero":["Büros",9,7,5.6],"garten":["Gewächshaus",9,6,5.0],"kantine":["Kantine",8,6,3.8],"server":["Serverraum",6,6,3.6],
 	"halt_a":["Eindämmung",8,6,4.4],"halt_b":["Eindämmung",8,6,4.4],"halt_c":["Eindämmung",8,6,4.4],"lager":["Lager",6,5,3.8],"labor":["Labor",7,6,3.8],"pumpe":["Pumpenraum",5,5,3.6],
-	"schlaf":["Schlafsaal",8,5,3.6],"dusche":["Duschen",6,5,3.4],"blut":["Gemeinschaftsraum",7,6,3.8],"leer_a":["Lagerhalle",7,5,4.0]}
+	"schlaf":["Schlafsaal",8,5,3.6],"dusche":["Duschen",6,5,3.4],"blut":["Gemeinschaftsraum",7,6,3.8],"leer_a":["Lagerhalle",7,5,4.0],"kern":["Rechnerkern",6,6,3.8],"uhrwerk":["Uhrwerk",8,6,4.8]}
 const HEAVY := {"halt_x":["Schwere Eindämmung",9,7,5.6],"halt_y":["Schwere Eindämmung",9,7,5.6],"abgrund":["Stege über dem Abgrund",11,9,8.0],"waffen":["Waffenlager",6,5,3.6],
-	"klinik":["Krankenstation",8,6,4.2],"bahn":["Versorgungsbahn",10,6,5.0],"gate":["Aufzug zu Gate A",6,5,4.4],"schacht":["Aufzug zum Silo",5,5,4.0],"strom":["Generatorraum",6,6,4.2],"archiv":["Archiv",7,5,3.6],"ofen":["Verbrennungsofen",7,6,4.6],"op":["Operationssaal",6,6,3.8],"leer_b":["Leerer Trakt",7,6,4.4],"blut_b":["Quarantäne",7,6,4.0]}
+	"klinik":["Krankenstation",8,6,4.2],"bahn":["Versorgungsbahn",10,6,5.0],"gate":["Aufzug zu Gate A",6,5,4.4],"schacht":["Aufzug zum Silo",5,5,4.0],"strom":["Generatorraum",6,6,4.2],"archiv":["Archiv",7,5,3.6],"ofen":["Verbrennungsofen",7,6,4.6],"op":["Operationssaal",6,6,3.8],"leer_b":["Leerer Trakt",7,6,4.4],"blut_b":["Quarantäne",7,6,4.0],"treppe":["Abstellkammer",5,5,3.4]}
 const COUNCIL := ["Ratsbunker",7,6,4.0]
 ## Wahrscheinlichkeit je Raum und Durchgang. Der Rat: etwa einer in zwanzig.
 const CHANCE := {"buero":0.8,"garten":0.35,"kantine":0.6,"server":0.45,"halt_a":0.9,"halt_b":0.5,"halt_c":0.2,"lager":0.7,"labor":0.5,"pumpe":0.65,"schlaf":0.45,"dusche":0.35,"blut":0.4,"leer_a":0.5,
-	"halt_x":0.75,"halt_y":0.3,"abgrund":0.3,"waffen":0.35,"klinik":0.45,"bahn":0.4,"gate":0.7,"schacht":0.4,"strom":0.5,"archiv":0.4,"ofen":0.3,"op":0.35,"leer_b":0.5,"blut_b":0.3,"rat":0.05}
+	"halt_x":0.75,"halt_y":0.3,"abgrund":0.3,"waffen":0.35,"klinik":0.45,"bahn":0.4,"gate":0.7,"schacht":0.4,"strom":0.5,"archiv":0.4,"ofen":0.3,"op":0.35,"leer_b":0.5,"blut_b":0.3,"rat":0.05,"kern":0.5,"uhrwerk":0.35,"treppe":0.22}
 const EXITS := ["pumpe","bahn","gate"]
 
 var seed_value := 0
@@ -388,6 +388,15 @@ func _furnish(rng: RandomNumberGenerator) -> void:
 			"pumpe":
 				spots.manhole = middle
 				scenes[middle] = "gully"
+			"kern":
+				spots.ai = middle
+				scenes[middle] = "rechner"
+			"uhrwerk":
+				spots.clock = middle
+				scenes[middle] = "uhrwerk"
+			"treppe":
+				spots.stairs = middle
+				scenes[middle] = "luke"
 			"strom":
 				scenes[middle] = "generator"
 			"ofen":
@@ -401,7 +410,7 @@ func _furnish(rng: RandomNumberGenerator) -> void:
 				spots.power.append(wall[0])
 		# Wände füllen und Beute verteilen
 		var deco: Array = {"lager":["kisten","kisten","regal"],"waffen":["waffenschrank","kisten"],"archiv":["regal"],"klinik":["bett","schrank"],"labor":["schrank","bett"],"kantine":["automat","kisten"],
-			"buero":["regal","automat"],"server":["server"],"strom":["rohr","kisten"],"pumpe":["rohr"],"bahn":["kisten"],"gate":["kisten"],"schacht":["rohr"],"rat":["regal"],"garten":["beet"],"schlaf":["bett","bett","schrank"],"dusche":["rohr"],"ofen":["kisten","rohr"],"op":["schrank"],"leer_a":["kisten"],"blut_b":["bett"]}.get(kind,[])
+			"buero":["regal","automat"],"server":["server"],"kern":["server"],"treppe":["regal","kisten"],"strom":["rohr","kisten"],"pumpe":["rohr"],"bahn":["kisten"],"gate":["kisten"],"schacht":["rohr"],"rat":["regal"],"garten":["beet"],"schlaf":["bett","bett","schrank"],"dusche":["rohr"],"ofen":["kisten","rohr"],"op":["schrank"],"leer_a":["kisten"],"blut_b":["bett"]}.get(kind,[])
 		if not deco.is_empty():
 			var wall := _wall_cells(rng,room)
 			for n in mini(wall.size(),(room.size.x+room.size.y)/2):
@@ -591,7 +600,7 @@ func _check() -> bool:
 	if spots.spawn.is_empty() or spots.has("train") and spots.power.is_empty():
 		return false
 	var goals: Array = spots.power+spots.spawn
-	for key in ["manhole","gate","silo","train"]:
+	for key in ["manhole","gate","silo","train","ai","clock","stairs"]:
 		if spots.has(key):
 			goals.append(spots[key])
 	for door in doors:
@@ -719,3 +728,11 @@ func roll_yard(value: int) -> void:
 			for y in range(mini(from.y,to.y),maxi(from.y,to.y)+1):
 				if (y==from.y or x==to.x-1) and scenes.get(Vector2i(x,y),"") in ["container","mauer","lkw","kisten"]:
 					scenes.erase(Vector2i(x,y))
+
+
+## Das Treppenhaus selbst baut wonders.gd; hier steht nur, wo es liegt.
+func roll_stairs(value: int) -> void:
+	seed_value = value
+	_clean()
+	_start(4,Vector2i(6,6))
+	spots = {"gore":[],"lift":Vector2i(2,2),"spawn":[],"power":[],"guards":[]}

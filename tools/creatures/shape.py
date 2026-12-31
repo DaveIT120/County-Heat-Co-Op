@@ -44,7 +44,7 @@ class Creature:
             _, _, a, e, ra, re, _, _, flat = q
             d = e-a; h = np.clip(((p-a)@d)/max(1e-9, d@d), 0, 1); w = p-a-h[:,None]*d
             if flat != 1.0: w = w*np.array([1,1,1/flat])
-            return np.linalg.norm(w, axis=1)*(flat if flat < 1 else 1)-(ra+(re-ra)*h)
+            return (np.linalg.norm(w, axis=1)-(ra+(re-ra)*h))*min(1.0, flat)
         w = (p-q[2])@q[4]; r = q[3]
         k0 = np.linalg.norm(w/r, axis=1); k1 = np.linalg.norm(w/(r*r), axis=1)
         return k0*(k0-1)/np.maximum(k1, 1e-6)

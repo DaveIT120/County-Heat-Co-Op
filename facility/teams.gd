@@ -126,13 +126,19 @@ const OBJECTS := [
 	{"id":"035","name":"035 · Die Maske","class":"KETER","tier":0,"heavy":false,"life":260,"speed":0.0,"damage":9999,"size":[0.30,1.7]},
 	{"id":"966","name":"966 · Der Unsichtbare","class":"EUCLID","tier":2,"heavy":false,"life":380,"speed":4.6,"damage":160,"size":[0.34,2.3]},
 	{"id":"3812","name":"3812 · Der Fehler","class":"KETER","tier":3,"heavy":true,"life":1200,"speed":3.0,"damage":35,"size":[0.45,2.2]},
+	{"id":"939","name":"939 · Das Rudel","class":"KETER","tier":1,"heavy":true,"life":340,"speed":8.6,"damage":38,"size":[0.42,1.3]},
+	{"id":"049","name":"049 · Der Arzt","class":"EUCLID","tier":1,"heavy":false,"life":900,"speed":3.3,"damage":9999,"size":[0.34,2.0]},
+	{"id":"2521","name":"2521 · Der Lauscher","class":"KETER","tier":3,"heavy":true,"life":99999,"speed":6.4,"damage":55,"size":[0.34,2.3],"guest":true},
+	{"id":"087","name":"087 · Das Unten","class":"EUCLID","tier":3,"heavy":true,"life":99999,"speed":2.0,"damage":9999,"size":[0.5,1.4],"guest":true},
+	{"id":"1471","name":"1471 · Der Begleiter","class":"EUCLID","tier":3,"heavy":false,"life":99999,"speed":0.0,"damage":65,"size":[0.3,2.3],"guest":true},
+	{"id":"131","name":"131 · Die Äuglein","class":"SAFE","tier":3,"heavy":false,"life":60,"speed":6.6,"damage":0,"size":[0.14,0.36],"guest":true},
 ]
 
 
 ## Eine Zeile nach Seltenheit ziehen: erst die Stufe, dann gleich verteilt darin.
-## Kreaturen, für die eine Modelldatei da ist
+## Kreaturen für die Zellen, sofern eine Modelldatei da ist. guest: kommt auf eigenen Wegen (wonders.gd, crew.gd)
 static func present() -> Array:
-	return OBJECTS.filter(func(row): return preload("res://facility/beast.gd").has_model(row.id))
+	return OBJECTS.filter(func(row): return not row.get("guest",false) and preload("res://facility/beast.gd").has_model(row.id))
 
 
 static func draw(rng: RandomNumberGenerator, list: Array, skip: Array = []) -> int:

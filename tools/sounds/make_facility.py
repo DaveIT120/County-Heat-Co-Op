@@ -80,3 +80,5 @@ save("knock", hall(mix(*[(osc(np.full(len(T(.09)), 140.)) * np.exp(-T(.09) * 45)
 save("tone", hall(osc(np.full(len(T(.25)), 880.)) * .5 + osc(np.full(len(T(.25)), 1320.)) * .3, .4, .1), .35)
 for i, d in ((1, .9), (2, 1.3)): # Stein schleift auf Beton
     t = T(d); grit = np.repeat(rng.uniform(.25, 1, int(d * 46) + 2), R // 46 + 1)[:len(t)]; save("stone_%d" % i, hall((lp(noise(d), 260) * 1.6 + bp(noise(d), 500, 2600) * .55)[:len(t)] * lp(grit, 70)[:len(t)] * np.minimum(1, np.minimum(t * 25, (d - t) * 9)), .8, .25, 3000), .9)
+t = T(5.2); save("gears", hall(mix(*[(bp(noise(.05), 900, 5200) * np.exp(-T(.05) * 70) + .5 * np.sin(2 * np.pi * rng.uniform(500, 1400) * T(.05)) * np.exp(-T(.05) * 60), x, rng.uniform(.3, 1)) for x in np.concatenate([np.arange(0, 5, .11), np.arange(.05, 5, .27), np.arange(.5, 5, .5)])]), .9, .3), .7)
+save("ping", mix((np.sin(2 * np.pi * 1318 * T(.35)) * np.exp(-T(.35) * 9), 0, .8), (np.sin(2 * np.pi * 1760 * T(.5)) * np.exp(-T(.5) * 7), .13, .8)), .5)
