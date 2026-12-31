@@ -1,0 +1,101 @@
+extends Node3D
+## Körper einer Kreatur: lädt facility/models/<Nummer>.glb und spielt deren Animationen. Verhalten: crew.gd.
+
+const FOLDER := "res://facility/models/%s.glb"
+## Drehung in Grad, falls ein Modell nicht nach +z schaut
+const TURN := {}
+## Höhe in Metern, falls ein Modell umgerechnet werden soll
+const HEIGHT := {}
+
+var dead := false
+var _model: Node3D
+var _player: AnimationPlayer
+var _clips := {}
+var _last := Vector3.INF
+var _speed := 0.0
+var _hit := 0.0
+var _fall := 0.0
+
+
+static func has_model(id: String) -> bool:
+	return ResourceLoader.exists(FOLDER % id)
+
+
+func build(id: String, size: Array) -> void:
+	name = "Wesen"
+	if has_model(id):
+		_model = (load(FOLDER % id) as PackedScene).instantiate()
+	else:
+		# Nur für Tests: graue Kapsel
+		var stand_in := MeshInstance3D.new()
+		var shape := CapsuleMesh.new()
+		shape.radius = size[0]
+		shape.height = size[1]
+		stand_in.mesh = shape
+		stand_in.position.y = size[1]*0.5
+		_model = Node3D.new()
+		_model.add_child(stand_in)
+	add_child(_model)
+	_model.rotation_degrees.y = 180.0+float(TURN.get(id,0.0))
+	if HEIGHT.has(id):
+		var tall := _tall()
+		if tall>0.01:
+			_model.scale *= float(HEIGHT[id])/tall
+	for part: GeometryInstance3D in _model.find_children("*","GeometryInstance3D",true,false):
+		part.visibility_range_end = 60.0
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var players := _model.find_children("*","AnimationPlayer",true,false)
+	if players.is_empty():
+		return
+	_player = players[0]
+	for clip: String in _player.get_animation_list():
+		for word: String in ["idle","walk","run","attack","sit","death"]:
+			if word in clip.to_lower() and not _clips.has(word):
+				_clips[word] = clip
+				_player.get_animation(clip).loop_mode = Animation.LOOP_NONE if word in ["attack","death"] else Animation.LOOP_LINEAR
+
+
+func _tall() -> float:
+	var top := 0.0
+	for part: MeshInstance3D in _model.find_children("*","MeshInstance3D",true,false):
+		var place := part.transform
+		var up := part.get_parent()
+		while up is Node3D and up!=_model:
+			place = (up as Node3D).transform*place
+			up = up.get_parent()
+		top = maxf(top,(place*part.get_aabb()).end.y)
+	return top
+
+
+func strike() -> void:
+	_hit = 0.7
+
+
+func _show(word: String) -> void:
+	var clip: String = _clips.get(word,_clips.get("walk" if word=="run" else "idle",""))
+	if clip!="" and _player.current_animation!=clip and not (word=="death" and _player.assigned_animation==clip):
+		_player.play(clip,0.2)
+
+
+## frozen: rührt sich gar nicht. sitting: kauert
+func tick(delta: float, frozen: bool, sitting: bool) -> void:
+	if not _last.is_finite():
+		_last = global_position
+	var moved := (global_position-_last).slide(Vector3.UP).length()
+	_last = global_position
+	_speed = lerpf(_speed,moved/maxf(delta,0.001),minf(1.0,delta*9.0))
+	_hit = maxf(0.0,_hit-delta)
+	if dead:
+		if _clips.has("death"):
+			_player.speed_scale = 1.0
+			_show("death")
+		else:
+			_fall = minf(1.0,_fall+delta*1.6)
+			_model.rotation.x = -PI*0.5*_fall*_fall
+			_model.position.y = 0.15*_fall
+		return
+	if not _player:
+		return
+	_player.speed_scale = 0.0 if frozen else 1.0
+	if not frozen:
+		_show("attack" if _hit>0.0 else "sit" if sitting else "run" if _speed>4.5 else "walk" if _speed>0.25 else "idle")

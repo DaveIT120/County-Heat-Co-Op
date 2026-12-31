@@ -6,7 +6,7 @@ extends RefCounted
 
 const Plan := preload("res://canal_plan.gd")
 const TILE := 96
-const SHADE := {Plan.FLOOR:Color("#7d7d82"),Plan.WATER:Color("#5d717c"),Plan.PILLAR:Color("#47474b")}
+const SHADE := {Plan.FLOOR:Color("#7d7d82"),Plan.WATER:Color("#5d717c"),Plan.PILLAR:Color("#47474b"),Plan.VOID:Color("#0f1518")}
 ## So viele Felder Gang sieht man voraus.
 const AHEAD := 3
 const BACK := Color("#0a0b0c")
@@ -14,6 +14,8 @@ const YELLOW := Color("#e9d873")
 const RED := Color("#ff3b30")
 
 var canals: Node3D
+## Anlage: Gegner und Totenkopf nicht verraten
+var quiet := false
 ## Ebene -> ein Byte je Feld, 1 = entdeckt
 var known := {}
 var _tiles := {}
@@ -206,7 +208,7 @@ func draw(canvas: CanvasItem, chart: Rect2, view: Dictionary, me: Node3D) -> voi
 			if shown.has_area():
 				canvas.draw_texture_rect_region(tile,Rect2(chart.position+(shown.position-corner)*ratio,shown.size*ratio),Rect2(shown.position-cells.position,shown.size))
 	var spot := func(at: Vector2) -> Vector2: return chart.position+(at-corner)*ratio
-	var place := func(at: Vector3) -> Vector2: return spot.call(Vector2(at.x-there.base.x,at.z-there.base.z)/Plan.CELL)
+	var place := func(at: Vector3) -> Vector2: return spot.call(Vector2(at.x-there.base.x,at.z-there.base.z)/there.cell)
 	var inner := chart.grow(-4.0)
 	var font := ThemeDB.fallback_font
 	var write := func(at: Vector2, text: String, tint: Color, size := 11) -> void:
@@ -260,7 +262,7 @@ func draw(canvas: CanvasItem, chart: Rect2, view: Dictionary, me: Node3D) -> voi
 	for player: CharacterBody3D in world.players.get_children():
 		if canals.level_at(player.global_position)==level:
 			spots.append(player)
-	for record in canals.people.locals():
+	for record in ([] if quiet else canals.people.locals()):
 		var actor: Node3D = record.actor
 		if actor.health<=0 or not spots.any(func(player): return player.global_position.distance_squared_to(actor.global_position)<24.0*24.0) or not is_known(level,there.cell_of(actor.global_position)):
 			continue
@@ -293,10 +295,9 @@ func draw(canvas: CanvasItem, chart: Rect2, view: Dictionary, me: Node3D) -> voi
 	for i in 5:
 		canvas.draw_rect(chart.grow(-float(i)*3.0-1.5),Color(0,0,0,0.34-0.06*i),false,3.0)
 	canvas.draw_rect(chart,Color("#3a3c3e"),false,1.0)
-	var theme: Dictionary = Plan.THEMES[level-1]
 	if big:
 		var count := share(level)
-		write.call(chart.position+Vector2(12,22),"EBENE %d · %s" % [level,theme.name],YELLOW,15)
+		write.call(chart.position+Vector2(12,22),("" if quiet else "EBENE %d · " % level)+there.title(),YELLOW,15)
 		if count.y>0:
 			write.call(chart.position+Vector2(12,40),"%d von %d Räumen entdeckt" % [count.x,count.y],Color("#b9bab4"),12)
 	else:
@@ -310,7 +311,7 @@ static func level_button(chart: Rect2, level: int) -> Rect2:
 
 func draw_buttons(canvas: CanvasItem, chart: Rect2, chosen: int, mine: int) -> void:
 	var font := ThemeDB.fallback_font
-	for level in range(1,Plan.DEPTHS+1):
+	for level in range(1,(3 if quiet else Plan.DEPTHS)+1):
 		var box := level_button(chart,level)
 		var open := visited(level)
 		canvas.draw_rect(box,Color("#e9d873") if level==chosen else Color("#26282a") if open else Color("#131415"))

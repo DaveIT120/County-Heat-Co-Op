@@ -3093,6 +3093,8 @@ func _receive_actor(path: NodePath, state: Dictionary) -> void:
 
 
 func _publish_corpse(at: Vector3, yaw: float, jacket: Color, push: Vector3, peer := 0, point := Vector3.INF, actor_path := NodePath(), wound := 0, id := "", killer := 0) -> void:
+	if not actor_path.is_empty() and get_node_or_null(actor_path) and get_node(actor_path).has_meta("wesen"):
+		return
 	_spawn_corpse(at,yaw,jacket,push,peer,point,actor_path,wound,id,killer)
 	if not multiplayer.get_peers().is_empty():
 		_spawn_corpse.rpc(at,yaw,jacket,push,peer,point,actor_path,wound,id,killer)

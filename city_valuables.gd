@@ -109,7 +109,18 @@ const ITEMS := {
 	&"collector_card":["Seltene Sammelkarte",1,Vector2i.ONE,4,"Holografische Karte im Hartplastikschutz, schimmert in Regenbogenfarben",180],
 	&"vintage_guitar":["Vintage-Gitarre (E-Gitarre)",1,Vector2i(2,2),3,"Sunburst-Gitarre mit Chromteilen und Gebrauchsspuren, abgenutzter Lack",720],
 	&"electric_bike":["Elektro-Fahrrad",1,Vector2i(2,2),2,"Schwarzes E-Bike mit dickem Akku am Rahmen",950],
-	&"grow_box":["Cannabis-Vorratsbox (Growshop)",1,Vector2i(2,1),2,"Schwarze Box mit Luftlöchern, innen getrocknete Pflanzen in Tütchen",450]
+	&"grow_box":["Cannabis-Vorratsbox (Growshop)",1,Vector2i(2,1),2,"Schwarze Box mit Luftlöchern, innen getrocknete Pflanzen in Tütchen",450],
+	&"card_2":["Ausweis Stufe 2",1,Vector2i.ONE,2,"Öffnet Türen der Stufe 2 in der Anlage, auch die Checkpoints.",60],
+	&"card_3":["Ausweis Stufe 3",1,Vector2i.ONE,3,"Öffnet Türen bis Stufe 3 und den Aufzug zu Gate A.",140],
+	&"card_4":["Ausweis Stufe 4",1,Vector2i.ONE,4,"Öffnet Türen bis Stufe 4 und macht den Sprengkopf scharf.",320],
+	&"card_5":["O5-Ausweis",1,Vector2i.ONE,5,"Öffnet alles. Es gibt dreizehn Stück davon.",6500],
+	&"relic_dose":["Dose ohne Boden",1,Vector2i.ONE,3,"Man kann hineingreifen, so tief man will. Sollte man nicht.",1400],
+	&"relic_wuerfel":["Ehrlicher Würfel",1,Vector2i.ONE,3,"Sechs Seiten, sechs Sechsen. Trotzdem verliert man.",1700],
+	&"relic_uhr":["Uhr ohne Zeiger",1,Vector2i.ONE,3,"Tickt lauter, je weniger Zeit du hast.",2100],
+	&"relic_auge":["Wachsames Auge",1,Vector2i.ONE,4,"Schwimmt im Glas und schaut immer dorthin, wo gerade etwas passiert.",3800],
+	&"relic_kiefer":["Sprechender Kiefer",1,Vector2i.ONE,4,"Flüstert nachts Kontonummern. Falsche.",4300],
+	&"relic_buch":["Buch deines Lebens",1,Vector2i(2,1),5,"Alles steht schon drin. Die letzten Seiten kleben zusammen.",9500],
+	&"relic_herz":["Herz der Anlage",1,Vector2i.ONE,5,"Schlägt noch. Langsamer, wenn du Angst hast.",26000]
 }
 
 static func bulky(id: StringName) -> bool:
@@ -256,5 +267,7 @@ static func model(root: Node3D,id: StringName) -> void:
 		&"gold_watch":
 			Props.box(root,Vector3(0.055,0.024,0.15),Vector3.ZERO,dark)
 			Props.cylinder(root,0.043,0.04,Vector3.UP*0.01,brass)
+		_ when str(id).begins_with("relic_") or str(id).begins_with("card_"):
+			load("res://facility/relics.gd").model(root,id)
 		_:
 			preload("res://heist_loot_models.gd").build(root,id)

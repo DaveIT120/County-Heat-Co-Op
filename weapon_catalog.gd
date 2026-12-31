@@ -19,6 +19,8 @@ const WEAPON_RARITY := {
 ## Sammlerwaffen: Fundort und Geschichte. Jeder Spieler findet sie einmal für sich (collectors.gd).
 const COLLECTORS := {
 	&"gold_revolvers": {"where":"Direktor Kranich, Zentralamt für Statistik","text":"Die beiden vergoldeten Revolver von Direktor Aurel Kranich. Eine in jeder Hand, abwechselnd abgefeuert."},
+	&"last_word": {"where":"Tief in der Anlage","text":"Das letzte Wort. Ein Revolver, der nie zweimal schießen musste: Ein Treffer zerreißt den Körper, und Wände halten ihn nicht auf."},
+	&"lament": {"where":"Tief in der Anlage","text":"Klagelied. Eine MP mit achtzig Schuss, die beim Feuern leise singt. Kaum Streuung, schießt durch Türen."},
 }
 ## Andere Sammlerstücke, die man sich verdient. Auch sie zählen erst, wenn man sie selbst bekommen hat.
 const KEEPSAKES := {
@@ -70,18 +72,20 @@ const WEAPONS := {
 	&"burst_carbine": ["Dreiklang (Salvengewehr)", &"carbine", &"ammo_556", 30, 0.070, 0.014, false],
 	&"minigun": ["Rasenmäher (Minigun)", &"belt", &"ammo_76251", 120, 0.050, 0.046, true],
 	&"crossbow": ["Amor (Armbrust)", &"bolt", &"ammo_arrow", 1, 0.90, 0.005, false],
+	&"last_word": ["Das letzte Wort", &"revolver", &"ammo_357", 6, 0.42, 0.003, false],
+	&"lament": ["Klagelied", &"smg", &"ammo_57", 80, 0.058, 0.008, true],
 }
 ## Durchschlag (field_site.gd _out_of_wall): Eine Wand kostet 1, ein Boden oder eine Decke 2. Alles darüber hinaus lässt
 ## Körpertreffern mehr Wucht. Kopftreffer bleiben auch dahinter tödlich. Wer hier nicht steht, hat 1.
 const PIERCING := {&"deagle":2.0,&"heavy_mg":2.0,&"bolt_rifle":3.0,&"marksman_rifle":3.0,&"battle_rifle":1.5,&"full_rifle":1.5,&"light_mg":1.5,&"double_revolver":1.5,&"gold_revolvers":1.5,
 	&"heavy_pistol":1.3,&"light_carbine":1.3,&"bullpup_rifle":1.3,&"bullpup_smg":1.3,&"lever_rifle":1.3,&"single_revolver":1.3,&"rocket_launcher":0.0,&"flamethrower":0.0,&"flare_pistol":0.0,
-	&"silent_rifle":3.0,&"anti_rifle":3.0,&"pdw":1.5,&"burst_carbine":1.5,&"minigun":1.5,&"drum_shotgun":1.3,&"crossbow":1.3}
+	&"silent_rifle":3.0,&"anti_rifle":3.0,&"pdw":1.5,&"burst_carbine":1.5,&"minigun":1.5,&"drum_shotgun":1.3,&"crossbow":1.3,&"last_word":4.0,&"lament":2.0}
 const PIERCE_MUZZLE := 0.5
 const SPECIAL := {&"flare_pistol":"Setzt in Brand, wen und was sie trifft. ",&"vector_smg":"Schießt schneller als jede andere MP. ",&"sawed_shotgun":"Verheerend aus nächster Nähe, weiter weg harmlos. ",&"drum_shotgun":"Vollautomatische Flinte. ",
 	&"silent_rifle":"Kein NPC hört den Schuss. Durchschlägt drei Wände. ",&"anti_rifle":"Zerreißt Körper, Motoren und drei Wände. Schwer zu tragen. ",&"burst_carbine":"Drei Schuss je Abzug. ",&"minigun":"Muss erst anlaufen, dann hört sie kaum noch auf. Macht langsam. ",&"crossbow":"Lautlos. Bolzen lassen sich oft wieder einsammeln. ",&"pdw":"Klein, schnell, gut gegen Westen und dünne Wände. "}
 const FLOOR_COST := 2.0
 ## Handkanonen: ein Treffer zerreißt den Körper wie Schrot aus der Nähe.
-const CANNONS := [&"deagle",&"anti_rifle"]
+const CANNONS := [&"deagle",&"anti_rifle",&"last_word"]
 ## So viele Schuss je Abzug.
 const BURSTS := {&"burst_carbine":3}
 ## Läuft erst an, bevor sie schießt (Sekunden).
@@ -111,11 +115,16 @@ const AMMO := {
 }
 
 ## Zum Werfen: gleicher Platz (3), mehrmals drücken wechselt.
+## Wurfstücke aus der Anlage, nirgends zu kaufen
+const ANOMAL := [&"flummi",&"schlund",&"frostglocke"]
 const THROWN := {
 	&"grenade": ["Granate",160,"Explodiert knapp drei Sekunden nach dem Wurf."],
 	&"smoke_grenade": ["Rauchgranate",90,"Dichter Rauch. Niemand sieht hindurch, auch die Polizei nicht."],
 	&"molotov": ["Molotow",55,"Zerspringt beim Aufprall und setzt alles in Brand. Brennt weiter, bis die Feuerwehr kommt."],
 	&"flashbang": ["Blendgranate",110,"Blendet alle, die sie sehen, für ein paar Sekunden. Auch dich."],
+	&"flummi": ["Irrer Flummi",9000,"Anomalie. Prallt von allem ab und wird mit jedem Mal schneller und gefährlicher. Am Ende explodiert er. Raum verlassen!"],
+	&"schlund": ["Schlund im Glas",14000,"Anomalie. Saugt alles in der Nähe an und beißt dann zu."],
+	&"frostglocke": ["Frostglocke",4500,"Anomalie. Ein Schlag, und alle in der Nähe erstarren für zehn Sekunden."],
 }
 
 const PARTS := {
@@ -241,6 +250,8 @@ static func item(id: StringName) -> Dictionary:
 			"description": "Reserve für Waffen im Kaliber %s. Bis zu %d pro Stapel." % [AMMO[id][0], AMMO[id][1]]}
 	if PARTS.has(id):
 		return {"name": PARTS[id], "stack": 1, "rarity": 1, "description": part_description(id)}
+	if id in ANOMAL:
+		return {"name": THROWN[id][0], "stack": 1, "rarity": 5, "description": THROWN[id][2]}
 	if THROWN.has(id):
 		return {"name": THROWN[id][0], "stack": 3, "rarity": 2, "description": THROWN[id][2]}
 	if Outfits.ITEMS.has(id):

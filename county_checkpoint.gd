@@ -115,11 +115,23 @@ static func read(name: String) -> Dictionary:
 	return {}
 
 
+static func _escaped_nothing(player) -> Dictionary:
+	var world = player.field_site.get_parent()
+	var outfit := {}
+	for slot in player.gear.outfit:
+		outfit[slot] = {&"shirt":&"d_shirt",&"pants":&"d_pants",&"shoes":&"white_sneakers"}.get(slot,&"")
+	return {"profile":str(player.appearance.get("id","")),"position":world.facility.gate.outside(),"yaw":0.0,"health":60,"slots":[],"outfit":outfit,"rags":true,"armor":0,"dyes":{},
+		"weapons":{},"assigned":[&"",&""] if player.gear._assigned.size()==2 else player.gear._assigned.map(func(_id): return &""),"weapon":&"","equipped":false,"held":-1,"canal_chart":_canal_chart(player)}
+
+
 static func character(player) -> Dictionary:
 	var gear = player.gear
 	var position: Vector3 = player.global_position
 	if player.field_site and player.field_site.get_parent().get("vents"):
 		position = player.field_site.get_parent().vents.surface(position)
+		# Wer mitten in der Anlage speichert, hat nichts herausgetragen: Er steht danach draußen, in Häftlingskleidung, ohne Beute.
+		if player.field_site.get_parent().facility.contains(player.global_position):
+			return _escaped_nothing(player)
 		if player.field_site.get_parent().canals.contains(player.global_position):
 			position = player.field_site.get_parent().canals.surface(player)
 		if player.field_site.get_parent().hideout.controls(player):
@@ -192,7 +204,7 @@ static func county(world) -> Dictionary:
 	for building in world.city.buildings:
 		if building.room_generation()!=0 or building._refit_pending:
 			layouts.append([str(building.name),building.layout_epoch,building._refit_revision,building._refit_pending])
-	return {"gangs":world.gangs.export_state(),"world_xp":world.world_xp.points,"heirs":world.races.heirs,"rare":world.villains.rare,"canals":world.canals.opened.duplicate(),"kuro":world.kuro.export_state(),"plots":world.plots.export_state(),"minutes":world.clock.minutes,"elapsed":world.clock.seconds(),"loot":loot,"drops":drops,
+	return {"gangs":world.gangs.export_state(),"world_xp":world.world_xp.points,"heirs":world.races.heirs,"rare":world.villains.rare,"canals":world.canals.opened.duplicate(),"kuro":world.kuro.export_state(),"plots":world.plots.export_state(),"facility_held":world.facility.held.duplicate(true),"minutes":world.clock.minutes,"elapsed":world.clock.seconds(),"loot":loot,"drops":drops,
 		"layouts":layouts,"property_owners":world.property_owners,"broken_cameras":world.security.broken_cameras(),"interiors":site.interiors.states,"locks":world.security._opened,"empty_registers":world.security.empty_registers,"banks":world.security.bank_records,"subdued":world.security.subdued_until,"robbed":world.crime.robbed_until,
 		"progress":world.crime._loot_progress,"tokens":world.crime._loot_tokens,"serial":world.crime._next_loot_token,
 		"sold":world.market.sold,"host_crime":world.crime._state(1),"windows":site._broken_windows,
@@ -210,6 +222,7 @@ static func restore_county(world,data: Dictionary) -> void:
 	# Stand 0.12.5 hatte noch eine gemeinsame Karte. Heute steht sie bei der Figur und kommt in restore_character.
 	world.canals.chart.import_state(data.get("canal_chart",{}))
 	world.kuro.import_state(data.get("kuro",{}))
+	world.facility.held = data.get("facility_held",{}).duplicate(true)
 	world.plots.import_state(data.get("plots",{}))
 	world.security.restore_broken_cameras(data.get("broken_cameras",[]))
 	world.market._set_account(1,data.wallet)

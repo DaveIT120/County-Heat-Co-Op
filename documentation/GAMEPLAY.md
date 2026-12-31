@@ -634,3 +634,17 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - Room furniture `canal_plan.gd scenes`, built in `county_canals.gd _scene`.
 - TV: without the addon YouTube opens in everybody's own browser at the same moment. The addon is installed in the main menu (`addon_card.gd`).
 - Tests: `canal_dungeon.gd`, `canal_coop.gd`.
+
+## The facility: extraction shooter with horror (0.13.0)
+
+Folder `facility/`. Names and designations in `teams.gd` come from the SCP wiki (CC BY-SA 3.0, credits in that file, which keeps that licence). Rooms, emblems, sounds and lines are our own; creature models are credited in `facility/models/README.md`.
+
+- **Way in** (`gate.gd`): Gate A in the western mountains around (-1620,-340), not on the map, and a steel door on canal levels 4 and 6. Whoever gets close is flashed, gassed and wakes up as D-class. All belongings go home as a yellow parcel (`_send_home`, picked up through `county_furniture.gd _pick`).
+- **Run** (`facility.gd start_run`): the host rolls everything: layout (`plan.gd`, `CHANCE` per room), twists (`TWISTS`), creatures with their own breakout timers, guards, prisoners, units, groups, loot, warhead time. One exit always exists, nothing else is guaranteed. Ratsbunker with an O5 member: 5 percent.
+- **Exits:** manhole (loud, 22 s), supply rail (needs all levers), Gate A (card 3, then across the yard). The warhead kills everybody inside.
+- **Doors** (`door.gd`): buttons on both sides, state kept by the host. People open them, creatures break them, broken ones stay open.
+- **Creatures** (`crew.gd` rules, `beast.gd` body): eight behaviours in `Teams.OBJECTS`. Bodies are files we add ourselves, `facility/models/<number>.glb` (see the README there). A creature without a file never spawns. 096 rages when looked at, 173 moves only while unseen (everybody blinks every 6.5 s), 682 comes back, 106 walks through walls, 610 converts, 035 pretends to be a prisoner, 966 is only visible in a lamp beam, 3812 changes the rules.
+- **Loot that lasts:** `relics.gd`. Flummi, Schlund and Frostglocke fly in `county_ordnance.gd`; "Das letzte Wort" and "Klagelied" are collector weapons.
+- **Performance:** the host simulates the whole level at full rate while the city idles (`_rest_city`). About 6 ms per step with 44 people against 7 ms for the city.
+- Saving inside counts as not having escaped: loading puts you outside without loot.
+- Tests: `facility_plan.gd` (200 layouts), `facility.gd`, `facility_coop.gd`. Sounds: `tools/sounds/make_facility.py`, loudspeaker: `tools/voices/make_facility.py`.

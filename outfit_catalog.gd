@@ -165,6 +165,8 @@ const ITEMS := {
 	&"heist_pumpkin":{"name":"Erntedank","slot":&"mask","color":"#e2761b","rarity":2,"full":true,"form":&"pumpkin"},
 	&"heist_deer":{"name":"Hirsch im Scheinwerfer","slot":&"mask","color":"#9a6a42","rarity":4,"full":true,"form":&"deer"},
 	&"heist_plague":{"name":"Doktor Schnabel","slot":&"mask","color":"#2a2622","rarity":5,"full":true,"form":&"plague"},
+	&"d_shirt":{"name":"D-Klasse-Hemd","slot":&"shirt","color":"#d9721c","cut":&"long","rarity":2},
+	&"d_pants":{"name":"D-Klasse-Hose","slot":&"pants","color":"#c96616","rarity":2,"cloth":&"cotton"},
 }
 
 const AMMO_GROUPS := [

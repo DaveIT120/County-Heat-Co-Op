@@ -298,6 +298,10 @@ func _select_detail(delta: float) -> void:
 	if _detail_tick>0.0:
 		return
 	_detail_tick = 0.35
+	if has_meta("wesen"):
+		# Kreatur mit eigenem Körper (facility/beast.gd)
+		_proxy.visible = false
+		return
 	var camera := get_viewport().get_camera_3d()
 	var detail_distance := detail_reach if not is_instance_valid(body) or not body.visible else detail_reach+5.0
 	var close: bool = is_instance_valid(camera) and not get_viewport().disable_3d and camera.global_position.distance_squared_to(global_position)<detail_distance*detail_distance
@@ -454,7 +458,7 @@ func is_injured() -> bool:
 ## Ein sonst tödlicher Körpertreffer mit leichter Waffe lässt manche Figuren verletzt zurück.
 func _may_be_injured() -> bool:
 	# Schrot und schwere Gewehre lassen nur Treffer am Körper überleben, Explosionen nie jemanden.
-	if has_meta("boss"):
+	if has_meta("boss") or has_meta("wesen"):
 		return false
 	# In den Kopf ist immer tödlich, auch durch Wände.
 	var headless := wound_point.is_finite() and not by_hand and to_local(wound_point).y>1.31
@@ -534,7 +538,7 @@ func suffer(amount: int, from: Vector3, attacker := 0, shove := 1.0) -> bool:
 ## Reißt dieser Treffer einen Arm ab, ohne gleich zu töten? 0 oder das Bit des Arms.
 func _arm_hit() -> int:
 	const Gore := preload("res://county_gore.gd")
-	if torn or has_meta("boss") or by_hand or wound_power not in [1,2,3] or not wound_point.is_finite() or is_instance_valid(seated_car) or impact_left>0.0 or has_method("patrol") or not get_parent().has_method("_publish_corpse"):
+	if torn or has_meta("boss") or has_meta("wesen") or by_hand or wound_power not in [1,2,3] or not wound_point.is_finite() or is_instance_valid(seated_car) or impact_left>0.0 or has_method("patrol") or not get_parent().has_method("_publish_corpse"):
 		return 0
 	var at := to_local(wound_point)
 	if absf(at.x)<0.17 or absf(at.x)>0.9 or absf(at.z)>0.9 or at.y<0.72 or at.y>1.42:

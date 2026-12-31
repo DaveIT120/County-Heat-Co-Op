@@ -1,7 +1,7 @@
 extends RefCounted
 
 const ROOT := "res://assets/audio/"
-const LOOPS := [&"engine",&"siren",&"tire_squeal",&"radio_a",&"radio_b",&"train_roll",&"bar_gramophone",&"bar_room_tone",
+const LOOPS := [&"facility_drone",&"facility_dread",&"facility_choir",&"engine",&"siren",&"tire_squeal",&"radio_a",&"radio_b",&"train_roll",&"bar_gramophone",&"bar_room_tone",
 	&"heist_drill",&"heist_alarm",&"heist_clock",&"heist_hall",&"laser_burn",&"under_water"]
 const CLIPS := {
 	&"bar_creak":["bar_creak"],
@@ -152,6 +152,9 @@ static func track(id: StringName) -> AudioStreamWAV:
 	var names: Array = CLIPS.get(id,[])
 	if names.is_empty() and str(id).begins_with("shot_"):
 		return _take(id)
+	if names.is_empty() and str(id).begins_with("facility_"):
+		# Anlage (assets/audio/facility, tools/sounds/make_facility.py)
+		names = ["facility/"+str(id).trim_prefix("facility_")]
 	if names.is_empty():
 		push_error("Missing sound cue %s" % id)
 		return null

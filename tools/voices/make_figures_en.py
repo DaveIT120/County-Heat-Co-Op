@@ -115,6 +115,11 @@ def inline():
             if "extras.say(record," in row:
                 found.setdefault("+" + who, set()).update(s for s in strings(row) if len(s) > 4)
     found.setdefault("+mann_1", set()).add("Danke! Und iss hier unten nichts. NICHTS!")
+    # Anlage: dieselben Rufe von mehreren Stimmen (facility/crew.gd CRY)
+    text = open(os.path.join(ROOT, "facility", "crew.gd"), encoding="utf-8").read()
+    for key, lines in re.findall(r'"(wache|einheit|gruppe|hilfe|d|stimme)":\[(.*?)\],\n', text[text.index("const CRY"):]):
+        for voice in (["mann_1", "mann_2", "frau_1", "frau_2"] if key in ("d", "stimme") else ["bande_1", "bande_2", "bande_3", "mann_2"]):
+            found.setdefault("+" + voice, set()).update(strings(lines))
     text = open(os.path.join(ROOT, "house_guests.gd"), encoding="utf-8").read()
     voices = dict(re.findall(r'&"(\w+)":\{"name":"[^"]+","voice":"(\w+)"', text))
     func = ""

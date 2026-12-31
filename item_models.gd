@@ -114,6 +114,8 @@ static func build(root: Node3D, id: StringName, held := false) -> void:
 		_attachment(root, id)
 	elif VehicleParts.is_part(id):
 		_vehicle_part(root, VehicleParts.base_id(id), held)
+	elif id in Catalog.ANOMAL:
+		load("res://facility/relics.gd").model(root,id)
 	elif id==&"smoke_grenade" or id==&"flashbang":
 		var tin := Props.material("#6f8466" if id==&"smoke_grenade" else "#3c4246",0.35,0.5)
 		Props.cylinder(root,0.034,0.125,Vector3.ZERO,tin)

@@ -17,7 +17,12 @@ const LONG_STYLES := [&"launcher", &"flamethrower", &"carbine", &"rifle", &"bolt
 
 
 ## paint: {Nummer des Teils: Farbe}, siehe paint_kit.gd. Die Nummern gelten nur, solange die Bauanleitung gleich bleibt.
+## Die beiden Anomalien sehen aus wie ihre Verwandten.
+const LIKE := {&"last_word":&"single_revolver",&"lament":&"vector_smg"}
+
+
 static func build(root: Node3D, id: StringName, paint := {}) -> Dictionary:
+	id = LIKE.get(id,id)
 	var style: StringName = Catalog.weapon(id).style
 	var mat := {
 		"dark": Props.material("#202629", 0.27),

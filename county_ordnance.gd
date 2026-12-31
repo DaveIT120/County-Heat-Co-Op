@@ -14,7 +14,7 @@ const SCAR_LIFE := 240.0
 ## Zünder, Aussehen. Zeit bis zum Knall in Sekunden.
 ## Geht nicht nach Zeit los, sondern beim Aufprall.
 const BREAKS := [&"molotov"]
-const FUSE := {&"grenade":2.8,&"smoke_grenade":1.5,&"flashbang":1.7}
+const FUSE := {&"grenade":2.8,&"smoke_grenade":1.5,&"flashbang":1.7,&"flummi":11.0,&"schlund":4.2,&"frostglocke":1.4}
 ## Tempo, Schaden im Zentrum, Reichweite der Explosion.
 const ROCKET := {"speed":44.0,"reach":7.5,"drop":0.5}
 const TANK_ROUND := {"speed":40.0,"reach":7.0,"drop":0.0}
@@ -208,6 +208,15 @@ func _move_shots(delta: float) -> void:
 			shot.at = next
 			shot.node.look_at_from_position(next,next+shot.velocity)
 		else:
+			if shot.kind==&"flummi":
+				_bounce(shot,delta,age)
+				continue
+			if shot.kind==&"schlund" and age>0.9:
+				_suck(shot,delta,age)
+				if age>=float(FUSE[&"schlund"]):
+					_remove(shot)
+					_go_off(shot)
+				continue
 			if not shot.rest:
 				shot.velocity.y -= 9.8*delta
 				var next: Vector3 = shot.at+shot.velocity*delta
@@ -299,6 +308,107 @@ func _go_off(shot: Dictionary) -> void:
 			Sounds.play_at(self,&"heist_drill_stop",shot.at,26.0,-10.0,1.7)
 		&"molotov": _shatter_bottle(shot)
 		&"flashbang": _bang(shot.at+Vector3.UP*0.15,shot.peer)
+		&"flummi":
+			if multiplayer.is_server():
+				explode(shot.at,8.5,shot.peer,Vector3.UP,1.3)
+		&"schlund":
+			Sounds.play_at(self,&"facility_crack",shot.at,50.0,8.0,0.6)
+			if multiplayer.is_server():
+				for actor in get_tree().get_nodes_in_group("county_actor"):
+					if actor.health>0 and actor.global_position.distance_squared_to(shot.at)<3.4*3.4:
+						actor.suffer(600,shot.at,shot.peer)
+			_bite(shot.at)
+		&"frostglocke":
+			Sounds.play_at(self,&"heist_tower_bell",shot.at,60.0,0.0,1.7)
+			for i in 26:
+				puff(shot.at,Vector3(randf_range(-1,1),randf_range(0.0,0.6),randf_range(-1,1))*7.0,0.9,0.3,1.2,3,2.5)
+			if multiplayer.is_server():
+				for actor in get_tree().get_nodes_in_group("county_actor"):
+					if actor.health>0 and actor.global_position.distance_squared_to(shot.at)<14.0*14.0:
+						_all(_stun,[actor.get_path(),10.0])
+						var record: Dictionary = world.extras.record_of(actor)
+						if not record.is_empty():
+							record.data.frozen = world.clock.seconds()+10.0
+
+
+## Flummi: verliert nie Schwung, im Gegenteil. Jeder Aufprall macht ihn schneller und den nächsten Treffer schlimmer.
+func _bounce(shot: Dictionary, delta: float, age: float) -> void:
+	var hits := int(shot.get("hits",0))
+	var left: float = shot.velocity.length()*delta
+	if hits==0:
+		shot.velocity.y -= 6.0*delta
+	for step in 6:
+		if left<=0.0001:
+			break
+		var way: Vector3 = shot.velocity.normalized()
+		var hit := _ray(shot.at,shot.at+way*(left+0.05))
+		var end: Vector3 = shot.at+way*left if hit.is_empty() else hit.position+hit.normal*0.06
+		_ball_hurts(shot,shot.at,end,hits)
+		left -= shot.at.distance_to(end)
+		shot.at = end
+		if hit.is_empty():
+			break
+		hits += 1
+		shot.hits = hits
+		# Leicht verrissen, damit er nicht ewig zwischen zwei Wänden pendelt; überall gleich gerechnet
+		var twist := Vector3(sin(hits*12.9),sin(hits*7.1),cos(hits*4.7))*0.16
+		shot.velocity = (way.bounce(hit.normal)+twist).normalized()*minf(62.0,maxf(9.0,shot.velocity.length())*1.09)
+		if shot.velocity.normalized().dot(hit.normal)<0.05:
+			shot.velocity = (shot.velocity.normalized()+hit.normal*0.4).normalized()*shot.velocity.length()
+		Sounds.play_at(self,&"coin_impact",shot.at,40.0,-4.0,minf(3.2,0.7+hits*0.05))
+		puff(shot.at,hit.normal*0.8,0.25,0.12,0.05,1,0.0)
+	shot.node.global_position = shot.at
+	shot.node.scale = Vector3.ONE*(1.0+minf(1.4,hits*0.03))
+	if age>=float(FUSE[&"flummi"]) or hits>90:
+		_remove(shot)
+		_go_off(shot)
+
+
+func _ball_hurts(shot: Dictionary, from: Vector3, to: Vector3, hits: int) -> void:
+	var hurt: int = mini(260,14+hits*7)
+	if multiplayer.is_server():
+		for actor in get_tree().get_nodes_in_group("county_actor"):
+			var chest: Vector3 = actor.global_position+Vector3.UP*1.0
+			if actor.health>0 and chest.distance_squared_to(from)<40.0*40.0 and Geometry3D.get_closest_point_to_segment(chest,from,to).distance_to(chest)<0.75 and now>float(shot.get(actor.get_instance_id(),0.0)):
+				shot[actor.get_instance_id()] = now+0.25
+				actor.suffer(hurt,from,shot.peer)
+	var me := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
+	if me and me.health>0 and hits>0 and now>float(shot.get("me",0.0)) and Geometry3D.get_closest_point_to_segment(me.global_position,from,to).distance_to(me.global_position)<0.6:
+		shot["me"] = now+0.4
+		me.apply_damage(mini(70,hurt/2),from)
+
+
+## Schlund: schwebt, zieht alle heran und wächst.
+func _suck(shot: Dictionary, delta: float, age: float) -> void:
+	var share := clampf((age-0.9)/3.3,0.0,1.0)
+	shot.at.y += 0.35*delta*(1.0-share)
+	shot.node.global_position = shot.at
+	shot.node.rotate(Vector3(0.3,1,0.2).normalized(),delta*9.0)
+	shot.node.scale = Vector3.ONE*(1.0+share*9.0)
+	shot.trail -= delta
+	if shot.trail<=0.0:
+		shot.trail = 0.05
+		var out := Vector3(randf_range(-1,1),randf_range(-0.3,0.6),randf_range(-1,1)).normalized()*randf_range(3.0,8.0)
+		puff(shot.at+out,-out*1.6,0.5,0.25,0.05,0,0.0)
+	if multiplayer.is_server():
+		for actor in get_tree().get_nodes_in_group("county_actor"):
+			var way: Vector3 = (shot.at-actor.global_position).slide(Vector3.UP)
+			if actor.health>0 and way.length()<11.0 and way.length()>0.8:
+				actor.move_and_collide(way.normalized()*minf(way.length(),(2.5+7.0*share)*delta))
+	var me := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
+	if me and me.health>0:
+		var way: Vector3 = shot.at-me.global_position
+		if way.length()<9.0 and way.length()>0.8:
+			me.velocity += way.slide(Vector3.UP).normalized()*(10.0+24.0*share)*delta
+
+
+func _bite(at: Vector3) -> void:
+	for i in 24:
+		var out := Vector3(randf_range(-1,1),randf_range(-0.2,1),randf_range(-1,1)).normalized()
+		puff(at,out*randf_range(3.0,8.0),0.6,0.5,0.1,0,2.0)
+	var me := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
+	if me and me.health>0 and me.global_position.distance_to(at)<3.0:
+		me.apply_damage(95,at)
 
 
 ## Molotow: Glas springt, brennendes Benzin läuft über Boden und Leute. Das reicht für einen richtigen Brand.

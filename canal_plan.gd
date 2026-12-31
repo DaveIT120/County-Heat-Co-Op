@@ -3,7 +3,7 @@ extends RefCounted
 ## die tieferen sind ausgewürfelt, aber für alle Spieler und für immer gleich. Gebaut wird in county_canals.gd.
 
 const CELL := 2.5
-enum { ROCK, FLOOR, WATER, PILLAR }
+enum { ROCK, FLOOR, WATER, PILLAR, VOID }
 ## Ebene 1: dieser Versatz liegt zwischen Straße und Kanal.
 const UNDER := Vector3(9000,-90,0)
 const CITY := Rect2(-1290,-730,2200,2450)
@@ -21,6 +21,8 @@ const THEMES := [
 ]
 
 var depth := 1
+## Feldgröße dieses Plans, in den Kanälen CELL (facility/plan.gd baut breiter).
+var cell := CELL
 var size := Vector2i.ZERO
 var cells := PackedByteArray()
 ## Weltort der Ecke (Feld 0,0), Boden auf y
@@ -37,6 +39,10 @@ var throne := Vector2i.ZERO
 ## Feld -> Einrichtung mitten im Raum (county_canals.gd _scene). Steht im Weg, Wege führen außen herum.
 var scenes := {}
 const SCENES := ["lager","labor","schrein","waffen","schrott","karten","kaefig","garten"]
+
+
+func title() -> String:
+	return THEMES[depth-1].name
 
 
 func theme() -> Dictionary:
@@ -57,16 +63,16 @@ func roomy(cell: Vector2i) -> bool:
 
 
 func cell_of(world: Vector3) -> Vector2i:
-	return Vector2i(floori((world.x-base.x)/CELL),floori((world.z-base.z)/CELL))
+	return Vector2i(floori((world.x-base.x)/cell),floori((world.z-base.z)/cell))
 
 
-func place(cell: Vector2i) -> Vector3:
-	return base+Vector3((cell.x+0.5)*CELL,0,(cell.y+0.5)*CELL)
+func place(spot: Vector2i) -> Vector3:
+	return base+Vector3((spot.x+0.5)*cell,0,(spot.y+0.5)*cell)
 
 
 func contains(world: Vector3) -> bool:
 	var there := world-base
-	return there.y>-6.0 and there.y<16.0 and there.x>-4.0 and there.z>-4.0 and there.x<size.x*CELL+4.0 and there.z<size.y*CELL+4.0
+	return there.y>-6.0 and there.y<16.0 and there.x>-4.0 and there.z>-4.0 and there.x<size.x*cell+4.0 and there.z<size.y*cell+4.0
 
 
 func _put(cell: Vector2i, kind: int) -> void:

@@ -155,7 +155,7 @@ func catalog() -> Dictionary:
 		var guns := {}
 		var arms := Catalog.WEAPONS.keys()
 		arms.sort_custom(func(a,b): return world.market.price(a)<world.market.price(b))
-		for id in arms+Catalog.THROWN.keys():
+		for id in arms+Catalog.THROWN.keys().filter(func(id): return id not in Catalog.ANOMAL):
 			var style: StringName = Catalog.weapon(id).style if Catalog.WEAPONS.has(id) else &""
 			guns[WARE+str(id)] = [Catalog.item(id).name,world.market.price(id),PARCEL,"Sammlerstücke" if Catalog.COLLECTORS.has(id) else "Pistolen" if style in [&"pistol",&"revolver"] else "Wurfwaffen" if style==&"" else "Große Waffen"]
 		for id in Catalog.AMMO:
@@ -381,6 +381,10 @@ func _pick(peer: int, key: String) -> void:
 	var parcel: Dictionary = ready[-1]
 	parcels.erase(parcel)
 	owner.parcels = parcels
+	if parcel.has("pack"):
+		world.facility.hand_back(peer,parcel.pack)
+		_sync()
+		return
 	if parcel.has("kit"):
 		world.loadouts.hand_over(peer,parcel.kit)
 		_sync()
@@ -1103,12 +1107,14 @@ func _stream_objects() -> void:
 func _parcel(key: String, item: String) -> Node3D:
 	var holder := Node3D.new()
 	add_child(holder)
-	Props.box(holder,PARCEL-Vector3.ONE*0.004,Vector3.ZERO,Props.material("#af8158"))
-	Props.box(holder,Vector3(0.075,0.008,PARCEL.z+0.004),Vector3.UP*(PARCEL.y*0.5),Props.material("#e6bc85"))
+	# Die eigenen Sachen aus der Anlage kommen im gelben Paket mit rotem Band.
+	var post := item=="Deine Sachen"
+	Props.box(holder,PARCEL-Vector3.ONE*0.004,Vector3.ZERO,Props.material("#e8b810" if post else "#af8158"))
+	Props.box(holder,Vector3(0.075,0.008,PARCEL.z+0.004),Vector3.UP*(PARCEL.y*0.5),Props.material("#b81a1a" if post else "#e6bc85"))
 	Props.box(holder,Vector3(0.16,0.10,0.004),Vector3(0.12,0.04,PARCEL.z*0.5),Props.material("#f2efe6"))
 	var label := Label3D.new()
 	var row := offer(item)
-	label.text = str(row[0]) if not row.is_empty() else item.replace("loadout:","LOADOUT\n") if item.begins_with("loadout:") else "Paket"
+	label.text = str(row[0]) if not row.is_empty() else item.replace("loadout:","LOADOUT\n") if item.begins_with("loadout:") else item if post else "Paket"
 	label.font_size = 20
 	label.pixel_size = 0.0012
 	label.modulate = Color("#2b2622")

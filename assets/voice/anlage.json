@@ -1,0 +1,382 @@
+{
+"halt": [
+0.0,
+2.509
+],
+"breach": [
+2.734,
+7.181
+],
+"dark": [
+10.141,
+2.829
+],
+"gas_soon": [
+13.195,
+5.773
+],
+"gas": [
+19.193,
+4.792
+],
+"nuke": [
+24.21,
+4.536
+],
+"nuke_soon": [
+28.971,
+3.725
+],
+"nuke_off": [
+32.922,
+2.595
+],
+"power": [
+35.741,
+2.68
+],
+"rat_tot": [
+38.646,
+4.664
+],
+"unit/Alpha-1 Red Right Hand": [
+43.535,
+6.904
+],
+"unit/Alpha-4 Pony Express": [
+50.664,
+6.968
+],
+"unit/Alpha-9 Last Hope": [
+57.857,
+6.605
+],
+"unit/Beta-1 Cauterizers": [
+64.688,
+6.968
+],
+"unit/Beta-2 Bayou Boys": [
+71.881,
+6.541
+],
+"unit/Beta-4 Castaways": [
+78.647,
+6.797
+],
+"unit/Beta-7 Maz Hatters": [
+85.669,
+6.947
+],
+"unit/Beta-777 Hecate's Spear": [
+92.841,
+7.992
+],
+"unit/Gamma-4 Blondebeard's Crew": [
+101.058,
+6.947
+],
+"unit/Gamma-4 Green Stags": [
+108.23,
+6.669
+],
+"unit/Gamma-5 Red Herrings": [
+115.124,
+6.584
+],
+"unit/Gamma-6 Deep Feeders": [
+121.933,
+6.669
+],
+"unit/Gamma-13 Asimov's Lawbringers": [
+128.827,
+7.565
+],
+"unit/Delta-4 Minutemen": [
+136.618,
+6.605
+],
+"unit/Delta-5 Front Runners": [
+143.448,
+6.904
+],
+"unit/Delta-14 Winter Wonderland": [
+150.577,
+7.309
+],
+"unit/Delta-45 Rolling Thunder": [
+158.111,
+7.331
+],
+"unit/Epsilon-6 Village Idiots": [
+165.667,
+6.947
+],
+"unit/Epsilon-7 Forget Me Nots": [
+172.839,
+7.267
+],
+"unit/Epsilon-9 Fire Eaters": [
+180.33,
+7.245
+],
+"unit/Epsilon-11 Nine-Tailed Fox": [
+187.801,
+7.608
+],
+"unit/Epsilon-13 Manifest Destiny": [
+195.634,
+7.864
+],
+"unit/Zeta-9 Mole Rats": [
+203.723,
+6.541
+],
+"unit/Eta-4 Begone Thoth": [
+210.489,
+6.691
+],
+"unit/Eta-5 Jäeger Bombers": [
+217.405,
+6.84
+],
+"unit/Eta-10 See No Evil": [
+224.47,
+6.947
+],
+"unit/Eta-11 Savage Beasts": [
+231.641,
+7.053
+],
+"unit/Eta-77 Spheres Within Spheres": [
+238.92,
+7.843
+],
+"unit/Theta-4 Gardeners": [
+246.987,
+6.712
+],
+"unit/Theta-5 The Bigger Boat": [
+253.924,
+6.819
+],
+"unit/Theta-90 Angle Grinders": [
+260.968,
+7.224
+],
+"unit/Iota-10 Damn Feds": [
+268.417,
+6.755
+],
+"unit/Kappa-10 Skynet": [
+275.397,
+6.392
+],
+"unit/Lambda-5 White Rabbits": [
+282.014,
+6.584
+],
+"unit/Lambda-14 One Star Reviewers": [
+288.823,
+7.331
+],
+"unit/Mu-0 Maxwell's Demons": [
+296.378,
+7.032
+],
+"unit/Mu-13 Ghostbusters": [
+303.635,
+7.181
+],
+"unit/Nu-7 Hammer Down": [
+311.042,
+6.584
+],
+"unit/Xi-8 Last to Fall": [
+317.851,
+6.627
+],
+"unit/Omicron Rho The Dream Team": [
+324.702,
+7.053
+],
+"unit/Pi-1 City Slickers": [
+331.981,
+6.477
+],
+"unit/Rho-1 The Professors": [
+338.683,
+6.691
+],
+"unit/Rho-9 Technical Support": [
+345.599,
+6.989
+],
+"unit/Sigma-3 Bibliographers": [
+352.813,
+6.947
+],
+"unit/Sigma-9 Valkyries": [
+359.985,
+6.584
+],
+"unit/Sigma-66 Sixteen Tons": [
+366.794,
+7.416
+],
+"unit/Tau-5 Samsara": [
+374.435,
+6.52
+],
+"unit/Rēsh-1 Seat of Consciousness": [
+381.18,
+7.096
+],
+"unit/Upsilon-4 Sugar Pill": [
+388.501,
+6.904
+],
+"unit/Upsilon-11 Avalon's Wake": [
+395.63,
+7.117
+],
+"unit/Upsilon-23 Art Critics": [
+402.972,
+7.459
+],
+"unit/Phi-2 Clever Girls": [
+410.656,
+6.669
+],
+"unit/Chi-7 Plague Tamers": [
+417.55,
+6.797
+],
+"unit/Chi-9 Page Turners": [
+424.572,
+6.691
+],
+"unit/Psi-7 Home Improvement": [
+431.488,
+6.989
+],
+"unit/Psi-8 The Silencers": [
+438.702,
+6.883
+],
+"unit/Psi-9 Abyss Gazers": [
+445.81,
+6.861
+],
+"unit/Omega-0 Ará Orún": [
+452.896,
+7.16
+],
+"unit/Omega-1 Law's Left Hand": [
+460.281,
+7.203
+],
+"unit/Omega-7 Pandora's Box": [
+467.709,
+7.117
+],
+"unit/Omega-20 Thought Police": [
+475.051,
+6.968
+],
+"unit/Stigma-9 E.F.N.O.G.L.P.": [
+482.244,
+9.784
+],
+"unit/Delta-3 Solomon's Hand": [
+492.253,
+7.181
+],
+"unit/Titan-1 Off the Books": [
+499.66,
+6.669
+],
+"group/Chaos Insurgency": [
+506.554,
+5.453
+],
+"group/Global Occult Coalition": [
+512.232,
+5.112
+],
+"group/Serpent's Hand": [
+517.569,
+4.301
+],
+"group/Sarkic Cult": [
+522.096,
+5.027
+],
+"group/Church of the Broken God": [
+527.347,
+5.091
+],
+"group/Marshall, Carter and Dark": [
+532.663,
+4.899
+],
+"group/Are We Cool Yet?": [
+537.787,
+5.133
+],
+"group/Anderson Robotics": [
+543.145,
+4.877
+],
+"group/Herman Fuller's Circus": [
+548.247,
+4.728
+],
+"group/GRU Division P": [
+553.2,
+5.581
+],
+"group/The Factory": [
+559.007,
+4.195
+],
+"group/Prometheus Labs": [
+563.426,
+4.579
+],
+"group/Unusual Incidents Unit": [
+568.23,
+5.837
+],
+"group/Manna Charitable Foundation": [
+574.292,
+5.347
+],
+"group/The Daevites": [
+579.864,
+4.152
+],
+"group/The Fifth Church": [
+584.241,
+5.133
+],
+"group/Horizon Initiative": [
+589.599,
+4.941
+],
+"group/The Chicago Spirit": [
+594.766,
+4.621
+],
+"group/Ambrose Restaurants": [
+599.612,
+5.304
+],
+"group/Dr. Wondertainment": [
+605.141,
+5.069
+],
+"group/Three Moons Initiative": [
+610.435,
+4.813
+]
+}

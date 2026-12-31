@@ -1,0 +1,890 @@
+extends Node3D
+## Wer in der Anlage lebt, wacht, einmarschiert und jagt (facility.gd). Der Host denkt, gehen über extras an alle.
+## Seiten: "objekt" gegen jeden, "stiftung" (Wachen, Einheiten, Rat), "gruppe/<Nr>" (Eindringlinge), "d" (Häftlinge).
+
+const Plan := preload("res://facility/plan.gd")
+const Teams := preload("res://facility/teams.gd")
+const Beast := preload("res://facility/beast.gd")
+const Looks := preload("res://gang_looks.gd")
+const Props := preload("res://prop_mesh.gd")
+const Sounds := preload("res://field_audio.gd")
+const Citizen := preload("res://city_resident.gd")
+const Catalog := preload("res://weapon_catalog.gd")
+const KINDS := [&"anlage_objekt",&"anlage_einheit",&"anlage_gruppe",&"anlage_wache",&"anlage_rat",&"anlage_dklasse"]
+const HIT := {&"smg":9,&"bullpup":11,&"pistol":15,&"revolver":26,&"pump":30,&"tube":24,&"break":36,&"carbine":14,&"rifle":17,&"lever":28,&"bolt":44,&"belt":10,&"mounted":16}
+const CRY := {
+	"wache":["D-Klasse außerhalb der Zelle!","Auf den Boden! Sofort!","Kontakt! Feuer frei!"],
+	"einheit":["Ziel gesichtet.","Keine Überlebenden, das ist der Befehl.","D-Klasse. Ausschalten."],
+	"gruppe":["Alles mitnehmen, keiner bleibt übrig!","Da drüben bewegt sich was!","Die Anlage gehört jetzt uns!"],
+	"hilfe":["Hier, nimm. Und dann lauf.","Du gehörst nicht hierher. Wir auch nicht."],
+	"d":["Lasst mich hier raus!","Nicht hinsehen! Nicht hinsehen!","Es ist noch da drin!","Ich will nach Hause."],
+	"stimme":["Hilfe! Ist da jemand?","Hier drüben! Ich habe einen Ausgang gefunden.","Bitte. Lass mich nicht allein.","Komm näher. Ich bin verletzt."],
+}
+
+var world: Node3D
+var facility: Node3D
+## Augen, Kopf auf: id -> 0..1, auf jedem Rechner weich nachgezogen
+var _open := {}
+var _peek := {}
+
+
+func setup(owner: Node3D, home: Node3D) -> void:
+	world = owner
+	facility = home
+	name = "Besatzung"
+	for kind: StringName in KINDS:
+		world.extras.brains[kind] = _think
+		world.extras.deaths[kind] = _dead
+
+
+func locals() -> Array:
+	return world.extras.live().filter(func(record): return record.kind in KINDS)
+
+
+func clear() -> void:
+	for record in locals():
+		if not record.data.has("hold"):
+			world.extras.remove(record.id)
+	_peek.clear()
+
+
+# ---------------------------------------------------------------- Aufstellen (Host)
+
+func _spawn(kind: StringName, side: String, level: int, at: Vector3, row: Dictionary, extra := {}) -> Dictionary:
+	var seed_value := randi()
+	var guns: Array = row.get("guns",[])
+	var gun: StringName = guns.pick_random() if not guns.is_empty() else &""
+	var tool := &""
+	if gun!=&"" and not Catalog.WEAPONS.has(gun):
+		tool = gun
+		gun = &""
+	var life := roundi(float(row.life)*float(facility.run.get("hard",1.0)))
+	var meta := {"stash_guard":true,"villain":true,"canal":true,"anlage":str(extra.get("id",side))}
+	if extra.has("wesen"):
+		meta.wesen = extra.wesen
+	if "schild" in row.get("traits",[]):
+		meta.front_shield = true
+	var worn: Dictionary = extra.get("appearance",Looks.mix(row.get("sets",[]),seed_value,Color(row.get("tint","#404448"))))
+	var look := {"title":row.name,"sidearm":gun,"seed":seed_value,"health":life,"voice":extra.get("voice",["bande_1","bande_2","bande_3","mann_2"][seed_value%4]),"meta":meta,"appearance":worn}
+	for key in ["outfit","dyes"]:
+		if extra.has(key):
+			look[key] = extra[key]
+	return world.extras.spawn(kind,at+Vector3.UP*0.03,randf()*TAU,look,{"side":side,"level":level,"row":row,"id":str(extra.get("id","")),"tool":tool,"next":0.0,"ready":world.clock.seconds()+1.0,"stage":"","since":0.0,"life":life,"mood":int(row.get("mood",0)),"revive":"unsterblich" in row.get("traits",[])})
+
+
+func object(id: String, level: int, at: Vector3) -> Dictionary:
+	var row: Dictionary = {}
+	for entry in Teams.OBJECTS:
+		if entry.id==id:
+			row = entry
+	if row.is_empty():
+		return {}
+	var extra := {"id":"objekt/"+id,"wesen":row.size,"appearance":{},"voice":["mann_1","mann_2","frau_1","frau_2"].pick_random()}
+	return _spawn(&"anlage_objekt","objekt",level,at,row,extra)
+
+
+func squad(kind: StringName, side: String, level: int, at: Vector3, row: Dictionary, count := 0) -> Array:
+	var made := []
+	var there: Plan = facility.plan(level)
+	for i in (count if count>0 else randi_range(row.count[0],row.count[1])):
+		var spot := there.somewhere(there.cell_of(at),0,3) if i>0 else there.cell_of(at)
+		if spot.x>=0:
+			made.append(_spawn(kind,side,level,there.place(spot),row,{"id":"%s/%s" % ["einheit" if side=="stiftung" else "gruppe",row.name]}))
+	return made
+
+
+func guard(level: int, at: Vector3) -> Dictionary:
+	return _spawn(&"anlage_wache","stiftung",level,at,{"name":"Wache","sets":[["h_swat","h_visier","h_haube"].pick_random(),"b_swat"],"tint":"#2c3238","guns":[&"police_smg",&"pistol",&"pump_shotgun",&"light_carbine"],"life":110,"speed":4.0,"traits":[]},{"id":"wache"})
+
+
+func prisoner(level: int, at: Vector3) -> Dictionary:
+	return _spawn(&"anlage_dklasse","d",level,at,{"name":"Häftling D-%d" % randi_range(1000,9999),"life":70,"speed":5.2,"traits":[]},{"id":"d","appearance":{},"outfit":{&"shirt":&"d_shirt",&"pants":&"d_pants",&"shoes":&"white_sneakers"},"voice":["mann_1","mann_2","frau_1","frau_2"].pick_random()})
+
+
+func council(level: int, at: Vector3, row: Dictionary) -> void:
+	_spawn(&"anlage_rat","stiftung",level,at,row,{"id":"rat/"+str(row.name),"voice":["bodyguard","boss_2","boss_f"].pick_random()})
+	squad(&"anlage_einheit","stiftung",level,at,Teams.UNITS[0],3)
+
+
+# ---------------------------------------------------------------- Sehen, gehen, Türen
+
+func _clear(from: Vector3, to: Vector3) -> bool:
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from,to,1)).is_empty()
+
+
+func _enemy(record: Dictionary, side: String) -> bool:
+	var mine: String = record.data.side
+	if mine==side:
+		return false
+	if int(record.data.mood)>0 and side=="d":
+		return record.data.has("anger")
+	return mine!="d" or side=="objekt"
+
+
+func _feet(foe: Node3D) -> Vector3:
+	return foe.global_position if foe is Citizen else foe.global_position-Vector3.UP*0.92
+
+
+func _target(record: Dictionary, reach: float) -> Node3D:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	if actor.health<int(data.life):
+		if actor.last_attacker>0:
+			data.anger = actor.last_attacker
+		data.life = actor.health
+	var eye := actor.global_position+Vector3.UP*1.5
+	var best: Node3D = null
+	var gap := reach
+	if _enemy(record,"d"):
+		for player: CharacterBody3D in facility.inside():
+			if player.health<=0 or facility.level_at(player.global_position)!=int(data.level):
+				continue
+			var there := eye.distance_to(player.global_position)
+			var sneaky := 0.55 if player._crouched and player.velocity.length()<4.0 and not facility.lit(player) else 1.0
+			if there<gap*sneaky and _clear(eye,player.global_position+Vector3.UP*0.45):
+				gap = there
+				best = player
+	for other in facility.near(actor.global_position,minf(reach,20.0)):
+		if other.actor==actor or other.actor.health<=0 or not _enemy(record,other.data.get("side","")):
+			continue
+		var there := eye.distance_to(other.actor.global_position)+3.0
+		if there<gap and _clear(eye,other.actor.global_position+Vector3.UP*1.3):
+			gap = there
+			best = other.actor
+	return best
+
+
+## Weg über die Felder. Steht eine verschlossene Tür im Weg, schließen Leute mit Ausweis auf, und Kreaturen treten sie ein.
+func walk(record: Dictionary, delta: float, goal: Vector3, speed: float, label: String) -> void:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	var now: float = world.clock.seconds()
+	var there: Plan = facility.plan(int(data.level))
+	goal.y = there.base.y+0.03
+	var here := actor.global_position
+	var target := goal
+	if here.distance_to(goal)>2.4:
+		if now>=float(data.get("repath",0.0)) or data.get("path",PackedVector3Array()).is_empty():
+			data.repath = now+0.7+randf()*0.5
+			data.path = there.path(here,goal)
+		var path: PackedVector3Array = data.path
+		while not path.is_empty() and Vector2(path[0].x-here.x,path[0].z-here.z).length()<0.6:
+			path = path.slice(1)
+		data.path = path
+		if not path.is_empty():
+			target = path[0]
+			_doors(record,there,path,now)
+	target.y = here.y+clampf(there.base.y+0.03-here.y,-0.1,0.1)
+	var motion := actor.walk_to(target,speed,delta)
+	record.label = label
+	record.seated = false
+	record.lying = false
+	actor.pose(delta,motion,label,false)
+
+
+func _doors(record: Dictionary, there: Plan, path: PackedVector3Array, now: float) -> void:
+	for step in mini(2,path.size()):
+		var cell := there.cell_of(path[step])
+		if not there.door_at.has(cell):
+			continue
+		var door: Dictionary = there.doors[there.door_at[cell]]
+		if door.kind=="halt" or facility.is_open(there.depth,door.id) or record.actor.global_position.distance_to(path[step])>2.9:
+			continue
+		var data: Dictionary = record.data
+		if data.side!="objekt":
+			if data.side!="d":
+				facility.open_door(there.depth,door.id,"")
+				facility.shut_later(there.depth,door.id)
+			elif int(door.card)==0:
+				facility.open_door(there.depth,door.id,"")
+			return
+		if int(data.get("breaking",-1))!=int(door.id):
+			data.breaking = door.id
+			data.broken_at = now+(0.9 if data.id in ["objekt/682","objekt/096"] else 2.6 if int(door.card)==0 else 6.0)
+			data.bang = 0.0
+		if now>float(data.bang):
+			data.bang = now+0.9
+			record.actor.strike = 0.3
+			world.extras.flash(record,8)
+			facility.noise(&"facility_bang",path[step],34.0,3.0)
+		if now>float(data.broken_at):
+			data.breaking = -1
+			facility.open_door(there.depth,door.id,"kaputt")
+		return
+
+
+func _roam(record: Dictionary, delta: float) -> void:
+	var data: Dictionary = record.data
+	var now: float = world.clock.seconds()
+	if now<float(data.get("pause",0.0)):
+		world.extras.stand(record,delta,"")
+		return
+	if not data.has("goal") or now>float(data.get("goal_until",0.0)) or record.actor.global_position.distance_to(data.goal)<1.4:
+		var there: Plan = facility.plan(int(data.level))
+		var cell := Vector2i(-1,-1)
+		# Jäger ziehen grob zu den Spielern, sonst passiert in den leeren Gängen nichts.
+		var prey: Array = facility.inside().filter(func(player): return player.health>0 and facility.level_at(player.global_position)==int(data.level))
+		if not prey.is_empty() and data.side!="d" and randf()<float(facility.run.get("hunt",0.45)):
+			var player: Node3D = prey.pick_random()
+			cell = there.somewhere(there.cell_of(player.global_position),2,9)
+		if cell.x<0:
+			cell = there.somewhere(there.cell_of(record.actor.global_position),4,16)
+		data.goal = there.place(cell) if cell.x>=0 else record.actor.global_position
+		data.goal_until = now+14.0
+		data.pause = now+randf_range(0.0,2.5)
+	walk(record,delta,data.goal,float(data.row.speed)*(0.5 if data.side!="d" else 0.8),"")
+
+
+# ---------------------------------------------------------------- Denken
+
+func _think(record: Dictionary, delta: float) -> void:
+	if record.data.has("hold"):
+		_human(record,delta)
+		return
+	if not facility.run.get("on",false):
+		world.extras.stand(record,delta,"")
+		return
+	var data: Dictionary = record.data
+	var actor: Citizen = record.actor
+	if actor.global_position.y<facility.plan(int(data.level)).base.y-5.0:
+		actor.suffer(9999,actor.global_position,0)
+		return
+	if data.has("frozen") and world.clock.seconds()<float(data.frozen):
+		return
+	if record.kind==&"anlage_objekt":
+		_object(record,delta)
+	else:
+		_human(record,delta)
+
+
+func _human(record: Dictionary, delta: float) -> void:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	var row: Dictionary = data.row
+	var traits: Array = row.get("traits",[])
+	var now: float = world.clock.seconds()
+	if data.has("hold"):
+		# Festnahme am Haupteingang: nur zielen
+		actor.armed = true
+		if is_instance_valid(data.hold):
+			actor.response_look = data.hold.global_position+Vector3.UP*0.2
+		world.extras.stand(record,delta,"")
+		return
+	if now>=float(data.get("look",0.0)):
+		data.look = now+0.3+randf()*0.2
+		var foe := _target(record,34.0 if "weit" in traits or "elite" in traits else 26.0)
+		if foe:
+			if not is_instance_valid(data.get("foe")):
+				_cry(record)
+			data.foe = foe
+			data.lost = now
+			data.trail = _feet(foe)
+		elif now-float(data.get("lost",-99.0))>6.0:
+			data.foe = null
+		if "sanitaeter" in traits and now>float(data.get("heal",0.0)):
+			_heal(record,now)
+	var foe: Node3D = data.get("foe") if is_instance_valid(data.get("foe")) else null
+	if foe and foe.health<=0:
+		foe = null
+		data.foe = null
+	if data.side=="d":
+		if foe:
+			var away := actor.global_position+(actor.global_position-foe.global_position).slide(Vector3.UP).normalized()*7.0
+			var there: Plan = facility.plan(int(data.level))
+			if not data.has("flee") or now>float(data.flee_until):
+				var cell := there.somewhere(there.cell_of(away),0,6)
+				data.flee = there.place(cell) if cell.x>=0 else away
+				data.flee_until = now+2.0
+			walk(record,delta,data.flee,6.4,"")
+			if randf()<delta*0.3:
+				_cry(record)
+		else:
+			_roam(record,delta)
+		return
+	if not foe:
+		actor.armed = false
+		actor.response_look = Vector3.INF
+		if int(data.mood)==1:
+			_help(record,delta,now)
+		else:
+			_roam(record,delta)
+		return
+	var there := _feet(foe)
+	var gap := actor.global_position.distance_to(there)
+	actor.response_look = there+Vector3.UP*1.15
+	if now-float(data.lost)>0.8 and not data.get("firing",false):
+		actor.armed = true
+		walk(record,delta,data.trail,float(row.speed),"")
+		return
+	_tricks(record,foe,there,gap,now)
+	if gap<1.7:
+		_strike(record,foe,24 if data.tool==&"" else 38,1.1)
+		world.extras.stand(record,delta,"")
+	elif data.tool!=&"" or record.look.sidearm==&"":
+		walk(record,delta,there,float(row.speed)*1.15,"")
+	else:
+		_shoot(record,delta,foe,there,gap,now)
+
+
+func _cry(record: Dictionary) -> void:
+	var data: Dictionary = record.data
+	if randf()<0.55:
+		return
+	var list: Array = CRY.wache if record.kind==&"anlage_wache" else CRY.d if data.side=="d" else CRY.hilfe if int(data.mood)==1 else CRY.gruppe if record.kind==&"anlage_gruppe" else CRY.einheit
+	world.extras.say(record,list.pick_random(),2.6)
+
+
+func _strike(record: Dictionary, foe: Node3D, damage: int, pause: float) -> void:
+	if not foe is Citizen:
+		world.characters._hit(record,foe,damage,pause)
+		return
+	var now: float = world.clock.seconds()
+	if now<float(record.data.next):
+		return
+	record.data.next = now+pause
+	record.actor.strike = 0.30
+	world.extras.flash(record,8)
+	foe.suffer(damage+8,record.actor.global_position,0)
+
+
+func _shoot(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: float, now: float) -> void:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	var chest := there+Vector3.UP*1.1
+	var free := _clear(actor.global_position+Vector3.UP*1.35,chest)
+	data.firing = free
+	if not free:
+		walk(record,delta,there,float(data.row.speed),"")
+		return
+	actor.armed = true
+	var spec: Dictionary = Catalog.weapon(actor.duty_weapon)
+	var fast: bool = spec.style in [&"smg",&"bullpup",&"carbine",&"belt",&"mounted"] or actor.duty_weapon==&"full_rifle"
+	if now<float(data.ready):
+		# Zwischen den Feuerstößen seitlich weiter, damit der Trupp nicht als Zielscheibe steht
+		var side := (there-actor.global_position).slide(Vector3.UP).normalized().cross(Vector3.UP)*(1.0 if int(now*0.4+record.id)%2==0 else -1.0)
+		var step := actor.global_position+side*1.2
+		if gap>16.0:
+			walk(record,delta,there,float(data.row.speed)*0.8,"")
+		elif "schwer" in data.row.get("traits",[]) or not _clear(actor.global_position+Vector3.UP*0.6,step+Vector3.UP*0.6):
+			world.extras.stand(record,delta,"")
+		else:
+			walk(record,delta,step,2.2,"")
+		return
+	world.extras.stand(record,delta,"")
+	if now<float(data.get("shot_at",0.0)):
+		return
+	var left := int(data.get("left",0))
+	if left<=0:
+		left = (14 if spec.style==&"belt" else 5) if fast else 1
+	left -= 1
+	data.left = left
+	data.shot_at = now+maxf(0.075,float(spec.get("interval",0.1)))
+	if left<=0:
+		data.ready = now+(randf_range(0.9,1.5) if fast else randf_range(1.0,1.9))*(0.7 if "elite" in data.row.get("traits",[]) else 1.0)
+	var hurt := int(HIT.get(spec.style,14))
+	if spec.style in [&"pump",&"tube",&"break"]:
+		hurt = roundi(hurt*lerpf(1.3,0.3,smoothstep(3.0,12.0,gap)))
+	hurt = roundi(hurt*float(facility.run.get("hard",1.0)))
+	if foe is Citizen:
+		var lucky := randf()<0.55
+		world.field_site.police_shot(actor,chest+Vector3(randf_range(-0.2,0.2),randf_range(-0.3,0.3),0)*(1.0 if lucky else 4.0),null)
+	else:
+		world.field_site.police_shot(actor,foe.global_position,foe,null,maxi(1,hurt))
+
+
+## Besonderheiten der Einheiten und Fraktionen (teams.gd traits)
+func _tricks(record: Dictionary, foe: Node3D, there: Vector3, gap: float, now: float) -> void:
+	var data: Dictionary = record.data
+	if now<float(data.get("trick",0.0)):
+		return
+	var actor: Citizen = record.actor
+	var hand := actor.global_position+Vector3.UP*1.6
+	var lob := preload("res://boss_powers.gd")
+	var list: Array = data.row.get("traits",[]).filter(func(item): return item in ["blend","granate","feuer","gas","zap","psi","kaelte","spuk"])
+	if list.is_empty():
+		data.trick = now+5.0
+		return
+	data.trick = now+randf_range(7.0,13.0)
+	match str(list.pick_random()):
+		"blend":
+			if gap>5.0: world.ordnance.throw_item(0,&"flashbang",hand,lob._lob(hand,there,1.0))
+		"granate":
+			if gap>7.0: world.ordnance.throw_item(0,&"grenade",hand,lob._lob(hand,there,1.0))
+		"feuer":
+			if gap>5.0: world.ordnance.throw_item(0,&"molotov",hand,lob._lob(hand,there,1.0))
+		"gas":
+			if gap>4.0: world.ordnance.throw_item(0,&"smoke_grenade",hand,lob._lob(hand,there,1.0))
+		"zap":
+			if gap<9.0 and not foe is Citizen:
+				world.extras.zap(record,foe)
+				world.characters._shove(foe.get_multiplayer_authority(),there.direction_to(actor.global_position)*1.5+Vector3.UP,10,true)
+		"psi":
+			if gap<13.0 and not foe is Citizen:
+				facility.effect(foe.get_multiplayer_authority(),"psi",2.5)
+				world.characters._shove(foe.get_multiplayer_authority(),(there.direction_to(actor.global_position) if randf()<0.5 else actor.global_position.direction_to(there))*6.0+Vector3.UP*2.0,8)
+		"kaelte":
+			if gap<12.0 and not foe is Citizen:
+				facility.effect(foe.get_multiplayer_authority(),"kaelte",4.0)
+		"spuk":
+			var home: Plan = facility.plan(int(data.level))
+			var cell := home.somewhere(home.cell_of(there),2,4)
+			if cell.x>=0:
+				facility.noise(&"facility_flicker",actor.global_position,20.0,-4.0)
+				actor.global_position = home.place(cell)+Vector3.UP*0.03
+				data.path = PackedVector3Array()
+
+
+func _heal(record: Dictionary, now: float) -> void:
+	for other in facility.near(record.actor.global_position,9.0):
+		if other.data.get("side","")==record.data.side and other.actor.health>0 and other.actor.health<int(other.look.health)*0.6:
+			other.actor.health = mini(int(other.look.health),other.actor.health+60)
+			other.data.life = other.actor.health
+			record.data.heal = now+7.0
+			return
+
+
+## Freundliche Gruppen gehen zum Spieler und geben ihm etwas.
+func _help(record: Dictionary, delta: float, now: float) -> void:
+	var player: Node3D = null
+	for other: CharacterBody3D in facility.inside():
+		if other.health>0 and facility.level_at(other.global_position)==int(record.data.level) and (not player or other.global_position.distance_to(record.actor.global_position)<player.global_position.distance_to(record.actor.global_position)):
+			player = other
+	if not player or now<float(record.data.get("gift",0.0)):
+		_roam(record,delta)
+		return
+	if player.global_position.distance_to(record.actor.global_position)<2.6:
+		record.data.gift = now+90.0
+		world.extras.say(record,CRY.hilfe.pick_random(),3.0)
+		facility.drop([&"first_aid",&"stim_health",&"bandage",&"stim_second"].pick_random(),record.actor.global_position-record.actor.global_basis.z*0.6)
+		return
+	walk(record,delta,_feet(player),3.6,"")
+
+
+# ---------------------------------------------------------------- Kreaturen
+
+## Sieht irgendein Spieler dorthin? Blinzelnde zählen nicht.
+func _watched(at: Vector3, tight: float, reach: float) -> CharacterBody3D:
+	for player: CharacterBody3D in facility.inside():
+		if player.health<=0 or facility.eyes_shut(player):
+			continue
+		var from := player.global_position+Vector3.UP*0.6
+		var way := (at-from).slide(Vector3.UP)
+		if way.length()>reach:
+			continue
+		var facing := Vector3.FORWARD.rotated(Vector3.UP,player.facing_heading())
+		if facing.dot(way.normalized())>tight and _clear(from,at+Vector3.UP*0.3):
+			return player
+	return null
+
+
+func _flag(record: Dictionary, open: bool) -> void:
+	if bool(record.data.get("shown",false))==open:
+		return
+	record.data.shown = open
+	facility.tell(&"_reveal",[record.id,open])
+
+
+func _object(record: Dictionary, delta: float) -> void:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	var row: Dictionary = data.row
+	var now: float = world.clock.seconds()
+	actor.armed = false
+	if now>=float(data.get("look",0.0)):
+		data.look = now+0.25
+		if data.id!="objekt/096" or data.get("rage",false):
+			var foe := _target(record,24.0)
+			if foe:
+				data.foe = foe
+				data.lost = now
+				data.trail = _feet(foe)
+			elif now-float(data.get("lost",-99.0))>9.0:
+				data.foe = null
+	var foe: Node3D = data.get("foe") if is_instance_valid(data.get("foe")) else null
+	if foe and foe.health<=0:
+		foe = null
+		data.foe = null
+	var there := _feet(foe) if foe else Vector3.INF
+	var gap := actor.global_position.distance_to(there) if foe else INF
+	match str(data.id).trim_prefix("objekt/"):
+		"096":
+			_all_eyes(record,delta,now)
+			return
+		"173":
+			if _watched(actor.global_position+Vector3.UP*1.2,0.45,40.0):
+				# Kein pose(): Sie friert mitten in der Bewegung ein.
+				data.still = true
+				return
+			if data.get("still",false):
+				data.still = false
+				facility.noise([&"facility_scissors_1",&"facility_scissors_2"].pick_random(),actor.global_position,26.0,-2.0)
+			if not foe:
+				_roam(record,delta)
+			elif gap<1.6 and now>float(data.next):
+				_strike(record,foe,int(row.damage),0.1)
+				facility.noise(&"facility_crack",actor.global_position,24.0,2.0)
+				data.next = now+2.6
+			elif now>float(data.next)-1.6:
+				walk(record,delta,there if gap<30.0 and now-float(data.lost)<1.0 else data.trail,float(row.speed),"")
+			return
+		"106":
+			_drowned(record,delta,foe,there,gap,now)
+			return
+		"035":
+			_voice(record,delta,foe,there,gap,now)
+			return
+		"966":
+			if not foe:
+				_roam(record,delta)
+			elif now<float(data.get("shy",0.0)):
+				walk(record,delta,actor.global_position+(actor.global_position-there).slide(Vector3.UP).normalized()*4.0,5.0,"")
+			elif gap<1.7:
+				_strike(record,foe,int(row.damage),0.6)
+				facility.noise(&"facility_whisper_%d" % randi_range(1,3),actor.global_position,14.0,0.0)
+				data.shy = now+randf_range(1.5,5.0)
+			else:
+				walk(record,delta,there,float(row.speed),"")
+			return
+		"3812":
+			_nobody(record,delta,foe,there,gap,now)
+			return
+		"682":
+			if now>float(data.get("roar",0.0)):
+				data.roar = now+randf_range(6.0,14.0)
+				facility.noise(&"facility_growl" if foe==null else &"facility_scream_3",actor.global_position,55.0,6.0)
+			if foe and gap<6.5 and gap>2.2 and now>float(data.get("breath",0.0)) and _clear(actor.global_position+Vector3.UP*1.5,there+Vector3.UP):
+				data.breath = now+6.0
+				var hand := actor.global_position+Vector3.UP*1.8
+				world.ordnance.throw_item(0,&"molotov",hand,preload("res://boss_powers.gd")._lob(hand,there,0.6))
+			if foe and gap<2.6:
+				if now>float(data.next):
+					data.next = now+1.5
+					actor.strike = 0.3
+					world.extras.flash(record,8)
+					facility.noise(&"facility_crack",actor.global_position,30.0,3.0)
+					if foe is Citizen:
+						foe.suffer(120,actor.global_position,0)
+					else:
+						world.characters._shove(foe.get_multiplayer_authority(),actor.global_position.direction_to(there)*8.0+Vector3.UP*3.5,int(row.damage))
+				world.extras.stand(record,delta,"")
+			elif foe:
+				walk(record,delta,there if now-float(data.lost)<1.0 else data.trail,float(row.speed)*(1.0+0.15*int(data.get("deaths",0))),"")
+			else:
+				_roam(record,delta)
+			return
+	# Chor
+	if foe and gap<1.8:
+		_strike(record,foe,int(row.damage),0.9)
+		world.extras.stand(record,delta,"")
+	elif foe:
+		walk(record,delta,there if now-float(data.lost)<1.0 else data.trail,float(row.speed),"")
+	else:
+		_roam(record,delta)
+
+
+## Frau Vielauge weint vor sich hin. Wer sie zu lange ansieht, den verfolgt sie, bis einer von beiden tot ist.
+func _all_eyes(record: Dictionary, delta: float, now: float) -> void:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	if not data.get("rage",false):
+		var viewer := _watched(actor.global_position+Vector3.UP*1.6,0.972,24.0)
+		data.stare = clampf(float(data.get("stare",0.0))+(delta if viewer else -delta*0.6),0.0,2.0)
+		if viewer and data.stare>0.75 or actor.health<int(record.look.health):
+			data.rage = true
+			data.windup = now+2.4
+			data.prey = viewer.get_multiplayer_authority() if viewer else int(actor.last_attacker)
+			_flag(record,true)
+			facility.noise(&"facility_scream_1",actor.global_position,90.0,8.0)
+			facility.effect(int(data.prey),"angestarrt",3.0)
+		elif now>float(data.get("sob",0.0)):
+			data.sob = now+randf_range(4.0,9.0)
+			facility.noise(&"facility_groan",actor.global_position,20.0,-6.0)
+		if not data.get("rage",false):
+			_corner(record,delta)
+		return
+	var prey := world.players.get_node_or_null(str(data.prey)) as CharacterBody3D
+	if not prey or prey.health<=0 or facility.level_at(prey.global_position)!=int(data.level) or now>float(data.windup)+40.0:
+		data.rage = false
+		data.stare = 0.0
+		data.life = actor.health
+		record.look.health = actor.health
+		_flag(record,false)
+		return
+	if now<float(data.windup):
+		world.extras.stand(record,delta,"")
+		return
+	var there := _feet(prey)
+	if now>float(data.get("roar",0.0)):
+		data.roar = now+3.2
+		facility.noise(&"facility_scream_1",actor.global_position,60.0,5.0)
+	if actor.global_position.distance_to(there)<1.7:
+		_strike(record,prey,int(data.row.damage),0.75)
+		world.extras.stand(record,delta,"")
+	else:
+		walk(record,delta,there,float(data.row.speed),"")
+
+
+## Kauert in einer Ecke, Gesicht zur Wand. Ab und zu sucht es sich eine neue.
+func _corner(record: Dictionary, delta: float) -> void:
+	var data: Dictionary = record.data
+	var now: float = world.clock.seconds()
+	var there: Plan = facility.plan(int(data.level))
+	if not data.has("nook") or now>float(data.nook_until):
+		var best := Vector2i(-1,-1)
+		for attempt in 24:
+			var cell := there.somewhere(there.cell_of(record.actor.global_position),0 if not data.has("nook") else 5,3 if not data.has("nook") else 26)
+			if cell.x<0:
+				break
+			var walls := [Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN,Vector2i.RIGHT].filter(func(way): return not there.roomy(cell+way))
+			if walls.size()>=2 and not there.door_at.has(cell):
+				best = cell
+				data.nook_look = Vector3(walls[0].x+walls[1].x,0,walls[0].y+walls[1].y)
+				break
+		data.nook = there.place(best) if best.x>=0 else record.actor.global_position
+		data.nook_until = now+randf_range(45.0,120.0)
+	if record.actor.global_position.distance_to(data.nook)>0.8:
+		walk(record,delta,data.nook,1.6,"")
+		return
+	world.extras.stand(record,delta,"kauert")
+	var look: Vector3 = data.get("nook_look",Vector3.ZERO)
+	if look.length_squared()>0.1:
+		record.actor.rotation.y = lerp_angle(record.actor.rotation.y,atan2(-look.x,-look.z),minf(1.0,delta*3.0))
+
+
+## Der Ertrunkene geht geradeaus, Wände sind ihm egal. Wer gepackt wird, wacht woanders wieder auf.
+func _drowned(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: float, now: float) -> void:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	var prey: Node3D = foe
+	if not prey:
+		for player: CharacterBody3D in facility.inside():
+			if player.health>0 and facility.level_at(player.global_position)==int(data.level) and player.global_position.distance_to(actor.global_position)<38.0:
+				prey = player
+				there = _feet(player)
+				gap = actor.global_position.distance_to(there)
+	if now<float(data.get("full",0.0)) or not prey:
+		_roam(record,delta)
+		return
+	var step := (there-actor.global_position).slide(Vector3.UP).limit_length(float(data.row.speed)*delta)
+	actor.global_position += step
+	actor.global_position.y = facility.plan(int(data.level)).base.y+0.03
+	record.label = ""
+	record.lying = false
+	actor.pose(delta,step,"",false)
+	if now>float(data.get("puddle",0.0)):
+		data.puddle = now+1.3
+		facility.tell(&"_puddle",[actor.global_position])
+	if gap<1.25:
+		data.full = now+13.0
+		if prey is Citizen:
+			prey.suffer(9999,actor.global_position,0)
+			return
+		var home: Plan = facility.plan(int(data.level))
+		var cell := home.somewhere(home.cell_of(actor.global_position),18,40)
+		facility.drag_under(prey.get_multiplayer_authority(),home.place(cell) if cell.x>=0 else actor.global_position,int(data.row.damage))
+
+
+## Die Stimme ruft um Hilfe und wartet, bis man nah genug ist.
+func _voice(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: float, now: float) -> void:
+	var data: Dictionary = record.data
+	if not data.get("shown",false):
+		if now>float(data.get("call",0.0)):
+			data.call = now+randf_range(7.0,15.0)
+			world.extras.say(record,CRY.stimme.pick_random(),3.4)
+		if foe and not foe is Citizen and gap<3.4 or record.actor.health<int(record.look.health):
+			data.fury = now+11.0
+			_flag(record,true)
+			facility.noise(&"facility_scream_2",record.actor.global_position,60.0,7.0)
+			if foe and not foe is Citizen:
+				facility.effect(foe.get_multiplayer_authority(),"schreck",0.7)
+			return
+		if foe and gap<12.0:
+			world.extras.stand(record,delta,"")
+			record.actor.response_look = there+Vector3.UP*1.2
+		else:
+			_roam(record,delta)
+		return
+	if now>float(data.fury):
+		record.look.health = record.actor.health
+		data.life = record.actor.health
+		data.foe = null
+		_flag(record,false)
+		return
+	if foe and gap<1.8:
+		_strike(record,foe,int(data.row.damage),0.85)
+		world.extras.stand(record,delta,"")
+	elif foe:
+		walk(record,delta,there,float(data.row.speed),"")
+	else:
+		_roam(record,delta)
+
+
+## Herr Niemand ändert die Regeln, wenn ihm langweilig ist.
+func _nobody(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: float, now: float) -> void:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	var home: Plan = facility.plan(int(data.level))
+	if foe and not foe is Citizen and now>float(data.get("trick",0.0)):
+		data.trick = now+randf_range(6.0,12.0)
+		var peer := foe.get_multiplayer_authority()
+		match randi()%6:
+			0:
+				facility.blackout(8.0)
+				facility.effect(peer,"text:Er hat das Licht aus dieser Szene gestrichen.",4.0)
+			1:
+				var back := there-Vector3.FORWARD.rotated(Vector3.UP,(foe as CharacterBody3D).facing_heading())*2.0
+				if home.roomy(home.cell_of(back)):
+					actor.global_position = Vector3(back.x,home.base.y+0.03,back.z)
+				facility.effect(peer,"text:Er steht hinter dir. Das hat er so geschrieben.",4.0)
+			2:
+				var cell := home.somewhere(home.cell_of(there),8,20)
+				if cell.x>=0:
+					facility.drag_under(peer,home.place(cell),6,"text:Der Raum war schon immer woanders.")
+			3:
+				facility.effect(peer,"kopf",7.0)
+				facility.effect(peer,"text:Oben war noch nie dort.",4.0)
+			4:
+				var cell := home.somewhere(home.cell_of(there),3,7)
+				if cell.x>=0:
+					facility.effect(peer,"text:Und dann kamen noch mehr.",4.0)
+					object("610",int(data.level),home.place(cell))
+			5:
+				world.characters._shove(peer,Vector3.UP*7.0,18)
+				facility.effect(peer,"text:Du fällst. Nach oben.",3.0)
+		facility.noise(&"facility_laugh",actor.global_position,40.0,2.0)
+		return
+	if foe and gap<2.2:
+		_strike(record,foe,int(data.row.damage),1.3)
+		world.extras.stand(record,delta,"")
+	elif foe:
+		walk(record,delta,there,float(data.row.speed),"")
+	else:
+		_roam(record,delta)
+
+
+# ---------------------------------------------------------------- Tod
+
+func _dead(record: Dictionary, killer: int) -> void:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	var at := actor.global_position
+	if not facility.run.get("on",false):
+		return
+	# Was der Chor tötet, singt danach mit.
+	if data.side!="objekt" and killer<=0:
+		for other in facility.near(at,3.0):
+			if other.data.get("id","")=="objekt/610" and other.actor.health>0 and locals().filter(func(entry): return entry.data.get("id","")=="objekt/610").size()<9:
+				facility.later(4.0,func(): object("610",int(data.level),at))
+				break
+	if data.id=="objekt/682":
+		facility.noise(&"facility_scream_3",at,60.0,6.0)
+		var falls := int(data.get("deaths",0))+1
+		facility.later(randf_range(25.0,45.0),func():
+			var again := object("682",int(data.level),at)
+			if not again.is_empty():
+				again.data.deaths = falls)
+		return
+	if data.side=="objekt":
+		if killer>0:
+			world.market.reward(killer,0,120,"%s erledigt" % data.row.name)
+			if randf()<0.35:
+				facility.drop(facility.relic(),at)
+		return
+	if data.get("revive",false):
+		data.revive = false
+		var row: Dictionary = data.row.duplicate()
+		row.life = roundi(float(row.life)*0.6)
+		facility.later(6.0,func():
+			facility.noise(&"facility_charge",at,24.0,0.0)
+			var again := _spawn(record.kind,data.side,int(data.level),at,row,{"id":str(record.look.meta.anlage),"appearance":record.look.appearance})
+			if not again.is_empty():
+				again.data.revive = false)
+	if killer<=0 and randf()<0.5:
+		return
+	var gun: StringName = record.look.sidearm if record.look.sidearm!=&"" else data.tool
+	if gun!=&"" and randf()<0.5:
+		facility.drop(gun,at,{"loaded":Catalog.weapon(gun).capacity/2,"parts":{}} if Catalog.WEAPONS.has(gun) else {})
+	if gun!=&"" and Catalog.WEAPONS.has(gun) and randf()<0.75:
+		facility.drop(Catalog.weapon(gun).ammo,at)
+	match record.kind:
+		&"anlage_wache":
+			if randf()<0.45: facility.drop(&"card_2" if randf()<0.7 else &"card_3",at)
+		&"anlage_einheit":
+			if randf()<0.35: facility.drop(&"card_4" if randf()<0.5 else &"card_3",at)
+			if randf()<0.2: facility.drop([&"heavy_vest",&"first_aid",&"grenade",&"stim_tough"].pick_random(),at)
+		&"anlage_gruppe":
+			if randf()<0.25: facility.drop([&"first_aid",&"grenade",&"stim_speed",&"cash_bundle",&"card_3"].pick_random(),at)
+		&"anlage_rat":
+			facility.drop(&"card_5",at)
+			for i in 3:
+				facility.drop(facility.relic(true),at)
+			facility.announce("rat_tot",{})
+
+
+# ---------------------------------------------------------------- Bild auf jedem Rechner
+
+func reveal(id: int, open: bool) -> void:
+	_open[id] = [float(_open.get(id,[0.0,0.0])[0]),1.0 if open else 0.0]
+
+
+func _process(delta: float) -> void:
+	if not world or not world.in_game or facility.here==0:
+		return
+	var view := get_viewport().get_camera_3d()
+	for record in locals():
+		var actor: Citizen = record.actor
+		if actor.nameplate.visibility_range_end>0.06:
+			actor.nameplate.visibility_range_end = 0.05
+		var id := str(actor.get_meta("anlage",""))
+		if not id.begins_with("objekt/"):
+			continue
+		id = id.trim_prefix("objekt/")
+		_animal(record,actor,id,delta,view)
+	for corpse in _remains.duplicate():
+		corpse[1] -= delta
+		if not is_instance_valid(corpse[0]):
+			_remains.erase(corpse)
+		elif corpse[1]<=0.0:
+			corpse[0].queue_free()
+			_remains.erase(corpse)
+		else:
+			corpse[0].tick(delta,false,false)
+
+
+## Kadaver bleiben eine Weile liegen: [Körper, Sekunden]
+var _remains: Array = []
+
+
+## Eigener Körper statt der Menschenfigur (beast.gd). Er hängt am Akteur, nach dem Tod bleibt er liegen.
+func _animal(record: Dictionary, actor: Citizen, id: String, delta: float, view: Camera3D) -> void:
+	var beast: Node3D = record.get("beast") if is_instance_valid(record.get("beast")) else null
+	if not beast:
+		if record.has("beast"):
+			return
+		if view and view.global_position.distance_squared_to(actor.global_position)>70.0*70.0:
+			return
+		beast = Beast.new()
+		actor.add_child(beast)
+		beast.build(id,actor.get_meta("wesen"))
+		record.beast = beast
+	if actor.health<=0:
+		beast.dead = true
+		beast.reparent(facility)
+		beast.show()
+		_remains.append([beast,45.0])
+		if _remains.size()>8:
+			var old: Array = _remains.pop_front()
+			if is_instance_valid(old[0]):
+				old[0].queue_free()
+		return
+	var open: Array = _open.get_or_add(record.id,[0.0,0.0])
+	if actor.strike>0.24:
+		beast.strike()
+	var gap := view.global_position.distance_to(actor.global_position) if view else 0.0
+	if id=="966":
+		var way := view.global_position.direction_to(actor.global_position+Vector3.UP*1.2) if view else Vector3.FORWARD
+		beast.visible = facility.my_light() and view!=null and (-view.global_basis.z).dot(way)>0.90 and gap<15.0
+	else:
+		beast.visible = gap<62.0
+	if beast.visible:
+		beast.tick(delta,id=="173" and beast._last.is_finite() and beast._last.distance_to(beast.global_position)<0.002,record.label=="kauert" and open[1]<0.5)

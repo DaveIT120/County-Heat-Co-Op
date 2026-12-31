@@ -93,6 +93,13 @@ func _build(id: int, kind: StringName, at: Vector3, yaw: float, look: Dictionary
 		actor.detail_reach = float(look.reach)
 	for key in look.get("meta",{}):
 		actor.set_meta(key,look.meta[key])
+	if look.get("meta",{}).has("wesen"):
+		var size: Array = look.meta.wesen
+		for child in actor.get_children():
+			if child is CollisionShape3D and child.shape is CapsuleShape3D:
+				child.shape.radius = size[0]
+				child.shape.height = maxf(size[1],size[0]*2.0)
+				child.position.y = child.shape.height*0.5+0.02
 	all[id] = {"id":id,"kind":kind,"actor":actor,"look":look,"data":{},"label":identity.description,"seated":false,"lying":false,
 		"to":at,"yaw":yaw,"aim":Vector3.INF,"armed":false,"lag":0.0,"dead":-1.0}
 
@@ -410,7 +417,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		if SimLod.held(actor.global_position) and not actor.has_meta("boss"):
 			continue
-		var step := SimLod.step(actor,delta,70.0,170.0,&"_lod_extra")
+		var step := SimLod.step(actor,delta,70.0,170.0,&"_lod_extra") if not actor.has_meta("anlage") else delta
 		if step<=0.0:
 			continue
 		if is_instance_valid(actor.seated_car):

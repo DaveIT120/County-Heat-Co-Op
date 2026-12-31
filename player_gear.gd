@@ -490,6 +490,9 @@ func _finish_off() -> bool:
 	if String(_finisher).begins_with("under:"):
 		site.get_parent().undercity.act(player,String(_finisher).trim_prefix("under:"))
 		return true
+	if String(_finisher).begins_with("site:"):
+		site.get_parent().facility.act(player,String(_finisher).trim_prefix("site:"))
+		return true
 	if String(_finisher).begins_with("canal:"):
 		site.get_parent().canals.act(player,String(_finisher).trim_prefix("canal:"))
 		return true
@@ -743,6 +746,8 @@ func _gather_options(available: bool, driving: bool) -> void:
 				list.append({"id":&"event","key":use,"text":chance.text,"sign":chance.sign})
 			for row in world.undercity.offers(player):
 				list.append({"id":StringName("under:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
+			for row in world.facility.offers(player):
+				list.append({"id":StringName("site:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			for row in world.canals.offers(player):
 				list.append({"id":StringName("canal:"+str(row.id)),"key":use,"text":row.text,"sign":row.sign})
 			for row in world.kuro.offers(player):

@@ -129,6 +129,7 @@ var vents: Node3D
 var fbi: Node3D
 var undercity: Node3D
 var canals: Node3D
+var facility: Node3D
 var kuro: Node3D
 var plots: Node3D
 var staff: Node3D
@@ -308,6 +309,9 @@ func _ready() -> void:
 	canals = preload("res://county_canals.gd").new()
 	add_child(canals)
 	canals.setup(self)
+	facility = preload("res://facility/facility.gd").new()
+	add_child(facility)
+	facility.setup(self)
 	kuro = preload("res://kuro_life.gd").new()
 	add_child(kuro)
 	kuro.setup(self)
@@ -1936,6 +1940,7 @@ func _start_solo(message: String) -> void:
 	events.reset_session()
 	undercity.reset_session()
 	canals.reset_session()
+	facility.reset_session()
 	kuro.reset_session()
 	plots.reset_session()
 	home_tech.reset_session()
@@ -2019,6 +2024,7 @@ func _host(peer: ENetMultiplayerPeer = null) -> void:
 	events.reset_session()
 	undercity.reset_session()
 	canals.reset_session()
+	facility.reset_session()
 	kuro.reset_session()
 	plots.reset_session()
 	home_tech.reset_session()
@@ -2103,6 +2109,7 @@ func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
 	events.reset_session()
 	undercity.reset_session()
 	canals.reset_session()
+	facility.reset_session()
 	kuro.reset_session()
 	plots.reset_session()
 	home_tech.reset_session()
@@ -2378,6 +2385,7 @@ func _roster_ready(roster: Array) -> void:
 		events.sync_peer(peer_id)
 		undercity.sync_peer(peer_id)
 		canals.sync_peer(peer_id)
+		facility.sync_peer(peer_id)
 		kuro.sync_peer(peer_id)
 		plots.sync_peer(peer_id)
 		raids.sync_peer(peer_id)

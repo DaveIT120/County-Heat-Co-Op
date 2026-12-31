@@ -1481,8 +1481,13 @@ func _below() -> bool:
 var _canal := {"level":0,"middle":Vector2.ZERO,"span":60.0}
 
 
+## Wo man gerade unten ist: Kanäle oder Anlage (facility.gd)
+func _deep() -> Node3D:
+	return world.facility if world.facility.here>0 else world.canals
+
+
 func _canal_open(player: Node3D) -> void:
-	var canals: Node3D = world.canals
+	var canals: Node3D = _deep()
 	var here: int = canals.level_at(player.global_position) if player else 0
 	var level: int = here if here>0 else maxi(1,int(_canal.level))
 	var there: RefCounted = canals.plan(level)
@@ -1492,11 +1497,11 @@ func _canal_open(player: Node3D) -> void:
 		var at := player.global_position if player else Vector3.ZERO
 		if here==0:
 			at += there.UNDER
-		_canal.middle = Vector2(at.x-there.base.x,at.z-there.base.z)/float(there.CELL)
+		_canal.middle = Vector2(at.x-there.base.x,at.z-there.base.z)/float(there.cell)
 
 
 func _canal_zoom(factor: float, cursor: Vector2, chart: Rect2) -> void:
-	var there: RefCounted = world.canals.plan(_canal.level)
+	var there: RefCounted = _deep().plan(_canal.level)
 	var before: float = _canal.span
 	_canal.span = clampf(before*factor,14.0,maxf(there.size.x,there.size.y)*1.15)
 	_canal.middle += (cursor-chart.get_center())/chart.size.x*(before-float(_canal.span))
@@ -1504,7 +1509,7 @@ func _canal_zoom(factor: float, cursor: Vector2, chart: Rect2) -> void:
 
 
 func _canal_limit() -> void:
-	_canal.middle = (_canal.middle as Vector2).clamp(Vector2.ZERO,Vector2(world.canals.plan(_canal.level).size))
+	_canal.middle = (_canal.middle as Vector2).clamp(Vector2.ZERO,Vector2(_deep().plan(_canal.level).size))
 
 
 func _canal_input(event: InputEvent) -> void:
@@ -1514,11 +1519,11 @@ func _canal_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP: _canal_zoom(0.80,event.position,chart)
 			MOUSE_BUTTON_WHEEL_DOWN: _canal_zoom(1.25,event.position,chart)
 			MOUSE_BUTTON_LEFT:
-				for level in range(1,9):
-					if world.canals.chart.level_button(chart,level).has_point(event.position):
-						if world.canals.chart.visited(level) and level!=int(_canal.level):
-							var there: RefCounted = world.canals.plan(level)
-							_canal = {"level":level,"middle":world.canals.chart.centre(level) if level==1 else Vector2(there.size)*0.5,"span":150.0 if level==1 else float(there.size.x)+2.0}
+				for level in range(1,9 if _deep()==world.canals else 4):
+					if _deep().chart.level_button(chart,level).has_point(event.position):
+						if _deep().chart.visited(level) and level!=int(_canal.level):
+							var there: RefCounted = _deep().plan(level)
+							_canal = {"level":level,"middle":_deep().chart.centre(level) if level==1 else Vector2(there.size)*0.5,"span":150.0 if level==1 else float(there.size.x)+2.0}
 						return
 				_panning = true
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
@@ -1529,7 +1534,7 @@ func _canal_input(event: InputEvent) -> void:
 
 
 func _draw_canals(chart: Rect2, player: Node3D) -> void:
-	var canals: Node3D = world.canals
+	var canals: Node3D = _deep()
 	var here: int = canals.level_at(player.global_position) if player else 0
 	if expanded:
 		if int(_canal.level)==0:
@@ -1538,7 +1543,7 @@ func _draw_canals(chart: Rect2, player: Node3D) -> void:
 		canals.chart.draw_buttons(_overlay,chart,_canal.level,here)
 		return
 	var there: RefCounted = canals.plan(here)
-	canals.chart.draw(_overlay,chart,{"level":here,"middle":Vector2(player.global_position.x-there.base.x,player.global_position.z-there.base.z)/float(there.CELL),"span":26.0,"big":false},player)
+	canals.chart.draw(_overlay,chart,{"level":here,"middle":Vector2(player.global_position.x-there.base.x,player.global_position.z-there.base.z)/float(there.cell),"span":26.0,"big":false},player)
 
 
 ## Plan der Unterstadt: Marktstraße, Ringhalle, Kai, Händler. Klein folgt er dem Spieler, groß zeigt er alles.

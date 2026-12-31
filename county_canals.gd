@@ -107,11 +107,13 @@ func level_at(at: Vector3) -> int:
 
 
 func contains(at: Vector3) -> bool:
-	return level_at(at)>0
+	return level_at(at)>0 or world.facility!=null and world.facility.contains(at)
 
 
 ## Ort an der Oberfläche: Ebene 1 genau darüber, tiefer der Schacht, durch den er gekommen ist.
 func surface(player: Node3D) -> Vector3:
+	if world.facility and world.facility.contains(player.global_position):
+		return world.facility.gate.outside()
 	var level := level_at(player.global_position)
 	if level==0:
 		return player.global_position
