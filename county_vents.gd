@@ -1168,12 +1168,13 @@ func hunt(record: Dictionary, delta: float, player: CharacterBody3D, speed: floa
 	if not record.data.has("vent"):
 		return false
 	var vent: Dictionary = record.data.vent
+	if not is_instance_valid(vent.site):
+		# Das Haus ist inzwischen abgebaut.
+		world.extras.remove(record.id)
+		return true
 	var site: Node3D = vent.site
 	var actor: CharacterBody3D = record.actor
 	var now: float = world.clock.seconds()
-	if not is_instance_valid(site):
-		world.extras.remove(record.id)
-		return true
 	if player and sees(actor,player):
 		actor.armed = true
 		actor.response_look = player.global_position
