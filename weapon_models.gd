@@ -147,6 +147,10 @@ static func pose_mount(model: Dictionary, weight: float) -> void:
 		model.bipod.rotation.x = lerpf(PI/2.0,0.0,weight)
 
 
+## So weit steht die verstärkte Mündung vor.
+const COLLAR := 0.062
+
+
 static func show_parts(model: Dictionary, parts: Dictionary) -> void:
 	var sight: StringName = parts.get(&"sight", &"")
 	for id in model.optics.mounts:
@@ -162,7 +166,13 @@ static func show_parts(model: Dictionary, parts: Dictionary) -> void:
 	model.barrel.visible = parts.get(&"barrel") == &"brake"
 	model.suppressor.visible = parts.get(&"barrel") == &"suppressor"
 	model.choke.visible = parts.get(&"barrel") == &"choke"
-	model.piercer.visible = parts.get(&"barrel") == &"piercer"
+	model.piercer.visible = parts.get(&"pierce") == &"piercer" or parts.get(&"barrel") == &"piercer"
+	# Beides zugleich: Der Laufaufsatz sitzt vorn auf der verstärkten Mündung.
+	for name: String in ["barrel","suppressor","choke"]:
+		var part: Node3D = model[name]
+		if not part.has_meta("rest"):
+			part.set_meta("rest",part.position)
+		part.position = part.get_meta("rest")-Vector3.BACK*(COLLAR if model.piercer.visible else 0.0)
 	model.lamp.visible = parts.get(&"light") == &"weapon_light"
 
 
@@ -170,6 +180,8 @@ static func muzzle_offset(model: Dictionary, suppressed: bool) -> Vector3:
 	var muzzle: Vector3 = model.muzzle
 	if suppressed:
 		muzzle.z -= 0.17
+	if model.piercer.visible:
+		muzzle.z -= COLLAR
 	return muzzle
 
 

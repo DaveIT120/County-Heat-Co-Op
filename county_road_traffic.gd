@@ -902,6 +902,7 @@ func _end(id: int) -> void:
 	rides.erase(id)
 	if is_instance_valid(ride.car):
 		ride.car.traffic_driver = null
+		ride.car.race_safe = false
 		ride.car.remove_meta("crash")
 		# Beschädigte kommen nicht zurück in den Vorrat.
 		if ride.has("dead") or ride.car.condition.x<99.0 or _spare.size()>=COUNT:
@@ -1164,6 +1165,7 @@ func _advance(id: int, ride: Dictionary, delta: float) -> void:
 			world.races.drive(id,ride,delta)
 			ride.gone += ride.speed*delta
 			_finish_step(car,ride,delta)
+			world.races.collide(id,ride,delta)
 			return
 		ride.look -= delta
 		if ride.look<=0.0:
@@ -1221,6 +1223,8 @@ func _place(ride: Dictionary, delta: float) -> void:
 	var index: int = ride.index
 	while index<points.size()-2 and float(length[index+1])<ride.gone:
 		index += 1
+	while index>0 and float(length[index])>ride.gone:
+		index -= 1
 	ride.index = index
 	var a := points[index]
 	var b := points[index+1]
@@ -1233,7 +1237,7 @@ func _place(ride: Dictionary, delta: float) -> void:
 		way = b-a
 	way = way.normalized()
 	var racing: bool = ride.has("race")
-	ride.side = move_toward(ride.side,ride.side_goal,delta*minf(6.5 if racing else 2.4,absf(ride.speed)*0.85))
+	ride.side = move_toward(ride.side,ride.side_goal,delta*minf(6.5 if racing else 2.4,maxf(absf(ride.speed)*0.85,1.4 if racing else 0.0)))
 	var left := Vector3.UP.cross(way).normalized()
 	at += left*ride.side
 	var steer: float = clampf((ride.side_goal-ride.side)*0.35,-0.42,0.42)*minf(1.0,ride.speed*0.6)
@@ -1252,6 +1256,9 @@ func _place(ride: Dictionary, delta: float) -> void:
 		ride.whirl = maxf(0.0,ride.whirl-delta/1.5)
 		var share := 1.0-float(ride.whirl)
 		steer += float(ride.whirl_side)*TAU*(1.0-pow(1.0-share,2.2))
+	if racing:
+		# Für die Zusammenstöße im Rennen zählt die genaue Lage, auch wenn das Bild unten ausgelassen wird.
+		ride.pose = Transform3D(Basis.looking_at(way.rotated(Vector3.UP,steer),Vector3.UP),at)
 	ride.passed = ride.turn[mini(index+3,ride.turn.size()-1)]
 	# Ein Auto hat rund 70 Teile, das Versetzen ist das Teure daran. Außerhalb des Bilds reicht jedes dritte Mal.
 	if SimLod.aside(at,6.0) and car.global_position.distance_squared_to(at)<4.0 and (SimLod.tick+int(ride.get("beat",hash(car.name))))%3!=0:

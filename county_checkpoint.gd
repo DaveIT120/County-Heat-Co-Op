@@ -152,6 +152,8 @@ static func restore_character(player,data: Dictionary) -> void:
 	player.armor = int(data.get("armor",player.armor))
 	player.hud.armor = player.armor
 	gear._weapons = data.weapons
+	for state: Dictionary in gear._weapons.values():
+		gear.Catalog.tidy_parts(state.get("parts",{}))
 	gear._assigned.assign(data.assigned)
 	gear.weapon_id = data.weapon
 	if data.equipped:

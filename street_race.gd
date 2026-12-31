@@ -484,6 +484,8 @@ func _free(ride_id: int) -> void:
 	if not ride.is_empty():
 		ride.erase("race")
 		ride.look = 0.0
+		if is_instance_valid(ride.car):
+			ride.car.race_safe = false
 
 
 func _reward(id: int, race: Dictionary) -> void:
@@ -520,9 +522,7 @@ func bumped(ride_id: int, ride: Dictionary, by: Node3D) -> bool:
 	ride.bump_at = now+1.1
 	var car: Node3D = ride.car
 	var spot: Vector3 = car.to_local(by.global_position) if is_instance_valid(by) else Vector3.ZERO
-	if car.condition.x<16.0 or not car._can_run():
-		_knock_out(race,ride_id,ride)
-	elif spot.z>0.6 and absf(spot.x)>0.55:
+	if spot.z>0.6 and absf(spot.x)>0.55:
 		# Hinten seitlich erwischt: Er dreht sich ein.
 		_whirl(ride_id,-signf(spot.x))
 		if not multiplayer.get_peers().is_empty():
@@ -595,7 +595,6 @@ func _brawl(ride_id: int, ride: Dictionary, race: Dictionary) -> void:
 			continue
 		var spot: Vector3 = other.car.to_local(ride.car.global_position)
 		if spot.z>0.8 and spot.z<4.6 and absf(spot.x)<3.2 and randf()<0.010:
-			other.car._damage(8.0,0.1)
 			bumped(int(rival.ride),other,ride.car)
 			return
 
@@ -727,6 +726,12 @@ func drive(id: int, ride: Dictionary, delta: float) -> void:
 		ride.speed = move_toward(ride.speed,0.0,delta*11.0)
 		ride.side_goal = ride.side
 		return
+	if float(ride.get("back",0.0))>0.0:
+		# Festgefahren: kurz zurücksetzen, dann außen herum.
+		ride.back -= delta
+		ride.speed = move_toward(ride.speed,-4.5,delta*12.0)
+		ride.side_goal = ride.side
+		return
 	var data := racer(int(ride.car.get_meta("model")))
 	var rival: Node3D = world.get_node_or_null(race.car)
 	var top: float = (rival.top_speed() if rival else 24.0)*float(data.skill)
@@ -744,6 +749,165 @@ func drive(id: int, ride: Dictionary, delta: float) -> void:
 	limit = minf(limit,float(ride.get("race_limit",INF)))
 	ride.speed = move_toward(ride.speed,limit,delta*(8.4 if limit>ride.speed else 15.0))
 	ride.stuck = 0.0
+	ride.jam = maxf(0.0,float(ride.get("jam",0.0))-delta*(0.5 if ride.speed<2.5 else 3.0))
+	if ride.jam>0.45:
+		ride.jam = 0.0
+		ride.back = randf_range(0.9,1.5)
+
+
+# --- Volle Kollision: Die Gegner fahren auf ihrer Strecke, stoßen aber an alles, was ein Fahrzeug ist. ---
+
+## Fahrzeuge rund ums Rennen: [Körper oder null, Mitte, halbe Größe (Breite, Länge), Längsachse, Tempo, Höhe]. Alle 0,2 s neu.
+var _solids := []
+var _solids_at := -1.0
+const NEAR := 75.0
+const EDGE := Vector2(-1.0,6.4)
+
+
+func _gather() -> void:
+	var now: float = world.clock.seconds()
+	if now<_solids_at and now>_solids_at-1.0:
+		return
+	_solids_at = now+0.2
+	_solids.clear()
+	var racers := []
+	for race: Dictionary in races.values():
+		for rival: Dictionary in race.field:
+			var ride: Dictionary = world.population.road_traffic.rides.get(int(rival.ride),{})
+			if rival.state=="drive" and not ride.is_empty():
+				racers.append(ride.car.global_position)
+	for car: Node3D in get_tree().get_nodes_in_group("county_vehicle"):
+		if car.visible and racers.any(func(at): return at.distance_squared_to(car.global_position)<NEAR*NEAR):
+			_solids.append(car)
+	for line: Dictionary in world.transit.lines:
+		if line.kind in ["bus","tram"] and racers.any(func(at): return Vector2(at.x,at.z).distance_squared_to(line.display)<NEAR*NEAR):
+			_solids.append(line)
+
+
+## Umriss von oben: [Mitte, halbe Größe, Längsachse, Geschwindigkeit, Höhe].
+func _outline(thing: Variant) -> Array:
+	if thing is Dictionary:
+		var along := Vector2(sin(thing.display_yaw),cos(thing.display_yaw))
+		var nose: Vector3 = -thing.car.global_basis.z
+		if along.dot(Vector2(nose.x,nose.z))<0.0:
+			along = -along
+		return [thing.display,Vector2(thing.car._coach_width*0.5,float(thing.car.length_m)*0.5),along,along*float(thing.speed),world.transit._land._ground_y(thing.display.x,thing.display.y)]
+	var car: Node3D = thing
+	var ride: Dictionary = world.population.road_traffic._ride_of(car)
+	var pose: Transform3D = ride.pose if ride.has("race") and ride.has("pose") else car.global_transform
+	var foot := _foot(car)
+	var ahead := Vector2(-pose.basis.z.x,-pose.basis.z.z).normalized()
+	var middle: Vector3 = pose*Vector3(0,0,foot.z)
+	return [Vector2(middle.x,middle.z),Vector2(foot.x,foot.y),ahead,ahead*float(car.speed),pose.origin.y]
+
+
+## Halbe Breite, halbe Länge und Versatz nach hinten, aus den Kollisionsformen des Wagens.
+static func _foot(car: Node3D) -> Vector3:
+	if car.has_meta("foot"):
+		return car.get_meta("foot")
+	var box := AABB()
+	for part in car.get_children():
+		if part is CollisionShape3D and part.shape:
+			var own: AABB = part.transform*part.shape.get_debug_mesh().get_aabb()
+			box = own if box.size==Vector3.ZERO else box.merge(own)
+	if box.size==Vector3.ZERO:
+		box = AABB(Vector3(-0.95,0,-2.15),Vector3(1.9,1.5,4.3))
+	var foot := Vector3(box.size.x*0.5,box.size.z*0.5,box.get_center().z)
+	car.set_meta("foot",foot)
+	return foot
+
+
+## Kürzester Weg, um a aus b herauszuschieben (von b nach a gerichtet); null: kein Kontakt.
+static func _overlap(a: Array, b: Array) -> Vector2:
+	var gap: Vector2 = a[0]-b[0]
+	if gap.length()>a[1].length()+b[1].length():
+		return Vector2.ZERO
+	var least := INF
+	var out := Vector2.ZERO
+	for axis: Vector2 in [a[2],a[2].orthogonal(),b[2],b[2].orthogonal()]:
+		var reach := 0.0
+		for box: Array in [a,b]:
+			reach += box[1].x*absf(axis.dot(box[2].orthogonal()))+box[1].y*absf(axis.dot(box[2]))
+		var apart := gap.dot(axis)
+		var depth := reach-absf(apart)
+		if depth<=0.0:
+			return Vector2.ZERO
+		if depth<least:
+			least = depth
+			out = axis*(depth if apart>=0.0 else -depth)
+	return out
+
+
+## Nach jedem Schritt eines Rennfahrers (Host): aus allem herausschieben, was er berührt, und Tempo abgeben.
+func collide(id: int, ride: Dictionary, delta: float) -> void:
+	if not ride.has("pose") or not ride.has("race"):
+		return
+	_gather()
+	var traffic: Node3D = world.population.road_traffic
+	var moved := false
+	for thing: Variant in _solids:
+		if not thing is Dictionary and (not is_instance_valid(thing) or thing==ride.car):
+			continue
+		var place: Vector2 = thing.display if thing is Dictionary else Vector2(thing.global_position.x,thing.global_position.z)
+		if place.distance_squared_to(Vector2(ride.pose.origin.x,ride.pose.origin.z))>14.0*14.0:
+			continue
+		var own := _outline(ride.car)
+		var other := _outline(thing)
+		if absf(float(own[4])-float(other[4]))>2.2:
+			continue
+		var push := _overlap(own,other)
+		if push==Vector2.ZERO:
+			continue
+		moved = true
+		var ahead3: Vector3 = traffic._point_at(ride,ride.gone+2.0)-traffic._point_at(ride,ride.gone-1.0)
+		var ahead := Vector2(ahead3.x,ahead3.z).normalized()
+		var left := Vector2(ahead.y,-ahead.x)
+		var across := push.dot(left)
+		var along := push.dot(ahead)
+		var theirs: float = other[3].dot(ahead)
+		var closing: float = float(ride.speed)-theirs
+		var fellow: Dictionary = {} if thing is Dictionary else traffic._ride_of(thing)
+		if not fellow.has("race"):
+			fellow = {}
+		var shoved := clampf(float(ride.side)+across,EDGE.x,EDGE.y)
+		if absf(across)>absf(along) and absf(shoved-float(ride.side))>absf(across)*0.5:
+			# Seitlich: Blech an Blech. Zwei Rennfahrer teilen sich den Weg.
+			var share := 0.5 if not fellow.is_empty() else 1.0
+			ride.side = lerpf(ride.side,shoved,share)
+			ride.side_goal = ride.side
+			if share<1.0:
+				fellow.side = clampf(float(fellow.side)-across*0.5,EDGE.x,EDGE.y)
+				fellow.side_goal = fellow.side
+			ride.speed *= 1.0-minf(0.5,delta*0.9)
+			if absf(other[3].dot(left))>4.0 and thing is Dictionary:
+				bumped(id,ride,thing.car)
+		else:
+			# Vorn oder hinten. Quer im Weg stehendes schiebt ihn nie weiter als ein Stück je Bild.
+			var reach := minf(push.length()/maxf(0.35,absf(along)/push.length()),0.6+absf(closing)*delta*2.0)
+			var way := -1.0 if along<0.0 or absf(along)<0.01 else 1.0
+			ride.gone = clampf(float(ride.gone)+way*reach,0.0,float(ride.length[-1]))
+			if way<0.0 and closing>0.0:
+				ride.speed = theirs-minf(closing*0.22,3.5)
+				ride.jam = float(ride.get("jam",0.0))+0.12
+				if not fellow.is_empty():
+					fellow.speed = float(fellow.speed)+minf(closing*0.35,5.0)
+				if closing>6.0:
+					_thud(ride)
+			elif way>0.0:
+				ride.speed = maxf(ride.speed,minf(theirs,float(ride.speed)+4.0))
+				ride.back = 0.0
+	if moved:
+		traffic._place(ride,0.0)
+
+
+func _thud(ride: Dictionary) -> void:
+	var now: float = world.clock.seconds()
+	if now<float(ride.get("thud_at",0.0)):
+		return
+	ride.thud_at = now+0.6
+	world.police_moves._bang(ride.car.global_position)
+	if not multiplayer.get_peers().is_empty():
+		world.police_moves._bang.rpc(ride.car.global_position)
 
 
 ## Erlaubtes Tempo je Punkt der Strecke, von hinten gerechnet: Vor der Kurve wird rechtzeitig gebremst.
@@ -786,9 +950,37 @@ func _line(ride: Dictionary, race: Dictionary) -> void:
 	var reach: float = 12.0+ride.speed*1.7
 	var room := {0.0:reach,2.65:reach,5.3:reach}
 	var center: Vector3 = car.global_position
-	for other in traffic._vehicles:
-		if not is_instance_valid(other) or other==car or absf(other.global_position.y-center.y)>2.2 or other.global_position.distance_squared_to(center)>reach*reach*1.4:
+	_gather()
+	var own := _outline(car)
+	for thing: Variant in _solids:
+		if not thing is Dictionary and (not is_instance_valid(thing) or thing==car):
 			continue
+		var box := _outline(thing)
+		if absf(float(box[4])-center.y)>2.2 or box[0].distance_squared_to(own[0])>reach*reach*1.4+90.0:
+			continue
+		# Wer gerade daneben fährt oder steht, sperrt die Spur auf seiner Seite.
+		var rel: Vector2 = box[0]-own[0]
+		var next_to: float = rel.dot(Vector2(own[2].y,-own[2].x))
+		if absf(rel.dot(own[2]))<own[1].y+box[1].y+0.4 and absf(next_to)>1.2 and absf(next_to)<6.0:
+			var theirs: float = float(ride.side)+next_to
+			for lane: float in room:
+				if absf(theirs-lane)<own[1].x+box[1].x+0.15 and absf(lane-float(ride.side))>0.6:
+					room[lane] = 0.0
+		if thing is Dictionary:
+			# Bus und Bahn sind lang: mehrere Punkte über die ganze Länge.
+			var steps := ceili(box[1].y*2.0/3.5)
+			for k in steps+1:
+				var spot: Vector2 = box[0]+box[2]*lerpf(-box[1].y,box[1].y,float(k)/steps)
+				var seen := _on_track(traffic,ride,Vector3(spot.x,center.y,spot.y),reach)
+				if seen.x<-1.0:
+					continue
+				var pull: float = maxf(1.0,ride.speed-box[3].dot(own[2]))
+				var left: float = maxf(0.0,seen.x-3.4)*maxf(1.0,ride.speed)/pull
+				for lane: float in room:
+					if absf(seen.y-lane)<own[1].x+box[1].x+0.2:
+						room[lane] = minf(room[lane],left)
+			continue
+		var other: Node3D = thing
 		var local := _on_track(traffic,ride,other.global_position,reach)
 		if local.x<-1.0:
 			continue
@@ -841,10 +1033,14 @@ func _on_track(traffic: Node3D, ride: Dictionary, at: Vector3, reach: float) -> 
 func _receive(id: int, race: Dictionary) -> void:
 	var fresh := not races.has(id)
 	races[id] = race
+	var own: Node3D = world.get_node_or_null(race.car)
+	if own:
+		own.race_safe = not race.get("dnf",false)
 	for rival: Dictionary in race.field:
 		var ride: Dictionary = world.population.road_traffic.rides.get(int(rival.ride),{})
 		if ride.is_empty():
 			continue
+		ride.car.race_safe = rival.state=="drive"
 		if rival.state=="drive":
 			ride.race = true
 			if fresh:
@@ -893,6 +1089,9 @@ func _over(id: int, why: String) -> void:
 	_gates.erase(id)
 	if race.is_empty():
 		return
+	var own: Node3D = world.get_node_or_null(race.car)
+	if own:
+		own.race_safe = false
 	for rival: Dictionary in race.field:
 		_free(int(rival.ride))
 	if not _mine(race):
@@ -1245,6 +1444,8 @@ func reset_session() -> void:
 		for gate in _gates[id]:
 			gate.queue_free()
 	_gates.clear()
+	for car: Node in get_tree().get_nodes_in_group("county_vehicle"):
+		car.set("race_safe",false)
 	races.clear()
 	heirs.clear()
 	_cheered = 0

@@ -79,6 +79,7 @@ static func clean(kit: Variant) -> Dictionary:
 				var parts := Catalog.factory_parts(id)
 				var wanted: Variant = gun.get("parts",{})
 				if wanted is Dictionary:
+					wanted = Catalog.tidy_parts(wanted.duplicate())
 					for slot: StringName in parts:
 						var part := StringName(str(wanted.get(slot,"")))
 						if part==&"" or Catalog.PARTS.has(part):

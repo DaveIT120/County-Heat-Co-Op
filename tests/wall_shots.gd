@@ -23,7 +23,7 @@ func shoot(weapon: StringName, walls: Array, kind := "police", height := 1.0) ->
 	var foe: Node3D = w.population._cheat_npcs[slot]; foe.injure_chance = 0.0; w.population.set_physics_process(false); foe.health = 100
 	await frames(3)
 	var from := foot+Vector3.UP*1.4
-	w.field_site._last_shot.clear(); p.gear.attachments[&"barrel"] = barrel
+	w.field_site._last_shot.clear(); p.gear.attachments[&"pierce"] = barrel
 	w.field_site._resolve_shot(1,from,from.direction_to(foe.global_position+Vector3.UP*height),weapon,0.0)
 	var left: int = 100-foe.health
 	for body in made: body.queue_free()
@@ -55,7 +55,7 @@ func run() -> void:
 		var foot := p.global_position-Vector3.UP*0.92
 		var plate := StaticBody3D.new(); w.add_child(plate); plate.global_position = foot+Vector3(0,3.0,0); preload("res://prop_mesh.gd").solid_box(plate,Vector3(5,0.25,5),Vector3.ZERO)
 		slot += 1; w.population._spawn_cheat_npc(slot,"police",Transform3D(Basis.IDENTITY,foot+Vector3(0.3,3.14,-0.6)),100); var foe: Node3D = w.population._cheat_npcs[slot]; foe.injure_chance = 0.0; foe.process_mode = Node.PROCESS_MODE_ALWAYS; await frames(2)
-		var from := foot+Vector3.UP*1.4; w.field_site._last_shot.clear(); gear.attachments[&"barrel"] = row[1]; w.field_site._resolve_shot(1,from,from.direction_to(foe.global_position+Vector3.UP*0.9),row[0],0.0)
+		var from := foot+Vector3.UP*1.4; w.field_site._last_shot.clear(); gear.attachments[&"pierce"] = row[1]; w.field_site._resolve_shot(1,from,from.direction_to(foe.global_position+Vector3.UP*0.9),row[0],0.0)
 		check((foe.health<100)==row[2],"%s %s durch die Decke: %s" % [row[0],row[1],row[2]]); plate.queue_free(); w.population._remove_cheat_npc(slot); await frames(3)
 	barrel = &""
 	check(await shoot(&"pistol",[0.2],"civilian")<20 and await shoot(&"pistol",[],"civilian")==100,"Zivilist überlebt den Körpertreffer durch die Wand")

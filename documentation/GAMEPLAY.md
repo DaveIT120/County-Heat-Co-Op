@@ -103,6 +103,7 @@ These are game profiles. Weapon timing and handling are gameplay tuning. Univers
 | Sight | Reflex sight, 2× compact scope, sniper scope |
 | Magazine | Extended magazine, drum magazine, quick-change magazine |
 | Barrel | Compensator, suppressor, tight choke |
+| Penetration | Reinforced muzzle, fits together with any barrel part |
 
 Each gun has one part per slot. The suppressor changes the muzzle model, shot sound and audible range. A compensator reduces recoil and a tight choke narrows spread. The extended magazine trades the stock capacity for more rounds. The drum carries the most rounds with a slower reload. The quick-change magazine keeps stock capacity and reloads faster. Sight choice sets the zoom and spread while aiming. These part combinations are game rules.
 
@@ -586,3 +587,9 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - **Typing**: while a text field is being edited, `coop.gd _input` leaves every key to it. Only Escape ends it.
 - **Underground**: `under_guide.gd` leads to the marker and to the own body. `climbing.gd` handles ladders and vertical ducts.
 - Tests: `plots`, `plot_raid`, `home_raid`, `home_coop` (host and guest), `fuel`, `look_editor`, `under_guide`, `third_aim`, `mask_outside`, `show_draw`, `typing_stacks`.
+
+## Muzzle slot, race collisions (0.12.1)
+
+- **Slot `pierce`**: the reinforced muzzle no longer blocks the suppressor. `weapon_catalog.gd tidy_parts` moves it in old saves, loadouts and pickups. Append new slots at the end of `SLOT_ORDER`, the network kit is packed in that order.
+- **Races**: `street_race.gd collide` pushes every rival out of cars, buses, trams and other rivals (flat boxes from the collision shapes). The host decides. A rival that is stuck backs up and drives around. `field_car.gd race_safe` blocks every loss of condition for all five cars until the race is over.
+- Tests: `muzzle_slot`, `race_collision`.

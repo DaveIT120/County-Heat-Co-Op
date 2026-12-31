@@ -640,7 +640,7 @@ func _pickup_weapon_state(item: StringName, state: Dictionary) -> Dictionary:
 	if not Catalog.WEAPONS.has(item):
 		return clean
 	var requested: Variant = state.get("parts")
-	var parts := Catalog.decode_parts(Catalog.encode_parts(requested)) if requested is Dictionary else Catalog.factory_parts(item)
+	var parts := Catalog.decode_parts(Catalog.encode_parts(Catalog.tidy_parts(requested.duplicate()))) if requested is Dictionary else Catalog.factory_parts(item)
 	var capacity := Catalog.capacity(item, parts.magazine)
 	var loaded: Variant = state.get("loaded", Catalog.weapon(item).capacity)
 	var zooms := {}
@@ -1190,11 +1190,11 @@ func _arrow_lands(at: Vector3, way: Vector3) -> void:
 	spawn_collectible(&"ammo_arrow",1,{},at-way*0.22)
 
 
-## Laufaufsatz des Schützen: beim eigenen Spieler aus der Ausrüstung, sonst aus der gemeldeten Haltung.
-func _barrel_of(shooter: CharacterBody3D) -> StringName:
+## Verstärkte Mündung des Schützen: beim eigenen Spieler aus der Ausrüstung, sonst aus der gemeldeten Haltung.
+func _muzzle_of(shooter: CharacterBody3D) -> StringName:
 	if shooter.is_multiplayer_authority():
-		return shooter.gear.attachments.get(&"barrel",&"")
-	return Catalog.decode_parts(int(shooter._remote_kit)>>4).get(&"barrel",&"")
+		return shooter.gear.attachments.get(&"pierce",&"")
+	return Catalog.decode_parts(int(shooter._remote_kit)>>4).get(&"pierce",&"")
 
 
 func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringName = &"pistol", accuracy := 0.0, suppressed := false, muzzle_shot := false, ejection := Vector3.INF) -> void:
@@ -1207,7 +1207,7 @@ func _resolve_shot(peer: int, from: Vector3, direction: Vector3, weapon: StringN
 	var heading := atan2(-direction.x, -direction.z)
 	if get_parent().crime and not get_parent().crime.can_fire(peer,shooter.global_position):
 		return
-	var pierce := Catalog.pierce(weapon,_barrel_of(shooter))
+	var pierce := Catalog.pierce(weapon,_muzzle_of(shooter))
 	if spec.mounted and not can_fire_mount(shooter, heading):
 		return
 	var now := Time.get_ticks_msec()

@@ -191,7 +191,7 @@ func show_entry(next: int) -> void:
 		_label(_mods,17,INK).text = "Anbauteile"
 		for slot in Catalog.SLOT_ORDER:
 			var part: StringName = parts.get(slot,&"")
-			_row(_mods,{&"sight":"Visier",&"magazine":"Magazin",&"barrel":"Lauf",&"light":"Lampe"}[slot],Catalog.item(part).name if part!=&"" else "Standard")
+			_row(_mods,{&"sight":"Visier",&"magazine":"Magazin",&"barrel":"Lauf",&"pierce":"Durchschlag",&"light":"Lampe"}[slot],Catalog.item(part).name if part!=&"" else "Standard")
 	# Die Tafeln wieder auf ihren Inhalt schrumpfen und mittig setzen.
 	for list in [_stats,_mods]:
 		var panel: Control = list.get_parent()
@@ -227,7 +227,7 @@ static func facts(entry: Dictionary) -> Array:
 		rows.append(["Feuerrate","%d / min" % roundi(60.0/float(gun.interval))])
 		rows.append(["Genauigkeit","%d %%" % roundi(clampf(1.0-float(gun.spread)*9.0,0.05,1.0)*100.0)])
 		rows.append(["Reichweite","%d m" % int(gun.range)])
-		var pierce := Catalog.pierce(id,parts.get(&"barrel",&""))
+		var pierce := Catalog.pierce(id,parts.get(&"pierce",&""))
 		if pierce>0.0:
 			rows.append(["Durchschlag","%s  ·  %d %s%s" % [("%.1f" % pierce).replace(".",","),int(pierce+0.001),"Wand" if int(pierce+0.001)==1 else "Wände",", Decken" if pierce>=Catalog.FLOOR_COST else ""]])
 		rows.append(["Nachladen","%.1f s" % float(gun.reload)])

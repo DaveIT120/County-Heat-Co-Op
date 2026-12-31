@@ -35,7 +35,13 @@ var speed := 0.0
 var brake_lights := false
 var hood_open := false
 var fuel := 100.0
-var condition := Vector4(100, 100, 100, 100) # Body, engine, ignition, fuel line.
+# Body, engine, ignition, fuel line.
+var condition := Vector4(100, 100, 100, 100):
+	set(value):
+		# Im Straßenrennen geht nichts kaputt, egal woher der Schaden kommt.
+		condition = condition.max(value) if race_safe else value
+## Fährt gerade ein Straßenrennen mit (street_race.gd), auf jedem Rechner gesetzt.
+var race_safe := false
 var tire_health: float:
 	get:
 		var total := 0.0
@@ -1391,7 +1397,7 @@ const TOUGHNESS := 0.30
 
 
 func _damage(impact: float, front: float) -> void:
-	if wrecked:
+	if wrecked or race_safe:
 		return
 	# Autos stecken viel mehr weg als früher: Bei einem Rennen oder einer Verfolgung hält man durch.
 	var resistance := (1.0 - clampf(_durability, 0.0, 0.59)) * TOUGHNESS
@@ -1441,7 +1447,7 @@ func model_title() -> String:
 
 
 func receive_bullet_damage(body_hits: int, wheels: Array[int], weapon: StringName) -> void:
-	if not multiplayer.is_server() or wrecked:
+	if not multiplayer.is_server() or wrecked or race_safe:
 		return
 	var style: StringName = preload("res://weapon_catalog.gd").weapon(weapon).style
 	var pellet := style in [&"pump", &"tube", &"break"]

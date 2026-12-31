@@ -51,7 +51,7 @@ func run() -> void:
 		check(await until(func(): return w.villains._nets.size()>0,15.0),"Fallensteller wirft auf den Gast"); await create_timer(2.0).timeout; w.extras.remove(net.id)
 		var eye: Dictionary = w.villains.place(&"nadel",SPOT,guest); eye.data.angry = true; check(await until(func(): return w.villains._beams.size()>0,15.0),"Nadel zielt"); await create_timer(4.0).timeout; w.extras.remove(eye.id)
 		w.villains.place(&"zuendler",SPOT+Vector3(2,0,0)); w.guests.place(&"zocker",SPOT+Vector3(-3,0,0)); w.guests._all(&"_puddle",[77,SPOT+Vector3(0,0,3)])
-		check(await until(func(): return friend._remote_weapon==&"battle_rifle" and w.field_site._barrel_of(friend)==&"piercer",25.0),"Host kennt die verstärkte Mündung des Gasts (%s)" % w.field_site._barrel_of(friend))
+		check(await until(func(): return friend._remote_weapon==&"battle_rifle" and w.field_site._muzzle_of(friend)==&"piercer",25.0),"Host kennt die verstärkte Mündung des Gasts (%s)" % w.field_site._muzzle_of(friend))
 		check(await until(func(): return friend.model._carried_id==&"sledge",20.0),"Vorschlaghammer beim Gast zu sehen"); check(await until(func(): return friend.appearance_outfit().get(&"mask")==&"heist_owl" if friend.has_method("appearance_outfit") else true,5.0),"Maske")
 		await create_timer(6.0).timeout
 	else:
@@ -60,6 +60,6 @@ func run() -> void:
 		check(w.extras.of(&"fallensteller").size()==1 and w.extras.of(&"fallensteller")[0].has("kit"),"Ausrüstung beim Gast angelegt")
 		check(await until(func(): return w.villains._beams.size()>0,30.0),"Gast sieht den Laser"); check(await until(func(): return w.villains._beams.is_empty(),12.0),"Laser geht wieder aus")
 		check(await until(func(): return w.guests._wet.has(77) and w.guests._seats.size()==1 and w.extras.of(&"zuendler").size()==1,20.0),"Pfütze, Schreibtisch und Zündler beim Gast")
-		var gear: Node = player.gear; gear.inventory.add(&"battle_rifle",1); var parts: Dictionary = gear.Catalog.factory_parts(&"battle_rifle"); parts[&"barrel"] = &"piercer"; gear._weapons[&"battle_rifle"] = {"loaded":20,"parts":parts}; gear._draw_weapon(&"battle_rifle"); await create_timer(6.0).timeout
+		var gear: Node = player.gear; gear.inventory.add(&"battle_rifle",1); var parts: Dictionary = gear.Catalog.factory_parts(&"battle_rifle"); parts[&"pierce"] = &"piercer"; parts[&"barrel"] = &"suppressor"; gear._weapons[&"battle_rifle"] = {"loaded":20,"parts":parts}; gear._draw_weapon(&"battle_rifle"); await create_timer(6.0).timeout
 		gear.set_equipped(false); gear.inventory.add(&"sledge",1); gear.hold_item(&"sledge"); check(gear.held_item==&"sledge","Vorschlaghammer in der Hand"); await create_timer(8.0).timeout
 	print("failures: ",failures); quit(failures)

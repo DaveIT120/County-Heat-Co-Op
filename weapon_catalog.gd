@@ -135,18 +135,19 @@ const PARTS := {
 	&"weapon_light": "Waffenlampe",
 }
 
-const SLOT_NAMES := {&"sight": "Sight", &"magazine": "Magazine", &"barrel": "Barrel", &"light": "Lampe"}
-const SLOT_ORDER := [&"sight", &"magazine", &"barrel", &"light"]
+const SLOT_NAMES := {&"sight": "Visier", &"magazine": "Magazin", &"barrel": "Lauf", &"pierce": "Durchschlag", &"light": "Lampe"}
+const SLOT_ORDER := [&"sight", &"magazine", &"barrel", &"light", &"pierce"]
 const SLOT_PARTS := {
 	&"sight": [&"dot", &"compact_scope", &"scope", &"holo", &"scope_4x", &"scope_16x"],
 	&"magazine": [&"extended", &"drum", &"quick_mag"],
-	&"barrel": [&"brake", &"suppressor", &"choke", &"piercer"],
+	&"barrel": [&"brake", &"suppressor", &"choke"],
+	&"pierce": [&"piercer"],
 	&"light": [&"weapon_light"],
 }
-# The four slot indices use three bits each. Zero means the stock configuration.
+# The slot indices use three bits each. Zero means the stock configuration.
 const PART_INDEX_BITS := 3
 const PART_INDEX_MASK := (1 << PART_INDEX_BITS) - 1
-const AIM_KIT := 1 << (4 + PART_INDEX_BITS * 4)
+const AIM_KIT := 1 << (4 + PART_INDEX_BITS * 5)
 const DEPLOY_KIT := AIM_KIT << 1
 ## Taschenlampe (an der Waffe oder in der Hand) ist eingeschaltet.
 const LIGHT_KIT := DEPLOY_KIT << 1
@@ -227,7 +228,7 @@ static func item(id: StringName) -> Dictionary:
 		if COLLECTORS.has(id):
 			return {"name": spec.name, "stack": 1, "size": Vector2i(2, 1), "rarity": COLLECTOR, "description": COLLECTORS[id].text}
 		return {"name": spec.name, "stack": 1, "size": Vector2i(3 if spec.style in [&"belt", &"mounted", &"launcher", &"flamethrower"] else 2, 1),
-			"rarity": int(WEAPON_RARITY.get(id,1)), "description": ("Handkanone: Ein Treffer zerreißt den Körper. " if id==&"deagle" else str(SPECIAL.get(id,""))) + "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin, Laufaufsatz und Lampe." % [AMMO[spec.ammo][0], spec.capacity]}
+			"rarity": int(WEAPON_RARITY.get(id,1)), "description": ("Handkanone: Ein Treffer zerreißt den Körper. " if id==&"deagle" else str(SPECIAL.get(id,""))) + "Verwendet %s. Standardkapazität %d. Hat Plätze für Visier, Magazin, Laufaufsatz, verstärkte Mündung und Lampe." % [AMMO[spec.ammo][0], spec.capacity]}
 	if id == &"primary_ammo":
 		return {"name": "Primärmunition", "stack": 1, "size": Vector2i(1, 1), "rarity": 1,
 			"description": "Zwei Magazine. Passen sich beim Aufheben der Waffe im Primär-Slot an."}
@@ -288,15 +289,17 @@ static func part_description(id: StringName) -> String:
 		&"suppressor": return "Laufaufsatz, der Schüsse leiser macht und ihre hörbare Reichweite verkürzt."
 		&"weapon_light": return "Taschenlampe für die Waffe. Ein- und ausschalten mit der Lampentaste."
 		&"choke": return "Laufaufsatz für eine geringere Streuung."
-		&"piercer": return "Laufaufsatz, der den Durchschlag um 0,5 erhöht. Eine Wand braucht 1, Böden und Decken 2."
+		&"piercer": return "Verstärkte Mündung mit eigenem Platz, passt also zusammen mit Schalldämpfer, Kompensator oder Choke. Erhöht den Durchschlag um 0,5. Eine Wand braucht 1, Böden und Decken 2."
 	return "Universeller Waffenaufsatz."
 
 
 ## Hier passt kein Aufsatz bzw. kein anderes Magazin.
-const SEALED := {&"crossbow":[&"barrel",&"magazine"],&"flare_pistol":[&"barrel",&"magazine"]}
+const SEALED := {&"crossbow":[&"barrel",&"magazine",&"pierce"],&"flare_pistol":[&"barrel",&"magazine",&"pierce"]}
 
 
 static func choices(id: StringName, slot: StringName) -> Array:
+	if slot == &"pierce" and WEAPONS.has(id) and weapon(id).pierce <= 0.0:
+		return []
 	return SLOT_PARTS.get(slot, []) if WEAPONS.has(id) and slot not in SEALED.get(id, []) else []
 
 
@@ -306,13 +309,27 @@ static func factory_parts(id: StringName) -> Dictionary:
 		&"magazine": &"",
 		&"barrel": &"suppressor" if id in [&"quiet_smg", &"silent_rifle"] else &"",
 		&"light": &"",
+		&"pierce": &"",
 	}
 
 
-## Durchschlag mit Laufaufsatz.
-static func pierce(id: StringName, barrel: StringName) -> float:
+## Ältere Spielstände: Die verstärkte Mündung saß noch auf dem Laufplatz, Lampe und Durchschlag fehlten ganz.
+static func tidy_parts(parts: Dictionary) -> Dictionary:
+	if parts.is_empty():
+		return parts
+	for slot: StringName in [&"light", &"pierce"]:
+		if not parts.has(slot):
+			parts[slot] = &""
+	if StringName(str(parts.get(&"barrel", &""))) == &"piercer":
+		parts[&"barrel"] = &""
+		parts[&"pierce"] = &"piercer"
+	return parts
+
+
+## Durchschlag mit verstärkter Mündung.
+static func pierce(id: StringName, muzzle: StringName) -> float:
 	var own: float = weapon(id).pierce
-	return own+PIERCE_MUZZLE if own>0.0 and barrel==&"piercer" else own
+	return own+PIERCE_MUZZLE if own>0.0 and muzzle==&"piercer" else own
 
 
 static func capacity(id: StringName, magazine: StringName) -> int:

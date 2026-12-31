@@ -37,10 +37,7 @@ const Stims := preload("res://stims.gd")
 var attachments: Dictionary:
 	get:
 		var parts: Dictionary = _weapons.get(weapon_id, {}).get("parts", {})
-		# Waffen aus älteren Spielständen kennen den Lampenplatz noch nicht.
-		if not parts.is_empty() and not parts.has(&"light"):
-			parts[&"light"] = &""
-		return parts
+		return Catalog.tidy_parts(parts)
 var equipped := false
 var customizing := false
 var lamp_switch := false
