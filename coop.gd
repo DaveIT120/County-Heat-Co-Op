@@ -137,6 +137,7 @@ var raids: Node3D
 var home_tech: Node3D
 var home_panel: PanelContainer
 var web_tv: Node3D
+var shove: Node3D
 var tv_panel: PanelContainer
 var climbing: Node3D
 var under_guide: Node3D
@@ -328,6 +329,9 @@ func _ready() -> void:
 	home_panel = preload("res://home_panel.gd").new()
 	$Interface.add_child(home_panel)
 	home_panel.setup(self,$Interface)
+	shove = preload("res://gun_shove.gd").new()
+	add_child(shove)
+	shove.setup(self)
 	web_tv = preload("res://web_tv.gd").new()
 	add_child(web_tv)
 	web_tv.setup(self)
@@ -1917,6 +1921,7 @@ func _start_solo(message: String) -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	web_tv.reset_session()
+	shove.reset_session()
 	ordnance.reset_session()
 	locks.reset_session()
 	secret.reset_session()
@@ -1999,6 +2004,7 @@ func _host(peer: ENetMultiplayerPeer = null) -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	web_tv.reset_session()
+	shove.reset_session()
 	ordnance.reset_session()
 	locks.reset_session()
 	secret.reset_session()
@@ -2082,6 +2088,7 @@ func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
 	resting.reset_session()
 	home_use.reset_session()
 	web_tv.reset_session()
+	shove.reset_session()
 	ordnance.reset_session()
 	locks.reset_session()
 	secret.reset_session()

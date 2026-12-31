@@ -134,6 +134,10 @@ static func _compact(root: Node3D, skip: Node, vest: Node, in_vest: bool) -> voi
 		var part: Node = entry[2]
 		if part.get_child_count() > 0 or _on_head(part):
 			part.hide()
+			# Für die Miene: Platz im MultiMesh, dazu was vor und hinter der eigenen Lage steht (crew_face.gd).
+			var own := Transform3D((part as Node3D).transform)
+			var size := Transform3D(Basis.from_scale(((part as MeshInstance3D).mesh as BoxMesh).size), Vector3.ZERO) if part is MeshInstance3D and (part as MeshInstance3D).mesh is BoxMesh else Transform3D.IDENTITY
+			part.set_meta("cell", [multi, index, (entry[0] as Transform3D) * (own * size).affine_inverse(), size])
 		else:
 			part.get_parent().remove_child(part)
 			part.queue_free()

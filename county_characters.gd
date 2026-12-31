@@ -329,7 +329,9 @@ func _hit(record: Dictionary, player: CharacterBody3D, damage: int, pause := 1.1
 	record.data.next = now+pause
 	record.actor.strike = 0.30
 	world.extras.flash(record,8)
-	world.field_site.melee._feedback(player.get_multiplayer_authority(),damage,record.actor.global_position,&"")
+	damage = world.field_site.melee.parry(player,record.actor,damage)
+	if damage>0:
+		world.field_site.melee._feedback(player.get_multiplayer_authority(),damage,record.actor.global_position,&"")
 
 
 func _shove(peer: int, push: Vector3, damage: int, spark := false) -> void:

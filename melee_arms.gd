@@ -8,19 +8,21 @@ const ARMS := {
 	&"brass_knuckles":{"power":[1.5,1.55,1.5,1.5],"shove":1.35,"cost":1.0,"pace":1.0,"reach":0.0,"both":true},
 	&"flashlight":{"power":[1.25,1.35,1.2,1.5],"shove":1.2,"cost":1.0,"pace":1.0,"reach":0.05},
 	&"baton":{"power":[1.4,1.6,1.4,1.75],"shove":1.55,"cost":1.0,"pace":0.95,"reach":0.12},
-	&"bat":{"power":[1.4,2.2,1.6,2.4],"shove":2.2,"cost":1.45,"pace":1.22,"reach":0.28},
+	&"bat":{"power":[1.4,2.2,1.6,2.4],"shove":2.2,"cost":1.45,"pace":1.22,"reach":0.28,"two":true},
 	&"crowbar":{"power":[1.5,1.9,1.6,2.1],"shove":1.7,"cost":1.25,"pace":1.12,"reach":0.15},
 	&"hammer":{"power":[1.4,1.8,1.6,2.4],"shove":1.5,"cost":1.15,"pace":1.08,"reach":0.02},
 	&"hatchet":{"power":[1.5,2.2,1.8,2.7],"shove":1.1,"cost":1.25,"pace":1.12,"reach":0.08,"blade":true},
 	&"machete":{"power":[1.8,2.4,2.2,2.5],"shove":0.9,"cost":1.15,"pace":1.05,"reach":0.18,"blade":true},
-	&"katana":{"power":[2.3,2.8,2.6,3.0],"shove":0.9,"cost":1.20,"pace":1.0,"reach":0.30,"blade":true},
+	&"katana":{"power":[2.3,2.8,2.6,3.0],"shove":0.9,"cost":1.20,"pace":1.08,"reach":0.30,"blade":true,"two":true},
+	&"katanas":{"power":[2.2,2.7,2.5,3.3],"shove":0.8,"cost":1.30,"pace":0.94,"reach":0.26,"blade":true,"both":true,"bleed":true},
+	&"combat_knife":{"power":[2.3,2.1,2.6,2.2],"shove":0.6,"cost":0.85,"pace":0.86,"reach":0.02,"blade":true,"bleed":true},
 	# crush: durch die Deckung kommt die Hälfte. bleed: Treffer bluten nach. gong: eigener Block kostet nichts und
 	# bringt ihn ins Wanken. shock: Strom geht durch die Deckung, der Gegner zuckt (county_brawl.gd _land, _incoming).
-	&"sledge":{"power":[1.5,2.5,1.8,3.0],"shove":2.8,"cost":1.75,"pace":1.42,"reach":0.26,"crush":true},
+	&"sledge":{"power":[1.5,2.5,1.8,3.0],"shove":2.8,"cost":1.75,"pace":1.42,"reach":0.26,"crush":true,"two":true},
 	&"cleaver":{"power":[1.6,2.1,1.7,2.4],"shove":0.8,"cost":1.0,"pace":0.95,"reach":0.04,"blade":true,"bleed":true},
 	&"pan":{"power":[1.35,1.8,1.6,1.9],"shove":1.8,"cost":0.95,"pace":1.0,"reach":0.06,"gong":true},
 	&"prod":{"power":[1.6,1.3,1.4,1.3],"shove":0.9,"cost":0.9,"pace":1.0,"reach":0.26,"shock":true},
-	&"pitchfork":{"power":[2.5,1.7,1.7,2.0],"shove":1.2,"cost":1.15,"pace":1.12,"reach":0.42,"blade":true},
+	&"pitchfork":{"power":[2.5,1.7,1.7,2.0],"shove":1.2,"cost":1.15,"pace":1.12,"reach":0.42,"blade":true,"two":true},
 	# Laseruhr am linken Handgelenk: Linke Treffer brennen, auch durch die Deckung (county_brawl.gd _land).
 	&"spy_watch":{"power":[1.5,1.7,1.6,1.7],"shove":0.8,"cost":0.9,"pace":0.95,"reach":0.0,"left":true,"burn":true},
 }
@@ -35,7 +37,26 @@ static func in_hand(item: StringName, hand: int) -> Dictionary:
 	var arm: Dictionary = ARMS.get(item,{})
 	if arm.get("left",false):
 		return arm if hand==0 else {}
-	return arm if hand==1 or arm.get("both",false) else {}
+	return arm if hand==1 or arm.get("both",false) or arm.get("two",false) else {}
+
+
+## Von der Hand bis zur Spitze, für den Schweif.
+static func length(item: StringName) -> float:
+	return {&"katana":0.73,&"katanas":0.70,&"bat":0.68,&"sledge":0.59,&"pitchfork":0.90,&"machete":0.46,&"prod":0.57,&"baton":0.46,&"crowbar":0.43,&"combat_knife":0.27}.get(item,0.30)
+
+
+## Geräusch beim Ausholen und beim Treffer, je Hand.
+static func swing_sound(item: StringName, hand: int) -> StringName:
+	return &"blade_swing" if blade(item,hand) else &"heavy_swing" if not in_hand(item,hand).is_empty() and item!=&"brass_knuckles" else &"swish"
+
+
+static func hit_sound(item: StringName, hand: int) -> StringName:
+	return &"blade_hit" if blade(item,hand) else &"club_hit" if not in_hand(item,hand).is_empty() and item!=&"brass_knuckles" else &"fist_hit"
+
+
+## Waffen aus Metall klirren aufeinander.
+static func metal(item: StringName) -> bool:
+	return has(item) and item not in [&"bat",&"prod",&"spy_watch"]
 
 
 static func boost(item: StringName, hand: int, type: int) -> float:
@@ -68,8 +89,8 @@ static func of_actor(actor: Node3D) -> StringName:
 	if actor.has_meta("boxer") or actor.has_meta("boss"):
 		return &""
 	if actor.has_meta("gang") or actor.response_uniform=="mafia":
-		var pick := absi(hash(str(actor.name)+"/schlag"))%9
-		return [&"",&"",&"",&"bat",&"crowbar",&"brass_knuckles",&"baton",&"cleaver",&"sledge"][pick]
+		var pick := absi(hash(str(actor.name)+"/schlag"))%12
+		return [&"",&"",&"",&"bat",&"crowbar",&"brass_knuckles",&"baton",&"cleaver",&"sledge",&"combat_knife",&"machete",&"katana"][pick]
 	return &""
 
 
@@ -171,13 +192,80 @@ static func model(root: Node3D, item: StringName) -> void:
 				Props.box(root,Vector3(0.012,0.012,0.210),Vector3(x,0,-0.762),steel)
 				Props.box(root,Vector3(0.006,0.006,0.040),Vector3(x,0,-0.884),steel)
 		&"katana":
-			Props.box(root,Vector3(0.024,0.032,0.220),Vector3(0,0,0.050),Props.material("#20222b"))
+			sword(root,"#20222b","#b8a05a")
+		&"katanas":
+			sword(root,"#5a1418","#2b2e33")
+		&"combat_knife":
+			# Militärmesser: gummierter Griff mit Rillen, Parierstange, geschwärzte Klinge mit blanker Schneide und Sägerücken.
+			var rubber := Props.material("#2f3a2c",0.05,0.85)
+			var black := Props.material("#2a2d30",0.6,0.38)
+			Props.box(root,Vector3(0.024,0.034,0.118),Vector3(0,0,0.012),rubber)
 			for i in 5:
-				Props.box(root,Vector3(0.027,0.012,0.012),Vector3(0,0,-0.035+i*0.042),Props.material("#b8a05a",0.6,0.4))
-			Props.box(root,Vector3(0.070,0.070,0.010),Vector3(0,0,-0.066),Props.material("#b8a05a",0.6,0.4))
-			for i in 4:
-				Props.box(root,Vector3(0.005,0.030,0.165),Vector3(0,0.002+0.006*i*i*0.55,-0.150-i*0.158),steel).rotation.x = 0.045*i
-			Props.box(root,Vector3(0.005,0.018,0.030),Vector3(0,0.036,-0.715),steel).rotation.x = 0.35
+				Props.box(root,Vector3(0.028,0.038,0.009),Vector3(0,0,-0.036+i*0.023),dark)
+			Props.box(root,Vector3(0.030,0.040,0.016),Vector3(0,0,0.078),iron)
+			Props.box(root,Vector3(0.022,0.078,0.010),Vector3(0,0,-0.052),iron)
+			Props.box(root,Vector3(0.0075,0.036,0.150),Vector3(0,0.002,-0.132),black)
+			Props.box(root,Vector3(0.0035,0.012,0.150),Vector3(0,-0.020,-0.132),steel)
+			for i in 6:
+				Props.box(root,Vector3(0.0078,0.007,0.007),Vector3(0,0.022,-0.078-i*0.014),black).rotation.x = PI*0.25
+			var tip := PrismMesh.new()
+			tip.left_to_right = 0.72
+			tip.size = Vector3(0.042,0.070,0.006)
+			var point := MeshInstance3D.new()
+			point.mesh = tip
+			point.material_override = steel
+			point.transform = Transform3D(Basis(Vector3.DOWN,Vector3.FORWARD,Vector3.RIGHT),Vector3(0,-0.004,-0.242))
+			root.add_child(point)
+
+
+## Katana, Schneide nach unten (-Y), Griffmitte im Ursprung: gewickelter Griff, Stichblatt, gebogene Klinge mit Härtelinie.
+static func sword(root: Node3D, wrap: String, metal_tint: String) -> void:
+	const Props := preload("res://prop_mesh.gd")
+	var cord := Props.material(wrap,0.1,0.8)
+	var pale := Props.material("#e6dfc8",0.1,0.7)
+	var fitting := Props.material(metal_tint,0.7,0.35)
+	Props.box(root,Vector3(0.022,0.030,0.235),Vector3(0,0,0.045),pale)
+	for i in 8:
+		var knot := Props.box(root,Vector3(0.0255,0.0335,0.017),Vector3(0,0,-0.058+i*0.029),cord)
+		knot.rotation.x = 0.42 if i%2==0 else -0.42
+	Props.box(root,Vector3(0.027,0.036,0.018),Vector3(0,0,0.168),fitting)
+	Props.box(root,Vector3(0.027,0.036,0.014),Vector3(0,0,-0.070),fitting)
+	# Rundes Stichblatt aus zwei gedrehten Platten
+	for turn in 3:
+		Props.box(root,Vector3(0.078,0.040,0.007),Vector3(0,0,-0.081),fitting).rotation.z = PI*turn/3.0
+	Props.box(root,Vector3(0.010,0.031,0.024),Vector3(0,0,-0.096),Props.material("#c9a54a",0.8,0.3))
+	# Klinge: ein Streifen aus Querschnitten, damit die Biegung rund ist. Rücken, Flanke, helle Schneide.
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows := []
+	for i in 15:
+		var t := i/14.0
+		var tall := lerpf(0.030,0.022,t) if t<0.93 else 0.022*(1.0-(t-0.93)/0.07)
+		var lift := 0.045*t*t
+		var z := -0.105-0.625*t
+		var back := Vector3(0,lift+0.013,z)
+		var edge := Vector3(0,lift+0.013-tall,z)
+		rows.append([back+Vector3(0.0032,0,0),back.lerp(edge,0.62)+Vector3(0.0030,0,0),edge,back.lerp(edge,0.62)-Vector3(0.0030,0,0),back-Vector3(0.0032,0,0)])
+	for i in 14:
+		for k in 5:
+			var a: Vector3 = rows[i][k]
+			var b: Vector3 = rows[i][(k+1)%5]
+			var c: Vector3 = rows[i+1][k]
+			var d: Vector3 = rows[i+1][(k+1)%5]
+			var normal := (c-a).cross(b-a).normalized()
+			if normal.length()<0.5:
+				normal = (d-b).cross(b-a).normalized()
+			for point: Vector3 in [a,b,c,b,d,c]:
+				tool.set_normal(-normal)
+				tool.set_color(Color("#f4f8fa") if k in [1,2] else Color("#a9b4bb"))
+				tool.add_vertex(point)
+	var blade_mesh := MeshInstance3D.new()
+	blade_mesh.mesh = tool.commit()
+	var shine := Props.material("#ffffff",0.25,0.25)
+	shine.vertex_color_use_as_albedo = true
+	shine.cull_mode = BaseMaterial3D.CULL_DISABLED
+	blade_mesh.material_override = shine
+	root.add_child(blade_mesh)
 
 
 ## Laseruhr: Armmitte im Ursprung, Zifferblatt nach oben (+Y), 12 Uhr und Laseraustritt nach vorn (-Z). wide: Maß des Handgelenks.

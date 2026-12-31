@@ -44,7 +44,7 @@ const SPACING := 0.098
 
 
 static func two_handed(item: StringName) -> bool:
-	return item in [&"bat",&"katana",&"sledge",&"pitchfork"]
+	return item in [&"bat",&"katana",&"katanas",&"sledge",&"pitchfork"]
 
 
 static func _family(item: StringName) -> StringName:
@@ -57,7 +57,10 @@ static func hold(item: StringName, toward: Vector3) -> Basis:
 		return Basis.looking_at(toward,Vector3.BACK if absf(toward.z)<0.93 else Vector3.UP)
 	return Basis.looking_at(toward,Vector3(0.0,-toward.z,toward.y))
 
+const Motion := preload("res://fight_motion.gd")
+const Sounds := preload("res://field_audio.gd")
 var pose := Vector3.ZERO
+var _from := 0.0
 var _charge := -1.0
 var _released := false
 var _guard := false
@@ -145,7 +148,8 @@ func update(delta: float, gear: Node, active: bool) -> void:
 			_duration = 0.61 if _heavy else 0.36
 			_swing = _duration
 			# Eine Waffe liegt immer rechts, nur Fäuste und Schlagring wechseln sich ab.
-			_hand = -_hand if gear.held_item in [&"",&"brass_knuckles",&"spy_watch"] else 1.0
+			_hand = -_hand if gear.held_item in [&"",&"brass_knuckles",&"spy_watch",&"katanas"] or two_handed(gear.held_item) else 1.0
+			_from = Motion.WIND*clampf(_charge/HEAVY_TIME,0.0,1.0)
 			_strike_sent = false
 			_charge = -1.0
 			_released = false
@@ -154,22 +158,24 @@ func update(delta: float, gear: Node, active: bool) -> void:
 			_released = _charge >= HEAVY_TIME
 		else:
 			_charge = -1.0
-	var reach := 0.0
-	var hand := _hand
+	var next := Vector3(0.0,0.0,3.0) if _guard else Vector3.ZERO
+	# Leichter Schlag: Fäuste gerade, Waffen als Hieb. Schwer: von oben (fight_motion.gd).
+	var light := Motion.STRAIGHT if Motion.family(gear.held_item)==&"fists" else Motion.HOOK
 	if _swing > 0.0:
 		_swing = maxf(0.0, _swing - delta)
 		var phase := 1.0 - _swing / _duration
 		if phase >= 0.24 and not _strike_sent:
 			_strike_sent = true
-			gear._play_sound(&"swish")
+			Sounds.play_effect(gear,Motion.Arms.swing_sound(gear.held_item,0 if _hand<0.0 else 1),-7.0,randf_range(0.92,1.08))
 			var view: Camera3D = gear.player.get_viewport().get_camera_3d()
 			if view != null:
 				gear.site.melee.strike(-view.global_basis.z, _heavy)
-		reach = smoothstep(0.0, 0.27, phase) * (1.0 - smoothstep(0.32, 0.95, phase)) * (1.38 if _heavy else 1.0)
+		var p := lerpf(_from,Motion.HIT,pow(phase/0.24,1.2)) if phase<0.24 else lerpf(Motion.HIT,1.0,(phase-0.24)/0.76)
+		next = Vector3(_hand*(Motion.OVER if _heavy else light),2.0+p,0.0)
 	elif _charge >= 0.0:
-		hand = -_hand
-		reach = -lerpf(0.12, 0.66, _charge / HEAVY_TIME)
-	pose = Vector3(hand, reach, move_toward(pose.z, float(_guard), delta * 11.0))
+		var coming := -_hand if gear.held_item in [&"",&"brass_knuckles",&"spy_watch",&"katanas"] or two_handed(gear.held_item) else 1.0
+		next = Vector3(coming*(Motion.OVER if _charge>HEAVY_TIME*0.45 else light),2.0+Motion.WIND*_charge/HEAVY_TIME,0.0)
+	pose = next
 
 
 func stagger() -> void:

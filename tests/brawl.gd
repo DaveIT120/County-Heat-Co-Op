@@ -87,7 +87,7 @@ func run() -> void:
 	b.tilts = {}; entry.tilt = 0.0; entry.hp = 60.0; still.call(); entry.beat.kind = "rest"; entry.guard = "mid"; entry.cover_next = INF; before = entry.hp; b.stamina = 1.0; b._wait = 0.0; b.kick(); await frames(30)
 	check(entry.hp>before-3.0 and float(b.tilts.get(1,0.0))>0.2,"er pariert den Tritt in der Mitte, ich wanke (%.2f)" % float(b.tilts.get(1,0.0))); b.tilts = {}; await frames(40)
 	# Er folgt der Hand mit Verspätung: Finte
-	entry.skill = 0.5; still.call(); entry.beat.kind = "rest"; entry.guard = "low"; entry.cover_next = INF; press(&"fire"); mouse(Vector2(30,0),1); for i in 3: b._trail.clear(); mouse(Vector2(10,0),1)
+	entry.slip_next = INF; entry.skill = 0.5; still.call(); entry.beat.kind = "rest"; entry.guard = "low"; entry.cover_next = INF; press(&"fire"); mouse(Vector2(30,0),1); for i in 3: b._trail.clear(); mouse(Vector2(10,0),1)
 	await frames(6); check(b.intent()=="left" and entry.guard=="low","er reagiert nicht sofort auf die Hand"); await frames(40); check(entry.guard=="left","dann deckt er die angedeutete Seite"); await frames(12); await own("deckt_links"); await third("deckt_links3",foe)
 	entry.hp = 60.0; before = entry.hp; b.stamina = 1.0; b._trail.clear(); mouse(Vector2(-20,65),6); mouse(Vector2(0,-90),6); await frames(14); check(entry.hp<before-6.0 and b._said=="Aufwärtshaken!","angetäuscht: der Aufwärtshaken kommt durch (%s)" % b._said); press(&"fire",false); await frames(30)
 	for key in b.COVER:

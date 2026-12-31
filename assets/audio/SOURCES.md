@@ -41,3 +41,6 @@ Selbst berechnet mit `tools/sounds/make_water.py` (keine fremden Aufnahmen): `sp
 
 ## shots/
 Schüsse aller Waffen: [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) von Ben Jaszczak und Team (Still North Media), CC0 1.0. Geladen aus der Kopie [buddingmonkey/FreeFirearmsSFXLibrary](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary) (Lizenzdatei CC0 liegt dort bei). Geschnitten, gestimmt und gemischt mit `tools/sounds/make_guns.py`; dort steht je Waffe, welche Aufnahme benutzt wird. `flame_*` ist berechnet, `rocket_*` und `tank_*` sind aus Aufnahme und berechnetem Schub gemischt.
+
+## arms/ (Nahkampf)
+`blade_swing_*`, `heavy_swing_*`, `blade_hit_*`, `fist_hit_*`, `club_hit_*`, `clash_*`: selbst berechnet mit `tools/sounds/make_fight.py`.

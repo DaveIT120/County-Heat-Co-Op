@@ -143,6 +143,41 @@ func _nearby_peer(attacker: int, start: Vector3, stop: Vector3) -> CharacterBody
 	return nearest
 
 
+## Host: Eine Figur schlägt nach einem Spieler, der die Deckung oben hat. Gibt zurück, was noch durchkommt.
+## Mit Waffe fängt er alles ab; eine Klinge verletzt den Angreifer dabei.
+func parry(player: CharacterBody3D, actor: Node3D, damage: int) -> int:
+	var peer := player.get_multiplayer_authority()
+	if not _guards.has(peer) or player.car_pose>0.03:
+		return damage
+	var toward := (actor.global_position-player.global_position).slide(Vector3.UP).normalized()
+	if Vector3.FORWARD.rotated(Vector3.UP,player.facing_heading()).dot(toward)<0.16:
+		return damage
+	var held: StringName = player.gear.held_item if is_instance_valid(player.gear) else player.model._carried_id
+	var perfect := Time.get_ticks_msec()-int(_guards[peer])<=PARRY_MS
+	var at := player.global_position+Vector3.UP*0.42+toward*0.55
+	var cut := Arms.blade(held)
+	_blocked(at,Arms.metal(held),cut)
+	if not multiplayer.get_peers().is_empty():
+		_blocked.rpc(at,Arms.metal(held),cut)
+	_feedback(peer,0,actor.global_position,&"parry" if perfect else &"blocked")
+	if cut and actor.has_method("suffer") and actor.health>0:
+		actor.wound_power = 1
+		actor.wound_point = actor.global_position+Vector3.UP*1.12
+		actor.by_hand = true
+		actor.suffer(24 if perfect else 14,player.global_position,peer,1.4)
+		actor.by_hand = false
+	return 0 if Arms.has(held) or perfect else maxi(1,roundi(damage*0.3))
+
+
+@rpc("authority","call_remote","unreliable")
+func _blocked(at: Vector3, metal: bool, cut: bool) -> void:
+	const Motion := preload("res://fight_motion.gd")
+	const Sounds := preload("res://field_audio.gd")
+	Sounds.play_at(site.get_parent(),&"blade_hit" if cut else &"clash" if metal else &"club_hit",at,18.0,-6.0,randf_range(1.0,1.15))
+	if metal:
+		Motion.sparks(site.get_parent(),at)
+
+
 func _hit_player(attacker: int, source: CharacterBody3D, target: CharacterBody3D, heavy: bool, now: int, fists: bool) -> void:
 	var peer := target.get_multiplayer_authority()
 	var guarded := _guards.has(peer)
@@ -156,8 +191,15 @@ func _hit_player(attacker: int, source: CharacterBody3D, target: CharacterBody3D
 		_feedback(attacker, 0, target.global_position, &"parried")
 		_feedback(peer, 0, source.global_position, &"parry")
 	elif guarded:
-		_feedback(peer, 4 if heavy else 2, source.global_position, &"blocked")
+		var shield: StringName = target.gear.held_item if is_instance_valid(target.gear) else target.model._carried_id
+		_feedback(peer, 0 if Arms.has(shield) else 4 if heavy else 2, source.global_position, &"blocked")
 		site.hit_feedback(attacker, &"guard")
+		if Arms.blade(shield):
+			# In die Klinge geschlagen.
+			_feedback(attacker,7 if heavy else 5,target.global_position,&"")
+			_blocked(target.global_position+Vector3.UP*0.4,true,true)
+			if not multiplayer.get_peers().is_empty():
+				_blocked.rpc(target.global_position+Vector3.UP*0.4,true,true)
 	else:
 		if fists:
 			_last_fist_hit[peer] = {"attacker":attacker,"expires":now+550}

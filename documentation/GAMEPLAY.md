@@ -612,3 +612,15 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - Always the official embedded player, visible, with its ads. No ad blocking, no download, no background play: walking away pauses it, after 15 s the browser closes.
 - Page and player state go through a tiny server on 127.0.0.1 inside the game.
 - Tests: `web_tv.gd`; real browser with `GDCEF_DIR`, `TV_VIDEO` and `-- shots`; two players `web_tv_coop.gd`. Both use a rebuilt player (`web_tv_mock.gd`), YouTube itself has to be tried in the game.
+
+## Melee rework, gun shove (0.12.4)
+
+- `fight_motion.gd` holds every stance, stroke (wind-up, hit, follow-through, recovery) and guard once, for the figure (`crew_model.gd _pose_fight`) and the first-person view (`first_person_rig.gd _pose_duel`). Only a Vector3 is sent: x = hand and kind, y = 2 + progress, z = stance/guard.
+- Bare hands know two poses: fists close to the own face, or forearms together in front of it to block. Never hands above the head. No modelled boxing fists: figures keep their normal hands.
+- `blade_trail.gd` draws the sweep of a weapon. Hits stop the swing for a moment, push the camera and throw the enemy back. Sounds: `tools/sounds/make_fight.py`.
+- New weapons: `katanas` (one blade per hand), `combat_knife`. Two-handed weapons strike with both mouse buttons.
+- Blocking works with the weapon in hand; a blade hurts the attacker (`county_brawl.gd _bite`, other enemies `melee_world.gd parry`).
+- Enemies slip to the side like the player with Q/E (`_slip_away`), good ones more often and with a counter.
+- Middle mouse with a gun drawn shoves up to eight enemies back (`gun_shove.gd`), also while reloading; constant shoving tires.
+- Eyebrows of passers-by now follow their mood (`character_skin.gd` meta `cell`).
+- Tests: `blade_fight.gd`, `gun_shove.gd`.

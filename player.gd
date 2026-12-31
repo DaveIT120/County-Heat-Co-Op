@@ -380,6 +380,10 @@ func _feel_steps(delta: float) -> void:
 		_bob_phase = gear.rig.step_phase
 
 
+## Neigung nach einem Treffer im Nahkampf (county_brawl.gd).
+var punch_roll := 0.0
+
+
 func _sync_cameras() -> void:
 	var drop := _eye_drop(_posture,prone) + (1.05 if is_downed() else 0.0)
 	var over_shoulder := smoothstep(0.65, 2.45, absf(_car_look_yaw)) * car_pose
@@ -395,6 +399,11 @@ func _sync_cameras() -> void:
 		lean_roll = -tilt*lerpf(0.10,0.26,gear.rig.scoped)
 		camera.rotation.z = lean_roll
 		camera_arm.position = Vector3(aside.x,camera_arm.position.y+aside.y,aside.z)
+	if punch_roll!=0.0:
+		camera.rotation.z = lean_roll+punch_roll
+		if absf(punch_roll)<0.0005:
+			punch_roll = 0.0
+			camera.rotation.z = lean_roll
 	if _seat_engaged and car_pose >= 0.999 and is_instance_valid(vehicle):
 		var eyes: Vector3 = vehicle.driver_view_position(_eye_offset,over_shoulder)
 		if _passenger_seat>0:
@@ -1858,7 +1867,7 @@ func _receive_motion(placement: Vector3, world_velocity: Vector3, yaw: float, pi
 		_action_progress = _remote_action_progress
 	_remote_kit = kit
 	_remote_throw_charge = clampf(charge, -1.0, 1.0)
-	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 1.4, 4)) if fists.is_finite() else Vector3.ZERO
+	_remote_fists = fists.clamp(Vector3(-1, -1, 0), Vector3(1, 3.0, 4)) if fists.is_finite() else Vector3.ZERO
 	_remote_service = service.clamp(Vector2(-1, -34), Vector2(1, 6)) if service.is_finite() else Vector2(-1, 0)
 	_remote_service_item = part
 	posture = posture if posture.is_finite() else Vector4.ZERO

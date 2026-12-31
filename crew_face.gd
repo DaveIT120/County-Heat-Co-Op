@@ -241,6 +241,10 @@ func set_mood(next: StringName) -> void:
 		brow.rotation.z = -side*brow_angle
 		brow.position.y = 0.201+_brow_lift
 		brow.scale.y = brow_scale
+		if brow.has_meta("cell"):
+			# Bei Passanten steckt das Gesicht in einem MultiMesh: dort die Braue mitbewegen.
+			var cell: Array = brow.get_meta("cell")
+			cell[0].set_instance_transform(cell[1],cell[2]*brow.transform*cell[3])
 	for eye in _whites+_irises:
 		eye.scale.y = float(detail.get("eye_height",1.0))*(0.62 if next==&"grim" else 0.74 if next==&"hurt" else 1.0)
 	for corner in _corners_up:

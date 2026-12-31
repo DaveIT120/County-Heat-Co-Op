@@ -183,6 +183,8 @@ func handle_input(event: InputEvent) -> bool:
 		return not event is InputEventMouseMotion and not event.is_action("toggle_camera")
 	if site and site.get_parent().brawl.input(event,self):
 		return true
+	if equipped and event.is_action_pressed("kick") and site and site.get_parent().shove.push(player):
+		return true
 	if _can_use_fists() and fists.input(event, self):
 		return true
 	if held_item != &"" and held_item!=&"loot_bag" and event.is_action(&"aim_weapon"):

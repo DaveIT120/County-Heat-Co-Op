@@ -41,7 +41,7 @@ const ACTIONS := {
 	&"interact": ["Benutzen / Aufheben / Hinrichten / Einschüchtern / Blut wegwischen", KEY_F],
 	&"fire": ["Schießen", MOUSE_BUTTON_LEFT, true],
 	&"aim_weapon": ["Waffe anlegen", MOUSE_BUTTON_RIGHT, true],
-	&"kick": ["Tritt im Faustkampf", MOUSE_BUTTON_MIDDLE, true],
+	&"kick": ["Tritt im Faustkampf, mit der Waffe wegstoßen", MOUSE_BUTTON_MIDDLE, true],
 	&"zoom_in": ["Visier stärker zoomen", MOUSE_BUTTON_WHEEL_UP, true],
 	&"zoom_out": ["Visier schwächer zoomen", MOUSE_BUTTON_WHEEL_DOWN, true],
 	&"reload": ["Nachladen", KEY_R],

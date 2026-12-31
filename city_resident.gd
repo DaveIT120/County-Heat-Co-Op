@@ -272,7 +272,7 @@ func _expression(activity: String, laying: bool, surrender: bool) -> StringName:
 		return &"fear"
 	if reaction>0.3 or impact_left>0.0:
 		return &"pain"
-	if armed and response_look.is_finite():
+	if armed and response_look.is_finite() or brawl!=Vector3.ZERO or strike>0.0:
 		return &"angry"
 	if laying or activity.begins_with("Schläft"):
 		return &"sleep"
@@ -1052,7 +1052,7 @@ func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, s
 			if mode.y==-13.0:
 				prop = &"county_phone"
 		body.expression = _expression(activity,laying,surrender)
-		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,float(seated),duty_weapon,0.0,-1.0,brawl if brawl!=Vector3.ZERO else Vector3(1.0,strike*2.7,0.0),mode,prop,Vector2(brawl_low,0.0),0.0,false,0 if lost_arms==4 else 1)
+		body.animate(delta,Vector2(local_motion.x,local_motion.z),true,gaze.x,gaze.y,0.0,kit,float(seated),duty_weapon,0.0,-1.0,brawl if brawl!=Vector3.ZERO else Vector3(0.8,2.30+0.70*(1.0-clampf(strike/0.30,0.0,1.0)),0.0) if strike>0.0 else Vector3.ZERO,mode,prop,Vector2(brawl_low,0.0),0.0,false,0 if lost_arms==4 else 1)
 		if activity=="Schwankt" and not laying:
 			body._torso.rotation.z += sin(idle_time*1.3)*0.10
 			body._head.rotation.z = sin(idle_time*0.9)*0.12

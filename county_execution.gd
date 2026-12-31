@@ -361,7 +361,7 @@ func _style(player: CharacterBody3D, loaded: bool, held: StringName) -> int:
 		return BURN
 	if OWN.has(held):
 		return OWN[held][0]
-	if held in [&"machete",&"katana",&"hatchet"]:
+	if held in [&"machete",&"katana",&"katanas",&"hatchet"]:
 		return CLEAVE
 	return KNIFE if Arms.blade(held) else FISTS if held==&"brass_knuckles" or not Arms.has(held) else SMASH
 
@@ -376,9 +376,9 @@ func stealth_style(player: CharacterBody3D, held := &"?") -> int:
 		return SEAR
 	if OWN.has(held):
 		return OWN[held][1]
-	if held in [&"machete",&"katana"]:
+	if held in [&"machete",&"katana",&"katanas"]:
 		return IMPALE
-	return SLIT if held==&"knife" else CRACK if held==&"brass_knuckles" else CLUB if Arms.has(held) else CHOKE
+	return SLIT if held in [&"knife",&"combat_knife"] else CRACK if held==&"brass_knuckles" else CLUB if Arms.has(held) else CHOKE
 
 
 ## how: &"execute", &"choke", &"strangle" (mit bloßen Händen trotz Waffe) oder leer für das, was gerade geht.
