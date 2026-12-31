@@ -127,7 +127,7 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home", "/intro", "/ereignis", "/weltxp", "/gasse", "/schießstand", "/geheim", "/tauchen", "/kurogane"])
+	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home", "/intro", "/ereignis", "/weltxp", "/gasse", "/schießstand", "/geheim", "/tauchen", "/kurogane", "/raid"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
@@ -145,6 +145,7 @@ func _suggest(value: String) -> void:
 			"/time": candidates = PackedStringArray(["day","night"])
 			"/ereignis": candidates = PackedStringArray(preload("res://county_events.gd").KINDS.keys())
 			"/kurogane": candidates = PackedStringArray(["hin","schläger","bär","käfig","pass","glut","stile"])
+			"/raid": candidates = PackedStringArray(["diebe","bande"])
 			"/weltxp": candidates = PackedStringArray(["0","50","120","320"])
 			"/gasse": candidates = PackedStringArray(player.field_site.get_parent().alleys.talk.keys().filter(func(key): return not player.field_site.get_parent().alleys.talk[key].get("event",false)))
 			"/spielstand": candidates = PackedStringArray(["liste","speichern","laden","neu","name","löschen"])
@@ -258,6 +259,18 @@ func _submit(value: String) -> void:
 		else:
 			player.field_site.get_parent().intro.start.call_deferred()
 			result = "Alles auf Anfang …"
+	elif not words.is_empty() and words[0]=="/raid":
+		var home_world: Node3D = player.field_site.get_parent()
+		var own: Array = home_world.staff.homes(multiplayer.get_unique_id())
+		var inside: String = home_world.furniture.home_for(multiplayer.get_unique_id())
+		if words.size()!=2 or words[1] not in ["diebe","bande"]:
+			result = "/raid diebe  ·  /raid bande"
+		elif not multiplayer.is_server():
+			result = "Das kann nur der Host."
+		elif own.is_empty():
+			result = "Du hast kein Haus."
+		else:
+			result = "Sie sind unterwegs." if home_world.raids.start(inside if inside!="" else own.back(),"thief" if words[1]=="diebe" else "gang") else "Dort läuft schon ein Überfall."
 	elif words.size()==1 and words[0]=="/home":
 		result = player.field_site.get_parent().go_home(player)
 	elif not words.is_empty() and words[0]=="/boss":

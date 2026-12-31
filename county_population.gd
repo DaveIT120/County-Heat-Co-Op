@@ -3404,6 +3404,8 @@ func dispatch(serial: int, pose: Transform3D, at: Vector3, role: String, peer: i
 			responder.set_meta("fireproof",true)
 		if not trade and role!="fire":
 			responder.duty_weapon = _issue_weapon(role,serial*3+index)
+		if car.response_model=="undercover":
+			responder.set_meta("undercover",true)
 		responder.occupy_vehicle(true,car,index)
 		responder.pose_driver(0.0)
 		crew.append(responder)

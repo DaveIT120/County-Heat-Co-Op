@@ -418,7 +418,9 @@ func receive_strike(amount: int, from: Vector3, attacker: int, shove: float, hea
 
 func receive_shot(amount: int, from: Vector3, attacker: int, shove: float, point := Vector3.INF) -> bool:
 	# Bosse kippen nicht nach einem Treffer um wie Zivilisten, und kein einzelner Schuss nimmt ihnen zu viel.
-	var damage := mini(amount,65) if has_meta("boss") else amount if uniform or response_uniform=="security" or spent else health
+	if has_meta("robot"):
+		wound_power = 0
+	var damage := mini(amount,65) if has_meta("boss") else amount if has_meta("tough") or uniform or response_uniform=="security" or spent else health
 	spent = false
 	if damage>=health:
 		fatal_point = point

@@ -315,6 +315,7 @@ func _draw_overlay() -> void:
 	_marker(chart,Vector2(12,-36),Color("#a76a2a"),"Hauptbahnhof" if expanded and _span<1700 else "")
 	if not transit_mode:
 		_draw_route(chart)
+		_pins.clear()
 		_draw_landmarks(chart)
 		_draw_owned_homes(chart)
 		for job in world.business.jobs.values():
@@ -639,7 +640,7 @@ func _update_vehicle_icons(chart: Rect2) -> void:
 		var priority := helicopter
 		if vehicle is MapVehicle:
 			color = vehicle.body_color.lightened(0.24)
-			if vehicle is MapSedan and vehicle.emergency!="" and (vehicle.response_model!="undercover" or vehicle.siren_on):
+			if vehicle is MapSedan and vehicle.emergency!="" and vehicle.response_model!="undercover":
 				priority = true
 				if vehicle.emergency=="medical":
 					color = Color("#d04e55")
@@ -914,10 +915,20 @@ func _draw_stair_run(chart: Rect2, flight: Dictionary) -> void:
 		_overlay.draw_line(point-normal,point+normal,Ink,1.0)
 
 
+## Zivilstreifen verrät die Karte nicht, weder den Wagen noch die Leute darin.
+static func hidden_police(body: Variant) -> bool:
+	if not is_instance_valid(body):
+		return false
+	var car: Variant = body.get("seated_car") if "seated_car" in body and is_instance_valid(body.get("seated_car")) else body
+	return str(car.get("response_model"))=="undercover" or body.has_meta("undercover")
+
+
 func _draw_security(chart: Rect2) -> void:
 	var heist: bool = _interior!=null or world.crime.masked(multiplayer.get_unique_id())
 	for source in world.security.vision_sources:
 		if heist and not source.seen:
+			continue
+		if hidden_police(source.get("body")):
 			continue
 		var at: Vector3 = source.at
 		var police: bool = source.kind in ["police","patrol"]
@@ -959,8 +970,25 @@ func _draw_owned_homes(chart: Rect2) -> void:
 		var color: Color = owner.get("color",Accent)
 		_overlay.draw_circle(at,10.0,PANEL_COLOR)
 		Pins.draw(_overlay,at,"owned_home",color,1.15)
+		_pins.append(at)
 		if expanded and at.distance_to(get_local_mouse_position())<12.0:
 			_text(at+Vector2(13,0),str(owner.get("title",site.profile.title))+" · "+str(owner.name),13,Ink)
+
+
+## Wo auf der Karte schon ein Logo sitzt; Auftragszeichen weichen dorthin aus, wo frei ist.
+var _pins := PackedVector2Array()
+
+
+func _beside_pins(at: Vector2, frame: Rect2) -> Vector2:
+	for ring in [0.0,17.0,24.0,32.0]:
+		for step in (1 if ring==0.0 else 8):
+			var spot: Vector2 = at+Vector2.from_angle(-PI*0.25+step*PI*0.25)*ring
+			if frame.has_point(spot) and not Array(_pins).any(func(pin): return pin.distance_to(spot)<16.5):
+				if ring>0.0:
+					_overlay.draw_line(at,spot,Color("#ffd23e"),1.2,true)
+				_pins.append(spot)
+				return spot
+	return at+Vector2(0,-17)
 
 
 func _draw_landmarks(chart: Rect2) -> void:
@@ -983,6 +1011,7 @@ func _draw_landmarks(chart: Rect2) -> void:
 			_overlay.draw_circle(point,7.5,PANEL_COLOR)
 			_overlay.draw_arc(point,7.5,0,TAU,24,style[2],1.2,true)
 			Pins.draw(_overlay,point,kind,style[2])
+			_pins.append(point)
 			if expanded and point.distance_to(cursor)<10:
 				hover = style[0]
 	if not hover.is_empty():
@@ -1281,7 +1310,7 @@ func _draw_tabs(_chart_area: Rect2) -> void:
 ## Rundes Zeichen: ? für neue Aufträge, ! für laufende.
 func _sign(at: Vector2, text: String, big := false) -> void:
 	var yellow := Color("#ffd23e")
-	var radius := 11.0 if big else 8.5
+	var radius := 11.0 if big else 6.6 if text=="?" and _span>850.0 else 8.5
 	_overlay.draw_circle(at,radius+1.6,Color("#17130a"))
 	_overlay.draw_circle(at,radius,yellow if text=="!" else Color("#2a2410"))
 	_overlay.draw_arc(at,radius,0,TAU,24,yellow,1.6,true)
@@ -1313,11 +1342,18 @@ func _draw_quests(chart: Rect2) -> void:
 			var at := chart.get_center()+(place-_center)*chart.size.x/_span
 			if not chart.grow(-10).has_point(at):
 				continue
-			var cell := Vector2i((at/9.0).floor())
-			used[cell] = used.get(cell,[])+[quests.person(id).name]
-			_sign(at,"?")
-			if at.distance_to(cursor)<12.0:
-				caption = ", ".join(used[cell])
+			# Mehrere Leute am selben Ort teilen sich ein Zeichen.
+			var same: Variant = null
+			for spot: Vector2 in used.keys():
+				if used[spot].at.distance_to(at)<9.0:
+					same = spot
+			if same==null:
+				same = _beside_pins(at,chart.grow(-10))
+				used[same] = {"at":at,"names":[]}
+				_sign(same,"?")
+			used[same].names.append(quests.person(id).name)
+			if same.distance_to(cursor)<12.0:
+				caption = ", ".join(used[same].names)
 	if expanded and world.undercity._entry.is_finite():
 		var stairs := chart.get_center()+(Vector2(world.undercity._entry.x,world.undercity._entry.z)-_center)*chart.size.x/_span
 		if chart.grow(-10).has_point(stairs):
@@ -1345,6 +1381,7 @@ func _draw_quests(chart: Rect2) -> void:
 		if not inset.has_point(at) and (expanded or id!=quests.tracked):
 			continue
 		at = at.clamp(inset.position,inset.end)
+		at = _beside_pins(at,inset.grow(1.0))
 		_sign(at,"!",id==quests.tracked)
 		if expanded and at.distance_to(cursor)<13.0:
 			caption = "%s · %s" % [quest.title,quests.state_text(quest)]

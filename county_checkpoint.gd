@@ -141,6 +141,7 @@ static func restore_character(player,data: Dictionary) -> void:
 	player.health = data.health
 	player.hud.health = data.health
 	gear.inventory.slots.assign(data.slots)
+	gear.inventory.stack_medicine()
 	gear.outfit.merge(data.outfit,true)
 	# Ältere Spielstände kannten noch die Kleidung aus dem Charaktereditor.
 	if not data.get("rags",false) and player.appearance.has("boxers"):

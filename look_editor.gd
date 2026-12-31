@@ -18,6 +18,8 @@ var look := {}
 var outfit := {}
 var dyes := {}
 var staff := false
+## Roboter oder Auftraggeber: Kopf bleibt, nur Kleidung, Ausrüstung und Farbe ändern sich.
+var fixed := ""
 var _page := "face"
 var _title := Label.new()
 var _name := LineEdit.new()
@@ -112,7 +114,7 @@ func open(title: String, name_of: String, appearance: Dictionary, for_staff := f
 	_note.text = ""
 	_turn = 0.35
 	_zoom = 0.75
-	_page = "face"
+	_page = "face" if fixed=="" else "ready"
 	show()
 	_fill()
 	_rebuild()
@@ -169,9 +171,9 @@ func _fill() -> void:
 		for child in box.get_children():
 			child.queue_free()
 	for entry in PAGES:
-		if entry[0] in ["wear","ready"] and not staff:
+		if entry[0] in ["wear","ready"] and not staff or fixed!="" and entry[0]!="ready":
 			continue
-		_button(_tabs,entry[1],_show.bind(entry[0]),_page==entry[0]).alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_button(_tabs,entry[1] if fixed=="" else "Ausstattung",_show.bind(entry[0]),_page==entry[0]).alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if look.has("merchant") and _page not in ["ready","wear"]:
 		_head("Fertiger Kopf")
 		var hint := Label.new()
@@ -302,6 +304,9 @@ func _clothes() -> void:
 
 func _ready_made() -> void:
 	var sets: Array = look.get("sets",[])
+	if fixed!="":
+		_fixed_parts(sets)
+		return
 	_head("Köpfe")
 	var flow := _grid()
 	_button(flow,"Eigenes Gesicht",func(): _own_face(); _changed(),not look.has("merchant"))
@@ -330,6 +335,38 @@ func _ready_made() -> void:
 		_changed())
 
 
+## Körper, Ausrüstung und Farbe bei festem Kopf.
+func _fixed_parts(sets: Array) -> void:
+	var body := ""
+	var gear := ""
+	for entry: String in sets:
+		if Looks.BODIES.has(entry):
+			body = entry
+		elif Looks.GEARS.has(entry):
+			gear = entry
+	var wear := func(next_body: String, next_gear: String) -> void:
+		look.sets = [fixed] if next_body=="" else [fixed+":Kopf",next_body]
+		if next_gear!="":
+			look.sets.append(next_gear)
+		_changed()
+	if not Looks.ROBOTS.has(fixed):
+		_head("Kleidung")
+		var bodies := _grid()
+		for id: String in Looks.BODIES:
+			_button(bodies,Looks.BODIES[id],func(): wear.call(id,gear),id==body)
+	_head("Ausrüstung")
+	var gears := _grid()
+	for id: String in Looks.GEARS:
+		_button(gears,Looks.GEARS[id],func(): wear.call(body,id),id==gear)
+	if Looks.ROBOTS.has(fixed) or body!="":
+		_head("Lackierung" if Looks.ROBOTS.has(fixed) else "Stofffarbe")
+		_swatches(preload("res://paint_kit.gd").SWATCHES,Color(look.tints.get("gang","#9c2a30")),func(tint: Color):
+			look.tints.gang = "#"+tint.to_html(false)
+			if not Looks.ROBOTS.has(fixed):
+				look.tints.dark = "#"+tint.darkened(0.55).to_html(false)
+			_changed())
+
+
 func _mix(place: int, id: String) -> void:
 	if not look.has("merchant"):
 		var skin := "#"+Profiles.color(look,"skin").to_html(false)
@@ -345,6 +382,10 @@ func _mix(place: int, id: String) -> void:
 
 
 func _shuffle(woman: bool) -> void:
+	if fixed!="":
+		look.tints.gang = str(preload("res://paint_kit.gd").SWATCHES.pick_random())
+		_changed()
+		return
 	var boxers := int(look.get("boxers",0))
 	look = Looks.random(woman)
 	if not staff:

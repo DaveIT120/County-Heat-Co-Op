@@ -3,7 +3,6 @@ extends RefCounted
 ## dazu feinere Gesichter und eigene Farben. Gilt für Spieler (county_profiles.gd) und angeheuerte Leute (staff.gd).
 
 const Rig := preload("res://merchant_rig.gd")
-const FILE := "res://models/looks.glb"
 const SHEET := "res://textures/look_icons.png"
 const ICON := 96
 const COLUMNS := 14
@@ -55,6 +54,7 @@ const HEAD_NAMES := {"h_klappe":"Augenklappe","h_stahl":"Stahlgebiss","h_irokese
 	"m_shogun":"Fußsoldat","m_disko":"Disko","m_splitter":"Butler","m_treibjagd":"Jäger","m_contessa":"Türsteher","m_schrott":"Schrauber","m_ratten":"Ratte","m_frost":"Eis","m_puppe":"Puppe","m_beton":"Bauarbeiter","m_zahnarzt":"OP-Haube",
 	"m_napalm":"Schutzbrille","m_bulldogge":"Bulldogge","m_metzger":"Schwein","m_tornado":"Luchador","m_taucher":"Taucher","m_imkerin":"Imker","m_blattgold":"Goldbrille"}
 const BODIES := {"":"Eigene Kleidung","b_anzug":"Anzug","b_smoking":"Smoking","b_samt":"Samtjacke","b_dame":"Abendkleid","b_leder":"Lederjacke","b_kutte":"Kutte","b_tank":"Tanktop","b_weste":"Weste","b_mantel":"Mantel","b_pelz":"Pelz","b_daune":"Daunenjacke","b_swat":"Einsatzweste","b_streife":"Streifenuniform"}
+const ROBOTS := {"r_wache":"Wachroboter „Sieglinde“","r_panzer":"Kampfroboter „Ofen“","r_diener":"Butlerroboter „Jeeves 3“"}
 const GEARS := {"":"Nichts","x_schlaeger":"Schläger auf dem Rücken","x_axt":"Axt","x_macheten":"Macheten","x_kette":"Kette","x_knochen":"Knochen","x_patronen":"Patronengurt","x_schal":"Schal"}
 
 static var _raw := {}
@@ -105,8 +105,9 @@ static func detail(appearance: Dictionary) -> Dictionary:
 
 
 static func _fetch() -> void:
-	if _raw.is_empty() and Rig.available() and ResourceLoader.exists(FILE):
-		Rig._open(FILE,func(label: String, mesh: Mesh, at: Transform3D): _raw[label] = [mesh,at])
+	if _raw.is_empty() and Rig.available():
+		Rig._fetch()
+		_raw = Rig._raw
 
 
 ## Mehrere Stücke eines Gelenks als ein Mesh mit einer Oberfläche.

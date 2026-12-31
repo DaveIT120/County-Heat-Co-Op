@@ -21,6 +21,7 @@ func setup(host: Node3D, house: String, entry: Dictionary, spec: Array) -> void:
 	storage.inventory.width = spec[0]
 	storage.inventory.height = spec[1]
 	storage.inventory.slots.assign(entry.get("slots",[]).duplicate(true))
+	storage.inventory.stack_medicine()
 	global_position = entry.at
 	if multiplayer.is_server():
 		storage.changed.connect(_keep)

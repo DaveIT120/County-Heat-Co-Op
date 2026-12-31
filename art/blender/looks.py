@@ -838,7 +838,102 @@ irezumi("iro_koi", "#1f4a7a", "#e8e2d2", koi)
 irezumi("iro_hannya", "#3a1f45", "#b3202a", hannya)
 
 
-for make in ALL:
+# ==================================================================== Roboter (ganze Figuren für merchant_rig.gd)
+def robot(name, hull, dark, joint, eye, head):
+    """Beine und Arme aus Platten über sichtbaren Gelenken, die Bandenfarbe ist die Lackierung."""
+    f = Figure(name)
+    f.box("Becken", (0.300, 0.150, 0.210), (0, 0.000, 0), dark, 0.016)
+    f.box("Becken", (0.340, 0.070, 0.240), (0, 0.040, 0), hull, 0.014)
+    f.box(T, (0.250, 0.120, 0.180), (0, 0.090, 0), joint, 0.010)
+    for i in range(3):
+        f.box(T, (0.262, 0.016, 0.192), (0, 0.055 + i * 0.034, 0), dark, 0.003)
+    f.box(T, (0.450, 0.240, 0.270), (0, 0.295, 0), hull, 0.034)
+    f.box(T, (0.250, 0.150, 0.020), (0, 0.300, -0.140), dark, 0.012)
+    f.box(T, (0.070, 0.070, 0.016), (0, 0.300, -0.152), eye, 0.010)
+    f.box(T, (0.300, 0.200, 0.080), (0, 0.290, 0.160), dark, 0.016)
+    for x in (-1, 1):
+        f.box(T, (0.050, 0.150, 0.050), (x * 0.090, 0.300, 0.210), joint, 0.010)
+        f.cyl(T, 0.014, 0.010, (x * 0.190, 0.380, -0.137), STEEL, 'Z', 6)
+        f.cyl(T, 0.014, 0.010, (x * 0.190, 0.215, -0.137), STEEL, 'Z', 6)
+    f.box(T, (0.090, 0.130, 0.090), (0, 0.470, 0), joint, 0.008)
+    for s, n in ((-1, "L"), (1, "R")):
+        o, u, q, h = "Oberarm" + n, "Unterarm" + n, "Oberschenkel" + n, "Schienbein" + n
+        f.box(o, (0.180, 0.110, 0.190), (s * 0.012, 0.000, 0), hull, 0.026)
+        f.box(o, (0.080, 0.190, 0.080), (0, -0.090, 0), joint, 0.008)
+        f.box(o, (0.120, 0.100, 0.130), (0, -0.110, 0), dark, 0.012)
+        f.box(u, (0.096, 0.050, 0.096), (0, -0.010, 0), joint, 0.010)
+        f.box(u, (0.132, 0.165, 0.138), (0, -0.105, 0), hull, 0.018)
+        f.box(u, (0.112, 0.080, 0.110), (0, -0.226, -0.005), dark, 0.012)
+        for i in range(3):
+            f.box(u, (0.028, 0.040, 0.040), (-0.036 + i * 0.036, -0.276, -0.016), joint, 0.005)
+        f.box(q, (0.100, 0.330, 0.120), (0, -0.165, 0), joint, 0.010)
+        f.box(q, (0.156, 0.220, 0.190), (0, -0.150, -0.004), hull, 0.020)
+        f.box(h, (0.090, 0.300, 0.100), (0, -0.140, 0), joint, 0.010)
+        f.box(h, (0.140, 0.200, 0.170), (0, -0.180, -0.006), hull, 0.020)
+        f.box(h, (0.100, 0.060, 0.050), (0, -0.030, -0.080), dark, 0.012)
+        f.box(h, (0.160, 0.076, 0.290), (0, -0.370, -0.050), dark, 0.016)
+        f.box(h, (0.164, 0.026, 0.296), (0, -0.406, -0.050), SOLE, 0.004)
+    head(f, hull, dark, joint, eye)
+    return f
+
+
+def r_wache():
+    """Wachroboter: ein Sehschlitz, Schulterlicht, Antenne."""
+    def head(f, hull, dark, joint, eye):
+        f.box(K, (0.240, 0.200, 0.230), (0, 0.160, 0), hull, 0.030)
+        f.box(K, (0.250, 0.060, 0.060), (0, 0.180, -0.092), dark, 0.010)
+        f.box(K, (0.190, 0.020, 0.010), (0, 0.180, -0.124), eye, 0.003)
+        f.box(K, (0.150, 0.050, 0.030), (0, 0.090, -0.108), dark, 0.008)
+        for i in range(4):
+            f.box(K, (0.012, 0.036, 0.008), (-0.045 + i * 0.030, 0.090, -0.124), joint, 0.001)
+        f.bar(K, (0.100, 0.250, 0.050), (0.116, 0.400, 0.070), 0.010, 0.010, joint)
+        f.box(K, (0.018, 0.018, 0.018), (0.117, 0.405, 0.071), eye, 0.004)
+        for x in (-1, 1):
+            f.box(K, (0.030, 0.090, 0.090), (x * 0.130, 0.160, 0.010), dark, 0.012)
+    f = robot("r_wache", M("metal", TWO), M("metal", "#30363b"), M("metal", "#8a9398"), M("glow", "#46d8ff"), head)
+    f.box(T, (0.060, 0.040, 0.070), (-0.190, 0.440, -0.060), M("metal", "#30363b"), 0.008)
+    f.box(T, (0.044, 0.028, 0.010), (-0.190, 0.440, -0.098), M("glow", "#fff3c4"), 0.003)
+
+
+def r_panzer():
+    """Kampfroboter: dicke Schultern, zwei rote Augen, Munitionsgurt."""
+    def head(f, hull, dark, joint, eye):
+        f.box(K, (0.260, 0.150, 0.240), (0, 0.140, 0.010), hull, 0.024)
+        f.box(K, (0.230, 0.070, 0.200), (0, 0.226, 0.020), dark, 0.018)
+        for x in (-1, 1):
+            f.box(K, (0.058, 0.026, 0.016), (x * 0.060, 0.160, -0.114), eye, 0.004, (0, 0, -x * 0.28))
+            f.box(K, (0.030, 0.070, 0.180), (x * 0.146, 0.150, 0.0), dark, 0.010)
+        f.box(K, (0.180, 0.052, 0.060), (0, 0.082, -0.100), dark, 0.012)
+        for i in range(5):
+            f.box(K, (0.018, 0.026, 0.008), (-0.060 + i * 0.030, 0.082, -0.132), STEEL, 0.002)
+    f = robot("r_panzer", M("metal", TWO), M("metal", "#23282b"), M("metal", "#6d767b"), M("glow", "#ff3b2a"), head)
+    for s, n in ((-1, "L"), (1, "R")):
+        f.box("Oberarm" + n, (0.220, 0.090, 0.250), (s * 0.030, 0.060, 0), M("metal", TWO), 0.030)
+        f.box("Oberarm" + n, (0.060, 0.014, 0.252), (s * 0.030, 0.104, 0), M("neutral", "#e8c33a"), 0.002)
+    f.shells(T, (0.170, 0.390, -0.150), (-0.165, 0.180, -0.156), 9, BRASS, STEEL)
+
+
+def r_diener():
+    """Butlerroboter: Bildschirmgesicht, Fliege, Schürze."""
+    def head(f, hull, dark, joint, eye):
+        f.box(K, (0.260, 0.210, 0.200), (0, 0.166, 0), hull, 0.036)
+        f.box(K, (0.220, 0.160, 0.020), (0, 0.166, -0.098), M("gloss", "#0d1417"), 0.014)
+        for x in (-1, 1):
+            f.box(K, (0.034, 0.044, 0.006), (x * 0.048, 0.184, -0.110), eye, 0.006)
+            f.bar(K, (x * 0.018, 0.122, -0.110), (x * 0.044, 0.134, -0.110), 0.010, 0.006, eye)
+            f.box(K, (0.026, 0.070, 0.070), (x * 0.138, 0.166, 0.0), dark, 0.012)
+        f.box(K, (0.040, 0.010, 0.006), (0, 0.118, -0.110), eye, 0.002)
+        f.box(K, (0.060, 0.024, 0.060), (0, 0.284, 0), dark, 0.008)
+    f = robot("r_diener", M("gloss", "#eef0ec"), M("nylon", "#1d2226"), M("metal", "#a9b1b5"), M("glow", "#7dffc0"), head)
+    red = M("gloss", TWO)
+    for x in (-1, 1):
+        f.plate(T, [(0, 0.418), (x * 0.075, 0.448), (x * 0.075, 0.382), (0, 0.404)], 0.026, -0.150, red, 0.003)
+    f.box(T, (0.028, 0.032, 0.034), (0, 0.411, -0.150), red, 0.006)
+    f.box("Becken", (0.300, 0.150, 0.016), (0, -0.040, -0.130), WHITE, 0.008)
+
+
+ROBOTS = [r_wache, r_panzer, r_diener]
+for make in ALL + ROBOTS:
     make()
 bpy.context.view_layer.update()
 if BLEND:

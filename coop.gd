@@ -131,6 +131,10 @@ var undercity: Node3D
 var canals: Node3D
 var kuro: Node3D
 var plots: Node3D
+var staff: Node3D
+var raids: Node3D
+var home_tech: Node3D
+var home_panel: PanelContainer
 var climbing: Node3D
 var under_guide: Node3D
 var knockout: Node
@@ -306,6 +310,18 @@ func _ready() -> void:
 	plots = preload("res://plots.gd").new()
 	add_child(plots)
 	plots.setup(self)
+	home_tech = preload("res://home_tech.gd").new()
+	add_child(home_tech)
+	home_tech.setup(self)
+	staff = preload("res://home_staff.gd").new()
+	add_child(staff)
+	staff.setup(self)
+	raids = preload("res://home_raids.gd").new()
+	add_child(raids)
+	raids.setup(self)
+	home_panel = preload("res://home_panel.gd").new()
+	$Interface.add_child(home_panel)
+	home_panel.setup(self,$Interface)
 	climbing = preload("res://climbing.gd").new()
 	add_child(climbing)
 	climbing.setup(self)
@@ -1226,6 +1242,23 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		if not (_active_panel==binding_menu and binding_menu.is_listening()):
 			return
+	# Wer gerade tippt, dem gehören alle Tasten. Nur Escape beendet das Schreiben.
+	var typing := get_viewport().gui_get_focus_owner()
+	if event is InputEventKey and not chat.visible and (typing is LineEdit and typing.is_editing() or typing is TextEdit) and typing.is_visible_in_tree():
+		if event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE:
+			if event.pressed:
+				typing.release_focus()
+			get_viewport().set_input_as_handled()
+		return
+	if _active_panel == home_panel:
+		if event.is_action_pressed("pause_menu"):
+			if home_panel.editor.visible:
+				home_panel.editor.hide()
+				home_panel.editor.closed.emit()
+			else:
+				_show_panel(null)
+			get_viewport().set_input_as_handled()
+		return
 	if furniture.placing():
 		if _active_panel!=null:
 			furniture.cancel()
@@ -1549,6 +1582,7 @@ func _show_panel(panel: Control) -> void:
 	paint_view.visible = panel == paint_view
 	sleep_picker.visible = panel == sleep_picker
 	plan_editor.visible = panel == plan_editor
+	home_panel.visible = panel == home_panel
 	home.visible = panel==home
 	keypad.visible = panel==keypad
 	cables.visible = panel==cables
@@ -1657,6 +1691,12 @@ func open_market(gear: Node, action: StringName) -> void:
 func open_contact(id: String) -> void:
 	_show_panel(phone)
 	phone.open_person(id)
+
+
+## Angeheuerte Leute und Sicherheit (home_panel.gd).
+func open_people(key := "", man := 0) -> void:
+	_show_panel(home_panel)
+	home_panel.open(key,man)
 
 
 func open_remodel(key: String) -> void:
@@ -1874,6 +1914,9 @@ func _start_solo(message: String) -> void:
 	canals.reset_session()
 	kuro.reset_session()
 	plots.reset_session()
+	home_tech.reset_session()
+	staff.reset_session()
+	raids.reset_session()
 	climbing.reset_session()
 	under_guide.reset_session()
 	diving.reset_session()
@@ -1951,6 +1994,9 @@ func _host(peer: ENetMultiplayerPeer = null) -> void:
 	canals.reset_session()
 	kuro.reset_session()
 	plots.reset_session()
+	home_tech.reset_session()
+	staff.reset_session()
+	raids.reset_session()
 	climbing.reset_session()
 	under_guide.reset_session()
 	diving.reset_session()
@@ -2029,6 +2075,9 @@ func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
 	canals.reset_session()
 	kuro.reset_session()
 	plots.reset_session()
+	home_tech.reset_session()
+	staff.reset_session()
+	raids.reset_session()
 	climbing.reset_session()
 	under_guide.reset_session()
 	diving.reset_session()
@@ -2300,6 +2349,7 @@ func _roster_ready(roster: Array) -> void:
 		canals.sync_peer(peer_id)
 		kuro.sync_peer(peer_id)
 		plots.sync_peer(peer_id)
+		raids.sync_peer(peer_id)
 		gangs.sync_peer(peer_id)
 		races._share_heirs.rpc_id(peer_id,races.heirs)
 		military_base.sync_peer(peer_id)

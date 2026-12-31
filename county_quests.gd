@@ -40,6 +40,8 @@ func reset_session() -> void:
 	offers.clear()
 	active.clear()
 	tracked = ""
+	_led = []
+	_told.clear()
 	_asked.clear()
 	_show_finds()
 
@@ -189,6 +191,12 @@ func badge(node: Node3D, id: String, height: float) -> void:
 
 ## Wo die Figur heute zu finden ist, INF wenn unbekannt.
 func whereabouts(id: String) -> Vector2:
+	var home: String = world.staff.lives_at(id) if world.staff else ""
+	if home!="":
+		var man: Dictionary = world.staff.of(home).filter(func(one): return one.model==id)[0]
+		var house := world.city.get_node_or_null(NodePath(home)) as Node3D
+		if not man.points.is_empty() or house:
+			return _flat(man.points[0] if not man.points.is_empty() else house.global_position)
 	var place: String = person(id).get("place","")
 	if place=="bar":
 		return _flat(world.bar.building.global_position) if is_instance_valid(world.bar.building) else Vector2.INF
@@ -499,12 +507,44 @@ func track(id: String) -> void:
 	if not active.has(id):
 		return
 	tracked = id
-	var quest: Dictionary = active[id]
-	var goal := Vector2(quest.x,quest.z)
-	if quest.ready:
-		goal = whereabouts(id)
-	if goal.is_finite():
-		world.waypoints.place(goal,true)
+	_led = []
+	_lead()
+
+
+## Wohin die Spur zuletzt zeigte: [Auftrag, Ziel, fertig]
+var _led := []
+
+
+func goal_of(id: String) -> Vector2:
+	var quest: Dictionary = active.get(id,{})
+	return Vector2.INF if quest.is_empty() else whereabouts(id) if quest.ready else Vector2(quest.x,quest.z)
+
+
+## Neuer Schritt, Ziel weitergezogen oder Auftrag fertig: Die Spur zieht mit, zum Schluss zurück zum Auftraggeber.
+func _lead() -> void:
+	if tracked=="" and world.in_game:
+		# Nichts verfolgt, aber gerade etwas fertig geworden: dann dorthin.
+		for id: String in active:
+			if active[id].ready and not world.waypoints.marker.is_finite() and not _told.has(id):
+				tracked = id
+	for id: String in _told.keys():
+		if not active.has(id):
+			_told.erase(id)
+	if not active.has(tracked):
+		_led = []
+		return
+	var ready: bool = active[tracked].ready
+	if ready:
+		_told[tracked] = true
+	var goal := goal_of(tracked)
+	if not goal.is_finite() or not _led.is_empty() and _led[0]==tracked and _led[2]==ready and goal.distance_to(_led[1])<(6.0 if ready else 12.0):
+		return
+	_led = [tracked,goal,ready]
+	world.waypoints.place(goal,true)
+
+
+## Fertige Aufträge, zu denen die Spur schon einmal geführt hat.
+var _told := {}
 
 
 func _announce(text: String, follow := "") -> void:
@@ -546,9 +586,9 @@ func _receive(next_offers: Dictionary, next_active: Dictionary) -> void:
 		if world.waypoints.quest:
 			world.waypoints.clear()
 	for id in active:
-		# Fertig: Die Spur führt jetzt zum Auftraggeber.
-		if id==tracked and (not before.has(id) or active[id].ready and not before[id].ready):
+		if id==tracked and not before.has(id):
 			track(id)
+	_lead()
 	_show_finds()
 	if world.phone and world.phone.visible:
 		world.phone.refresh_people()
@@ -564,6 +604,7 @@ func _physics_process(delta: float) -> void:
 	if _tick>0.0 or not world.in_game:
 		return
 	_tick = 0.5
+	_lead()
 	if not multiplayer.is_server():
 		return
 	var changed := false

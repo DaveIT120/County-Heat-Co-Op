@@ -57,7 +57,7 @@ var _bright: StandardMaterial3D
 
 
 static func needs(item: String) -> bool:
-	return item not in READY_MADE
+	return item not in READY_MADE and not item.begins_with("sec_")
 
 
 static func technical(item: String) -> bool:

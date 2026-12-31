@@ -42,6 +42,28 @@ func count(item: StringName) -> int:
 	return quantity
 
 
+## Verbände, Erste Hilfe und Stims liegen gestapelt, egal woher sie stammen.
+static func medicine(item: StringName) -> bool:
+	return item in [&"bandage",&"first_aid"] or str(item).begins_with("stim_")
+
+
+## Einzelne Stücke aus älteren Spielständen zusammenlegen.
+func stack_medicine() -> void:
+	for index in range(slots.size()-1,0,-1):
+		var slot := slots[index]
+		if not medicine(slot.item) or belted(slot):
+			continue
+		var most: int = Catalog.item(slot.item).stack
+		for earlier in index:
+			var other := slots[earlier]
+			if other.item==slot.item and not belted(other) and other.get("seller",0)==slot.get("seller",0):
+				var moved := mini(int(slot.quantity),maxi(0,most-int(other.quantity)))
+				other.quantity += moved
+				slot.quantity -= moved
+		if slot.quantity<=0:
+			slots.remove_at(index)
+
+
 func used_cells() -> int:
 	var used := 0
 	for slot in slots:
@@ -54,10 +76,12 @@ func capacity_for(item: StringName, provenance: Variant = null, seller := 0) -> 
 	var spec := Catalog.item(item)
 	if spec.is_empty() or (not allow_bulky and Catalog.Valuables.bulky(item)):
 		return 0
-	var stack: int = spec.stack if Catalog.AMMO.has(item) or item == &"lockpick" else 1
+	var stack: int = spec.stack if Catalog.AMMO.has(item) or item == &"lockpick" or medicine(item) else 1
+	if medicine(item):
+		provenance = {}
 	var space := 0
 	for slot in slots:
-		if slot.item == item and (provenance==null or slot.get("provenance",{})==provenance) and slot.get("seller",0)==seller:
+		if slot.item == item and (provenance==null or (slot.get("provenance",{})==provenance or medicine(item))) and slot.get("seller",0)==seller:
 			space += maxi(0, stack - int(slot.quantity))
 	if belt_free.is_valid() and belt_free.call(item):
 		space += 1
@@ -76,10 +100,12 @@ func add(item: StringName, quantity: int, provenance := {}, seller := 0) -> int:
 	var spec := Catalog.item(item)
 	if spec.is_empty() or quantity <= 0 or (not allow_bulky and Catalog.Valuables.bulky(item)):
 		return 0
-	var stack: int = spec.stack if Catalog.AMMO.has(item) or item == &"lockpick" else 1
+	var stack: int = spec.stack if Catalog.AMMO.has(item) or item == &"lockpick" or medicine(item) else 1
+	if medicine(item):
+		provenance = {}
 	var remains := quantity
 	for slot in slots:
-		if slot.item == item and slot.get("provenance",{}) == provenance and slot.get("seller",0)==seller:
+		if slot.item == item and (slot.get("provenance",{}) == provenance or medicine(item)) and slot.get("seller",0)==seller:
 			var placed := mini(remains, maxi(0, stack - int(slot.quantity)))
 			slot.quantity += placed
 			remains -= placed

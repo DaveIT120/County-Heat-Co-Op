@@ -11,6 +11,8 @@ const FILE := "res://models/merchants.glb"
 ## Bosse der Viertel, gleicher Aufbau. Ihre Teile werden erst verbacken, wenn sie gebraucht werden.
 const BOSS_FILE := "res://models/bosses.glb"
 const GANG_FILE := "res://models/gangs.glb"
+## Frisuren, Schmuck und Roboter (looks.gd).
+const LOOK_FILE := "res://models/looks.glb"
 ## Platzhalterfarben im Baukasten (art/blender/gangs.py).
 const DYES := {"010203":"skin","020304":"hair","030405":"gang","040506":"dark"}
 const LAYERS := {"skin":1,"hair":2,"cotton":3,"denim":4,"wool":5,"leather":6,"nylon":7,"rubber":8,"knit":9,"neutral":0,"metal":20,"gloss":30,"glow":40}
@@ -90,7 +92,7 @@ static func _special(label: String, tints := {}) -> ArrayMesh:
 static func _fetch() -> void:
 	if not _raw.is_empty():
 		return
-	for file in [BOSS_FILE,GANG_FILE]:
+	for file in [BOSS_FILE,GANG_FILE,LOOK_FILE]:
 		if ResourceLoader.exists(file):
 			_open(file,func(piece: String, mesh: Mesh, at: Transform3D): _raw[piece] = [mesh,at])
 
@@ -153,7 +155,7 @@ func dress(model: Node3D, merchant: StringName, appearance := {}) -> void:
 			continue
 		if mesh.get_parent()==model._head and mesh.mesh is BoxMesh:
 			var size: Vector3 = (mesh.mesh as BoxMesh).size
-			if [Face.EYE_WHITE,Face.IRIS,Face.BROW,Face.MOUTH].any(func(kept: Vector3): return size.is_equal_approx(kept)):
+			if not str(_sets[0]).begins_with("r_") and [Face.EYE_WHITE,Face.IRIS,Face.BROW,Face.MOUTH].any(func(kept: Vector3): return size.is_equal_approx(kept)):
 				continue
 		mesh.hide()
 	var pivots := {"Becken":model._hips,"Rumpf":model._torso,"Kopf":model._head,
@@ -175,8 +177,13 @@ func dress(model: Node3D, merchant: StringName, appearance := {}) -> void:
 
 func _attach(piece: String, parent: Node3D, at := Vector3.ZERO) -> MeshInstance3D:
 	var made: MeshInstance3D = null
-	for set_name: String in _sets:
-		var mesh: ArrayMesh = _special("%s_%s" % [set_name,piece],_tints) if _boss else _parts.get("%s_%s" % [set_name,piece])
+	for entry: String in _sets:
+		# „vito:Kopf“ nimmt nur dieses eine Teil, damit ein bekannter Kopf auf einem anderen Körper sitzen kann.
+		var set_name := entry.get_slice(":",0)
+		if entry.contains(":") and entry.get_slice(":",1)!=piece:
+			continue
+		var label := "%s_%s" % [set_name,piece]
+		var mesh: ArrayMesh = _parts[label] if _parts.has(label) else _special(label,_tints)
 		if mesh:
 			made = _hang(mesh,piece,parent,at)
 	return made

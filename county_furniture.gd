@@ -51,11 +51,29 @@ const STOCK := {
 	"tv":["Fernseher",145,Vector3(1.030,0.650,0.280),"Elektronik"],
 	"radio":["Radio",48,Vector3(0.420,0.260,0.170),"Elektronik"],
 	"computer":["PC mit Bildschirm",180,Vector3(0.750,0.490,0.400),"Elektronik"],
+	"sec_camera":["Überwachungskamera",350,Vector3(0.20,0.24,0.36),"Sicherheit"],
+	"sec_dome":["Rundumkamera",800,Vector3(0.30,0.26,0.30),"Sicherheit"],
+	"sec_microphone":["Geräuschmelder",250,Vector3(0.24,0.24,0.12),"Sicherheit"],
+	"sec_motion":["Bewegungsmelder",300,Vector3(0.14,0.22,0.12),"Sicherheit"],
+	"sec_siren":["Alarmsirene",280,Vector3(0.30,0.34,0.14),"Sicherheit"],
+	"sec_bolt":["Panzerriegel",450,Vector3(0.34,0.16,0.08),"Sicherheit"],
+	"sec_tripwire":["Stolperdraht",60,Vector3(1.20,0.03,0.30),"Sicherheit"],
+	"sec_plate":["Druckplatte",300,Vector3(1.10,0.03,0.84),"Sicherheit"],
+	"sec_blinker":["Laserschranke",900,Vector3(1.20,0.03,0.20),"Sicherheit"],
+	"sec_shock":["Stromgitter",1400,Vector3(1.10,0.03,0.90),"Sicherheit"],
+	"sec_shutter":["Rollgitter",1800,Vector3(1.30,0.03,0.26),"Sicherheit"],
+	"sec_fogger":["Nebelkanone",1200,Vector3(0.42,0.24,0.28),"Sicherheit"],
+	"sec_gas":["Gasdüse",1600,Vector3(0.20,0.16,0.20),"Sicherheit"],
+	"sec_drone":["Wachdrohne",4500,Vector3(0.44,0.40,0.44),"Sicherheit"],
+	"sec_turret":["Selbstschussanlage",5500,Vector3(0.34,0.36,0.40),"Sicherheit"],
 }
 ## Bestellungen, die gleichzeitig unterwegs sein dürfen, und wie viel in ein Haus passt.
 const MAX_ORDERS := 6
 ## Hängt an der Wand oder unter der Decke statt zu stehen.
-const MOUNT := {"light_switch":"wall","weapon_wall":"wall","ceiling_lamp":"ceiling"}
+const MOUNT := {"light_switch":"wall","weapon_wall":"wall","ceiling_lamp":"ceiling","sec_camera":"wall","sec_microphone":"wall","sec_motion":"wall","sec_siren":"wall","sec_bolt":"wall",
+	"sec_dome":"ceiling","sec_fogger":"ceiling","sec_gas":"ceiling","sec_turret":"ceiling","sec_drone":"ceiling"}
+## Gehört in einen Türrahmen (home_tech.gd).
+const DOORWAY := ["sec_tripwire","sec_plate","sec_blinker","sec_shock","sec_shutter"]
 const MAX_PLACED := 160
 const GRID := 0.25
 const TURN := PI/12.0
@@ -801,6 +819,8 @@ func _install(peer: int, key: String, item: String, at: Vector3, yaw: float) -> 
 		ready_made[item] = int(ready_made[item])-1
 	elif Assembly.needs(item) and int(owner.get("skill",{}).get(item,0))<2:
 		entry.raw = true
+	if item in DOORWAY:
+		entry.wide = world.home_tech.door_width(at,world.city.get_node(NodePath(key)).global_rotation.y+yaw)
 	placed.append(entry)
 	owner.furniture = placed
 	_sync()
@@ -887,6 +907,8 @@ func _clear(actor: CharacterBody3D, key: String, item: String, at: Vector3, yaw:
 	var floor := space.intersect_ray(below)
 	if floor.is_empty() or floor.normal.y<0.9:
 		return false
+	if item in DOORWAY:
+		return true
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(maxf(0.05,dims.x-0.03),maxf(0.02,dims.y-0.05),maxf(0.05,dims.z-0.03))
 	var query := PhysicsShapeQueryParameters3D.new()
@@ -966,9 +988,15 @@ func _aim_ghost(actor: CharacterBody3D) -> void:
 	_grid.visible = _ghost.visible
 	if ground.is_empty():
 		return
+	var stretch := 1.0
+	if _build_mode.item in DOORWAY:
+		var fitted: Array = world.home_tech.fit_door(ground.position,site.global_rotation.y,actor.global_position)
+		ground.position = fitted[0]
+		_build_mode.yaw = wrapf(fitted[1]-site.global_rotation.y,-PI,PI)
+		stretch = fitted[2]/1.2
 	_build_mode.at = ground.position
 	_build_mode.ok = _clear(actor,_build_mode.key,_build_mode.item,ground.position,_build_mode.yaw)
-	_ghost.global_transform = Transform3D(Basis(Vector3.UP,site.global_rotation.y+float(_build_mode.yaw)),ground.position+Vector3.UP*0.005)
+	_ghost.global_transform = Transform3D(Basis(Vector3.UP,site.global_rotation.y+float(_build_mode.yaw)).scaled_local(Vector3(stretch,1,1)),ground.position+Vector3.UP*0.005)
 	_ghost_skin.albedo_color = Color(0.28,1.0,0.60,0.42) if _build_mode.ok else Color(1.0,0.30,0.25,0.42)
 	var cell := site.to_local(ground.position)
 	cell.x = snappedf(cell.x,GRID)
@@ -1109,7 +1137,9 @@ func _furnish(site: Node3D, entry: Dictionary) -> Node3D:
 		_kit(model,entry.item)
 		Props.solid_box(prop,Vector3(maxf(dims.x,0.4),minf(dims.y,0.55),maxf(dims.z,0.3)),Vector3.UP*minf(dims.y,0.55)*0.5)
 	else:
+		world.home_tech.measure(model,prop,entry)
 		_build(model,entry.item,Props.material("#81604b"),Props.material("#726271"))
+		world.home_tech.placed(prop,String(site.name),entry)
 		Props.solid_box(prop,dims,Vector3.UP*dims.y*0.5)
 	if absf(world.clock.seconds()-float(entry.built))<1.6:
 		model.scale = Vector3(1,0.08,1)
@@ -1156,6 +1186,9 @@ func _bulb(parent: Node3D, radius: float, at: Vector3) -> void:
 
 func _build(parent: Node3D,item: String,wood: Material,fabric: Material) -> void:
 	var dims: Vector3 = STOCK[item][2]
+	if item.begins_with("sec_"):
+		world.home_tech.build(parent,item)
+		return
 	match item:
 		"chair","table","coffee_table","side_table","desk","workbench","bench","office_chair","stool":
 			var height := 0.46 if item in ["chair","office_chair"] else dims.y

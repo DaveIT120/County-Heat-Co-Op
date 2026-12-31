@@ -121,6 +121,7 @@ func _build_home() -> void:
 	_app_tile(more,"Garage",Color("#b4562c"),&"car",func(): world.car_manager.open())
 	_app_tile(more,"Web",Color("#4b6f9b"),&"web",_show_web)
 	_app_tile(more,"Estates",Color("#986234"),&"store",_show_estates)
+	_app_tile(more,"Leute",Color("#8a3f5c"),&"contacts",func(): world.open_people())
 	_app_tile(more,"Licht",Color("#b98a2e"),&"light",_toggle_light)
 
 
@@ -277,6 +278,7 @@ func _fill_loadouts() -> void:
 	_loadout_name = LineEdit.new()
 	_loadout_name.placeholder_text = "Name, z. B. Nachtschicht"
 	_loadout_name.max_length = 24
+	_loadout_name.keep_editing_on_text_submit = true
 	_loadout_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fresh.add_child(_loadout_name)
 	var keep := _button("Jetziges speichern",func():
