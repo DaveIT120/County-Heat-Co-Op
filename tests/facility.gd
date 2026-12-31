@@ -55,7 +55,7 @@ func run() -> void:
 		for t in site.teslas: await stand(1,t[0]-t[1]); p._view_yaw = atan2(-float(t[1].x),-float(t[1].y)); await frames(20); await shot("tesla"); break
 		for h in site.holes: await stand(1,h); p._view_yaw = atan2(-float(site.holes[h].x),-float(site.holes[h].y)); await frames(20); await shot("loch"); break
 	# Kreaturen
-	f.crew.clear(); await frames(5); f._events.clear(); var hall := Vector2i.ZERO
+	f.run.objects = []; f.crew.clear(); await frames(5); f._events.clear(); var hall := Vector2i.ZERO
 	for i in site.rooms.size():
 		if site.kinds[i].kind in ["halt_a","lager","kantine","leer_a","halt_x"]: hall = site._near_floor(site.rooms[i].get_center()); break
 	if hall==Vector2i.ZERO: hall = site._near_floor(site.rooms[0].get_center())
@@ -66,8 +66,12 @@ func run() -> void:
 		if row.id=="173":
 			await frames(60); check(r.actor.global_position.distance_to(still)<0.05,"173 steht still, solange man hinsieht"); p._view_yaw += PI
 		if row.id=="096": await frames(70); check(r.data.get("rage",false),"096 merkt den Blick"); await frames(50); await shot("k_096_wach")
-		var start := p.global_position; var hit := await until(func(): return p.health<100 or p.tumbling() or p.global_position.distance_to(start)>12.0,22.0); check(hit,"%s erwischt einen (%d Leben)" % [row.name,p.health]); await frames(20)
-		if row.id=="035": await shot("k_035_offen")
+		if row.id in ["610","035","966"]:
+			# Tödlich: mit Godmode zählt nur der Zugriff
+			p.godmode = true; if row.id=="035": await stand(1,site.cell_of(r.actor.global_position)); p.teleport_on_foot(r.actor.global_position+Vector3(0.8,0.95,0)); await frames(12); var pick: Array = f.offers(p); check(not pick.is_empty() and "aufheben" in pick[0].text,"Maske liegt als Gegenstand da"); if not pick.is_empty(): f.act(p,pick[0].id)
+			check(await until(func(): return r.actor.strike>0.0,22.0),"%s tötet bei Berührung" % row.name); await shot("k_%s_zugriff" % row.id)
+		else:
+			var start := p.global_position; var hit := await until(func(): return p.health<100 or p.tumbling() or p.global_position.distance_to(start)>12.0,22.0); check(hit,"%s erwischt einen (%d Leben)" % [row.name,p.health]); await frames(20)
 		g.phone_switch = false; p.godmode = true; await frames(90)
 	# Einheiten und Gruppen
 	for entry: Array in [["unit",20],["unit",32],["group",0],["group",1],["group",7]]:

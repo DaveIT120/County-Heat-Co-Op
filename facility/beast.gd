@@ -15,6 +15,11 @@ var _last := Vector3.INF
 var _speed := 0.0
 var _hit := 0.0
 var _fall := 0.0
+var _id := ""
+var _pose := "idle"
+var _was_still := false
+## 1 = außer sich oder enttarnt
+var rage := 0.0
 
 
 static func has_model(id: String) -> bool:
@@ -23,6 +28,7 @@ static func has_model(id: String) -> bool:
 
 func build(id: String, size: Array) -> void:
 	name = "Wesen"
+	_id = id
 	if has_model(id):
 		_model = (load(FOLDER % id) as PackedScene).instantiate()
 	else:
@@ -95,6 +101,13 @@ func tick(delta: float, frozen: bool, sitting: bool) -> void:
 			_model.position.y = 0.15*_fall
 		return
 	if not _player:
+		return
+	if _id=="173":
+		# Statue: Die vier Haltungen sind einzelne Clips. Gewechselt wird nur, solange keiner hinsieht.
+		if not frozen and (_was_still or randf()<delta*2.0):
+			_pose = ["idle","walk","run","sit"].pick_random() if _speed<6.0 else "run"
+			_player.play(_clips["attack" if _hit>0.0 else _pose],0.0)
+		_was_still = frozen
 		return
 	_player.speed_scale = 0.0 if frozen else 1.0
 	if not frozen:

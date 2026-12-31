@@ -579,6 +579,9 @@ func offers(player: CharacterBody3D) -> Array:
 	var knob := _knob_near(there,at)
 	if knob>=0:
 		return [{"id":"knob/%d" % knob,"text":"Tür schließen" if is_open(here,knob) else "Tür öffnen","sign":"lift"}]
+	for record in crew.locals():
+		if str(record.actor.get_meta("anlage",""))=="objekt/035" and record.actor.health>0 and record.actor.global_position.distance_to(at-Vector3.UP*0.9)<1.7 and float(crew._open.get(record.id,[0.0,0.0])[1])<0.5:
+			return [{"id":"mask/%d" % record.id,"text":"%s aufheben" % Catalog.item(crew.mask_item(record.actor.global_position)).name,"sign":"hand"}]
 	if here==1:
 		for i in spots.power.size():
 			if close.call(spots.power[i],2.4) and i not in run.get("power",[]):
@@ -636,6 +639,9 @@ func act(player: CharacterBody3D, id: String) -> void:
 	if id.begins_with("knob/"):
 		Sounds.play_effect(player,&"heist_keypad_beep",-12.0)
 		_to_host(&"_press",[here,int(id.trim_prefix("knob/"))])
+		return
+	if id.begins_with("mask/"):
+		_to_host(&"_ask_mask",[int(id.trim_prefix("mask/"))])
 		return
 	if id.begins_with("power/"):
 		_to_host(&"_ask_power",[int(id.trim_prefix("power/"))])
@@ -995,6 +1001,29 @@ func effect(peer: int, kind: String, seconds: float) -> void:
 @rpc("authority","call_remote","reliable")
 func _effect(kind: String, seconds: float) -> void:
 	horror.effect(kind,seconds)
+
+
+## Wer die getarnte Maske (035) aufhebt, setzt sie auf und ist tot.
+@rpc("any_peer","call_remote","reliable")
+func _ask_mask(id: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	var player := world.players.get_node_or_null(str(peer if peer>0 else multiplayer.get_unique_id())) as CharacterBody3D
+	var found: Array = crew.locals().filter(func(record): return record.id==id and record.data.get("id","")=="objekt/035" and record.actor.health>0)
+	if not player or player.health<=0 or found.is_empty() or found[0].actor.global_position.distance_to(player.global_position)>4.0:
+		return
+	found[0].data.fury = now_clock()+3.0
+	crew._flag(found[0],true)
+	effect(player.get_multiplayer_authority(),"kopf",2.0)
+	noise(&"facility_laugh",player.global_position,40.0,6.0)
+	later(0.9,func():
+		if is_instance_valid(player) and player.health>0 and not found[0].actor.is_queued_for_deletion():
+			crew._strike(found[0],player,9999,0.0))
+
+
+func now_clock() -> float:
+	return world.clock.seconds()
 
 
 func drag_under(peer: int, at: Vector3, damage: int, kind := "ertrinken") -> void:

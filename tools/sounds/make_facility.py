@@ -78,3 +78,5 @@ save("laugh", hall(mix(*[(throat(.13, 300 - 14 * i, ([0, 1], [1.15, .9]), .04, F
 save("drip", hall(osc(900 + 1300 * T(.05) * 20) * np.exp(-T(.05) * 60), 1.6, .6, 6000), .35)
 save("knock", hall(mix(*[(osc(np.full(len(T(.09)), 140.)) * np.exp(-T(.09) * 45) + .4 * bp(noise(.09), 400, 1800) * np.exp(-T(.09) * 70), x, 1) for x in (0, .42, .84)]), 1.4, .35), .8)
 save("tone", hall(osc(np.full(len(T(.25)), 880.)) * .5 + osc(np.full(len(T(.25)), 1320.)) * .3, .4, .1), .35)
+for i, d in ((1, .9), (2, 1.3)): # Stein schleift auf Beton
+    t = T(d); grit = np.repeat(rng.uniform(.25, 1, int(d * 46) + 2), R // 46 + 1)[:len(t)]; save("stone_%d" % i, hall((lp(noise(d), 260) * 1.6 + bp(noise(d), 500, 2600) * .55)[:len(t)] * lp(grit, 70)[:len(t)] * np.minimum(1, np.minimum(t * 25, (d - t) * 9)), .8, .25, 3000), .9)

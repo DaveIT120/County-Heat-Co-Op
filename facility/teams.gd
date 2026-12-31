@@ -118,14 +118,14 @@ const COUNCIL := [
 ## Kreaturen: Werte und Verhalten (crew.gd). Der Körper kommt aus facility/models/<Nummer>.glb (beast.gd).
 ## Ohne Modelldatei kommt eine Kreatur nicht vor. size = [Radius, Höhe] zum Anstoßen; Türen sind 1,7 × 2,45 m.
 const OBJECTS := [
-	{"id":"096","name":"SCP-096","class":"EUCLID","tier":0,"heavy":false,"life":900,"speed":10.4,"damage":45,"size":[0.36,2.2]},
-	{"id":"173","name":"SCP-173","class":"EUCLID","tier":0,"heavy":false,"life":1400,"speed":15.0,"damage":90,"size":[0.42,1.9]},
-	{"id":"682","name":"SCP-682","class":"KETER","tier":1,"heavy":true,"life":1600,"speed":5.6,"damage":55,"size":[0.62,1.8]},
-	{"id":"106","name":"SCP-106","class":"KETER","tier":1,"heavy":true,"life":800,"speed":2.6,"damage":25,"size":[0.32,1.8]},
-	{"id":"610","name":"SCP-610","class":"KETER","tier":1,"heavy":false,"life":260,"speed":4.2,"damage":14,"size":[0.40,1.7]},
-	{"id":"035","name":"SCP-035","class":"KETER","tier":0,"heavy":false,"life":420,"speed":9.8,"damage":40,"size":[0.32,1.8]},
-	{"id":"966","name":"SCP-966","class":"EUCLID","tier":2,"heavy":false,"life":380,"speed":4.6,"damage":18,"size":[0.32,1.8]},
-	{"id":"3812","name":"SCP-3812","class":"KETER","tier":3,"heavy":true,"life":1200,"speed":3.0,"damage":35,"size":[0.36,1.9]},
+	{"id":"096","name":"096 · Der Lange","class":"EUCLID","tier":0,"heavy":false,"life":900,"speed":10.4,"damage":45,"size":[0.36,2.3]},
+	{"id":"173","name":"173 · Die Statue","class":"EUCLID","tier":0,"heavy":false,"life":1400,"speed":15.0,"damage":90,"size":[0.36,2.0]},
+	{"id":"682","name":"682 · Das Reptil","class":"KETER","tier":1,"heavy":true,"life":1600,"speed":5.6,"damage":55,"size":[0.62,1.4]},
+	{"id":"106","name":"106 · Der Teer-Opa","class":"KETER","tier":1,"heavy":true,"life":800,"speed":2.6,"damage":25,"size":[0.36,1.7]},
+	{"id":"610","name":"610 · Der Fleischmensch","class":"KETER","tier":1,"heavy":false,"life":420,"speed":1.5,"damage":9999,"size":[0.40,1.8]},
+	{"id":"035","name":"035 · Die Maske","class":"KETER","tier":0,"heavy":false,"life":260,"speed":0.0,"damage":9999,"size":[0.30,1.7]},
+	{"id":"966","name":"966 · Der Unsichtbare","class":"EUCLID","tier":2,"heavy":false,"life":380,"speed":4.6,"damage":160,"size":[0.34,2.3]},
+	{"id":"3812","name":"3812 · Der Fehler","class":"KETER","tier":3,"heavy":true,"life":1200,"speed":3.0,"damage":35,"size":[0.45,2.2]},
 ]
 
 

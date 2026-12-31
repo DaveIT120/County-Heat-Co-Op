@@ -18,8 +18,10 @@ const CRY := {
 	"gruppe":["Alles mitnehmen, keiner bleibt übrig!","Da drüben bewegt sich was!","Die Anlage gehört jetzt uns!"],
 	"hilfe":["Hier, nimm. Und dann lauf.","Du gehörst nicht hierher. Wir auch nicht."],
 	"d":["Lasst mich hier raus!","Nicht hinsehen! Nicht hinsehen!","Es ist noch da drin!","Ich will nach Hause."],
-	"stimme":["Hilfe! Ist da jemand?","Hier drüben! Ich habe einen Ausgang gefunden.","Bitte. Lass mich nicht allein.","Komm näher. Ich bin verletzt."],
 }
+
+## Womit sich die Maske tarnt
+const MASKS := [&"first_aid",&"cash_bundle",&"card_3",&"grenade",&"stim_speed",&"bandage",&"card_2"]
 
 var world: Node3D
 var facility: Node3D
@@ -335,7 +337,7 @@ func _cry(record: Dictionary) -> void:
 
 
 func _strike(record: Dictionary, foe: Node3D, damage: int, pause: float) -> void:
-	if not foe is Citizen:
+	if not foe is Citizen and damage<9999:
 		world.characters._hit(record,foe,damage,pause)
 		return
 	var now: float = world.clock.seconds()
@@ -344,7 +346,11 @@ func _strike(record: Dictionary, foe: Node3D, damage: int, pause: float) -> void
 	record.data.next = now+pause
 	record.actor.strike = 0.30
 	world.extras.flash(record,8)
-	foe.suffer(damage+8,record.actor.global_position,0)
+	if foe is Citizen:
+		foe.suffer(damage+8,record.actor.global_position,0)
+	else:
+		# Dagegen hilft kein Blocken
+		world.field_site.melee._feedback(foe.get_multiplayer_authority(),damage,record.actor.global_position,&"")
 
 
 func _shoot(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: float, now: float) -> void:
@@ -517,7 +523,7 @@ func _object(record: Dictionary, delta: float) -> void:
 				return
 			if data.get("still",false):
 				data.still = false
-				facility.noise([&"facility_scissors_1",&"facility_scissors_2"].pick_random(),actor.global_position,26.0,-2.0)
+				facility.noise([&"facility_stone_1",&"facility_stone_2"].pick_random(),actor.global_position,26.0,-2.0)
 			if not foe:
 				_roam(record,delta)
 			elif gap<1.6 and now>float(data.next):
@@ -531,7 +537,7 @@ func _object(record: Dictionary, delta: float) -> void:
 			_drowned(record,delta,foe,there,gap,now)
 			return
 		"035":
-			_voice(record,delta,foe,there,gap,now)
+			_mask(record,delta,now)
 			return
 		"966":
 			if not foe:
@@ -552,10 +558,6 @@ func _object(record: Dictionary, delta: float) -> void:
 			if now>float(data.get("roar",0.0)):
 				data.roar = now+randf_range(6.0,14.0)
 				facility.noise(&"facility_growl" if foe==null else &"facility_scream_3",actor.global_position,55.0,6.0)
-			if foe and gap<6.5 and gap>2.2 and now>float(data.get("breath",0.0)) and _clear(actor.global_position+Vector3.UP*1.5,there+Vector3.UP):
-				data.breath = now+6.0
-				var hand := actor.global_position+Vector3.UP*1.8
-				world.ordnance.throw_item(0,&"molotov",hand,preload("res://boss_powers.gd")._lob(hand,there,0.6))
 			if foe and gap<2.6:
 				if now>float(data.next):
 					data.next = now+1.5
@@ -568,13 +570,20 @@ func _object(record: Dictionary, delta: float) -> void:
 						world.characters._shove(foe.get_multiplayer_authority(),actor.global_position.direction_to(there)*8.0+Vector3.UP*3.5,int(row.damage))
 				world.extras.stand(record,delta,"")
 			elif foe:
-				walk(record,delta,there if now-float(data.lost)<1.0 else data.trail,float(row.speed)*(1.0+0.15*int(data.get("deaths",0))),"")
+				walk(record,delta,there if now-float(data.lost)<1.0 else data.trail,float(row.speed)*(1.0+0.15*int(data.get("deaths",0)))*(1.7 if gap<7.0 else 1.0),"")
 			else:
 				_roam(record,delta)
 			return
-	# Chor
-	if foe and gap<1.8:
-		_strike(record,foe,int(row.damage),0.9)
+	# 610: sehr langsam, aber eine Berührung genügt
+	if foe and gap<1.25:
+		_strike(record,foe,int(row.damage),2.0)
+		if not foe is Citizen:
+			var at := there
+			facility.later(3.0,func():
+				if locals().filter(func(entry): return entry.data.get("id","")=="objekt/610").size()<9:
+					object("610",int(data.level),at))
+			data.foe = null
+		facility.noise(&"facility_gurgle",actor.global_position,30.0,4.0)
 		world.extras.stand(record,delta,"")
 	elif foe:
 		walk(record,delta,there if now-float(data.lost)<1.0 else data.trail,float(row.speed),"")
@@ -582,7 +591,7 @@ func _object(record: Dictionary, delta: float) -> void:
 		_roam(record,delta)
 
 
-## Frau Vielauge weint vor sich hin. Wer sie zu lange ansieht, den verfolgt sie, bis einer von beiden tot ist.
+## 096 weint vor sich hin. Wer es zu lange ansieht, den verfolgt es, bis einer von beiden tot ist.
 func _all_eyes(record: Dictionary, delta: float, now: float) -> void:
 	var actor: Citizen = record.actor
 	var data: Dictionary = record.data
@@ -651,7 +660,7 @@ func _corner(record: Dictionary, delta: float) -> void:
 		record.actor.rotation.y = lerp_angle(record.actor.rotation.y,atan2(-look.x,-look.z),minf(1.0,delta*3.0))
 
 
-## Der Ertrunkene geht geradeaus, Wände sind ihm egal. Wer gepackt wird, wacht woanders wieder auf.
+## 106 geht geradeaus, Wände sind ihm egal. Wer gepackt wird, wacht woanders wieder auf.
 func _drowned(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: float, now: float) -> void:
 	var actor: Citizen = record.actor
 	var data: Dictionary = record.data
@@ -684,42 +693,48 @@ func _drowned(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap
 		facility.drag_under(prey.get_multiplayer_authority(),home.place(cell) if cell.x>=0 else actor.global_position,int(data.row.damage))
 
 
-## Die Stimme ruft um Hilfe und wartet, bis man nah genug ist.
-func _voice(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: float, now: float) -> void:
+## Die Maske liegt als Gegenstand herum und lacht. Nach jedem Lachen liegt sie woanders, als etwas anderes.
+## Wer sie aufhebt, setzt sie auf (facility.gd _ask_mask).
+func _mask(record: Dictionary, delta: float, now: float) -> void:
+	var actor: Citizen = record.actor
 	var data: Dictionary = record.data
-	if not data.get("shown",false):
-		if now>float(data.get("call",0.0)):
-			data.call = now+randf_range(7.0,15.0)
-			world.extras.say(record,CRY.stimme.pick_random(),3.4)
-		if foe and not foe is Citizen and gap<3.4 or record.actor.health<int(record.look.health):
-			data.fury = now+11.0
-			_flag(record,true)
-			facility.noise(&"facility_scream_2",record.actor.global_position,60.0,7.0)
-			if foe and not foe is Citizen:
-				facility.effect(foe.get_multiplayer_authority(),"schreck",0.7)
-			return
-		if foe and gap<12.0:
-			world.extras.stand(record,delta,"")
-			record.actor.response_look = there+Vector3.UP*1.2
-		else:
-			_roam(record,delta)
+	world.extras.stand(record,delta,"")
+	if data.get("shown",false):
+		if now>float(data.fury):
+			_flag(record,false)
+			_mask_away(record,now)
 		return
-	if now>float(data.fury):
-		record.look.health = record.actor.health
-		data.life = record.actor.health
-		data.foe = null
-		_flag(record,false)
-		return
-	if foe and gap<1.8:
-		_strike(record,foe,int(data.row.damage),0.85)
-		world.extras.stand(record,delta,"")
-	elif foe:
-		walk(record,delta,there,float(data.row.speed),"")
-	else:
-		_roam(record,delta)
+	if not data.has("giggle"):
+		_mask_away(record,now)
+	elif now>float(data.giggle):
+		facility.noise(&"facility_laugh",actor.global_position,26.0,2.0)
+		data.giggle = INF
+		data.leave = now+1.8
+	elif now>float(data.get("leave",INF)):
+		_mask_away(record,now)
+	elif actor.health<int(record.look.health):
+		# Angeschossen: Tarnung weg
+		record.look.health = actor.health
+		data.fury = now+2.2
+		_flag(record,true)
+		facility.noise(&"facility_scream_2",actor.global_position,50.0,5.0)
 
 
-## Herr Niemand ändert die Regeln, wenn ihm langweilig ist.
+func _mask_away(record: Dictionary, now: float) -> void:
+	var home: Plan = facility.plan(int(record.data.level))
+	var cell := home.somewhere(home.cell_of(record.actor.global_position),2,22)
+	if cell.x>=0:
+		record.actor.global_position = home.place(cell)+Vector3(randf_range(-0.8,0.8),0.03,randf_range(-0.8,0.8))
+	record.data.giggle = now+randf_range(14.0,32.0)
+	record.data.erase("leave")
+
+
+## Als was die Maske gerade daliegt. Hängt nur vom Ort ab, deshalb sieht sie bei allen gleich aus.
+static func mask_item(at: Vector3) -> StringName:
+	return MASKS[absi(hash([roundi(at.x*2.0),roundi(at.z*2.0)]))%MASKS.size()]
+
+
+## 3812, der Fehler: In seiner Nähe stimmt nichts mehr.
 func _nobody(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: float, now: float) -> void:
 	var actor: Citizen = record.actor
 	var data: Dictionary = record.data
@@ -730,27 +745,27 @@ func _nobody(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap:
 		match randi()%6:
 			0:
 				facility.blackout(8.0)
-				facility.effect(peer,"text:Er hat das Licht aus dieser Szene gestrichen.",4.0)
+				facility.effect(peer,"text:LICHT NICHT GEFUNDEN",4.0)
 			1:
 				var back := there-Vector3.FORWARD.rotated(Vector3.UP,(foe as CharacterBody3D).facing_heading())*2.0
 				if home.roomy(home.cell_of(back)):
 					actor.global_position = Vector3(back.x,home.base.y+0.03,back.z)
-				facility.effect(peer,"text:Er steht hinter dir. Das hat er so geschrieben.",4.0)
+				facility.effect(peer,"text:ORT DES OBJEKTS: HINTER DIR",4.0)
 			2:
 				var cell := home.somewhere(home.cell_of(there),8,20)
 				if cell.x>=0:
-					facility.drag_under(peer,home.place(cell),6,"text:Der Raum war schon immer woanders.")
+					facility.drag_under(peer,home.place(cell),6,"text:RAUM WIRD NEU GELADEN")
 			3:
 				facility.effect(peer,"kopf",7.0)
-				facility.effect(peer,"text:Oben war noch nie dort.",4.0)
+				facility.effect(peer,"text:OBEN IST NICHT DEFINIERT",4.0)
 			4:
 				var cell := home.somewhere(home.cell_of(there),3,7)
 				if cell.x>=0:
-					facility.effect(peer,"text:Und dann kamen noch mehr.",4.0)
+					facility.effect(peer,"text:KOPIE ERSTELLT",4.0)
 					object("610",int(data.level),home.place(cell))
 			5:
 				world.characters._shove(peer,Vector3.UP*7.0,18)
-				facility.effect(peer,"text:Du fällst. Nach oben.",3.0)
+				facility.effect(peer,"text:SCHWERKRAFT: FEHLER",3.0)
 		facility.noise(&"facility_laugh",actor.global_position,40.0,2.0)
 		return
 	if foe and gap<2.2:
@@ -878,13 +893,38 @@ func _animal(record: Dictionary, actor: Citizen, id: String, delta: float, view:
 				old[0].queue_free()
 		return
 	var open: Array = _open.get_or_add(record.id,[0.0,0.0])
+	open[0] = move_toward(open[0],open[1],delta*2.0)
+	beast.rage = open[0]
 	if actor.strike>0.24:
 		beast.strike()
 	var gap := view.global_position.distance_to(actor.global_position) if view else 0.0
 	if id=="966":
 		var way := view.global_position.direction_to(actor.global_position+Vector3.UP*1.2) if view else Vector3.FORWARD
 		beast.visible = facility.my_light() and view!=null and (-view.global_basis.z).dot(way)>0.90 and gap<15.0
+		if gap<1.6:
+			# Einen Meter vor einem sieht man ihn auch ohne Lampe
+			beast.visible = true
+	elif id=="035":
+		beast.visible = open[1]>0.5 and gap<62.0
+		_disguise(record,actor,open[1]<0.5)
 	else:
 		beast.visible = gap<62.0
 	if beast.visible:
 		beast.tick(delta,id=="173" and beast._last.is_finite() and beast._last.distance_to(beast.global_position)<0.002,record.label=="kauert" and open[1]<0.5)
+
+
+## Der Gegenstand, als den sich die Maske tarnt
+func _disguise(record: Dictionary, actor: Citizen, hidden: bool) -> void:
+	var id := mask_item(actor.global_position)
+	var thing: Node3D = record.get("thing") if is_instance_valid(record.get("thing")) else null
+	if thing and thing.get_meta("id")!=id:
+		thing.queue_free()
+		thing = null
+	if not thing:
+		thing = Node3D.new()
+		thing.set_meta("id",id)
+		actor.add_child(thing)
+		preload("res://item_models.gd").build(thing,id)
+		thing.position.y = 0.12
+		record.thing = thing
+	thing.visible = hidden

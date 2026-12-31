@@ -1,12 +1,13 @@
 # Modelle der Kreaturen
 
-Eine Kreatur kommt nur vor, wenn hier ihre Datei liegt. Name = Nummer: `096.glb`, `173.glb`, `682.glb`, `106.glb`, `610.glb`, `035.glb`, `966.glb`, `3812.glb`.
+Eigene Entwürfe, erzeugt von `tools/creatures/make.py` (Python mit numpy, scipy, scikit-image, fast-simplification, Pillow):
 
-- Format .glb, Maße in Metern, Füße auf Höhe 0, Blick nach vorne (+z, wie in Blender/glTF üblich)
-- höchstens etwa 15.000 Dreiecke, Texturen bis 1024 Pixel
+    python3 tools/creatures/make.py          # alle
+    python3 tools/creatures/make.py 096      # eine
+
+Eine Kreatur kommt nur vor, wenn hier ihre Datei `<Nummer>.glb` liegt. Zum Austauschen die Datei ersetzen:
+
+- Format .glb, Maße in Metern, Füße auf Höhe 0, Blick nach +z, höchstens etwa 15.000 Dreiecke
 - Animationen (der Name muss das Wort enthalten): idle, walk, run, attack, dazu sit und death. Fehlende werden durch idle ersetzt.
-- Schaut ein Modell in die falsche Richtung oder ist zu groß: `TURN` und `HEIGHT` in `facility/beast.gd`
-- Quelle und Lizenz jedes Modells unten eintragen (SCP-Inhalte: CC BY-SA 3.0)
-
-| Datei | Quelle | Lizenz |
-|---|---|---|
+- Drehung und Höhe lassen sich mit `TURN` und `HEIGHT` in `facility/beast.gd` anpassen
+- Bei fremden Modellen Quelle und Lizenz hier eintragen
