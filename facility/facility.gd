@@ -37,6 +37,7 @@ const TWISTS := {
 	"verlassen":[0.10,"Die Wachen sind weg. Etwas hat sie geholt."],
 	"schwarm":[0.07,"Hinter jeder Tür singt es."],
 	"hart":[0.16,"Heute schießen sie ohne Warnung."],
+	"aufstand":[0.13,"Schreie, Glas, Gelächter. Die D-Klasse macht Aufstand."],
 	"nebel":[0.12,"Man sieht die Hand vor Augen nicht."],
 }
 
@@ -297,10 +298,12 @@ func _people_in(rng: RandomNumberGenerator, twists: Array) -> void:
 				if rng.randf()<0.7:
 					for n in (2 if rng.randf()<0.3 else 1):
 						crew.guard(level,plan(level).place(post))
-	for i in rng.randi_range(0,7):
-		var cell := site.somewhere(site.spots.spawn[0],6,34)
+	# Häftlinge: jeder mit eigenem Kopf. Beim Aufstand sind es viele, und fast alle sind auf Ärger aus.
+	var revolt := "aufstand" in twists
+	for i in (rng.randi_range(14,18) if revolt else rng.randi_range(3,10)):
+		var cell := site.somewhere(site.spots.spawn[0],4 if revolt else 6,20 if revolt else 34)
 		if cell.x>=0:
-			crew.prisoner(1,site.place(cell))
+			crew.prisoner(1,site.place(cell),["held","held","wild","gierig","wahn"][rng.randi_range(0,4)] if revolt and rng.randf()<0.75 else "")
 	if site.spots.has("council"):
 		crew.council(1,site.place(site.spots.council),Teams.COUNCIL[rng.randi_range(0,Teams.COUNCIL.size()-1)])
 	_share()
@@ -1024,6 +1027,16 @@ func _ask_mask(id: int) -> void:
 
 func now_clock() -> float:
 	return world.clock.seconds()
+
+
+func site_node() -> Node3D:
+	return world.field_site
+
+
+## Ein Häftling hat es wirklich nach draußen geschafft.
+func gone(who: String) -> void:
+	for player in inside():
+		effect(player.get_multiplayer_authority(),"text:%s ist entkommen. Ohne dich." % who,4.0)
 
 
 func drag_under(peer: int, at: Vector3, damage: int, kind := "ertrinken") -> void:

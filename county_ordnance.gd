@@ -352,7 +352,7 @@ func _bounce(shot: Dictionary, delta: float, age: float) -> void:
 		shot.hits = hits
 		# Leicht verrissen, damit er nicht ewig zwischen zwei Wänden pendelt; überall gleich gerechnet
 		var twist := Vector3(sin(hits*12.9),sin(hits*7.1),cos(hits*4.7))*0.16
-		shot.velocity = (way.bounce(hit.normal)+twist).normalized()*minf(62.0,maxf(9.0,shot.velocity.length())*1.09)
+		shot.velocity = (way.bounce(hit.normal)+twist).normalized()*minf(62.0,maxf(14.0,shot.velocity.length())*1.09)
 		if shot.velocity.normalized().dot(hit.normal)<0.05:
 			shot.velocity = (shot.velocity.normalized()+hit.normal*0.4).normalized()*shot.velocity.length()
 		Sounds.play_at(self,&"coin_impact",shot.at,40.0,-4.0,minf(3.2,0.7+hits*0.05))
@@ -369,7 +369,7 @@ func _ball_hurts(shot: Dictionary, from: Vector3, to: Vector3, hits: int) -> voi
 	if multiplayer.is_server():
 		for actor in get_tree().get_nodes_in_group("county_actor"):
 			var chest: Vector3 = actor.global_position+Vector3.UP*1.0
-			if actor.health>0 and chest.distance_squared_to(from)<40.0*40.0 and Geometry3D.get_closest_point_to_segment(chest,from,to).distance_to(chest)<0.75 and now>float(shot.get(actor.get_instance_id(),0.0)):
+			if actor.health>0 and chest.distance_squared_to(from)<40.0*40.0 and Geometry3D.get_closest_point_to_segment(chest,from,to).distance_to(chest)<0.85+minf(0.6,hits*0.012) and now>float(shot.get(actor.get_instance_id(),0.0)):
 				shot[actor.get_instance_id()] = now+0.25
 				actor.suffer(hurt,from,shot.peer)
 	var me := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D

@@ -1,4 +1,4 @@
-"""Die acht Kreaturen der Anlage. Eigene Entwürfe.  python3 make.py [Nummer …]  ->  facility/models/<Nummer>.glb"""
+"""Die Kreaturen der Anlage. Eigene Entwürfe.  python3 make.py [Nummer …]  ->  facility/models/<Nummer>.glb"""
 import sys, os
 import numpy as np
 from shape import *
@@ -321,6 +321,158 @@ def der_fehler():
     c.clip('idle',5,lambda t:pose(t,5,0,14)); c.clip('walk',2,lambda t:pose(t,10,1,12)); c.clip('run',1,lambda t:pose(t,16,1,10)); c.clip('attack',.8,lambda t:pose(t,46*S(t,.5),1,12),False); c.clip('sit',3,lambda t:pose(t,3,0,9)); c.clip('death',1.4,lambda t:(pose(t,120*t,1,20)[0],(0,-1.1*ease(t,.2,1),0)),False)
     return c
 
-ALL = {'096':der_lange,'173':die_statue,'682':das_reptil,'106':der_teer_opa,'610':fleischmensch,'035':die_maske,'966':der_unsichtbare,'3812':der_fehler}
+def das_rudel():
+    """Blinde Jäger. Statt Augen Trichter und Falten zum Hören, am Hals Säcke, in denen die gestohlenen Stimmen sitzen."""
+    c = Creature('939', 71); c.uv = 2.0; c.tris = 13500; c.grid = .0145; c.soft = .05; c.rough_bump = .002; pa, ro, da, wh = '#b89a90', '#9a4a48', '#4a2426', '#dcccb0'
+    c.mats = {'haut':dict(rough=.34, grain=grain('haut', seed=11)), 'knochen':dict(rough=.4), 'horn':dict(rough=.35), 'sack':dict(rough=.12, alpha=.80)}
+    c.bone('wurzel',None,0,.80,-.40); c.bone('brust','wurzel',0,.92,.16); c.bone('hals','brust',0,1.02,.46); c.bone('kopf','hals',0,1.10,.72); c.bone('kiefer','kopf',0,1.02,.74); c.bone('sack','hals',0,.90,.56)
+    c.ball('wurzel',(0,.80,-.38),(.150,.150,.25),pa,.08); c.ball('brust',(0,.90,.12),(.205,.225,.30),pa,.09); c.limb('wurzel',(0,.88,-.35),(0,.98,.12),.12,.14,ro,.08); c.limb('hals',(0,.99,.34),(0,1.10,.72),.125,.092,ro,.06)
+    for i in range(9): z = -.52+i*.115; y = .93+.10*np.sin((i+1)*.36); b = 'wurzel' if z<-.1 else 'brust' if z<.3 else 'hals'; c.limb(b,(0,y,z),(0,y+.075,z-.03),.030,.010,da,.02)
+    for s in (-1,1):
+        for i in range(6): z = -.06+i*.066; c.limb('brust',(s*.06,1.06,z),(s*.205,.90,z+.01),.013,.014,wh,.02); c.limb('brust',(s*.205,.90,z+.01),(s*.10,.72,z+.03),.014,.009,pa,.02)
+    # Kopf: langer Keil ohne Augen, der Mund läuft bis zum Hals
+    c.limb('kopf',(0,1.115,.72),(0,1.085,1.06),.090,.050,pa,.04); c.limb('kopf',(0,1.17,.70),(0,1.135,.98),.050,.022,ro,.03); c.limb('kiefer',(0,1.02,.74),(0,1.012,1.03),.056,.034,pa,.03)
+    c.carve('kopf',(0,1.052,.93),(.060,.016,.17),da,.012)
+    for s in (-1,1):
+        n = 'l' if s>0 else 'r'
+        for i in range(10): z = .80+i*.027; w = .072-.0038*i; L = .042+.022*((i*5)%4==0); c.cone('kopf',(s*w,1.066,z),(s*w*.98,1.066-L,z+.012),.0075,0,wh); c.cone('kiefer',(s*w*.88,1.030,z+.01),(s*w*.86,1.030+L*.8,z+.016),.0068,0,wh)
+        c.bone('ohr_'+n,'kopf',s*.075,1.17,.70)
+        for i in range(4): a = -.5+i*.42; c.limb('ohr_'+n,(s*.070,1.165,.71),(s*(.17+.035*i),1.20+.15*np.cos(a),.64-.10*np.sin(a)),.026,.011,ro if i%2 else pa,.025)
+        c.carve('ohr_'+n,(s*.125,1.20,.715),(.040,.045,.035),da,.02); c.carve('kopf',(s*.085,1.12,.80),(.016,.010,.055),da,.008); c.carve('kopf',(s*.078,1.10,.90),(.014,.008,.045),da,.008)
+        c.orb('sack',(s*.085,.955,.55),(.075,.085,.095),'#b06a60','sack',10)
+        for front in (1,0):
+            b = ('vor_' if front else 'hin_')+n; z = .26 if front else -.44; x = .165 if front else .125; k = (s*(x+.07),.52,z-.12 if front else z+.13); f = (s*(x+.06),.20 if not front else .14,z+.05 if front else z-.10)
+            c.bone(b,'brust' if front else 'wurzel',s*x,.84,z); c.bone(b+'k',b,*k); c.bone(b+'f',b+'k',*f)
+            c.limb(b,c.at(b),k,.088,.046,pa,.05); c.limb(b+'k',k,f,.044,.026,ro if front else pa,.03); c.limb(b+'f',f,(f[0],.040,f[2]+(.05 if front else .10)),.027,.026,pa,.02)
+            for i in range(3): a = V(f[0]+(i-1)*.036,.035,f[2]+(.07 if front else .12)); e = a+V((i-1)*.02,-.008,.075); c.limb(b+'f',a,e,.017,.012,pa,.012); c.cone(b+'f',e,e+V(0,-.022,.075),.011,0,'#241a16','horn',bend=(0,.012,0))
+    def gait(t,A,L,o): return {'wurzel':(3*S(t,2),3*S(t),0),'brust':(-3*S(t,2),-4*S(t),0),'hals':(4*S(t,2)-4,0,0),'kopf':(-4*S(t,2)+4,3*S(t),0),**{b:(-A*S(t,1,q)-(4 if 'hin' in b else 0),0,0) for b,q in zip(('vor_l','hin_r','vor_r','hin_l'),o)},**{b+'k':(L*P(C(t,1,q))*(-1 if 'vor' in b else 1),0,0) for b,q in zip(('vor_l','hin_r','vor_r','hin_l'),o)}}
+    c.clip('idle',3.4,lambda t:({'hals':(-6+4*S(t),16*S(t),0),'kopf':(4*S(t,2),20*S(t,1,.1),12*S(t,1,.25)),'ohr_l':(0,20*P(S(t,3)),14*S(t,2)),'ohr_r':(0,-20*P(S(t,3,.4)),-14*S(t,2,.3)),'sack':(8*S(t,3),0,0),'kiefer':(5+4*P(S(t,4)),0,0),'brust':(1.5*S(t,2),0,0)},(0,.01*S(t),0)))
+    c.clip('walk',1.2,lambda t:(gait(t,22,34,(0,.05,.5,.55)),(0,.02*abs(S(t))-.03,0))); c.clip('run',.5,lambda t:({**gait(t,48,60,(0,.45,.1,.55)),'brust':(9*S(t),0,0),'wurzel':(-11*S(t),0,0),'kiefer':(16,0,0),'ohr_l':(0,-30,0),'ohr_r':(0,30,0)},(0,.09*P(S(t)),0)))
+    c.clip('attack',.6,lambda t:(lambda a,b:({'hals':(-22*a+20*b,0,0),'kopf':(-16*a+4*b,0,20*b),'kiefer':(44*a+4*b,0,0),'vor_l':(-60*b,0,0),'vor_r':(-44*b,0,0),'brust':(-12*a+6*b,0,0)},(0,.04*a,.30*b-.08*a)))(ease(t,0,.35)-ease(t,.4,.55),ease(t,.4,.55)-ease(t,.8,1)),False)
+    c.clip('sit',3,lambda t:({'ohr_l':(0,16*S(t,2),0)},(0,-.3,0))); c.clip('death',1.1,lambda t:({'wurzel':(0,0,82*ease(t,.1,.8)),'hals':(20*t,0,0),'kiefer':(26*t,0,0),**{b:(-20*t,0,0) for b in ('vor_l','hin_l')}},(0,-.62*ease(t,.1,.8),0)),False)
+    return c
+
+def der_lauscher():
+    """Hängt in der Luft wie ein nasses Tuch und besteht aus Ohren. Kommt, wenn jemand redet."""
+    c = Creature('2521', 83); c.uv = 2.2; c.tris = 14500; c.grid = .0125; c.rough_bump = .0016; c.soft = .04; sk, li, da = '#8a7078', '#b8989a', '#1c1218'
+    c.mats = {'haut':dict(rough=.26, grain=grain('haut', seed=5), bump=.6), 'faden':dict(rough=.3), 'knochen':dict(rough=.4)}
+    c.bone('wurzel',None,0,1.55,0); c.bone('oben','wurzel',0,1.85,0); c.bone('kopf','oben',0,2.10,.02); c.bone('unten','wurzel',0,1.25,0)
+    c.limb('wurzel',(0,1.40,0),(0,1.80,0),.13,.12,sk,.06); c.limb('oben',(0,1.75,0),(0,2.05,.01),.12,.085,sk,.05); c.ball('kopf',(0,2.17,.02),(.085,.13,.085),da,.04); c.limb('unten',(0,1.45,0),(0,1.05,0),.12,.05,da,.06)
+    c.carve('kopf',(0,2.17,.09),(.022,.10,.05),'#050204',.015)
+    def ear(b, at, out, size):
+        out = out/np.linalg.norm(out); up = V(0,1,0)-out*out[1]; up /= np.linalg.norm(up); side = np.cross(up,out); q = [(-.30,-.95),(.20,-.80),(.62,-.10),(.66,.45),(.25,.92),(-.35,.85),(-.62,.35)]
+        P3 = [at+out*size*.42+side*x*size*.62+up*y*size*.92 for x,y in q]
+        for i in range(len(P3)-1): c.limb(b,P3[i],P3[i+1],size*.13,size*.13,li,.010)
+        c.ball(b,at+out*size*.12,size*.34,sk,.02); c.carve(b,at+out*size*.45,size*.16,da,.01)
+    k = 0
+    for i in range(34):
+        y = 1.12+i*.0290; a = i*2.39996; r = np.interp(y,[1.05,1.35,1.75,2.05,2.3],[.07,.125,.120,.085,.075]); b = 'unten' if y<1.35 else 'wurzel' if y<1.75 else 'oben' if y<2.03 else 'kopf'
+        if b=='kopf' and np.cos(a)>.55: continue
+        ear(b,V(np.sin(a)*r,y,np.cos(a)*r),V(np.sin(a),.12,np.cos(a)),.085+.045*abs(np.sin(i*1.7)))
+    for i in range(12): # Fäden, mit denen er greift
+        a = TAU*i/12; par = 'unten' if i%3 else 'oben'; p = V(np.cos(a)*.08,1.20 if i%3 else 1.86,np.sin(a)*.08)
+        for j in range(5):
+            b = 'f%d_%d'%(i,j); c.bone(b,par,*p); e = p+V(np.cos(a)*(.13-.02*j),-.17 if i%3 else (.05-.09*j),np.sin(a)*(.13-.02*j)); c.cone(b,p,e,.017-.0032*j,.0138-.0032*j if j<4 else 0,'#24161c' if j%2 else '#3a2630','faden',n=6); par, p = b, e
+    def wave(t,a,g=0): return {'f%d_%d'%(i,j):(a*S(t,1,.11*i-.12*j)-g*(26 if np.sin(TAU*i/12)<0 else -26)*(j<3),g*0,a*S(t,1,.17*i-.10*j)) for i in range(12) for j in range(5)}
+    c.clip('idle',4,lambda t:({**wave(t,9),'wurzel':(3*S(t),12*S(t,1,.2),3*S(t,1,.3)),'kopf':(6*S(t),0,16*S(t,1,.1))},(0,.05*S(t),0)))
+    c.clip('walk',1.8,lambda t:({**wave(t,16),'wurzel':(12+3*S(t),0,5*S(t)),'kopf':(-10,0,14*S(t))},(0,.06*S(t),0))); c.clip('run',.8,lambda t:({**wave(t,24),'wurzel':(26,0,7*S(t)),'kopf':(-24,0,20*S(t,2))},(0,.05*S(t),0)))
+    c.clip('attack',.9,lambda t:(lambda a:({**wave(t,14,a),'wurzel':(24*a,0,0),'kopf':(-18*a,0,0)},(0,0,.2*a)))(ease(t,0,.35)-ease(t,.7,1)),False)
+    c.clip('sit',3,lambda t:(wave(t,5),(0,-.2,0))); c.clip('death',1.2,lambda t:({**wave(t,30*(1-t)),'wurzel':(30*t,0,20*t)},(0,-1.2*ease(t,.1,.9)**2,0)),False)
+    return c
+
+def der_arzt():
+    """Ein Chirurg aus Sackleinen. Statt eines Kopfes eine Lampe mit Lupen, die Schürze ist nie gewaschen worden."""
+    c = Creature('049', 91); c.uv = 1.7; c.tris = 13500; c.grid = .0135; c.rough_bump = .0016; cl, le, sk, br, bl = '#6e6250', '#4a3424', '#8c8474', '#9a7434', '#5a1210'
+    c.mats = {'haut':dict(rough=.75, grain=grain('stein', seed=6), bump=.5), 'messing':dict(rough=.3, metal=.7), 'stahl':dict(rough=.25, metal=.8), 'auge':dict(rough=.05, glow='#d8f0a0', power=1.8), 'glas':dict(rough=.05, alpha=.45)}
+    c.bone('wurzel',None,0,1.0,0); c.bone('bauch','wurzel',0,1.15,0); c.bone('brust','bauch',0,1.38,0); c.bone('hals','brust',0,1.62,.02); c.bone('kopf','hals',0,1.74,.05); c.bone('linse','kopf',.10,1.86,.10)
+    c.limb('wurzel',(0,.95,0),(0,1.15,0),.150,.140,cl,.06); c.ball('brust',(0,1.36,0),(.190,.20,.125),cl,.06); c.limb('brust',(-.18,1.54,0),(.18,1.54,0),.062,.062,cl,.05); c.limb('hals',(0,1.56,0),(0,1.74,.05),.042,.036,sk,.03)
+    c.ball('bauch',(0,1.14,.045),(.165,.19,.125),le,.05); c.limb('wurzel',(0,1.0,.07),(0,.46,.12),.150,.165,le,.05,.42)
+    for i in range(11): r = np.random.default_rng(i); x, y = r.uniform(-.12,.12), r.uniform(.5,1.3); c.ball('wurzel' if y<1.05 else 'bauch',(x,y,.155 if y>.98 else .175),(r.uniform(.02,.045),r.uniform(.03,.08),.02),bl,.02)
+    # Kopf: Sack, oben zugenäht, vorne die Lampe
+    c.ball('kopf',(0,1.86,.03),(.095,.125,.105),sk,.03); c.limb('kopf',(0,1.96,.01),(.03,2.05,-.04),.040,.020,sk,.03); c.limb('kopf',(-.07,1.76,.03),(.07,1.76,.03),.030,.030,sk,.03)
+    c.cone('kopf',(-.030,1.875,.10),(-.036,1.880,.225),.044,.060,br,'messing',n=12); c.orb('kopf',(-.036,1.880,.205),(.050,.050,.014),'#e8ffc0'); c.cone('kopf',(-.036,1.880,.222),(-.036,1.880,.232),.066,.066,br,'messing',n=12)
+    for i,(x,y,r) in enumerate([(.055,1.90,.030),(.085,1.845,.024),(.050,1.815,.020)]): c.cone('linse',(x,y,.115),(x+.012*i,y,.160+.02*i),r*.8,r,br,'messing',n=10); c.orb('linse',(x+.012*i,y,.158+.02*i),(r*.8,r*.8,.006),'#c0e0d8','glas'); c.orb('linse',(x+.008*i,y,.130+.02*i),(r*.35,r*.35,.006),'#e8ffc0')
+    for i in range(9): x = -.055+i*.014; c.cone('kopf',(x,1.795,.118),(x+.004,1.770,.120),.0028,.0028,'#201812','stahl',n=4)
+    for s in (-1,1):
+        n = 'l' if s>0 else 'r'; c.bone('arm_'+n,'brust',s*.215,1.53,0); c.bone('unter_'+n,'arm_'+n,s*.265,1.24,-.02); c.bone('hand_'+n,'unter_'+n,s*.27,.95,.05)
+        c.limb('arm_'+n,c.at('arm_'+n),c.at('unter_'+n),.058,.048,cl); c.limb('unter_'+n,c.at('unter_'+n),c.at('hand_'+n),.050,.040,le); c.ball('hand_'+n,c.at('hand_'+n)+V(0,-.035,.005),(.026,.045,.036),le,.015)
+        c.bone('bein_'+n,'wurzel',s*.09,.95,0); c.bone('knie_'+n,'bein_'+n,s*.10,.52,.02); c.bone('fuss_'+n,'knie_'+n,s*.10,.09,-.02)
+        c.limb('bein_'+n,c.at('bein_'+n),c.at('knie_'+n),.082,.060,'#2e2a26',.03); c.limb('knie_'+n,c.at('knie_'+n),c.at('fuss_'+n),.058,.048,'#2e2a26'); c.limb('fuss_'+n,(s*.10,.055,-.05),(s*.11,.045,.13),.052,.042,'#1a1614')
+    for i in range(4): a = c.at('hand_l')+V(0,-.07,-.024+i*.017); e = a+V(0,-.07,.004); c.limb('hand_l',a,e,.0105,.009,le,.006); c.cone('hand_l',e,e+V(0,-.10,.012),.0055,0,'#c0c8cc','stahl',n=5)
+    h = c.at('hand_r'); c.limb('hand_r',h+V(0,-.05,-.02),h+V(0,-.07,.05),.022,.020,le,.01); c.cone('hand_r',h+V(0,-.05,.0),h+V(0,-.05,.12),.014,.014,'#3a2a1c','messing',n=6); c.box('hand_r',h+V(0,-.075,.30),(.004,.075,.36),'#b8c0c4','stahl')
+    for i in range(18): c.cone('hand_r',h+V(0,-.112,.13+i*.0195),h+V(0,-.128,.135+i*.0195),.005,0,'#b8c0c4','stahl',n=4)
+    for i in range(6): c.box('bauch',(-.115+.046*i,1.235,.172-.035*abs(i-2.5)/2.5),(.010,.085+.02*(i%2),.008),'#b8c0c4','stahl',(0,0,6*(i%3-1)))
+    c.limb('bauch',(-.16,1.205,.13),(.16,1.205,.13),.020,.020,'#2a1c12',.01)
+    base = {'bauch':(4,0,0),'brust':(6,0,0),'hals':(8,0,0),'kopf':(-10,0,0)}
+    mix = lambda a,b: {k:tuple(np.add(a.get(k,(0,0,0)),b.get(k,(0,0,0)))) for k in {**a,**b}}
+    c.clip('idle',4,lambda t:(mix(base,{'kopf':(3*S(t),14*S(t),16*S(t,1,.2)),'linse':(0,0,20*S(t,2)),'arm_l':(-20,0,0),'unter_l':(-60+6*S(t,3),0,0),'hand_l':(12*S(t,4),0,0),'arm_r':(-6,0,0),'unter_r':(-12,0,0)}),(0,.006*S(t),0)))
+    def w(t,A,B,L): return mix(base,{'wurzel':(L,3*S(t),0),'brust':(0,-6*S(t),0),'bein_l':(-A*S(t)-L,0,0),'bein_r':(A*S(t)-L,0,0),'knie_l':(5+B*P(C(t)),0,0),'knie_r':(5+B*P(-C(t)),0,0),'arm_l':(-52+6*S(t),0,-6),'unter_l':(-24,0,0),'arm_r':(-10*S(t),0,0),'unter_r':(-10,0,0),'kopf':(-L,0,8*S(t))}),(0,.018*abs(S(t))-.01,0)
+    c.clip('walk',1.5,lambda t:w(t,22,30,3)); c.clip('run',.8,lambda t:w(t,38,60,12))
+    c.clip('attack',.8,lambda t:(lambda a,b:(mix(base,{'arm_l':(-92*b,0,0),'arm_r':(-140*a-60*b,0,0),'unter_r':(-40*a,0,0),'brust':(-8*a+22*b,0,0),'linse':(0,0,60*a)}),(0,0,.14*b)))(ease(t,0,.35)-ease(t,.4,.55),ease(t,.4,.55)-ease(t,.8,1)),False)
+    # Operieren: kniet über einem Toten
+    c.clip('sit',1.6,lambda t:(mix(base,{'bein_l':(-96,0,0),'bein_r':(-12,0,0),'knie_l':(96,0,0),'knie_r':(100,0,0),'fuss_r':(30,0,0),'bauch':(20,0,0),'brust':(18,0,0),'kopf':(4,0,8*S(t)),'arm_l':(-50,0,0),'unter_l':(-20+14*S(t,2),0,0),'arm_r':(-46+16*S(t,3),0,0),'unter_r':(-20-10*S(t,3),0,0),'linse':(0,0,30*S(t))}),(0,-.46,0)))
+    c.clip('death',1.5,lambda t:(mix(base,{'wurzel':(84*ease(t,.3,1),0,0),'bein_l':(-50*ease(t,0,.5)+46*ease(t,.6,1),0,0),'bein_r':(-44*ease(t,0,.5)+40*ease(t,.6,1),0,0),'knie_l':(90*ease(t,0,.5)-80*ease(t,.6,1),0,0),'knie_r':(86*ease(t,0,.5)-80*ease(t,.6,1),0,0)}),(0,-.86*ease(t,.1,1),.1)),False)
+    return c
+
+def der_begleiter():
+    """Das auf dem Foto. Ein Mantel ohne jemanden darin; wo das Gesicht wäre, ist das Bild überbelichtet."""
+    c = Creature('1471', 97); c.uv = 1.8; c.tris = 11000; c.grid = .0145; c.rough_bump = .0018; co, da = '#23262b', '#0e0f12'
+    c.mats = {'haut':dict(rough=.9, grain=grain('holz', seed=9), bump=.5), 'blitz':dict(rough=1, glow='#f4f8ff', power=3.2), 'hand':dict(rough=.4)}
+    c.bone('wurzel',None,0,1.05,0); c.bone('brust','wurzel',0,1.50,0); c.bone('kopf','brust',0,1.92,.02)
+    c.limb('wurzel',(0,1.45,0),(0,.10,0),.150,.240,co,.06); c.ball('brust',(0,1.60,0),(.235,.20,.135),co,.06); c.limb('brust',(-.21,1.74,0),(.21,1.74,0),.055,.055,co,.05)
+    for s in (-1,1): c.limb('brust',(s*.12,1.76,.05),(s*.055,1.95,.02),.040,.030,co,.03); c.limb('brust',(s*.06,1.74,.13),(s*.03,.70,.21),.016,.012,da,.02)
+    c.ball('kopf',(0,2.09,.00),(.092,.140,.095),da,.03); c.carve('kopf',(0,2.09,.085),(.074,.112,.055),da,.012); c.orb('kopf',(0,2.09,.052),(.070,.106,.016),'#ffffff','blitz',14)
+    r = np.random.default_rng(2)
+    for i in range(16): a = r.uniform(0,TAU); q = r.uniform(.09,.16); c.box('kopf',(np.cos(a)*q,2.09+np.sin(a)*q*1.3,.06),(r.uniform(.006,.030),.005,.003),'#ffffff','blitz')
+    c.shape = lambda p,d: d+np.clip((1.45-p[:,1])/1.2,0,1)*.022*np.sin(np.arctan2(p[:,0],p[:,2])*9+p[:,1]*3)
+    for s in (-1,1):
+        n = 'l' if s>0 else 'r'; c.bone('arm_'+n,'brust',s*.245,1.72,0); c.bone('unter_'+n,'arm_'+n,s*.285,1.28,0); c.bone('hand_'+n,'unter_'+n,s*.285,.80,.03)
+        c.limb('arm_'+n,c.at('arm_'+n),c.at('unter_'+n),.060,.052,co,.03); c.limb('unter_'+n,c.at('unter_'+n),c.at('hand_'+n),.052,.062,co,.03)
+        for i in range(5): a = c.at('hand_'+n)+V(0,-.01,-.034+i*.017); e = a+V(s*.004*(i-2),-.17-.03*(i%2),.004*i); c.cone('hand_'+n,a,e,.0105,.0085,'#c8ccd4','hand',n=6); c.cone('hand_'+n,e,e+V(0,-.12,.012),.0085,0,'#c8ccd4','hand',n=6)
+    c.clip('idle',5,lambda t:({'brust':(3*S(t),0,2*S(t,1,.2)),'kopf':(4,0,10+8*S(t)),'arm_l':(0,0,2*S(t)),'arm_r':(0,0,-2*S(t))},(0,0,0)))
+    c.clip('walk',2.4,lambda t:({'wurzel':(5,0,3*S(t)),'kopf':(-5,0,10*S(t)),'arm_l':(5*S(t),0,0),'arm_r':(-5*S(t),0,0)},(0,.02*S(t,2),0))); c.clip('run',1,lambda t:({'wurzel':(16,0,4*S(t)),'arm_l':(-70,0,6),'arm_r':(-74,0,-6),'kopf':(-14,0,20*S(t,3))},(0,.02*S(t,2),0)))
+    c.clip('attack',.8,lambda t:(lambda a:({'arm_l':(-105*a,0,-10*a),'arm_r':(-105*a,0,10*a),'brust':(20*a,0,0),'kopf':(-8*a,0,30*a)},(0,0,.15*a)))(ease(t,0,.3)-ease(t,.8,1)),False)
+    c.clip('sit',3,lambda t:({},(0,-.4,0))); c.clip('death',1,lambda t:({},(0,-2.2*ease(t,0,1),0)),False)
+    return c
+
+def das_unten():
+    """Was unten im Treppenhaus wartet: ein Gesicht, so breit wie der Gang, das sich auf Händen die Stufen hochzieht."""
+    c = Creature('087', 103); c.uv = 1.6; c.tris = 14500; c.grid = .017; c.rough_bump = .003; c.soft = .06; pa, gr, da = '#b8b0a4', '#7a746c', '#0c0808'
+    c.mats = {'haut':dict(rough=.5, grain=grain('haut', seed=13)), 'knochen':dict(rough=.4), 'auge':dict(rough=.05, glow='#ffffff', power=1.1)}
+    c.bone('wurzel',None,0,.72,0); c.bone('kopf','wurzel',0,.80,.12); c.bone('kiefer','kopf',0,.55,.16)
+    c.ball('kopf',(0,.86,.10),(.46,.46,.30),pa,.08); c.ball('kiefer',(0,.40,.16),(.32,.16,.20),pa,.06); c.ball('wurzel',(0,.72,-.24),(.36,.36,.34),gr,.12); c.limb('kopf',(-.30,1.02,.30),(.30,1.02,.30),.060,.060,pa,.06); c.limb('kopf',(0,1.0,.36),(0,.76,.44),.045,.075,pa,.05)
+    for s in (-1,1):
+        c.carve('kopf',(s*.19,.90,.40),(.095,.075,.12),da,.04); c.orb('kopf',(s*.19,.90,.315),.016,'#ffffff'); c.ball('kopf',(s*.27,.70,.30),(.12,.10,.10),pa,.05); c.carve('kopf',(s*.035,.735,.50),(.016,.014,.03),da,.01)
+        for i in range(5): c.limb('kopf',(s*(.10+.05*i),1.18-.01*i,.24-.03*i),(s*(.12+.055*i),1.34-.03*i,.05-.05*i),.014,.004,da,.02)
+    c.carve('kopf',(0,.555,.34),(.27,.085,.18),da,.03)
+    for i in range(17): x = -.235+i*.0294; q = abs(x)/.25; z = .375-.16*q*q; c.cone('kopf',(x,.625-.02*q,z),(x,.555-.012*(i%3),z+.012),.0165,.008,'#c8bc98',n=6); c.cone('kiefer',(x*.94,.470+.03*q,z-.01),(x*.94,.535+.010*(i%2),z+.004),.0155,.008,'#b8ac88',n=6)
+    for s in (-1,1):
+        for f in (1,0):
+            n = ('v' if f else 'h')+('l' if s>0 else 'r'); c.bone(n,'wurzel',s*.34,.80 if f else .70,.02 if f else -.36); k = (s*(.62 if f else .55),1.02 if f else .88,.22 if f else -.50); h = (s*(.60 if f else .60),.10,.52 if f else -.30); c.bone(n+'k',n,*k); c.bone(n+'f',n+'k',*h)
+            c.limb(n,c.at(n),k,.085,.058,gr,.05); c.limb(n+'k',k,h,.055,.040,pa,.04); c.ball(n+'f',(h[0],.075,h[2]+.03),(.062,.032,.075),pa,.03)
+            for i in range(5): a = V(h[0]+(i-2)*.030,.060,h[2]+.09); e = a+V((i-2)*.022,.012,.12); c.limb(n+'f',a,e,.018,.014,pa,.012); c.limb(n+'f',e,e+V((i-2)*.006,-.045,.07),.014,.008,gr,.01)
+    def cr(t,A,J): return ({'wurzel':(3*S(t,2),4*S(t),6*S(t)),'kopf':(-4*S(t,2),-5*S(t),-9*S(t)),'kiefer':(J+6*S(t,2),0,0),**{b:(-A*S(t,1,q),0,0) for b,q in (('vl',0),('hr',0),('vr',.5),('hl',.5))},**{b+'k':(-A*.8*P(C(t,1,q)),0,0) for b,q in (('vl',0),('hr',0),('vr',.5),('hl',.5))}},(0,.03*abs(S(t)),0))
+    c.clip('idle',5,lambda t:({'kopf':(4*S(t),0,16*S(t)),'kiefer':(3+3*S(t,2),0,0)},(0,.02*S(t),0))); c.clip('walk',1.3,lambda t:cr(t,20,6)); c.clip('run',.6,lambda t:cr(t,34,26))
+    c.clip('attack',.7,lambda t:(lambda a:({'kopf':(-26*a,0,0),'kiefer':(52*a,0,0)},(0,.06*a,.25*a)))(ease(t,0,.4)-ease(t,.7,1)),False); c.clip('sit',3,lambda t:({},(0,-.1,0))); c.clip('death',1.4,lambda t:({'kopf':(30*t,0,30*t),'kiefer':(40*t,0,0)},(0,-.35*t,0)),False)
+    return c
+
+def die_aeuglein():
+    """Klein, harmlos, neugierig: eine Schneckenhaus-Laterne auf sechs Beinchen, oben ein großes Auge, das nie blinzelt."""
+    c = Creature('131', 107); c.uv = 5; c.tris = 6500; c.grid = .0055; c.rough_bump = .0006; c.soft = .02; sh, sp, sk = '#3f7a78', '#d8b45a', '#d8a890'
+    c.mats = {'haut':dict(rough=.4, grain=grain('haut', seed=17), bump=.4), 'weiss':dict(rough=.05), 'auge':dict(rough=.05, glow='#ffd060', power=.9), 'pupille':dict(rough=.05)}
+    c.bone('wurzel',None,0,.10,0); c.bone('stiel','wurzel',0,.16,.05); c.bone('kopf','stiel',0,.29,.08)
+    c.ball('wurzel',(0,.085,.03),(.060,.038,.090),sk,.02)
+    for i in range(16): a = i*.52; r = .062*(1-i/19); c.ball('wurzel',(.012-.002*i,.150+np.sin(a)*r,-.025+np.cos(a)*r),.036*(1-i/22),sh if i%2 else sp,.006)
+    c.limb('stiel',(0,.10,.075),(0,.26,.08),.016,.012,sk,.02); c.ball('kopf',(0,.292,.070),.034,sk,.012); c.orb('kopf',(0,.297,.084),.036,'#f4efe4','weiss',16); c.orb('kopf',(0,.297,.112),(.017,.017,.010),'#ffc040','auge',12); c.orb('kopf',(0,.297,.120),(.0075,.0095,.004),'#000000','pupille',10)
+    for s in (-1,1):
+        c.limb('kopf',(s*.02,.315,.065),(s*.045,.352,.050),.006,.003,sk,.008)
+        for i in range(3): n = 'b%d%s'%(i,'l' if s>0 else 'r'); z = .085-i*.055; c.bone(n,'wurzel',s*.045,.075,z); c.limb(n,(s*.045,.075,z),(s*.085,.080,z+.006),.011,.008,sk,.01); c.limb(n,(s*.085,.080,z+.006),(s*.105,.006,z+.012),.008,.005,sk,.006)
+    def legs(t,A): return {'b%d%s'%(i,q):(0,A*S(t,1,.33*i+(.5 if q=='r' else 0)),(14 if q=='l' else -14)*P(C(t,1,.33*i+(.5 if q=='r' else 0)))*A/24) for i in range(3) for q in 'lr'}
+    c.clip('idle',3,lambda t:({'stiel':(6*S(t),24*S(t,1,.1),0),'kopf':(4*S(t,2),14*S(t,1,.2),16*S(t,1,.4))},(0,.003*S(t,2),0))); c.clip('walk',.5,lambda t:({**legs(t,24),'stiel':(10+4*S(t,2),0,6*S(t))},(0,.006*abs(S(t)),0))); c.clip('run',.26,lambda t:({**legs(t,34),'stiel':(20,0,10*S(t)),'wurzel':(0,0,5*S(t))},(0,.014*abs(S(t)),0)))
+    c.clip('sit',1,lambda t:({'stiel':(-4,0,0)},(0,0,0))); c.clip('attack',.6,lambda t:({'stiel':(20*S(t),0,0)},(0,0,0)),False); c.clip('death',.8,lambda t:({'wurzel':(0,0,170*ease(t,0,1))},(0,.06*S(t,.5),0)),False)
+    return c
+
+ALL = {'096':der_lange,'173':die_statue,'682':das_reptil,'106':der_teer_opa,'610':fleischmensch,'035':die_maske,'966':der_unsichtbare,'3812':der_fehler,
+       '939':das_rudel,'2521':der_lauscher,'049':der_arzt,'1471':der_begleiter,'087':das_unten,'131':die_aeuglein}
 if __name__ == '__main__':
     for k in (sys.argv[1:] or ALL): ALL[k]().save(OUT+k+'.glb')
