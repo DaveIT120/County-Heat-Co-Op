@@ -97,7 +97,7 @@ func _renew(key: String) -> void:
 ## Von coop._receive_property_owners: Eigene Wohnungen der Altstadt bleiben immer gebaut.
 func hold(key: String, owned: bool) -> void:
 	var index := index_of(key)
-	if index<0 or index>=world.city.infill.houses.size():
+	if index<0 or index>=world.city.infill.houses.size() or index in world.city.infill.GONE:
 		return
 	if owned:
 		var row: Node3D = world.city.infill.open(world.city,index,world.clock.layout_epoch())
