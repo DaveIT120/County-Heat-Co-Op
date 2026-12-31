@@ -105,6 +105,16 @@ def inline():
     text = open(os.path.join(ROOT, "county_villains.gd"), encoding="utf-8").read()
     for voice, lines in re.findall(r'"voice":"(\w+)".*?"lines":\[(.*?)\]\}', text, re.S):
         found.setdefault("+" + voice, set()).update(strings(lines))
+    text = open(os.path.join(ROOT, "canal_people.gd"), encoding="utf-8").read()
+    for voice, lines in re.findall(r'"voice":"(\w+)".*?"lines":\[(.*?)\]', text):
+        found.setdefault("+" + voice, set()).update(strings(lines))
+    text = open(os.path.join(ROOT, "canal_happenings.gd"), encoding="utf-8").read()
+    for func, who in (("_stand", "drunk"), ("_wait_for_help", "mann_1")):
+        body = text.split("func %s(" % func, 1)[1].split("\nfunc ", 1)[0]
+        for row in body.splitlines():
+            if "extras.say(record," in row:
+                found.setdefault("+" + who, set()).update(s for s in strings(row) if len(s) > 4)
+    found.setdefault("+mann_1", set()).add("Danke! Und iss hier unten nichts. NICHTS!")
     text = open(os.path.join(ROOT, "house_guests.gd"), encoding="utf-8").read()
     voices = dict(re.findall(r'&"(\w+)":\{"name":"[^"]+","voice":"(\w+)"', text))
     func = ""

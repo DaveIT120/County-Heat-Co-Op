@@ -10,6 +10,9 @@ static var both_stealth := false
 static var tool_finishes := true
 ## Der Blick federt beim Gehen und Rennen leicht mit.
 static var head_bob := true
+## Rausch in den Kanälen (canal_trip.gd): 1 voll, 0.4 schwach, 0 aus.
+static var trip := 1.0
+const TRIP := [["Voll",1.0],["Schwach",0.4],["Aus",0.0]]
 ## Beim Ziehen einer Waffe läuft gleich die Ansehen-Animation (player_gear.gd _flourish).
 static var show_draw := false
 const FINISH := ["Nahkampfwaffe ersetzt die Fäuste","Mit den Fäusten"]
@@ -39,6 +42,23 @@ static func setup(fields: VBoxContainer) -> void:
 	talk.toggled.connect(func(on: bool) -> void:
 		Voices.chatter = on
 		saved.set_value("play","chatter",on)
+		saved.save(FILE))
+	trip = float(saved.get_value("play","trip",1.0))
+	var haze_title := Label.new()
+	haze_title.text = "Rausch in den Kanälen (Bild wabert)"
+	fields.add_child(haze_title)
+	fields.move_child(haze_title,6)
+	var haze := OptionButton.new()
+	for row in TRIP:
+		haze.add_item(row[0])
+		if is_equal_approx(row[1],trip):
+			haze.select(haze.item_count-1)
+	haze.custom_minimum_size = Vector2(220,0)
+	fields.add_child(haze)
+	fields.move_child(haze,7)
+	haze.item_selected.connect(func(index: int) -> void:
+		trip = TRIP[index][1]
+		saved.set_value("play","trip",trip)
 		saved.save(FILE))
 	head_bob = bool(saved.get_value("play","head_bob",true))
 	var bob := CheckButton.new()

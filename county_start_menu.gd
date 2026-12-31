@@ -62,6 +62,7 @@ func build(world: Node) -> void:
 	version.offset_left = 16.0
 	version.offset_top = -32.0
 	version.offset_bottom = -12.0
+	add_child(preload("res://addon_card.gd").new())
 	add_child(_selector)
 	_selector.set_as_top_level(true)
 	_selector.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)

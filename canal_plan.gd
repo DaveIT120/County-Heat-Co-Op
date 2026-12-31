@@ -34,6 +34,9 @@ var ladder := []
 var rooms: Array[Rect2i] = []
 var loot: Array[Vector2i] = []
 var throne := Vector2i.ZERO
+## Feld -> Einrichtung mitten im Raum (county_canals.gd _scene). Steht im Weg, Wege führen außen herum.
+var scenes := {}
+const SCENES := ["lager","labor","schrein","waffen","schrott","karten","kaefig","garten"]
 
 
 func theme() -> Dictionary:
@@ -47,6 +50,10 @@ func at(cell: Vector2i) -> int:
 func open(cell: Vector2i) -> bool:
 	var kind := at(cell)
 	return kind==FLOOR or kind==WATER
+
+
+func roomy(cell: Vector2i) -> bool:
+	return open(cell) and not scenes.has(cell)
 
 
 func cell_of(world: Vector3) -> Vector2i:
@@ -229,6 +236,19 @@ func dig(level: int) -> void:
 			if not spot.is_empty():
 				taken[spot[0]] = true
 				loot.append(spot[0])
+	# Einrichtung: höchstens ein Feld je Raum, nie dort, wo es eng ist oder etwas anderes steht.
+	var number := level
+	for i in rooms.size():
+		var spot := rooms[i].get_center()
+		if last and i==0 or taken.has(spot) or at(spot)!=FLOOR:
+			continue
+		var wide := true
+		for y in range(-1,2):
+			for x in range(-1,2):
+				wide = wide and open(spot+Vector2i(x,y)) and not taken.has(spot+Vector2i(x,y))
+		if wide:
+			scenes[spot] = SCENES[number%SCENES.size()]
+			number += 3
 
 
 func _corridor(a: Vector2i, b: Vector2i, rng: RandomNumberGenerator) -> void:
@@ -266,7 +286,7 @@ func _near_floor(cell: Vector2i) -> Vector2i:
 	for ring in 6:
 		for y in range(-ring,ring+1):
 			for x in range(-ring,ring+1):
-				if maxi(absi(x),absi(y))==ring and open(cell+Vector2i(x,y)):
+				if maxi(absi(x),absi(y))==ring and roomy(cell+Vector2i(x,y)):
 					return cell+Vector2i(x,y)
 	return cell
 
@@ -314,6 +334,9 @@ func _grid(middle: Vector2i) -> AStarGrid2D:
 			elif not shut and start>=0:
 				grid.fill_solid_region(Rect2i(start,y,x-start,1))
 				start = -1
+	for spot: Vector2i in scenes:
+		if grid.is_in_boundsv(spot):
+			grid.set_point_solid(spot)
 	_grids[key] = grid
 	_order.append(key)
 	if _order.size()>5:
@@ -349,7 +372,7 @@ func somewhere(cell: Vector2i, near: int, far: int) -> Vector2i:
 		for here: Vector2i in edge:
 			for way: Vector2i in [Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN,Vector2i.RIGHT]:
 				var there := here+way
-				if open(there) and not steps.has(there):
+				if roomy(there) and not steps.has(there):
 					steps[there] = step+1
 					next.append(there)
 					if step+1>=near and at(there)==FLOOR:

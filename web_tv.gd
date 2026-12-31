@@ -1,6 +1,8 @@
 extends Node3D
 ## YouTube auf dem Fernseher zu Hause, für alle im Raum gleich. Der Host führt je Fernseher, was läuft (Möbel-Eintrag "tube").
 ## Einer der Zuschauer gibt den Takt an (er allein folgt der Playlist), die anderen ziehen nach: gleiches Video, gleiche Stelle.
+## Ohne Zusatz (web_addon.gd) öffnet sich das Video bei allen im Raum im selben Moment im eigenen Browser, auf dem
+## Fernseher steht das Vorschaubild. Mit Zusatz läuft es direkt auf dem Fernseher:
 ## Gezeigt wird immer der offizielle eingebettete Player, sichtbar und mit seiner Werbung. Wer weggeht, bei dem hält er an.
 ##
 ## Die Seite mit dem Player kommt von einem winzigen Server im Spiel, der nur auf diesem Rechner erreichbar ist (127.0.0.1).
@@ -39,6 +41,11 @@ var _seek_at := -100.0
 var _sent := ""
 var _gone := 0.0
 var _skip := 0.0
+## Ohne Zusatz: diese Runde ist hier schon offen ("Haus/Nummer/Runde"). opener kann ein Test ersetzen.
+var _opened := {}
+var opener := func(url: String) -> void: OS.shell_open(url)
+var _picture: HTTPRequest
+const LEAD := 3.0
 
 
 func setup(host: Node3D) -> void:
@@ -56,6 +63,7 @@ func addon() -> Node:
 func reset_session() -> void:
 	_stop()
 	_leaders.clear()
+	_opened.clear()
 
 
 func _exit_tree() -> void:
@@ -121,7 +129,7 @@ func _order(peer: int, key: String, id: int, what: String, data: Dictionary) -> 
 			if list=="" and video=="":
 				return
 			entry.on = true
-			entry.tube = {"list":list,"video":video,"index":-1 if video!="" else 0,"pos":0.0,"stamp":world.clock.seconds(),"play":true,"title":"","round":int(tube.get("round",0))+1}
+			entry.tube = {"list":list,"video":video,"index":-1 if video!="" else 0,"pos":0.0,"stamp":world.clock.seconds(),"begin":world.clock.seconds(),"play":true,"title":"","round":int(tube.get("round",0))+1}
 			_leaders[slot] = {"peer":peer,"seen":world.clock.seconds()}
 		"normal":
 			entry.on = true
@@ -281,6 +289,9 @@ func _choose() -> void:
 			if entry.get("on",false) and not entry.get("tube",{}).is_empty():
 				gap = far
 				best = {"key":key,"id":id,"prop":prop}
+	if not best.is_empty() and addon().state!=Addon.READY:
+		_open_outside(best)
+		return
 	if best.is_empty():
 		if not here.is_empty():
 			# Kurz draußen: nur anhalten. Wer länger wegbleibt, für den wird der Browser geschlossen.
@@ -301,6 +312,57 @@ func _choose() -> void:
 		_stop()
 		_start(best)
 	_hear()
+
+
+## Adresse aus geprüften Kennungen, nie aus dem, was ein Mitspieler geschickt hat.
+static func address(tube: Dictionary, at: float) -> String:
+	var video := _proper(tube.get("video",""),11,11)
+	var list := _proper(tube.get("list",""),2,64)
+	var url := "https://www.youtube.com/watch?v=%s" % video if video!="" else "https://www.youtube.com/playlist?list=%s" % list
+	if video!="" and list!="":
+		url += "&list=%s" % list
+	return url+("&t=%ds" % floori(at) if video!="" and at>=5.0 else "")
+
+
+## Alle im Raum öffnen dasselbe zum selben Zeitpunkt der gemeinsamen Uhr.
+func _open_outside(best: Dictionary) -> void:
+	var tube: Dictionary = world.home_use.find_entry(best.key,best.id).tube
+	var mark := "%s/%d/%d" % [best.key,best.id,int(tube.round)]
+	var since: float = world.clock.seconds()-float(tube.get("begin",tube.stamp))
+	if _opened.has(mark) or since<LEAD:
+		return
+	_opened[mark] = true
+	_cover(best.prop,tube)
+	# Wer erst Stunden später hereinkommt, bekommt nicht ungefragt ein Fenster.
+	if since>1800.0:
+		return
+	var player := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
+	if player:
+		player.gear.notice("YouTube öffnet sich in deinem Browser.")
+	opener.call(address(tube,since-LEAD))
+
+
+## Vorschaubild auf den Fernseher.
+func _cover(prop: Node3D, tube: Dictionary) -> void:
+	var video := _proper(tube.get("video",""),11,11)
+	if video=="" or DisplayServer.get_name()=="headless":
+		return
+	if is_instance_valid(_picture):
+		_picture.queue_free()
+	_picture = HTTPRequest.new()
+	_picture.body_size_limit = 1<<20
+	add_child(_picture)
+	_picture.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray):
+		var image := Image.new()
+		if result!=HTTPRequest.RESULT_SUCCESS or code!=200 or image.load_jpg_from_buffer(body)!=OK or not is_instance_valid(prop):
+			return
+		var plane := prop.get_node_or_null("Screen") as MeshInstance3D
+		if plane:
+			var paint := StandardMaterial3D.new()
+			paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			paint.albedo_texture = ImageTexture.create_from_image(image)
+			plane.material_override = paint)
+	_picture.request("https://i.ytimg.com/vi/%s/hqdefault.jpg" % video)
 
 
 func _start(best: Dictionary) -> void:

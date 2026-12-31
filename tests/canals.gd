@@ -68,7 +68,7 @@ func run() -> void:
 	p.teleport_on_foot(c.plan(3).place(c.plan(3).up[0])+Vector3.UP*0.95); check(await until(func(): return folk.locals().size()>0,25.0),"Bewohner tauchen auf: %s" % str(folk.locals().map(func(r): return r.look.title))); await frames(120)
 	# Alle Arten kämpfen
 	folk._calm[1] = INF; w.clock.set_period("day")
-	for kind: StringName in People.KINDS:
+	for kind: StringName in People.KINDS.keys().filter(func(k): return k!=&"kanal_echo"):
 		await clear(); folk._calm[1] = INF
 		var deep: Plan = c.plan(3); var hall := p.global_position; var cell := deep.somewhere(deep.cell_of(hall),3,3); if cell.x<0: check(false,"Platz"); continue
 		p.godmode = false; p.health = 100; var r: Dictionary = folk.place(kind,3,deep.place(cell)+Vector3.UP*0.03); r.data.calm = false; await frames(20)

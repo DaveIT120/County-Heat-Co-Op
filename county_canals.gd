@@ -13,6 +13,7 @@ const SEE := 48.0
 const KEEP := 78.0
 const LAMPS := 6
 const BODY := 0.95
+const Chart := preload("res://canal_chart.gd")
 
 var world: Node3D
 var people: Node3D
@@ -22,7 +23,9 @@ var plans := {}
 var opened: Array[int] = []
 ## Spieler -> Ort des zuletzt benutzten Gullideckels
 var holes := {}
-var seen := {}
+var chart := Chart.new()
+var happenings: Node3D
+var trip: CanvasLayer
 var _chunks := {}
 var _queue: Array = []
 var _fade := ColorRect.new()
@@ -35,7 +38,6 @@ var _paint := ShaderMaterial.new()
 var _cells := {}
 var _tick := 0.0
 var _covers: Node3D
-var _pictures := {}
 
 
 func setup(owner: Node3D) -> void:
@@ -65,14 +67,22 @@ func setup(owner: Node3D) -> void:
 	people = preload("res://canal_people.gd").new()
 	add_child(people)
 	people.setup(world,self)
+	chart.canals = self
+	happenings = preload("res://canal_happenings.gd").new()
+	add_child(happenings)
+	happenings.setup(world,self)
+	trip = preload("res://canal_trip.gd").new()
+	add_child(trip)
+	trip.setup(world,self)
 
 
 func reset_session() -> void:
 	opened = []
 	holes = {}
-	seen = {}
-	_pictures = {}
+	chart.reset()
 	people.reset_session()
+	happenings.reset_session()
+	trip.reset_session()
 
 
 func plan(level: int) -> Plan:
@@ -218,6 +228,10 @@ func _cover_near(at: Vector3, reach := 1.7) -> int:
 func offers(player: CharacterBody3D) -> Array:
 	var here := player.global_position
 	var level := level_at(here)
+	if level>0:
+		var extra: Array = happenings.offers(player)
+		if not extra.is_empty():
+			return extra
 	if level==0:
 		if here.x>6000.0 or here.y<-3.0 or _cover_near(here)<0:
 			return []
@@ -245,6 +259,9 @@ func offers(player: CharacterBody3D) -> Array:
 
 func act(player: CharacterBody3D, id: String) -> void:
 	if _moving or not offers(player).any(func(row): return row.id==id):
+		return
+	if id.begins_with("ev/"):
+		happenings.act(player,id)
 		return
 	var level := level_at(player.global_position)
 	if level==0:
@@ -326,12 +343,14 @@ func _ladder_open(level: int) -> void:
 
 
 func sync_peer(peer: int) -> void:
-	_receive_state.rpc_id(peer,opened,holes)
+	_receive_state.rpc_id(peer,opened,holes,chart.export_state())
+	happenings.sync_peer(peer)
 
 
 @rpc("authority","call_remote","reliable")
-func _receive_state(floors: Array, tops: Dictionary) -> void:
+func _receive_state(floors: Array, tops: Dictionary, pages: Dictionary) -> void:
 	import_state(floors)
+	chart.import_state(pages)
 	holes = tops
 
 
@@ -357,6 +376,7 @@ func _climb_out(player: CharacterBody3D, at: Vector3, yaw: float) -> void:
 
 
 func _travel(player: CharacterBody3D, at: Vector3, yaw: float, level: int) -> void:
+	var before := level_at(player.global_position)
 	_moving = true
 	player.input_enabled = false
 	Sounds.play_effect(player,&"latch",-8.0,0.7)
@@ -374,14 +394,16 @@ func _travel(player: CharacterBody3D, at: Vector3, yaw: float, level: int) -> vo
 		player.rotation.y = yaw
 		player.camera.rotation.x = 0.0
 		player._sync_cameras())
-	tween.tween_interval(0.25)
+	tween.tween_interval(trip.swallow(_fade) if before==0 and level>0 else 0.25)
 	tween.tween_property(_fade,"color",Color.TRANSPARENT,0.45)
 	tween.tween_callback(func():
 		_moving = false
 		if is_instance_valid(player):
 			player.input_enabled = world._active_panel==null
 			if level>0:
-				player.gear.notice("Ebene %d · %s" % [level,Plan.THEMES[level-1].name]))
+				player.gear.notice("Ebene %d · %s" % [level,Plan.THEMES[level-1].name])
+			elif before>0:
+				player.gear.notice("Frische Luft. Der Rausch lässt langsam nach."))
 
 
 ## Kameras auf das Licht hier unten umstellen. true = Spieler ist hier.
@@ -407,6 +429,7 @@ func view(player: Node3D) -> bool:
 			for light in _lamps:
 				light.hide()
 	if level>0:
+		_environment.ambient_light_energy = move_toward(_environment.ambient_light_energy,0.16 if happenings.dark() and int(happenings.state.level)==level else 0.95,get_process_delta_time()*1.6)
 		player.camera.environment = _environment
 		player.third_person_camera.environment = _environment
 	return level>0
@@ -431,6 +454,11 @@ func _physics_process(delta: float) -> void:
 		if level>0:
 			spots.append([level,player.global_position])
 			_need(level,player.global_position,SEE)
+	for player: CharacterBody3D in world.players.get_children():
+		var level := level_at(player.global_position)
+		if level>0 and chart.explore(level,player.global_position,player.get_multiplayer_authority()) and player==_me() and level>1:
+			var count := chart.share(level)
+			player.gear.notice("Raum entdeckt · %d von %d auf Ebene %d" % [count.x,count.y,level])
 	if _chunks.is_empty():
 		return
 	for key: Vector3i in _chunks.keys():
@@ -441,8 +469,6 @@ func _physics_process(delta: float) -> void:
 			break
 	if _inside>0 and _me():
 		_shine(_me().global_position)
-		if _inside>1:
-			_explore(_inside,_me().global_position)
 
 
 func _middle(key: Vector3i) -> Vector3:
@@ -558,6 +584,9 @@ func _build_next() -> void:
 					continue
 				_wall(there,cell,way,middle,high,wall,metal,lens,lamps,hashed,key.x)
 			_litter(there,cell,middle,hashed,key.x,solid)
+	for spot: Vector2i in there.scenes:
+		if Rect2i(origin,Vector2i.ONE*CHUNK).has_point(spot):
+			_scene(there.scenes[spot],Vector3((spot.x-origin.x+0.5)*size,0,(spot.y-origin.y+0.5)*size),absi(hash(spot)),lamps,solid)
 	# Auch am Rand zu Nachbarstücken steht die Wand: deren Felsfelder bauen sich selbst.
 	if not any:
 		return
@@ -664,6 +693,113 @@ func _litter(there: Plan, cell: Vector2i, middle: Vector3, hashed: int, level: i
 				_box(at+Vector3(sin(i*2.1)*0.5,0.03,cos(i*2.1)*0.35),Vector3(0.26,0.05,0.14),Color(Color(["#b9ad92","#8a3a30","#d0ccc0","#5a7a8a","#6a5a3a"][i]),0.0),Basis(Vector3.UP,i*1.3))
 
 
+## Was mitten im Raum steht: Lager, Drogenküche, Schrein, Waffenkisten, Schrott, Kartenrunde, Käfig, Pilzgarten.
+func _scene(kind: String, at: Vector3, seed_value: int, lamps: Array, solid: Callable) -> void:
+	var paint := func(color: String, sort := 0.0) -> Color: return Color(Color(color),sort)
+	var turn := Basis(Vector3.UP,(seed_value%8)*PI*0.25)
+	var put := func(spot: Vector3, size: Vector3, tint: Color, more := 0.0) -> void: _box(at+turn*spot,size,tint,turn*Basis(Vector3.UP,more))
+	match kind:
+		"lager":
+			# Feuertonne, Matratzen, Einkaufswagen voller Habe
+			for i in 2:
+				_box(at+Vector3.UP*0.42,Vector3(0.58,0.84,0.58),paint.call("#5a3a28"),Basis(Vector3.UP,i*PI*0.25))
+			_box(at+Vector3.UP*0.88,Vector3(0.44,0.10,0.44),paint.call("#ff8a2a",1.0))
+			for i in 3:
+				_box(at+Vector3(sin(i*2.1)*0.10,1.02+0.10*i,cos(i*2.1)*0.10),Vector3(0.16-0.04*i,0.26,0.16-0.04*i),paint.call("#ffc24a",1.0),Basis(Vector3.UP,i*0.7))
+			for i in 3:
+				var way := i*TAU/3.0+0.5
+				put.call(Vector3(cos(way)*1.75,0.09,sin(way)*1.75),Vector3(0.85,0.18,1.7),paint.call(["#6a6a72","#7a5a4a","#4a5a6a"][i]),way)
+				put.call(Vector3(cos(way)*1.75,0.22,sin(way)*1.75)+Vector3(0,0,0.0),Vector3(0.80,0.08,0.9),paint.call(["#8a3a34","#3a5a44","#8a7a3a"][i]),way)
+			lamps.append(at+Vector3.UP*1.5)
+			solid.call(at+Vector3.UP*0.5,Vector3(0.8,1.0,0.8))
+		"labor":
+			put.call(Vector3(0,0.80,0),Vector3(2.3,0.07,0.95),paint.call("#8f959a"))
+			for x in [-1.05,1.05]:
+				for z in [-0.4,0.4]:
+					put.call(Vector3(x,0.39,z),Vector3(0.06,0.78,0.06),paint.call("#5a6064"))
+			for i in 7:
+				var spot := Vector3(-0.95+i*0.31,0.84,0.12*(1 if i%2 else -1))
+				var tint: String = ["#b04ae8","#5ae86a","#e84ab0","#4ac8e8"][(i+seed_value)%4]
+				put.call(spot+Vector3.UP*0.09,Vector3(0.13,0.18,0.13),paint.call(tint,1.0),i*0.4)
+				put.call(spot+Vector3.UP*0.24,Vector3(0.045,0.14,0.045),paint.call("#cfd8dc"))
+			put.call(Vector3(0.75,1.12,-0.2),Vector3(0.05,0.62,0.05),paint.call("#cfd8dc"))
+			put.call(Vector3(0.40,1.42,-0.2),Vector3(0.75,0.04,0.04),paint.call("#cfd8dc"))
+			put.call(Vector3(-0.2,0.16,0.9),Vector3(0.55,0.32,0.45),paint.call("#d8c23a"),0.3)
+			put.call(Vector3(0.55,0.20,0.95),Vector3(0.40,0.40,0.40),paint.call("#3a6a8a"),0.8)
+			lamps.append(at+Vector3.UP*2.0)
+			solid.call(at+Vector3.UP*0.5,Vector3(1.9,1.0,1.9))
+		"schrein":
+			for i in 3:
+				_box(at+Vector3.UP*(0.12+0.22*i),Vector3(2.1-0.5*i,0.24,2.1-0.5*i),paint.call("#6b6660",0.5),Basis(Vector3.UP,0.1*i))
+			_box(at+Vector3.UP*1.05,Vector3(0.20,0.62,0.20),paint.call("#d8ccb8"))
+			for i in 3:
+				_box(at+Vector3.UP*(1.36+0.09*i),Vector3(0.95-0.28*i,0.11,0.95-0.28*i),paint.call("#c02a5a" if i<2 else "#ff7ab0",1.0 if i==2 else 0.0),Basis(Vector3.UP,i*0.5))
+			for i in 8:
+				var way := i*TAU/8.0
+				var spot := at+Vector3(cos(way)*0.92,0.27,sin(way)*0.92)
+				_box(spot+Vector3.UP*0.07,Vector3(0.06,0.15,0.06),paint.call("#e8e0c8"))
+				_box(spot+Vector3.UP*0.18,Vector3(0.03,0.06,0.03),paint.call("#ffc24a",1.0))
+			lamps.append(at+Vector3.UP*2.1)
+			solid.call(at+Vector3.UP*0.5,Vector3(1.7,1.0,1.7))
+		"waffen":
+			for i in 5:
+				var spot := Vector3([-0.62,0.62,0.0,-0.5,0.4][i],[0.22,0.22,0.66,0.22,0.22][i],[0.0,0.05,0.0,0.75,0.8][i])
+				put.call(spot,Vector3(1.05,0.42,0.52),paint.call("#4a5a34" if i%2==0 else "#5a5238"),0.06*(i-2))
+				put.call(spot+Vector3(0,0.0,0.265),Vector3(0.36,0.14,0.01),paint.call("#e0d8b0"),0.06*(i-2))
+			put.call(Vector3(0,0.91,0),Vector3(0.95,0.05,0.10),paint.call("#1e2022"),0.2)
+			put.call(Vector3(0.1,0.94,0.1),Vector3(0.75,0.04,0.07),paint.call("#6a4a2a"),-0.3)
+			for i in 9:
+				put.call(Vector3(-0.8+0.2*i,0.015,-0.75-0.08*(i%3)),Vector3(0.09,0.03,0.03),paint.call("#c9a23a"),i*1.1)
+			solid.call(at+Vector3.UP*0.45,Vector3(1.9,0.9,1.6))
+		"schrott":
+			put.call(Vector3(0,0.46,0),Vector3(1.55,0.50,2.3),paint.call("#7a4030"))
+			put.call(Vector3(0,0.86,0.15),Vector3(1.30,0.36,1.15),paint.call("#5a3024"))
+			put.call(Vector3(0,0.86,-0.45),Vector3(1.12,0.30,0.06),paint.call("#1a1e20"))
+			for x in [-0.72,0.72]:
+				for z in [-0.75,0.75]:
+					put.call(Vector3(x,0.24,z),Vector3(0.16,0.44,0.44),paint.call("#17181a"))
+			for i in 4:
+				put.call(Vector3(-1.0+0.6*i,0.12,1.35),Vector3(0.42,0.24,0.30),paint.call(["#6a7074","#8a5a34","#4a4e52","#7a7040"][i]),i*0.9)
+			solid.call(at+Vector3.UP*0.5,Vector3(1.9,1.0,2.2))
+		"karten":
+			_box(at+Vector3.UP*0.72,Vector3(1.15,0.07,1.15),paint.call("#2f5a3a"),Basis(Vector3.UP,0.4))
+			_box(at+Vector3.UP*0.36,Vector3(0.30,0.70,0.30),paint.call("#5a4028"))
+			for i in 9:
+				_box(at+Vector3(sin(i*2.4)*0.38,0.765,cos(i*2.4)*0.38),Vector3(0.09,0.008,0.13),paint.call("#efe9de" if i%3 else "#b8382e"),Basis(Vector3.UP,i*0.8))
+			for i in 3:
+				_box(at+Vector3(sin(i*2.0)*0.22,0.84,cos(i*2.0)*0.22),Vector3(0.07,0.17,0.07),paint.call(["#3a6a3a","#7a4a1a","#3a5a7a"][i]))
+			for i in 4:
+				var way := i*TAU/4.0+0.4
+				var chair := at+Vector3(cos(way),0,sin(way))*1.0
+				_box(chair+Vector3.UP*0.24,Vector3(0.40,0.46,0.40),paint.call("#8a6b3c"),Basis(Vector3.UP,-way))
+			solid.call(at+Vector3.UP*0.45,Vector3(1.8,0.9,1.8))
+		"kaefig":
+			_box(at+Vector3.UP*0.06,Vector3(2.0,0.12,2.0),paint.call("#4a4e52"))
+			_box(at+Vector3.UP*2.1,Vector3(2.0,0.10,2.0),paint.call("#4a4e52"))
+			for i in 9:
+				for side in [-1.0,1.0]:
+					var along := -0.96+0.24*i
+					_box(at+Vector3(along,1.08,side*0.96),Vector3(0.045,1.95,0.045),paint.call("#6a6e72"))
+					if i not in [3,4,5] or side<0.0:
+						_box(at+Vector3(side*0.96,1.08,along),Vector3(0.045,1.95,0.045),paint.call("#6a6e72"))
+			for i in 4:
+				_box(at+Vector3(sin(i*1.9)*0.5,0.16,cos(i*1.9)*0.5),Vector3(0.34,0.05,0.07),paint.call("#e4dcc6"),Basis(Vector3.UP,i*1.3))
+			_box(at+Vector3(0.2,0.22,-0.2),Vector3(0.18,0.19,0.20),paint.call("#e4dcc6"))
+			solid.call(at+Vector3.UP*1.05,Vector3(2.0,2.1,2.0))
+		"garten":
+			for i in 11:
+				var way := i*2.4
+				var far := 0.18+0.10*i
+				var tall := 0.35+0.17*((seed_value>>i)%5)+(0.9 if i==0 else 0.0)
+				var spot := at+Vector3(cos(way)*far,0,sin(way)*far)
+				var cap: String = ["#8a4fd0","#c04fa0","#4f8ad0","#d0643a"][(i+seed_value)%4]
+				_box(spot+Vector3.UP*tall*0.5,Vector3(0.11,tall,0.11)*(1.0+0.5*float(i==0)),paint.call("#d8ccb8"))
+				_box(spot+Vector3.UP*tall,Vector3(0.46,0.13,0.46)*(1.0+0.9*float(i==0)),paint.call(cap,1.0),Basis(Vector3.UP,i*0.5))
+				_box(spot+Vector3.UP*(tall+0.10),Vector3(0.28,0.10,0.28)*(1.0+0.9*float(i==0)),paint.call(cap,1.0),Basis(Vector3.UP,i*0.9))
+			lamps.append(at+Vector3.UP*2.2)
+			solid.call(at+Vector3.UP*0.6,Vector3(1.5,1.2,1.5))
+
+
 ## Leitern, Treppen, Schilder
 func _fixtures(there: Plan, origin: Vector2i, root: Node3D, lamps: Array, high: float) -> void:
 	var here := Rect2i(origin,Vector2i.ONE*CHUNK)
@@ -736,38 +872,5 @@ func _shine(at: Vector3) -> void:
 		if i<near.size():
 			_lamps[i].global_position = near[i][1]
 			_lamps[i].light_color = tint
-			var flicker := 0.55+0.45*absf(sin(Time.get_ticks_msec()*0.011)) if absi(hash(near[i][1]))%7==0 else 1.0
+			var flicker := 0.05 if happenings.dark() and int(happenings.state.level)==_inside else 0.55+0.45*absf(sin(Time.get_ticks_msec()*0.011)) if absi(hash(near[i][1]))%7==0 else 1.0
 			_lamps[i].light_energy = 6.5*flicker*(1.0-smoothstep(20.0,34.0,sqrt(float(near[i][0]))))
-
-
-# ---------------------------------------------------------------- Karte
-
-## Bild der Ebene für county_map.gd, ein Punkt je Feld. Tiefer als Ebene 1 zeigt es nur, wo man schon war.
-func picture(level: int) -> ImageTexture:
-	if not _pictures.has(level):
-		var there := plan(level)
-		var image := Image.create(there.size.x,there.size.y,false,Image.FORMAT_RGBA8)
-		if level==1:
-			for y in there.size.y:
-				for x in there.size.x:
-					var kind: int = there.cells[y*there.size.x+x]
-					if kind!=Plan.ROCK:
-						image.set_pixel(x,y,Color("#4a7f8a") if kind==Plan.WATER else Color("#8f8a76"))
-		_pictures[level] = [image,ImageTexture.create_from_image(image)]
-	return _pictures[level][1]
-
-
-func _explore(level: int, at: Vector3) -> void:
-	var there := plan(level)
-	var middle := there.cell_of(at)
-	if seen.get(level,Vector2i.MAX)==middle:
-		return
-	seen[level] = middle
-	var texture := picture(level)
-	var image: Image = _pictures[level][0]
-	for y in range(-7,8):
-		for x in range(-7,8):
-			var cell := middle+Vector2i(x,y)
-			if x*x+y*y<=52 and there.at(cell)!=Plan.ROCK:
-				image.set_pixelv(cell,{Plan.WATER:Color("#4a7f8a"),Plan.PILLAR:Color("#4f4b42")}.get(there.at(cell),Color("#8f8a76")))
-	texture.update(image)

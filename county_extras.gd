@@ -78,6 +78,8 @@ func _build(id: int, kind: StringName, at: Vector3, yaw: float, look: Dictionary
 	actor.build(identity,police)
 	if police:
 		actor.duty_weapon = StringName(look.get("sidearm",&"pistol"))
+	elif StringName(look.get("sidearm",&""))!=&"":
+		actor.duty_weapon = StringName(look.sidearm)
 	actor.global_position = at
 	actor.rotation.y = yaw
 	actor.health = health

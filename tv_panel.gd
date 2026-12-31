@@ -21,7 +21,6 @@ var _load: Button
 var _pause: Button
 var _power: Button
 var _steps: HBoxContainer
-var _asked := false
 
 
 func setup(host: Node3D) -> void:
@@ -115,7 +114,6 @@ func open(house: String, number: int, place: Vector3) -> void:
 	key = house
 	id = number
 	at = place
-	_asked = false
 	world._show_panel(self)
 	_refresh()
 
@@ -144,16 +142,7 @@ func _choose_link() -> void:
 
 
 func _fetch() -> void:
-	var core: Node = tv.addon()
-	if core.state==Addon.READY:
-		Addon.keep("startet",false)
-	elif core.state==Addon.FETCH:
-		core.cancel()
-	elif not _asked:
-		_asked = true
-	else:
-		_asked = false
-		core.fetch()
+	Addon.keep("startet",false)
 	_refresh()
 
 
@@ -175,26 +164,24 @@ func _refresh() -> void:
 	_title.text = "Fernseher" if tube.is_empty() or not on else str(tube.title) if str(tube.title)!="" else "YouTube"
 	tv.face.visible = live
 	_power.text = "Ausschalten" if on else "Einschalten"
-	_steps.visible = on and not tube.is_empty()
+	_steps.visible = on and not tube.is_empty() and core.state==Addon.READY
 	_pause.text = "Pause" if tube.get("play",false) else "Weiter abspielen"
 	_bar.visible = core.state in [Addon.FETCH,Addon.CHECK,Addon.UNPACK]
 	_bar.value = core.progress()
-	_load.visible = core.state in [Addon.MISSING,Addon.FAILED,Addon.FETCH] and Addon.system()!="" or core.state==Addon.READY and core.distrusted()
+	_load.visible = core.state==Addon.READY and core.distrusted()
 	match core.state:
 		Addon.READY:
 			_info.text = "Beim letzten Mal ist das Spiel gleich nach dem Einschalten von YouTube beendet worden." if core.distrusted() else tv.trouble if tv.trouble!="" else ("" if live and tv.page.get("ready",false) else "YouTube wird geladen …" if live else "")
 			_load.text = "Trotzdem noch einmal versuchen"
 		Addon.FETCH:
 			_info.text = "Lädt: %d von %d MB. Du kannst weiterspielen." % [core.progress()*Addon.BYTES/1.0e6,Addon.BYTES/1.0e6]
-			_load.text = "Abbrechen"
 		Addon.CHECK: _info.text = "Prüft die Datei … %d %%" % (core.progress()*100.0)
 		Addon.UNPACK: _info.text = "Packt aus. Das dauert ein bis zwei Minuten."
 		_:
-			_info.text = "YouTube geht auf diesem System nicht." if Addon.system()=="" else core.note if core.state==Addon.FAILED else "Für YouTube braucht das Spiel einmalig eine Browser-Erweiterung (gdCEF, von der GitHub-Seite des Entwicklers). Download 980 MB, danach belegt sie auf dem Steam Deck etwa 1,5 GB, unter Windows 0,4 GB. Jeder Spieler lädt sie selbst."
-			_load.text = "Jetzt 980 MB herunterladen" if _asked else "Erweiterung holen"
+			_info.text = "Das Video läuft in deinem Browser." if on and not tube.is_empty() else ""
 	_info.visible = _info.text!=""
 	if link.text=="" and _hint.text=="":
-		_hint.text = "Alle im Raum sehen dasselbe. YouTube zeigt eigene Werbung, dafür kannst du im Bild klicken. Gehst du weg, hält das Video an."
+		_hint.text = "Adresse einfügen, abspielen: Bei allen im Raum öffnet sich das Video im selben Moment im eigenen Browser. Direkt auf dem Fernseher läuft es, wenn du im Hauptmenü den YouTube-Fernseher installierst." if core.state!=Addon.READY else "Alle im Raum sehen dasselbe. YouTube zeigt eigene Werbung, dafür kannst du im Bild klicken. Gehst du weg, hält das Video an."
 	reset_size()
 	position = ((get_viewport().get_visible_rect().size-size)*0.5).max(Vector2(8,8))
 

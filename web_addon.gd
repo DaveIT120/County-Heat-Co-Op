@@ -161,6 +161,28 @@ func _done(problem: String) -> void:
 		_fail(problem if problem!="" else "Die Erweiterung fehlt nach dem Auspacken.")
 
 
+## Zusatz wieder löschen: nur der eigene Ordner in user://fernseher, und nur solange kein Browser läuft.
+func remove() -> void:
+	if state!=READY or is_instance_valid(core) or OS.get_environment("GDCEF_DIR")!="":
+		return
+	_wipe(FOLDER.path_join(VERSION))
+	_look()
+
+
+func _wipe(folder: String) -> void:
+	var here := DirAccess.open(folder)
+	if not here:
+		return
+	here.include_hidden = true
+	for file in here.get_files():
+		here.remove(file)
+	for sub in here.get_directories():
+		if not here.is_link(sub):
+			_wipe(folder.path_join(sub))
+		here.remove(sub)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(folder))
+
+
 func progress() -> float:
 	if state==FETCH and is_instance_valid(_http):
 		return clampf(float(_http.get_downloaded_bytes())/BYTES,0.0,1.0)

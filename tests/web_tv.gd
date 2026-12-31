@@ -74,6 +74,13 @@ func run() -> void:
 	check(is_finite(entry.tube.pos),"kaputte Meldung schadet nicht")
 	entry.tube.pos = 12.0; entry.tube.stamp = w.clock.seconds()-600.0
 	check(is_equal_approx(tv.place(entry.tube),18.0),"ohne Zuschauer bleibt es stehen")
+	# Ohne Zusatz: im eigenen Browser, bei allen zur selben Zeit
+	check(tv.address({"video":V,"list":"PLabc"},0.0)=="https://www.youtube.com/watch?v=%s&list=PLabc" % V and tv.address({"video":"","list":"PLabc"},9.0)=="https://www.youtube.com/playlist?list=PLabc" and tv.address({"video":V,"list":""},12.7).ends_with("&t=12s"),"Adresse für den Browser")
+	if not real:
+		var opened := []; tv.opener = func(url): opened.append(url)
+		tv.order(key,77,"set",{"list":"","video":V}); var begun: float = w.clock.seconds(); await frames(60); check(opened.is_empty(),"kurz warten, damit alle gleichzeitig starten")
+		for i in 300: if opened.is_empty(): await physics_frame
+		check(opened.size()==1 and opened[0]=="https://www.youtube.com/watch?v=%s" % V and absf(w.clock.seconds()-begun-3.0)<0.6,"öffnet nach drei Sekunden: %s" % str(opened)); await frames(120); check(opened.size()==1,"nur einmal")
 	tv.order(key,77,"pause"); check(not entry.tube.play,"Pause")
 	tv.order(key,77,"play"); check(entry.tube.play,"weiter")
 	var saved: Dictionary = str_to_var(var_to_str(entry)); check(saved.tube==entry.tube,"lässt sich speichern")
@@ -83,9 +90,9 @@ func run() -> void:
 	w.tv_panel.open(key,77,spot); await frames(3)
 	check(w.tv_panel.visible and w._active_panel==w.tv_panel and not p.input_enabled,"Fernbedienung offen")
 	if not real:
-		check(w.tv_panel._load.visible and not is_instance_valid(tv.view),"ohne Erweiterung: Knopf zum Holen, kein Browser")
-		w.tv_panel._load.pressed.emit(); await frames(2)
-		check(tv.addon().state==tv.Addon.MISSING and "980" in w.tv_panel._load.text,"erst nachfragen, dann laden")
+		check(not w.tv_panel._load.visible and not is_instance_valid(tv.view) and "Hauptmenü" in w.tv_panel._hint.text,"ohne Zusatz: Hinweis aufs Hauptmenü, kein Browser im Spiel")
+		var card: Node = w.home.find_children("*","PanelContainer",true,false).filter(func(n): return n.get_script()==load("res://addon_card.gd"))[0]
+		check(card._go.text=="Installieren","Knopf im Hauptmenü"); card._go.pressed.emit(); check(tv.addon().state==tv.Addon.MISSING and "980" in card._text.text and card._go.text=="Jetzt herunterladen","erst nachfragen, dann laden")
 	w.tv_panel.link.text = "https://www.youtube.com/watch?v=ccccccccccc"; w.tv_panel._choose_link()
 	check(entry.tube.video=="ccccccccccc" and entry.tube.list=="","Adresse aus der Fernbedienung")
 	tv.order(key,77,"normal"); await frames(30)

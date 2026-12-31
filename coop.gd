@@ -1510,8 +1510,8 @@ func _input(event: InputEvent) -> void:
 			return
 		if event.is_action_pressed("world_map"):
 			if undercity.contains(local_player.global_position) or canals.contains(local_player.global_position):
-				world_map.show_view(world_map.View.UNDER)
-			elif world_map.view==world_map.View.UNDER:
+				world_map.show_view(world_map.View.CANALS if canals.contains(local_player.global_position) else world_map.View.UNDER)
+			elif world_map.view in [world_map.View.UNDER,world_map.View.CANALS]:
 				world_map.show_view(world_map.View.COUNTY)
 				world_map.show_county_view = false
 			_show_panel(world_map)
