@@ -93,7 +93,7 @@ func room() -> void:
 	while s.phase not in ["kneel","dead"] and count<900:
 		count += 1; line = aim.call(); s.shot(line[0],line[1],&"pistol"); await frames(9)
 		if s._rage and not s.has_meta("bild"): s.set_meta("bild",true); check(count>8,"zweite Hälfte nach %d Schüssen" % count); await frames(40); await shot("zorn",s.CELL+Vector3(-6.5,2.6,9.0),s.agent.global_position+Vector3.UP)
-	check(s.phase=="kneel" and count>18,"besiegt nach %d Schüssen" % count); await frames(50); await shot("kniet",s.agent.global_position+s.agent.global_basis*Vector3(1.2,1.4,-1.9),s.agent.global_position+Vector3.UP*0.7)
+	check(s.phase=="kneel" and count>18,"besiegt nach %d Schüssen (%s, %d Leben)" % [count,s.phase,s.health]); await frames(50); await shot("kniet",s.agent.global_position+s.agent.global_basis*Vector3(1.2,1.4,-1.9),s.agent.global_position+Vector3.UP*0.7)
 	check(await until(func(): return s.phase=="dead",300),"fällt um"); await frames(60); await shot("liegt",s.agent.global_position+s.agent.global_basis*Vector3(-1.5,1.7,-1.6),s.agent.global_position+s.agent.global_basis*Vector3(0,0.1,0.5))
 	p.teleport_on_foot(s.agent.global_position+s.agent.global_basis*Vector3(-0.9,0.95,-0.6)); look(s.agent.global_position); await frames(20)
 	check(s.offers(p).map(func(r): return r.id)==["watch"],"Uhr liegt bereit"); p.gear.equipped = false; p.gear.rig.set_equipped(false); s.act(p,"watch"); await until(func(): return p.gear.inventory.count(&"spy_watch")>0,90); await frames(2)

@@ -41,6 +41,7 @@ func run() -> void:
 	var shape := PhysicsShapeQueryParameters3D.new(); var box := BoxShape3D.new(); shape.shape = box; shape.collision_mask = 0xFFFFFFFF
 	var clash := {}
 	for house in town.houses:
+		if town.houses.find(house) in town.GONE: continue
 		box.size = Vector3(house[2]-0.3,1.8,house[3]-0.3)
 		shape.transform = Transform3D(Basis(Vector3.UP,house[4]),Vector3(house[0],1.4,house[1]))
 		for hit in space.intersect_shape(shape,8):
@@ -54,6 +55,7 @@ func run() -> void:
 	for site in w.city.buildings:
 		if site.get("front_door")==null: continue
 		var out: Vector3 = site.to_global(Vector3(0,0.1,site.footprint.y*0.5+1.6))
+		if site.has_meta("forecourt"): out = site.to_global(Vector3(3,0.1,site.footprint.y*0.5+11.5))
 		if town.solid(Vector2i(floori(out.x),floori(out.z))): stuck += 1; print("   Tür: ",site.name)
 	check(stuck==0,"jede Haustür ist frei")
 	var spots: Array = w.city.buildings.filter(func(b): return str(b.name).begins_with("apartment_old"))

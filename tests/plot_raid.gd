@@ -20,6 +20,7 @@ func run() -> void:
 	w = load("res://world.tscn").instantiate(); root.add_child(w); current_scene = w
 	w._start_solo("Test"); w.in_game = true; w._show_panel(null); await frames(20)
 	p = w.players.get_node("1"); p.godmode = true; p.input_enabled = true; p.map_movement = true
+	p.appearance = load("res://county_profiles.gd").sanitize({"id":"a".repeat(32),"name":"Test"})
 	w.market.refund(1,60000000); w.purchase_home("plot_04"); await frames(4)
 	var key := "plot_04"; var site: Node3D = w.plots.sites[key]
 	p.teleport_on_foot(site.to_global(Vector3(0,1.2,site.half-3))); await frames(30)

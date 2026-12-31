@@ -36,6 +36,7 @@ func run() -> void:
 	w._start_solo("Test"); w.in_game = true; w._show_panel(null); await frames(20)
 	cam = Camera3D.new(); cam.fov = 75; root.add_child(cam)
 	p = w.players.get_node("1"); p.godmode = true; p.input_enabled = true; p.map_movement = true
+	p.appearance = load("res://county_profiles.gd").sanitize({"id":"a".repeat(32),"name":"Test"})
 	w.clock.minutes = 12*60
 	if shots:
 		for c in root.find_children("*","CanvasLayer",true,false): c.hide()

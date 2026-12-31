@@ -130,6 +130,18 @@ func vacated(at: Vector2, margin: float) -> bool:
 	return false
 
 
+## Vor einer Tankstelle ist frei, wo auf der Karte noch das alte Wohnhaus steht. Danach stimmen die Wege wieder.
+func free_forecourts(stations: Array) -> void:
+	for site: Node3D in stations:
+		var front: float = site.footprint.y*0.5
+		for z in range(1,30):
+			for x in range(-23,24):
+				var at: Vector3 = site.to_global(Vector3(x*0.5,0,front+z*0.5))
+				var pixel := Vector2i(Vector2(at.x,at.z).floor())-ORIGIN
+				_solid[pixel.y*SIZE.x+pixel.x] = 0
+	_index_rows()
+
+
 ## Kleinkram und Sperren an den weggefallenen Häusern verschwinden mit.
 func _clear_plots() -> void:
 	var inside := vacated
@@ -186,7 +198,7 @@ func build() -> void:
 	for index in houses.size():
 		var house: Array = houses[index]
 		if index in GONE:
-			_slots.append({"tile":Vector2i.ZERO,"gone":true})
+			_slots.append({"tile":Vector2i.ZERO,"high":0.0,"gone":true})
 			continue
 		var cell := Vector2i(floori(float(house[0])/CELL),floori(float(house[1])/CELL))
 		_cells.get_or_add(cell,PackedInt32Array())

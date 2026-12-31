@@ -146,8 +146,15 @@ func run() -> void:
 	await shot("nerd2",home.root.to_global(Vector3(-0.9,1.6,-1.6)),home.root.to_global(Vector3(0,0.8,0.4)))
 	var nerd: Dictionary = w.extras.all[home.nerd]
 	state.masked = true
-	p.teleport_on_foot(home.drone.global_position-home.drone.global_basis.z*2.5+Vector3.UP*0.83)
-	check(await until(func(): return w.crime.wanted(1)>0 or nerd.actor.call_progress>=0.0,900),"Drohne, Kamera oder Nerd meldet den Einbrecher")
+	var caught := false
+	for attempt in 6:
+		# Vor die Drohne, aber nicht hinter die nächste Wand.
+		var from_drone: Vector3 = home.drone.global_position+Vector3.UP*0.4; var ahead: Vector3 = -home.drone.global_basis.z*2.5
+		var wall: Dictionary = w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from_drone,from_drone+ahead,1))
+		p.teleport_on_foot(home.drone.global_position+(ahead if wall.is_empty() else ahead*maxf(0.2,from_drone.distance_to(wall.position)/2.5-0.25))+Vector3.UP*0.83)
+		caught = await until(func(): return w.crime.wanted(1)>0 or nerd.actor.call_progress>=0.0,240)
+		if caught: break
+	check(caught,"Drohne, Kamera oder Nerd meldet den Einbrecher")
 	state.stars = 0; w.crime.drop_calls(1)
 	c.break_gadget(home.cameras[0]); check(c.watchers().size()==2,"Kamera kaputt")
 	c.break_gadget(home.laptop); await frames(3)

@@ -194,6 +194,7 @@ func build_kurogane(roads) -> void:
 				multilevel_buildings.append(building)
 			if building.parking_ramp.has_area():
 				_index_garage(building)
+	infill.free_forecourts(buildings.filter(func(building): return building.has_meta("forecourt")))
 	infill.stamp(roads,infill.KURO_PART)
 	add_child(kuro)
 	kuro.build(self,roads)
@@ -562,9 +563,12 @@ const ALLEY := 7.4
 func _find_mod_garage(roads) -> void:
 	var options: Array[Dictionary] = []
 	for building in buildings:
-		if building.get_meta("kind","") not in ["apartment","office","terrace","cafe","market"] or building.footprint.y<15.0 or absf(building.position.y)>0.3:
+		# Eine Tankstelle zählt hier noch als das Wohnhaus, das sie ersetzt, sonst zöge die Lackierwerkstatt um.
+		var station: bool = building.has_meta("before")
+		var size_was: Vector2 = SIZE.apartment if station else building.footprint
+		if building.get_meta("kind","") not in ["apartment","office","terrace","cafe","market"] and not station or size_was.y<15.0 or absf(building.position.y)>0.3:
 			continue
-		var center := Vector2(building.position.x,building.position.z)
+		var center: Vector2 = building.get_meta("before")[0] if station else Vector2(building.position.x,building.position.z)
 		if center.length()>560.0:
 			continue
 		var forward := Vector2(sin(building.rotation.y),cos(building.rotation.y))
@@ -572,11 +576,11 @@ func _find_mod_garage(roads) -> void:
 		if absf(forward.x)>0.02 and absf(forward.y)>0.02:
 			continue
 		for side in [1,-1]:
-			if side==building.garage_side or side==building.basement_side:
+			if side==building.garage_side or side==(building.get_meta("before")[1] if station else building.basement_side):
 				continue
-			var axis: Vector2 = center+right*side*(building.footprint.x*0.5+0.35+ALLEY*0.5)
-			var back: float = -building.footprint.y*0.5
-			var front: float = building.footprint.y*0.5+4.0
+			var axis: Vector2 = center+right*side*(size_was.x*0.5+0.35+ALLEY*0.5)
+			var back: float = -size_was.y*0.5
+			var front: float = size_was.y*0.5+4.0
 			var strip := Rect2(axis+forward*back,Vector2.ZERO).expand(axis+forward*front)
 			strip = strip.merge(Rect2(strip.position+right.abs()*ALLEY*0.5,strip.size)).merge(Rect2(strip.position-right.abs()*ALLEY*0.5,strip.size))
 			var own := occupied.filter(func(other: Rect2): return other.has_point(center))
@@ -774,6 +778,7 @@ func _place(kind: String, pos: Vector2, facing: Vector2, size_xz: Vector2, varia
 	if forecourt:
 		kind = "fuel"
 		building.name = str(building.name).replace("apartment","fuel")
+		building.set_meta("before",[pos,building.basement_side])
 		building.basement_side = 0
 		building.set_meta("forecourt",true)
 		# In Kurogane rückt sie an die Straße vor, wo zwei Häuser gewichen sind (city_infill.gd GONE).
