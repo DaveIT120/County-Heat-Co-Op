@@ -1316,7 +1316,7 @@ func _dead(record: Dictionary, killer: int) -> void:
 		return
 	var gun: StringName = record.look.sidearm if record.look.sidearm!=&"" else data.tool
 	if gun!=&"" and randf()<0.5:
-		facility.drop(gun,at,{"loaded":Catalog.weapon(gun).capacity/2,"parts":{}} if Catalog.WEAPONS.has(gun) else {})
+		facility.drop(gun,at,{"loaded":maxi(1,Catalog.weapon(gun).capacity/2),"parts":Catalog.factory_parts(gun)} if Catalog.WEAPONS.has(gun) else {})
 	if gun!=&"" and Catalog.WEAPONS.has(gun) and randf()<0.75:
 		facility.drop(Catalog.weapon(gun).ammo,at)
 	match record.kind:

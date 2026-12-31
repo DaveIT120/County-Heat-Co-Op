@@ -325,10 +325,9 @@ static func factory_parts(id: StringName) -> Dictionary:
 
 
 ## Ältere Spielstände: Die verstärkte Mündung saß noch auf dem Laufplatz, Lampe und Durchschlag fehlten ganz.
+## Ohne alle fünf Plätze bricht jeder Schuss ab.
 static func tidy_parts(parts: Dictionary) -> Dictionary:
-	if parts.is_empty():
-		return parts
-	for slot: StringName in [&"light", &"pierce"]:
+	for slot: StringName in SLOT_ORDER:
 		if not parts.has(slot):
 			parts[slot] = &""
 	if StringName(str(parts.get(&"barrel", &""))) == &"piercer":

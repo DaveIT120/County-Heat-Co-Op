@@ -373,7 +373,7 @@ func _lay_loot(rng: RandomNumberGenerator) -> void:
 				drop(relic(),spot)
 				continue
 			var item: StringName = LOOT[tier][rng.randi_range(0,LOOT[tier].size()-1)]
-			drop(item,spot,{"loaded":Catalog.weapon(item).capacity,"parts":{}} if Catalog.WEAPONS.has(item) else {})
+			drop(item,spot,{"loaded":Catalog.weapon(item).capacity,"parts":Catalog.factory_parts(item)} if Catalog.WEAPONS.has(item) else {})
 	for card in plan(1).cards:
 		drop(StringName("card_%d" % card[1]),plan(1).place(card[0])+Vector3(0.3,0.4,0.3))
 

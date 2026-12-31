@@ -390,7 +390,7 @@ func viable(site: Node3D) -> bool:
 
 func can_fire(peer: int, at: Vector3) -> bool:
 	var range_bounds: Rect2 = Rect2(world.field_site.RANGE_CENTER-world.field_site.RANGE_SIZE/2,world.field_site.RANGE_SIZE).grow(4.0)
-	return masked(peer) or range_bounds.has_point(Vector2(at.x,at.z)) or world.secret.contains(at)
+	return masked(peer) or range_bounds.has_point(Vector2(at.x,at.z)) or world.secret.contains(at) or world.facility.contains(at)
 
 
 ## Meldung an alle Einheiten: Hubschrauber, Streifen, Beamte zu Fuß, Zeugen und Kameras.

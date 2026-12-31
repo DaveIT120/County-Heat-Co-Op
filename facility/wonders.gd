@@ -362,7 +362,7 @@ func grind(item: StringName) -> void:
 		if made==&"":
 			facility.noise(&"facility_crack",at,24.0,2.0)
 		else:
-			facility.drop(made,at+Vector3(1.9,0.5,1.2),{"loaded":Catalog.weapon(made).capacity,"parts":{}} if Catalog.WEAPONS.has(made) else {}))
+			facility.drop(made,at+Vector3(1.9,0.5,1.2),{"loaded":Catalog.weapon(made).capacity,"parts":Catalog.factory_parts(made)} if Catalog.WEAPONS.has(made) else {}))
 
 
 ## Ergebnis des Uhrwerks. &"": nur noch Späne.
@@ -538,7 +538,7 @@ func _stairs(players: Array) -> void:
 			if randf()<0.55:
 				var tier := clampi(k/5,0,3)
 				var item: StringName = facility.relic(k>14) if randf()<0.02+0.03*k else facility.LOOT[tier].pick_random()
-				facility.drop(item,top()+spiral(k*4+[1,3].pick_random())+Vector3(0,0.3,0),{"loaded":Catalog.weapon(item).capacity,"parts":{}} if Catalog.WEAPONS.has(item) else {})
+				facility.drop(item,top()+spiral(k*4+[1,3].pick_random())+Vector3(0,0.3,0),{"loaded":Catalog.weapon(item).capacity,"parts":Catalog.factory_parts(item)} if Catalog.WEAPONS.has(item) else {})
 		for i in 3:
 			facility.drop(facility.relic(true),top()+Vector3(randf_range(-1.6,1.6),-DROP*FLOORS+0.3,randf_range(-1.2,0.6)))
 	if Beast.has_model("087") and not facility.crew.locals().any(func(record): return record.data.get("id","")=="objekt/087"):

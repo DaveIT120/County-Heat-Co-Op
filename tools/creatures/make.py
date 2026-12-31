@@ -381,30 +381,47 @@ def der_lauscher():
     return c
 
 def der_arzt():
-    """Ein Chirurg aus Sackleinen. Statt eines Kopfes eine Lampe mit Lupen, die Schürze ist nie gewaschen worden."""
-    c = Creature('049', 91); c.uv = 1.7; c.tris = 13500; c.grid = .0135; c.rough_bump = .0016; cl, le, sk, br, bl = '#6e6250', '#4a3424', '#8c8474', '#9a7434', '#5a1210'
-    c.mats = {'haut':dict(rough=.75, grain=grain('stein', seed=6), bump=.5), 'messing':dict(rough=.3, metal=.7), 'stahl':dict(rough=.25, metal=.8), 'auge':dict(rough=.05, glow='#d8f0a0', power=1.8), 'glas':dict(rough=.05, alpha=.45)}
-    c.bone('wurzel',None,0,1.0,0); c.bone('bauch','wurzel',0,1.15,0); c.bone('brust','bauch',0,1.38,0); c.bone('hals','brust',0,1.62,.02); c.bone('kopf','hals',0,1.74,.05); c.bone('linse','kopf',.10,1.86,.10)
-    c.limb('wurzel',(0,.95,0),(0,1.15,0),.150,.140,cl,.06); c.ball('brust',(0,1.36,0),(.190,.20,.125),cl,.06); c.limb('brust',(-.18,1.54,0),(.18,1.54,0),.062,.062,cl,.05); c.limb('hals',(0,1.56,0),(0,1.74,.05),.042,.036,sk,.03)
-    c.ball('bauch',(0,1.14,.045),(.165,.19,.125),le,.05); c.limb('wurzel',(-.07,1.04,.10),(-.09,.58,.13),.10,.12,le,.02,.22); c.limb('wurzel',(.07,1.04,.10),(.09,.60,.13),.10,.12,le,.02,.22)
-    def stains(v, n, col):
-        m = np.clip(c.n(v*np.array([1,.45,1]),11)*1.5-.7,0,1)*(v[:,2]>.05)*(v[:,1]<1.42)*(v[:,1]>.40); return col*(1-m[:,None]*.9)+rgb('#6a0c0a')*m[:,None]*.9
-    c.paint = stains
-    # Kopf: Sack, oben zugenäht, vorne die Lampe
-    c.ball('kopf',(0,1.86,.03),(.095,.125,.105),sk,.03); c.limb('kopf',(0,1.96,.01),(.03,2.05,-.04),.040,.020,sk,.03); c.limb('kopf',(-.07,1.76,.03),(.07,1.76,.03),.030,.030,sk,.03)
-    c.cone('kopf',(-.030,1.875,.10),(-.036,1.880,.225),.044,.060,br,'messing',n=12); c.orb('kopf',(-.036,1.880,.205),(.050,.050,.014),'#e8ffc0'); c.cone('kopf',(-.036,1.880,.222),(-.036,1.880,.232),.066,.066,br,'messing',n=12)
-    for i,(x,y,r) in enumerate([(.055,1.90,.030),(.085,1.845,.024),(.050,1.815,.020)]): c.cone('linse',(x,y,.115),(x+.012*i,y,.160+.02*i),r*.8,r,br,'messing',n=10); c.orb('linse',(x+.012*i,y,.158+.02*i),(r*.8,r*.8,.006),'#c0e0d8','glas'); c.orb('linse',(x+.008*i,y,.130+.02*i),(r*.35,r*.35,.006),'#e8ffc0')
-    for i in range(9): x = -.055+i*.014; c.cone('kopf',(x,1.795,.118),(x+.004,1.770,.120),.0028,.0028,'#201812','stahl',n=4)
+    """Ein Pestarzt wie auf den Stichen des 17. Jahrhunderts: gewachster Mantel bis zum Boden, Schnabelmaske aus Leder, breiter Hut, dazu Knochensäge und Nadeln."""
+    c = Creature('049', 91); c.uv = 1.7; c.tris = 15500; c.grid = .0135; c.rough_bump = .0014; c.soft = .06; co, cd, le, br = '#33291f', '#1c1713', '#8a7050', '#9a7434'
+    c.mats = {'haut':dict(rough=.62, grain=grain('stein', seed=6), bump=.4), 'messing':dict(rough=.3, metal=.7), 'stahl':dict(rough=.25, metal=.8), 'auge':dict(rough=.05, glow='#d8f0a0', power=1.5), 'glas':dict(rough=.05, alpha=.45), 'filz':dict(rough=.95), 'riemen':dict(rough=.6)}
+    c.bone('wurzel',None,0,1.0,0); c.bone('bauch','wurzel',0,1.15,0); c.bone('brust','bauch',0,1.38,0); c.bone('hals','brust',0,1.62,.02); c.bone('kopf','hals',0,1.74,.05); c.bone('linse','kopf',.052,1.93,.115)
+    # Mantel: oben anliegend, unten weit
+    c.limb('wurzel',(0,.90,0),(0,1.15,0),.185,.150,co,.07); c.ball('brust',(0,1.36,0),(.200,.21,.135),co,.06); c.limb('brust',(-.17,1.535,0),(.17,1.535,0),.066,.066,co,.05); c.limb('hals',(0,1.56,0),(0,1.74,.04),.060,.052,cd,.03)
+    # Kurzer Schulterkragen
+    c.ball('brust',(0,1.515,.0),(.262,.105,.158),cd,.025); c.limb('brust',(-.03,1.63,.03),(.03,1.63,.03),.075,.075,cd,.03)
+    def foot(p): return np.minimum(*[c.dist(('limb','',V(s*.10,.052,-.03),V(s*.11,.045,.21),.050,.040,None,0,1.0),p) for s in (-1,1)])
+    def folds(p, d): return np.minimum(foot(p),np.maximum(d,.085-p[:,1]))+np.clip((1.10-p[:,1])/.9,0,1)*.019*(p[:,1]>.1)*np.sin(np.arctan2(p[:,0],p[:,2])*11+p[:,1]*2.5)
+    c.shape = folds
+    def dirt(v, n, col):
+        m = np.clip(c.n(v*np.array([1,.45,1]),11)*1.5-1.05,0,1)*(v[:,2]>.05)*(v[:,1]<1.30)*(v[:,1]>.25); h = np.clip((.34-v[:,1])/.34,0,1)*.55*(v[:,1]<.4)
+        col = col*(1-m[:,None]*.9)+rgb('#5a0a08')*m[:,None]*.9; return col*(1-h[:,None])+rgb('#4a4238')*h[:,None]
+    c.paint = dirt
+    # Maske: Lederhaube mit langem Schnabel, Nähte, Atemlöcher, Riemen
+    c.ball('kopf',(0,1.86,.02),(.098,.125,.112),le,.03); c.limb('kopf',(0,1.855,.085),(0,1.835,.205),.066,.044,le,.035); c.limb('kopf',(0,1.835,.205),(0,1.785,.320),.044,.026,le,.02); c.limb('kopf',(0,1.785,.320),(0,1.705,.405),.026,.007,le,.015)
+    for i in range(13):
+        q = i/12; y = 1.905-.055*q-.115*q*q; z = .150+.235*q
+        c.cone('kopf',(-.010,y-.002,z),(.010,y-.002,z),.0026,.0026,'#1a120a','riemen',n=4)
     for s in (-1,1):
-        n = 'l' if s>0 else 'r'; c.bone('arm_'+n,'brust',s*.215,1.53,0); c.bone('unter_'+n,'arm_'+n,s*.265,1.24,-.02); c.bone('hand_'+n,'unter_'+n,s*.27,.95,.05)
-        c.limb('arm_'+n,c.at('arm_'+n),c.at('unter_'+n),.058,.048,cl); c.limb('unter_'+n,c.at('unter_'+n),c.at('hand_'+n),.050,.040,le); c.ball('hand_'+n,c.at('hand_'+n)+V(0,-.035,.005),(.026,.045,.036),le,.015)
+        for i in range(5): c.orb('kopf',(s*(.041-.0045*i),1.815-.012*i,.225+.020*i),(.004,.004,.004),'#080604','riemen',6)
+        c.cone('kopf',(s*.050,1.895,.105),(s*.058,1.899,.142),.039,.036,br,'messing',n=14); c.orb('kopf',(s*.0575,1.8985,.139),(.030,.030,.008),'#e8ffc0','auge',12)
+    for i in range(18): a, e = TAU*i/18, TAU*(i+1)/18; g = lambda u: (np.sin(u)*.104,1.850+.012*np.cos(u)*-1,.02+np.cos(u)*.112); c.cone('kopf',g(a),g(e),.011,.011,'#3a2616','riemen',n=5)
+    # Lupe an einem Bügel, klappt vor das linke Auge
+    c.cone('linse',(.105,1.93,.115),(.088,1.915,.165),.004,.004,br,'messing',n=5); c.cone('linse',(.060,1.900,.166),(.061,1.901,.174),.029,.029,br,'messing',n=14); c.orb('linse',(.061,1.901,.175),(.026,.026,.004),'#c0e0d8','glas',10)
+    # Hut
+    c.cone('kopf',(0,1.948,.012),(0,1.962,.008),.225,.218,cd,'filz',n=24); c.cone('kopf',(0,1.958,.006),(0,2.075,-.008),.112,.098,cd,'filz',n=20); c.cone('kopf',(0,1.961,.006),(0,1.988,.003),.1155,.113,'#5a1210','riemen',n=20)
+    for s in (-1,1):
+        n = 'l' if s>0 else 'r'; c.bone('arm_'+n,'brust',s*.225,1.52,0); c.bone('unter_'+n,'arm_'+n,s*.335,1.25,-.02); c.bone('hand_'+n,'unter_'+n,s*.395,.97,.05)
+        c.limb('arm_'+n,c.at('arm_'+n),c.at('unter_'+n),.062,.054,co,.012); c.limb('unter_'+n,c.at('unter_'+n),c.at('hand_'+n)+V(0,.07,-.015),.054,.072,co,.012); c.limb('hand_'+n,c.at('hand_'+n)+V(0,.06,-.012),c.at('hand_'+n),.044,.036,cd,.008); c.ball('hand_'+n,c.at('hand_'+n)+V(0,-.035,.005),(.027,.045,.037),cd,.015)
         c.bone('bein_'+n,'wurzel',s*.09,.95,0); c.bone('knie_'+n,'bein_'+n,s*.10,.52,.02); c.bone('fuss_'+n,'knie_'+n,s*.10,.09,-.02)
-        c.limb('bein_'+n,c.at('bein_'+n),c.at('knie_'+n),.082,.060,'#2e2a26',.03); c.limb('knie_'+n,c.at('knie_'+n),c.at('fuss_'+n),.058,.048,'#2e2a26'); c.limb('fuss_'+n,(s*.10,.055,-.05),(s*.11,.045,.13),.052,.042,'#1a1614')
-    for i in range(4): a = c.at('hand_l')+V(0,-.07,-.024+i*.017); e = a+V(0,-.07,.004); c.limb('hand_l',a,e,.0105,.009,le,.006); c.cone('hand_l',e,e+V(0,-.10,.012),.0055,0,'#c0c8cc','stahl',n=5)
-    h = c.at('hand_r'); c.limb('hand_r',h+V(0,-.05,-.02),h+V(0,-.07,.05),.022,.020,le,.01); c.cone('hand_r',h+V(0,-.05,.0),h+V(0,-.05,.12),.014,.014,'#3a2a1c','messing',n=6); c.box('hand_r',h+V(0,-.075,.30),(.004,.075,.36),'#b8c0c4','stahl')
+        c.limb('bein_'+n,c.at('bein_'+n),c.at('knie_'+n),.125,.150,co,.10); c.limb('knie_'+n,c.at('knie_'+n),(s*.115,.10,-.01),.150,.205,co,.10); c.limb('fuss_'+n,(s*.10,.055,-.03),(s*.11,.045,.21),.050,.040,'#120f0d',.01)
+    for i in range(4): a = c.at('hand_l')+V(0,-.07,-.024+i*.017); e = a+V(0,-.07,.004); c.limb('hand_l',a,e,.0115,.010,cd,.006); c.cone('hand_l',e,e+V(0,-.10,.012),.0055,0,'#c0c8cc','stahl',n=5)
+    h = c.at('hand_r'); c.limb('hand_r',h+V(0,-.05,-.02),h+V(0,-.07,.05),.022,.020,cd,.01); c.cone('hand_r',h+V(0,-.05,.0),h+V(0,-.05,.12),.014,.014,'#3a2a1c','messing',n=6); c.box('hand_r',h+V(0,-.075,.30),(.004,.075,.36),'#b8c0c4','stahl')
     for i in range(18): c.cone('hand_r',h+V(0,-.112,.13+i*.0195),h+V(0,-.128,.135+i*.0195),.005,0,'#b8c0c4','stahl',n=4)
-    for i in range(6): c.box('bauch',(-.115+.046*i,1.235,.172-.035*abs(i-2.5)/2.5),(.010,.085+.02*(i%2),.008),'#b8c0c4','stahl',(0,0,6*(i%3-1)))
-    c.limb('bauch',(-.16,1.205,.13),(.16,1.205,.13),.020,.020,'#2a1c12',.01)
+    # Gürtel mit Schnalle und Besteck, Knopfleiste
+    for i in range(20): a, e = TAU*i/20, TAU*(i+1)/20; c.cone('bauch',(np.sin(a)*.172,1.165,np.cos(a)*.170),(np.sin(e)*.172,1.165,np.cos(e)*.170),.019,.019,'#4a3018','riemen',n=5)
+    c.box('bauch',(0,1.165,.186),(.052,.050,.012),br,'messing')
+    for i in range(4): c.box('bauch',(.062+.026*i,1.115,.176-.014*i),(.008,.085+.02*(i%2),.008),'#b8c0c4','stahl',(0,0,5*(i%3-1)))
+    for i in range(5): c.orb('brust' if i<3 else 'bauch',(0,1.47-.055*i,.128+.006*i),(.010,.010,.006),br,'messing',8)
     base = {'bauch':(4,0,0),'brust':(6,0,0),'hals':(8,0,0),'kopf':(-10,0,0)}
     mix = lambda a,b: {k:tuple(np.add(a.get(k,(0,0,0)),b.get(k,(0,0,0)))) for k in {**a,**b}}
     c.clip('idle',4,lambda t:(mix(base,{'kopf':(3*S(t),14*S(t),16*S(t,1,.2)),'linse':(0,0,20*S(t,2)),'arm_l':(-20,0,0),'unter_l':(-60+6*S(t,3),0,0),'hand_l':(12*S(t,4),0,0),'arm_r':(-6,0,0),'unter_r':(-12,0,0)}),(0,.006*S(t),0)))
