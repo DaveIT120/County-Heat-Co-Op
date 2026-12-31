@@ -136,6 +136,8 @@ var fuel_stations: Node3D
 var raids: Node3D
 var home_tech: Node3D
 var home_panel: PanelContainer
+var web_tv: Node3D
+var tv_panel: PanelContainer
 var climbing: Node3D
 var under_guide: Node3D
 var knockout: Node
@@ -326,6 +328,12 @@ func _ready() -> void:
 	home_panel = preload("res://home_panel.gd").new()
 	$Interface.add_child(home_panel)
 	home_panel.setup(self,$Interface)
+	web_tv = preload("res://web_tv.gd").new()
+	add_child(web_tv)
+	web_tv.setup(self)
+	tv_panel = preload("res://tv_panel.gd").new()
+	$Interface.add_child(tv_panel)
+	tv_panel.setup(self)
 	climbing = preload("res://climbing.gd").new()
 	add_child(climbing)
 	climbing.setup(self)
@@ -1254,6 +1262,11 @@ func _input(event: InputEvent) -> void:
 				typing.release_focus()
 			get_viewport().set_input_as_handled()
 		return
+	if _active_panel == tv_panel:
+		tv_panel.handle(event)
+		if event.is_action_pressed("pause_menu"):
+			get_viewport().set_input_as_handled()
+		return
 	if _active_panel == home_panel:
 		if event.is_action_pressed("pause_menu"):
 			if home_panel.editor.visible:
@@ -1587,6 +1600,7 @@ func _show_panel(panel: Control) -> void:
 	sleep_picker.visible = panel == sleep_picker
 	plan_editor.visible = panel == plan_editor
 	home_panel.visible = panel == home_panel
+	tv_panel.visible = panel == tv_panel
 	home.visible = panel==home
 	keypad.visible = panel==keypad
 	cables.visible = panel==cables
@@ -1902,6 +1916,7 @@ func _start_solo(message: String) -> void:
 	police_moves.reset_session()
 	resting.reset_session()
 	home_use.reset_session()
+	web_tv.reset_session()
 	ordnance.reset_session()
 	locks.reset_session()
 	secret.reset_session()
@@ -1983,6 +1998,7 @@ func _host(peer: ENetMultiplayerPeer = null) -> void:
 	police_moves.reset_session()
 	resting.reset_session()
 	home_use.reset_session()
+	web_tv.reset_session()
 	ordnance.reset_session()
 	locks.reset_session()
 	secret.reset_session()
@@ -2065,6 +2081,7 @@ func _join(peer: ENetMultiplayerPeer = null, target := "") -> void:
 	police_moves.reset_session()
 	resting.reset_session()
 	home_use.reset_session()
+	web_tv.reset_session()
 	ordnance.reset_session()
 	locks.reset_session()
 	secret.reset_session()

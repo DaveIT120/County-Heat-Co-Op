@@ -149,7 +149,8 @@ func run() -> void:
 	clear()
 	# Fernseher und Herd
 	var tv := put_down("tv",spot); await frames(20)
-	await aim(spot+Vector3.UP*0.35); use.use(p); await frames(24)
+	await aim(spot+Vector3.UP*0.35); use.use(p); await frames(4)
+	check(w._active_panel==w.tv_panel,"Fernbedienung geht auf"); w.tv_panel._order("normal"); w._show_panel(null); await frames(24)
 	check(tv.get("on",false) and use.get_tree().get_nodes_in_group("home_furniture").any(func(n): return n.has_node("Screen")),"Fernseher läuft")
 	await shot("tv"); clear()
 	put_down("oven",spot); await frames(20)

@@ -131,7 +131,7 @@ func _find(player: CharacterBody3D) -> Dictionary:
 			aim.text = CHORES[item][1]
 	elif item=="tv":
 		aim.act = "tv"
-		aim.text = "Fernseher aus" if entry.get("on",false) else "Fernseher an"
+		aim.text = "Fernseher"
 	elif item=="radio":
 		aim.act = "radio"
 		var next := posmod(int(entry.get("tune",0))+1,STATIONS.size())
@@ -221,7 +221,7 @@ func use(player: CharacterBody3D) -> bool:
 				Sounds.play_effect(self,&"latch",-16.0,1.2)
 		"put": _put(player.gear,aim)
 		"take": _ask("take",aim.key,aim.id,{"good":aim.good})
-		"tv": _ask("tv",aim.key,aim.id,{})
+		"tv": world.tv_panel.open(aim.key,aim.id,(aim.prop as Node3D).global_position)
 		"radio": _ask("radio",aim.key,aim.id,{})
 		"computer":
 			world._show_panel(world.phone)
@@ -326,8 +326,6 @@ func _do(peer: int, what: String, key: String, id: int, data: Dictionary) -> voi
 			owner.skill = skill
 			if entry.item in ["floor_lamp","ceiling_lamp"] and world.power.missing_switch(world.city.get_node(NodePath(key)),entry.at):
 				world.traffic_stops._tell(peer,"Die Lampe braucht noch einen Lichtschalter in diesem Zimmer.")
-		"tv":
-			entry.on = not entry.get("on",false)
 		"radio":
 			entry.tune = posmod(int(entry.get("tune",0))+1,STATIONS.size())
 		"put":

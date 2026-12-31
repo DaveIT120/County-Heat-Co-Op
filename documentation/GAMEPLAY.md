@@ -602,3 +602,13 @@ Spawn names: `helicopter`, `military_helicopter`, `ambulance_helicopter`, `news_
 - **Self-defence** (`county_crime.gd struck_first`, `defended`): whoever starts a fist fight brings no stars when he dies, whatever the weapon. Police always count, and so does anyone who only hits back.
 - **Dice house** (`kuro_games/dice.gd`): scene on its own small stage. Space jumps to the result, a second press leaves. The host pays after the scene (`_settle_bet`).
 - Tests: `knockouts`, `self_defense`, `dice_house`, `gun_models`, `voices`.
+
+## YouTube on the home television (0.12.3)
+
+`web_tv.gd` (shared state, sync, local page), `web_addon.gd` (browser extension), `tv_panel.gd` (remote control, opens with interact).
+
+- Browser: gdCEF 0.20.0 (Lecrapouille/gdcef, MIT, Chromium). It is **not** in the repository. Each player fetches it once from the remote control (980 MB, SHA-256 pinned in `web_addon.gd`); only the part for the own system is unpacked to `user://fernseher`. Loaded with `GDExtensionManager` the first time a TV shows YouTube. Without it everything else works.
+- The host keeps `tube` in the furniture entry: list, video, index, pos, stamp, play, round. One viewer leads (follows the playlist, reports every second); the others correct themselves when more than 2.5 s off. If the leader leaves, the next viewer takes over; with nobody watching it stands still.
+- Always the official embedded player, visible, with its ads. No ad blocking, no download, no background play: walking away pauses it, after 15 s the browser closes.
+- Page and player state go through a tiny server on 127.0.0.1 inside the game.
+- Tests: `web_tv.gd`; real browser with `GDCEF_DIR`, `TV_VIDEO` and `-- shots`; two players `web_tv_coop.gd`. Both use a rebuilt player (`web_tv_mock.gd`), YouTube itself has to be tried in the game.
