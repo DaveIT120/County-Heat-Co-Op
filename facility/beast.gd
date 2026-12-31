@@ -73,6 +73,15 @@ func _tall() -> float:
 	return top
 
 
+## Für Bilder in der Enzyklopädie: stehen und atmen
+func show_off() -> void:
+	if _player:
+		_player.play(_clips.get("run" if _id=="096" else "idle",_player.get_animation_list()[0]))
+		_player.advance(0.4)
+		if _id=="096":
+			_player.pause()
+
+
 func strike() -> void:
 	_hit = 0.7
 

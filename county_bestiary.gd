@@ -49,7 +49,7 @@ func _process(delta: float) -> void:
 	if _tick>0.0 or not world or not world.in_game or Voices.scene:
 		return
 	_tick = 0.3
-	if Beasts._seen.size()>=Beasts.CIVILIANS.size():
+	if Beasts.civil_progress().x>=Beasts.CIVILIANS.size():
 		return
 	_look()
 
@@ -77,3 +77,14 @@ func _meet(id: StringName) -> void:
 	var player := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
 	if player and Beasts.meet(id):
 		player.gear.notice("Neu in der Enzyklopädie: "+Beasts.entry(id).name)
+
+
+## Einem SCP begegnet (facility/horror.gd, facility/wonders.gd), nur auf dem eigenen Rechner.
+func meet_scp(number: String) -> void:
+	_meet(StringName("scp_"+number))
+
+
+func enter_site() -> void:
+	var player := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
+	if player and Beasts.visit_site():
+		player.gear.notice("Neue Seite in der Enzyklopädie: SCPs")

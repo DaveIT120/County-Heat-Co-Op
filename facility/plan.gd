@@ -505,7 +505,7 @@ func _chamber(rng: RandomNumberGenerator, room: Rect2i, index: int, heavy: bool)
 		if i!=gap:
 			scenes[line[i]] = "tor_x" if heavy else ("fenster" if i>0 and i<line.size()-1 else "wand")
 	var id := _door(line[gap],best,"halt",4 if heavy else 2,-1)
-	chambers.append({"room":index,"cell":area.get_center(),"area":area,"door":id,"heavy":heavy,"when":rng.randf_range(10.0,90.0) if chambers.is_empty() else rng.randf_range(25.0,480.0),"number":rng.randi_range(1100,9899)})
+	chambers.append({"room":index,"cell":area.get_center(),"area":area,"door":id,"heavy":heavy,"when":rng.randf_range(4.0,35.0) if chambers.is_empty() else rng.randf_range(12.0,260.0),"number":rng.randi_range(1100,9899)})
 	drops.append([area.get_center()+(Vector2i(0,1) if best.x!=0 else Vector2i(1,0)),3])
 
 

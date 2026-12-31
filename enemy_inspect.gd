@@ -38,9 +38,11 @@ func show_entry(next: int) -> void:
 		for child in list.get_children():
 			list.remove_child(child)
 			child.queue_free()
-	var civil: bool = int(who.group)==Beasts.GROUPS.size()-1
+	var civil: bool = int(who.group)>=6
 	if not civil:
 		_row(_stats,"Besiegt","%d ×" % Beasts.count(id))
+	if who.has("class"):
+		_row(_stats,"Klasse",str(who["class"]))
 	if int(who.life)>0:
 		_row(_stats,"Leben",str(int(who.life)))
 	for line in [str(who.text),"Wo:  "+str(who.where)]:

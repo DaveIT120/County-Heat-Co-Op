@@ -117,7 +117,7 @@ def inline():
     found.setdefault("+mann_1", set()).add("Danke! Und iss hier unten nichts. NICHTS!")
     # Anlage: dieselben Rufe von mehreren Stimmen (facility/crew.gd CRY)
     text = open(os.path.join(ROOT, "facility", "crew.gd"), encoding="utf-8").read()
-    for key, lines in re.findall(r'"(wache|einheit|gruppe|hilfe|d|gierig|wild|wahn|held|schlau|petze)":\[(.*?)\],\n', text[text.index("const CRY"):]):
+    for key, lines in re.findall(r'"(wache|einheit|gruppe|hilfe|d|gierig|wild|wahn|held|schlau|petze|suche|raus|neid)":\[(.*?)\],\n', text[text.index("const CRY"):]):
         for voice in (["mann_1", "mann_2", "frau_1", "frau_2"] if key not in ("wache", "einheit", "gruppe", "hilfe") else ["bande_1", "bande_2", "bande_3", "mann_2"]):
             found.setdefault("+" + voice, set()).update(strings(lines))
     text = open(os.path.join(ROOT, "house_guests.gd"), encoding="utf-8").read()

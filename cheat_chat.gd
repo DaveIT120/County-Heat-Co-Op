@@ -5,7 +5,7 @@ const Book := preload("res://encyclopedia.gd")
 const Fleet := preload("res://county_garage_fleet.gd")
 const Population := preload("res://county_population.gd")
 const AMMO_ALIASES := ["primary_ammo", "secondary_ammo"]
-const USAGE := "/give <Name> [Menge]  ·  /collector <Nummer oder Name>  ·  /fly <true|false>  ·  /noclip [an|aus]  ·  /godmode [an|aus]  ·  /full kit  ·  /time <day|night>  ·  /schießstand  ·  /geheim  ·  /tauchen  ·  /testsite  ·  /redesign  ·  /bar <house|stairs|enter|exit|cast|rotate|park [name]>  ·  /money <+/-Betrag> [Peer-ID]  ·  /spawn <fahrzeug|npc>  ·  /heist <go|inside|unlock|start|stage|alarm|boss|drill|cine|reset>  ·  /spielstand [liste|speichern|laden|neu|name|löschen]  ·  /zuneigung [figur|alle] [+/-Punkte|stufe 0-10]"
+const USAGE := "/give <Name> [Menge]  ·  /collector <Nummer oder Name>  ·  /fly <true|false>  ·  /noclip [an|aus]  ·  /godmode [an|aus]  ·  /full kit  ·  /time <day|night>  ·  /schießstand  ·  /geheim  ·  /tauchen  ·  /testsite  ·  /redesign  ·  /bar <house|stairs|enter|exit|cast|rotate|park [name]>  ·  /money <+/-Betrag> [Peer-ID]  ·  /spawn <fahrzeug|npc>  ·  /heist <go|inside|unlock|start|stage|alarm|boss|drill|cine|reset>  ·  /spielstand [liste|speichern|laden|neu|name|löschen]  ·  /enzyklopädie max  ·  /zuneigung [figur|alle] [+/-Punkte|stufe 0-10]"
 @onready var entry: LineEdit = $Fields/Entry
 @onready var hint: Label = $Fields/Hint
 @onready var history: Label = $Fields/History
@@ -127,7 +127,7 @@ func _fill(value: String) -> void:
 func _suggest(value: String) -> void:
 	var words := value.to_lower().split(" ", false)
 	var prefix := ""
-	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home", "/intro", "/ereignis", "/weltxp", "/gasse", "/schießstand", "/geheim", "/tauchen", "/kurogane", "/raid"])
+	var candidates := PackedStringArray(["/give", "/collector", "/fly", "/noclip", "/godmode", "/full kit", "/fullkit", "/time", "/testsite", "/redesign", "/bar", "/money", "/spawn", "/heist", "/spielstand", "/zuneigung", "/boss", "/home", "/intro", "/ereignis", "/weltxp", "/gasse", "/schießstand", "/geheim", "/tauchen", "/enzyklopädie", "/kurogane", "/raid"])
 	if not words.is_empty() and (words.size() > 1 or value.ends_with(" ")):
 		prefix = words[0] + " "
 		match words[0]:
@@ -145,6 +145,7 @@ func _suggest(value: String) -> void:
 			"/time": candidates = PackedStringArray(["day","night"])
 			"/ereignis": candidates = PackedStringArray(preload("res://county_events.gd").KINDS.keys())
 			"/kurogane": candidates = PackedStringArray(["hin","schläger","bär","käfig","pass","glut","stile"])
+			"/enzyklopädie": candidates = PackedStringArray(["max"])
 			"/raid": candidates = PackedStringArray(["diebe","bande"])
 			"/weltxp": candidates = PackedStringArray(["0","50","120","320"])
 			"/gasse": candidates = PackedStringArray(player.field_site.get_parent().alleys.talk.keys().filter(func(key): return not player.field_site.get_parent().alleys.talk[key].get("event",false)))
@@ -223,6 +224,12 @@ func _submit(value: String) -> void:
 		player.rotation.y = secret.door_yaw
 		player._sync_cameras()
 		result = "Metalltür in der Gasse. Code: %s" % secret.code
+	elif not words.is_empty() and words[0] in ["/enzyklopädie","/enzyklopaedie","/encyclopedia"]:
+		if words.size()>1 and words[1]=="max":
+			preload("res://bestiary.gd").complete()
+			result = "Enzyklopädie vollständig. Alles lässt sich ansehen."
+		else:
+			result = "/enzyklopädie max  ·  schaltet alle Einträge in diesem Spielstand frei"
 	elif not words.is_empty() and words[0]=="/tauchen":
 		# Zum Testen: ans Hafenbecken der Unterstadt, mit Brille und Luftflasche im Gepäck.
 		player.field_site.get_parent().undercity.show_dock(player)

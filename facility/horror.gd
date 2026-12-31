@@ -409,6 +409,8 @@ func _danger(me: CharacterBody3D) -> float:
 		if not is_instance_valid(record.actor) or record.actor.health<=0:
 			continue
 		var id := str(record.look.meta.get("anlage",""))
+		if id=="klein/131" and record.actor.global_position.distance_to(me.global_position)<9.0:
+			world.bestiary.meet_scp("131")
 		if not id.begins_with("objekt/"):
 			continue
 		var gap: float = record.actor.global_position.distance_to(me.global_position)
@@ -421,6 +423,7 @@ func _danger(me: CharacterBody3D) -> float:
 			var chest: Vector3 = record.actor.global_position+Vector3.UP*1.4
 			if (-view.global_basis.z).dot(view.global_position.direction_to(chest))>0.6 and facility.crew._clear(view.global_position,chest):
 				_seen[record.id] = true
+				world.bestiary.meet_scp("087_1" if id=="objekt/087" else id.get_slice("/",1))
 				Sounds.play_effect(world,&"facility_sting_1",0.0)
 				fear = 1.0
 	if me.health<45:

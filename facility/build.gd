@@ -670,3 +670,28 @@ static func light(color: String, power := 2.0) -> StandardMaterial3D:
 	paint.emission = Color(color)
 	paint.emission_energy_multiplier = power
 	return paint
+
+
+## Ein Stück Einrichtung für sich allein (Enzyklopädie)
+static func exhibit(parent: Node3D, kind: String) -> Node3D:
+	var kit: RefCounted = load("res://facility/build.gd").new()
+	kit.root = StaticBody3D.new()
+	kit.plan = Plan.new()
+	kit.plan._start(1,Vector2i(3,3))
+	kit._prop(kind,Vector2i.ZERO,Vector3.ZERO,0x5b3a7,4.0)
+	kit.root.free()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = kit._v
+	arrays[Mesh.ARRAY_NORMAL] = kit._n
+	arrays[Mesh.ARRAY_COLOR] = kit._c
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	var skin := ShaderMaterial.new()
+	skin.shader = preload("res://facility/wall.gdshader")
+	node.material_override = skin
+	node.rotation.y = PI
+	parent.add_child(node)
+	return node

@@ -13,6 +13,7 @@ const MEANING := [[Color("#343c40"),"Gesperrt"],[Color("#2fae57"),"Kaufbar"],[Co
 const Beasts := preload("res://bestiary.gd")
 const ENEMIES := "Gegner"
 const CIVILIANS := "Zivilisten"
+const SCPS := "SCPs"
 static var tab := "Sammlerstücke"
 var gear: Node
 var market: Node
@@ -30,10 +31,10 @@ func _ready() -> void:
 	var tabs := HFlowContainer.new()
 	add_child(tabs)
 	var group := ButtonGroup.new()
-	for title: String in Book.TABS+[ENEMIES,CIVILIANS]:
+	for title: String in Book.TABS+[ENEMIES,CIVILIANS,SCPS]:
 		var button := Button.new()
-		var share := Beasts.progress() if title==ENEMIES else Beasts.civil_progress() if title==CIVILIANS else Book.progress(title)
-		button.text = "%s %d/%d" % [title,share.x,share.y]
+		var share := Beasts.progress() if title==ENEMIES else Beasts.civil_progress() if title==CIVILIANS else Beasts.scp_progress() if title==SCPS else Book.progress(title)
+		button.text = "%s %d/%d" % ["???" if title==SCPS and not Beasts.site_known() else title,share.x,share.y]
 		button.toggle_mode = true
 		button.button_group = group
 		button.button_pressed = title==tab
@@ -96,6 +97,9 @@ func _fill() -> void:
 	if tab==CIVILIANS:
 		_fill_civilians()
 		return
+	if tab==SCPS:
+		_fill_scps()
+		return
 	var share := Book.progress(tab)
 	_count.text = "%d von %d gefunden   ·   Gefundenes anklicken zum Ansehen" % [share.x,share.y]
 	for id in Book.entries(tab):
@@ -141,6 +145,35 @@ func _fill_civilians() -> void:
 			card.pressed.connect(_open_civilian.bind(id))
 		card.set_meta("civilian",id)
 		_grid.add_child(card)
+
+
+## Bis zum ersten Besuch der Anlage verrät die Seite gar nichts, danach füllt sie sich mit jeder Begegnung.
+func _fill_scps() -> void:
+	var share := Beasts.scp_progress()
+	var open := Beasts.site_known()
+	_count.text = "%d von %d SCPs begegnet   ·   Bekannte anklicken: Akte lesen" % [share.x,share.y] if open else "???   ·   Diese Seite ist geschwärzt. Irgendwo in County Heat gibt es einen Ort, der sie füllt."
+	for id: StringName in Beasts.ANOMALIES:
+		var who: Dictionary = Beasts.ANOMALIES[id]
+		var known := open and Beasts.seen(id)
+		var card := Card.new()
+		card.build(Beasts.picture_id(id),who.name if known else "???","Klasse "+str(who["class"]) if known else str(who.where) if open else "GESCHWÄRZT",Catalog.rarity_color(int(who.rarity)) if open else Color("#343c40"),not known,"",Color.TRANSPARENT if known else FILLS[Book.State.MISSING if open else Book.State.LOCKED])
+		if not open:
+			card.hide_picture()
+		if known:
+			card.pressed.connect(_open_scp.bind(id))
+		card.set_meta("scp",id)
+		_grid.add_child(card)
+
+
+func _open_scp(id: StringName) -> void:
+	var list: Array[Dictionary] = []
+	var at := 0
+	for other: StringName in Beasts.ANOMALIES:
+		if Beasts.seen(other):
+			if other==id:
+				at = list.size()
+			list.append({"item":Beasts.picture_id(other),"quantity":0,"slot":-1,"book":true})
+	inspect_wanted.emit(list,at)
 
 
 func _open_civilian(id: StringName) -> void:

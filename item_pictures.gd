@@ -67,7 +67,7 @@ func _process(_delta: float) -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	view.add_child(camera)
 	aim(camera,box,next,float(view.size.x)/view.size.y)
-	if Beasts.is_enemy(next):
+	if Beasts.is_enemy(next) and int(Beasts.entry(next).group)!=7:
 		# Brustbild: Kopf und Schultern statt der ganzen Figur.
 		camera.size = box.size.y*0.52
 		camera.position += Vector3.UP*box.size.y*0.25

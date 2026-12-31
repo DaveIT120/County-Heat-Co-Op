@@ -158,6 +158,14 @@ func _physics_process(delta: float) -> void:
 					_heard.rpc_id(1,talking,fired)
 		if facility.here==4:
 			tower()
+			world.bestiary.meet_scp("087")
+		elif facility.here==1:
+			var there: Plan = facility.plan(1)
+			for key: String in ["ai","clock"]:
+				if there.spots.has(key) and there.place(there.spots[key]).distance_to(me.global_position)<7.0:
+					world.bestiary.meet_scp({"ai":"079","clock":"914"}[key])
+		if me.gear.inventory.count(&"flummi")>0:
+			world.bestiary.meet_scp("018")
 		if facility.run.get("photo",false):
 			_photos(me,delta)
 	if multiplayer.is_server():
@@ -683,6 +691,7 @@ func _glimpse(me: CharacterBody3D) -> void:
 
 
 func _shoot(me: CharacterBody3D) -> void:
+	world.bestiary.meet_scp("1471")
 	Sounds.play_effect(world,&"facility_ping",0.0)
 	_clip += 1
 	var mine := _clip

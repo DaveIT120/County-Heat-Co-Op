@@ -11,7 +11,7 @@ const Bosses := preload("res://bosses.gd")
 const Looks := preload("res://gang_looks.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const PREFIX := "gegner_"
-const GROUPS := ["Polizei und Armee","Wachleute","Banden","Bosse","Einzelgänger","Kanäle","Zivilisten"]
+const GROUPS := ["Polizei und Armee","Wachleute","Banden","Bosse","Einzelgänger","Kanäle","Zivilisten","SCPs"]
 
 ## group, name, life, where, text, look, guns (sicher eine davon), loot: [Gegenstand, Prozent]
 const PEOPLE := {
@@ -104,6 +104,30 @@ const CIVILIANS := {
 	&"fire":{"group":6,"name":"Feuerwehr","life":0,"rarity":2,"where":"Kommt, wenn es brennt","text":"Löscht brennende Autos und Häuser. Hat für Diskussionen keine Zeit.","look":{"uniform":"fire","seed":8}},
 }
 
+## Die Anlage (facility/). Der Reiter bleibt ???, bis man zum ersten Mal dort war; Einträge kommen beim ersten Treffen.
+## Kennung ohne „scp_“ ist die Nummer. show: Kreatur (Standard), "prop" Einrichtung aus build.gd, "relic" Fundstück.
+const SITE := "scp_anlage"
+const ANOMALIES := {
+	&"scp_096":{"name":"096 · Der Lange","class":"EUCLID","rarity":3,"where":"Kauert in einer Ecke und weint","text":"Dürr, riesig, ein Gelenk zu viel in jedem Arm. Vor dem Gesicht liegen verwachsene Finger. Sieh es nicht zu lange an. Klappen sie auf, hast du noch zwei Sekunden."},
+	&"scp_173":{"name":"173 · Die Statue","class":"EUCLID","rarity":3,"where":"Steht, wo eben noch nichts stand","text":"Eine verwitterte Grabfigur unter einem Schleier aus Stein. Bewegt sich nur, wenn niemand hinsieht. Alle paar Sekunden musst du blinzeln."},
+	&"scp_682":{"name":"682 · Das Reptil","class":"KETER","rarity":4,"where":"Schwere Zone","text":"Halb verwest und trotzdem schlecht gelaunt. Steht nach jedem Tod wieder auf und ist danach schneller."},
+	&"scp_106":{"name":"106 · Der Teer-Opa","class":"KETER","rarity":4,"where":"Kommt durch die Wand","text":"Ein gebückter alter Mann, bis über die Ohren im Teer. Türen sind ihm egal, Wände auch. Wen er greift, der wacht woanders wieder auf."},
+	&"scp_610":{"name":"610 · Der Fleischmensch","class":"KETER","rarity":3,"where":"Selten allein","text":"War einmal ein Mensch. Sehr langsam, aber eine Berührung genügt, und kurz darauf steht dort noch einer."},
+	&"scp_035":{"name":"035 · Die Maske","class":"KETER","rarity":4,"where":"Liegt irgendwo herum und sieht nützlich aus","text":"Tarnt sich als Verband, Ausweis oder Geld und lacht. Nach jedem Lachen liegt sie woanders. Wer sie aufhebt, setzt sie auf."},
+	&"scp_966":{"name":"966 · Der Unsichtbare","class":"EUCLID","rarity":3,"where":"Im Dunkeln, direkt vor dir","text":"Lang, dünn, der Kopf längs gespalten. Nur im Lichtkegel zu sehen, sonst erst einen Meter vor deinem Gesicht."},
+	&"scp_3812":{"name":"3812 · Der Fehler","class":"KETER","rarity":5,"where":"Da, wo etwas fehlt","text":"Eine Gestalt, die fehlt. In ihrer Nähe stimmt nichts: Licht, Räume und Schwerkraft sind nur noch Vorschläge."},
+	&"scp_939":{"name":"939 · Das Rudel","class":"KETER","rarity":4,"where":"Dort, wo jemand um Hilfe ruft","text":"Blinde Jäger mit gestohlenen Stimmen. Hören Schritte, Schüsse und Gerede. Geh in die Hocke und halt den Mund."},
+	&"scp_2521":{"name":"2521 · Der Lauscher","class":"KETER","rarity":5,"where":"Kommt, wenn man zu viel redet","text":"Besteht aus Ohren. Wer im Voice-Chat nicht aufhört, wird abgeholt. Schweigen hält ihn auf."},
+	&"scp_049":{"name":"049 · Der Arzt","class":"EUCLID","rarity":4,"where":"Bei den Toten","text":"Ein Chirurg mit einer Lampe statt eines Gesichts. Eine Berührung tötet. Danach näht er einen wieder zusammen, und man arbeitet für ihn."},
+	&"scp_1471":{"name":"1471 · Der Begleiter","class":"EUCLID","rarity":4,"where":"Auf den Fotos in deinem Handy","text":"Steht auf jedem neuen Foto etwas näher hinter dir. Dreh dich schnell um. Es mag nicht, wenn man hinsieht."},
+	&"scp_087":{"name":"087 · Das Treppenhaus","class":"EUCLID","rarity":4,"where":"Unter einer Luke in der schweren Zone","text":"Führt nach unten. Je tiefer, desto besser die Beute und desto dunkler. Ein Ende hat noch niemand gemeldet.","show":"prop","prop":"luke"},
+	&"scp_087_1":{"name":"087-1 · Das Unten","class":"EUCLID","rarity":5,"where":"Tief im Treppenhaus","text":"Ein Gesicht, so breit wie der Gang. Zieht sich auf Händen die Stufen herauf. Im Licht hält es an.","model":"087"},
+	&"scp_079":{"name":"079 · Der Rechner","class":"EUCLID","rarity":4,"where":"Rechnerkern in der leichten Zone","text":"Sperrt Türen, löscht das Licht, verpfeift dich an die Wachen und lässt die Tesla-Tore zünden, wenn du darin stehst. Hat einen Stecker.","show":"prop","prop":"rechner"},
+	&"scp_914":{"name":"914 · Das Uhrwerk","class":"SAFE","rarity":4,"where":"Uhrwerk in der leichten Zone","text":"Links hinein, rechts heraus. Der Regler geht von SEHR GROB bis SEHR FEIN. Fein macht Dinge meistens besser, sehr fein macht sie manchmal zu etwas anderem.","show":"prop","prop":"uhrwerk"},
+	&"scp_131":{"name":"131 · Die Äuglein","class":"SAFE","rarity":3,"where":"Laufen einem hinterher","text":"Zwei harmlose Schneckenhäuser mit je einem großen Auge. Blinzeln nie und starren 173 nieder. Bitte nicht darauf treten."},
+	&"scp_018":{"name":"018 · Irrer Flummi","class":"EUCLID","rarity":4,"where":"Seltenes Fundstück in der Anlage","text":"Wird mit jedem Abpraller schneller und springt auf Leute los. Am Ende explodiert er. Werfen, Tür zu, zählen.","show":"relic"},
+}
+
 static var _all := {}
 
 
@@ -130,6 +154,10 @@ static func people() -> Dictionary:
 
 
 static func entry(id: StringName) -> Dictionary:
+	if ANOMALIES.has(bare(id)):
+		var row: Dictionary = ANOMALIES[bare(id)].duplicate()
+		row.merge({"group":7,"life":0,"look":{},"guns":[],"loot":[]})
+		return row
 	return people().get(bare(id),CIVILIANS.get(bare(id),{}))
 
 
@@ -199,10 +227,42 @@ static func seen(id: StringName) -> bool:
 
 ## Einem Zivilisten zum ersten Mal begegnet? true = neu.
 static func meet(id: StringName) -> bool:
-	if not CIVILIANS.has(id) or seen(id):
+	if not (CIVILIANS.has(id) or ANOMALIES.has(id)) or seen(id):
 		return false
 	_seen[String(id)] = true
 	return true
+
+
+## War man schon in der Anlage? Vorher zeigt die Enzyklopädie den Reiter nur als ???.
+static func site_known() -> bool:
+	return _seen.has(SITE) or ANOMALIES.keys().any(seen)
+
+
+## true = zum ersten Mal dort
+static func visit_site() -> bool:
+	if _seen.has(SITE):
+		return false
+	_seen[SITE] = true
+	return true
+
+
+static func scp_progress() -> Vector2i:
+	return Vector2i(ANOMALIES.keys().filter(seen).size(),ANOMALIES.size())
+
+
+## /enzyklopädie max: alles gefunden, besiegt und gesehen
+static func complete() -> void:
+	for id in Book.all():
+		if preload("res://vehicle_parts.gd").PARTS.has(id):
+			for level in range(1,6):
+				Book._found[String(preload("res://vehicle_parts.gd").id_for(id,level))] = true
+		else:
+			Book._found[String(id)] = true
+	for id in people():
+		_beaten[String(id)] = maxi(1,count(id))
+	for id in CIVILIANS.keys()+ANOMALIES.keys():
+		_seen[String(id)] = true
+	_seen[SITE] = true
 
 
 static func civil_progress() -> Vector2i:
@@ -270,6 +330,8 @@ static func civil_kind(actor: Node3D, world: Node3D) -> StringName:
 
 static func model(root: Node3D, id: StringName) -> Node3D:
 	var who := entry(id)
+	if ANOMALIES.has(bare(id)):
+		return _anomaly(root,bare(id),who)
 	var look: Dictionary = who.look
 	var body := preload("res://crew_model.gd").new()
 	root.add_child(body)
@@ -309,3 +371,17 @@ static func model(root: Node3D, id: StringName) -> Node3D:
 		if part.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY or part is Label3D:
 			part.hide()
 	return body
+
+
+static func _anomaly(root: Node3D, id: StringName, who: Dictionary) -> Node3D:
+	match who.get("show",""):
+		"relic":
+			load("res://facility/relics.gd").model(root,&"flummi")
+			return root
+		"prop":
+			return load("res://facility/build.gd").exhibit(root,who.prop)
+	var beast: Node3D = load("res://facility/beast.gd").new()
+	root.add_child(beast)
+	beast.build(who.get("model",String(id).trim_prefix("scp_")),[0.3,2.0])
+	beast.show_off()
+	return beast

@@ -302,15 +302,20 @@ func _people_in(rng: RandomNumberGenerator, twists: Array) -> void:
 	if not "verlassen" in twists:
 		for level: int in [1,2,3]:
 			for post: Vector2i in plan(level).spots.guards:
-				if rng.randf()<0.7:
-					for n in (2 if rng.randf()<0.3 else 1):
+				if rng.randf()<0.9:
+					for n in (2 if rng.randf()<0.45 else 1):
 						crew.guard(level,plan(level).place(post))
+		# Streifen in den Gängen
+		for i in rng.randi_range(4,8):
+			var cell := site.somewhere(site.spots.spawn[0],10,60)
+			if cell.x>=0:
+				crew.guard(1,site.place(cell))
 	# Häftlinge: jeder mit eigenem Kopf. Beim Aufstand sind es viele, und fast alle sind auf Ärger aus.
 	var revolt := "aufstand" in twists
 	for i in (rng.randi_range(14,18) if revolt else rng.randi_range(3,10)):
 		var cell := site.somewhere(site.spots.spawn[0],4 if revolt else 6,20 if revolt else 34)
 		if cell.x>=0:
-			crew.prisoner(1,site.place(cell),["held","held","wild","gierig","wahn"][rng.randi_range(0,4)] if revolt and rng.randf()<0.75 else "")
+			crew.prisoner(1,site.place(cell),"" if not revolt or rng.randf()<0.45 else "wild" if rng.randf()<0.5 else ["gierig","wahn"][rng.randi_range(0,1)])
 	if rng.randf()<0.3 and Beast.has_model("131"):
 		var nook := site.somewhere(site.spots.spawn[0],5,18)
 		for i in 2:
@@ -324,6 +329,9 @@ func _people_in(rng: RandomNumberGenerator, twists: Array) -> void:
 func _schedule(rng: RandomNumberGenerator, twists: Array, wait: float) -> void:
 	var from := float(run.start)+wait
 	_events.append({"at":from,"do":"breach"})
+	# Als die Zellen aufgingen, hat es viele erwischt, vor allem Wachen.
+	for i in rng.randi_range(12,20):
+		_events.append({"at":from+0.6+i*0.55,"do":"fallen","who":"wache" if rng.randf()<0.72 else "d"})
 	var used := []
 	var at := from+rng.randf_range(100.0,260.0)
 	for chance in [0.85,0.6,0.35,0.15]:
@@ -465,6 +473,7 @@ func _happen(event: Dictionary) -> void:
 				if door.kind=="zelle":
 					open_door(1,door.id,"")
 			announce("breach",{})
+		"fallen": _lay_body(event.who)
 		"halt":
 			open_door(1,int(event.door),"kaputt")
 			noise(&"facility_bang",site.place(site.doors[int(event.door)].cell),60.0,4.0)
@@ -492,6 +501,24 @@ func _happen(event: Dictionary) -> void:
 			var shut: Array = site.doors.filter(func(door): return door.kind=="karte" and not opened[1].has(door.id))
 			if not shut.is_empty():
 				open_door(1,int(shut.pick_random().id),"kaputt")
+
+
+## Ein Toter aus den ersten Minuten, irgendwo auf den Gängen und nie vor den Augen eines Spielers.
+func _lay_body(who: String) -> void:
+	var site := plan(1)
+	for attempt in 12:
+		var cell := site.somewhere(site.spots.spawn[0],5,70)
+		if cell.x<0:
+			return
+		var at := site.place(cell)+Vector3(randf_range(-0.9,0.9),0,randf_range(-0.9,0.9))
+		if inside().any(func(player): return player.global_position.distance_to(at)<11.0):
+			continue
+		var record: Dictionary = crew.guard(1,at) if who=="wache" else crew.prisoner(1,at,"angst")
+		if record.is_empty():
+			return
+		record.data.staged = true
+		record.actor.suffer(9999,at+Vector3(randf_range(-1,1),1.0,randf_range(-1,1)),0,0.5)
+		return
 
 
 ## Wo Verstärkung hereinkommt: möglichst weit weg von allen Spielern.
@@ -1198,6 +1225,7 @@ func view(player: Node3D) -> bool:
 			_far = Vector2(player.camera.far,player.third_person_camera.far)
 		here = level
 		if level>0:
+			world.bestiary.enter_site()
 			player.camera.far = 90.0
 			player.third_person_camera.far = 90.0
 			_hush_world(true)

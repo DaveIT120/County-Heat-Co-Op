@@ -22,13 +22,18 @@ const CRY := {
 	"wild":["Endlich schlage ich mal zurück!","Komm her! Komm doch her!","Heute gibt es keine Wärter mehr!"],
 	"wahn":["Es singt! Hört ihr das auch?","Ich lass sie alle raus. Alle!","Welcher Knopf macht wohl das Licht aus?"],
 	"held":["Bleib bei mir, wir schaffen das!","Hinter dir! Ich übernehme das.","Zusammen kommen wir hier raus."],
-	"schlau":["Ich kenne den Weg raus. Tschüss!","Leise. Ich bin gleich weg hier.","Zwei Jahre hab ich das geplant."],
+	"schlau":["Leise. Ich bin gleich weg hier.","Zwei Jahre hab ich das geplant.","Hier war ich noch nicht."],
+	"suche":["Sackgasse. Schon wieder.","Zu. Natürlich ist die zu.","Hier waren wir doch schon!","Irgendwo muss es doch rausgehen."],
+	"raus":["Hier geht es raus! Hier!","Ich sehe Licht. Ich sehe Licht!"],
+	"neid":["Gib mir die Waffe!","Die Knarre gehört jetzt mir."],
 	"petze":["Wache! Hier drüben ist noch einer!","Da ist er! Nehmt den, nicht mich!","Ich hab nichts gemacht, der da war es!"],
 }
 
-## Was für ein Mensch ein Häftling ist: Gewicht. angst rennt weg, gierig klaut Beute, wild schlägt jeden, wahn drückt jeden
-## Knopf und lässt Kreaturen frei, held läuft mit und kämpft, schlau flieht wirklich, petze verrät einen an die Wachen.
-const NATURES := {"angst":24,"gierig":17,"wild":16,"wahn":14,"held":10,"schlau":10,"petze":9}
+## Alle Häftlinge wollen raus, und keiner weiß, wo es rausgeht: Sie laufen dahin, wo sie noch nicht waren (_search), rütteln
+## an Türen und erkennen einen Ausgang erst, wenn sie davorstehen. Wie sie dabei sind (Gewicht): angst rennt vor allem weg,
+## gierig bückt sich nach allem, wahn drückt jeden Knopf und lässt Kreaturen frei, held bleibt bei einem Spieler, schlau
+## sucht am gründlichsten, petze ruft die Wachen. wild wird man erst mit einer Waffe in der Hand, und auch dann selten.
+const NATURES := {"angst":26,"gierig":18,"wahn":14,"held":12,"schlau":20,"petze":10}
 const FISTS := [&"bat",&"pan",&"cleaver",&"machete",&""]
 
 ## Womit sich die Maske tarnt
@@ -65,7 +70,7 @@ func clear() -> void:
 # ---------------------------------------------------------------- Aufstellen (Host)
 
 func _spawn(kind: StringName, side: String, level: int, at: Vector3, row: Dictionary, extra := {}) -> Dictionary:
-	var seed_value := randi()
+	var seed_value: int = extra.get("seed",randi())
 	var guns: Array = row.get("guns",[])
 	var gun: StringName = guns.pick_random() if not guns.is_empty() else &""
 	var tool := &""
@@ -122,7 +127,7 @@ func guard(level: int, at: Vector3) -> Dictionary:
 	return _spawn(&"anlage_wache","stiftung",level,at,{"name":"Wache","sets":[["h_swat","h_visier","h_haube"].pick_random(),"b_swat"],"tint":"#2c3238","guns":[&"police_smg",&"pistol",&"pump_shotgun",&"light_carbine"],"life":110,"speed":4.0,"traits":[]},{"id":"wache"})
 
 
-func prisoner(level: int, at: Vector3, nature := "") -> Dictionary:
+func prisoner(level: int, at: Vector3, nature := "", gun := &"", old := {}) -> Dictionary:
 	if nature=="":
 		var dice := randi()%100
 		for id: String in NATURES:
@@ -131,9 +136,19 @@ func prisoner(level: int, at: Vector3, nature := "") -> Dictionary:
 				nature = id
 				break
 	var guns := []
-	if nature in ["wild","held"]:
-		guns = [&"pistol"] if randf()<0.15 else FISTS
-	var made := _spawn(&"anlage_dklasse","d",level,at,{"name":"Häftling D-%d" % randi_range(1000,9999),"life":110 if nature in ["wild","held"] else 70,"speed":5.2,"traits":[],"guns":guns},{"id":"d","appearance":{},"outfit":{&"shirt":&"d_shirt",&"pants":&"d_pants",&"shoes":&"white_sneakers"},"voice":["mann_1","mann_2","frau_1","frau_2"].pick_random()})
+	if gun!=&"":
+		guns = [gun]
+	elif nature=="wild":
+		guns = FISTS
+	var extra := {"id":"d","appearance":{},"outfit":{&"shirt":&"d_shirt",&"pants":&"d_pants",&"shoes":&"white_sneakers"},"voice":["mann_1","mann_2","frau_1","frau_2"].pick_random()}
+	if not old.is_empty():
+		extra.voice = old.look.voice
+		extra.seed = old.look.seed
+	var made := _spawn(&"anlage_dklasse","d",level,at,{"name":"Häftling D-%d" % randi_range(1000,9999) if old.is_empty() else str(old.look.title),"life":85,"speed":5.2,"traits":[],"guns":guns},extra)
+	for key in ["sack","been","tried"]:
+		if not old.is_empty() and old.data.has(key):
+			made.data[key] = old.data[key]
+	made.data.armed = gun!=&""
 	made.data.nature = nature
 	return made
 
@@ -158,7 +173,7 @@ func _enemy(record: Dictionary, side: String) -> bool:
 		return true
 	if mine==side:
 		return false
-	if nature=="held":
+	if mine=="d" and side=="stiftung":
 		return true
 	if int(record.data.mood)>0 and side=="d":
 		return record.data.has("anger")
@@ -179,7 +194,7 @@ func _target(record: Dictionary, reach: float) -> Node3D:
 	var eye := actor.global_position+Vector3.UP*1.5
 	var best: Node3D = null
 	var gap := reach
-	if record.data.has("anger") and data.get("nature","")=="held" or _enemy(record,"d"):
+	if data.has("anger") and data.side=="d" or world.clock.seconds()<float(data.get("envy",0.0)) or _enemy(record,"d"):
 		if data.get("nature","")=="wild":
 			gap = minf(reach,11.0)
 		for player: CharacterBody3D in facility.inside():
@@ -270,7 +285,13 @@ func _roam(record: Dictionary, delta: float) -> void:
 		var cell := Vector2i(-1,-1)
 		# Jäger ziehen grob zu den Spielern, sonst passiert in den leeren Gängen nichts.
 		var prey: Array = facility.inside().filter(func(player): return player.health>0 and facility.level_at(player.global_position)==int(data.level))
-		if not prey.is_empty() and data.side!="d" and randf()<float(facility.run.get("hunt",0.45)):
+		var victims: Array = []
+		if data.side=="objekt" and randf()<0.7:
+			# Kreaturen ziehen dorthin, wo noch jemand lebt
+			victims = facility.cast().filter(func(other): return other.actor.health>0 and other.data.get("side","") not in ["objekt","klein"] and int(other.data.level)==int(data.level) and other.actor.global_position.distance_to(record.actor.global_position)<75.0)
+		if not victims.is_empty():
+			cell = there.somewhere(there.cell_of(victims.pick_random().actor.global_position),0,3)
+		elif not prey.is_empty() and data.side!="d" and randf()<float(facility.run.get("hunt",0.45)):
 			var player: Node3D = prey.pick_random()
 			cell = there.somewhere(there.cell_of(player.global_position),2,9)
 		if cell.x<0:
@@ -278,7 +299,7 @@ func _roam(record: Dictionary, delta: float) -> void:
 		data.goal = there.place(cell) if cell.x>=0 else record.actor.global_position
 		data.goal_until = now+14.0
 		data.pause = now+randf_range(0.0,2.5)
-	walk(record,delta,data.goal,float(data.row.speed)*(0.5 if data.side!="d" else 0.8),"")
+	walk(record,delta,data.goal,float(data.row.speed)*(0.5 if data.side not in ["d","objekt"] else 0.8 if data.side=="d" else clampf(3.6/maxf(1.0,float(data.row.speed)),0.5,1.0)),"")
 
 
 # ---------------------------------------------------------------- Denken
@@ -336,7 +357,9 @@ func _human(record: Dictionary, delta: float) -> void:
 		foe = null
 		data.foe = null
 	var nature: String = data.get("nature","")
-	if data.side=="d" and not (foe and nature in ["wild","held"] and not (foe is Citizen and str(foe.get_meta("anlage","")).begins_with("objekt/"))):
+	# Ohne Waffe kämpft nur, wer wild ist oder sich gerade wehrt; vor Kreaturen rennt jeder.
+	var brave: bool = nature=="wild" or data.get("armed",false) or foe is CharacterBody3D and not foe is Citizen
+	if data.side=="d" and not (foe and brave and not (foe is Citizen and str(foe.get_meta("anlage","")).begins_with("objekt/"))):
 		actor.armed = false
 		if foe:
 			var away := actor.global_position+(actor.global_position-foe.global_position).slide(Vector3.UP).normalized()*7.0
@@ -349,7 +372,8 @@ func _human(record: Dictionary, delta: float) -> void:
 			if randf()<delta*0.3:
 				_cry(record)
 		else:
-			_mischief(record,delta,nature,now)
+			if not _grab(record,delta,now):
+				_mischief(record,delta,nature,now)
 		return
 	if not foe:
 		actor.armed = false
@@ -387,36 +411,6 @@ func _mischief(record: Dictionary, delta: float, nature: String, now: float) -> 
 		if nature!="petze" and nature!="angst" and facility.someone_near(here,14.0):
 			_cry(record)
 	match nature:
-		"gierig":
-			var site: Node3D = facility.site_node()
-			if not data.has("prize") or not site._pickups.has(data.prize):
-				data.erase("prize")
-				if now>float(data.get("sniff",0.0)):
-					data.sniff = now+1.5
-					var gap := 22.0
-					for id: StringName in site._pickups:
-						var thing: Node3D = site._pickups[id]
-						# Ausweise bleiben liegen, sonst käme keiner mehr raus
-						if is_instance_valid(thing) and str(id).begins_with("dropped_") and not str(thing.item).begins_with("card_") and thing.global_position.distance_to(here)<gap and absf(thing.global_position.y-here.y)<3.0:
-							gap = thing.global_position.distance_to(here)
-							data.prize = id
-							data.prize_until = now+9.0
-			if data.has("prize"):
-				var thing: Node3D = site._pickups[data.prize]
-				if now>float(data.prize_until):
-					# Kommt nicht ran
-					data.erase("prize")
-					data.sniff = now+6.0
-					_roam(record,delta)
-				elif thing.global_position.distance_to(here)<1.9:
-					# Steckt es ein. Wer ihn umlegt, bekommt alles zurück.
-					data.get_or_add("sack",[]).append([thing.item,thing.quantity,thing.weapon_state.duplicate(true)])
-					site._consume_pickup(data.prize,thing.quantity)
-					data.erase("prize")
-					world.extras.say(record,CRY.gierig.pick_random(),2.6)
-				else:
-					walk(record,delta,thing.global_position,5.4,"")
-				return
 		"wahn":
 			if now>float(data.get("prank",0.0)):
 				data.prank = now+randf_range(12.0,26.0)
@@ -460,18 +454,6 @@ func _mischief(record: Dictionary, delta: float, nature: String, now: float) -> 
 				else:
 					world.extras.stand(record,delta,"")
 				return
-		"schlau":
-			for key in ["manhole","train","gate"]:
-				if there.spots.has(key) and now>float(facility.run.get("breach",0.0))+20.0:
-					var way_out := there.place(there.spots[key])
-					if here.distance_to(way_out)<2.4:
-						# Weg ist er.
-						facility.noise(&"facility_door",here,24.0,0.0)
-						facility.gone(str(data.row.name))
-						world.extras.remove(record.id)
-						return
-					walk(record,delta,way_out,4.6,"")
-					return
 		"petze":
 			var victim := _next_player(record)
 			if victim and now>float(data.get("tattle",0.0)) and here.distance_to(victim.global_position)<15.0 and _clear(here+Vector3.UP*1.5,victim.global_position+Vector3.UP*0.45):
@@ -482,7 +464,163 @@ func _mischief(record: Dictionary, delta: float, nature: String, now: float) -> 
 						other.data.goal = _feet(victim)
 						other.data.goal_until = now+14.0
 						other.data.pause = 0.0
-	_roam(record,delta)
+	_search(record,delta,nature,now)
+
+
+## Der Weg nach draußen, durch Ausprobieren: Ziel ist immer das Feld in der Nähe, auf dem man am seltensten war. Kommt ein
+## Ausgang in Sicht, geht es darauf zu. Hebel werden umgelegt, weil sie da sind.
+func _search(record: Dictionary, delta: float, nature: String, now: float) -> void:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	var here := actor.global_position
+	var there: Plan = facility.plan(int(data.level))
+	if int(data.level)!=1:
+		_roam(record,delta)
+		return
+	var been: Dictionary = data.get_or_add("been",{})
+	var spot := there.cell_of(here)
+	var block := Vector2i(spot.x/3,spot.y/3)
+	if data.get("block",Vector2i(-9,-9))!=block:
+		data.block = block
+		been[block] = int(been.get(block,0))+1
+	if not data.has("exit") and now>float(data.get("glance",0.0)):
+		data.glance = now+0.8
+		for key: String in ["manhole","train","gate"]:
+			if there.spots.has(key) and not data.get_or_add("tried",{}).has(key):
+				var way_out := there.place(there.spots[key])
+				if here.distance_to(way_out)<(13.0 if nature=="schlau" else 8.0) and _clear(here+Vector3.UP*1.5,way_out+Vector3.UP*1.4):
+					data.exit = key
+					world.extras.say(record,CRY.raus.pick_random(),2.6)
+					# Wer es hört, kommt mit
+					for other in facility.near(here,14.0):
+						if other.data.get("side","")=="d" and not other.data.has("exit") and not other.data.get_or_add("tried",{}).has(key):
+							other.data.exit = key
+		for i in there.spots.power.size():
+			if i not in facility.run.get("power",[]) and here.distance_to(there.place(there.spots.power[i]))<2.8 and randf()<0.5:
+				facility._ask_power(i)
+	if data.has("exit"):
+		_leave(record,delta,there,now)
+		return
+	if not data.has("aim") or now>float(data.aim_until) or here.distance_to(data.aim)<1.4:
+		if data.has("aim") and here.distance_to(data.aim)>3.0:
+			# Kam nicht hin: verschlossen oder verbaut
+			been[Vector2i(there.cell_of(data.aim).x/3,there.cell_of(data.aim).y/3)] = 9
+			if facility.someone_near(here,12.0) and randf()<0.3:
+				world.extras.say(record,CRY.suche.pick_random(),2.4)
+		var best := Vector2i(-1,-1)
+		var rating := INF
+		for attempt in (14 if nature=="schlau" else 7):
+			var cell := there.somewhere(spot,3,13)
+			if cell.x>=0:
+				var value := float(been.get(Vector2i(cell.x/3,cell.y/3),0))+randf()*(0.4 if nature=="schlau" else 1.1)
+				if value<rating:
+					rating = value
+					best = cell
+		data.aim = there.place(best) if best.x>=0 else here
+		data.aim_until = now+15.0
+		data.pause = now+(randf_range(0.0,1.6) if randf()<0.4 else 0.0)
+	if now<float(data.get("pause",0.0)):
+		# Schaut sich um
+		world.extras.stand(record,delta,"")
+		actor.rotation.y += delta*1.6*(1.0 if int(record.id)%2 else -1.0)
+		return
+	walk(record,delta,data.aim,4.6 if nature!="angst" else 5.6,"")
+
+
+## Am Ausgang: Gully aufstemmen dauert, die Bahn braucht Strom, Gate A einen Ausweis. Klappt es nicht, wird weitergesucht.
+func _leave(record: Dictionary, delta: float, there: Plan, now: float) -> void:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	var key: String = data.exit
+	var way_out := there.place(there.spots[key])
+	if actor.global_position.distance_to(way_out)>2.5:
+		data.erase("work")
+		walk(record,delta,way_out,5.4,"")
+		return
+	var ready: bool = key=="manhole" or key=="train" and facility.run.get("power",[]).size()>=there.spots.power.size() or key=="gate" and data.get("sack",[]).any(func(loot): return str(loot[0]) in ["card_3","card_4","card_5"])
+	if not ready:
+		data.get_or_add("tried",{})[key] = true
+		data.erase("exit")
+		world.extras.say(record,CRY.suche[1],2.4)
+		return
+	if not data.has("work"):
+		data.work = now+(20.0 if key=="manhole" else 8.0)
+		data.knock = now
+	world.extras.stand(record,delta,"kauert" if key=="manhole" else "")
+	if now>float(data.knock):
+		data.knock = now+2.8
+		facility._loud(actor.global_position,"heist_hatch_slam" if key=="manhole" else "heist_plug")
+	if now>float(data.work):
+		# Draußen. Ausweise bleiben liegen, sonst fehlen sie den anderen.
+		for loot: Array in data.get("sack",[]):
+			if str(loot[0]).begins_with("card_"):
+				world.field_site.spawn_collectible(loot[0],loot[1],loot[2],actor.global_position+Vector3.UP*0.4)
+		facility.noise(&"facility_door",actor.global_position,24.0,0.0)
+		facility.gone(str(data.row.name))
+		world.extras.remove(record.id)
+
+
+## Was herumliegt, wird mitgenommen. Findet einer eine Waffe, hat er sie danach in der Hand, und manchen steigt das zu Kopf.
+func _grab(record: Dictionary, delta: float, now: float) -> bool:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	var here := actor.global_position
+	var greedy: bool = data.get("nature","")=="gierig"
+	if now>float(data.get("envy_look",0.0)):
+		data.envy_look = now+6.0
+		var rich := _next_player(record)
+		if rich and rich.has_drawn_firearm() and here.distance_to(rich.global_position)<7.0 and randf()<(0.07 if greedy else 0.025) and data.get("nature","")!="held":
+			data.envy = now+14.0
+			world.extras.say(record,CRY.neid.pick_random(),2.6)
+	var site: Node3D = facility.site_node()
+	if not data.has("prize") or not site._pickups.has(data.prize):
+		data.erase("prize")
+		if now<float(data.get("sniff",0.0)):
+			return false
+		data.sniff = now+1.5
+		var gap := 20.0 if greedy else 8.0
+		for id: StringName in site._pickups:
+			var thing: Node3D = site._pickups[id]
+			if not is_instance_valid(thing) or not str(id).begins_with("dropped_") or absf(thing.global_position.y-here.y)>3.0:
+				continue
+			var far := thing.global_position.distance_to(here)
+			var gun: bool = Catalog.WEAPONS.has(thing.item) or thing.item in FISTS
+			if far<gap and (greedy or gun and not data.get("armed",false) or far<4.0 and randf()<0.3) and _clear(here+Vector3.UP*1.4,thing.global_position+Vector3.UP*0.3):
+				gap = far
+				data.prize = id
+				data.prize_until = now+9.0
+	if not data.has("prize"):
+		return false
+	var thing: Node3D = site._pickups[data.prize]
+	if now>float(data.prize_until):
+		# Kommt nicht ran
+		data.erase("prize")
+		data.sniff = now+6.0
+		return false
+	if thing.global_position.distance_to(here)>1.9:
+		walk(record,delta,thing.global_position,5.4,"")
+		return true
+	var item: StringName = thing.item
+	# Steckt es ein. Wer ihn umlegt, bekommt alles zurück.
+	data.get_or_add("sack",[]).append([item,thing.quantity,thing.weapon_state.duplicate(true)])
+	site._consume_pickup(data.prize,thing.quantity)
+	data.erase("prize")
+	if greedy:
+		world.extras.say(record,CRY.gierig.pick_random(),2.6)
+	if not data.get("armed",false) and (Catalog.WEAPONS.has(item) or item in FISTS):
+		var nature: String = data.get("nature","")
+		if nature!="held" and randf()<(0.30 if nature in ["gierig","wahn"] else 0.14):
+			nature = "wild"
+		data.sack = data.sack.filter(func(loot): return loot[0]!=item)
+		var fresh := prisoner(int(data.level),here,nature,item,record)
+		if not fresh.is_empty():
+			fresh.actor.rotation.y = actor.rotation.y
+			fresh.actor.health = mini(actor.health,fresh.actor.health)
+			fresh.data.life = fresh.actor.health
+			if nature=="wild":
+				world.extras.say(fresh,CRY.wild.pick_random(),2.6)
+		world.extras.remove(record.id)
+	return true
 
 
 func _next_player(record: Dictionary) -> CharacterBody3D:
@@ -792,6 +930,13 @@ func _all_eyes(record: Dictionary, delta: float, now: float) -> void:
 	if not data.get("rage",false):
 		var viewer := _watched(actor.global_position+Vector3.UP*1.6,0.972,24.0)
 		data.stare = clampf(float(data.get("stare",0.0))+(delta if viewer else -delta*0.6),0.0,2.0)
+		if now>float(data.get("nosy",0.0)) and actor.global_position.y>-1000.0:
+			data.nosy = now+1.0
+			# Auch andere gucken hin, wenn sie nahe genug sind
+			for other in facility.near(actor.global_position,9.0):
+				if other.actor.health>0 and other.data.get("side","") not in ["objekt","klein"] and randf()<0.22 and _clear(actor.global_position+Vector3.UP*1.4,other.actor.global_position+Vector3.UP*1.4):
+					_frenzy(record,other.actor,now)
+					return
 		if viewer and data.stare>0.75 or actor.health<int(record.look.health):
 			data.rage = true
 			data.windup = now+2.4
@@ -804,6 +949,9 @@ func _all_eyes(record: Dictionary, delta: float, now: float) -> void:
 			facility.noise(&"facility_groan",actor.global_position,20.0,-6.0)
 		if not data.get("rage",false):
 			_corner(record,delta)
+		return
+	if data.has("victims"):
+		_butcher(record,delta,now)
 		return
 	var prey := world.players.get_node_or_null(str(data.prey)) as CharacterBody3D
 	if not prey or prey.health<=0 or facility.level_at(prey.global_position)!=int(data.level) or now>float(data.windup)+40.0:
@@ -825,6 +973,46 @@ func _all_eyes(record: Dictionary, delta: float, now: float) -> void:
 		world.extras.stand(record,delta,"")
 	else:
 		walk(record,delta,there,float(data.row.speed),"")
+
+
+## 096 gegen alle anderen: Ist es einmal außer sich, hört es erst auf, wenn um es herum keiner mehr steht.
+func _frenzy(record: Dictionary, victim: Node3D, now: float) -> void:
+	record.data.rage = true
+	record.data.victims = [victim]
+	record.data.windup = now+2.0
+	_flag(record,true)
+	facility.noise(&"facility_scream_1",record.actor.global_position,90.0,8.0)
+
+
+func _butcher(record: Dictionary, delta: float, now: float) -> void:
+	var actor: Citizen = record.actor
+	var data: Dictionary = record.data
+	if now<float(data.windup):
+		world.extras.stand(record,delta,"")
+		return
+	var victim: Variant = data.victims[0]
+	if not is_instance_valid(victim) or victim.health<=0:
+		victim = null
+		var gap := 16.0
+		for other in facility.near(actor.global_position,16.0):
+			var there: float = other.actor.global_position.distance_to(actor.global_position)
+			if other.actor.health>0 and other.data.get("side","") not in ["objekt","klein"] and there<gap:
+				gap = there
+				victim = other.actor
+		if victim==null or now>float(data.windup)+45.0:
+			data.erase("victims")
+			data.rage = false
+			data.stare = 0.0
+			data.life = actor.health
+			record.look.health = actor.health
+			_flag(record,false)
+			return
+		data.victims[0] = victim
+	if actor.global_position.distance_to(victim.global_position)<1.7:
+		_strike(record,victim,260,0.55)
+		world.extras.stand(record,delta,"")
+	else:
+		walk(record,delta,victim.global_position,float(data.row.speed),"")
 
 
 ## Kauert in einer Ecke, Gesicht zur Wand. Ab und zu sucht es sich eine neue.
@@ -1084,6 +1272,11 @@ func _dead(record: Dictionary, killer: int) -> void:
 		return
 	for loot: Array in data.get("sack",[]):
 		world.field_site.spawn_collectible(loot[0],loot[1],loot[2],at+Vector3(randf_range(-0.4,0.4),0.4,randf_range(-0.4,0.4)))
+	if data.get("staged",false):
+		_fallen.append([at,int(data.level),world.clock.seconds()])
+		if data.side=="stiftung" and randf()<0.12:
+			facility.drop(&"card_2",at)
+		return
 	if not str(data.id) in ["patient"] and data.side not in ["objekt","klein"]:
 		_fallen.append([at,int(data.level),world.clock.seconds()])
 		if _fallen.size()>14:

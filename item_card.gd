@@ -122,3 +122,8 @@ func riddle() -> void:
 	mark.mouse_filter = MOUSE_FILTER_IGNORE
 	_picture.get_parent().add_child(mark)
 	mark.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+
+
+## Nicht einmal der Umriss.
+func hide_picture() -> void:
+	_picture.self_modulate.a = 0.0
