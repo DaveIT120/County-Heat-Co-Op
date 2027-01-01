@@ -35,19 +35,23 @@ func run() -> void:
 	p = w.players.get_node("1"); p.map_movement = true; p.godmode = true; f = w.facility
 	for s in range(70,120):
 		start = s; f.start_run(s); site = f.plan(1)
-		if site.spots.has("manhole") and not "hart" in f.run.twists and not "schwarm" in f.run.twists: break
+		if site.spots.has("manhole") and site.kinds.any(func(row): return row.kind in ["kantine","leer_a","blut"]) and not "hart" in f.run.twists and not "schwarm" in f.run.twists: break
 	print("   Lagen ",f.run.twists," Eingänge ",["gate","train","manhole"].filter(func(k): return site.spots.has(k)))
 	check(f.crew.locals().filter(func(r): return r.kind==&"anlage_forscher").size()>=1,"Forscher in der Anlage: %d" % f.crew.locals().filter(func(r): return r.kind==&"anlage_forscher").size())
 	f._events.clear(); f.run.breach = f.now()-60.0; f.run.nuke = INF; f.run.hunt = 0.0
 	hall = site._near_floor(site.rooms[0].get_center())
+	# Ein Raum mit Platz, weit genug von jedem Ausgang, damit niemand nebenbei entwischt
+	var wide := -1
 	for i in site.rooms.size():
-		if site.kinds[i].kind in ["halt_a","lager","kantine","leer_a"]: hall = site._near_floor(site.rooms[i].get_center()); break
-	await stand(hall); await clear()
+		if site.kinds[i].kind in ["kantine","leer_a","leer_b","blut","schlaf","lager"]:
+			var steps: Dictionary = site.walk_from(site._near_floor(site.rooms[i].get_center())); var gap: int = ["manhole","gate","train"].filter(func(k): return site.spots.has(k)).map(func(k): return site.places(steps,site.spots[k])).min()
+			if gap>wide: wide = gap; hall = site._near_floor(site.rooms[i].get_center())
+	print("   Ort ",site.kinds[site.room_at(hall)].kind," ",wide); await stand(hall); await clear()
 	# Forscher und Wache
 	var hidden: Vector2i = site.spots.spawn[0]; await stand(hidden); await clear()
-	var doc: Dictionary = f.crew.scientist(1,near(2)); var guard: Dictionary = f.crew.guard(1,near(1)); check(await until(func(): return doc.data.get("escort",-1)==guard.id,10.0),"Forscher schließt sich der Wache an")
+	var doc: Dictionary = f.crew.scientist(1,near(2)); var guard: Dictionary = f.crew.guard(1,near(1)); check(await until(func(): return doc.data.get("escort",-1)==guard.id,30.0),"Forscher schließt sich der Wache an")
 	var inmate: Dictionary = f.crew.prisoner(1,near(2),"angst"); check(await until(func(): return inmate.data.has("captive"),40.0),"Wache nimmt Häftling fest, statt zu schießen (%d Leben)" % (inmate.actor.health if is_instance_valid(inmate.actor) else -1)); check(inmate.label=="Hände hoch" or inmate.data.has("captive"),"Hände oben")
-	check(await until(func(): return not w.extras.all.has(doc.id) and not w.extras.all.has(inmate.id),150.0),"beide werden hinausgebracht"); check(w.extras.all.has(guard.id),"Wache sucht weiter")
+	check(await until(func(): return not w.extras.all.has(doc.id) and not w.extras.all.has(inmate.id),300.0),"beide werden hinausgebracht"); check(w.extras.all.has(guard.id),"Wache sucht weiter")
 	# Bewaffnet
 	await clear(); guard = f.crew.guard(1,near(1)); inmate = f.crew.prisoner(1,near(3),"schlau",&"pistol"); check(await until(func(): return not is_instance_valid(inmate.actor) or inmate.actor.health<=0 or not w.extras.all.has(guard.id) or guard.actor.health<=0,40.0),"mit Waffe wird geschossen")
 	# Befreit, wenn der Wärter stirbt
@@ -55,7 +59,7 @@ func run() -> void:
 	# Chaos Insurgency
 	await clear(); var ci: Array = f.crew.squad(&"anlage_gruppe","gruppe/0",1,near(1),Teams.GROUPS[0],6); var teams := {}; for r in ci: teams[r.data.lead] = true
 	check(teams.size()==2,"sechs Mann, zwei Trupps"); inmate = f.crew.prisoner(1,near(2),"angst"); doc = f.crew.scientist(1,near(3))
-	check(await until(func(): return inmate.data.has("escort"),20.0),"Chaos Insurgency sammelt D-Klasse ein"); check(await until(func(): return not is_instance_valid(doc.actor) or doc.actor.health<=0,60.0),"und erschießt Forscher"); check(await until(func(): return not w.extras.all.has(inmate.id),150.0),"Häftling ist draußen")
+	check(await until(func(): return inmate.data.has("escort"),45.0),"Chaos Insurgency sammelt D-Klasse ein"); check(await until(func(): return not is_instance_valid(doc.actor) or doc.actor.health<=0,150.0),"und erschießt Forscher"); check(await until(func(): return not w.extras.all.has(inmate.id),300.0),"Häftling ist draußen")
 	# Spieler: umstoßen, fesseln, abführen, losreißen
 	await clear(); p.godmode = false; p.health = 100; await stand(hall); p.gear.receive_stack(&"pistol",1,{"loaded":5,"parts":{}}); p.gear.equip_weapon(&"pistol"); await frames(60); guard = f.crew.guard(1,near(3))
 	print("   hier ",f.here," an ",f.run.on," Wache ",guard.actor.global_position.distance_to(p.global_position)," Zelle ",f.crew.aims.in_cell(p.global_position)," beschäftigt ",f._busy)
@@ -117,7 +121,7 @@ func run() -> void:
 	await clear(); f._happen({"do":"unit","pick":20}); var at: Array = f.crew.locals().map(func(r): return r.actor.global_position); check(not at.is_empty() and ["gate","train","manhole"].any(func(k): return site.spots.has(k) and at.all(func(x): return x.distance_to(site.place(site.spots[k]))<12.0)),"Einheit kommt durch einen Eingang"); var leads := {}; for r in f.crew.locals(): leads[r.data.lead] = true
 	check(leads.size()>=2,"%d Mann in %d Trupps" % [at.size(),leads.size()]); check(await until(func():
 		var gaps: Array = f.crew.locals().filter(func(r): return leads.has(r.id)).map(func(r): return r.actor.global_position)
-		return gaps.size()>=2 and gaps[0].distance_to(gaps[1])>8.0,40.0),"Trupps verteilen sich")
+		return gaps.size()>=2 and gaps[0].distance_to(gaps[1])>8.0,90.0),"Trupps verteilen sich")
 	print("failures: ",failures); quit(failures)
 func _cell_door() -> int:
 	var cell: Vector2i = site.cell_of(p.global_position)

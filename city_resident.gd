@@ -257,6 +257,9 @@ func corpse_model() -> Node3D:
 	temporary.build(_body_top(variation),uniform,response_uniform,variation)
 	if profile.has("outfit"):
 		temporary.set_outfit(profile.outfit,profile.get("dyes",{}))
+	if has_meta("anlage"):
+		# Außer Sicht gestorben: Auch diese Leiche trägt ihre Uniform.
+		load("res://facility/crew.gd").clothe(temporary,self)
 	if profile.get("office_glasses",false):
 		temporary._glasses.show()
 	if dealer_style>=0 and not profile.has("merchant"):

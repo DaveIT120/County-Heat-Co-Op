@@ -9,16 +9,20 @@ const WIDE := 3.2
 const FAR := 20000.0
 const NAMES := ["","Leichte und schwere Zone","Raketensilo","Hof über Gate A","Treppenhaus"]
 ## Art: [Name, Breite, Tiefe, Höhe]
-const LIGHT := {"zellen":["D-Klasse-Trakt",9,6,3.6],"buero":["Büros",9,7,5.6],"garten":["Gewächshaus",9,6,5.0],"kantine":["Kantine",8,6,3.8],"server":["Serverraum",6,6,3.6],
+const LIGHT := {"zellen":["D-Klasse-Trakt",11,7,3.6],"zellen_b":["D-Klasse-Trakt",11,7,3.6],"zellen_c":["D-Klasse-Trakt",11,7,3.6],"zellen_d":["D-Klasse-Trakt",11,7,3.6],"buero":["Büros",9,7,5.6],"garten":["Gewächshaus",9,6,5.0],"kantine":["Kantine",8,6,3.8],"server":["Serverraum",6,6,3.6],
 	"halt_a":["Eindämmung",8,6,4.4],"halt_b":["Eindämmung",8,6,4.4],"halt_c":["Eindämmung",8,6,4.4],"lager":["Lager",6,5,3.8],"labor":["Labor",7,6,3.8],"pumpe":["Pumpenraum",5,5,3.6],
 	"schlaf":["Schlafsaal",8,5,3.6],"dusche":["Duschen",6,5,3.4],"blut":["Gemeinschaftsraum",7,6,3.8],"leer_a":["Lagerhalle",7,5,4.0],"kern":["Rechnerkern",6,6,3.8],"uhrwerk":["Uhrwerk",8,6,4.8]}
 const HEAVY := {"halt_x":["Schwere Eindämmung",9,7,5.6],"halt_y":["Schwere Eindämmung",9,7,5.6],"abgrund":["Stege über dem Abgrund",11,9,8.0],"waffen":["Waffenlager",6,5,3.6],
 	"klinik":["Krankenstation",8,6,4.2],"bahn":["Versorgungsbahn",10,6,5.0],"gate":["Aufzug zu Gate A",6,5,4.4],"schacht":["Aufzug zum Silo",5,5,4.0],"strom":["Generatorraum",6,6,4.2],"archiv":["Archiv",7,5,3.6],"ofen":["Verbrennungsofen",7,6,4.6],"op":["Operationssaal",6,6,3.8],"leer_b":["Leerer Trakt",7,6,4.4],"blut_b":["Quarantäne",7,6,4.0],"treppe":["Abstellkammer",5,5,3.4]}
 const COUNCIL := ["Ratsbunker",7,6,4.0]
 ## Wahrscheinlichkeit je Raum und Durchgang. Der Rat: etwa einer in zwanzig.
-const CHANCE := {"buero":0.8,"garten":0.35,"kantine":0.6,"server":0.45,"halt_a":0.9,"halt_b":0.5,"halt_c":0.2,"lager":0.7,"labor":0.5,"pumpe":0.65,"schlaf":0.45,"dusche":0.35,"blut":0.4,"leer_a":0.5,
+const CHANCE := {"zellen_d":0.5,"buero":0.8,"garten":0.35,"kantine":0.6,"server":0.45,"halt_a":0.9,"halt_b":0.5,"halt_c":0.2,"lager":0.7,"labor":0.5,"pumpe":0.65,"schlaf":0.45,"dusche":0.35,"blut":0.4,"leer_a":0.5,
 	"halt_x":0.75,"halt_y":0.3,"abgrund":0.3,"waffen":0.35,"klinik":0.45,"bahn":0.4,"gate":0.7,"schacht":0.4,"strom":0.5,"archiv":0.4,"ofen":0.3,"op":0.35,"leer_b":0.5,"blut_b":0.3,"rat":0.05,"kern":0.5,"uhrwerk":0.35,"treppe":0.22}
 const EXITS := ["pumpe","bahn","gate"]
+## So viele Räume und Gangstücke liegen mindestens zwischen der eigenen Zelle und dem nächsten Ausgang.
+const FAR_OFF := 15
+## Jeder Häftling hat eine eigene Zelle mit Bett, dazu kommen die der Spieler.
+const MOST_PRISONERS := 20
 
 var seed_value := 0
 var zones := PackedByteArray()
@@ -35,7 +39,7 @@ var chambers: Array[Dictionary] = []
 var drops: Array = []
 ## Ausweise: [Feld, Stufe]
 var cards: Array = []
-## Benannte Orte: spawn (Liste), gate, silo, manhole, train, power (Liste), warhead, lift, exit, guards (Liste), council
+## Benannte Orte: blocks (Zellentrakte, der des Spielers zuerst), spawn (alle Zellen, gleiche Reihenfolge), gate, silo, manhole, train, power (Liste), warhead, lift, exit, guards (Liste), council
 var spots := {}
 ## Felder mit Durchbruch
 var holes := {}
@@ -94,7 +98,7 @@ func _door(spot: Vector2i, way: Vector2i, kind: String, card := 0, room := -1) -
 
 func roll(value: int) -> void:
 	seed_value = value
-	for attempt in 40:
+	for attempt in 240:
 		_clean()
 		if _roll_site(value+attempt*7919):
 			return
@@ -184,7 +188,7 @@ func _scatter(rng: RandomNumberGenerator, list: Dictionary, area: Rect2i, zone: 
 			if rooms.any(func(other: Rect2i): return other.grow(3).intersects(room)):
 				continue
 			rooms.append(room)
-			kinds.append({"kind":kind,"name":row[0],"zone":zone,"high":row[3]})
+			kinds.append({"kind":"zellen" if kind.begins_with("zellen") else kind,"name":row[0],"zone":zone,"high":row[3]})
 			found = true
 			break
 		if not found:
@@ -267,12 +271,15 @@ func _mouth(rng: RandomNumberGenerator, index: int, goal: Vector2i, grid: AStarG
 	var side := Vector2i.ZERO
 	var rating := INF
 	for way: Vector2i in [Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN,Vector2i.RIGHT]:
+		# Zellentrakte betritt man nur an den Stirnseiten, mitten in den Gang.
+		if kinds[index].kind=="zellen" and (way.x==0)==(room.size.x>room.size.y):
+			continue
 		if kinds[index].kind=="schleuse" and way!=(Vector2i.LEFT if goal.x<room.position.x else Vector2i.RIGHT):
 			continue
 		var length := room.size.x if way.x==0 else room.size.y
 		for step in range(1,length-1):
 			var spot := Vector2i(room.position.x+step,room.position.y-1 if way.y<0 else room.end.y) if way.x==0 else Vector2i(room.position.x-1 if way.x<0 else room.end.x,room.position.y+step)
-			if kinds[index].kind=="schleuse" and step!=length/2:
+			if kinds[index].kind in ["schleuse","zellen"] and step!=length/2:
 				continue
 			if spot.x<2 or spot.y<2 or spot.x>size.x-3 or spot.y>size.y-3 or grid.is_point_solid(spot+way):
 				continue
@@ -332,7 +339,7 @@ func _put_scene(spot: Vector2i, what: String) -> bool:
 
 
 func _furnish(rng: RandomNumberGenerator) -> void:
-	spots = {"spawn":[],"power":[],"guards":[],"gore":[]}
+	spots = {"spawn":[],"blocks":[],"power":[],"guards":[],"gore":[]}
 	for i in rooms.size():
 		var room := rooms[i]
 		var kind: String = kinds[i].kind
@@ -434,35 +441,22 @@ func _inside(rng: RandomNumberGenerator, room: Rect2i) -> Vector2i:
 	return Vector2i(-1,-1)
 
 
-## Vier Zellen an der türlosen Längsseite, jede ein Feld breit mit Gittertür.
-func _cells(room: Rect2i, index: int) -> void:
+## Zellen an beiden Längsseiten, jede ein Feld breit mit Gittertür und Bett, dazwischen der Gang.
+func _cells(room: Rect2i, _index: int) -> void:
 	var long := room.size.x>=room.size.y
-	var length := room.size.x if long else room.size.y
-	var sides := [1,-1]
-	var side := 1
-	var fewest := 99
-	for test: int in sides:
-		var count := doors.filter(func(door): return door.room==index and door.way==(Vector2i(0,test) if long else Vector2i(test,0))).size()
-		if count<fewest:
-			fewest = count
-			side = test
-	for step in range(0,length):
-		var back := Vector2i(room.position.x+step,room.end.y-1 if side>0 else room.position.y) if long else Vector2i(room.end.x-1 if side>0 else room.position.x,room.position.y+step)
+	var block := []
+	for side: int in [-1,1]:
 		var inward := Vector2i(0,-side) if long else Vector2i(-side,0)
-		if door_at.has(back-inward):
-			continue
-		if step%2==0:
-			scenes[back] = "wand"
-		else:
-			spots.spawn.append(back)
-			_door(back+inward,-inward,"zelle",0,-1)
-			for other: Vector2i in ([Vector2i.LEFT,Vector2i.RIGHT] if long else [Vector2i.UP,Vector2i.DOWN]):
-				if room.has_point(back+inward+other) and not door_at.has(back+inward+other) and not scenes.has(back+inward+other):
-					scenes[back+inward+other] = "wand"
-	# Wo neben einer Zelle eine Raumtür liegt, bleibt der Weg frei.
-	for door in doors:
-		if door.room==index:
-			scenes.erase(door.cell-door.way)
+		for step in (room.size.x if long else room.size.y):
+			var back := Vector2i(room.position.x+step,room.end.y-1 if side>0 else room.position.y) if long else Vector2i(room.end.x-1 if side>0 else room.position.x,room.position.y+step)
+			if step%2==0:
+				scenes[back] = "wand"
+				scenes[back+inward] = "wand"
+			else:
+				spots.spawn.append(back)
+				block.append(back)
+				_door(back+inward,-inward,"zelle",0,-1)
+	spots.blocks.append(block)
 
 
 ## Hinteres Drittel als Zelle hinter Panzerglas; die Tür darin geht mit Karte auf oder wenn der Insasse ausbricht.
@@ -505,7 +499,7 @@ func _chamber(rng: RandomNumberGenerator, room: Rect2i, index: int, heavy: bool)
 		if i!=gap:
 			scenes[line[i]] = "tor_x" if heavy else ("fenster" if i>0 and i<line.size()-1 else "wand")
 	var id := _door(line[gap],best,"halt",4 if heavy else 2,-1)
-	chambers.append({"room":index,"cell":area.get_center(),"area":area,"door":id,"heavy":heavy,"when":rng.randf_range(4.0,35.0) if chambers.is_empty() else rng.randf_range(12.0,260.0),"number":rng.randi_range(1100,9899)})
+	chambers.append({"room":index,"cell":area.get_center(),"area":area,"door":id,"heavy":heavy,"when":rng.randf_range(4.0,20.0) if chambers.is_empty() else rng.randf_range(12.0,150.0),"number":rng.randi_range(1100,9899)})
 	drops.append([area.get_center()+(Vector2i(0,1) if best.x!=0 else Vector2i(1,0)),3])
 
 
@@ -611,7 +605,7 @@ func _check() -> bool:
 		if missing.is_empty():
 			drops = drops.filter(func(drop): return steps.has(drop[0]))
 			spots.guards = spots.guards.filter(func(post): return steps.has(post))
-			return drops.size()>14 and _deal_cards()
+			return drops.size()>14 and _far_start() and _deal_cards()
 		for goal: Vector2i in missing:
 			for x in range(-2,3):
 				for y in range(-2,3):
@@ -619,6 +613,55 @@ func _check() -> bool:
 					if scenes.get(spot,"") in ["schreibtisch","beet","tisch","server","kisten","regal","waffenschrank","bett","schrank","ofen","labortisch","automat","rohr","wand"]:
 						scenes.erase(spot)
 	return false
+
+
+## Der Spieler wacht im Trakt auf, der am weitesten von allen Ausgängen weg liegt. Reicht das nicht, wird neu gewürfelt.
+func _far_start() -> bool:
+	var best := []
+	var record := -1
+	for block: Array in spots.blocks:
+		var steps := walk_from(block[0])
+		var nearest := 999
+		for key in ["manhole","train","gate"]:
+			if spots.has(key):
+				nearest = mini(nearest,places(steps,spots[key]))
+		if nearest>record:
+			record = nearest
+			best = block
+	if record<FAR_OFF or spots.blocks.size()<3 or spots.spawn.size()<MOST_PRISONERS+4:
+		return false
+	spots.blocks.erase(best)
+	spots.blocks.push_front(best)
+	spots.spawn = spots.blocks.reduce(func(all,block): return all+block,[])
+	return true
+
+
+## Räume und gerade Gangstücke auf dem kürzesten Weg von dort, wo steps (walk_from) anfängt, bis to.
+func places(steps: Dictionary, to: Vector2i) -> int:
+	var spot := to
+	for way: Vector2i in [Vector2i.ZERO,Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN,Vector2i.RIGHT]:
+		if steps.has(to+way):
+			spot = to+way
+			break
+	if not steps.has(spot):
+		return 999
+	var count := 0
+	var room := -5
+	var last := Vector2i.ZERO
+	while int(steps[spot])>0:
+		var way := last
+		if way==Vector2i.ZERO or int(steps.get(spot+way,99999))!=int(steps[spot])-1:
+			for test: Vector2i in [Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN,Vector2i.RIGHT]:
+				if int(steps.get(spot+test,99999))==int(steps[spot])-1:
+					way = test
+					break
+		spot += way
+		var here := room_at(spot)
+		if here!=room or here<0 and way!=last:
+			count += 1
+		room = here
+		last = way
+	return count
 
 
 ## Ausweise so verteilen, dass man jede Stufe erreicht, bevor man sie braucht: 2 in der leichten Zone, 3 hinter 2, 4 hinter 3.

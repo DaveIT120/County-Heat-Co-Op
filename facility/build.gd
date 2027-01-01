@@ -182,6 +182,8 @@ func _cell(cell: Vector2i, m: Vector3, kind: int, high: float) -> void:
 		_rubble(cell,m,h,hashed)
 	if plan.scenes.has(cell):
 		_prop(plan.scenes[cell],cell,m,hashed,high)
+	if room>=0 and plan.kinds[room].kind=="zellen" and cell in plan.spots.get("spawn",[]):
+		_bunk(cell,m)
 	for gate in plan.teslas:
 		if gate[0]==cell:
 			_tesla(m,gate[1],high)
@@ -343,6 +345,25 @@ func _frame(door: Dictionary, m: Vector3) -> void:
 
 
 # ---------------------------------------------------------------- Einrichtung
+
+## Zelle: Pritsche an der Seitenwand, Klo in der Ecke gegenüber. Die Mitte bleibt frei.
+func _bunk(cell: Vector2i, m: Vector3) -> void:
+	var front := Vector3.BACK
+	for way: Vector2i in [Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN,Vector2i.RIGHT]:
+		if plan.door_at.has(cell+way):
+			front = Vector3(way.x,0,way.y)
+	var turn := Basis(Vector3(front.z,0,-front.x),Vector3.UP,front)
+	var steel := tone("#5d6367",0.0)
+	for part: Array in [[Vector3(-1.10,0.40,-0.50),Vector3(0.86,0.06,2.02),steel],[Vector3(-1.10,0.50,-0.50),Vector3(0.80,0.15,1.94),tone("#b9bcb6",0.0)],
+			[Vector3(-1.10,0.61,-1.24),Vector3(0.58,0.11,0.36),tone("#dfe2e0",0.0)],[Vector3(-1.10,0.585,-0.10),Vector3(0.84,0.05,1.10),tone("#c8641e",0.0)],
+			[Vector3(-0.72,0.19,-1.42),Vector3(0.06,0.38,0.06),steel],[Vector3(-0.72,0.19,0.42),Vector3(0.06,0.38,0.06),steel],
+			[Vector3(1.22,0.21,-1.20),Vector3(0.40,0.42,0.46),tone("#aeb4b6",0.0)],[Vector3(1.22,0.44,-1.20),Vector3(0.44,0.05,0.50),tone("#8f9699",0.0)],[Vector3(1.22,0.62,-1.49),Vector3(0.44,0.44,0.14),tone("#aeb4b6",0.0)]]:
+		box(m+turn*(part[0] as Vector3),part[1],part[2],turn)
+	var across := turn.x.abs()
+	var along := front.abs()
+	solid(m+turn*Vector3(-1.10,0.30,-0.50),across*0.86+along*2.02+Vector3.UP*0.60)
+	solid(m+turn*Vector3(1.22,0.40,-1.26),across*0.44+along*0.60+Vector3.UP*0.80)
+
 
 func _prop(kind: String, cell: Vector2i, m: Vector3, bits: int, high: float) -> void:
 	var steel := tone("#6a7074",0.0)

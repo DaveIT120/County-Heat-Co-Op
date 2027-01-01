@@ -313,12 +313,18 @@ func _pace(data: Dictionary, speed: float, delta: float, now: float) -> float:
 
 
 func _doors(record: Dictionary, there: Plan, path: PackedVector3Array, now: float) -> void:
-	for step in mini(2,path.size()):
-		var cell := there.cell_of(path[step])
+	# Auch die Tür, in deren Rahmen er schon steht: Der Weg fängt erst dahinter an.
+	var ahead := PackedVector3Array([there.place(there.cell_of(record.actor.global_position))])
+	ahead.append_array(path.slice(0,2))
+	for step in ahead.size():
+		var cell := there.cell_of(ahead[step])
 		if not there.door_at.has(cell):
 			continue
 		var door: Dictionary = there.doors[there.door_at[cell]]
-		if door.kind=="halt" or facility.is_open(there.depth,door.id) or record.actor.global_position.distance_to(path[step])>2.9:
+		# Aus der eigenen Zelle bricht keiner von allein aus. Von außen kommen Kreaturen aber hinein.
+		if door.kind=="halt" and (record.data.side!="objekt" or there.chambers.any(func(chamber): return chamber.door==door.id and chamber.area.has_point(there.cell_of(record.actor.global_position)))):
+			continue
+		if facility.is_open(there.depth,door.id) or record.actor.global_position.distance_to(ahead[step])>2.9:
 			continue
 		var data: Dictionary = record.data
 		if data.side!="objekt":
@@ -330,13 +336,13 @@ func _doors(record: Dictionary, there: Plan, path: PackedVector3Array, now: floa
 			return
 		if int(data.get("breaking",-1))!=int(door.id):
 			data.breaking = door.id
-			data.broken_at = now+(0.9 if data.id in ["objekt/682","objekt/096"] else 2.6 if int(door.card)==0 else 6.0)
+			data.broken_at = now+(0.9 if data.id in ["objekt/682","objekt/096"] else 2.6 if int(door.card)==0 and door.kind!="halt" else 6.0)
 			data.bang = 0.0
 		if now>float(data.bang):
 			data.bang = now+0.9
 			record.actor.strike = 0.3
 			world.extras.flash(record,8)
-			facility.noise(&"facility_bang",path[step],34.0,3.0)
+			facility.noise(&"facility_bang",ahead[step],34.0,3.0)
 		if now>float(data.broken_at):
 			data.breaking = -1
 			facility.open_door(there.depth,door.id,"kaputt")
@@ -432,6 +438,12 @@ func _human(record: Dictionary, delta: float) -> void:
 		foe = null
 		data.foe = null
 	var nature: String = data.get("nature","")
+	if data.get("jailed",false):
+		# Noch eingesperrt: wartet an der Gittertür
+		if now<float(facility.run.get("breach",0.0)):
+			world.extras.stand(record,delta,"")
+			return
+		data.jailed = false
 	if data.side in ["d","forscher"] and aims.led(record,delta,now,foe):
 		return
 	if data.side=="d" and aims.party(record,delta,now,foe):
@@ -1458,6 +1470,12 @@ func _dead(record: Dictionary, killer: int) -> void:
 # ---------------------------------------------------------------- Bild auf jedem Rechner
 
 ## Kennung einer Figur (Meta „anlage“) -> Name in dossier.gd
+## Uniform nach Einheit; der Zufallswert im Profil sagt, welches Mitglied es ist.
+static func clothe(body: Node3D, actor: Citizen) -> void:
+	if not actor.has_meta("wesen"):
+		Kits.dress(body,team_of(str(actor.get_meta("anlage",""))),int(actor.profile.get("seed",0)))
+
+
 static func team_of(id: String) -> String:
 	return {"wache":"Wache","forscher":"Forscher","d":"D-Klasse"}.get(id,id.get_slice("/",1) if "/" in id else "")
 
@@ -1478,7 +1496,7 @@ func _process(delta: float) -> void:
 		if not actor.has_meta("wesen"):
 			if is_instance_valid(actor.body) and record.get("geared")!=actor.body and id!="d" and id!="patient":
 				record.geared = actor.body
-				Kits.dress(actor.body,team_of(id),int(record.look.get("seed",0)))
+				clothe(actor.body,actor)
 			continue
 		id = id.get_slice("/",1)
 		_animal(record,actor,id,delta,view)

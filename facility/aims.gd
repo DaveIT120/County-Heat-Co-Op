@@ -434,7 +434,7 @@ func _look_for_d(record: Dictionary, now: float) -> void:
 	var gap := 20.0
 	var found: Node3D = null
 	for other in facility.near(here,20.0):
-		if other.data.get("side","")!="d" or other.actor.health<=0 or not spares(record,other) or other.data.has("captive"):
+		if other.data.get("side","")!="d" or other.actor.health<=0 or not spares(record,other) or other.data.has("captive") or other.data.get("jailed",false) and now<float(facility.run.get("breach",0.0)):
 			continue
 		var hunter := _alive(other.data.get("hunter"))
 		if not hunter.is_empty() and hunter.id!=record.id and hunter.data.get("catch")==other.actor:
@@ -804,6 +804,28 @@ func _join(record: Dictionary, here: Vector3) -> void:
 			world.extras.say(record,crew.CRY.gefolge.pick_random(),3.0)
 			facility.effect(peer,"text:%s vertraut dir und kommt mit." % data.row.name,3.0)
 		return
+
+
+## Die Zellen gehen auf: Wer im selben Trakt saß, kommt mit dem Spieler mit.
+func befriend() -> void:
+	for player: CharacterBody3D in facility.inside():
+		var peer := player.get_multiplayer_authority()
+		if player.health<=0 or facility.level_at(player.global_position)!=1:
+			continue
+		var joined := 0
+		for record in facility.near(player.global_position,34.0):
+			var data: Dictionary = record.data
+			if not data.get("mate",false) or data.has("party") or data.has("anger") or record.actor.health<=0 or followers(peer).size()>=PARTY:
+				continue
+			data.party = peer
+			data.trust = 75.0
+			data.lost_for = 0.0
+			data.get_or_add("asked",{})[peer] = true
+			joined += 1
+			if joined==1:
+				world.extras.say(record,crew.CRY.gefolge.pick_random(),3.0)
+		if joined>0:
+			facility.effect(peer,"text:Deine Zellennachbarn kommen mit dir." if joined>1 else "text:Dein Zellennachbar kommt mit dir.",4.0)
 
 
 func _part(record: Dictionary, peer: int) -> void:

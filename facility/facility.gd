@@ -205,7 +205,8 @@ func cast() -> Array:
 	if Engine.get_physics_frames()-_cast_frame>5 or _cast_frame<0:
 		_cast_frame = Engine.get_physics_frames()
 		_cast = crew.locals()
-	return _cast
+	# Die Liste ist bis zu sechs Schritte alt; wer inzwischen weg ist, zählt nicht mehr.
+	return _cast.filter(func(record): return is_instance_valid(record.actor))
 
 
 ## Nimmt jemanden aus dem Spiel. Wer im selben Schritt noch die alte Liste liest, soll ihn nicht mehr finden.
@@ -267,7 +268,8 @@ func start_run(seed_value := -1) -> void:
 		if rng.randf()<float(TWISTS[id][0]):
 			twists.append(id)
 	var time := now()
-	var wait := rng.randf_range(14.0,38.0)
+	# Beim Aufwachen vergehen knapp 6 Sekunden, kurz danach gehen die Zellen auf.
+	var wait := rng.randf_range(6.5,9.0)
 	var next := {"on":true,"id":randi(),"seed":rng.randi_range(1,2000000000),"start":time,"breach":time+wait,"twists":twists,"power":[],"objects":[],"dark":0.0,
 		"hard":1.35 if "hart" in twists else rng.randf_range(0.9,1.15),"hunt":rng.randf_range(0.25,0.75),"nuke":time+wait+(rng.randf_range(330.0,430.0) if "kurz" in twists else rng.randf_range(780.0,1200.0)),"armed":false}
 	opened = {1:{},2:{},3:{},4:{}}
@@ -333,10 +335,28 @@ func _people_in(rng: RandomNumberGenerator, twists: Array) -> void:
 				crew.scientist(1,site.place(seat))
 	# Häftlinge: jeder mit eigenem Kopf. Beim Aufstand sind es viele, und fast alle sind auf Ärger aus.
 	var revolt := "aufstand" in twists
-	for i in (rng.randi_range(14,18) if revolt else rng.randi_range(3,10)):
-		var cell := site.somewhere(site.spots.spawn[0],4 if revolt else 6,20 if revolt else 34)
-		if cell.x>=0:
-			crew.prisoner(1,site.place(cell),"" if not revolt or rng.randf()<0.45 else "wild" if rng.randf()<0.5 else ["gierig","wahn"][rng.randi_range(0,1)])
+	# 12 bis 20, jeder in seiner eigenen Zelle, über die Trakte verteilt. Eine Zelle im ersten Trakt bleibt für den Spieler frei.
+	var mine: Array = site.spots.blocks[0].duplicate()
+	run.cell = mine.pop_at(rng.randi_range(0,mine.size()-1))
+	var rest: Array = site.spots.blocks.slice(1).reduce(func(all,block): return all+block,[])
+	for i in range(rest.size()-1,0,-1):
+		var k := rng.randi_range(0,i)
+		var swap = rest[i]
+		rest[i] = rest[k]
+		rest[k] = swap
+	# Der halbe Nachbartrakt reicht, sonst säßen alle beim Spieler.
+	var near: Array = mine.slice(0,5)
+	var bunks := near+rest
+	for i in (rng.randi_range(17,Plan.MOST_PRISONERS) if revolt else rng.randi_range(12,18)):
+		var bunk := i%bunks.size()
+		var mate := bunk<near.size()
+		var nature: String = "" if not revolt or rng.randf()<0.45 else "wild" if rng.randf()<0.5 else ["gierig","wahn"][rng.randi_range(0,1)]
+		if mate:
+			nature = ["held","gierig","held","angst"][i%4]
+		var record: Dictionary = crew.prisoner(1,site.place(bunks[bunk]),nature)
+		if not record.is_empty():
+			record.data.jailed = true
+			record.data.mate = mate
 	if rng.randf()<0.3 and Beast.has_model("131"):
 		var nook := site.somewhere(site.spots.spawn[0],5,18)
 		for i in 2:
@@ -351,8 +371,9 @@ func _schedule(rng: RandomNumberGenerator, twists: Array, wait: float) -> void:
 	var from := float(run.start)+wait
 	_events.append({"at":from,"do":"breach"})
 	# Als die Zellen aufgingen, hat es viele erwischt, vor allem Wachen.
-	for i in rng.randi_range(12,20):
-		_events.append({"at":from+0.6+i*0.55,"do":"fallen","who":"wache" if rng.randf()<0.72 else "d"})
+	_events.append({"at":from+1.2,"do":"mates"})
+	for i in rng.randi_range(8,13):
+		_events.append({"at":from+0.6+i*1.1,"do":"fallen","who":"wache" if rng.randf()<0.85 else "d"})
 	var used := []
 	var at := from+rng.randf_range(40.0,110.0)
 	for chance in [0.95,0.7,0.4,0.2]:
@@ -495,6 +516,7 @@ func _happen(event: Dictionary) -> void:
 					open_door(1,door.id,"")
 			announce("breach",{})
 		"fallen": _lay_body(event.who)
+		"mates": crew.aims.befriend()
 		"halt":
 			open_door(1,int(event.door),"kaputt")
 			noise(&"facility_bang",site.place(site.doors[int(event.door)].cell),60.0,4.0)
@@ -931,6 +953,22 @@ func strip(player: CharacterBody3D) -> Dictionary:
 	return pack
 
 
+## /scpgenstart: ohne Umweg als Häftling in die Zelle, mit neuem Ausbruch.
+func quick_start(player: CharacterBody3D) -> String:
+	if player.health<=0 or _busy or again.visible:
+		return "Gerade nicht möglich."
+	if is_instance_valid(player.vehicle) and player.vehicle.has_occupant(player.get_multiplayer_authority()):
+		return "Steig erst aus dem Fahrzeug aus."
+	if contains(player.global_position):
+		retry(player)
+	else:
+		player.input_enabled = false
+		horror.number = randi_range(1000,9999)
+		horror._black.color = Color.BLACK
+		enter(player)
+	return "D-%d, aufwachen." % horror.number
+
+
 func enter(player: CharacterBody3D) -> void:
 	var pack := strip(player)
 	_escaped = false
@@ -964,6 +1002,7 @@ func _ask_again(pack: Dictionary) -> void:
 	world.remains._records.erase(peer)
 	world.remains._tell(peer,0,Vector3.INF)
 	_send_home(peer,pack)
+	rope.tie(peer,0)
 	if not inside().any(func(other): return other.get_multiplayer_authority()!=peer and other.health>0):
 		end_run()
 	_bring_in(peer)
@@ -973,8 +1012,13 @@ func _bring_in(peer: int) -> void:
 	if not run.get("on",false):
 		start_run()
 	_empty = -30.0
-	var cells: Array = plan(1).spots.spawn
-	var spot: Vector2i = cells[randi()%cells.size()]
+	# Die freie Zelle im ersten Trakt; sitzt dort schon ein Mitspieler, die daneben.
+	var site := plan(1)
+	var spot: Vector2i = run.get("cell",site.spots.spawn[0])
+	for cell: Vector2i in [spot]+site.spots.blocks[0]:
+		if not inside().any(func(other): return other.get_multiplayer_authority()!=peer and other.health>0 and other.global_position.distance_to(site.place(cell))<2.4):
+			spot = cell
+			break
 	if peer==multiplayer.get_unique_id():
 		_admit(run,opened,spot)
 	else:
