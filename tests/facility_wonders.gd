@@ -41,7 +41,7 @@ func run() -> void:
 	f.horror._veil.hide(); p.hud.hide()
 	# Tesla
 	var gate: Array = site.teslas[0]; var at := site.place(gate[0]); p.godmode = false; p.health = 100; await stand(1,gate[0]-gate[1]*2); p._view_yaw = atan2(-float(gate[1].x),-float(gate[1].y)); await frames(5); check(not f.wonders._gates.has(0),"Tesla schweigt, solange keiner drinsteht")
-	var man: Dictionary = f.crew.prisoner(1,at,"angst"); check(await until(func(): return man.actor.health<=0,3.0),"Tesla grillt einen Häftling"); await shot("tesla"); await frames(240)
+	var man: Dictionary = f.crew.prisoner(1,at,"angst"); man.data.frozen = INF; check(await until(func(): return man.actor.health<=0,3.0),"Tesla grillt einen Häftling"); await shot("tesla"); await frames(240)
 	var watch: Dictionary = f.crew.guard(1,at); await frames(60); check(watch.actor.health>0,"Wachen haben einen Sender"); f.crew.clear(); await frames(200)
 	p.teleport_on_foot(at+Vector3.UP*0.95); check(await until(func(): return p.health<=0,3.0),"und einen selbst"); await until(func(): return f.here==0 and p.health>0,20.0); await frames(120)
 	p.godmode = true; f.run.on = true; f.run.seed = seed_value; f._empty = 0.0; f._drop_plans(); site = f.plan(1); await stand(1,site.spots.spawn[0]); f.run.on = true; f._need(1,p.global_position,900.0); f.run.photo = false; f.run.listener = false; f.run.ai = "an"; f.run.nuke = INF; f._events.clear(); f.crew.clear(); quiet.call()

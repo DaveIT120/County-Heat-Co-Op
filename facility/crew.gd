@@ -10,11 +10,12 @@ const Props := preload("res://prop_mesh.gd")
 const Sounds := preload("res://field_audio.gd")
 const Citizen := preload("res://city_resident.gd")
 const Catalog := preload("res://weapon_catalog.gd")
-const KINDS := [&"anlage_objekt",&"anlage_einheit",&"anlage_gruppe",&"anlage_wache",&"anlage_rat",&"anlage_dklasse"]
+const Aims := preload("res://facility/aims.gd")
+const KINDS := [&"anlage_forscher",&"anlage_objekt",&"anlage_einheit",&"anlage_gruppe",&"anlage_wache",&"anlage_rat",&"anlage_dklasse"]
 const HIT := {&"smg":9,&"bullpup":11,&"pistol":15,&"revolver":26,&"pump":30,&"tube":24,&"break":36,&"carbine":14,&"rifle":17,&"lever":28,&"bolt":44,&"belt":10,&"mounted":16}
 const CRY := {
 	"wache":["D-Klasse außerhalb der Zelle!","Auf den Boden! Sofort!","Kontakt! Feuer frei!"],
-	"einheit":["Ziel gesichtet.","Keine Überlebenden, das ist der Befehl.","D-Klasse. Ausschalten."],
+	"einheit":["Ziel gesichtet.","Kontakt voraus. Feuer frei.","Waffe! Er hat eine Waffe!"],
 	"gruppe":["Alles mitnehmen, keiner bleibt übrig!","Da drüben bewegt sich was!","Die Anlage gehört jetzt uns!"],
 	"hilfe":["Hier, nimm. Und dann lauf.","Du gehörst nicht hierher. Wir auch nicht."],
 	"d":["Lasst mich hier raus!","Nicht hinsehen! Nicht hinsehen!","Es ist noch da drin!","Ich will nach Hause."],
@@ -26,6 +27,17 @@ const CRY := {
 	"suche":["Sackgasse. Schon wieder.","Zu. Natürlich ist die zu.","Hier waren wir doch schon!","Irgendwo muss es doch rausgehen."],
 	"raus":["Hier geht es raus! Hier!","Ich sehe Licht. Ich sehe Licht!"],
 	"neid":["Gib mir die Waffe!","Die Knarre gehört jetzt mir."],
+	"gefolge":["Ich komme mit dir. Du siehst aus, als wüsstest du, was du tust.","Zusammen schaffen wir das. Ich halte dir den Rücken frei.","Allein sterbe ich hier drin. Darf ich mit?"],
+	"schutz":["Weg von ihm!","Lasst ihn in Ruhe!"],
+	"enttaeuscht":["Du hättest uns helfen können. Ich gehe allein.","Vergiss es. Dir traue ich nicht mehr."],
+	"halt":["Stehen bleiben! Hände hoch!","D-Klasse, keine Bewegung!","Auf die Knie, dann passiert dir nichts."],
+	"evak":["Abmarsch. Alle bleiben hinter mir.","Wir gehen raus. Zusammenbleiben!"],
+	"befreier":["Orange? Du gehörst jetzt zu uns. Mitkommen!","Die Stiftung ist erledigt. Wir holen euch hier raus.","Bleib dicht hinter uns, dann lebst du."],
+	"befreit":["Endlich! Ich folge euch überallhin.","Raus hier, egal mit wem!"],
+	"ergeben":["Nicht schießen! Ich ergebe mich!","Schon gut, schon gut! Hände sind oben."],
+	"frei":["Der Wärter ist tot. Lauft!","Nichts wie weg hier!"],
+	"forscher":["Das stand so nicht im Protokoll.","Ich habe eine Familie. Und einen Doktortitel.","Wo bleibt denn die Sicherheit?","Ruhig bleiben. Ausgang suchen. Ruhig bleiben."],
+	"rettung":["Gott sei Dank, Sicherheit! Nehmen Sie mich mit!","Endlich! Bringen Sie mich hier raus!"],
 	"petze":["Wache! Hier drüben ist noch einer!","Da ist er! Nehmt den, nicht mich!","Ich hab nichts gemacht, der da war es!"],
 }
 
@@ -43,6 +55,7 @@ var world: Node3D
 var facility: Node3D
 ## Augen, Kopf auf: id -> 0..1, auf jedem Rechner weich nachgezogen
 var _open := {}
+var aims := Aims.new()
 var _peek := {}
 
 
@@ -50,6 +63,7 @@ func setup(owner: Node3D, home: Node3D) -> void:
 	world = owner
 	facility = home
 	name = "Besatzung"
+	aims.setup(world,facility,self)
 	for kind: StringName in KINDS:
 		world.extras.brains[kind] = _think
 		world.extras.deaths[kind] = _dead
@@ -62,9 +76,10 @@ func locals() -> Array:
 func clear() -> void:
 	for record in locals():
 		if not record.data.has("hold"):
-			world.extras.remove(record.id)
+			facility.dismiss(record.id)
 	_peek.clear()
 	_fallen.clear()
+	aims.reset()
 
 
 # ---------------------------------------------------------------- Aufstellen (Host)
@@ -120,6 +135,20 @@ func squad(kind: StringName, side: String, level: int, at: Vector3, row: Diction
 		var spot := there.somewhere(there.cell_of(at),0,3) if i>0 else there.cell_of(at)
 		if spot.x>=0:
 			made.append(_spawn(kind,side,level,there.place(spot),row,{"id":"%s/%s" % ["einheit" if side=="stiftung" else "gruppe",row.name]}))
+	made = made.filter(func(record): return not record.is_empty())
+	if not made.is_empty():
+		aims.muster(made)
+	return made
+
+
+const DOCTORS := ["Weber","Lindqvist","Okafor","Brandt","Moreau","Ishikawa","Novak","Alvarez","Petrov","Sommer","Kaya","Hartmann"]
+
+
+## Forscher: weißer Kittel, keine Waffe, manchmal ein Ausweis.
+func scientist(level: int, at: Vector3) -> Dictionary:
+	var made := _spawn(&"anlage_forscher","forscher",level,at,{"name":"Dr. %s" % DOCTORS.pick_random(),"life":80,"speed":4.6,"traits":[],"guns":[]},{"id":"forscher","appearance":{},"outfit":{&"shirt":&"friend_lab_coat"},"dyes":{&"friend_lab_coat":"#eceeea"},"voice":["mann_1","mann_2","frau_1","frau_2"].pick_random()})
+	if not made.is_empty() and randf()<0.6:
+		made.data.sack = [[&"card_2" if randf()<0.55 else &"card_3",1,{}]]
 	return made
 
 
@@ -145,17 +174,19 @@ func prisoner(level: int, at: Vector3, nature := "", gun := &"", old := {}) -> D
 		extra.voice = old.look.voice
 		extra.seed = old.look.seed
 	var made := _spawn(&"anlage_dklasse","d",level,at,{"name":"Häftling D-%d" % randi_range(1000,9999) if old.is_empty() else str(old.look.title),"life":85,"speed":5.2,"traits":[],"guns":guns},extra)
-	for key in ["sack","been","tried"]:
+	for key in ["sack","been","tried","party","trust","asked"]:
 		if not old.is_empty() and old.data.has(key):
 			made.data[key] = old.data[key]
 	made.data.armed = gun!=&""
 	made.data.nature = nature
+	made.data.stubborn = randf()<0.35
 	return made
 
 
 func council(level: int, at: Vector3, row: Dictionary) -> void:
 	_spawn(&"anlage_rat","stiftung",level,at,row,{"id":"rat/"+str(row.name),"voice":["bodyguard","boss_2","boss_f"].pick_random()})
-	squad(&"anlage_einheit","stiftung",level,at,Teams.UNITS[0],3)
+	for record in squad(&"anlage_einheit","stiftung",level,at,Teams.UNITS[0],3):
+		record.data.stay = record.actor.global_position
 
 
 # ---------------------------------------------------------------- Sehen, gehen, Türen
@@ -173,6 +204,10 @@ func _enemy(record: Dictionary, side: String) -> bool:
 		return true
 	if mine==side:
 		return false
+	if mine=="forscher":
+		return side=="objekt" or side.begins_with("gruppe")
+	if side=="forscher":
+		return mine=="objekt" or mine.begins_with("gruppe") and (int(record.data.mood)==0 or record.data.row.has("aim"))
 	if mine=="d" and side=="stiftung":
 		return true
 	if int(record.data.mood)>0 and side=="d":
@@ -190,6 +225,8 @@ func _target(record: Dictionary, reach: float) -> Node3D:
 	if actor.health<int(data.life):
 		if actor.last_attacker>0:
 			data.anger = actor.last_attacker
+			if data.side=="stiftung":
+				aims.struck(record,int(actor.last_attacker))
 		data.life = actor.health
 	var eye := actor.global_position+Vector3.UP*1.5
 	var best: Node3D = null
@@ -198,7 +235,7 @@ func _target(record: Dictionary, reach: float) -> Node3D:
 		if data.get("nature","")=="wild":
 			gap = minf(reach,11.0)
 		for player: CharacterBody3D in facility.inside():
-			if player.health<=0 or facility.level_at(player.global_position)!=int(data.level):
+			if player.health<=0 or facility.level_at(player.global_position)!=int(data.level) or not aims.shoots(record,player):
 				continue
 			var there := eye.distance_to(player.global_position)
 			var sneaky := 0.55 if player._crouched and player.velocity.length()<4.0 and not facility.lit(player) else 1.0
@@ -206,7 +243,7 @@ func _target(record: Dictionary, reach: float) -> Node3D:
 				gap = there
 				best = player
 	for other in facility.near(actor.global_position,minf(reach,20.0)):
-		if other.actor==actor or other.actor.health<=0 or not _enemy(record,other.data.get("side","")):
+		if other.actor==actor or other.actor.health<=0 or not _enemy(record,other.data.get("side","")) and not (data.side=="forscher" and other.data.get("nature","")=="wild") or aims.spares(record,other):
 			continue
 		var there := eye.distance_to(other.actor.global_position)+3.0
 		if there<gap and _clear(eye,other.actor.global_position+Vector3.UP*1.3):
@@ -224,6 +261,8 @@ func walk(record: Dictionary, delta: float, goal: Vector3, speed: float, label: 
 	goal.y = there.base.y+0.03
 	var here := actor.global_position
 	var target := goal
+	if data.side not in ["objekt","klein"]:
+		speed = _pace(data,speed,delta,now)
 	if here.distance_to(goal)>2.4:
 		if now>=float(data.get("repath",0.0)) or data.get("path",PackedVector3Array()).is_empty():
 			data.repath = now+0.7+randf()*0.5
@@ -243,6 +282,25 @@ func walk(record: Dictionary, delta: float, goal: Vector3, speed: float, label: 
 	actor.pose(delta,motion,label,false)
 
 
+## Leute rennen, wenn es eilt (ab Tempo 5), aber nicht ewig: Nach etwa sieben Sekunden geht ihnen die Luft aus.
+func _pace(data: Dictionary, speed: float, delta: float, now: float) -> float:
+	var idle := now-float(data.get("breath_at",now))
+	data.breath_at = now
+	var air := minf(1.0,float(data.get("breath",1.0))+(maxf(0.0,idle-delta)/7.0))
+	if speed<5.0 or data.get("winded",false):
+		air = minf(1.0,air+delta/7.0)
+		if air>0.6:
+			data.winded = false
+		data.breath = air
+		return minf(speed,4.6)
+	air -= delta/7.0
+	data.breath = air
+	if air<=0.0:
+		data.winded = true
+	var traits: Array = data.row.get("traits",[])
+	return 9.6 if "flink" in traits else 6.6 if "schwer" in traits else 8.4 if data.side!="stiftung" else 8.8
+
+
 func _doors(record: Dictionary, there: Plan, path: PackedVector3Array, now: float) -> void:
 	for step in mini(2,path.size()):
 		var cell := there.cell_of(path[step])
@@ -256,7 +314,7 @@ func _doors(record: Dictionary, there: Plan, path: PackedVector3Array, now: floa
 			if data.side!="d":
 				facility.open_door(there.depth,door.id,"")
 				facility.shut_later(there.depth,door.id)
-			elif int(door.card)==0:
+			elif int(door.card)==0 or data.has("escort"):
 				facility.open_door(there.depth,door.id,"")
 			return
 		if int(data.get("breaking",-1))!=int(door.id):
@@ -277,6 +335,8 @@ func _doors(record: Dictionary, there: Plan, path: PackedVector3Array, now: floa
 func _roam(record: Dictionary, delta: float) -> void:
 	var data: Dictionary = record.data
 	var now: float = world.clock.seconds()
+	if data.side=="objekt" and aims.rampage(record,delta,now):
+		return
 	if now<float(data.get("pause",0.0)):
 		world.extras.stand(record,delta,"")
 		return
@@ -286,9 +346,9 @@ func _roam(record: Dictionary, delta: float) -> void:
 		# Jäger ziehen grob zu den Spielern, sonst passiert in den leeren Gängen nichts.
 		var prey: Array = facility.inside().filter(func(player): return player.health>0 and facility.level_at(player.global_position)==int(data.level))
 		var victims: Array = []
-		if data.side=="objekt" and randf()<0.7:
+		if data.side=="objekt" and randf()<0.9:
 			# Kreaturen ziehen dorthin, wo noch jemand lebt
-			victims = facility.cast().filter(func(other): return other.actor.health>0 and other.data.get("side","") not in ["objekt","klein"] and int(other.data.level)==int(data.level) and other.actor.global_position.distance_to(record.actor.global_position)<75.0)
+			victims = facility.cast().filter(func(other): return other.actor.health>0 and other.data.get("side","") not in ["objekt","klein"] and int(other.data.level)==int(data.level) and other.actor.global_position.distance_to(record.actor.global_position)<110.0)
 		if not victims.is_empty():
 			cell = there.somewhere(there.cell_of(victims.pick_random().actor.global_position),0,3)
 		elif not prey.is_empty() and data.side!="d" and randf()<float(facility.run.get("hunt",0.45)):
@@ -356,10 +416,21 @@ func _human(record: Dictionary, delta: float) -> void:
 	if foe and foe.health<=0:
 		foe = null
 		data.foe = null
+	if foe is CharacterBody3D and not foe is Citizen and not aims.shoots(record,foe):
+		# Hat die Waffe weggesteckt
+		foe = null
+		data.foe = null
 	var nature: String = data.get("nature","")
+	if data.side in ["d","forscher"] and aims.led(record,delta,now,foe):
+		return
+	if data.side=="d" and aims.party(record,delta,now,foe):
+		return
+	if data.side=="d" and foe is Citizen and not data.get("armed",false) and nature!="wild" and actor.global_position.distance_to(foe.global_position)<2.1 and not str(foe.get_meta("anlage","")).begins_with("objekt/") and data.get("stubborn",false):
+		# In die Enge getrieben: schlägt zu
+		_strike(record,foe,14,1.0)
 	# Ohne Waffe kämpft nur, wer wild ist oder sich gerade wehrt; vor Kreaturen rennt jeder.
 	var brave: bool = nature=="wild" or data.get("armed",false) or foe is CharacterBody3D and not foe is Citizen
-	if data.side=="d" and not (foe and brave and not (foe is Citizen and str(foe.get_meta("anlage","")).begins_with("objekt/"))):
+	if data.side=="forscher" or data.side=="d" and not (foe and brave and not (foe is Citizen and str(foe.get_meta("anlage","")).begins_with("objekt/"))):
 		actor.armed = false
 		if foe:
 			var away := actor.global_position+(actor.global_position-foe.global_position).slide(Vector3.UP).normalized()*7.0
@@ -371,6 +442,8 @@ func _human(record: Dictionary, delta: float) -> void:
 			walk(record,delta,data.flee,6.4,"")
 			if randf()<delta*0.3:
 				_cry(record)
+		elif data.side=="forscher":
+			aims.scientist(record,delta,now)
 		else:
 			if not _grab(record,delta,now):
 				_mischief(record,delta,nature,now)
@@ -378,7 +451,9 @@ func _human(record: Dictionary, delta: float) -> void:
 	if not foe:
 		actor.armed = false
 		actor.response_look = Vector3.INF
-		if int(data.mood)==1:
+		if aims.act(record,delta,now):
+			pass
+		elif int(data.mood)==1:
 			_help(record,delta,now)
 		else:
 			_roam(record,delta)
@@ -388,7 +463,7 @@ func _human(record: Dictionary, delta: float) -> void:
 	actor.response_look = there+Vector3.UP*1.15
 	if now-float(data.lost)>0.8 and not data.get("firing",false):
 		actor.armed = true
-		walk(record,delta,data.trail,float(row.speed),"")
+		walk(record,delta,data.trail,maxf(5.0,float(row.speed)),"")
 		return
 	_tricks(record,foe,there,gap,now)
 	if gap<1.7:
@@ -410,7 +485,7 @@ func _mischief(record: Dictionary, delta: float, nature: String, now: float) -> 
 		data.chat = now+randf_range(9.0,24.0)
 		if nature!="petze" and nature!="angst" and facility.someone_near(here,14.0):
 			_cry(record)
-	match nature:
+	match nature if not data.has("party") else "":
 		"wahn":
 			if now>float(data.get("prank",0.0)):
 				data.prank = now+randf_range(12.0,26.0)
@@ -557,7 +632,7 @@ func _leave(record: Dictionary, delta: float, there: Plan, now: float) -> void:
 				world.field_site.spawn_collectible(loot[0],loot[1],loot[2],actor.global_position+Vector3.UP*0.4)
 		facility.noise(&"facility_door",actor.global_position,24.0,0.0)
 		facility.gone(str(data.row.name))
-		world.extras.remove(record.id)
+		facility.dismiss(record.id)
 
 
 ## Was herumliegt, wird mitgenommen. Findet einer eine Waffe, hat er sie danach in der Hand, und manchen steigt das zu Kopf.
@@ -578,14 +653,14 @@ func _grab(record: Dictionary, delta: float, now: float) -> bool:
 		if now<float(data.get("sniff",0.0)):
 			return false
 		data.sniff = now+1.5
-		var gap := 20.0 if greedy else 8.0
+		var gap := 24.0 if greedy else 13.0
 		for id: StringName in site._pickups:
 			var thing: Node3D = site._pickups[id]
 			if not is_instance_valid(thing) or not str(id).begins_with("dropped_") or absf(thing.global_position.y-here.y)>3.0:
 				continue
 			var far := thing.global_position.distance_to(here)
 			var gun: bool = Catalog.WEAPONS.has(thing.item) or thing.item in FISTS
-			if far<gap and (greedy or gun and not data.get("armed",false) or far<4.0 and randf()<0.3) and _clear(here+Vector3.UP*1.4,thing.global_position+Vector3.UP*0.3):
+			if far<gap and (greedy or gun and not data.get("armed",false) or data.get("sack",[]).size()<6) and _clear(here+Vector3.UP*1.4,thing.global_position+Vector3.UP*0.3):
 				gap = far
 				data.prize = id
 				data.prize_until = now+9.0
@@ -619,7 +694,7 @@ func _grab(record: Dictionary, delta: float, now: float) -> bool:
 			fresh.data.life = fresh.actor.health
 			if nature=="wild":
 				world.extras.say(fresh,CRY.wild.pick_random(),2.6)
-		world.extras.remove(record.id)
+		facility.dismiss(record.id)
 	return true
 
 
@@ -635,7 +710,7 @@ func _cry(record: Dictionary) -> void:
 	var data: Dictionary = record.data
 	if randf()<0.55:
 		return
-	var list: Array = CRY.wache if record.kind==&"anlage_wache" else CRY.get(data.get("nature",""),CRY.d) if data.side=="d" else CRY.hilfe if int(data.mood)==1 else CRY.gruppe if record.kind==&"anlage_gruppe" else CRY.einheit
+	var list: Array = CRY.wache if record.kind==&"anlage_wache" else CRY.get(data.get("nature",""),CRY.d) if data.side=="d" else CRY.hilfe if int(data.mood)==1 else CRY.gruppe if record.kind==&"anlage_gruppe" else CRY.forscher if data.side=="forscher" else CRY.einheit
 	world.extras.say(record,list.pick_random(),2.6)
 
 
@@ -662,7 +737,8 @@ func _shoot(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: 
 	var chest := there+Vector3.UP*1.1
 	var free := _clear(actor.global_position+Vector3.UP*1.35,chest)
 	data.firing = free
-	if not free:
+	# Kein Blick aufs Ziel, oder einer der eigenen Leute steht davor: näher heran
+	if not free or now<float(data.get("flank",0.0)) and gap>2.5:
 		walk(record,delta,there,float(data.row.speed),"")
 		return
 	actor.armed = true
@@ -682,6 +758,10 @@ func _shoot(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: 
 	world.extras.stand(record,delta,"")
 	if now<float(data.get("shot_at",0.0)):
 		return
+	if _own_in_way(record,chest):
+		data.shot_at = now+0.25
+		data.flank = now+0.9
+		return
 	var left := int(data.get("left",0))
 	if left<=0:
 		left = (14 if spec.style==&"belt" else 5) if fast else 1
@@ -689,16 +769,41 @@ func _shoot(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: 
 	data.left = left
 	data.shot_at = now+maxf(0.075,float(spec.get("interval",0.1)))
 	if left<=0:
-		data.ready = now+(randf_range(0.9,1.5) if fast else randf_range(1.0,1.9))*(0.7 if "elite" in data.row.get("traits",[]) else 1.0)
+		data.ready = now+(randf_range(0.9,1.5) if fast else randf_range(1.0,1.9))*(0.7 if "elite" in data.row.get("traits",[]) else 0.6 if data.has("party") else 1.0)
 	var hurt := int(HIT.get(spec.style,14))
 	if spec.style in [&"pump",&"tube",&"break"]:
 		hurt = roundi(hurt*lerpf(1.3,0.3,smoothstep(3.0,12.0,gap)))
 	hurt = roundi(hurt*float(facility.run.get("hard",1.0)))
 	if foe is Citizen:
-		var lucky := randf()<0.55
+		var lucky := randf()<(0.9 if data.has("party") else 0.55)
 		world.field_site.police_shot(actor,chest+Vector3(randf_range(-0.2,0.2),randf_range(-0.3,0.3),0)*(1.0 if lucky else 4.0),null)
 	else:
 		world.field_site.police_shot(actor,foe.global_position,foe,null,maxi(1,hurt))
+
+
+## Steht einer der eigenen Leute (oder jemand, den man schützt) dort?
+func _friends(record: Dictionary, reach: float) -> Array:
+	var data: Dictionary = record.data
+	return facility.near(record.actor.global_position,reach).filter(func(other): return other.id!=record.id and other.actor.health>0 and (other.data.side==data.side or other.data.get("escort",-1)==data.get("lead",record.id) or data.side=="stiftung" and other.data.side=="forscher"))
+
+
+func _own_near(record: Dictionary, at: Vector3, reach: float) -> bool:
+	return _friends(record,30.0).any(func(other): return other.actor.global_position.distance_to(at)<reach) or _boss_near(record,at,reach)
+
+
+func _boss_near(record: Dictionary, at: Vector3, reach: float) -> bool:
+	var player := world.players.get_node_or_null(str(record.data.get("party",0))) as Node3D
+	return player!=null and player.global_position.distance_to(at)<reach
+
+
+func _own_in_way(record: Dictionary, chest: Vector3) -> bool:
+	var from: Vector3 = record.actor.global_position+Vector3.UP*1.3
+	var list: Array = _friends(record,14.0).map(func(other): return other.actor.global_position+Vector3.UP*1.2)
+	if record.data.has("party"):
+		var player := world.players.get_node_or_null(str(record.data.party)) as Node3D
+		if player:
+			list.append(player.global_position+Vector3.UP*0.3)
+	return list.any(func(at): return Geometry3D.get_closest_point_to_segment(at,from,chest).distance_to(at)<0.42 and from.distance_to(at)<from.distance_to(chest)-0.5)
 
 
 ## Besonderheiten der Einheiten und Fraktionen (teams.gd traits)
@@ -718,9 +823,9 @@ func _tricks(record: Dictionary, foe: Node3D, there: Vector3, gap: float, now: f
 		"blend":
 			if gap>5.0: world.ordnance.throw_item(0,&"flashbang",hand,lob._lob(hand,there,1.0))
 		"granate":
-			if gap>7.0: world.ordnance.throw_item(0,&"grenade",hand,lob._lob(hand,there,1.0))
+			if gap>7.0 and not _own_near(record,there,6.5): world.ordnance.throw_item(0,&"grenade",hand,lob._lob(hand,there,1.0))
 		"feuer":
-			if gap>5.0: world.ordnance.throw_item(0,&"molotov",hand,lob._lob(hand,there,1.0))
+			if gap>5.0 and not _own_near(record,there,4.5): world.ordnance.throw_item(0,&"molotov",hand,lob._lob(hand,there,1.0))
 		"gas":
 			if gap>4.0: world.ordnance.throw_item(0,&"smoke_grenade",hand,lob._lob(hand,there,1.0))
 		"zap":
@@ -809,6 +914,7 @@ func _object(record: Dictionary, delta: float) -> void:
 				data.foe = foe
 				data.lost = now
 				data.trail = _feet(foe)
+				aims.rally(record,foe,now)
 			elif now-float(data.get("lost",-99.0))>9.0:
 				data.foe = null
 	var foe: Node3D = data.get("foe") if is_instance_valid(data.get("foe")) else null
@@ -1270,6 +1376,8 @@ func _dead(record: Dictionary, killer: int) -> void:
 	var at := actor.global_position
 	if not facility.run.get("on",false):
 		return
+	aims.witnessed(record,killer)
+	aims.mourn(record,killer)
 	for loot: Array in data.get("sack",[]):
 		world.field_site.spawn_collectible(loot[0],loot[1],loot[2],at+Vector3(randf_range(-0.4,0.4),0.4,randf_range(-0.4,0.4)))
 	if data.get("staged",false):
@@ -1320,6 +1428,8 @@ func _dead(record: Dictionary, killer: int) -> void:
 	if gun!=&"" and Catalog.WEAPONS.has(gun) and randf()<0.75:
 		facility.drop(Catalog.weapon(gun).ammo,at)
 	match record.kind:
+		&"anlage_forscher":
+			if randf()<0.4: facility.drop([&"first_aid",&"stim_speed",&"bandage"].pick_random(),at)
 		&"anlage_wache":
 			if randf()<0.45: facility.drop(&"card_2" if randf()<0.7 else &"card_3",at)
 		&"anlage_einheit":

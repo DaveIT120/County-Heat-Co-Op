@@ -77,7 +77,7 @@ const UNITS := [
 ]
 ## Eindringlinge. mood: 0 schießen auf alles, 1 helfen D-Klasse, 2 lassen dich in Ruhe, solange du sie in Ruhe lässt
 const GROUPS := [
-	{"name":"Chaos Insurgency","tier":0,"text":"Überläufer der Stiftung. Wollen alles, was hier liegt.","sets":["h_tuch","b_swat"],"tint":"#b01818","guns":[&"full_rifle",&"light_mg",&"pump_shotgun"],"life":150,"speed":4.3,"count":[5,8],"traits":["granate","blend"],"mood":0},
+	{"name":"Chaos Insurgency","tier":0,"aim":"befreien","text":"Überläufer der Stiftung. Holen die D-Klasse raus und erschießen alle anderen.","sets":["h_tuch","b_swat"],"tint":"#b01818","guns":[&"full_rifle",&"light_mg",&"pump_shotgun"],"life":150,"speed":4.3,"count":[5,8],"traits":["granate","blend"],"mood":1},
 	{"name":"Global Occult Coalition","tier":0,"text":"Die Weltpolizei gegen alles Anomale. Zerstört statt einzusperren.","sets":["h_visier","b_swat"],"tint":"#2f78d8","guns":[&"battle_rifle",&"light_mg"],"life":210,"speed":3.8,"count":[5,7],"traits":["schwer","schild"],"mood":0},
 	{"name":"Serpent's Hand","tier":1,"text":"Holt Anomalien raus, um sie freizulassen.","sets":["h_zopf","b_kutte"],"tint":"#28c860","guns":[&"crossbow",&"quiet_smg"],"life":130,"speed":4.7,"count":[4,6],"traits":["psi","still"],"mood":1},
 	{"name":"Sarkic Cult","tier":1,"text":"Kult des Fleisches.","sets":["h_kiefer","b_tank"],"tint":"#d8a018","guns":[&"machete",&"cleaver"],"life":260,"speed":4.6,"count":[4,6],"traits":["nahkampf","unsterblich"],"mood":0},

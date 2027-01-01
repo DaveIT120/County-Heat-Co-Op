@@ -944,6 +944,7 @@ func _casual_activity(moving: bool) -> Vector2:
 func pose(delta: float, movement: Vector3, activity: String, lying_down: bool, seated := false, surrender := false) -> void:
 	if health<=0 and not visible:
 		return
+	surrender = surrender or activity=="Hände hoch"
 	if is_injured() and ko==0:
 		pose_injured(delta)
 		return

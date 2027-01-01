@@ -74,9 +74,9 @@ func run() -> void:
 			var start := p.global_position; var hit := await until(func(): return p.health<100 or p.tumbling() or p.global_position.distance_to(start)>12.0,22.0); check(hit,"%s erwischt einen (%d Leben)" % [row.name,p.health]); await frames(20)
 		g.phone_switch = false; p.godmode = true; await frames(90)
 	# Einheiten und Gruppen
-	for entry: Array in [["unit",20],["unit",32],["group",0],["group",1],["group",7]]:
+	for entry: Array in [["unit",20],["unit",32],["group",9],["group",1],["group",7]]:
 		f.crew.clear(); await frames(3); p.health = 100; await stand(1,hall); var list: Array = Teams.UNITS if entry[0]=="unit" else Teams.GROUPS; var row: Dictionary = list[entry[1]]
-		var made: Array = f.crew.squad(&"anlage_einheit" if entry[0]=="unit" else &"anlage_gruppe","stiftung" if entry[0]=="unit" else "gruppe/1",1,site.place(site.somewhere(hall,2,3)),row); var to: Vector3 = made[0].actor.global_position-p.global_position; p._view_yaw = atan2(-to.x,-to.z); await frames(25); await shot("%s_%d" % entry); p.godmode = false; check(made.size()>=row.count[0]-1 and await until(func(): return p.health<100,16.0),"%s schießt (%d Mann)" % [row.name,made.size()]); p.godmode = true
+		var made: Array = f.crew.squad(&"anlage_einheit" if entry[0]=="unit" else &"anlage_gruppe","stiftung" if entry[0]=="unit" else "gruppe/1",1,site.place(site.somewhere(hall,2,3)),row); var to: Vector3 = made[0].actor.global_position-p.global_position; p._view_yaw = atan2(-to.x,-to.z); await frames(25); await shot("%s_%d" % entry); p.godmode = false; f.crew.aims.provoke(1,60.0); check(made.size()>=row.count[0]-1 and await until(func(): return p.health<100,16.0),"%s schießt (%d Mann)" % [row.name,made.size()]); p.godmode = true
 	f.crew.clear(); f.crew.squad(&"anlage_gruppe","gruppe/0",1,site.place(hall),Teams.GROUPS[0],4); f.crew.squad(&"anlage_einheit","stiftung",1,site.place(site.somewhere(hall,2,3)),Teams.UNITS[0],3); check(await until(func(): return f.crew.locals().filter(func(r): return r.actor.health>0).size()<=4,25.0),"Fraktionen kämpfen gegeneinander")
 	# Häftlinge mit eigenem Kopf
 	f.crew.clear(); await frames(3); p.godmode = true; await stand(1,hall); var near := func(n: int) -> Vector3: return site.place(site.somewhere(hall,n,n+2))

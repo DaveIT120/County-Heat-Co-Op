@@ -49,6 +49,18 @@ func run() -> void:
 	if not host:
 		var knob: Dictionary = f.plan(1).doors.filter(func(d): return d.kind=="knopf" and not f.is_open(1,d.id))[0]; f._place(p,1,f.plan(1).place(knob.cell)-Vector3(knob.way.x,0,knob.way.y)*1.5+Vector3.UP*0.95,0.0); await create_timer(1.0).timeout; f.act(p,"knob/%d" % knob.id); check(await until(func(): return f.is_open(1,knob.id),6.0),"Gast drückt den Türknopf"); f.act(p,"knob/%d" % knob.id); check(await until(func(): return not f.is_open(1,knob.id),6.0),"und macht wieder zu")
 	await meet("knopf")
+	# Wache fesselt den Gast, der reißt sich los
+	if host:
+		f.crew.clear(); f.run.breach = f.now()-60.0; f.run.twists = []; f._share(); await create_timer(0.5).timeout
+		var mate_body: CharacterBody3D = w.players.get_node(str(mate)); var site: Object = f.plan(1); var guard: Dictionary = f.crew.guard(1,site.place(site.somewhere(site.cell_of(mate_body.global_position),1,3)))
+		check(await until(func(): return f.rope.holds(mate),35.0),"Gast wird gefesselt"); check(await until(func(): return not f.rope.holds(mate),25.0),"und reißt sich los"); f.crew.clear()
+	else:
+		check(await until(func(): return f.rope._need>0 and f.rope.holds(mp.get_unique_id()),40.0),"Seil kommt beim Gast an"); await create_timer(1.0).timeout
+		for i in 60:
+			if f.rope._need<=0: break
+			f.rope.press(); await create_timer(0.08).timeout
+		check(await until(func(): return f.rope._need<=0,5.0),"Gast ist wieder frei")
+	await meet("seil")
 	if host: f.crew.clear(); f.effect(mate,"kopf",3.0); f.drag_under(mate,f.plan(1).place(f.plan(1).spots.spawn[0]),5)
 	else: check(await until(func(): return f.horror._flip>0.0,8.0),"Wirkung trifft den Gast"); await create_timer(3.0).timeout; p.godmode = false; p.health = 5; p.apply_damage(500,p.global_position); check(await until(func(): return f.here==0 and p.health>0,20.0),"Gast stirbt und wacht draußen auf")
 	await meet("tot")

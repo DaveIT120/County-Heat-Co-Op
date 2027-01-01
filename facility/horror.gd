@@ -189,7 +189,7 @@ func lift() -> void:
 
 
 func freedom(how: String) -> void:
-	_card.text = {"manhole":"Du kriechst, bis du Regen riechst.","train":"Die Bahn rast ins Schwarze. Hinter dir schreit noch jemand.","gate":"Das Tor. Luft. Berge."}[how]
+	_card.text = {"manhole":"Du kriechst, bis du Regen riechst.","train":"Die Bahn rast ins Schwarze. Hinter dir schreit noch jemand.","gate":"Das Tor. Luft. Berge.","insurgency":"Die Chaos Insurgency hält Wort. Du bist draußen.","abgefuehrt":"Sie zerren dich in einen Transporter. Vor der ersten Kurve springst du raus. Mit leeren Händen."}[how]
 	var flow := create_tween()
 	flow.tween_property(_black,"color",Color.BLACK,0.9)
 	flow.tween_interval(2.4)

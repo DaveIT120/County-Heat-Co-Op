@@ -767,6 +767,8 @@ func _physics_process(delta: float) -> void:
 		# Läuft in echter Zeit ab, siehe wake_clock(); sonst dauerte der Tod bei wenig FPS länger als die Blende.
 		if _respawn_after > 0.0:
 			return
+		# Im Fallen gestorben: Sonst holt ihn die Puppe gleich wieder zu sich zurück.
+		field_site.get_parent().tumble.cancel()
 		health = 100
 		_reset_body_health()
 		hud.health = 100

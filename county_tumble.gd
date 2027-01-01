@@ -34,6 +34,14 @@ func reset_session() -> void:
 	_cars.clear()
 
 
+## Eigener Sturz vorbei, ohne aufzustehen.
+func cancel() -> void:
+	if _live.has(multiplayer.get_unique_id()):
+		_finish(multiplayer.get_unique_id(),false)
+		if not multiplayer.get_peers().is_empty():
+			_end_fall.rpc()
+
+
 func active(peer: int) -> bool:
 	return _live.has(peer)
 
@@ -137,7 +145,7 @@ func drive(player: CharacterBody3D, delta: float) -> void:
 	player._render_and_sync(delta,Vector2.ZERO,true,0.0)
 	player.model.hide()
 	player.gear.rig._surface.hide()
-	if state.time>float(state.get("least",MIN_TIME)) and state.still>0.45 or state.time>MAX_TIME or _in_water(torso.global_position) or torso.global_position.y< -60.0:
+	if state.time>float(state.get("least",MIN_TIME)) and state.still>0.45 or state.time>MAX_TIME or _in_water(torso.global_position) or torso.global_position.y<(-280.0 if world.facility.contains(torso.global_position) else -60.0):
 		_finish(player.get_multiplayer_authority(),true)
 		if not multiplayer.get_peers().is_empty():
 			_end_fall.rpc()
