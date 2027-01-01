@@ -61,7 +61,7 @@ func goods() -> Array[StringName]:
 			list.sort_custom(func(a,b): return market.weapon_level(a)<market.weapon_level(b) if market.weapon_level(a)!=market.weapon_level(b) else market.price(a)<market.price(b))
 			list.append_array(Catalog.THROWN.keys().filter(func(id): return id not in Catalog.ANOMAL))
 		"Aufsätze": list.assign(Catalog.PARTS.keys())
-		"Munition": list.assign(Catalog.AMMO.keys())
+		"Munition": list.assign(Catalog.AMMO.keys().filter(func(id): return id not in Catalog.UNSOLD))
 		"Erste Hilfe": list.assign(market.MEDICINE.keys())
 		"Sammlerstücke": list.assign(Catalog.COLLECTORS.keys())
 		"Lackieren": list.assign(gear._weapons.keys().filter(func(id): return gear.inventory.count(id)>0))

@@ -153,12 +153,12 @@ static func ware_id(item: String) -> StringName:
 func catalog() -> Dictionary:
 	if _wares.is_empty():
 		var guns := {}
-		var arms := Catalog.WEAPONS.keys()
+		var arms := Catalog.WEAPONS.keys().filter(func(id): return id not in Catalog.UNSOLD)
 		arms.sort_custom(func(a,b): return world.market.price(a)<world.market.price(b))
 		for id in arms+Catalog.THROWN.keys().filter(func(id): return id not in Catalog.ANOMAL):
 			var style: StringName = Catalog.weapon(id).style if Catalog.WEAPONS.has(id) else &""
 			guns[WARE+str(id)] = [Catalog.item(id).name,world.market.price(id),PARCEL,"Sammlerstücke" if Catalog.COLLECTORS.has(id) else "Pistolen" if style in [&"pistol",&"revolver"] else "Wurfwaffen" if style==&"" else "Große Waffen"]
-		for id in Catalog.AMMO:
+		for id in Catalog.AMMO.keys().filter(func(id): return id not in Catalog.UNSOLD):
 			guns[WARE+str(id)] = ["%s ×%d" % [Catalog.item(id).name,world.market.stock_quantity(id)],world.market.price(id),PARCEL,"Munition"]
 		for id in Catalog.PARTS:
 			guns[WARE+str(id)] = [Catalog.item(id).name,world.market.price(id),PARCEL,"Aufsätze"]

@@ -27,19 +27,19 @@ const LOOT := [
 	[&"light_carbine",&"ammo_556",&"heavy_vest",&"stim_second",&"grenade",&"pdw",&"ammo_57",&"gold_ingot",&"drum_shotgun",&"ammo_12g",&"molotov",&"stim_full"],
 ]
 const RELIC_ODDS := [0.01,0.03,0.09,0.24]
-## Lagen: [Wahrscheinlichkeit, Text beim Aufwachen]
+## Lagen: [Wahrscheinlichkeit, Text beim Aufwachen]. Höchstens eine je Durchgang, zusammen 25 von 100.
 const TWISTS := {
-	"dunkel":[0.12,"Der Strom ist ausgefallen. Es bleibt dunkel."],
-	"kurz":[0.12,"Der Sprengkopf läuft schon. Du hast kaum Zeit."],
-	"sofort":[0.14,"Alle Zellen stehen offen. Auch die falschen."],
-	"belagerung":[0.12,"Schüsse. Jemand greift die Anlage an."],
-	"gas":[0.16,"Es riecht süßlich. Die leichte Zone wird bald vergast."],
-	"stumm":[0.10,"Keine Durchsagen. Hier antwortet niemand mehr."],
-	"verlassen":[0.10,"Die Wachen sind weg. Etwas hat sie geholt."],
-	"schwarm":[0.07,"Hinter jeder Tür singt es."],
-	"hart":[0.16,"Heute schießen sie ohne Warnung."],
-	"aufstand":[0.13,"Schreie, Glas, Gelächter. Die D-Klasse macht Aufstand."],
-	"nebel":[0.12,"Man sieht die Hand vor Augen nicht."],
+	"dunkel":[0.02,"Der Strom ist ausgefallen. Es bleibt dunkel."],
+	"kurz":[0.02,"Der Sprengkopf wird früh scharf. Du hast kaum Zeit."],
+	"sofort":[0.07,"Alle Zellen stehen offen. Auch die falschen."],
+	"belagerung":[0.02,"Schüsse. Jemand greift die Anlage an."],
+	"gas":[0.02,"Es riecht süßlich. Die leichte Zone wird bald vergast."],
+	"stumm":[0.01,"Keine Durchsagen. Hier antwortet niemand mehr."],
+	"verlassen":[0.01,"Die Wachen sind weg. Etwas hat sie geholt."],
+	"schwarm":[0.005,"Hinter jeder Tür singt es."],
+	"hart":[0.03,"Heute schießen sie ohne Warnung."],
+	"aufstand":[0.025,"Schreie, Glas, Gelächter. Die D-Klasse macht Aufstand."],
+	"nebel":[0.02,"Man sieht die Hand vor Augen nicht."],
 }
 
 var world: Node3D
@@ -54,7 +54,7 @@ var chart := Chart.new()
 var happenings: Node3D
 var people: Node3D
 var plans := {}
-## Stand des Durchgangs, vom Host verteilt: {on, id, seed, start, breach, twists, nuke, dark, power, hard, hunt, objects}
+## Stand des Durchgangs, vom Host verteilt: {on, id, seed, start, breach, twists, nuke, armed, by, dark, power, hard, hunt, four, objects, cells, first}
 var run := {}
 ## Ebene -> {Türnummer: ""/"kaputt"}
 var opened := {1:{},2:{},3:{},4:{}}
@@ -267,16 +267,18 @@ func start_run(seed_value := -1) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value if seed_value>=0 else randi()
 	var twists := []
+	var dice := rng.randf()
 	for id: String in TWISTS:
-		if id=="schwarm" and not Beast.has_model("610"):
-			continue
-		if rng.randf()<float(TWISTS[id][0]):
+		dice -= float(TWISTS[id][0])
+		if dice<0.0:
 			twists.append(id)
+			break
 	var time := now()
 	# Beim Aufwachen vergehen knapp 6 Sekunden, kurz danach gehen die Zellen auf.
 	var wait := rng.randf_range(6.5,9.0)
 	var next := {"on":true,"id":randi(),"seed":rng.randi_range(1,2000000000),"start":time,"breach":time+wait,"twists":twists,"power":[],"objects":[],"dark":0.0,
-		"hard":1.35 if "hart" in twists else rng.randf_range(0.9,1.15),"hunt":rng.randf_range(0.25,0.75),"nuke":time+wait+(rng.randf_range(330.0,430.0) if "kurz" in twists else rng.randf_range(780.0,1200.0)),"armed":false}
+		"hard":1.35 if "hart" in twists else rng.randf_range(0.9,1.15),"hunt":rng.randf_range(0.25,0.75),"nuke":INF,"armed":false,"by":"","fox":rng.randf()<0.25,"chaos":rng.randf()<0.25}
+	next.four = Teams.four(int(next.seed))
 	opened = {1:{},2:{},3:{},4:{}}
 	_receive_run(next,opened,true)
 	if not multiplayer.get_peers().is_empty():
@@ -291,35 +293,30 @@ func start_run(seed_value := -1) -> void:
 
 func _people_in(rng: RandomNumberGenerator, twists: Array) -> void:
 	var site := plan(1)
-	var used := []
-	var objects := []
-	var known := Teams.present()
-	for i in site.chambers.size():
-		var chamber: Dictionary = site.chambers[i]
-		if rng.randf()>0.82:
-			continue
-		var pick := Teams.draw(rng,known,used)
-		for i2 in known.size():
-			if "schwarm" in twists and known[i2].id=="610":
-				pick = i2
-		if pick<0:
-			continue
-		used.append(pick)
-		var id: String = known[pick].id
-		objects.append(id)
-		crew.object(id,1,site.place(chamber.cell))
-		if id in ["610","939","008"] or id=="217" and rng.randf()<0.5:
-			for n in (rng.randi_range(1,3) if id in ["610","939"] else 1):
-				crew.object(id,1,site.place(chamber.cell))
-		_events.append({"at":float(run.breach)+(rng.randf_range(0.0,3.0) if "sofort" in twists else float(chamber.when)),"do":"halt","door":chamber.door,"id":id})
-	# Manchmal läuft schon etwas frei herum, bevor irgendwer es gemerkt hat.
-	if rng.randf()<(0.75 if "verlassen" in twists else 0.28):
-		var pick := Teams.draw(rng,known,used)
-		var cell := site.somewhere(site.spots.spawn[0],26,60)
-		if pick>=0 and cell.x>=0:
-			objects.append(known[pick].id)
-			crew.object(known[pick].id,1,site.place(cell))
+	# Immer vier, alle gleich wahrscheinlich (teams.gd four). Eine bricht mit den Häftlingen aus, selten zwei; die anderen
+	# sitzen fest, bis jemand sie herausholt.
+	var objects: Array = run.four.filter(func(id): return id not in Teams.PLACED)
+	if "schwarm" in twists and Beast.has_model("610"):
+		objects.fill("610")
 	run.objects = objects
+	run.cells = {}
+	for i in mini(objects.size(),site.chambers.size()):
+		var made: Dictionary = crew.object(objects[i],1,site.place(site.chambers[i].cell))
+		if not made.is_empty():
+			made.data.home = int(site.chambers[i].door)
+		run.cells[int(site.chambers[i].door)] = objects[i]
+	var order: Array = run.cells.keys()
+	for i in range(order.size()-1,0,-1):
+		var k := rng.randi_range(0,i)
+		var swap = order[i]
+		order[i] = order[k]
+		order[k] = swap
+	# Wer festgewachsen ist, kann die anderen nicht befreien und kommt deshalb zuletzt dran.
+	order = order.filter(func(door): return run.cells[door] not in Teams.STILL)+order.filter(func(door): return run.cells[door] in Teams.STILL)
+	var free := order.size() if "sofort" in twists else 2 if rng.randf()<0.15 else 1
+	run.first = order.slice(0,free).map(func(door): return run.cells[door])
+	for i in mini(free,order.size()):
+		_events.append({"at":float(run.breach)+(rng.randf_range(0.0,3.0) if i>0 and "sofort" in twists else 0.05*i),"do":"halt","door":order[i],"id":run.cells[order[i]]})
 	if not "verlassen" in twists:
 		for level: int in [1,2,3]:
 			for post: Vector2i in plan(level).spots.guards:
@@ -362,7 +359,8 @@ func _people_in(rng: RandomNumberGenerator, twists: Array) -> void:
 		if not record.is_empty():
 			record.data.jailed = true
 			record.data.mate = mate
-	if rng.randf()<0.3 and Beast.has_model("131"):
+	# Die Äuglein gehören zur Statue und zählen nicht als eigene Kreatur.
+	if "173" in objects and rng.randf()<0.5 and Beast.has_model("131"):
 		var nook := site.somewhere(site.spots.spawn[0],5,18)
 		for i in 2:
 			if nook.x>=0:
@@ -375,43 +373,16 @@ func _people_in(rng: RandomNumberGenerator, twists: Array) -> void:
 func _schedule(rng: RandomNumberGenerator, twists: Array, wait: float) -> void:
 	var from := float(run.start)+wait
 	_events.append({"at":from,"do":"breach"})
-	# Als die Zellen aufgingen, hat es viele erwischt, vor allem Wachen.
 	_events.append({"at":from+1.2,"do":"mates"})
-	for i in rng.randi_range(8,13):
-		_events.append({"at":from+0.6+i*1.1,"do":"fallen","who":"wache" if rng.randf()<0.85 else "d"})
-	var used := []
-	var at := from+rng.randf_range(40.0,110.0)
-	# Zu jeder ausgebrochenen Kreatur kommt die Einheit, die für sie da ist (response.gd) …
-	var freed := {}
-	for event in _events:
-		if event.do=="halt":
-			freed[event.id] = float(event.at)
-	for id in run.objects:
-		if not freed.has(id):
-			freed[id] = from+5.0
-	var visits: Array = crew.response.plan_visits(rng,freed,run.get("ai","")=="an",plan(1).spots.has("stairs"))
+	# Welche Einheit kommt, entscheidet sich erst, wenn eine Kreatur frei ist (response.gd). Dazu manchmal eine ohne Anlass.
 	run.cases = []
-	for event in visits:
-		_events.append(event)
-		if event.do=="unit":
-			used.append(event.pick)
-			at = maxf(at,float(event.at)+rng.randf_range(60.0,150.0))
-	# … und manchmal noch eine ohne besonderen Grund.
-	for chance in ([0.95,0.6,0.3] if visits.is_empty() else [0.45,0.2]):
+	if rng.randf()<0.35:
+		_events.append({"at":from+rng.randf_range(150.0,420.0),"do":"unit"})
+	var at := from+(rng.randf_range(2.0,20.0) if "belagerung" in twists else rng.randf_range(60.0,240.0))
+	for chance in ([1.0,0.9,0.7,0.4] if "belagerung" in twists else [1.0 if run.chaos else 0.85,0.5,0.2]):
 		if rng.randf()>chance:
 			break
-		var pick := Teams.draw(rng,Teams.UNITS,used)
-		used.append(pick)
-		_events.append({"at":at,"do":"unit","pick":pick})
-		at += rng.randf_range(120.0,280.0)
-	used = []
-	at = from+(rng.randf_range(2.0,20.0) if "belagerung" in twists else rng.randf_range(60.0,240.0))
-	for chance in ([1.0,0.9,0.7,0.4] if "belagerung" in twists else [0.85,0.5,0.2]):
-		if rng.randf()>chance:
-			break
-		var pick := Teams.draw(rng,Teams.GROUPS,used)
-		used.append(pick)
-		_events.append({"at":at,"do":"group","pick":pick})
+		_events.append({"at":at,"do":"group"})
 		at += rng.randf_range(80.0,240.0)
 	for i in rng.randi_range(0,3):
 		_events.append({"at":from+rng.randf_range(30.0,700.0),"do":"dark","long":rng.randf_range(12.0,40.0)})
@@ -421,22 +392,51 @@ func _schedule(rng: RandomNumberGenerator, twists: Array, wait: float) -> void:
 		var soon := from+rng.randf_range(150.0,330.0)
 		_events.append({"at":soon-60.0,"do":"gas_soon"})
 		_events.append({"at":soon,"do":"gas"})
-	_events.append({"at":float(run.nuke)-90.0,"do":"nuke_soon"})
+	# Irgendwann sprengt sich die Anlage selbst, außer jemand schaltet den Sprengkopf wieder ab.
+	_events.append({"at":from+(rng.randf_range(240.0,340.0) if "kurz" in twists else rng.randf_range(690.0,1100.0)),"do":"nuke_soon"})
 	_events.sort_custom(func(a,b): return a.at<b.at)
 
 
+## Beute fürs Silo und den Hof: Ebene -> [[Ding, Ort, Zustand]]. Dort steht erst ein Boden, wenn jemand hinunterfährt,
+## vorher fiele alles ins Leere.
+var _unlaid := {}
+var _arrived := {}
+
+
+func _lay_rest(delta: float) -> void:
+	for level: int in _unlaid.keys():
+		if not inside().any(func(player): return level_at(player.global_position)==level):
+			continue
+		_arrived[level] = float(_arrived.get(level,0.0))+delta
+		if float(_arrived[level])<0.5 or not _queue.is_empty():
+			continue
+		for thing: Array in _unlaid[level]:
+			if thing[0]==&"arc_thrower":
+				var id: StringName = world.field_site.spawn_collectible(thing[0],1,thing[2],thing[1])
+				# Quer auf den Ständer, nicht mit der Mündung zum Betrachter
+				world.field_site._pickups[id].rotation.y = PI*0.5
+			else:
+				drop(thing[0],thing[1],thing[2])
+		_unlaid.erase(level)
+
+
 func _lay_loot(rng: RandomNumberGenerator) -> void:
+	_unlaid = {2:[],3:[]}
+	_arrived.clear()
 	for level: int in [1,2,3]:
 		for drop_at in plan(level).drops:
 			if rng.randf()>0.72:
 				continue
 			var tier: int = drop_at[1]
 			var spot := plan(level).place(drop_at[0])+Vector3(rng.randf_range(-0.7,0.7),0.4,rng.randf_range(-0.7,0.7))
-			if rng.randf()<RELIC_ODDS[tier]:
-				drop(relic(),spot)
-				continue
-			var item: StringName = LOOT[tier][rng.randi_range(0,LOOT[tier].size()-1)]
-			drop(item,spot,{"loaded":Catalog.weapon(item).capacity,"parts":Catalog.factory_parts(item)} if Catalog.WEAPONS.has(item) else {})
+			var item: StringName = relic() if rng.randf()<RELIC_ODDS[tier] else LOOT[tier][rng.randi_range(0,LOOT[tier].size()-1)]
+			var state := {"loaded":Catalog.weapon(item).capacity,"parts":Catalog.factory_parts(item)} if Catalog.WEAPONS.has(item) else {}
+			if level==1:
+				drop(item,spot,state)
+			else:
+				_unlaid[level].append([item,spot,state])
+	# Unten beim Sprengkopf steht immer der Blitzwerfer.
+	_unlaid[2].append([&"arc_thrower",plan(2).place(plan(2).spots.storm)+Vector3.UP*1.05,{"loaded":3,"parts":Catalog.factory_parts(&"arc_thrower")}])
 	for card in plan(1).cards:
 		drop(StringName("card_%d" % card[1]),plan(1).place(card[0])+Vector3(0.3,0.4,0.3))
 
@@ -515,6 +515,10 @@ func _host(delta: float) -> void:
 				entry[2].call()
 	while not _events.is_empty() and time>=float(_events[0].at):
 		_happen(_events.pop_front())
+	_lay_rest(delta)
+	crew.warhead.tick()
+	if run.get("armed",false) and time>=float(run.nuke)-crew.warhead.LEAVE:
+		crew.warhead.vanish()
 	if time>=float(run.nuke):
 		tell(&"_boom",[])
 		for record in crew.locals():
@@ -547,28 +551,35 @@ func _happen(event: Dictionary) -> void:
 				if door.kind=="zelle":
 					open_door(1,door.id,"")
 			announce("breach",{})
-		"fallen": _lay_body(event.who)
 		"mates": crew.aims.befriend()
 		"halt":
 			open_door(1,int(event.door),"kaputt")
 			noise(&"facility_bang",site.place(site.doors[int(event.door)].cell),60.0,4.0)
 		"unit":
+			if not event.has("pick"):
+				crew.response.stray()
+				return
 			var row: Dictionary = Teams.UNITS[event.pick]
 			var job: String = event.get("for","")
 			if job!="" and not crew.response.open_case(job):
 				# Hat sich erledigt, bevor jemand kommen musste
 				return
 			var made: Array = crew.squad(&"anlage_einheit","stiftung",1,_entry(["gate","train","manhole"]),row)
+			crew.response.came(row.name,job)
 			if job!="":
 				crew.response.assign(made,job)
 				if not job in run.get_or_add("cases",[]):
 					run.cases.append(job)
 			announce("unit",{"pick":event.pick,"for":job})
 		"group":
+			if not event.has("pick"):
+				event = crew.response.next_group()
 			var row: Dictionary = Teams.GROUPS[event.pick]
 			var made: Array = crew.squad(&"anlage_gruppe","gruppe/%d" % int(event.pick),1,_entry(["manhole","train","gate"]),row)
 			if event.get("for","")!="" and crew.response.open_case(event["for"]):
 				crew.response.assign(made,event["for"])
+			else:
+				crew.warhead.arrived(made)
 			announce("group",{"pick":event.pick,"for":event.get("for","")})
 		"dark":
 			blackout(float(event.long))
@@ -578,7 +589,7 @@ func _happen(event: Dictionary) -> void:
 			announce("gas",{})
 			run.gas = now()
 			_share()
-		"nuke_soon": announce("nuke_soon",{})
+		"nuke_soon": set_armed(true,"auto")
 		"knock","laugh","choir":
 			for player in inside():
 				noise(StringName("facility_"+str(event.do)),player.global_position+Vector3(randf_range(-14,14),1.0,randf_range(-14,14)),45.0,0.0)
@@ -586,24 +597,6 @@ func _happen(event: Dictionary) -> void:
 			var shut: Array = site.doors.filter(func(door): return door.kind=="karte" and not opened[1].has(door.id))
 			if not shut.is_empty():
 				open_door(1,int(shut.pick_random().id),"kaputt")
-
-
-## Ein Toter aus den ersten Minuten, irgendwo auf den Gängen und nie vor den Augen eines Spielers.
-func _lay_body(who: String) -> void:
-	var site := plan(1)
-	for attempt in 12:
-		var cell := site.somewhere(site.spots.spawn[0],5,70)
-		if cell.x<0:
-			return
-		var at := site.place(cell)+Vector3(randf_range(-0.9,0.9),0,randf_range(-0.9,0.9))
-		if inside().any(func(player): return player.global_position.distance_to(at)<11.0):
-			continue
-		var record: Dictionary = crew.guard(1,at) if who=="wache" else crew.prisoner(1,at,"angst")
-		if record.is_empty():
-			return
-		record.data.staged = true
-		record.actor.suffer(9999,at+Vector3(randf_range(-1,1),1.0,randf_range(-1,1)),0,0.5)
-		return
 
 
 ## Wo Verstärkung hereinkommt: möglichst weit weg von allen Spielern.
@@ -650,6 +643,8 @@ func open_door(level: int, id: int, how: String) -> void:
 	if not multiplayer.is_server() or opened[level].has(id):
 		return
 	tell(&"_door",[level,id,how])
+	if level==1 and run.get("cells",{}).has(id):
+		crew.response.freed(run.cells[id])
 
 
 @rpc("authority","call_remote","reliable")
@@ -754,7 +749,7 @@ func offers(player: CharacterBody3D) -> Array:
 		if close.call(spots.lift):
 			return [{"id":"back","text":"Aufzug zurück in die schwere Zone","sign":"lift"}]
 		if here==2 and close.call(spots.warhead,3.0):
-			return [{"id":"arm","text":"Sprengkopf entschärfen" if run.get("armed",false) else "Sprengkopf scharf machen (90 s, Ausweis Stufe 4)","sign":"note"}]
+			return [{"id":"arm","text":"Sprengkopf entschärfen" if run.get("armed",false) else "Sprengkopf scharf machen (noch 90 s bis zum Knall)","sign":"note"}]
 		if here==3 and close.call(spots.exit,3.2):
 			return [{"id":"exit","text":"Durch das Tor in die Freiheit (8 s)","sign":"lift"}]
 	return []
@@ -821,11 +816,7 @@ func act(player: CharacterBody3D, id: String) -> void:
 		"silo": _ride(player,2)
 		"back": _ride(player,1)
 		"arm":
-			if my_card()>=4 or run.get("armed",false):
-				_to_host(&"_ask_arm",[])
-			else:
-				Sounds.play_effect(player,&"heist_keypad_error",-8.0)
-				player.gear.notice("Ausweis Stufe 4 nötig.")
+			_to_host(&"_ask_arm",[])
 
 
 func _to_host(method: StringName, args: Array) -> void:
@@ -855,16 +846,40 @@ func _ask_power(index: int) -> void:
 func _ask_arm() -> void:
 	if not multiplayer.is_server() or not run.get("on",false):
 		return
-	if run.armed:
-		run.armed = false
-		run.nuke = float(run.get("before",now()+300.0))
-		announce("nuke_off",{})
-	else:
-		run.before = maxf(float(run.nuke),now()+120.0)
-		run.armed = true
-		run.nuke = now()+90.0
-		announce("nuke",{})
+	set_armed(not run.armed,"spieler")
+
+
+## Sprengkopf an oder aus. by: "spieler", "rat", "auto" oder der Name der Gruppe
+func set_armed(on: bool, by: String) -> void:
+	if on==bool(run.armed):
+		return
+	run.armed = on
+	run.by = by
+	run.nuke = now()+90.0 if on else INF
+	announce("nuke_soon" if on and by=="auto" else "nuke" if on else "nuke_off",{"by":by})
+	if not on and not _events.any(func(event): return event.do=="nuke_soon"):
+		_events.append({"at":now()+randf_range(240.0,360.0),"do":"nuke_soon"})
+		_events.sort_custom(func(a,b): return a.at<b.at)
 	_share()
+
+
+## Der Rat ist weg: ein Riss aus Licht, dann nichts mehr.
+@rpc("authority","call_remote","reliable")
+func _blink(spots: PackedVector3Array) -> void:
+	if here!=level_at(spots[0]):
+		return
+	for at in spots:
+		Sounds.play_at(self,&"facility_zap",at+Vector3.UP,40.0,2.0,0.6)
+		var slit := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.5,2.4,0.5)
+		slit.mesh = box
+		slit.material_override = Build.light("#dfe8ff",6.0)
+		add_child(slit)
+		slit.global_position = at+Vector3.UP*1.2
+		var flow := slit.create_tween()
+		flow.tween_property(slit,"scale",Vector3(0.02,1.5,0.02),0.45).set_ease(Tween.EASE_IN)
+		flow.tween_callback(slit.queue_free)
 
 
 func _begin_work(player: CharacterBody3D, id: String, seconds: float, label: String) -> void:
@@ -1597,6 +1612,9 @@ func _physics_process(delta: float) -> void:
 		_shine(me.global_position)
 	for key: Vector3i in _chunks.keys():
 		var middle := _middle(key)
+		if multiplayer.is_server() and run.get("on",false) and _arrived.has(key.x):
+			# Silo und Hof bleiben stehen, sonst fiele dort alles ins Leere, sobald keiner mehr unten ist.
+			continue
 		if not spots.any(func(spot): return spot[0]==key.x and (multiplayer.is_server() or middle.distance_to(Vector3(spot[1].x,middle.y,spot[1].z))<KEEP)):
 			_chunks[key].queue_free()
 			_chunks.erase(key)

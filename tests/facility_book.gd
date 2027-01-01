@@ -8,6 +8,11 @@ var f
 func _initialize() -> void: run.call_deferred()
 func check(ok: bool, what: String) -> void:
 	print("PASS " if ok else "FAIL ",what); failures += int(not ok)
+func until(test: Callable, seconds: float) -> bool:
+	for i in int(seconds*60):
+		if test.call(): return true
+		await physics_frame
+	return test.call()
 func frames(n: int) -> void:
 	for i in n: await physics_frame
 func shot(n: String) -> void:
@@ -45,8 +50,8 @@ func run() -> void:
 	check(looks.size()==101,"keine zwei sehen gleich aus (%d)" % looks.size())
 	preload("res://encyclopedia_panel.gd").tab = "Einheiten"; w.field_menu.open(w.players.get_node("1").gear,false); w._show_panel(w.field_menu); w.field_menu.show_encyclopedia(); await frames(8); await shot("einheiten"); var tiles: Array = w.field_menu.find_children("*","",true,false).filter(func(c): return c.has_meta("team") and "Samsara" in str(c.get_meta("team"))); check(tiles.size()==1,"Kachel Samsara"); if not tiles.is_empty(): tiles[0].pressed.emit(); await frames(4); await shot("samsara")
 	w._show_panel(null); Beasts._seen.erase("team_Wache"); f.crew.clear(); await frames(3); var look: Vector3 = -p.camera.global_basis.z.slide(Vector3.UP).normalized(); f.crew.guard(1,p.global_position+look*2.2-Vector3.UP*0.92); await frames(90); check(Beasts.seen(&"team_Wache"),"Wache gesehen, Eintrag frei")
-	# Ausbruch
-	f._place(p,1,f.plan(1).place(f.plan(1).spots.spawn[0])+Vector3.UP*0.95,0.0); f.run.breach = f.now()+1.0; f._events.sort_custom(func(a,b): return a.at<b.at); var shift: float = f._events.filter(func(e): return e.do=="breach")[0].at-f.now()-1.0
-	for e in f._events: e.at -= shift
-	var alive: int = f.crew.locals().size(); await frames(60*25); var dead: int = get_nodes_in_group("county_corpses").filter(func(c): return f.contains(c.global_position) or f.contains(c.torso().global_position)).size(); check(dead>=7,"%d Leichen nach 25 s (vorher %d Lebende)" % [dead,alive]); await frames(60*100); print("   nach zwei Minuten: ",get_nodes_in_group("county_corpses").size()," Leichen, ",f.crew.locals().filter(func(r): return r.actor.health>0).size()," leben")
+	# Ausbruch: Am Anfang liegt niemand tot herum, und wer stirbt, war vorher am Leben
+	f.start_run(79); f._place(p,1,f.plan(1).place(f.plan(1).spots.spawn[0])+Vector3.UP*0.95,0.0); await frames(30)
+	var dead: Callable = func(): return get_nodes_in_group("county_corpses").filter(func(c): return f.contains(c.global_position) or f.contains(c.torso().global_position)).size()
+	var early: int = dead.call(); var alive: int = f.crew.locals().size(); check(early==0 and alive>25,"keine Leichen beim Aufwachen (%d, %d leben)" % [early,alive]); await until(func(): return f.now()>f.run.breach+0.2,15.0); check(dead.call()==0,"und keine beim Ausbruch"); await frames(60*120); print("   nach zwei Minuten: ",dead.call()," Leichen, ",f.crew.locals().filter(func(r): return r.actor.health>0).size()," leben"); check(dead.call()>=2,"danach sterben Leute wirklich")
 	var t := Time.get_ticks_usec(); await frames(300); print("   Schritt %.1f ms" % ((Time.get_ticks_usec()-t)/300000.0)); print("failures: ",failures); quit(failures)

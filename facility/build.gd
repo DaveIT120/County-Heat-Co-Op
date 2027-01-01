@@ -584,6 +584,16 @@ func _prop(kind: String, cell: Vector2i, m: Vector3, bits: int, high: float) -> 
 				box(m+Vector3(cos(a)*1.5,1.2,sin(a)*1.5),Vector3(1.1,1.8,0.10),dark,Basis(Vector3.UP,-a))
 			lamps.append([m+Vector3(0,1.0,2.4),Color("#ff3018"),3])
 			solid(m+Vector3.UP*4.5,Vector3(2.4,9.0,2.4))
+		"blitzstand":
+			# Ständer mit Glasrand, auf dem der Blitzwerfer liegt
+			box(m+Vector3.UP*0.40,Vector3(1.5,0.80,0.8),tone("#2a3036",0.0))
+			box(m+Vector3.UP*0.83,Vector3(1.6,0.06,0.9),tone("#8a9298",0.0))
+			for s: float in [-1.0,1.0]:
+				box(m+Vector3(s*0.70,0.42,0),Vector3(0.10,0.70,0.86),tone("#d8a81c",0.0))
+				box(m+Vector3(s*0.78,1.30,-0.38),Vector3(0.08,1.0,0.08),tone("#b8703c",0.0))
+			box(m+Vector3(0,1.80,-0.38),Vector3(1.64,0.08,0.08),tone("#b8703c",0.0))
+			lamps.append([m+Vector3(0,1.9,0.1),Color("#5aa8ff"),3])
+			solid(m+Vector3.UP*0.43,Vector3(1.6,0.86,0.9))
 		"container":
 			var tint: String = ["#5a3a2a","#2f4a5a","#4a5a34","#6a6a5a"][bits%4]
 			box(m+Vector3.UP*1.25,Vector3(W,2.5,2.4),tone(tint,0.0))

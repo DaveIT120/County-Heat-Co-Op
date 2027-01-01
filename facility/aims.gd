@@ -926,12 +926,13 @@ func scientist(record: Dictionary, delta: float, now: float) -> void:
 # ---------------------------------------------------------------- Kreaturen
 
 const LONERS := ["objekt/035","objekt/087","objekt/2521","objekt/009","objekt/822","objekt/066","objekt/990"]
-const BREAKERS := ["objekt/250","objekt/1360","objekt/457","objekt/682","objekt/3812","objekt/106","objekt/610","objekt/049"]
+## Alle, die laufen können. Was festsitzt (teams.gd STILL), befreit niemanden.
+const BREAKERS := ["objekt/096","objekt/173","objekt/682","objekt/106","objekt/610","objekt/966","objekt/3812","objekt/939","objekt/049","objekt/457","objekt/217","objekt/066","objekt/250","objekt/008","objekt/1360","objekt/3199"]
 
 
 ## Beute gesichtet: Die anderen kommen dazu, ein Teil läuft außen herum und schneidet den Weg ab.
 func rally(record: Dictionary, foe: Node3D, now: float) -> void:
-	if now<float(record.data.get("rally",0.0)) or record.data.id in LONERS:
+	if now<float(record.data.get("rally",0.0)) or record.data.id in LONERS or freeing(record,now):
 		return
 	record.data.rally = now+3.5
 	var there: Plan = facility.plan(int(record.data.level))
@@ -948,39 +949,49 @@ func rally(record: Dictionary, foe: Node3D, now: float) -> void:
 			other.data.erase("cage")
 
 
-## Kein Opfer in Sicht: Wer kräftig genug ist, bricht die Zelle eines anderen auf.
+## Sitzen noch andere in ihren Zellen? Dann geht das allem vor.
+func freeing(record: Dictionary, now: float) -> bool:
+	var data: Dictionary = record.data
+	if data.id not in BREAKERS or int(data.level)!=1 or data.get("chick",false) or now<float(facility.run.get("breach",INF)):
+		return false
+	if now>float(data.get("shut_at",0.0)):
+		data.shut_at = now+1.0
+		# Nicht, solange es selbst noch einsitzt
+		data.shut = facility.run.get("cells",{}).keys().any(func(id): return not facility.is_open(1,id)) and (not data.has("home") or facility.is_open(1,data.home))
+	return data.shut
+
+
+## Bricht die nächste verschlossene Zelle auf. Immer das Erste, was eine freie Kreatur tut.
 func rampage(record: Dictionary, delta: float, now: float) -> bool:
 	var data: Dictionary = record.data
-	if data.id not in BREAKERS or int(data.level)!=1 or now<float(facility.run.get("breach",INF)):
+	if not freeing(record,now) or crew.response.bound(data):
 		return false
 	var there: Plan = facility.plan(1)
 	var here: Vector3 = record.actor.global_position
-	var spot_in := there.cell_of(here)
-	if there.chambers.any(func(chamber): return chamber.area.has_point(spot_in) and not facility.is_open(1,chamber.door)):
-		# Sitzt selbst noch ein
-		return false
 	if not data.has("cage"):
 		if now<float(data.get("cage_at",0.0)):
 			return false
-		data.cage_at = now+randf_range(8.0,16.0)
-		var gap := 45.0
+		data.cage_at = now+1.0
+		var gap := INF
 		for door: Dictionary in there.doors:
-			if door.kind=="halt" and not facility.is_open(1,door.id) and there.place(door.cell).distance_to(here)<gap:
+			if facility.run.cells.has(door.id) and not facility.is_open(1,door.id) and there.place(door.cell).distance_to(here)<gap:
 				gap = there.place(door.cell).distance_to(here)
 				data.cage = door.id
-				data.cage_until = now+30.0
+				data.cage_until = now+120.0
 		return data.has("cage")
 	var door: Dictionary = there.doors[data.cage]
 	if now>float(data.cage_until) or facility.is_open(1,door.id):
 		data.erase("cage")
 		data.erase("ram")
 		return false
-	var spot := there.place(door.cell)-Vector3(door.way.x,0,door.way.y)*1.6
+	# Manche Zellen haben hinten noch eine Tür. Wer dort hineingekommen ist, schlägt das Tor von innen auf.
+	var inside: bool = there.chambers.any(func(chamber): return chamber.door==door.id and chamber.area.has_point(there.cell_of(here)))
+	var spot := there.place(door.cell)+Vector3(door.way.x,0,door.way.y)*(2.9 if inside else -2.9)
 	if here.distance_to(spot)>1.8:
-		crew.walk(record,delta,spot,maxf(2.4,minf(5.0,float(data.row.speed))),"")
+		crew.walk(record,delta,spot,clampf(float(data.row.speed),2.8,5.0),"")
 		return true
 	if not data.has("ram"):
-		data.ram = now+3.4
+		data.ram = now+4.0
 	world.extras.stand(record,delta,"")
 	if now>float(data.get("bang",0.0)):
 		data.bang = now+0.9

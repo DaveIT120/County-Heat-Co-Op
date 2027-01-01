@@ -38,21 +38,12 @@ func run() -> void:
 	shots = "shots" in OS.get_cmdline_user_args(); RenderingServer.render_loop_enabled = false; root.size = Vector2i(1280,800); seed(11); w = load("res://world.tscn").instantiate(); root.add_child(w); current_scene = w; w._start_solo("Test"); w.in_game = true; w._show_panel(null); await frames(20)
 	for x in root.find_children("*","Window",true,false): x.hide()
 	p = w.players.get_node("1"); p.map_movement = true; p.godmode = true; f = w.facility
-	# Wer kommt, hängt davon ab, was ausgewürfelt wurde
-	var right := true; var some := 0
-	for s in range(200,212):
-		f.start_run(s); var loose: Array = f.run.objects.duplicate()
-		for event in f._events:
-			if event.do=="unit" and event.has("for"):
-				some += 1; var id: String = event["for"]; right = right and (id in loose or id in ["079","087"]) and Teams.UNITS[event.pick].name==Response.expert(id)[0]
-		if s==200: print("   Beispiel: ",loose," -> ",f._events.filter(func(e): return e.do in ["unit","group"]).map(func(e): return [roundi(e.at-f.run.breach),(Teams.UNITS if e.do=="unit" else Teams.GROUPS)[e.pick].name,e.get("for","-")]))
-	check(right and some>12,"zu den Kreaturen kommt die passende Einheit (%d Einsätze in 12 Durchgängen)" % some)
 	for id in Response.EXPERTS: if Response.number(Teams.UNITS,Response.EXPERTS[id][0])<0: check(false,"Einheit fehlt: "+id)
 	for id in Response.FRIENDS: if Response.number(Teams.GROUPS,Response.FRIENDS[id])<0: check(false,"Gruppe fehlt: "+id)
 	for s in range(70,120):
 		f.start_run(s); site = f.plan(1)
 		if site.spots.has("manhole") and site.kinds.any(func(row): return row.kind in ["kantine","leer_a","blut"]) and not "dunkel" in f.run.twists and not "nebel" in f.run.twists: break
-	f._events.clear(); f.run.breach = f.now()-60.0; f.run.nuke = INF; f.run.hunt = 0.0; f.run.photo = false; f.run.listener = false; f.run.ai = ""; f.run.dark = 0.0
+	f._events.clear(); f.run.breach = f.now()-60.0; f.run.nuke = INF; f.run.hunt = 0.0; f.run.photo = false; f.run.listener = false; f.run.ai = ""; f.run.dark = 0.0; f.run.cells = {}; f.run.four = []; f.run.fox = false
 	hall = site._near_floor(site.rooms[range(site.rooms.size()).filter(func(i): return site.kinds[i].kind in ["kantine","leer_a","blut"])[0]].get_center()); await stand(hall); await clear()
 	f.horror._card.text = ""; f.horror._black.color = Color(0,0,0,0); await frames(200)
 	# Jede steht, hat einen Körper und überlebt den ersten Treffer

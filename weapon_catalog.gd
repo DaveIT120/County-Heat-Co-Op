@@ -14,13 +14,14 @@ const WEAPON_RARITY := {
 	&"light_mg":5, &"heavy_mg":5, &"rocket_launcher":5, &"flamethrower":4,
 	&"glock_auto":3, &"deagle":4,
 	&"flare_pistol":3, &"pdw":3, &"vector_smg":4, &"sawed_shotgun":2, &"drum_shotgun":5, &"silent_rifle":4, &"anti_rifle":5, &"burst_carbine":4, &"minigun":5, &"crossbow":3,
-	&"gold_revolvers":COLLECTOR,
+	&"gold_revolvers":COLLECTOR, &"arc_thrower":COLLECTOR,
 }
 ## Sammlerwaffen: Fundort und Geschichte. Jeder Spieler findet sie einmal für sich (collectors.gd).
 const COLLECTORS := {
 	&"gold_revolvers": {"where":"Direktor Kranich, Zentralamt für Statistik","text":"Die beiden vergoldeten Revolver von Direktor Aurel Kranich. Eine in jeder Hand, abwechselnd abgefeuert."},
 	&"last_word": {"where":"Tief in der Anlage","text":"Das letzte Wort. Ein Revolver, der nie zweimal schießen musste: Ein Treffer zerreißt den Körper, und Wände halten ihn nicht auf."},
 	&"lament": {"where":"Tief in der Anlage","text":"Klagelied. Eine MP mit achtzig Schuss, die beim Feuern leise singt. Kaum Streuung, schießt durch Türen."},
+	&"arc_thrower": {"where":"Tief unter der Anlage, beim Sprengkopf","text":"Blitzwerfer. Drei Ladungen, nicht nachladbar. Abzug halten: Der Blitz springt von einem zum nächsten und brennt alles herunter, auch das, wofür sonst zehn Magazine draufgehen."},
 }
 ## Andere Sammlerstücke, die man sich verdient. Auch sie zählen erst, wenn man sie selbst bekommen hat.
 const KEEPSAKES := {
@@ -74,11 +75,12 @@ const WEAPONS := {
 	&"crossbow": ["Amor (Armbrust)", &"bolt", &"ammo_arrow", 1, 0.90, 0.005, false],
 	&"last_word": ["Das letzte Wort", &"revolver", &"ammo_357", 6, 0.42, 0.003, false],
 	&"lament": ["Klagelied", &"smg", &"ammo_57", 80, 0.058, 0.008, true],
+	&"arc_thrower": ["Donnerwetter", &"flamethrower", &"arc_cell", 3, 0.080, 0.0, true],
 }
 ## Durchschlag (field_site.gd _out_of_wall): Eine Wand kostet 1, ein Boden oder eine Decke 2. Alles darüber hinaus lässt
 ## Körpertreffern mehr Wucht. Kopftreffer bleiben auch dahinter tödlich. Wer hier nicht steht, hat 1.
 const PIERCING := {&"deagle":2.0,&"heavy_mg":2.0,&"bolt_rifle":3.0,&"marksman_rifle":3.0,&"battle_rifle":1.5,&"full_rifle":1.5,&"light_mg":1.5,&"double_revolver":1.5,&"gold_revolvers":1.5,
-	&"heavy_pistol":1.3,&"light_carbine":1.3,&"bullpup_rifle":1.3,&"bullpup_smg":1.3,&"lever_rifle":1.3,&"single_revolver":1.3,&"rocket_launcher":0.0,&"flamethrower":0.0,&"flare_pistol":0.0,
+	&"heavy_pistol":1.3,&"light_carbine":1.3,&"bullpup_rifle":1.3,&"bullpup_smg":1.3,&"lever_rifle":1.3,&"single_revolver":1.3,&"rocket_launcher":0.0,&"flamethrower":0.0,&"flare_pistol":0.0,&"arc_thrower":0.0,
 	&"silent_rifle":3.0,&"anti_rifle":3.0,&"pdw":1.5,&"burst_carbine":1.5,&"minigun":1.5,&"drum_shotgun":1.3,&"crossbow":1.3,&"last_word":4.0,&"lament":2.0}
 const PIERCE_MUZZLE := 0.5
 const SPECIAL := {&"flare_pistol":"Setzt in Brand, wen und was sie trifft. ",&"vector_smg":"Schießt schneller als jede andere MP. ",&"sawed_shotgun":"Verheerend aus nächster Nähe, weiter weg harmlos. ",&"drum_shotgun":"Vollautomatische Flinte. ",
@@ -112,7 +114,10 @@ const AMMO := {
 	&"ammo_flare": ["Leuchtkugeln", 6],
 	&"ammo_arrow": ["Bolzen", 12],
 	&"gas_cartridge": ["Gaskartusche", 60],
+	&"arc_cell": ["Blitzladungen", 3],
 }
+## Steht in keinem Laden und in keinem Katalog
+const UNSOLD := [&"arc_thrower",&"arc_cell"]
 
 ## Zum Werfen: gleicher Platz (3), mehrmals drücken wechselt.
 ## Wurfstücke aus der Anlage, nirgends zu kaufen

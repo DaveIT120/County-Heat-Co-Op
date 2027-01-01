@@ -6,6 +6,7 @@ const Sidearms := preload("res://sidearm_models.gd")
 const LongGuns := preload("res://long_gun_models.gd")
 const Optics := preload("res://weapon_optics.gd")
 const Kit := preload("res://paint_kit.gd")
+const Storm := preload("res://storm_gun.gd")
 const Extras := preload("res://attachment_models.gd")
 
 const LONG_STYLES := [&"launcher", &"flamethrower", &"carbine", &"rifle", &"bolt", &"lever", &"pump", &"tube", &"break", &"belt", &"mounted"]
@@ -48,7 +49,7 @@ static func build(root: Node3D, id: StringName, paint := {}) -> Dictionary:
 		result.revolver = true
 		top = 0.0715
 	else:
-		var built := LongGuns.launcher(root,style) if style in [&"launcher",&"flamethrower"] else LongGuns.build(root,id,style)
+		var built := Storm.build(root,LongGuns) if id==Storm.ID else LongGuns.launcher(root,style) if style in [&"launcher",&"flamethrower"] else LongGuns.build(root,id,style)
 		result = built.parts
 		length = built.length
 		muzzle = built.muzzle

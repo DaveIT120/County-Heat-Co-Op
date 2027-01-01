@@ -1,10 +1,11 @@
 extends "res://canal_plan.gd"
 ## Grundriss der Anlage, bei jedem Durchgang neu ausgewürfelt (seed), für alle Spieler gleich. Ebene 1: links die leichte
 ## Zone, in der Mitte die Checkpoints, rechts die schwere Zone. Ebene 2 ist das Silo, Ebene 3 der Hof über Gate A.
-## Nichts ist garantiert: CHANCE sagt, wie oft ein Raum überhaupt vorkommt. Nur der Zellentrakt und irgendein Ausgang
-## sind immer da. Räume haben eine Art (kinds), Türen stehen auf dem ersten Gangfeld vor dem Raum. Gebaut wird in build.gd.
+## Nichts ist garantiert: CHANCE sagt, wie oft ein Raum überhaupt vorkommt. Nur der Zellentrakt, der Aufzug zum Silo und
+## irgendein Ausgang sind immer da. Zellen für Kreaturen, Rechnerkern und Treppe richten sich nach den vier, die es gibt. Räume haben eine Art (kinds), Türen stehen auf dem ersten Gangfeld vor dem Raum. Gebaut wird in build.gd.
 
 enum Zone { LIGHT, CHECK, HEAVY, SILO, YARD, HOLE }
+const Teams := preload("res://facility/teams.gd")
 const WIDE := 3.2
 const FAR := 20000.0
 const NAMES := ["","Leichte und schwere Zone","Raketensilo","Hof über Gate A","Treppenhaus"]
@@ -15,9 +16,10 @@ const LIGHT := {"zellen":["D-Klasse-Trakt",11,7,3.6],"zellen_b":["D-Klasse-Trakt
 const HEAVY := {"halt_x":["Schwere Eindämmung",9,7,5.6],"halt_y":["Schwere Eindämmung",9,7,5.6],"abgrund":["Stege über dem Abgrund",11,9,8.0],"waffen":["Waffenlager",6,5,3.6],
 	"klinik":["Krankenstation",8,6,4.2],"bahn":["Versorgungsbahn",10,6,5.0],"gate":["Aufzug zu Gate A",6,5,4.4],"schacht":["Aufzug zum Silo",5,5,4.0],"strom":["Generatorraum",6,6,4.2],"archiv":["Archiv",7,5,3.6],"ofen":["Verbrennungsofen",7,6,4.6],"op":["Operationssaal",6,6,3.8],"leer_b":["Leerer Trakt",7,6,4.4],"blut_b":["Quarantäne",7,6,4.0],"treppe":["Abstellkammer",5,5,3.4]}
 const COUNCIL := ["Ratsbunker",7,6,4.0]
-## Wahrscheinlichkeit je Raum und Durchgang. Der Rat: etwa einer in zwanzig.
-const CHANCE := {"zellen_d":0.5,"buero":0.8,"garten":0.35,"kantine":0.6,"server":0.45,"halt_a":0.9,"halt_b":0.5,"halt_c":0.2,"lager":0.7,"labor":0.5,"pumpe":0.65,"schlaf":0.45,"dusche":0.35,"blut":0.4,"leer_a":0.5,
-	"halt_x":0.75,"halt_y":0.3,"abgrund":0.3,"waffen":0.35,"klinik":0.45,"bahn":0.4,"gate":0.7,"schacht":0.4,"strom":0.5,"archiv":0.4,"ofen":0.3,"op":0.35,"leer_b":0.5,"blut_b":0.3,"rat":0.05,"kern":0.5,"uhrwerk":0.35,"treppe":0.22}
+## Wahrscheinlichkeit je Raum und Durchgang
+const CHANCE := {"zellen_d":0.5,"buero":0.8,"garten":0.35,"kantine":0.6,"server":0.45,"lager":0.7,"labor":0.5,"pumpe":0.65,"schlaf":0.45,"dusche":0.35,"blut":0.4,"leer_a":0.5,
+	"abgrund":0.3,"waffen":0.35,"klinik":0.45,"bahn":0.4,"gate":0.7,"strom":0.5,"archiv":0.4,"ofen":0.3,"op":0.35,"leer_b":0.5,"blut_b":0.3,"uhrwerk":0.35}
+const HALTS := ["halt_a","halt_b","halt_c","halt_x","halt_y"]
 const EXITS := ["pumpe","bahn","gate"]
 ## So viele Räume und Gangstücke liegen mindestens zwischen der eigenen Zelle und dem nächsten Ausgang.
 const FAR_OFF := 15
@@ -33,13 +35,13 @@ var doors: Array[Dictionary] = []
 var door_at := {}
 ## [Feld, Laufrichtung]
 var teslas: Array = []
-## Insassen: {room, cell, door, heavy, when}
+## Insassen: {room, cell, door, heavy}
 var chambers: Array[Dictionary] = []
 ## Beute: [Feld, Klasse 0-3]
 var drops: Array = []
 ## Ausweise: [Feld, Stufe]
 var cards: Array = []
-## Benannte Orte: blocks (Zellentrakte, der des Spielers zuerst), spawn (alle Zellen, gleiche Reihenfolge), gate, silo, manhole, train, power (Liste), warhead, lift, exit, guards (Liste), council
+## Benannte Orte: blocks (Zellentrakte, der des Spielers zuerst), spawn (alle Zellen, gleiche Reihenfolge), gate, silo, manhole, train, power (Liste), warhead, storm (Blitzwerfer), lift, exit, guards (Liste), council
 var spots := {}
 ## Felder mit Durchbruch
 var holes := {}
@@ -129,7 +131,18 @@ func _roll_site(value: int) -> bool:
 	_start(1,Vector2i(96,48))
 	var light := LIGHT.duplicate()
 	var heavy := HEAVY.duplicate()
-	heavy.rat = COUNCIL
+	var four := Teams.four(seed_value)
+	var halts := HALTS.duplicate()
+	while halts.size()>four.filter(func(id): return id not in Teams.PLACED).size():
+		var gone: String = halts.pop_at(rng.randi_range(0,halts.size()-1))
+		light.erase(gone)
+		heavy.erase(gone)
+	if "079" not in four:
+		light.erase("kern")
+	if "087" not in four:
+		heavy.erase("treppe")
+	if Teams.rat(seed_value):
+		heavy.rat = COUNCIL
 	for list: Dictionary in [light,heavy]:
 		for kind: String in list.keys():
 			if rng.randf()>float(CHANCE.get(kind,1.0)):
@@ -499,7 +512,7 @@ func _chamber(rng: RandomNumberGenerator, room: Rect2i, index: int, heavy: bool)
 		if i!=gap:
 			scenes[line[i]] = "tor_x" if heavy else ("fenster" if i>0 and i<line.size()-1 else "wand")
 	var id := _door(line[gap],best,"halt",4 if heavy else 2,-1)
-	chambers.append({"room":index,"cell":area.get_center(),"area":area,"door":id,"heavy":heavy,"when":rng.randf_range(4.0,20.0) if chambers.is_empty() else rng.randf_range(12.0,150.0),"number":rng.randi_range(1100,9899)})
+	chambers.append({"room":index,"cell":area.get_center(),"area":area,"door":id,"heavy":heavy,"number":rng.randi_range(1100,9899)})
 	drops.append([area.get_center()+(Vector2i(0,1) if best.x!=0 else Vector2i(1,0)),3])
 
 
@@ -738,6 +751,8 @@ func roll_silo(value: int) -> void:
 	scenes[middle] = "rakete"
 	scenes[lift.get_center()] = "aufzug"
 	spots = {"gore":[],"lift":lift.get_center(),"warhead":middle+Vector2i(-1,0),"guards":[hall.position+Vector2i(1,1),hall.end-Vector2i(2,2)],"spawn":[],"power":[]}
+	spots.storm = middle+Vector2i(5,0)
+	scenes[spots.storm] = "blitzstand"
 	for i in 5:
 		var spot := _inside(rng,hall)
 		if spot.x>=0:

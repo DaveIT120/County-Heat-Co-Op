@@ -25,18 +25,23 @@ const EXPERTS := {
 }
 ## Für alles andere ist die Einheit für Ausbrüche da
 const ANYONE := ["Nine-Tailed Fox","#ffe0a0",6.5,20.0,"Eindämmungstrupp"]
-const RESCUE := ["Nine-Tailed Fox","Hammer Down"]
+## Nine-Tailed Fox kommt nur in jedem vierten Durchgang (run.fox), sonst übernimmt das einer von diesen.
+const HUNTERS := ["Hammer Down","Last Hope","White Rabbits","Maxwell's Demons","Castaways","Jäeger Bombers"]
+## So oft kommt dieselbe Einheit oder Gruppe noch einmal, solange die Kreatur nicht gefangen ist
+const SAME := 0.75
 ## Wer außer der Stiftung an einer Kreatur hängt: diese Gruppe kommt mit und wird von ihr in Ruhe gelassen
 const FRIENDS := {"1360":"Anderson Robotics","217":"Church of the Broken God"}
 ## Was eine Kreatur in die Welt setzt, gehört mit zum Auftrag
 const YOUNG := {"822":"klein/822k","3199":"klein/3199e"}
-const MOST := 4
+const MOST := 5
 
 var world: Node3D
 var facility: Node3D
 var crew: Node3D
 var _work := {}
-var _saved := {}
+var _freed := {}
+var _visits := 0
+var _soon := 0.0
 var _tick := 0.0
 
 
@@ -48,7 +53,9 @@ func setup(owner: Node3D, home: Node3D, people: Node3D) -> void:
 
 func reset() -> void:
 	_work.clear()
-	_saved.clear()
+	_freed.clear()
+	_visits = 0
+	_soon = 0.0
 
 
 static func expert(id: String) -> Array:
@@ -69,32 +76,77 @@ static func label(id: String) -> String:
 	return {"079":"079 · Der Rechner","087":"087 · Das Treppenhaus"}.get(id,id)
 
 
-## Wer kommt, sobald die Zellen auf sind: [Zeitpunkt, Ereignis]. freed: Kreatur -> wann sie ausbricht
-func plan_visits(rng: RandomNumberGenerator, freed: Dictionary, ai: bool, stairs: bool) -> Array:
-	var wanted := freed.duplicate()
-	if ai:
-		wanted["079"] = float(facility.run.breach)+60.0
-	if stairs and rng.randf()<0.35:
-		wanted["087"] = float(facility.run.breach)+90.0
-	var ids := wanted.keys()
-	ids.sort_custom(func(a,b): return wanted[a]<wanted[b])
-	# Erst die mit eigener Einheit, und Nine-Tailed Fox höchstens einmal
-	var own := ids.filter(func(id): return EXPERTS.has(id))
-	var other := ids.filter(func(id): return not EXPERTS.has(id))
-	while own.size()>(MOST if other.is_empty() else MOST-1):
-		own.remove_at(rng.randi_range(0,own.size()-1))
-	if not other.is_empty():
-		own.append(other[0])
-	own.sort_custom(func(a,b): return wanted[a]<wanted[b])
-	var out := []
-	var last := 0.0
-	for id: String in own:
-		var at := maxf(float(wanted[id])+rng.randf_range(30.0,65.0),last+28.0)
-		last = at
-		out.append({"at":at,"do":"unit","pick":number(Teams.UNITS,expert(id)[0]),"for":id})
-		if FRIENDS.has(id):
-			out.append({"at":at+rng.randf_range(10.0,50.0),"do":"group","pick":number(Teams.GROUPS,FRIENDS[id]),"for":id if id=="1360" else ""})
-	return out
+## Eine Kreatur ist draußen: Nach ein bis anderthalb Minuten ist jemand für sie da.
+func freed(id: String) -> void:
+	if _freed.has(id) or id in ["2521","1471"]:
+		return
+	_freed[id] = true
+	var at := maxf(facility.now()+randf_range(55.0,100.0),_soon+40.0)
+	_soon = at
+	facility.later(at-facility.now(),func():
+		if _visits<MOST and open_case(id):
+			_visits += 1
+			facility._happen({"do":"unit","pick":number(Teams.UNITS,next_unit(id)),"for":id}))
+
+
+## Welche Einheit als Nächstes: meistens dieselbe wie zuletzt, sonst die, die sich mit der Kreatur auskennt.
+func next_unit(id: String) -> String:
+	var run: Dictionary = facility.run
+	var last: Array = run.get("unit",[])
+	if last.is_empty() and run.get("fox",false):
+		return ANYONE[0]
+	if not last.is_empty() and open_case(last[1]) and randf()<SAME:
+		return last[0]
+	var old: String = last[0] if not last.is_empty() else ""
+	var name: String = expert(id)[0]
+	if name==ANYONE[0] and not run.get("fox",false) or name==old:
+		name = HUNTERS.filter(func(other): return other!=old).pick_random()
+	return name
+
+
+func came(name: String, id: String) -> void:
+	facility.run.unit = [name,id if id!="" else str(facility.run.get("unit",["",""])[1])]
+
+
+## Eine Einheit ohne besonderen Anlass. Ist noch etwas los, ist es meistens wieder die vom letzten Mal.
+func stray() -> void:
+	var run: Dictionary = facility.run
+	var last: Array = run.get("unit",[])
+	var pick := -1
+	if last.is_empty() and run.get("fox",false):
+		pick = number(Teams.UNITS,ANYONE[0])
+	elif not last.is_empty() and open_case(last[1]) and randf()<SAME:
+		pick = number(Teams.UNITS,last[0])
+	else:
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		pick = Teams.draw(rng,Teams.UNITS,[number(Teams.UNITS,ANYONE[0]),number(Teams.UNITS,last[0] if not last.is_empty() else "")])
+	facility._happen({"do":"unit","pick":pick,"for":last[1] if not last.is_empty() and open_case(last[1]) else ""})
+
+
+## Welche fremde Gruppe kommt. Chaos Insurgency: in jedem vierten Durchgang, alle anderen teilen sich den Rest.
+func next_group() -> Dictionary:
+	var run: Dictionary = facility.run
+	var chaos := number(Teams.GROUPS,"Chaos Insurgency")
+	var last: int = run.get("group",-1)
+	var loose: bool = _freed.keys().any(open_case)
+	var pick := -1
+	var job := ""
+	if last<0 and run.get("chaos",false):
+		pick = chaos
+	elif last>=0 and loose and randf()<SAME:
+		pick = last
+	else:
+		for id: String in FRIENDS:
+			if open_case(id) and randf()<0.5 and number(Teams.GROUPS,FRIENDS[id])!=last:
+				pick = number(Teams.GROUPS,FRIENDS[id])
+				job = id if id=="1360" else ""
+		if pick<0:
+			var rng := RandomNumberGenerator.new()
+			rng.randomize()
+			pick = Teams.draw(rng,Teams.GROUPS,[chaos,last])
+	run.group = pick
+	return {"do":"group","pick":pick,"for":job}
 
 
 ## Ist die Kreatur noch da? Sonst lohnt sich der Auftrag nicht.
@@ -278,13 +330,18 @@ func watch(delta: float) -> void:
 	for record in facility.cast():
 		if is_instance_valid(record.actor) and record.actor.health>0 and record.data.has("task") and record.data.side=="stiftung":
 			busy[record.data.task] = true
+	var breach := float(facility.run.get("breach",INF))
+	for id: String in ["079","087"]:
+		# Sitzen in keiner Zelle: Es fällt erst nach einer Weile auf, dass sie los sind.
+		if id in facility.run.get("four",[]) and facility.now()>breach+(40.0 if id=="079" else 70.0) and open_case(id):
+			freed(id)
 	for id: String in facility.run.get("cases",[]).duplicate():
 		if busy.has(id):
 			continue
 		facility.run.cases.erase(id)
-		if _saved.has(id) or not open_case(id):
+		if _visits>=MOST or not open_case(id):
 			continue
-		_saved[id] = true
-		var name: String = RESCUE[_saved.size()%2]
+		var name := next_unit(id)
 		facility.announce("lost",{"id":id,"who":name})
-		facility.later(randf_range(16.0,32.0),func(): facility._happen({"do":"unit","pick":number(Teams.UNITS,name),"for":id,"more":true}))
+		_visits += 1
+		facility.later(randf_range(16.0,32.0),func(): facility._happen({"do":"unit","pick":number(Teams.UNITS,name),"for":id}))

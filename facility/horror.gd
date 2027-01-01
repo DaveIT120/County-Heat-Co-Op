@@ -254,9 +254,9 @@ func announce(key: String, data: Dictionary) -> void:
 		"dark": text = "Störung im Hauptstromkreis."
 		"gas_soon": text = "Die leichte Zone wird in 60 Sekunden mit Gas gereinigt. Bitte verlassen Sie den Bereich."
 		"gas": text = "Reinigung läuft. Danke für Ihre Mitarbeit."
-		"nuke": text = "Der Sprengkopf ist scharf. Detonation in 90 Sekunden."
-		"nuke_soon": text = "Automatische Selbstzerstörung in 90 Sekunden."
-		"nuke_off": text = "Detonation abgebrochen."
+		"nuke": text = "Der Sprengkopf ist scharf. Detonation in 90 Sekunden."+_who(data)
+		"nuke_soon": text = "Automatische Selbstzerstörung in 90 Sekunden. Abschalten kann man sie nur unten im Silo."
+		"nuke_off": text = "Detonation abgebrochen."+_who(data)
 		"power": text = "Versorgungsbahn hat Strom."
 		"ai_on": text = "Guten Tag. Hier spricht 079. Ich habe jetzt die Kontrolle über diese Anlage."
 		"ai_door": text = "079 · Diese Türen bleiben zu."
@@ -268,6 +268,11 @@ func announce(key: String, data: Dictionary) -> void:
 		"lost": text = "ACHTUNG · Kein Kontakt mehr zum Trupp bei %s. „%s“ rückt nach." % [Response.label(data.id),data.who]
 		"rat_tot": text = "Ein Mitglied des Rates ist gefallen. Das ist nie passiert."
 	_queue.append([clip,text])
+
+
+func _who(data: Dictionary) -> String:
+	var by: String = data.get("by","")
+	return {"rat":" Befehl des O5-Rats.","spieler":"","auto":"","":""}.get(by," Das war: %s." % by)
 
 
 func _speak(delta: float) -> void:

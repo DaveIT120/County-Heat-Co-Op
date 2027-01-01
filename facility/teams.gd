@@ -103,7 +103,7 @@ const GROUPS := [
 	{"name":"Dr. Wondertainment","aim":"helfen","gifts":[&"flummi",&"stim_speed",&"smoke_grenade",&"flashbang"],"tier":2,"text":"Spielzeug mit Nebenwirkungen. Meint es nie böse.","tint":"#9539f9","guns":[&"flare_pistol"],"life":130,"speed":4.6,"count":[4,5],"traits":["spuk"],"mood":2},
 	{"name":"Three Moons Initiative","aim":"jagen","tier":3,"text":"Soldaten aus einer anderen Welt, die uns beschützen, ob wir wollen oder nicht.","tint":"#525252","guns":[&"minigun",&"silent_rifle"],"life":260,"speed":4.0,"count":[4,5],"traits":["elite","unsterblich","psi"],"mood":0},
 ]
-## Der Rat: nur wenn der Ratsbunker gewürfelt wurde (plan.gd CHANCE)
+## Der Rat: in drei von hundert Durchgängen (rat), dann gibt es auch den Ratsbunker (plan.gd)
 const COUNCIL := [
 	{"name":"O5-1","text":"Der Gründer. Eigentlich längst tot, nur Maschinen und Wille halten ihn aufrecht. Die anderen haben Angst vor ihm.","tint":"#5270fe","guns":[&"burst_carbine"],"life":700,"speed":4.0,"traits":["zap","elite"]},
 	{"name":"O5-2","text":"Die Nazarenerin. Trägt immer Handschuhe, damit keiner die Narben sieht. Biegt die Wirklichkeit.","tint":"#b074e6","guns":[&"silent_rifle"],"life":700,"speed":4.0,"traits":["psi"]},
@@ -147,6 +147,38 @@ const OBJECTS := [
 	{"id":"1471","name":"1471 · Der Begleiter","class":"EUCLID","tier":3,"heavy":false,"life":99999,"speed":0.0,"damage":65,"size":[0.3,2.3],"guest":true},
 	{"id":"131","name":"131 · Die Äuglein","class":"SAFE","tier":3,"heavy":false,"life":60,"speed":6.6,"damage":0,"size":[0.14,0.36],"guest":true},
 ]
+
+
+## Es sind immer genau vier, und jede ist gleich wahrscheinlich. 079, 087, 2521 und 1471 sitzen in keiner Zelle.
+const MANY := 4
+const PLACED := ["079","087","2521","1471"]
+## Kommen aus eigener Kraft nicht von der Stelle. Eine von den anderen muss dabei sein, sonst bricht keine aus.
+const STILL := ["035","009","822","990"]
+## Nur für Tests: diese statt der gewürfelten
+static var forced: Array = []
+
+
+## Die vier dieses Durchgangs. Hängt nur an der Zufallszahl, weil sich der Grundriss danach richtet (plan.gd).
+static func four(value: int) -> Array:
+	if not forced.is_empty():
+		return forced.duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([value,"vier"])
+	var all: Array = present().map(func(row): return row.id)+PLACED
+	while true:
+		var pool := all.duplicate()
+		var picks := []
+		for i in MANY:
+			picks.append(pool.pop_at(rng.randi_range(0,pool.size()-1)))
+		if picks.any(func(id): return id not in PLACED and id not in STILL):
+			return picks
+	return []
+
+
+static func rat(value: int) -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([value,"rat"])
+	return rng.randf()<0.03
 
 
 ## Eine Zeile nach Seltenheit ziehen: erst die Stufe, dann gleich verteilt darin.

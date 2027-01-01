@@ -55,7 +55,7 @@ func run() -> void:
 		for t in site.teslas: await stand(1,t[0]-t[1]); p._view_yaw = atan2(-float(t[1].x),-float(t[1].y)); await frames(20); await shot("tesla"); break
 		for h in site.holes: await stand(1,h); p._view_yaw = atan2(-float(site.holes[h].x),-float(site.holes[h].y)); await frames(20); await shot("loch"); break
 	# Kreaturen
-	f.run.objects = []; f.crew.clear(); await frames(5); f._events.clear(); var hall := Vector2i.ZERO
+	f.run.objects = []; f.crew.clear(); await frames(5); f._events.clear(); f._later.clear(); f.run.cells = {}; f.run.four = []; f.run.photo = false; f.run.listener = false; f.crew.response.reset(); var hall := Vector2i.ZERO
 	for i in site.rooms.size():
 		if site.kinds[i].kind in ["halt_a","lager","kantine","leer_a","halt_x"]: hall = site._near_floor(site.rooms[i].get_center()); break
 	if hall==Vector2i.ZERO: hall = site._near_floor(site.rooms[0].get_center())

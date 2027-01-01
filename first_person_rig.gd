@@ -1616,7 +1616,7 @@ func kick() -> void:
 	_kick_side = randf_range(-1.0, 1.0)
 	if _style in [&"bolt", &"lever"]:
 		_cycle = 0.0
-	if _surface.visible and _weapon_id not in [&"crossbow", &"flare_pistol"]:
+	if _surface.visible and _weapon_id not in [&"crossbow", &"flare_pistol"] and _style not in [&"launcher", &"flamethrower"]:
 		var outlet := _geometry.global_transform.translated_local(Vector3(0.035, 0.069, -0.095))
 		Debris.casing(_rig.get_parent(), outlet, _style in [&"pump", &"tube", &"break"], 0.85)
 

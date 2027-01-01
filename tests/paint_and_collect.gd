@@ -202,7 +202,7 @@ func run() -> void:
 	chat.player = p
 	chat._submit("/collector 1")
 	check(Book.found(GOLD) and p.gear.inventory.count(GOLD)==1 and not Book.found(&"vespers_hat"),"/collector 1: Goldrevolver")
-	chat._submit("/collector 2")
+	chat._submit("/collector %d" % (Book.entries("Sammlerstücke").find(&"vespers_hat")+1))
 	check(Book.found(&"vespers_hat") and p.gear.inventory.count(&"vespers_hat")==1 and market.clothing_unlocked(market.account(1),&"vespers_hat"),"/collector 2: Vespers Zylinder")
 	chat._submit("/collector 1")
 	check(p.gear.inventory.count(GOLD)==1,"Kein zweites Paar")

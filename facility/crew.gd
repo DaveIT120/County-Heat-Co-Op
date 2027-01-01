@@ -14,6 +14,9 @@ const Aims := preload("res://facility/aims.gd")
 const Kits := preload("res://facility/kits.gd")
 const Breeds := preload("res://facility/breeds.gd")
 const Response := preload("res://facility/response.gd")
+const Warhead := preload("res://facility/warhead.gd")
+## So nah darf jemand einer Kreatur kommen, die gerade die anderen befreit
+const AWAY := 10.0
 const KINDS := [&"anlage_forscher",&"anlage_objekt",&"anlage_einheit",&"anlage_gruppe",&"anlage_wache",&"anlage_rat",&"anlage_dklasse"]
 const HIT := {&"smg":9,&"bullpup":11,&"pistol":15,&"revolver":26,&"pump":30,&"tube":24,&"break":36,&"carbine":14,&"rifle":17,&"lever":28,&"bolt":44,&"belt":10,&"mounted":16}
 const CRY := {
@@ -61,6 +64,7 @@ var _open := {}
 var aims := Aims.new()
 var breeds := Breeds.new()
 var response := Response.new()
+var warhead := Warhead.new()
 var _peek := {}
 
 
@@ -71,6 +75,7 @@ func setup(owner: Node3D, home: Node3D) -> void:
 	aims.setup(world,facility,self)
 	breeds.setup(world,facility,self)
 	response.setup(world,facility,self)
+	warhead.setup(world,facility,self)
 	for kind: StringName in KINDS:
 		world.extras.brains[kind] = _think
 		world.extras.deaths[kind] = _dead
@@ -87,6 +92,7 @@ func clear() -> void:
 	_peek.clear()
 	_fallen.clear()
 	aims.reset()
+	warhead.reset()
 
 
 # ---------------------------------------------------------------- Aufstellen (Host)
@@ -201,9 +207,14 @@ func prisoner(level: int, at: Vector3, nature := "", gun := &"", old := {}) -> D
 
 
 func council(level: int, at: Vector3, row: Dictionary) -> void:
-	_spawn(&"anlage_rat","stiftung",level,at,row,{"id":"rat/"+str(row.name),"voice":["bodyguard","boss_2","boss_f"].pick_random()})
-	for record in squad(&"anlage_einheit","stiftung",level,at,Teams.UNITS[0],3):
-		record.data.stay = record.actor.global_position
+	var made := [_spawn(&"anlage_rat","stiftung",level,at,row,{"id":"rat/"+str(row.name),"voice":["bodyguard","boss_2","boss_f"].pick_random()})]
+	made.append_array(squad(&"anlage_einheit","stiftung",level,at,Teams.UNITS[0],3))
+	# Erst im Bunker, dann zu Fuß zum Sprengkopf
+	var wait := maxf(0.0,float(facility.run.get("breach",0.0))-facility.now())+randf_range(12.0,40.0)
+	for record in made:
+		if not record.is_empty():
+			warhead.set_off(record,"an",wait)
+			record.data.stay = record.actor.global_position
 
 
 # ---------------------------------------------------------------- Sehen, gehen, Türen
@@ -267,10 +278,11 @@ func _target(record: Dictionary, reach: float) -> Node3D:
 			if there<gap*sneaky and _clear(eye,player.global_position+Vector3.UP*0.45):
 				gap = there
 				best = player
-	for other in facility.near(actor.global_position,minf(reach,20.0)):
+	# Spieler sind auch nur Leute: Getroffen wird, wer am nächsten ist.
+	for other in facility.near(actor.global_position,reach if data.side=="objekt" else minf(reach,20.0)):
 		if other.actor==actor or other.actor.health<=0 or not _enemy(record,other.data.get("side","")) and not (data.side=="forscher" and other.data.get("nature","")=="wild") or aims.spares(record,other):
 			continue
-		var there := eye.distance_to(other.actor.global_position)+3.0
+		var there := eye.distance_to(other.actor.global_position)
 		if there<gap and _clear(eye,other.actor.global_position+Vector3.UP*1.3):
 			gap = there
 			best = other.actor
@@ -382,9 +394,11 @@ func _roam(record: Dictionary, delta: float) -> void:
 		if data.side=="objekt" and randf()<0.9:
 			# Kreaturen ziehen dorthin, wo noch jemand lebt
 			victims = facility.cast().filter(func(other): return other.actor.health>0 and other.data.get("side","") not in ["objekt","klein"] and int(other.data.level)==int(data.level) and other.actor.global_position.distance_to(record.actor.global_position)<110.0)
+			if not victims.is_empty() and not prey.is_empty() and randi()%(victims.size()+prey.size())<prey.size():
+				victims.clear()
 		if not victims.is_empty():
 			cell = there.somewhere(there.cell_of(victims.pick_random().actor.global_position),0,3)
-		elif not prey.is_empty() and data.side!="d" and randf()<float(facility.run.get("hunt",0.45)):
+		elif not prey.is_empty() and data.side!="d" and data.side!="klein" and randf()<float(facility.run.get("hunt",0.45)):
 			var player: Node3D = prey.pick_random()
 			cell = there.somewhere(there.cell_of(player.global_position),2,9)
 		if cell.x<0:
@@ -463,6 +477,9 @@ func _human(record: Dictionary, delta: float) -> void:
 			world.extras.stand(record,delta,"")
 			return
 		data.jailed = false
+	if data.has("bomb") and foe==null and not data.has("captive") and warhead.work(record,delta,now):
+		actor.response_look = Vector3.INF
+		return
 	if data.has("task") and response.work(record,delta,now,foe):
 		return
 	if data.side in ["d","forscher"] and aims.led(record,delta,now,foe):
@@ -750,8 +767,26 @@ func _next_player(record: Dictionary) -> CharacterBody3D:
 	return best
 
 
+## Der nächste Mensch, egal ob Spieler oder nicht
+func nearest_soul(record: Dictionary, reach: float) -> Node3D:
+	var at: Vector3 = record.actor.global_position
+	var best: Node3D = null
+	var gap := reach
+	for player: CharacterBody3D in facility.inside():
+		if player.health>0 and facility.level_at(player.global_position)==int(record.data.level) and at.distance_to(player.global_position)<gap:
+			gap = at.distance_to(player.global_position)
+			best = player
+	for other in facility.near(at,reach):
+		if other.actor.health>0 and _enemy(record,other.data.get("side","")) and other.data.side!="objekt" and int(other.data.level)==int(record.data.level) and at.distance_to(other.actor.global_position)<gap:
+			gap = at.distance_to(other.actor.global_position)
+			best = other.actor
+	return best
+
+
 func _cry(record: Dictionary) -> void:
 	var data: Dictionary = record.data
+	# 2521 hört auch ihnen zu (wonders.gd)
+	data.spoke = world.clock.seconds()
 	if randf()<0.55:
 		return
 	var list: Array = CRY.wache if record.kind==&"anlage_wache" else CRY.get(data.get("nature",""),CRY.d) if data.side=="d" else CRY.hilfe if int(data.mood)==1 else CRY.gruppe if record.kind==&"anlage_gruppe" else CRY.forscher if data.side=="forscher" else CRY.einheit
@@ -965,6 +1000,9 @@ func _object(record: Dictionary, delta: float) -> void:
 	if foe and foe.health<=0:
 		foe = null
 		data.foe = null
+	if foe and aims.freeing(record,now) and actor.global_position.distance_to(foe.global_position)>AWAY:
+		# Erst die anderen herausholen. Umgebracht wird nur, wer im Weg steht.
+		foe = null
 	var there := _feet(foe) if foe else Vector3.INF
 	var gap := actor.global_position.distance_to(there) if foe else INF
 	var kind := str(data.id).trim_prefix("objekt/")
@@ -1030,7 +1068,7 @@ func _object(record: Dictionary, delta: float) -> void:
 				_strike(record,foe,int(row.damage),0.8)
 				facility.noise(&"facility_crack",actor.global_position,20.0,0.0)
 				world.extras.stand(record,delta,"")
-			elif data.has("sound"):
+			elif data.has("sound") and not (foe==null and aims.freeing(record,now)):
 				# Läuft dorthin, wo es zuletzt etwas gehört hat, und schnüffelt dann herum
 				walk(record,delta,data.sound,float(row.speed),"")
 				if actor.global_position.distance_to(data.sound)<1.6:
@@ -1104,7 +1142,7 @@ func _all_eyes(record: Dictionary, delta: float, now: float) -> void:
 		elif now>float(data.get("sob",0.0)):
 			data.sob = now+randf_range(4.0,9.0)
 			facility.noise(&"facility_groan",actor.global_position,20.0,-6.0)
-		if not data.get("rage",false):
+		if not data.get("rage",false) and not aims.rampage(record,delta,now):
 			_corner(record,delta)
 		return
 	if data.has("victims"):
@@ -1204,12 +1242,12 @@ func _drowned(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap
 	var actor: Citizen = record.actor
 	var data: Dictionary = record.data
 	var prey: Node3D = foe
-	if not prey:
-		for player: CharacterBody3D in facility.inside():
-			if player.health>0 and facility.level_at(player.global_position)==int(data.level) and player.global_position.distance_to(actor.global_position)<38.0:
-				prey = player
-				there = _feet(player)
-				gap = actor.global_position.distance_to(there)
+	if not prey and not aims.freeing(record,now):
+		# Wände halten ihn nicht auf, also nimmt er den Nächsten, auch im Nebenraum.
+		prey = nearest_soul(record,38.0)
+		if prey:
+			there = _feet(prey)
+			gap = actor.global_position.distance_to(there)
 	if now<float(data.get("full",0.0)) or not prey:
 		_roam(record,delta)
 		return
@@ -1248,8 +1286,8 @@ func _hear(record: Dictionary, now: float) -> void:
 	for other in facility.near(here,16.0):
 		if other.actor.health>0 and _enemy(record,other.data.get("side","")) and other.data.side!="objekt":
 			var there := here.distance_to(other.actor.global_position)
-			if there<(16.0 if other.actor.armed else 7.0) and there+4.0<gap:
-				gap = there+4.0
+			if there<(16.0 if other.actor.armed else 9.0) and there<gap:
+				gap = there
 				best = other.actor
 	if best:
 		if not data.has("sound") and now>float(data.get("howl",0.0)):
@@ -1345,6 +1383,14 @@ func _mask(record: Dictionary, delta: float, now: float) -> void:
 		_mask_away(record,now)
 	elif now>float(data.giggle):
 		facility.noise(&"facility_laugh",actor.global_position,26.0,2.0)
+		var fool := nearest_soul(record,4.0)
+		if fool is Citizen and _clear(actor.global_position+Vector3.UP*0.4,fool.global_position+Vector3.UP):
+			# Auch andere heben gern etwas auf
+			data.fury = now+2.2
+			_flag(record,true)
+			data.erase("giggle")
+			fool.suffer(9999,actor.global_position,0)
+			return
 		data.giggle = INF
 		data.leave = now+1.8
 	elif now>float(data.get("leave",INF)):
@@ -1381,6 +1427,14 @@ func _nobody(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap:
 	var actor: Citizen = record.actor
 	var data: Dictionary = record.data
 	var home: Plan = facility.plan(int(data.level))
+	if foe is Citizen and gap>2.2 and now>float(data.get("trick",0.0)):
+		data.trick = now+randf_range(5.0,10.0)
+		# Steht auf einmal hinter ihm
+		var rear: Vector3 = there+foe.global_basis.z*1.2
+		if home.roomy(home.cell_of(rear)):
+			actor.global_position = Vector3(rear.x,home.base.y+0.03,rear.z)
+		facility.noise(&"facility_laugh",actor.global_position,40.0,2.0)
+		return
 	if foe and not foe is Citizen and now>float(data.get("trick",0.0)):
 		data.trick = now+randf_range(6.0,12.0)
 		var peer := foe.get_multiplayer_authority()
@@ -1404,7 +1458,8 @@ func _nobody(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap:
 				var cell := home.somewhere(home.cell_of(there),3,7)
 				if cell.x>=0:
 					facility.effect(peer,"text:KOPIE ERSTELLT",4.0)
-					object("610",int(data.level),home.place(cell))
+					# Sieht aus wie ein Häftling und ist keiner
+					prisoner(int(data.level),home.place(cell),"wild")
 			5:
 				world.characters._shove(peer,Vector3.UP*7.0,18)
 				facility.effect(peer,"text:SCHWERKRAFT: FEHLER",3.0)
@@ -1432,11 +1487,6 @@ func _dead(record: Dictionary, killer: int) -> void:
 	breeds.fallen(record,killer,at)
 	for loot: Array in data.get("sack",[]):
 		world.field_site.spawn_collectible(loot[0],loot[1],loot[2],at+Vector3(randf_range(-0.4,0.4),0.4,randf_range(-0.4,0.4)))
-	if data.get("staged",false):
-		_fallen.append([at,int(data.level),world.clock.seconds()])
-		if data.side=="stiftung" and randf()<0.12:
-			facility.drop(&"card_2",at)
-		return
 	if not str(data.id) in ["patient"] and data.side not in ["objekt","klein"]:
 		_fallen.append([at,int(data.level),world.clock.seconds()])
 		if _fallen.size()>14:

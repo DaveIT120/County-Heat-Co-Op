@@ -102,7 +102,7 @@ static func entries(tab: String) -> Array[StringName]:
 			result.append_array(Catalog.Valuables.MELEE.filter(func(id): return not Catalog.GADGETS.has(id))+Catalog.THROWN.keys())
 			_by_rarity(result)
 		"Aufsätze": result.assign(Catalog.PARTS.keys())
-		"Munition": result.assign(Catalog.AMMO.keys())
+		"Munition": result.assign(Catalog.AMMO.keys().filter(func(id): return id not in Catalog.UNSOLD))
 		"Kleidung":
 			result.assign(Outfits.ITEMS.keys().filter(func(id): return not Outfits.ITEMS[id].has("old")))
 			_by_rarity(result)

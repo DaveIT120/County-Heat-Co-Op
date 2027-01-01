@@ -132,6 +132,13 @@ func _ice(record: Dictionary, delta: float, now: float) -> void:
 	if now>float(data.get("creep",0.0)):
 		data.creep = now+(1.2 if facility.perils.ice.size()<7 else 4.2)
 		facility.perils.spread(int(data.level),record.actor.global_position)
+	if now>float(data.get("bite",0.0)):
+		# Wer auf dem Eis steht, friert fest und stirbt daran, egal wer.
+		data.bite = now+0.6
+		for other in facility.cast():
+			if other.actor.health>0 and other.data.get("side","") not in ["objekt","klein"] and other.data.get("task","")!="009" and facility.perils.on_ice(other.actor.global_position):
+				other.data.frozen = now+0.45
+				other.actor.suffer(14,record.actor.global_position,0)
 	if now>float(data.get("creak",0.0)):
 		data.creak = now+randf_range(6.0,13.0)
 		facility.noise(&"facility_ice",record.actor.global_position,40.0,0.0)
@@ -175,7 +182,7 @@ func _ball(record: Dictionary, delta: float, now: float) -> void:
 	if now<float(data.get("loud",0.0)):
 		world.extras.stand(record,delta,"")
 		return
-	var friend := crew._next_player(record) as CharacterBody3D
+	var friend: Node3D = crew.nearest_soul(record,12.0 if crew.aims.freeing(record,now) else 32.0)
 	var gap := at.distance_to(friend.global_position) if friend else INF
 	if gap>32.0 or now<float(data.get("rest",0.0)) or crew.response.bound(data):
 		crew._roam(record,delta)
@@ -353,7 +360,7 @@ func fallen(record: Dictionary, killer: int, at: Vector3) -> void:
 		elif data.id=="klein/3199e":
 			facility.noise(&"facility_gurgle",at,18.0,0.0)
 		return
-	if data.side=="objekt" or killer>0 or data.get("staged",false):
+	if data.side=="objekt" or killer>0:
 		return
 	for other in facility.near(at,2.6):
 		if other.actor.health<=0:
@@ -465,10 +472,13 @@ func _dreamer(record: Dictionary, delta: float, now: float) -> void:
 		if now<float(data.away) or now<float(facility.run.get("breach",INF)):
 			return
 		var awake: Array = facility.inside().filter(func(player): return player.health>0 and facility.level_at(player.global_position)==int(data.level) and not facility.perils.asleep(player.get_multiplayer_authority()))
+		for other in facility.cast():
+			if other.actor.health>0 and int(other.data.level)==int(data.level) and other.data.get("side","") not in ["objekt","klein"] and now>float(other.data.get("frozen",0.0)):
+				awake.append(other.actor)
 		if awake.is_empty():
 			data.away = now+5.0
 			return
-		var victim: CharacterBody3D = awake.pick_random()
+		var victim: Node3D = awake.pick_random()
 		for attempt in 14:
 			var cell := there.somewhere(there.cell_of(victim.global_position),3,6)
 			if cell.x>=0 and not there.door_at.has(cell) and crew._clear(there.place(cell)+Vector3.UP*1.6,victim.global_position+Vector3.UP*0.5):
@@ -480,7 +490,7 @@ func _dreamer(record: Dictionary, delta: float, now: float) -> void:
 				return
 		data.away = now+4.0
 		return
-	var near := crew._next_player(record) as CharacterBody3D
+	var near: Node3D = crew.nearest_soul(record,30.0)
 	if near:
 		var to: Vector3 = near.global_position-actor.global_position
 		actor.rotation.y = lerp_angle(actor.rotation.y,atan2(-to.x,-to.z),minf(1.0,delta*2.0))
@@ -489,8 +499,16 @@ func _dreamer(record: Dictionary, delta: float, now: float) -> void:
 		return
 	var viewer: CharacterBody3D = crew._watched(actor.global_position+Vector3.UP*1.7,0.93,17.0)
 	data.stare = maxf(0.0,float(data.get("stare",0.0))+(delta if viewer else -delta*0.5))
-	var victim: CharacterBody3D = viewer if viewer and float(data.stare)>1.3 else near if near and near.global_position.distance_to(actor.global_position)<3.4 else null
-	if victim:
+	var victim: Node3D = viewer if viewer and float(data.stare)>1.3 else near if near and near.global_position.distance_to(actor.global_position)<3.4 else null
+	if victim is Citizen:
+		# Schläft im Stehen ein. Beim zweiten Mal wacht er nicht mehr auf.
+		var soul: Dictionary = world.extras.all.get(int(victim.get_meta("extra",-1)),{})
+		if not soul.is_empty() and now>float(soul.data.get("frozen",0.0)):
+			soul.data.frozen = now+6.0
+			facility.noise(&"facility_dream",victim.global_position,20.0,0.0)
+			victim.suffer(70,actor.global_position,0)
+		data.gone = minf(float(data.gone),now+1.1)
+	elif victim:
 		var peer := victim.get_multiplayer_authority()
 		var nights: Dictionary = data.get_or_add("nights",{})
 		nights[peer] = int(nights.get(peer,0))+1

@@ -6,6 +6,7 @@ var sips_left := 0
 var sip_time := 0.0
 
 const Inventory := preload("res://field_inventory.gd")
+const Storm := preload("res://storm_gun.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Play := preload("res://county_play_settings.gd")
 const ActionBox := preload("res://action_box.gd")
@@ -53,6 +54,7 @@ var _seen: Dictionary = {}
 var _fire_delay := 0.0
 ## Schüsse, die von einer Salve noch kommen, und Drehzahl der Minigun (0 bis 1).
 var _salvo := 0
+var _beats := 0
 var spin := 0.0
 var _take_pressed := false
 var _fire_pressed := false
@@ -1589,7 +1591,14 @@ func _fire() -> void:
 		_play_sound(&"latch")
 		notice("Magazine empty")
 		return
-	if not player.godmode:
+	if weapon_id==&"arc_thrower":
+		# Eine Ladung reicht für viele Stöße
+		_beats += 1
+		if _beats>=Storm.BEATS:
+			_beats = 0
+			if not player.godmode:
+				loaded -= 1
+	elif not player.godmode:
 		loaded -= 1
 	var accuracy: float = spec.spread * Catalog.sight_accuracy(attachments.sight)
 	if _aiming:
@@ -1607,7 +1616,7 @@ func _fire() -> void:
 		player.hold_shooting_heading()
 	site.fire(player, accuracy, weapon_id, attachments.barrel == &"suppressor")
 	rig.kick()
-	var kick := 0.012 if attachments.barrel == &"brake" else (0.047 if spec.pellets > 1 else 0.030)
+	var kick := 0.0015 if weapon_id==&"arc_thrower" else 0.012 if attachments.barrel == &"brake" else (0.047 if spec.pellets > 1 else 0.030)
 	kick *= site.get_parent().stims.spread()
 	player.camera.rotation.x = minf(player.camera.rotation.x + kick, player.MAX_PITCH)
 	if player.lean>0.0:

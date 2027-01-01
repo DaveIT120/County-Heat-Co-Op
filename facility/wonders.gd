@@ -40,6 +40,10 @@ var _turn := 0.0
 var _heading := 0.0
 var _card: Control
 var _clip := 0
+var _ear := 0.0
+var _follows := 0.0
+var _near := 0
+var _marked: Variant = null
 
 
 func setup(owner: Node3D, home: Node3D) -> void:
@@ -58,16 +62,20 @@ func reset() -> void:
 	_stage = 0
 	_photo = randf_range(50.0,90.0)
 	_turn = 0.0
+	_ear = 0.0
+	_follows = 0.0
+	_marked = null
 	if is_instance_valid(_card):
 		_card.queue_free()
 
 
 ## Beim Auswürfeln (Host): was es in diesem Durchgang gibt
 func roll(run: Dictionary, rng: RandomNumberGenerator) -> void:
-	run.ai = "an" if facility.plan(1).spots.has("ai") and rng.randf()<0.8 else ""
+	var four: Array = run.get("four",[])
+	run.ai = "an" if facility.plan(1).spots.has("ai") and "079" in four else ""
 	run.dial = rng.randi_range(0,4)
-	run.photo = Beast.has_model("1471") and rng.randf()<0.25
-	run.listener = Beast.has_model("2521") and rng.randf()<0.3
+	run.photo = Beast.has_model("1471") and "1471" in four
+	run.listener = Beast.has_model("2521") and "2521" in four
 
 
 # ---------------------------------------------------------------- Lärm
@@ -189,6 +197,8 @@ func _host(delta: float) -> void:
 			_scheme()
 	if facility.run.get("listener",false):
 		_listen()
+	if facility.run.get("photo",false):
+		_haunt()
 
 
 # ---------------------------------------------------------------- Tesla-Tore
@@ -588,8 +598,21 @@ func climb(record: Dictionary, delta: float, now: float) -> void:
 
 ## Wer zu viel redet, wird abgeholt.
 func _listen() -> void:
-	if facility.crew.locals().any(func(record): return record.data.get("id","")=="objekt/2521"):
+	if facility.now()<_ear or facility.cast().any(func(record): return record.data.get("id","")=="objekt/2521"):
 		return
+	for record in facility.cast():
+		# Wer von den anderen laut ist, wird genauso geholt.
+		if record.actor.health>0 and _person(record) and facility.now()-float(record.data.get("spoke",-99.0))<0.6 and randf()<0.03:
+			var site: Plan = facility.plan(1)
+			var spot := site.somewhere(site.cell_of(record.actor.global_position),3,6)
+			if spot.x>=0:
+				var hunter: Dictionary = facility.crew.object("2521",1,site.place(spot))
+				if not hunter.is_empty():
+					hunter.data.soul = record.actor
+					hunter.data.quiet = facility.now()+14.0
+					_ear = facility.now()+randf_range(25.0,50.0)
+					facility.noise(&"facility_static",hunter.actor.global_position,50.0,4.0)
+				return
 	for player: CharacterBody3D in facility.inside():
 		var peer := player.get_multiplayer_authority()
 		if player.health>0 and facility.level_at(player.global_position)==1 and float(chatter.get(peer,0.0))>3.2:
@@ -610,6 +633,22 @@ func _listen() -> void:
 func hunt_voice(record: Dictionary, delta: float, now: float) -> void:
 	var actor: Node3D = record.actor
 	var data: Dictionary = record.data
+	if data.has("soul"):
+		var soul: Variant = data.soul
+		if not is_instance_valid(soul) or soul.health<=0 or now>float(data.quiet):
+			facility.noise(&"facility_static",actor.global_position,30.0,0.0)
+			facility.dismiss(record.id)
+			return
+		var way: Vector3 = (soul.global_position-actor.global_position).slide(Vector3.UP)
+		var pace := way.limit_length(4.6*delta)
+		actor.global_position += pace
+		actor.rotation.y = lerp_angle(actor.rotation.y,atan2(-way.x,-way.z),minf(1.0,delta*6.0))
+		record.label = ""
+		actor.pose(delta,pace,"",false)
+		if way.length()<1.2:
+			soul.suffer(9999,actor.global_position,0)
+			data.quiet = 0.0
+		return
 	var prey := world.players.get_node_or_null(str(data.get("prey",0))) as CharacterBody3D
 	if not prey or prey.health<=0 or facility.level_at(prey.global_position)!=int(data.level) or now>float(data.quiet):
 		facility.noise(&"facility_static",actor.global_position,30.0,0.0)
@@ -632,6 +671,28 @@ func hunt_voice(record: Dictionary, delta: float, now: float) -> void:
 
 
 # ---------------------------------------------------------------- 1471
+
+func _person(record: Dictionary) -> bool:
+	return record.data.get("side","") not in ["objekt","klein","gruppe/049"] and int(record.data.get("level",0))==1 and not record.data.get("jailed",false)
+
+
+## Alle anderen bekommen auch Fotos. Beim dritten steht es direkt hinter ihnen.
+func _haunt() -> void:
+	var now: float = facility.now()
+	if now<_follows or now<float(facility.run.get("breach",INF))+30.0:
+		return
+	_follows = now+randf_range(18.0,34.0)
+	if not is_instance_valid(_marked) or _marked.health<=0:
+		var all: Array = facility.cast().filter(func(record): return record.actor.health>0 and _person(record))
+		_marked = all.pick_random().actor if not all.is_empty() else null
+		_near = 0
+		return
+	_near += 1
+	facility.noise(&"facility_ping",_marked.global_position,18.0,-2.0)
+	if _near>=3:
+		facility.noise(&"facility_sting_2",_marked.global_position,26.0,2.0)
+		_marked.suffer(9999,_marked.global_position+_marked.global_basis.z,0)
+
 
 ## Fotos vom eigenen Rücken. Wer sich danach schnell umdreht, sieht es kurz und hat es ein Stück vertrieben. Wer nicht
 ## hinsieht, bekommt das nächste Foto, und darauf steht es näher.

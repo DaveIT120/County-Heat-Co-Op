@@ -70,6 +70,16 @@ func run() -> void:
 	if host: check(await until(func(): return not f.perils._ill.has(mate),5.0),"Host weiß von der Heilung"); f.perils.dream(mate,f.plan(1).place(f.plan(1).spots.spawn[1]),1)
 	else: check(await until(func(): return f.perils._dream>0.0,6.0),"Gast träumt"); check(await until(func(): return f.perils._dream<=0.0 and not f._busy,20.0),"und wacht auf")
 	await meet("traum")
+	# Sprengkopf und Blitzwerfer vom Gast aus
+	if host:
+		check(await until(func(): return f.run.armed,20.0) and f.run.by=="spieler","Gast macht den Sprengkopf scharf"); await create_timer(1.5).timeout; f.set_armed(false,"rat"); await meet("bombe")
+		var low: Object = f.plan(2); var big: Dictionary = f.crew.object("682",2,low.place(low.spots.storm+Vector2i(-1,-2))); big.data.frozen = INF; await create_timer(0.5).timeout; var life: int = big.actor.health; await meet("ziel"); check(await until(func(): return big.actor.health<life-500,15.0),"Blitze des Gasts treffen beim Host (%d von %d)" % [big.actor.health,life]); f.crew.clear()
+	else:
+		var low: Object = f.plan(2); f._place(p,2,low.place(low.spots.storm+Vector2i(0,1))+Vector3.UP*0.95,0.0); p.input_enabled = true
+		check(await until(func(): return w.field_site._pickups.values().any(func(x): return is_instance_valid(x) and x.item==&"arc_thrower" and x.global_position.distance_to(low.place(low.spots.storm))<1.5),12.0),"Gast sieht den Blitzwerfer liegen"); f._place(p,2,low.place(low.spots.warhead)+Vector3.UP*0.95,0.0); await create_timer(0.3).timeout; f.act(p,"arm"); check(await until(func(): return f.run.armed and f.run.nuke-f.now()<91.0,6.0),"Zünder läuft beim Gast"); await meet("bombe"); check(await until(func(): return not f.run.armed,6.0),"und ist wieder aus")
+		await meet("ziel"); p.gear.receive_stack(&"arc_thrower",1,{"loaded":3,"parts":p.gear.Catalog.factory_parts(&"arc_thrower")}); p.gear.equip_weapon(&"arc_thrower"); f._place(p,2,low.place(low.spots.storm+Vector2i(0,1))+Vector3.UP*0.95,0.0); await create_timer(1.5).timeout
+		var to: Vector3 = low.place(low.spots.storm+Vector2i(-1,-2))+Vector3.UP*0.9-p.camera.global_position; p._view_yaw = atan2(-to.x,-to.z); p.camera.rotation.x = atan2(to.y,Vector2(to.x,to.z).length()); await create_timer(0.1).timeout; Input.action_press("fire"); await create_timer(4.0).timeout; Input.action_release("fire"); f._place(p,1,f.plan(1).place(f.plan(1).spots.spawn[1])+Vector3.UP*0.95,0.0)
+	await meet("blitz")
 	if host: f.perils.tell(&"_melt",[f.perils.ice.keys()])
 	if host: f.crew.clear(); f.effect(mate,"kopf",3.0); f.drag_under(mate,f.plan(1).place(f.plan(1).spots.spawn[0]),5)
 	else: check(await until(func(): return f.horror._flip>0.0,8.0),"Wirkung trifft den Gast"); await create_timer(3.0).timeout; p.godmode = false; p.health = 5; p.apply_damage(500,p.global_position); await until(func(): return f.again.visible,5.0); var same: int = f.run.id; f.again.choose("nochmal"); check(await until(func(): return p.health>0 and f.here==1 and p.input_enabled,15.0) and f.run.id==same,"Gast: Nochmal bringt ihn zurück in denselben Ausbruch"); await until(func(): return not p.invulnerable(),15.0); p.health = 5; p.apply_damage(500,p.global_position); await until(func(): return f.again.visible,5.0); f.again.choose("heim"); check(await until(func(): return f.here==0 and p.health>0,20.0),"Gast stirbt und wacht draußen auf")

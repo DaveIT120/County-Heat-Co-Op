@@ -38,7 +38,7 @@ func run() -> void:
 		if site.spots.has("manhole") and site.kinds.any(func(row): return row.kind in ["kantine","leer_a","blut"]) and not "hart" in f.run.twists and not "schwarm" in f.run.twists: break
 	print("   Lagen ",f.run.twists," Eingänge ",["gate","train","manhole"].filter(func(k): return site.spots.has(k)))
 	check(f.crew.locals().filter(func(r): return r.kind==&"anlage_forscher").size()>=1,"Forscher in der Anlage: %d" % f.crew.locals().filter(func(r): return r.kind==&"anlage_forscher").size())
-	f._events.clear(); f.run.breach = f.now()-60.0; f.run.nuke = INF; f.run.hunt = 0.0
+	f._events.clear(); f._later.clear(); f.run.cells = {}; f.run.four = []; f.run.photo = false; f.run.listener = false; f.run.breach = f.now()-60.0; f.run.nuke = INF; f.run.hunt = 0.0
 	hall = site._near_floor(site.rooms[0].get_center())
 	# Ein Raum mit Platz, weit genug von jedem Ausgang, damit niemand nebenbei entwischt
 	var wide := -1
@@ -74,7 +74,7 @@ func run() -> void:
 	await clear(); f.rope.tie(1,0); await stand(hall); p.health = 100; guard = f.crew.guard(1,near(3)); doc = f.crew.scientist(1,near(1)); await frames(10); doc.actor.last_attacker = 1; doc.actor.suffer(9999,p.global_position,1); await frames(10); check(f.crew.aims.threat(p),"Forscher vor Zeugen umgebracht: jetzt wird geschossen"); check(await until(func(): return p.health<100 and not p.tumbling(),25.0),"und getroffen"); p.godmode = true; f.crew.aims.reset()
 	# Abgeführt
 	await clear(); f.rope.tie(1,0); await stand(hall); f.rope._safe.clear(); guard = f.crew.guard(1,near(1)); check(await until(func(): return f.rope.holds(1),25.0),"wieder gefesselt"); var away := await until(func(): return f.here==0 and not f._busy,160.0); check(away,"am Ausgang ist man draußen, ohne Beute"); await frames(200)
-	f.start_run(start); f._events.clear(); site = f.plan(1); f.run.breach = f.now()-60.0; f.run.nuke = INF
+	f.start_run(start); f._events.clear(); f._later.clear(); f.run.cells = {}; f.run.four = []; f.run.photo = false; f.run.listener = false; site = f.plan(1); f.run.breach = f.now()-60.0; f.run.nuke = INF
 	# Leute rennen
 	await stand(hidden); await clear(); var fast: Dictionary = f.crew.prisoner(1,near(1),"angst"); f.crew.object("682",1,near(3)); var top := 0.0; var last: Vector3 = fast.actor.global_position
 	for i in 16:
@@ -98,12 +98,12 @@ func run() -> void:
 		var lead: Array = ci.filter(func(r): return r.data.has("guest"))
 		if not lead.is_empty() and p.global_position.distance_to(lead[0].actor.global_position)>3.5: p.teleport_on_foot(lead[0].actor.global_position+Vector3(0,0.95,0))
 		return f.here==0 and not f._busy,160.0); check(out,"und bringt ihn hinaus"); await frames(200)
-	f.start_run(start); f._events.clear(); site = f.plan(1); f.run.breach = f.now()-60.0; f.run.nuke = INF; await stand(hidden); await clear()
+	f.start_run(start); f._events.clear(); f._later.clear(); f.run.cells = {}; f.run.four = []; f.run.photo = false; f.run.listener = false; site = f.plan(1); f.run.breach = f.now()-60.0; f.run.nuke = INF; await stand(hidden); await clear()
 	# Kreaturen im Rudel
 	var a: Dictionary = f.crew.object("682",1,near(1)); var b: Dictionary = f.crew.object("610",1,site.place(site.somewhere(hall,8,14))); guard = f.crew.guard(1,near(3)); check(await until(func(): return b.data.has("goal") and a.data.has("rally"),12.0),"Rudel wird gerufen")
 	await clear(); f._receive_run(f.run,{1:{},2:{},3:{},4:{}},true); site = f.plan(1); await stand(hidden)
 	if not site.chambers.is_empty():
-		var cage: Dictionary = site.doors[site.chambers[0].door]; a = f.crew.object("682",1,site.place(cage.cell)-Vector3(cage.way.x,0,cage.way.y)*3.0); check(await until(func(): return f.opened[1].get(cage.id,"")=="kaputt",60.0),"682 bricht die Zelle eines anderen auf")
+		var cage: Dictionary = site.doors[site.chambers[0].door]; f.run.cells[cage.id] = "610"; a = f.crew.object("682",1,site.place(cage.cell)-Vector3(cage.way.x,0,cage.way.y)*3.0); check(await until(func(): return f.opened[1].get(cage.id,"")=="kaputt",60.0),"682 bricht die Zelle eines anderen auf")
 	# Interessen der Gruppen
 	f._receive_run(f.run,{1:{},2:{},3:{},4:{}},true); site = f.plan(1); await stand(hidden); await clear()
 	for row in Teams.GROUPS: if not str(row.get("aim","")) in ["jagen","freilassen","sammeln","maschine","opfern","befreien","helfen"]: check(false,"%s hat kein Ziel" % row.name)

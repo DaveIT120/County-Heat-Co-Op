@@ -6,6 +6,7 @@ extends Node3D
 const Props := preload("res://prop_mesh.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Sounds := preload("res://field_audio.gd")
+const Storm := preload("res://storm_gun.gd")
 const Gore := preload("res://county_gore.gd")
 const Fixture := preload("res://city_fixture.gd")
 const PUFFS := 700
@@ -681,6 +682,17 @@ func flame(peer: int, from: Vector3, way: Vector3) -> void:
 		var drop := _ray(from+way*7.0,from+way*7.0+Vector3.DOWN*4.0)
 		if not drop.is_empty():
 			ignite(drop.position,peer,randf_range(3.0,6.0))
+
+
+## Blitzwerfer, siehe storm_gun.gd
+func storm(peer: int, from: Vector3, way: Vector3) -> void:
+	Storm.fire(self,peer,from,way)
+
+
+@rpc("authority","call_remote","unreliable")
+func _show_storm(peer: int, line: PackedVector3Array) -> void:
+	if line.size()>1 and _near_view(line[0],90.0):
+		Storm.show(self,peer,line)
 
 
 var _roared := 0

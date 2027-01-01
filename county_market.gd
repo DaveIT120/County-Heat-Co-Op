@@ -778,7 +778,7 @@ func _request_buy(item: StringName) -> void:
 func _buy(peer: int, item: StringName) -> void:
 	var player: CharacterBody3D = world.field_site._pickup_player(peer)
 	var stocked := Catalog.WEAPONS.has(item) or Catalog.PARTS.has(item) or Catalog.AMMO.has(item) or Catalog.THROWN.has(item) or MEDICINE.has(item)
-	if not player or player.health <= 0 or not stocked or not _in_gun_store(player) or not keeper_alive():
+	if not player or player.health <= 0 or not stocked or item in Catalog.UNSOLD or not _in_gun_store(player) or not keeper_alive():
 		return
 	var wallet := account(peer)
 	if level(peer)>=weapon_level(item):
