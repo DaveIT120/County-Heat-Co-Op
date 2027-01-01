@@ -34,6 +34,8 @@ const FRIENDS := {"1360":"Anderson Robotics","217":"Church of the Broken God"}
 ## Was eine Kreatur in die Welt setzt, gehört mit zum Auftrag
 const YOUNG := {"822":"klein/822k","3199":"klein/3199e"}
 const MOST := 5
+## Länger als so viele Sekunden nach dem Ausbruch wartet keine Einheit
+const PATIENCE := 300.0
 
 var world: Node3D
 var facility: Node3D
@@ -76,17 +78,35 @@ static func label(id: String) -> String:
 	return {"079":"079 · Der Rechner","087":"087 · Das Treppenhaus"}.get(id,id)
 
 
+## Solange noch Zellen zu sind und eine freie Kreatur sie aufbrechen kann, rückt keine Einheit an. Sonst wäre die erste
+## gefangen, bevor sie die anderen herausgeholt hat.
+func waits() -> bool:
+	var run: Dictionary = facility.run
+	if facility.now()>float(run.get("breach",0.0))+PATIENCE or not run.get("cells",{}).keys().any(func(door): return not facility.is_open(1,door)):
+		return false
+	return crew.locals().any(func(record): return is_instance_valid(record.actor) and record.actor.health>0 and crew.aims.freeing(record,facility.now()))
+
+
+func _send(id: String) -> void:
+	if waits():
+		facility.later(6.0,_send.bind(id))
+		return
+	if facility.now()<_soon:
+		facility.later(_soon-facility.now()+0.1,_send.bind(id))
+		return
+	if _visits<MOST and open_case(id):
+		_soon = facility.now()+40.0
+		_visits += 1
+		facility._happen({"do":"unit","pick":number(Teams.UNITS,next_unit(id)),"for":id})
+
+
 ## Eine Kreatur ist draußen: Nach ein bis anderthalb Minuten ist jemand für sie da.
 func freed(id: String) -> void:
 	if _freed.has(id) or id in ["2521","1471"]:
 		return
 	_freed[id] = true
-	var at := maxf(facility.now()+randf_range(55.0,100.0),_soon+40.0)
-	_soon = at
-	facility.later(at-facility.now(),func():
-		if _visits<MOST and open_case(id):
-			_visits += 1
-			facility._happen({"do":"unit","pick":number(Teams.UNITS,next_unit(id)),"for":id}))
+	_soon = maxf(_soon,facility.now()+55.0)
+	facility.later(randf_range(55.0,100.0),_send.bind(id))
 
 
 ## Welche Einheit als Nächstes: meistens dieselbe wie zuletzt, sonst die, die sich mit der Kreatur auskennt.

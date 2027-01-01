@@ -582,14 +582,6 @@ func _mischief(record: Dictionary, delta: float, nature: String, now: float) -> 
 				world.extras.stand(record,delta,"")
 				actor.rotation.y += delta*5.0
 				return
-		"held":
-			var friend := _next_player(record)
-			if friend and here.distance_to(friend.global_position)<34.0:
-				if here.distance_to(_feet(friend))>3.6:
-					walk(record,delta,_feet(friend),6.0 if here.distance_to(_feet(friend))>8.0 else 4.2,"")
-				else:
-					world.extras.stand(record,delta,"")
-				return
 		"petze":
 			var victim := _next_player(record)
 			if victim and now>float(data.get("tattle",0.0)) and here.distance_to(victim.global_position)<15.0 and _clear(here+Vector3.UP*1.5,victim.global_position+Vector3.UP*0.45):
@@ -696,7 +688,8 @@ func _leave(record: Dictionary, delta: float, there: Plan, now: float) -> void:
 		facility.dismiss(record.id)
 
 
-## Was herumliegt, wird mitgenommen. Findet einer eine Waffe, hat er sie danach in der Hand, und manchen steigt das zu Kopf.
+## Meistens lassen sie liegen, was herumliegt (data.itch: wie oft nicht). Wer dem Spieler folgt, nimmt nur Waffen und Munition.
+## Eine zweite Waffe nimmt keiner. Findet einer eine Waffe, hat er sie danach in der Hand, und manchen steigt das zu Kopf.
 func _grab(record: Dictionary, delta: float, now: float) -> bool:
 	var actor: Citizen = record.actor
 	var data: Dictionary = record.data
@@ -709,10 +702,13 @@ func _grab(record: Dictionary, delta: float, now: float) -> bool:
 			data.envy = now+14.0
 			world.extras.say(record,CRY.neid.pick_random(),2.6)
 	var site: Node3D = facility.site_node()
+	var ours: bool = data.has("party")
+	var held: bool = data.get("armed",false) or data.get("tool",&"")!=&""
 	if not data.has("prize") or not site._pickups.has(data.prize):
 		data.erase("prize")
 		if now<float(data.get("sniff",0.0)):
 			return false
+		var passed: Dictionary = data.get_or_add("passed",{})
 		data.sniff = now+1.5
 		var gap := 24.0 if greedy else 13.0
 		for id: StringName in site._pickups:
@@ -721,7 +717,13 @@ func _grab(record: Dictionary, delta: float, now: float) -> bool:
 				continue
 			var far := thing.global_position.distance_to(here)
 			var gun: bool = Catalog.WEAPONS.has(thing.item) or thing.item in FISTS
-			if far<gap and (greedy or gun and not data.get("armed",false) or data.get("sack",[]).size()<6) and _clear(here+Vector3.UP*1.4,thing.global_position+Vector3.UP*0.3):
+			if far>=gap or gun and held or ours and not gun and not Catalog.AMMO.has(thing.item) or not gun and data.get("sack",[]).size()>=6 or passed.has(id) and not (ours and passed[id]):
+				continue
+			if _clear(here+Vector3.UP*1.4,thing.global_position+Vector3.UP*0.3):
+				# Einmal hingesehen, einmal entschieden
+				if not ours and randf()>float(data.get("itch",0.25 if greedy else 0.07)):
+					passed[id] = true
+					continue
 				gap = far
 				data.prize = id
 				data.prize_until = now+9.0
@@ -745,7 +747,7 @@ func _grab(record: Dictionary, delta: float, now: float) -> bool:
 		world.extras.say(record,CRY.gierig.pick_random(),2.6)
 	if not data.get("armed",false) and (Catalog.WEAPONS.has(item) or item in FISTS):
 		var nature: String = data.get("nature","")
-		if nature!="held" and randf()<(0.30 if nature in ["gierig","wahn"] else 0.14):
+		if nature!="held" and not ours and randf()<(0.30 if nature in ["gierig","wahn"] else 0.14):
 			nature = "wild"
 		data.sack = data.sack.filter(func(loot): return loot[0]!=item)
 		var fresh := prisoner(int(data.level),here,nature,item,record)

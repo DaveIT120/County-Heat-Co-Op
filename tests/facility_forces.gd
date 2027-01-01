@@ -54,11 +54,12 @@ func run() -> void:
 	check(wrong==0 and count.size()==24 and low>0.145 and high<0.190,"immer vier verschiedene, alle gleich wahrscheinlich (%d Arten, %.1f bis %.1f %%)" % [count.size(),low*100,high*100]); check(absf(council/float(n)-0.03)<0.006,"Rat in %.1f %% der Durchgänge" % (council*100.0/n))
 	var bad := []; var two := 0; var twisted := 0; var fox := 0; var chaos := 0; var silo := 0; var runs := 60
 	for s in runs:
-		f.start_run(500+s); site = f.plan(1); var here: Array = f.crew.locals().filter(func(r): return r.data.side=="objekt").map(func(r): return r.data.id.trim_prefix("objekt/"))
+		await frames(2); f.start_run(500+s); site = f.plan(1); var here: Array = f.crew.locals().filter(func(r): return r.data.side=="objekt").map(func(r): return r.data.id.trim_prefix("objekt/"))
 		var want: Array = f.run.four.filter(func(id): return id not in Teams.PLACED); var others: Array = f.run.four.filter(func(id): return id in Teams.PLACED)
 		if not "schwarm" in f.run.twists and (here.size()!=want.size() or want.any(func(id): return id not in here)) or site.spots.has("ai")!=("079" in others) or site.spots.has("stairs")!=("087" in others) or f.run.photo!=("1471" in others) or f.run.listener!=("2521" in others): bad.append([s,f.run.four,here])
 		if f._events.any(func(e): return e.do=="fallen") or f.crew.locals().any(func(r): return r.actor.health<=0): bad.append([s,"Leiche"])
-		var halts: Array = f._events.filter(func(e): return e.do=="halt"); two += int(halts.size()==2); twisted += int(not f.run.twists.is_empty()); fox += int(f.run.fox); chaos += int(f.run.chaos); silo += int(site.spots.has("silo"))
+		var timers: Array = f._events.filter(func(e): return e.do=="halt"); var halts: Array = timers.filter(func(e): return e.at<f.run.breach+5.0); if timers.size()!=f.run.cells.size() or timers.any(func(e): return e.at>f.run.breach+280.1): bad.append([s,"Zeitschaltung"])
+		two += int(halts.size()==2); twisted += int(not f.run.twists.is_empty()); fox += int(f.run.fox); chaos += int(f.run.chaos); silo += int(site.spots.has("silo"))
 		if halts.is_empty() or f.run.twists.size()>1 or absf(halts[0].at-f.run.breach)>0.01 or not "sofort" in f.run.twists and halts.size()>2: bad.append([s,halts.size(),f.run.twists])
 	check(bad.is_empty() and silo==runs,"60 Durchgänge: genau vier Kreaturen, keine Leichen, eine bricht mit den Häftlingen aus %s" % str(bad.slice(0,3))); print("   zwei frei: %d, mit Lage: %d, NTF: %d, Chaos: %d von %d" % [two,twisted,fox,chaos,runs]); check(two<runs/3,"selten zwei")
 	# ---- Dieselbe Einheit kommt wieder
@@ -77,7 +78,7 @@ func run() -> void:
 	for i in 300: f.run.erase("group"); ci += int(Teams.GROUPS[f.crew.response.next_group().pick].name=="Chaos Insurgency")
 	check(ci==0,"sonst nie Chaos zuerst")
 	# ---- Ausbruch: eine ist frei und holt die anderen
-	await begin(601,["682","939","049","1360"]); f.run.nuke = INF; f._events = f._events.filter(func(e): return e.do in ["breach","halt"]); await only(func(r): return r.data.side=="objekt")
+	await begin(601,["682","939","049","1360"]); f.run.nuke = INF; f._events = f._events.filter(func(e): return e.do=="breach" or e.do=="halt" and e.at<f.run.breach+5.0); await only(func(r): return r.data.side=="objekt")
 	f.crew.response._visits = 99; var t: float = f.run.breach; await until(func(): return f.now()>t+0.3,15.0); check(f.run.cells.keys().filter(func(id): return f.is_open(1,id)).size()==f.run.first.size() and f.run.first.size()<=2,"mit den Häftlingen ist %s draußen" % str(f.run.first))
 	t = f.now(); var all_free := await until(func(): return f.run.cells.keys().all(func(id): return f.is_open(1,id)),260.0); check(all_free,"sie befreit alle anderen (nach %d s)" % roundi(f.now()-t)); if not all_free: print(f.crew.locals().map(func(r): return [r.data.id,r.data.get("cage"),r.data.get("shut"),site.cell_of(r.actor.global_position)]))
 	check(f.crew.response._freed.size()==4,"für jede wird jemand gerufen")
@@ -85,6 +86,9 @@ func run() -> void:
 		await begin(602,["682",id,"009","822"]); f._events.clear(); f.run.breach = f.now()-60.0; await only(func(r): return r.data.id=="objekt/"+id); var me: Dictionary = f.crew.locals()[0]
 		var mine: int = f.run.cells.find_key(id); f.open_door(1,mine,"kaputt"); f._later.clear(); p.teleport_on_foot(f.plan(2).place(f.plan(2).spots.lift)+Vector3.UP); await frames(3)
 		var ok := await until(func(): return f.run.cells.keys().filter(func(k): return f.is_open(1,k)).size()>1,120.0); check(ok,"%s holt eine andere heraus" % id); if not ok: print("   ",me.data.get("cage"),me.data.get("shut")," ",site.cell_of(me.actor.global_position)," bound ",me.data.get("bound",0))
+	# ---- Zeitschaltung, und die Einheiten warten so lange
+	await begin(607,["682","939","049","1360"]); f._events = f._events.filter(func(e): return e.do in ["breach","halt"]); await until(func(): return f.now()>f.run.breach+1.6,15.0); check(f.crew.response.waits(),"Einheiten warten, solange noch befreit wird"); await only(func(r): return r.data.side!="objekt" and false); check(not f.crew.response.waits(),"aber nicht, wenn keine Kreatur mehr dafür da ist")
+	p.teleport_on_foot(f.plan(2).place(f.plan(2).spots.lift)+Vector3.UP); t = f.now(); check(await until(func(): return f.run.cells.keys().all(func(id): return f.is_open(1,id)),285.0),"ohne Hilfe gehen alle Zellen von selbst auf (nach %d s)" % roundi(f.now()-t))
 	# ---- Spieler sind nur ein Ziel von vielen
 	await begin(603,["682","939","049","1360"]); f._events.clear(); f.run.breach = f.now()-60.0; for k in f.run.cells: f.opened[1][k] = "kaputt"
 	f.crew.clear(); await frames(8); var hall: Vector2i = site.spots.spawn[0]; var beast: Dictionary = f.crew.object("682",1,site.place(hall)); var man: Dictionary = f.crew.prisoner(1,site.place(hall)+Vector3(0.9,0,0),"held"); man.data.frozen = INF; beast.data.frozen = INF; p.teleport_on_foot(site.place(hall)+Vector3(-1.5,0.95,0)); await frames(8)
@@ -109,4 +113,31 @@ func run() -> void:
 	p.input_enabled = true; var at: Vector3 = low_plan.place(low_plan.spots.storm+Vector2i(0,2)); var big: Dictionary = f.crew.object("682",2,low_plan.place(low_plan.spots.storm+Vector2i(-1,-3))); var small: Dictionary = f.crew.object("610",2,low_plan.place(low_plan.spots.storm+Vector2i(0,-4))); for r in [big,small]: r.data.frozen = INF
 	await frames(20); var life: int = big.actor.health; p.health = 100; look(big.actor.global_position+Vector3.UP*0.9); await frames(6); Input.action_press("fire"); await slow(func(): return false,0.67); look(big.actor.global_position+Vector3.UP*0.9); await shot("blitz"); check(big.actor.health<life and small.actor.health<567,"trifft und springt über (%d von %d, %d)" % [big.actor.health,life,small.actor.health]); var dead := await slow(func(): return not is_instance_valid(big.actor) or big.actor.health<=0,10.0); print("   682 tot nach %.1f s, noch %d Ladungen" % [0.67,g.loaded]); check(dead and g.loaded>=1,"brennt 682 mit höchstens zwei Ladungen herunter"); check(await slow(func(): return g.loaded==0,12.0),"nach drei Ladungen leer"); Input.action_release("fire"); await frames(20); g.reload(); check(g.rig.action==&"","nicht nachladbar")
 	check(&"arc_thrower" in g.Catalog.UNSOLD and not w.furniture.catalog().values().any(func(shelf): return shelf.keys().any(func(k): return str(k).contains("arc_"))) if w.get("furniture") else true,"nirgends zu kaufen")
+	# ---- Gefolge: höchstens drei, nur Waffen und Munition, keine zweite Waffe
+	await begin(610,["682","939","049","1360"]); f._events.clear(); f._later.clear(); f.run.cells = {}; f.run.breach = f.now()-60.0; f.crew.clear(); p.godmode = true; await frames(8); var here: Vector2i = site.spots.spawn[0]; var gang := []
+	for i in 7: gang.append(f.crew.prisoner(1,site.place(here)+Vector3(0.5*i-1.5,0,0.8),"held"))
+	await frames(60*8); check(f.crew.aims.followers(1).size()==3,"von sieben folgen nur %d" % f.crew.aims.followers(1).size()); await only(func(r): return r.data.has("party"))
+	for r in f.crew.aims.followers(1): r.actor.health = 500
+	var things := func(what: StringName) -> int: return w.field_site._pickups.values().filter(func(x): return is_instance_valid(x) and x.item==what and f.contains(x.global_position) and x.global_position.distance_to(p.global_position)<9.0).size()
+	for i in 5: f.drop(&"pistol",site.place(here)+Vector3(0.4*i-0.8,0.3,0.5),{"loaded":8,"parts":{}})
+	f.drop(&"first_aid",site.place(here)+Vector3(0,0.3,1.0)); f.drop(&"ammo_57",site.place(here)+Vector3(0.6,0.3,1.0)); await frames(60*25); check(f.crew.aims.followers(1).filter(func(r): return r.data.get("armed",false)).size()==3 and things.call(&"pistol")==2,"jeder nimmt genau eine Waffe (%d liegen noch)" % things.call(&"pistol")); check(things.call(&"first_aid")==1 and things.call(&"ammo_57")==0,"Munition ja, anderes nicht (%d, %d)" % [things.call(&"first_aid"),things.call(&"ammo_57")])
+	# ---- Festgenommene gehen hinter der Wache
+	f.crew.clear(); f._clean_floor(); await frames(8); p.teleport_on_foot(f.plan(2).place(f.plan(2).spots.lift)+Vector3.UP); var boss: Dictionary = f.crew.guard(1,site.place(here)); boss.data.aim = ""; var tied := []
+	for i in 3:
+		var one: Dictionary = f.crew.prisoner(1,site.place(here)-boss.actor.global_basis.z*(1.2+i*0.8),"angst"); one.data.captive = true; one.data.escort = boss.id; tied.append(one)
+	await frames(60*5); var front := 0; var looks := 0; var moved := 0.0
+	for i in 60*30:
+		await physics_frame
+		if i%6==0 and is_instance_valid(boss.actor):
+			moved = maxf(moved,boss.actor.global_position.distance_to(site.place(here)))
+			for one in tied:
+				if is_instance_valid(one.actor):
+					var off: Vector3 = (one.actor.global_position-boss.actor.global_position).slide(Vector3.UP); looks += 1
+					if off.length()<2.5 and off.normalized().dot(boss.actor.global_basis.z)<-0.5: front += 1
+	check(moved>6.0 and looks>300 and front<looks*0.08,"Festgenommene laufen hinter der Wache (%d von %d Blicken davor, %.0f m weit)" % [front,looks,moved])
+	# ---- Lohn
+	var purse: Callable = func(): return int(w.market.account(1).money)
+	for way: Array in [["gate",3000],["manhole",3000],["train",3000],["insurgency",3000],["abgefuehrt",1000]]:
+		await begin(608,["682","939","049","1360"]); f._events.clear(); f.crew.clear(); p.health = 100; var had: int = purse.call(); f._escape(p,way[0]); await until(func(): return not f._busy,6.0); await frames(10); check(purse.call()-had==way[1] and f.here==0,"%s bringt %d $" % [way[0],purse.call()-had])
+	await begin(609,["682","939","049","1360"]); f._events.clear(); p.godmode = false; p.health = 100; var had: int = purse.call(); f.set_armed(true,"spieler"); f.run.nuke = f.now()+1.0; await until(func(): return f._busy,4.0); await until(func(): return not f._busy,6.0); await frames(10); check(p.health>0 and purse.call()-had==5000 and f.here==0,"Sprengung überlebt und gewonnen (+%d $)" % (purse.call()-had))
 	Teams.forced = []; print("failures: ",failures); quit(failures)

@@ -27,6 +27,10 @@ const LOOT := [
 	[&"light_carbine",&"ammo_556",&"heavy_vest",&"stim_second",&"grenade",&"pdw",&"ammo_57",&"gold_ingot",&"drum_shotgun",&"ammo_12g",&"molotov",&"stim_full"],
 ]
 const RELIC_ODDS := [0.01,0.03,0.09,0.24]
+## Wie man herauskommt -> [Dollar, Erfahrung, Meldung]. Jeder andere Weg zählt wie das Tor.
+const PRIZES := {"sprengung":[5000,1200,"Anlage gesprengt"],"gate":[3000,900,"Aus der Anlage entkommen"],"abgefuehrt":[1000,200,"Als Gefangener herausgekommen"]}
+## So viele Sekunden nach dem Ausbruch geht eine Zelle spätestens von selbst auf
+const CELL_TIMER := [100.0,280.0]
 ## Lagen: [Wahrscheinlichkeit, Text beim Aufwachen]. Höchstens eine je Durchgang, zusammen 25 von 100.
 const TWISTS := {
 	"dunkel":[0.02,"Der Strom ist ausgefallen. Es bleibt dunkel."],
@@ -317,6 +321,9 @@ func _people_in(rng: RandomNumberGenerator, twists: Array) -> void:
 	run.first = order.slice(0,free).map(func(door): return run.cells[door])
 	for i in mini(free,order.size()):
 		_events.append({"at":float(run.breach)+(rng.randf_range(0.0,3.0) if i>0 and "sofort" in twists else 0.05*i),"do":"halt","door":order[i],"id":run.cells[order[i]]})
+	# Holt sie keiner heraus, gehen die übrigen Zellen irgendwann von selbst auf.
+	for i in range(free,order.size()):
+		_events.append({"at":float(run.breach)+rng.randf_range(CELL_TIMER[0],CELL_TIMER[1]),"do":"halt","door":order[i],"id":run.cells[order[i]]})
 	if not "verlassen" in twists:
 		for level: int in [1,2,3]:
 			for post: Vector2i in plan(level).spots.guards:
@@ -520,10 +527,13 @@ func _host(delta: float) -> void:
 	if run.get("armed",false) and time>=float(run.nuke)-crew.warhead.LEAVE:
 		crew.warhead.vanish()
 	if time>=float(run.nuke):
+		for player in inside():
+			rope.tie(player.get_multiplayer_authority(),0)
 		tell(&"_boom",[])
 		for record in crew.locals():
 			record.actor.suffer(99999,record.actor.global_position,0)
 		run.nuke = INF
+		run.armed = false
 		_empty = 5.0
 	if inside().is_empty():
 		_empty += delta
@@ -553,11 +563,17 @@ func _happen(event: Dictionary) -> void:
 			announce("breach",{})
 		"mates": crew.aims.befriend()
 		"halt":
+			if is_open(1,int(event.door)):
+				return
 			open_door(1,int(event.door),"kaputt")
 			noise(&"facility_bang",site.place(site.doors[int(event.door)].cell),60.0,4.0)
 		"unit":
 			if not event.has("pick"):
-				crew.response.stray()
+				if crew.response.waits():
+					# Nicht, solange die Kreaturen noch dabei sind, einander herauszuholen
+					later(20.0,func(): _happen({"do":"unit"}))
+				else:
+					crew.response.stray()
 				return
 			var row: Dictionary = Teams.UNITS[event.pick]
 			var job: String = event.get("for","")
@@ -1194,7 +1210,7 @@ func _ride_along(from: Vector3, level: int, at: Vector3) -> void:
 
 
 func _escape(player: CharacterBody3D, how: String) -> void:
-	if how!="abgefuehrt":
+	if how not in ["abgefuehrt","sprengung"]:
 		_to_host(&"_with_me",[])
 	_escaped = true
 	_busy = true
@@ -1206,7 +1222,7 @@ func _escape(player: CharacterBody3D, how: String) -> void:
 		if not is_instance_valid(player):
 			return
 		var at: Vector3 = gate.outside()
-		if how not in ["gate","abgefuehrt"]:
+		if how not in ["gate","abgefuehrt","sprengung"]:
 			var shafts: Array = world.canals.plan(1).shafts
 			at = shafts[randi()%shafts.size()][2]
 			at.y = world.population._pavement(Vector2(at.x,at.z)).y+BODY
@@ -1224,8 +1240,9 @@ func _out(_how: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var peer := _sender()
+	var prize: Array = PRIZES.get(_how,PRIZES.gate)
+	world.market.reward(peer,prize[0],prize[1],prize[2])
 	if _how!="abgefuehrt":
-		world.market.reward(peer,2500,900,"Aus der Anlage entkommen")
 		world.world_xp.gain(40,"Jemand ist lebend aus der Anlage gekommen")
 	_return_held(peer)
 
@@ -1495,9 +1512,9 @@ func _boom() -> void:
 		return
 	horror.boom()
 	var me := _me()
-	if me and not me.godmode:
-		me.health = 1
-		me.apply_damage(9999,me.global_position)
+	if me and me.health>0 and not _busy:
+		# Ist die Anlage weg, hat die D-Klasse gewonnen.
+		_escape(me,"sprengung")
 
 
 @rpc("any_peer","call_remote","reliable")

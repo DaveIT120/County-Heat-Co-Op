@@ -696,22 +696,55 @@ func led(record: Dictionary, delta: float, now: float, foe: Node3D) -> bool:
 	record.actor.armed = false
 	var label := HANDS_UP if data.has("captive") else ""
 	var gap := here.distance_to(boss.actor.global_position)
-	if gap>2.0+float(int(record.id)%4)*0.55:
-		crew.walk(record,delta,boss.actor.global_position,5.6 if gap>6.0 else 4.0,label)
+	if gap>5.0:
+		crew.walk(record,delta,boss.actor.global_position,5.6 if gap>6.0 else 4.4,label)
+		return true
+	var spot := _behind(record,boss,now)
+	var off := (spot-here).slide(Vector3.UP).length()
+	if off>(0.35 if data.get("moving",false) else 0.9):
+		data.moving = true
+		crew.walk(record,delta,spot,5.0 if off>1.8 else 3.4,label)
 	else:
+		data.moving = false
 		world.extras.stand(record,delta,label)
 	return true
+
+
+## Der Platz im Rücken des Anführers, einer hinter dem anderen. Wer noch vor ihm steht, geht erst seitlich vorbei.
+func _behind(record: Dictionary, boss: Dictionary, now: float) -> Vector3:
+	var data: Dictionary = record.data
+	if now>float(data.get("row_at",0.0)):
+		data.row_at = now+1.0
+		data.rank = facility.cast().filter(func(other): return other.data.get("escort",-1)==data.escort and other.actor.health>0 and int(other.id)<int(record.id)).size()
+		# Der Trupp soll niemanden vor sich herschieben
+		for other in crew.locals():
+			if other.id==boss.id or other.data.has("troop") and other.data.troop==boss.data.get("troop",-1):
+				if is_instance_valid(other.actor) and other.actor is PhysicsBody3D and other.actor!=record.actor:
+					record.actor.add_collision_exception_with(other.actor)
+					other.actor.add_collision_exception_with(record.actor)
+	var there: Plan = facility.plan(int(data.level))
+	var at: Vector3 = boss.actor.global_position
+	var back: Vector3 = boss.actor.global_basis.z.slide(Vector3.UP).normalized()
+	var mine: Vector3 = (record.actor.global_position-at).slide(Vector3.UP)
+	var spot := at+back*(1.5+0.95*int(data.get("rank",0)))
+	if mine.dot(back)<0.2 and mine.length()<3.5:
+		var side := back.cross(Vector3.UP)
+		spot = at+side*(1.3 if mine.dot(side)>=0.0 else -1.3)+back*0.5
+		if not there.roomy(there.cell_of(spot)):
+			spot = at-side*(1.3 if mine.dot(side)>=0.0 else -1.3)+back*0.5
+	return spot if there.roomy(there.cell_of(spot)) else at+back*0.9
 
 
 # ---------------------------------------------------------------- Gefolge
 
 ## Ein paar Häftlinge hängen sich an einen Spieler, weil sie ihm zutrauen, hier rauszukommen. Sie heben Waffen auf und
 ## kämpfen für ihn. Wer sie im Stich lässt oder auf sie schießt, verliert ihr Vertrauen (data.trust, 0 bis 100).
-const PARTY := 4
+const PARTY := 3
 
 
 func followers(peer: int) -> Array:
-	return _crowd().filter(func(other): return other.data.get("party",0)==peer and other.actor.health>0)
+	# Nicht _crowd(): Wer gerade erst dazukam, fehlt dort noch ein paar Schritte, und dann kämen zu viele mit
+	return crew.locals().filter(func(other): return is_instance_valid(other.actor) and other.data.get("party",0)==peer and other.actor.health>0)
 
 
 ## true: hat etwas für den Spieler getan
