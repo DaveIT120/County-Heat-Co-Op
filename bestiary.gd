@@ -11,7 +11,7 @@ const Bosses := preload("res://bosses.gd")
 const Looks := preload("res://gang_looks.gd")
 const Outfits := preload("res://outfit_catalog.gd")
 const PREFIX := "gegner_"
-const GROUPS := ["Polizei und Armee","Wachleute","Banden","Bosse","Einzelgänger","Kanäle","Zivilisten","SCPs"]
+const GROUPS := ["Polizei und Armee","Wachleute","Banden","Bosse","Einzelgänger","Kanäle","Zivilisten","SCPs","Personal der Anlage","Mobile Task Force","Fremde Gruppe","O5-Rat"]
 
 ## group, name, life, where, text, look, guns (sicher eine davon), loot: [Gegenstand, Prozent]
 const PEOPLE := {
@@ -130,6 +130,34 @@ const ANOMALIES := {
 
 static var _all := {}
 
+## Wer sonst noch in der Anlage ist: Personal, Einheiten, fremde Gruppen und der O5-Rat (facility/teams.gd, facility/dossier.gd)
+const STAFF := {
+	"Wache":{"text":"Sicherheitsdienst der Anlage. Bringt Forscher hinaus, stößt Häftlinge um und führt sie am Seil ab. Schießt erst, wenn man auf sie schießt oder sie einen Mord sehen.","life":110,"rarity":1,"where":"Überall in der Anlage","guns":[&"police_smg",&"pistol",&"pump_shotgun",&"light_carbine"],"look":{"seed":5}},
+	"Forscher":{"text":"Kennt jeden Gang, aber keine Waffe von nahem. Versteckt sich, sucht Wachen oder legt die Hebel um. Trägt manchmal einen Ausweis.","life":80,"rarity":1,"where":"Büros und Labore","guns":[],"look":{"seed":12}},
+	"D-Klasse":{"text":"Häftlinge in Orange. Jeder will raus, keiner kennt den Weg. Manche schließen sich dir an, wenn sie dir trauen.","life":85,"rarity":1,"where":"D-Klasse-Trakt und alles, was offen steht","guns":[],"look":{"outfit":{&"shirt":&"d_shirt",&"pants":&"d_pants"},"seed":21}},
+}
+static var _teams := {}
+
+
+static func teams() -> Dictionary:
+	if not _teams.is_empty():
+		return _teams
+	var Teams := load("res://facility/teams.gd")
+	var Dossier := load("res://facility/dossier.gd")
+	for title: String in STAFF:
+		var row: Dictionary = STAFF[title].duplicate()
+		row.merge({"group":8,"name":title,"title":title,"emblem":98 if title!="D-Klasse" else -1,"loot":[]})
+		_teams[StringName("team_"+title)] = row
+	for part: Array in [[Teams.UNITS,9,"Kommt nach einem Ausbruch durch einen der Eingänge"],[Teams.GROUPS,10,"Dringt manchmal in die Anlage ein"],[Teams.COUNCIL,11,"Im Ratsbunker, etwa in einem von zwanzig Durchgängen"]]:
+		for row: Dictionary in part[0]:
+			_teams[StringName("team_"+str(row.name))] = {"group":part[1],"name":"%s · %s" % [row.code,row.name] if row.has("code") else str(row.name),"title":str(row.name),"life":int(row.life),"rarity":int(row.get("tier",3))+2,
+				"where":part[2],"text":str(row.text),"guns":row.guns.filter(func(gun): return Catalog.WEAPONS.has(gun)),"loot":[],"emblem":int(Dossier.of(str(row.name)).emblem),"look":{}}
+	return _teams
+
+
+static func team_progress() -> Vector2i:
+	return Vector2i(teams().keys().filter(seen).size(),teams().size())
+
 
 ## Alle Gegner in Anzeigereihenfolge: Kennung -> Eintrag. Die seltenen Bosse kommen aus bosses.gd.
 static func people() -> Dictionary:
@@ -158,6 +186,8 @@ static func entry(id: StringName) -> Dictionary:
 		var row: Dictionary = ANOMALIES[bare(id)].duplicate()
 		row.merge({"group":7,"life":0,"look":{},"guns":[],"loot":[]})
 		return row
+	if String(bare(id)).begins_with("team_"):
+		return teams().get(bare(id),{})
 	return people().get(bare(id),CIVILIANS.get(bare(id),{}))
 
 
@@ -227,7 +257,7 @@ static func seen(id: StringName) -> bool:
 
 ## Einem Zivilisten zum ersten Mal begegnet? true = neu.
 static func meet(id: StringName) -> bool:
-	if not (CIVILIANS.has(id) or ANOMALIES.has(id)) or seen(id):
+	if not (CIVILIANS.has(id) or ANOMALIES.has(id) or teams().has(id)) or seen(id):
 		return false
 	_seen[String(id)] = true
 	return true
@@ -260,7 +290,7 @@ static func complete() -> void:
 			Book._found[String(id)] = true
 	for id in people():
 		_beaten[String(id)] = maxi(1,count(id))
-	for id in CIVILIANS.keys()+ANOMALIES.keys():
+	for id in CIVILIANS.keys()+ANOMALIES.keys()+teams().keys():
 		_seen[String(id)] = true
 	_seen[SITE] = true
 
@@ -362,6 +392,8 @@ static func model(root: Node3D, id: StringName) -> Node3D:
 		Canal.dress(body,bare(id))
 		if Canal.KINDS[bare(id)].get("tool",&"")!=&"":
 			body.set_carried_item(Canal.KINDS[bare(id)].tool)
+	if who.has("title"):
+		load("res://facility/kits.gd").dress(body,who.title)
 	if look.has("outfit"):
 		body.set_outfit(look.outfit,look.get("dyes",{}))
 	var guns: Array = who.get("guns",[])

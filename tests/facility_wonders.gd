@@ -43,7 +43,7 @@ func run() -> void:
 	var gate: Array = site.teslas[0]; var at := site.place(gate[0]); p.godmode = false; p.health = 100; await stand(1,gate[0]-gate[1]*2); p._view_yaw = atan2(-float(gate[1].x),-float(gate[1].y)); await frames(5); check(not f.wonders._gates.has(0),"Tesla schweigt, solange keiner drinsteht")
 	var man: Dictionary = f.crew.prisoner(1,at,"angst"); man.data.frozen = INF; check(await until(func(): return man.actor.health<=0,3.0),"Tesla grillt einen Häftling"); await shot("tesla"); await frames(240)
 	var watch: Dictionary = f.crew.guard(1,at); await frames(60); check(watch.actor.health>0,"Wachen haben einen Sender"); f.crew.clear(); await frames(200)
-	p.teleport_on_foot(at+Vector3.UP*0.95); check(await until(func(): return p.health<=0,3.0),"und einen selbst"); await until(func(): return f.here==0 and p.health>0,20.0); await frames(120)
+	p.teleport_on_foot(at+Vector3.UP*0.95); check(await until(func(): return p.health<=0,3.0),"und einen selbst"); await until(func(): return f.again.visible,5.0); f.again.choose("heim"); await until(func(): return f.here==0 and p.health>0,20.0); await frames(120)
 	p.godmode = true; f.run.on = true; f.run.seed = seed_value; f._empty = 0.0; f._drop_plans(); site = f.plan(1); await stand(1,site.spots.spawn[0]); f.run.on = true; f._need(1,p.global_position,900.0); f.run.photo = false; f.run.listener = false; f.run.ai = "an"; f.run.nuke = INF; f._events.clear(); f.crew.clear(); quiet.call()
 	while not f._queue.is_empty(): f._build_next()
 	# 079
@@ -67,7 +67,7 @@ func run() -> void:
 	# 049
 	await stand(1,hall); var doc: Dictionary = f.crew.object("049",1,site.place(site.somewhere(hall,3,4))); f.crew.prisoner(1,site.place(site.somewhere(hall,3,5)),"angst").actor.suffer(9999,Vector3.ZERO,0); await frames(150); await look(doc.actor,1.1); await shot("049"); p.teleport_on_foot(site.place(site.spots.spawn[0])+Vector3.UP*0.95); check(await until(func(): return f.crew.locals().any(func(r): return r.data.id=="patient"),60.0),"049 flickt einen Toten zusammen"); f.crew.clear()
 	# 131 und 173
-	await stand(1,hall); var pod: Dictionary = f.crew.pod(1,site.place(site.somewhere(hall,3,5))); check(await until(func(): return pod.actor.global_position.distance_to(p.global_position)<4.5,12.0),"Äuglein läuft mit"); await look(pod.actor,0.2); await shot("131"); var statue: Dictionary = f.crew.object("173",1,site.place(site.somewhere(hall,2,3))); var to: Vector3 = statue.actor.global_position-p.global_position; p._view_yaw = atan2(to.x,to.z); await frames(20); var still: Vector3 = statue.actor.global_position; await frames(150); check(statue.actor.global_position.distance_to(still)<0.1,"und hält die Statue fest"); f.crew.clear()
+	seed(2); await stand(1,hall); var pod: Dictionary = f.crew.pod(1,site.place(site.somewhere(hall,3,5))); check(await until(func(): return pod.actor.global_position.distance_to(p.global_position)<4.5,12.0),"Äuglein läuft mit"); await look(pod.actor,0.2); await shot("131"); var statue: Dictionary = f.crew.object("173",1,site.place(site.somewhere(hall,2,3))); var to: Vector3 = statue.actor.global_position-p.global_position; p._view_yaw = atan2(to.x,to.z); await frames(20); var still: Vector3 = statue.actor.global_position; await frames(150); check(statue.actor.global_position.distance_to(still)<0.1,"und hält die Statue fest"); f.crew.clear()
 	# 1471
 	f.run.photo = true; await stand(1,hall); f.wonders._photo = 0.0; f.wonders._stage = 3; RenderingServer.render_loop_enabled = shots; await frames(3)
 	if shots:

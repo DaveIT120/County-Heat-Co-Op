@@ -11,6 +11,7 @@ const Sounds := preload("res://field_audio.gd")
 const Citizen := preload("res://city_resident.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Aims := preload("res://facility/aims.gd")
+const Kits := preload("res://facility/kits.gd")
 const KINDS := [&"anlage_forscher",&"anlage_objekt",&"anlage_einheit",&"anlage_gruppe",&"anlage_wache",&"anlage_rat",&"anlage_dklasse"]
 const HIT := {&"smg":9,&"bullpup":11,&"pistol":15,&"revolver":26,&"pump":30,&"tube":24,&"break":36,&"carbine":14,&"rifle":17,&"lever":28,&"bolt":44,&"belt":10,&"mounted":16}
 const CRY := {
@@ -98,7 +99,8 @@ func _spawn(kind: StringName, side: String, level: int, at: Vector3, row: Dictio
 		meta.wesen = extra.wesen
 	if "schild" in row.get("traits",[]):
 		meta.front_shield = true
-	var worn: Dictionary = extra.get("appearance",Looks.mix(row.get("sets",[]),seed_value,Color(row.get("tint","#404448"))))
+	# Kleidung und Ausrüstung zieht kits.gd an; die Zufallszahl bestimmt, welches Mitglied des Trupps es ist.
+	var worn: Dictionary = extra.get("appearance",{})
 	var look := {"title":row.name,"sidearm":gun,"seed":seed_value,"health":life,"voice":extra.get("voice",["bande_1","bande_2","bande_3","mann_2"][seed_value%4]),"meta":meta,"appearance":worn}
 	for key in ["outfit","dyes"]:
 		if extra.has(key):
@@ -131,10 +133,11 @@ func patient(level: int, at: Vector3) -> Dictionary:
 func squad(kind: StringName, side: String, level: int, at: Vector3, row: Dictionary, count := 0) -> Array:
 	var made := []
 	var there: Plan = facility.plan(level)
+	var base := randi_range(0,200000)*4
 	for i in (count if count>0 else randi_range(row.count[0],row.count[1])):
 		var spot := there.somewhere(there.cell_of(at),0,3) if i>0 else there.cell_of(at)
 		if spot.x>=0:
-			made.append(_spawn(kind,side,level,there.place(spot),row,{"id":"%s/%s" % ["einheit" if side=="stiftung" else "gruppe",row.name]}))
+			made.append(_spawn(kind,side,level,there.place(spot),row,{"seed":base+i,"id":"%s/%s" % ["einheit" if side=="stiftung" else "gruppe",row.name]}))
 	made = made.filter(func(record): return not record.is_empty())
 	if not made.is_empty():
 		aims.muster(made)
@@ -146,14 +149,14 @@ const DOCTORS := ["Weber","Lindqvist","Okafor","Brandt","Moreau","Ishikawa","Nov
 
 ## Forscher: weißer Kittel, keine Waffe, manchmal ein Ausweis.
 func scientist(level: int, at: Vector3) -> Dictionary:
-	var made := _spawn(&"anlage_forscher","forscher",level,at,{"name":"Dr. %s" % DOCTORS.pick_random(),"life":80,"speed":4.6,"traits":[],"guns":[]},{"id":"forscher","appearance":{},"outfit":{&"shirt":&"friend_lab_coat"},"dyes":{&"friend_lab_coat":"#eceeea"},"voice":["mann_1","mann_2","frau_1","frau_2"].pick_random()})
+	var made := _spawn(&"anlage_forscher","forscher",level,at,{"name":"Dr. %s" % DOCTORS.pick_random(),"life":80,"speed":4.6,"traits":[],"guns":[]},{"id":"forscher","appearance":{},"voice":["mann_1","mann_2","frau_1","frau_2"].pick_random()})
 	if not made.is_empty() and randf()<0.6:
 		made.data.sack = [[&"card_2" if randf()<0.55 else &"card_3",1,{}]]
 	return made
 
 
 func guard(level: int, at: Vector3) -> Dictionary:
-	return _spawn(&"anlage_wache","stiftung",level,at,{"name":"Wache","sets":[["h_swat","h_visier","h_haube"].pick_random(),"b_swat"],"tint":"#2c3238","guns":[&"police_smg",&"pistol",&"pump_shotgun",&"light_carbine"],"life":110,"speed":4.0,"traits":[]},{"id":"wache"})
+	return _spawn(&"anlage_wache","stiftung",level,at,{"name":"Wache","guns":[&"police_smg",&"pistol",&"pump_shotgun",&"light_carbine"],"life":110,"speed":4.0,"traits":[]},{"id":"wache"})
 
 
 func prisoner(level: int, at: Vector3, nature := "", gun := &"", old := {}) -> Dictionary:
@@ -195,6 +198,12 @@ func _clear(from: Vector3, to: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from,to,1)).is_empty()
 
 
+## Mit denen, die sie freilassen, legen sich Kreaturen nicht an, und umgekehrt.
+static func truce(side: String) -> bool:
+	var row: Dictionary = Teams.GROUPS[int(side.trim_prefix("gruppe/"))] if side.begins_with("gruppe/") and side!="gruppe/049" else {}
+	return row.get("aim","")=="freilassen" or row.get("pakt",false)
+
+
 func _enemy(record: Dictionary, side: String) -> bool:
 	var mine: String = record.data.side
 	if side=="klein" or mine=="klein":
@@ -204,10 +213,12 @@ func _enemy(record: Dictionary, side: String) -> bool:
 		return true
 	if mine==side:
 		return false
+	if mine=="objekt" and truce(side) or side=="objekt" and truce(mine):
+		return false
 	if mine=="forscher":
 		return side=="objekt" or side.begins_with("gruppe")
 	if side=="forscher":
-		return mine=="objekt" or mine.begins_with("gruppe") and (int(record.data.mood)==0 or record.data.row.has("aim"))
+		return mine=="objekt" or mine.begins_with("gruppe") and (int(record.data.mood)==0 or record.data.row.get("aim","")=="befreien" and not record.data.row.get("retter",false))
 	if mine=="d" and side=="stiftung":
 		return true
 	if int(record.data.mood)>0 and side=="d":
@@ -869,7 +880,7 @@ func _help(record: Dictionary, delta: float, now: float) -> void:
 	if player.global_position.distance_to(record.actor.global_position)<2.6:
 		record.data.gift = now+90.0
 		world.extras.say(record,CRY.hilfe.pick_random(),3.0)
-		facility.drop([&"first_aid",&"stim_health",&"bandage",&"stim_second"].pick_random(),record.actor.global_position-record.actor.global_basis.z*0.6)
+		facility.drop(record.data.row.get("gifts",[&"first_aid",&"stim_health",&"bandage",&"stim_second"]).pick_random(),record.actor.global_position-record.actor.global_basis.z*0.6)
 		return
 	walk(record,delta,_feet(player),3.6,"")
 
@@ -1417,7 +1428,7 @@ func _dead(record: Dictionary, killer: int) -> void:
 		row.life = roundi(float(row.life)*0.6)
 		facility.later(6.0,func():
 			facility.noise(&"facility_charge",at,24.0,0.0)
-			var again := _spawn(record.kind,data.side,int(data.level),at,row,{"id":str(record.look.meta.anlage),"appearance":record.look.appearance})
+			var again := _spawn(record.kind,data.side,int(data.level),at,row,{"seed":int(record.look.seed),"id":str(record.look.meta.anlage),"appearance":record.look.appearance})
 			if not again.is_empty():
 				again.data.revive = false)
 	if killer<=0 and randf()<0.5:
@@ -1446,6 +1457,11 @@ func _dead(record: Dictionary, killer: int) -> void:
 
 # ---------------------------------------------------------------- Bild auf jedem Rechner
 
+## Kennung einer Figur (Meta „anlage“) -> Name in dossier.gd
+static func team_of(id: String) -> String:
+	return {"wache":"Wache","forscher":"Forscher","d":"D-Klasse"}.get(id,id.get_slice("/",1) if "/" in id else "")
+
+
 func reveal(id: int, open: bool) -> void:
 	_open[id] = [float(_open.get(id,[0.0,0.0])[0]),1.0 if open else 0.0]
 
@@ -1460,6 +1476,9 @@ func _process(delta: float) -> void:
 			actor.nameplate.visibility_range_end = 0.05
 		var id := str(actor.get_meta("anlage",""))
 		if not actor.has_meta("wesen"):
+			if is_instance_valid(actor.body) and record.get("geared")!=actor.body and id!="d" and id!="patient":
+				record.geared = actor.body
+				Kits.dress(actor.body,team_of(id),int(record.look.get("seed",0)))
 			continue
 		id = id.get_slice("/",1)
 		_animal(record,actor,id,delta,view)

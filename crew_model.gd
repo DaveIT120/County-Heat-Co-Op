@@ -65,6 +65,8 @@ const Merchants := preload("res://merchants.gd")
 const Looks := preload("res://looks.gd")
 const KranichRig := preload("res://heist_central/kranich_rig.gd")
 var npc_render := false
+## Trägt ein eigenes Körpermodell (facility/kits.gd); die Klotzfigur wird dann nicht gezeichnet.
+var sculpted := false
 ## Einzeln gerenderte Figuren (Spieler, Bar, Zwischensequenzen) mit Stofftexturen; siehe texture_up().
 var textured := true
 ## Bar-Figuren ziehen sich erst nach build() an; sie rufen texture_up() danach selbst auf.
@@ -209,6 +211,8 @@ func build(jacket_color: Color, police := false, response_uniform := "", appeara
 	_carry_anchor = Props.pivot(_forearms[1], Vector3(0, -0.235, -0.067))
 	_carry_anchor.rotation.x = -1.03
 	_service_anchor = _pivot(_forearms[1], Vector3(0, -0.23, -0.067))
+	for anchor in [_held_pistol,_carry_anchor,_service_anchor]:
+		anchor.set_meta("zeigt",true)
 	if response_uniform=="kranich" and KranichRig.available():
 		KranichRig.new().dress(self)
 	if Looks.fancy(appearance) and not uniformed:
@@ -709,6 +713,8 @@ func wipe_face(heal := true) -> void:
 
 
 func _show_marks() -> void:
+	if sculpted:
+		return
 	Marks.face(_head,gash,bruise)
 	for i in 2:
 		Marks.knuckles(_forearms[i],bloody_fists,Vector3(0,-0.262,-0.030),Vector3(0.100,0.050,0.115),3+i)

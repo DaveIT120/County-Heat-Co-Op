@@ -781,6 +781,8 @@ func _physics_process(delta: float) -> void:
 		remains.finish(global_position)
 		model.set_masked(false)
 		var heist_spot: Vector3 = heist_node().respawn_point(self) if heist_node() else Vector3.INF
+		if field_site.get_parent().facility.again.restart(self):
+			return
 		if heist_spot.is_finite() or not field_site.get_parent().starter.wake(self):
 			teleport_on_foot(heist_spot if heist_spot.is_finite() else spawn_transform.origin)
 
@@ -885,6 +887,10 @@ func set_godmode(enabled: bool) -> String:
 
 
 func wake_clock(delta: float) -> void:
+	# In der Anlage wartet der Tod auf die Wahl: nochmal oder zurück (facility/again.gd).
+	if field_site.get_parent().facility.again.holds(self):
+		_respawn_after = maxf(_respawn_after-delta,0.05)
+		return
 	# Ein Mitspieler mit Weckruf ist unterwegs: noch etwas liegen bleiben.
 	if _respawn_after>0.0 and _respawn_after-delta<=0.4 and _held_dead<field_site.get_parent().stims.WAIT and field_site.get_parent().stims.help_near(self):
 		_held_dead += delta

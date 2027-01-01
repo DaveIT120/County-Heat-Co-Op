@@ -84,7 +84,12 @@ func meet_scp(number: String) -> void:
 	_meet(StringName("scp_"+number))
 
 
+## Personal, Einheit, Gruppe oder Ratsmitglied in der Anlage zum ersten Mal gesehen
+func meet_team(title: String) -> void:
+	_meet(StringName("team_"+title))
+
+
 func enter_site() -> void:
 	var player := world.players.get_node_or_null(str(multiplayer.get_unique_id())) as CharacterBody3D
 	if player and Beasts.visit_site():
-		player.gear.notice("Neue Seite in der Enzyklopädie: SCPs")
+		player.gear.notice("Neue Seiten in der Enzyklopädie: SCPs und Einheiten")

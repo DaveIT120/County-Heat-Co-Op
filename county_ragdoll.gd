@@ -14,6 +14,7 @@ var _bake_run := 0
 var _merged: Array[GeometryInstance3D] = []
 const Gore := preload("res://county_gore.gd")
 const BODY := preload("res://crew_body.gdshader")
+const UNIFORM := preload("res://facility/uniform.gdshader")
 const SEVERED_LIFE := 6.5
 ## Leichenteile stoßen aneinander, auch an die anderer Leichen. Gelenke bewegen sich nur so weit wie echte.
 const FLESH_LAYER := 1<<12
@@ -146,6 +147,12 @@ func _copy_part(label: String, pivot: Node3D, roots: Array, stop: Array, weight:
 	var first := true
 	for root in roots:
 		for mesh in _meshes(root, stop):
+			if mesh.layers==0:
+				# Verdeckte Spielfigur unter einer Uniform (facility/kits.gd): gibt nur die Trefferform vor.
+				var hull: AABB = frame.affine_inverse()*mesh.global_transform*mesh.get_aabb()
+				bounds = hull if first else bounds.merge(hull)
+				first = false
+				continue
 			var copy: GeometryInstance3D
 			if mesh is MultiMeshInstance3D:
 				# Zusammengefasste NPC-Körper (character_skin.gd / prop_mesh.gd): das MultiMesh mitnehmen.
@@ -163,6 +170,8 @@ func _copy_part(label: String, pivot: Node3D, roots: Array, stop: Array, weight:
 			copy.layers = mesh.layers
 			body.add_child(copy)
 			copy.transform = frame.affine_inverse()*mesh.global_transform
+			if mesh.has_meta("kit"):
+				continue
 			var box: AABB = copy.transform*mesh.get_aabb()
 			bounds = box if first else bounds.merge(box)
 			first = false
@@ -220,7 +229,7 @@ func _link(first: RigidBody3D, second: RigidBody3D, pivot: Node3D, kind: String,
 func _stained(surface: Material) -> Material:
 	if (wound&Gore.CHARRED)!=0:
 		return load("res://county_ordnance.gd").charred_skin()
-	if (wound&Gore.DRY)!=0 or wound==0 or not surface is ShaderMaterial or surface.shader!=BODY:
+	if (wound&Gore.DRY)!=0 or wound==0 or not surface is ShaderMaterial or not surface.shader in [BODY,UNIFORM]:
 		return surface
 	if not _bloody.has(surface):
 		var own := surface.duplicate() as ShaderMaterial
@@ -467,7 +476,7 @@ func _bake() -> void:
 			if not is_instance_valid(part):
 				whole_body.free()
 				return
-			tool.append_from(_keep_place(part.mesh,part.global_basis.get_scale()) if not _bloody.is_empty() else _with_index(part.mesh),0,frame*part.global_transform)
+			tool.append_from(_keep_place(part.mesh,part.global_basis.get_scale()) if not _bloody.is_empty() and material is ShaderMaterial and material.shader==BODY else _with_index(part.mesh),0,frame*part.global_transform)
 			done.append(part)
 			await get_tree().process_frame
 			if run!=_bake_run or _held:

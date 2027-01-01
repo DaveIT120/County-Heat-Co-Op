@@ -189,7 +189,7 @@ func lift() -> void:
 
 
 func freedom(how: String) -> void:
-	_card.text = {"manhole":"Du kriechst, bis du Regen riechst.","train":"Die Bahn rast ins Schwarze. Hinter dir schreit noch jemand.","gate":"Das Tor. Luft. Berge.","insurgency":"Die Chaos Insurgency hält Wort. Du bist draußen.","abgefuehrt":"Sie zerren dich in einen Transporter. Vor der ersten Kurve springst du raus. Mit leeren Händen."}[how]
+	_card.text = {"manhole":"Du kriechst, bis du Regen riechst.","train":"Die Bahn rast ins Schwarze. Hinter dir schreit noch jemand.","gate":"Das Tor. Luft. Berge.","insurgency":"Sie halten Wort. Du bist draußen.","abgefuehrt":"Sie zerren dich in einen Transporter. Vor der ersten Kurve springst du raus. Die Beute hast du noch."}[how]
 	var flow := create_tween()
 	flow.tween_property(_black,"color",Color.BLACK,0.9)
 	flow.tween_interval(2.4)
@@ -207,6 +207,13 @@ func lost() -> void:
 	flow.tween_callback(func(): _card.text = "")
 	flow.tween_property(_black,"color",Color(0,0,0,0),1.6)
 	flow.tween_callback(_quiet)
+
+
+## Aus dem Todesbildschirm zurück in die Stadt: kurz schwarz, dann ist man da.
+func home() -> void:
+	_quiet()
+	_black.color = Color.BLACK
+	create_tween().tween_property(_black,"color",Color(0,0,0,0),0.9)
 
 
 func boom() -> void:
@@ -412,6 +419,12 @@ func _danger(me: CharacterBody3D) -> float:
 		if id=="klein/131" and record.actor.global_position.distance_to(me.global_position)<9.0:
 			world.bestiary.meet_scp("131")
 		if not id.begins_with("objekt/"):
+			var title: String = facility.crew.team_of(id)
+			if title!="" and view and not _seen.has(title):
+				var face: Vector3 = record.actor.global_position+Vector3.UP*1.4
+				if view.global_position.distance_to(face)<24.0 and (-view.global_basis.z).dot(view.global_position.direction_to(face))>0.75 and facility.crew._clear(view.global_position,face):
+					_seen[title] = true
+					world.bestiary.meet_team(title)
 			continue
 		var gap: float = record.actor.global_position.distance_to(me.global_position)
 		if gap>26.0:

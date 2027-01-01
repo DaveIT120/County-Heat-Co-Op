@@ -1612,6 +1612,7 @@ func _show_panel(panel: Control) -> void:
 	home.visible = panel==home
 	keypad.visible = panel==keypad
 	cables.visible = panel==cables
+	facility.again.visible = panel==facility.again
 	groups.visible = panel == groups
 	save_list.visible = panel == save_list
 	menu.visible = panel == menu

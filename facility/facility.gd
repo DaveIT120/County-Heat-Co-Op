@@ -45,6 +45,7 @@ const TWISTS := {
 var world: Node3D
 var crew: Node3D
 var horror: CanvasLayer
+var again := preload("res://facility/again.gd").new()
 var wonders: Node3D
 var rope: Node3D
 var gate: Node3D
@@ -108,6 +109,8 @@ func setup(owner: Node3D) -> void:
 	horror = preload("res://facility/horror.gd").new()
 	add_child(horror)
 	horror.setup(world,self)
+	world.get_node("Interface").add_child(again)
+	again.setup(world,self)
 	wonders = preload("res://facility/wonders.gd").new()
 	add_child(wonders)
 	wonders.setup(world,self)
@@ -351,8 +354,8 @@ func _schedule(rng: RandomNumberGenerator, twists: Array, wait: float) -> void:
 	for i in rng.randi_range(12,20):
 		_events.append({"at":from+0.6+i*0.55,"do":"fallen","who":"wache" if rng.randf()<0.72 else "d"})
 	var used := []
-	var at := from+rng.randf_range(100.0,260.0)
-	for chance in [0.85,0.6,0.35,0.15]:
+	var at := from+rng.randf_range(40.0,110.0)
+	for chance in [0.95,0.7,0.4,0.2]:
 		if rng.randf()>chance:
 			break
 		var pick := Teams.draw(rng,Teams.UNITS,used)
@@ -360,8 +363,8 @@ func _schedule(rng: RandomNumberGenerator, twists: Array, wait: float) -> void:
 		_events.append({"at":at,"do":"unit","pick":pick})
 		at += rng.randf_range(120.0,280.0)
 	used = []
-	at = from+(rng.randf_range(2.0,20.0) if "belagerung" in twists else rng.randf_range(50.0,420.0))
-	for chance in ([1.0,0.9,0.7,0.4] if "belagerung" in twists else [0.5,0.3,0.12]):
+	at = from+(rng.randf_range(2.0,20.0) if "belagerung" in twists else rng.randf_range(60.0,240.0))
+	for chance in ([1.0,0.9,0.7,0.4] if "belagerung" in twists else [0.85,0.5,0.2]):
 		if rng.randf()>chance:
 			break
 		var pick := Teams.draw(rng,Teams.GROUPS,used)
@@ -940,6 +943,33 @@ func _ask_in(pack: Dictionary) -> void:
 		return
 	var peer := _sender()
 	_send_home(peer,pack)
+	_bring_in(peer)
+
+
+## Nach dem Tod gleich noch einmal: allein ein neuer Ausbruch, sonst als neuer Häftling zurück zu den anderen.
+func retry(player: CharacterBody3D) -> void:
+	horror.number = randi_range(1000,9999)
+	horror._black.color = Color.BLACK
+	world.wounds.lift()
+	# Bis der Host die Zelle nennt, liegt der Bildschirm schwarz und niemand steuert.
+	player.input_enabled = false
+	_to_host(&"_ask_again",[strip(player)])
+
+
+@rpc("any_peer","call_remote","reliable")
+func _ask_again(pack: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var peer := _sender()
+	world.remains._records.erase(peer)
+	world.remains._tell(peer,0,Vector3.INF)
+	_send_home(peer,pack)
+	if not inside().any(func(other): return other.get_multiplayer_authority()!=peer and other.health>0):
+		end_run()
+	_bring_in(peer)
+
+
+func _bring_in(peer: int) -> void:
 	if not run.get("on",false):
 		start_run()
 	_empty = -30.0
@@ -964,6 +994,7 @@ func _admit(next: Dictionary, doors: Dictionary, spot: Vector2i) -> void:
 		if there.door_at.has(spot+way):
 			yaw = atan2(-float(way.x),-float(way.y))
 	_place(player,1,there.place(spot)+Vector3.UP*BODY,yaw)
+	player._respawn_after = 0.0
 	player.health = 100
 	player._reset_body_health()
 	player.hud.health = 100
@@ -1192,11 +1223,11 @@ func gone(who: String) -> void:
 
 
 ## Jemand ist in Begleitung hinausgekommen (aims.gd). Wer in der Nähe ist, bekommt es mit.
-func brought_out(record: Dictionary, side: String) -> void:
+func brought_out(record: Dictionary, side: String, by: String) -> void:
 	var who := str(record.data.row.name)
 	for player in inside():
 		if player.global_position.distance_to(record.actor.global_position)<30.0:
-			effect(player.get_multiplayer_authority(),"text:%s" % (("%s ist in Sicherheit." if record.data.side=="forscher" else "%s wurde abgeführt.") if side=="stiftung" else "%s ist mit der Chaos Insurgency entkommen.") % who,3.0)
+			effect(player.get_multiplayer_authority(),"text:%s" % (("%s ist in Sicherheit." if record.data.side=="forscher" else "%s wurde abgeführt.") if side=="stiftung" else "%s wurde hinausgebracht ("+by+").") % who,3.0)
 
 
 ## Die Chaos Insurgency nimmt einen Spieler mit hinaus.
@@ -1214,7 +1245,7 @@ func _set_free() -> void:
 		_escape(player,"insurgency")
 
 
-## Festgenommen: Waffen und Ausweise behält die Wache (sie trägt sie bei sich), man selbst hängt am Seil (rope.gd).
+## Festgenommen: Die Waffen fallen zu Boden, alles andere behält man. Man selbst hängt am Seil (rope.gd).
 func arrest(peer: int, guard: int, lead: int) -> void:
 	rope.tie(peer,lead)
 	if peer==multiplayer.get_unique_id():
@@ -1234,14 +1265,14 @@ func _arrested(guard: int) -> void:
 	var goods := []
 	for index in range(gear.inventory.slots.size()-1,-1,-1):
 		var entry: Dictionary = gear.inventory.slots[index]
-		if Catalog.WEAPONS.has(entry.item) or Catalog.THROWN.has(entry.item) or entry.item in Catalog.Valuables.MELEE or str(entry.item).begins_with("card_"):
+		if Catalog.WEAPONS.has(entry.item) or Catalog.THROWN.has(entry.item) or entry.item in Catalog.Valuables.MELEE:
 			goods.append([entry.item,entry.quantity,gear.transfer_state(entry)])
 			gear.remove_for_transfer(index)
 	if gear.held_item!=&"" and gear.held_item in Catalog.Valuables.MELEE and gear.inventory.count(gear.held_item)==0:
 		gear._set_carried_item(&"")
 	if not goods.is_empty():
-		_to_host(&"_seized",[guard,goods])
-		gear.notice("Die Wache hat deine Waffen und Ausweise.")
+		_to_host(&"_seized",[player.global_position,goods])
+		gear.notice("Deine Waffen liegen am Boden. Den Rest trägst du noch.")
 
 
 @rpc("authority","call_remote","reliable")
@@ -1265,7 +1296,7 @@ func _butt(id: int) -> void:
 		Sounds.play_at(self,&"heavy_swing",record.actor.global_position+Vector3.UP,14.0,-5.0,1.1)
 
 
-## Am Seil bis zum Ausgang: Man ist draußen, aber mit leeren Händen.
+## Am Seil bis zum Ausgang: Man ist draußen und behält, was man noch bei sich trug.
 func led_out(peer: int) -> void:
 	rope.tie(peer,0)
 	if peer==multiplayer.get_unique_id():
@@ -1278,20 +1309,17 @@ func led_out(peer: int) -> void:
 func _led_out() -> void:
 	var player := _me()
 	if player and player.health>0 and here>0 and not _busy:
-		strip(player)
 		_escape(player,"abgefuehrt")
 
 
 @rpc("any_peer","call_remote","reliable")
-func _seized(guard: int, goods: Array) -> void:
-	if not multiplayer.is_server() or goods.size()>40:
+func _seized(at: Vector3, goods: Array) -> void:
+	if not multiplayer.is_server() or goods.size()>40 or not contains(at):
 		return
-	var record: Dictionary = world.extras.all.get(guard,{})
 	for entry in goods:
 		if not entry is Array or entry.size()!=3 or not entry[0] is StringName or Catalog.item(entry[0]).is_empty() or not entry[1] is int or not entry[2] is Dictionary:
 			continue
-		if not record.is_empty() and record.actor.health>0:
-			record.data.get_or_add("sack",[]).append([entry[0],clampi(entry[1],1,200),entry[2]])
+		world.field_site.spawn_collectible(entry[0],clampi(entry[1],1,200),entry[2],at+Vector3(randf_range(-0.5,0.5),0.2,randf_range(-0.5,0.5)))
 
 
 func drag_under(peer: int, at: Vector3, damage: int, kind := "ertrinken") -> void:
@@ -1459,6 +1487,7 @@ func _physics_process(delta: float) -> void:
 	var me := _me()
 	if me:
 		_watch_me(me,delta)
+		again.tick(me,delta)
 	_tick -= delta
 	if _tick>0.0:
 		return
@@ -1514,7 +1543,10 @@ func _watch_me(me: CharacterBody3D, delta: float) -> void:
 		_was_inside = false
 		if not _escaped:
 			_to_host(&"_gone",[])
-			horror.lost()
+			if again.went_home():
+				horror.home()
+			else:
+				horror.lost()
 		_escaped = false
 		get_tree().create_timer(6.0).timeout.connect(remind)
 

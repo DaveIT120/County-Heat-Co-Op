@@ -62,7 +62,7 @@ func run() -> void:
 		check(await until(func(): return f.rope._need<=0,5.0),"Gast ist wieder frei")
 	await meet("seil")
 	if host: f.crew.clear(); f.effect(mate,"kopf",3.0); f.drag_under(mate,f.plan(1).place(f.plan(1).spots.spawn[0]),5)
-	else: check(await until(func(): return f.horror._flip>0.0,8.0),"Wirkung trifft den Gast"); await create_timer(3.0).timeout; p.godmode = false; p.health = 5; p.apply_damage(500,p.global_position); check(await until(func(): return f.here==0 and p.health>0,20.0),"Gast stirbt und wacht draußen auf")
+	else: check(await until(func(): return f.horror._flip>0.0,8.0),"Wirkung trifft den Gast"); await create_timer(3.0).timeout; p.godmode = false; p.health = 5; p.apply_damage(500,p.global_position); await until(func(): return f.again.visible,5.0); var same: int = f.run.id; f.again.choose("nochmal"); check(await until(func(): return p.health>0 and f.here==1 and p.input_enabled,15.0) and f.run.id==same,"Gast: Nochmal bringt ihn zurück in denselben Ausbruch"); await until(func(): return not p.invulnerable(),15.0); p.health = 5; p.apply_damage(500,p.global_position); await until(func(): return f.again.visible,5.0); f.again.choose("heim"); check(await until(func(): return f.here==0 and p.health>0,20.0),"Gast stirbt und wacht draußen auf")
 	await meet("tot")
 	if host:
 		check(await until(func(): return f.inside().size()==1,8.0) and f.run.on,"Durchgang läuft für den anderen weiter"); f._escape(p,"manhole"); check(await until(func(): return f.here==0,10.0),"Host entkommt"); check(await until(func(): return not f.run.on,16.0),"danach ist Schluss")

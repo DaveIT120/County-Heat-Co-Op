@@ -14,6 +14,7 @@ const Beasts := preload("res://bestiary.gd")
 const ENEMIES := "Gegner"
 const CIVILIANS := "Zivilisten"
 const SCPS := "SCPs"
+const TEAMS := "Einheiten"
 static var tab := "Sammlerstücke"
 var gear: Node
 var market: Node
@@ -31,10 +32,10 @@ func _ready() -> void:
 	var tabs := HFlowContainer.new()
 	add_child(tabs)
 	var group := ButtonGroup.new()
-	for title: String in Book.TABS+[ENEMIES,CIVILIANS,SCPS]:
+	for title: String in Book.TABS+[ENEMIES,CIVILIANS,SCPS,TEAMS]:
 		var button := Button.new()
-		var share := Beasts.progress() if title==ENEMIES else Beasts.civil_progress() if title==CIVILIANS else Beasts.scp_progress() if title==SCPS else Book.progress(title)
-		button.text = "%s %d/%d" % ["???" if title==SCPS and not Beasts.site_known() else title,share.x,share.y]
+		var share := Beasts.progress() if title==ENEMIES else Beasts.civil_progress() if title==CIVILIANS else Beasts.scp_progress() if title==SCPS else Beasts.team_progress() if title==TEAMS else Book.progress(title)
+		button.text = "%s %d/%d" % ["???" if title in [SCPS,TEAMS] and not Beasts.site_known() else title,share.x,share.y]
 		button.toggle_mode = true
 		button.button_group = group
 		button.button_pressed = title==tab
@@ -100,6 +101,9 @@ func _fill() -> void:
 	if tab==SCPS:
 		_fill_scps()
 		return
+	if tab==TEAMS:
+		_fill_teams()
+		return
 	var share := Book.progress(tab)
 	_count.text = "%d von %d gefunden   ·   Gefundenes anklicken zum Ansehen" % [share.x,share.y]
 	for id in Book.entries(tab):
@@ -163,6 +167,38 @@ func _fill_scps() -> void:
 			card.pressed.connect(_open_scp.bind(id))
 		card.set_meta("scp",id)
 		_grid.add_child(card)
+
+
+## Wer in der Anlage arbeitet, eingreift oder einbricht. Das Abzeichen verrät eine Einheit schon, bevor man sie getroffen hat.
+func _fill_teams() -> void:
+	var share := Beasts.team_progress()
+	var open := Beasts.site_known()
+	_count.text = "%d von %d Einheiten und Gruppen gesehen   ·   Bekannte anklicken zum Ansehen" % [share.x,share.y] if open else "???   ·   Diese Seite ist geschwärzt. Irgendwo in County Heat gibt es einen Ort, der sie füllt."
+	var teams := Beasts.teams()
+	for id: StringName in teams:
+		var who: Dictionary = teams[id]
+		var known := open and Beasts.seen(id)
+		var card := Card.new()
+		card.build(Beasts.picture_id(id),who.name if known else "???",Beasts.GROUPS[int(who.group)] if open else "GESCHWÄRZT",Catalog.rarity_color(int(who.rarity)) if open else Color("#343c40"),not known,"",Color.TRANSPARENT if known else FILLS[Book.State.MISSING if open else Book.State.LOCKED])
+		if not open:
+			card.hide_picture()
+		elif int(who.emblem)>=0:
+			card.badge(load("res://facility/kits.gd").emblem(int(who.emblem)),known)
+		if known:
+			card.pressed.connect(_open_team.bind(id))
+		card.set_meta("team",id)
+		_grid.add_child(card)
+
+
+func _open_team(id: StringName) -> void:
+	var list: Array[Dictionary] = []
+	var at := 0
+	for other: StringName in Beasts.teams():
+		if Beasts.seen(other):
+			if other==id:
+				at = list.size()
+			list.append({"item":Beasts.picture_id(other),"quantity":0,"slot":-1,"book":true})
+	inspect_wanted.emit(list,at)
 
 
 func _open_scp(id: StringName) -> void:

@@ -34,6 +34,17 @@ func run() -> void:
 	check(Book.TABS.all(func(t): return Book.progress(t).x==Book.progress(t).y),"alle Gegenstände frei")
 	for id in Beasts.ANOMALIES: var holder := Node3D.new(); root.add_child(holder); Beasts.model(holder,id); if holder.find_children("*","MeshInstance3D",true,false).is_empty(): check(false,"Modell %s" % id); holder.free()
 	await open_book(); await shot("alle"); cards()[0].pressed.emit(); await frames(4); await shot("akte"); w._show_panel(null)
+	# Einheiten
+	check(Beasts.teams().size()==101 and Beasts.team_progress()==Vector2i(101,101),"101 Einheiten, Gruppen und Räte, /enzyklopädie max öffnet alle (%s)" % Beasts.team_progress())
+	var looks := {}; var Dossier := preload("res://facility/dossier.gd")
+	for id in Beasts.teams():
+		var who: Dictionary = Beasts.entry(id); if str(who.text)=="" or Dossier.of(who.title).is_empty(): check(false,"Eintrag %s" % id)
+		looks[str(Dossier.of(who.title).get("parts",[]))+str(Dossier.of(who.title).get("colors",{}))] = true
+		var stage := Node3D.new(); root.add_child(stage); Beasts.model(stage,id); if stage.find_children("Ausruestung*","MeshInstance3D",true,false).is_empty() and id!=&"team_D-Klasse": check(false,"Ausrüstung %s" % id)
+		stage.free()
+	check(looks.size()==101,"keine zwei sehen gleich aus (%d)" % looks.size())
+	preload("res://encyclopedia_panel.gd").tab = "Einheiten"; w.field_menu.open(w.players.get_node("1").gear,false); w._show_panel(w.field_menu); w.field_menu.show_encyclopedia(); await frames(8); await shot("einheiten"); var tiles: Array = w.field_menu.find_children("*","",true,false).filter(func(c): return c.has_meta("team") and "Samsara" in str(c.get_meta("team"))); check(tiles.size()==1,"Kachel Samsara"); if not tiles.is_empty(): tiles[0].pressed.emit(); await frames(4); await shot("samsara")
+	w._show_panel(null); Beasts._seen.erase("team_Wache"); f.crew.clear(); await frames(3); var look: Vector3 = -p.camera.global_basis.z.slide(Vector3.UP).normalized(); f.crew.guard(1,p.global_position+look*2.2-Vector3.UP*0.92); await frames(90); check(Beasts.seen(&"team_Wache"),"Wache gesehen, Eintrag frei")
 	# Ausbruch
 	f._place(p,1,f.plan(1).place(f.plan(1).spots.spawn[0])+Vector3.UP*0.95,0.0); f.run.breach = f.now()+1.0; f._events.sort_custom(func(a,b): return a.at<b.at); var shift: float = f._events.filter(func(e): return e.do=="breach")[0].at-f.now()-1.0
 	for e in f._events: e.at -= shift

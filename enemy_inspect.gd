@@ -39,6 +39,13 @@ func show_entry(next: int) -> void:
 			list.remove_child(child)
 			child.queue_free()
 	var civil: bool = int(who.group)>=6
+	if int(who.get("emblem",-1))>=0:
+		var mark := TextureRect.new()
+		mark.texture = load("res://facility/kits.gd").emblem(int(who.emblem))
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mark.custom_minimum_size = Vector2(112,112)
+		_stats.add_child(mark)
 	if not civil:
 		_row(_stats,"Besiegt","%d ×" % Beasts.count(id))
 	if who.has("class"):

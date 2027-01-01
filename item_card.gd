@@ -125,5 +125,22 @@ func riddle() -> void:
 
 
 ## Nicht einmal der Umriss.
+## Abzeichen in der Ecke; ohne die Figur dahinter groß in der Mitte
+func badge(picture: Texture2D, small: bool) -> void:
+	if not small:
+		_picture.texture = picture
+		_picture.modulate = Color.WHITE
+		hidden_shape = false
+		item = &""
+		return
+	var mark := TextureRect.new()
+	mark.texture = picture
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.mouse_filter = MOUSE_FILTER_IGNORE
+	mark.size = Vector2(38,38)
+	mark.position = Vector2(-2,0)
+	_picture.add_child(mark)
+
+
 func hide_picture() -> void:
 	_picture.self_modulate.a = 0.0

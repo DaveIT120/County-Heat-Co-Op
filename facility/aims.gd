@@ -207,7 +207,9 @@ func act(record: Dictionary, delta: float, now: float) -> bool:
 		return true
 	var aim := "bergen" if data.side=="stiftung" else str(data.row.get("aim",""))
 	var lead := leader(record)
-	if int(data.level)!=1 or aim=="":
+	if int(data.level)==1 and aim not in ["","bergen","befreien"] and _errand(record,lead,aim,delta,now):
+		return true
+	if int(data.level)!=1 or aim not in ["bergen","befreien"]:
 		if lead.id!=record.id:
 			_follow(record,delta,lead)
 			return true
@@ -219,6 +221,8 @@ func act(record: Dictionary, delta: float, now: float) -> bool:
 		data.scan = now+0.4+randf()*0.2
 		if aim=="bergen":
 			_look_for_d(record,now)
+			if data.row.get("aim","")=="jagen":
+				data.hunts = true
 		else:
 			_collect_d(record,lead,now)
 	if data.has("catch") and _catch(record,lead,delta,now):
@@ -239,15 +243,178 @@ func act(record: Dictionary, delta: float, now: float) -> bool:
 		return true
 	if aim=="bergen" and not data.has("troop") and now<float(facility.run.get("breach",0.0)):
 		return false
-	var scent := []
-	for other in _crowd():
-		if other.actor.health>0 and int(other.data.get("level",0))==1 and not other.data.has("escort") and other.data.get("side","") in (["forscher","d"] if aim=="bergen" else ["d"]) and other.actor.global_position.distance_to(record.actor.global_position)<70.0:
+	var scent := _trace(record,["objekt"]) if data.get("hunts",false) else []
+	for other in (_crowd() if scent.is_empty() else []):
+		if other.actor.health>0 and int(other.data.get("level",0))==1 and not other.data.has("escort") and other.data.get("side","") in (["forscher","d"] if aim=="bergen" or data.row.get("retter",false) else ["d"]) and other.actor.global_position.distance_to(record.actor.global_position)<70.0:
 			scent.append(other.actor.global_position)
 	if aim=="befreien":
 		for player: CharacterBody3D in facility.inside():
 			if player.health>0 and facility.level_at(player.global_position)==1:
 				scent.append(crew._feet(player))
 	sweep(record,delta,now,scent)
+	return true
+
+
+# ---------------------------------------------------------------- Eigene Interessen der Gruppen
+
+const LOAD := 6
+
+## Wo Leute oder Kreaturen dieser Seiten gerade sind
+func _trace(record: Dictionary, sides: Array) -> Array:
+	return _crowd().filter(func(other): return other.actor.health>0 and int(other.data.get("level",0))==1 and other.data.get("side","") in sides and other.data.get("id","") not in LONERS and other.actor.global_position.distance_to(record.actor.global_position)<90.0).map(func(other): return other.actor.global_position)
+
+
+## Was eine Gruppe hier will (teams.gd aim). true: war beschäftigt.
+func _errand(record: Dictionary, lead: Dictionary, aim: String, delta: float, now: float) -> bool:
+	var data: Dictionary = record.data
+	var is_lead: bool = lead.id==record.id
+	if aim=="helfen":
+		if not is_lead:
+			_follow(record,delta,lead)
+		else:
+			crew._help(record,delta,now)
+		return true
+	if aim in ["sammeln","maschine"] and not lead.data.has("leaving") and _pocket(record,lead,delta,now):
+		return true
+	if not is_lead:
+		_follow(record,delta,lead)
+		return true
+	match aim:
+		"jagen": sweep(record,delta,now,_trace(record,["objekt"]))
+		"opfern":
+			var people := _trace(record,["d","forscher","stiftung"])
+			for player: CharacterBody3D in facility.inside():
+				if player.health>0 and facility.level_at(player.global_position)==1:
+					people.append(crew._feet(player))
+			sweep(record,delta,now,people)
+		"freilassen":
+			if not _unlock(record,delta,now):
+				sweep(record,delta,now,[])
+		_:
+			if aim=="maschine" and not data.has("prayed") and _machine(record,delta,now):
+				return true
+			_haul(record,delta,now)
+	return true
+
+
+## Hebt auf, was herumliegt. Alles landet beim Anführer: Wer ihn erwischt, bekommt es.
+func _pocket(record: Dictionary, lead: Dictionary, delta: float, now: float) -> bool:
+	var data: Dictionary = record.data
+	var site: Node3D = facility.site_node()
+	var here: Vector3 = record.actor.global_position
+	if not data.has("prize") or not site._pickups.has(data.prize) or now>float(data.prize_until):
+		if data.has("prize"):
+			data.erase("prize")
+			data.sniff = now+3.0
+		if now<float(data.get("sniff",0.0)):
+			return false
+		data.sniff = now+1.2
+		var gap := 15.0
+		for id: StringName in site._pickups:
+			var thing: Node3D = site._pickups[id]
+			if is_instance_valid(thing) and str(id).begins_with("dropped_") and absf(thing.global_position.y-here.y)<3.0 and thing.global_position.distance_to(here)<gap and crew._clear(here+Vector3.UP*1.4,thing.global_position+Vector3.UP*0.3):
+				gap = thing.global_position.distance_to(here)
+				data.prize = id
+				data.prize_until = now+8.0
+		if not data.has("prize"):
+			return false
+	var thing: Node3D = site._pickups[data.prize]
+	if thing.global_position.distance_to(here)>1.9:
+		crew.walk(record,delta,thing.global_position,4.2,"")
+		return true
+	lead.data.get_or_add("sack",[]).append([thing.item,thing.quantity,thing.weapon_state.duplicate(true)])
+	site._consume_pickup(data.prize,thing.quantity)
+	data.erase("prize")
+	return true
+
+
+## Sucht Beute; ist die Tasche voll oder dauert es zu lange, geht der Trupp damit hinaus.
+func _haul(record: Dictionary, delta: float, now: float) -> void:
+	var data: Dictionary = record.data
+	data.get_or_add("came",now)
+	if data.get("sack",[]).size()<LOAD and now-float(data.came)<200.0:
+		sweep(record,delta,now,[])
+		return
+	if not data.has("leaving"):
+		data.leaving = now
+		data.way = _way_out(record)
+	if not (data.way as Vector3).is_finite():
+		sweep(record,delta,now,[])
+		return
+	if record.actor.global_position.distance_to(data.way)>2.6:
+		crew.walk(record,delta,data.way,4.4,"")
+		return
+	world.extras.stand(record,delta,"")
+	if not data.has("open_at"):
+		data.open_at = now+5.0
+		facility.noise(&"facility_door",record.actor.global_position,26.0,2.0)
+	if now<float(data.open_at):
+		return
+	for player in facility.inside():
+		if player.global_position.distance_to(record.actor.global_position)<30.0:
+			facility.effect(player.get_multiplayer_authority(),"text:%s ist mit der Beute verschwunden." % data.row.name,3.0)
+	for other in _crowd():
+		if other.id!=record.id and other.data.get("troop",-1)==data.get("troop",-2) and other.actor.global_position.distance_to(record.actor.global_position)<14.0:
+			facility.dismiss(other.id)
+	facility.dismiss(record.id)
+
+
+## Maschinengläubige und Androiden-Verkäufer zieht es zum Uhrwerk (914) und zum Rechner (079).
+func _machine(record: Dictionary, delta: float, now: float) -> bool:
+	var data: Dictionary = record.data
+	var there: Plan = facility.plan(1)
+	if not data.has("altar"):
+		var spots: Array = ["clock","ai"].filter(func(key): return there.spots.has(key))
+		if spots.is_empty():
+			data.prayed = true
+			return false
+		data.altar = there.place(there.cell_of(there.place(there.spots[spots.pick_random()])+Vector3(0,0,2.6)))
+		data.altar_until = now+70.0
+	if now>float(data.altar_until):
+		data.prayed = true
+		return false
+	if record.actor.global_position.distance_to(data.altar)>2.6:
+		crew.walk(record,delta,data.altar,4.0,"")
+		return true
+	data.altar_until = minf(float(data.altar_until),now+14.0) if not data.has("kneels") else data.altar_until
+	data.kneels = true
+	record.actor.low_goal = 1.0
+	world.extras.stand(record,delta,"")
+	return true
+
+
+## Öffnet die Zellen der Kreaturen von Hand.
+func _unlock(record: Dictionary, delta: float, now: float) -> bool:
+	var data: Dictionary = record.data
+	var there: Plan = facility.plan(1)
+	var here: Vector3 = record.actor.global_position
+	if not data.has("cage"):
+		if now<float(data.get("cage_at",0.0)):
+			return false
+		data.cage_at = now+6.0
+		var gap := INF
+		for door: Dictionary in there.doors:
+			if door.kind=="halt" and not facility.is_open(1,door.id) and there.place(door.cell).distance_to(here)<gap:
+				gap = there.place(door.cell).distance_to(here)
+				data.cage = door.id
+				data.cage_until = now+60.0
+		return data.has("cage")
+	var door: Dictionary = there.doors[data.cage]
+	if now>float(data.cage_until) or facility.is_open(1,door.id):
+		for key in ["cage","ram"]:
+			data.erase(key)
+		return false
+	var spot := there.place(door.cell)-Vector3(door.way.x,0,door.way.y)*1.6
+	if here.distance_to(spot)>1.8:
+		crew.walk(record,delta,spot,4.2,"")
+		return true
+	if not data.has("ram"):
+		data.ram = now+4.0
+		facility.noise(&"heist_keypad_beep",spot,20.0,0.0)
+	world.extras.stand(record,delta,"Repariert Sicherheitstechnik")
+	if now>float(data.ram):
+		facility.open_door(1,door.id,"kaputt")
+		facility.noise(&"facility_door",spot,45.0,4.0)
 	return true
 
 
@@ -398,7 +565,7 @@ func _collect_d(record: Dictionary, lead: Dictionary, now: float) -> void:
 	for other in facility.near(here,17.0):
 		if count>=MOST+2:
 			break
-		if other.data.get("side","")!="d" or other.actor.health<=0 or other.data.has("escort") or other.data.has("party") or other.data.has("hold") or other.data.get("nature","")=="wild" or not _sees(record,other.actor.global_position):
+		if other.data.get("side","") not in (["d","forscher"] if record.data.row.get("retter",false) else ["d"]) or other.actor.health<=0 or other.data.has("escort") or other.data.has("party") or other.data.has("hold") or other.data.get("nature","")=="wild" or not _sees(record,other.actor.global_position):
 			continue
 		other.data.escort = lead.id
 		other.data.erase("captive")
@@ -408,7 +575,7 @@ func _collect_d(record: Dictionary, lead: Dictionary, now: float) -> void:
 		var who := int(other.id)
 		facility.later(1.6,func():
 			if not _alive(who).is_empty():
-				world.extras.say(_alive(who),crew.CRY.befreit.pick_random(),2.6))
+				world.extras.say(_alive(who),(crew.CRY.befreit if _alive(who).data.side=="d" else crew.CRY.rettung).pick_random(),2.6))
 	if lead.data.has("guest") or now<float(lead.data.get("guest_wait",0.0)):
 		return
 	for player: CharacterBody3D in facility.inside():
@@ -417,7 +584,7 @@ func _collect_d(record: Dictionary, lead: Dictionary, now: float) -> void:
 			lead.data.guest = peer
 			lead.data.guest_seen = now
 			world.extras.say(record,crew.CRY.befreier.pick_random(),2.8)
-			facility.effect(peer,"text:Die Chaos Insurgency will dich rausbringen. Bleib bei ihnen.",4.0)
+			facility.effect(peer,"text:%s: Sie wollen dich rausbringen. Bleib bei ihnen." % record.data.row.name,4.0)
 			if not lead.data.get("gave",false):
 				lead.data.gave = true
 				var gun := &"machine_pistol" if randf()<0.4 else &"pistol"
@@ -491,7 +658,7 @@ func _bring_out(record: Dictionary, charges: Array, delta: float, now: float) ->
 	facility.noise(&"facility_door",here,26.0,2.0)
 	for other: Dictionary in charges:
 		if here.distance_to(other.actor.global_position)<9.0:
-			facility.brought_out(other,data.side)
+			facility.brought_out(other,data.side,str(data.row.name))
 			facility.dismiss(other.id)
 	for peer: int in facility.rope.of(record.id):
 		facility.led_out(peer)
