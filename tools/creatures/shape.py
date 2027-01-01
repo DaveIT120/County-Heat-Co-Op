@@ -119,7 +119,7 @@ class Creature:
     def save(s, path):
         prim = {}
         if s.parts:
-            v, n, c, W, t = s.body(); top = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, top, 1); w /= np.maximum(1e-9, w.sum(1))[:,None]
+            v, n, c, W, t = s.body(); W = W if W.shape[1]>3 else np.pad(W,((0,0),(0,4-W.shape[1]))); top = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, top, 1); w /= np.maximum(1e-9, w.sum(1))[:,None]; top = np.minimum(top, len(s.order)-1)
             ax = np.abs(n[t].mean(1)).argmax(1); uv = {}; vv, tt = [], []; key = {}
             for tri, a in zip(t, ax):
                 row = []
@@ -189,6 +189,8 @@ def grain(kind, size=256, seed=3):
     ridge = lambda z, w: np.exp(-(np.abs(z)/w)**1.3)
     if kind == 'haut': h = 0.5*g(1.2)+0.8*g(3)-1.6*ridge(g(6),0.10)-0.8*ridge(g(3),0.08)
     elif kind == 'stein': h = 0.9*g(0.7)+0.6*g(2.5)-3.0*ridge(g(14),0.03)-1.2*(g(2)>1.7)
+    elif kind == 'tuch': y, x = np.mgrid[0:size,0:size]*TAU/size; h = 1.1*np.sin((x+y)*32)+0.5*g(1.0)+0.5*g(8)
+    elif kind == 'glatt': h = 0.16*g(0.7)-1.5*ridge(g(18),0.012)
     elif kind == 'teer': h = 1.5*g(5)+0.6*g(2)+0.8*ridge(g(9),0.2)
     elif kind == 'fleisch': h = 0.9*g((5,1.1))+1.2*ridge(g(8),0.10)+0.5*g(2)
     elif kind == 'schuppen':

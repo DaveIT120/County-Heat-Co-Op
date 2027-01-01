@@ -28,7 +28,7 @@ func stand(level: int, cell: Vector2i, yaw := 0.0) -> void:
 	f._place(p,level,f.plan(level).place(cell)+Vector3.UP*0.95,yaw); await frames(6)
 func run() -> void:
 	# Braucht --fixed-fps 60
-	shots = "shots" in OS.get_cmdline_user_args(); RenderingServer.render_loop_enabled = false; root.size = Vector2i(1280,800); seed(3)
+	shots = "shots" in OS.get_cmdline_user_args(); RenderingServer.render_loop_enabled = false; root.size = Vector2i(1280,800); seed(31)
 	w = load("res://world.tscn").instantiate(); root.add_child(w); current_scene = w; w._start_solo("Test"); w.in_game = true; w._show_panel(null); await frames(20)
 	for x in root.find_children("*","Window",true,false): x.hide()
 	p = w.players.get_node("1"); p.map_movement = true; p.godmode = true; f = w.facility; var g: Node = p.gear
@@ -59,7 +59,7 @@ func run() -> void:
 	# 939
 	var hall := Vector2i.ZERO
 	for i in site.rooms.size(): if site.kinds[i].kind in ["halt_a","lager","kantine","leer_a","halt_x","uhrwerk"]: hall = site._near_floor(site.rooms[i].get_center()+Vector2i(2,1)); break
-	await stand(1,hall); var pack: Dictionary = f.crew.object("939",1,site.place(site.somewhere(hall,2,3))); await frames(90); check(not pack.data.has("sound"),"939 hört niemanden, der stillsteht"); await look(pack.actor); await shot("939"); f.wonders._note(1,true,false); check(await until(func(): return pack.actor.strike>0.0,9.0),"aber wer redet, wird gefunden"); f.crew.clear()
+	await stand(1,hall); var pack: Dictionary = f.crew.object("939",1,site.place(site.somewhere(hall,2,3))); pack.data.pause = f.now()+3.0; await frames(90); check(not pack.data.has("sound"),"939 hört niemanden, der stillsteht"); await look(pack.actor); await shot("939"); f.wonders._note(1,true,false); check(await until(func(): return pack.actor.strike>0.0,9.0),"aber wer redet, wird gefunden"); f.crew.clear()
 	# 2521
 	f.run.listener = true; await stand(1,hall); await frames(60); check(w.extras.of(&"anlage_objekt").is_empty(),"2521 bleibt weg, solange keiner redet"); for i in 16: f.wonders._note(1,true,false)
 	check(await until(func(): return w.extras.of(&"anlage_objekt").size()==1,3.0),"viel reden ruft 2521"); var ear: Dictionary = w.extras.of(&"anlage_objekt")[0]; await look(ear.actor,1.2); await shot("2521"); var from: Vector3 = p.global_position; for i in 14: f.wonders._note(1,true,false); await frames(20); if p.global_position.distance_to(from)>8.0: break

@@ -84,6 +84,8 @@ func shoots(record: Dictionary, player: CharacterBody3D) -> bool:
 
 ## Schießt record auf diesen anderen? Festgenommene und Unbewaffnete lässt die Stiftung leben.
 func spares(record: Dictionary, other: Dictionary) -> bool:
+	if crew.response.friends(record,other):
+		return true
 	if record.data.side!="stiftung" or other.data.get("side","")!="d":
 		return false
 	return other.data.has("captive") or not merciless(record) and not other.data.get("armed",false) and other.data.get("nature","")!="wild"
@@ -536,7 +538,7 @@ func _catch(record: Dictionary, lead: Dictionary, delta: float, now: float) -> b
 				facility.rope.tie(-int(other.id),lead.id)
 		return true
 	data.grip = 0.0
-	crew.walk(record,delta,there if clear else data.trail,6.0 if gap>3.0 else 4.6,"")
+	crew.walk(record,delta,there if clear else data.get("trail",there),6.0 if gap>3.0 else 4.6,"")
 	return true
 
 
@@ -923,8 +925,8 @@ func scientist(record: Dictionary, delta: float, now: float) -> void:
 
 # ---------------------------------------------------------------- Kreaturen
 
-const LONERS := ["objekt/035","objekt/087","objekt/2521"]
-const BREAKERS := ["objekt/682","objekt/3812","objekt/106","objekt/610","objekt/049"]
+const LONERS := ["objekt/035","objekt/087","objekt/2521","objekt/009","objekt/822","objekt/066","objekt/990"]
+const BREAKERS := ["objekt/250","objekt/1360","objekt/457","objekt/682","objekt/3812","objekt/106","objekt/610","objekt/049"]
 
 
 ## Beute gesichtet: Die anderen kommen dazu, ein Teil läuft außen herum und schneidet den Weg ab.

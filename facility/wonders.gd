@@ -541,7 +541,7 @@ func _stairs(players: Array) -> void:
 				facility.drop(item,top()+spiral(k*4+[1,3].pick_random())+Vector3(0,0.3,0),{"loaded":Catalog.weapon(item).capacity,"parts":Catalog.factory_parts(item)} if Catalog.WEAPONS.has(item) else {})
 		for i in 3:
 			facility.drop(facility.relic(true),top()+Vector3(randf_range(-1.6,1.6),-DROP*FLOORS+0.3,randf_range(-1.2,0.6)))
-	if Beast.has_model("087") and not facility.crew.locals().any(func(record): return record.data.get("id","")=="objekt/087"):
+	if Beast.has_model("087") and not facility.run.get("calm",false) and not facility.crew.locals().any(func(record): return record.data.get("id","")=="objekt/087"):
 		for player in players:
 			var s := depth_of(player.global_position-Vector3.UP*0.92)
 			if player.health>0 and s>70.0:

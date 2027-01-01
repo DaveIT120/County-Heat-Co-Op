@@ -5,7 +5,7 @@ const FOLDER := "res://facility/models/%s.glb"
 ## Drehung in Grad, falls ein Modell nicht nach +z schaut
 const TURN := {}
 ## Höhe in Metern, falls ein Modell umgerechnet werden soll
-const HEIGHT := {}
+const HEIGHT := {"250":2.36}
 
 var dead := false
 var _model: Node3D
@@ -18,6 +18,7 @@ var _fall := 0.0
 var _id := ""
 var _pose := "idle"
 var _was_still := false
+var _size := 1.0
 ## 1 = außer sich oder enttarnt
 var rage := 0.0
 
@@ -50,6 +51,8 @@ func build(id: String, size: Array) -> void:
 	for part: GeometryInstance3D in _model.find_children("*","GeometryInstance3D",true,false):
 		part.visibility_range_end = 60.0
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if id=="457":
+		_set_on_fire()
 	var players := _model.find_children("*","AnimationPlayer",true,false)
 	if players.is_empty():
 		return
@@ -71,6 +74,59 @@ func _tall() -> float:
 			up = up.get_parent()
 		top = maxf(top,(place*part.get_aabb()).end.y)
 	return top
+
+
+## 457: glühende Risse in der Haut, Flammen an den Knochen und ein Licht, das mitläuft
+func _set_on_fire() -> void:
+	var ember := ShaderMaterial.new()
+	ember.shader = preload("res://facility/ember.gdshader")
+	var flame := ShaderMaterial.new()
+	flame.shader = preload("res://facility/flame.gdshader")
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.9,1.0)
+	quad.center_offset = Vector3(0,0.42,0)
+	quad.custom_aabb = AABB(Vector3(-1,-0.5,-1),Vector3(2,2,2))
+	for part: MeshInstance3D in _model.find_children("*","MeshInstance3D",true,false):
+		for i in part.mesh.get_surface_count():
+			if part.mesh.surface_get_material(i) and part.mesh.surface_get_material(i).resource_name=="haut":
+				part.set_surface_override_material(i,ember)
+	for bones: Skeleton3D in _model.find_children("*","Skeleton3D",true,false):
+		for spot: Array in [["kopf",0.62,Vector3(0,0.10,0)],["kopf",0.44,Vector3(0.05,0.02,-0.06)],["brust",0.85,Vector3(0,0.10,-0.05)],["brust",0.60,Vector3(0.14,0.12,0)],["brust",0.60,Vector3(-0.14,0.12,0)],["unter_l",0.42,Vector3.ZERO],["unter_r",0.42,Vector3.ZERO],["hand_l",0.34,Vector3.ZERO],["hand_r",0.34,Vector3.ZERO],["wurzel",0.55,Vector3.ZERO],["knie_l",0.36,Vector3.ZERO],["knie_r",0.36,Vector3.ZERO]]:
+			if bones.find_bone(spot[0])<0:
+				continue
+			var hook := BoneAttachment3D.new()
+			bones.add_child(hook)
+			hook.bone_name = spot[0]
+			var fire := MeshInstance3D.new()
+			fire.mesh = quad
+			fire.material_override = flame
+			fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			fire.visibility_range_end = 50.0
+			fire.position = spot[2]
+			fire.scale = Vector3.ONE*spot[1]
+			hook.add_child(fire)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("#ff8a35")
+	lamp.light_energy = 2.2
+	lamp.omni_range = 7.0
+	lamp.position.y = 1.3
+	add_child(lamp)
+
+
+## Wächst oder ist noch klein (perils.gd)
+func swell(size: float, delta: float) -> void:
+	if _size!=size:
+		_size = move_toward(_size,size,delta*0.5)
+		scale = Vector3.ONE*_size
+
+
+## Ein Opfer im Eis: eine Haltung, sonst nichts
+func freeze_at(share: float) -> void:
+	if _player:
+		_player.play(_clips.get("attack",_clips["idle"]))
+		_player.seek(share*0.6,true)
+		_player.pause()
+		_player.active = false
 
 
 ## Für Bilder in der Enzyklopädie: stehen und atmen

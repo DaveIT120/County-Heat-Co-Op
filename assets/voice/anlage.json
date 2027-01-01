@@ -59,348 +59,284 @@
 66.17,
 3.662
 ],
-"rat_tot": [
+"held": [
 70.057,
 4.664
 ],
-"unit/Alpha-1 Red Right Hand": [
+"lost": [
 74.946,
+6.392
+],
+"rat_tot": [
+81.563,
+4.664
+],
+"unit/Alpha-1 Red Right Hand": [
+86.452,
 6.904
 ],
 "unit/Alpha-4 Pony Express": [
-82.075,
+93.581,
 6.968
 ],
-"unit/Alpha-9 Last Hope": [
-89.268,
-6.605
-],
 "unit/Beta-1 Cauterizers": [
-96.099,
+100.774,
 6.968
 ],
 "unit/Beta-2 Bayou Boys": [
-103.292,
+107.967,
 6.541
 ],
-"unit/Beta-4 Castaways": [
-110.058,
-6.797
-],
 "unit/Beta-7 Maz Hatters": [
-117.08,
+114.734,
 6.947
 ],
 "unit/Beta-777 Hecate's Spear": [
-124.252,
+121.905,
 7.992
 ],
 "unit/Gamma-4 Blondebeard's Crew": [
-132.469,
+130.122,
 6.947
 ],
 "unit/Gamma-4 Green Stags": [
-139.641,
+137.294,
 6.669
 ],
 "unit/Gamma-5 Red Herrings": [
-146.535,
+144.188,
 6.584
 ],
 "unit/Gamma-6 Deep Feeders": [
-153.344,
+150.997,
 6.669
 ],
 "unit/Gamma-13 Asimov's Lawbringers": [
-160.238,
+157.892,
 7.565
 ],
 "unit/Delta-4 Minutemen": [
-168.029,
+165.682,
 6.605
 ],
 "unit/Delta-5 Front Runners": [
-174.859,
+172.512,
 6.904
 ],
 "unit/Delta-14 Winter Wonderland": [
-181.988,
+179.641,
 7.309
 ],
 "unit/Delta-45 Rolling Thunder": [
-189.522,
+187.176,
 7.331
 ],
 "unit/Epsilon-6 Village Idiots": [
-197.078,
+194.731,
 6.947
 ],
 "unit/Epsilon-7 Forget Me Nots": [
-204.25,
+201.903,
 7.267
 ],
-"unit/Epsilon-9 Fire Eaters": [
-211.741,
-7.245
-],
-"unit/Epsilon-11 Nine-Tailed Fox": [
-219.212,
-7.608
-],
 "unit/Epsilon-13 Manifest Destiny": [
-227.045,
+209.395,
 7.864
 ],
 "unit/Zeta-9 Mole Rats": [
-235.134,
+217.484,
 6.541
 ],
 "unit/Eta-4 Begone Thoth": [
-241.9,
+224.25,
 6.691
 ],
-"unit/Eta-5 Jäeger Bombers": [
-248.816,
-6.84
-],
-"unit/Eta-10 See No Evil": [
-255.881,
-6.947
-],
 "unit/Eta-11 Savage Beasts": [
-263.052,
+231.166,
 7.053
 ],
 "unit/Eta-77 Spheres Within Spheres": [
-270.331,
+238.444,
 7.843
 ],
-"unit/Theta-4 Gardeners": [
-278.398,
-6.712
-],
 "unit/Theta-5 The Bigger Boat": [
-285.335,
+246.512,
 6.819
 ],
 "unit/Theta-90 Angle Grinders": [
-292.379,
+253.555,
 7.224
 ],
 "unit/Iota-10 Damn Feds": [
-299.828,
+261.004,
 6.755
 ],
 "unit/Kappa-10 Skynet": [
-306.808,
+267.984,
 6.392
 ],
-"unit/Lambda-5 White Rabbits": [
-313.425,
-6.584
-],
 "unit/Lambda-14 One Star Reviewers": [
-320.234,
+274.601,
 7.331
 ],
-"unit/Mu-0 Maxwell's Demons": [
-327.789,
-7.032
-],
-"unit/Mu-13 Ghostbusters": [
-335.046,
-7.181
-],
-"unit/Nu-7 Hammer Down": [
-342.453,
-6.584
-],
-"unit/Xi-8 Last to Fall": [
-349.262,
-6.627
-],
 "unit/Omicron Rho The Dream Team": [
-356.113,
+282.157,
 7.053
 ],
 "unit/Pi-1 City Slickers": [
-363.392,
+289.435,
 6.477
 ],
 "unit/Rho-1 The Professors": [
-370.094,
+296.137,
 6.691
 ],
 "unit/Rho-9 Technical Support": [
-377.01,
+303.053,
 6.989
 ],
 "unit/Sigma-3 Bibliographers": [
-384.224,
+310.267,
 6.947
 ],
 "unit/Sigma-9 Valkyries": [
-391.396,
+317.439,
 6.584
 ],
 "unit/Sigma-66 Sixteen Tons": [
-398.205,
+324.248,
 7.416
 ],
-"unit/Tau-5 Samsara": [
-405.846,
-6.52
-],
 "unit/Rēsh-1 Seat of Consciousness": [
-412.591,
+331.889,
 7.096
 ],
 "unit/Upsilon-4 Sugar Pill": [
-419.912,
+339.21,
 6.904
 ],
 "unit/Upsilon-11 Avalon's Wake": [
-427.041,
+346.339,
 7.117
 ],
 "unit/Upsilon-23 Art Critics": [
-434.383,
+353.681,
 7.459
 ],
-"unit/Phi-2 Clever Girls": [
-442.067,
-6.669
-],
 "unit/Chi-7 Plague Tamers": [
-448.961,
+361.365,
 6.797
 ],
 "unit/Chi-9 Page Turners": [
-455.983,
+368.387,
 6.691
 ],
 "unit/Psi-7 Home Improvement": [
-462.899,
+375.303,
 6.989
 ],
-"unit/Psi-8 The Silencers": [
-470.113,
-6.883
-],
-"unit/Psi-9 Abyss Gazers": [
-477.221,
-6.861
-],
-"unit/Omega-0 Ará Orún": [
-484.307,
-7.16
-],
 "unit/Omega-1 Law's Left Hand": [
-491.692,
+382.517,
 7.203
 ],
-"unit/Omega-7 Pandora's Box": [
-499.12,
-7.117
-],
 "unit/Omega-20 Thought Police": [
-506.462,
+389.945,
 6.968
 ],
 "unit/Stigma-9 E.F.N.O.G.L.P.": [
-513.655,
+397.138,
 9.784
 ],
 "unit/Delta-3 Solomon's Hand": [
-523.664,
+407.147,
 7.181
 ],
 "unit/Titan-1 Off the Books": [
-531.071,
+414.553,
 6.669
 ],
 "group/Chaos Insurgency": [
-537.965,
+421.448,
 5.453
 ],
 "group/Global Occult Coalition": [
-543.643,
+427.126,
 5.112
 ],
 "group/Serpent's Hand": [
-548.98,
+432.463,
 4.301
 ],
 "group/Sarkic Cult": [
-553.507,
+436.989,
 5.027
 ],
 "group/Church of the Broken God": [
-558.758,
+442.241,
 5.091
 ],
 "group/Marshall, Carter and Dark": [
-564.074,
+447.557,
 4.899
 ],
 "group/Are We Cool Yet?": [
-569.198,
+452.68,
 5.133
 ],
 "group/Anderson Robotics": [
-574.556,
+458.039,
 4.877
 ],
 "group/Herman Fuller's Circus": [
-579.658,
+463.141,
 4.728
 ],
 "group/GRU Division P": [
-584.611,
+468.094,
 5.581
 ],
 "group/The Factory": [
-590.418,
+473.9,
 4.195
 ],
 "group/Prometheus Labs": [
-594.837,
+478.32,
 4.579
 ],
 "group/Unusual Incidents Unit": [
-599.641,
+483.124,
 5.837
 ],
 "group/Manna Charitable Foundation": [
-605.703,
+489.186,
 5.347
 ],
 "group/The Daevites": [
-611.275,
+494.758,
 4.152
 ],
 "group/The Fifth Church": [
-615.652,
+499.135,
 5.133
 ],
 "group/Horizon Initiative": [
-621.01,
+504.493,
 4.941
 ],
 "group/The Chicago Spirit": [
-626.177,
+509.659,
 4.621
 ],
 "group/Ambrose Restaurants": [
-631.023,
+514.506,
 5.304
 ],
 "group/Dr. Wondertainment": [
-636.552,
+520.035,
 5.069
 ],
 "group/Three Moons Initiative": [
-641.846,
+525.329,
 4.813
 ]
 }

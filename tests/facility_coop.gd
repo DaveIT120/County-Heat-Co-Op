@@ -61,6 +61,16 @@ func run() -> void:
 			f.rope.press(); await create_timer(0.08).timeout
 		check(await until(func(): return f.rope._need<=0,5.0),"Gast ist wieder frei")
 	await meet("seil")
+	# Neue Kreaturen: Eis, Größe, Fangstrahl, Behälter, Fieber und Traum kommen beim Gast an
+	if host:
+		f.crew.clear(); var spot: Vector3 = f.plan(1).place(f.plan(1)._near_floor(f.plan(1).rooms[0].get_center())); var core: Dictionary = f.crew.object("009",1,spot); f.crew.breeds.grow(core,1.3); f.perils.infect(mate,"008"); f.perils.tell(&"_crate",[spot,"457","#f4fbff"]); check(await until(func(): return f.perils.ice.size()>=4,20.0),"Eis wächst")
+	else:
+		check(await until(func(): return f.perils.ice.size()>=4,25.0),"Gast sieht das Eis"); check(f.perils._sizes.values().has(1.3),"Gast kennt die Größe"); check(f.perils._crates.size()==1,"Behälter beim Gast"); check(f.perils._sick=="008","Gast ist gebissen"); p.health = 50; await create_timer(0.3).timeout; p.health = 80; check(await until(func(): return f.perils._sick=="",4.0),"Gast heilt sich")
+	await meet("eis")
+	if host: check(await until(func(): return not f.perils._ill.has(mate),5.0),"Host weiß von der Heilung"); f.perils.dream(mate,f.plan(1).place(f.plan(1).spots.spawn[1]),1)
+	else: check(await until(func(): return f.perils._dream>0.0,6.0),"Gast träumt"); check(await until(func(): return f.perils._dream<=0.0 and not f._busy,20.0),"und wacht auf")
+	await meet("traum")
+	if host: f.perils.tell(&"_melt",[f.perils.ice.keys()])
 	if host: f.crew.clear(); f.effect(mate,"kopf",3.0); f.drag_under(mate,f.plan(1).place(f.plan(1).spots.spawn[0]),5)
 	else: check(await until(func(): return f.horror._flip>0.0,8.0),"Wirkung trifft den Gast"); await create_timer(3.0).timeout; p.godmode = false; p.health = 5; p.apply_damage(500,p.global_position); await until(func(): return f.again.visible,5.0); var same: int = f.run.id; f.again.choose("nochmal"); check(await until(func(): return p.health>0 and f.here==1 and p.input_enabled,15.0) and f.run.id==same,"Gast: Nochmal bringt ihn zurück in denselben Ausbruch"); await until(func(): return not p.invulnerable(),15.0); p.health = 5; p.apply_damage(500,p.global_position); await until(func(): return f.again.visible,5.0); f.again.choose("heim"); check(await until(func(): return f.here==0 and p.health>0,20.0),"Gast stirbt und wacht draußen auf")
 	await meet("tot")

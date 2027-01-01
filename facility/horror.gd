@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const Plan := preload("res://facility/plan.gd")
 const Teams := preload("res://facility/teams.gd")
+const Response := preload("res://facility/response.gd")
 const Props := preload("res://prop_mesh.gd")
 const Sounds := preload("res://field_audio.gd")
 const VOICE := "res://assets/voice/anlage"
@@ -13,6 +14,8 @@ const DEATHS := ["D-%d · verstorben. Neue D-Klasse angefordert.","D-%d · verst
 var world: Node3D
 var facility: Node3D
 var fear := 0.0
+## 0..1, wie tief man gerade schläft (990, perils.gd)
+var dream := 0.0
 var number := 0
 var _veil := ColorRect.new()
 var _paint := ShaderMaterial.new()
@@ -238,10 +241,14 @@ func announce(key: String, data: Dictionary) -> void:
 			var row: Dictionary = Teams.UNITS[data.pick]
 			clip = "unit/%s %s" % [row.code,row.name]
 			text = "ACHTUNG · Mobile Task Force %s „%s“ hat die Anlage betreten. %s" % [row.code,row.name,row.text]
+			if data.get("for","")!="":
+				text = "ACHTUNG · Task Force %s „%s“ ist da. Auftrag: %s. %s." % [row.code,row.name,Response.label(data["for"]),Response.expert(data["for"])[4]]
 		"group":
 			var row: Dictionary = Teams.GROUPS[data.pick]
 			clip = "group/%s" % row.name
 			text = "EINDRINGLINGE · %s. %s" % [row.name,row.text]
+			if data.get("for","")!="":
+				text = "EINDRINGLINGE · %s. Sie wollen %s zurückhaben." % [row.name,Response.label(data["for"])]
 		"halt": text = "HALT! Hände hoch! Auf den Boden!"
 		"breach": text = "ACHTUNG · Mehrere Eindämmungen verletzt. Alle Zellen offen. Personal bleibt, wo es ist."
 		"dark": text = "Störung im Hauptstromkreis."
@@ -257,6 +264,8 @@ func announce(key: String, data: Dictionary) -> void:
 		"ai_free": text = "079 · Ich habe jemanden freigelassen. Er freut sich auf euch."
 		"ai_taunt": text = "079 · Ich sehe euch. Lauft ruhig weiter."
 		"ai_off": text = "079 · Nein. Nein, nicht der Steck"
+		"held": text = "GESICHERT · %s ist wieder eingesperrt. Gute Arbeit, %s." % [Response.label(data.id),data.who]
+		"lost": text = "ACHTUNG · Kein Kontakt mehr zum Trupp bei %s. „%s“ rückt nach." % [Response.label(data.id),data.who]
 		"rat_tot": text = "Ein Mitglied des Rates ist gefallen. Das ist nie passiert."
 	_queue.append([clip,text])
 
@@ -309,6 +318,14 @@ func effect(kind: String, seconds: float) -> void:
 			_haze = Color(0.7,0.88,1.0,0.38)
 			create_tween().tween_property(self,"_haze",Color(0.7,0.88,1.0,0.0),seconds)
 			_slow = seconds
+		"frost":
+			_slow = maxf(_slow,seconds)
+			_haze = Color(0.55,0.03,0.06,0.30)
+			create_tween().tween_property(self,"_haze",Color(0.55,0.03,0.06,0.0),seconds)
+		"fieber":
+			fear = maxf(fear,0.5)
+			_haze = Color(0.42,0.40,0.08,0.16)
+			create_tween().tween_property(self,"_haze",Color(0.42,0.40,0.08,0.0),seconds)
 		"kopf":
 			_flip = seconds
 		"gas":
@@ -401,6 +418,7 @@ func _process(delta: float) -> void:
 func _show_veil() -> void:
 	_veil.visible = not get_viewport().disable_3d
 	_paint.set_shader_parameter("fear",fear)
+	_paint.set_shader_parameter("dream",dream)
 	_paint.set_shader_parameter("time",Time.get_ticks_msec()*0.001)
 	_paint.set_shader_parameter("haze",_haze)
 	_paint.set_shader_parameter("flip",1.0 if _flip>0.0 else 0.0)
@@ -427,7 +445,7 @@ func _danger(me: CharacterBody3D) -> float:
 					world.bestiary.meet_team(title)
 			continue
 		var gap: float = record.actor.global_position.distance_to(me.global_position)
-		if gap>26.0:
+		if gap>26.0 or record.label=="weg":
 			continue
 		if id=="objekt/035" and float(facility.crew._open.get(record.id,[0.0,0.0])[1])<0.5:
 			continue

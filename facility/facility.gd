@@ -47,6 +47,7 @@ var crew: Node3D
 var horror: CanvasLayer
 var again := preload("res://facility/again.gd").new()
 var wonders: Node3D
+var perils: Node3D
 var rope: Node3D
 var gate: Node3D
 var chart := Chart.new()
@@ -114,6 +115,9 @@ func setup(owner: Node3D) -> void:
 	wonders = preload("res://facility/wonders.gd").new()
 	add_child(wonders)
 	wonders.setup(world,self)
+	perils = preload("res://facility/perils.gd").new()
+	add_child(perils)
+	perils.setup(world,self)
 	rope = preload("res://facility/rope.gd").new()
 	add_child(rope)
 	rope.setup(world,self)
@@ -134,6 +138,7 @@ func reset_session() -> void:
 	_busy = false
 	_drop_plans()
 	rope.reset_session()
+	perils.reset()
 	horror.reset_session()
 	_hush_world(false)
 
@@ -303,8 +308,8 @@ func _people_in(rng: RandomNumberGenerator, twists: Array) -> void:
 		var id: String = known[pick].id
 		objects.append(id)
 		crew.object(id,1,site.place(chamber.cell))
-		if id in ["610","939"]:
-			for n in rng.randi_range(1,3):
+		if id in ["610","939","008"] or id=="217" and rng.randf()<0.5:
+			for n in (rng.randi_range(1,3) if id in ["610","939"] else 1):
 				crew.object(id,1,site.place(chamber.cell))
 		_events.append({"at":float(run.breach)+(rng.randf_range(0.0,3.0) if "sofort" in twists else float(chamber.when)),"do":"halt","door":chamber.door,"id":id})
 	# Manchmal läuft schon etwas frei herum, bevor irgendwer es gemerkt hat.
@@ -376,7 +381,23 @@ func _schedule(rng: RandomNumberGenerator, twists: Array, wait: float) -> void:
 		_events.append({"at":from+0.6+i*1.1,"do":"fallen","who":"wache" if rng.randf()<0.85 else "d"})
 	var used := []
 	var at := from+rng.randf_range(40.0,110.0)
-	for chance in [0.95,0.7,0.4,0.2]:
+	# Zu jeder ausgebrochenen Kreatur kommt die Einheit, die für sie da ist (response.gd) …
+	var freed := {}
+	for event in _events:
+		if event.do=="halt":
+			freed[event.id] = float(event.at)
+	for id in run.objects:
+		if not freed.has(id):
+			freed[id] = from+5.0
+	var visits: Array = crew.response.plan_visits(rng,freed,run.get("ai","")=="an",plan(1).spots.has("stairs"))
+	run.cases = []
+	for event in visits:
+		_events.append(event)
+		if event.do=="unit":
+			used.append(event.pick)
+			at = maxf(at,float(event.at)+rng.randf_range(60.0,150.0))
+	# … und manchmal noch eine ohne besonderen Grund.
+	for chance in ([0.95,0.6,0.3] if visits.is_empty() else [0.45,0.2]):
 		if rng.randf()>chance:
 			break
 		var pick := Teams.draw(rng,Teams.UNITS,used)
@@ -450,22 +471,33 @@ func _clean_floor() -> void:
 func _receive_run(next: Dictionary, doors: Dictionary, fresh: bool) -> void:
 	if fresh or int(next.get("id",0))!=int(run.get("id",-1)):
 		_drop_plans()
-	if fresh or int(next.get("id",0))!=int(run.get("id",-1)):
 		wonders.reset()
+		perils.reset()
+		crew.response.reset()
 	run = next
 	opened = doors.duplicate(true)
 	horror.changed()
+	_fetch_bodies()
+
+
+## Körper im Hintergrund laden, damit es beim ersten Auftauchen nicht ruckelt
+func _fetch_bodies() -> void:
+	for id: String in run.get("objects",[])+(["822k"] if "822" in run.get("objects",[]) else [])+(["3199e"] if "3199" in run.get("objects",[]) else []):
+		if Beast.has_model(id):
+			ResourceLoader.load_threaded_request(Beast.FOLDER % id)
 
 
 func _share() -> void:
 	if not multiplayer.get_peers().is_empty():
 		_receive_run.rpc(run,opened,false)
+	_fetch_bodies()
 	horror.changed()
 
 
 func sync_peer(peer: int) -> void:
 	if run.get("on",false):
 		_receive_run.rpc_id(peer,run,opened,true)
+		perils.sync_peer(peer)
 
 
 func later(seconds: float, what: Callable) -> void:
@@ -522,12 +554,22 @@ func _happen(event: Dictionary) -> void:
 			noise(&"facility_bang",site.place(site.doors[int(event.door)].cell),60.0,4.0)
 		"unit":
 			var row: Dictionary = Teams.UNITS[event.pick]
-			crew.squad(&"anlage_einheit","stiftung",1,_entry(["gate","train","manhole"]),row)
-			announce("unit",{"pick":event.pick})
+			var job: String = event.get("for","")
+			if job!="" and not crew.response.open_case(job):
+				# Hat sich erledigt, bevor jemand kommen musste
+				return
+			var made: Array = crew.squad(&"anlage_einheit","stiftung",1,_entry(["gate","train","manhole"]),row)
+			if job!="":
+				crew.response.assign(made,job)
+				if not job in run.get_or_add("cases",[]):
+					run.cases.append(job)
+			announce("unit",{"pick":event.pick,"for":job})
 		"group":
 			var row: Dictionary = Teams.GROUPS[event.pick]
-			crew.squad(&"anlage_gruppe","gruppe/%d" % int(event.pick),1,_entry(["manhole","train","gate"]),row)
-			announce("group",{"pick":event.pick})
+			var made: Array = crew.squad(&"anlage_gruppe","gruppe/%d" % int(event.pick),1,_entry(["manhole","train","gate"]),row)
+			if event.get("for","")!="" and crew.response.open_case(event["for"]):
+				crew.response.assign(made,event["for"])
+			announce("group",{"pick":event.pick,"for":event.get("for","")})
 		"dark":
 			blackout(float(event.long))
 			if randf()<0.6: announce("dark",{})

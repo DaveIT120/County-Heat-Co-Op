@@ -21,6 +21,8 @@ LINES = {
     "ai_free": "I have released someone. He is looking forward to meeting you.",
     "ai_taunt": "I can see you. Keep running.",
     "ai_off": "No. No, not the plu",
+    "held": "Containment re-established. Subject secured. Good work.",
+    "lost": "Attention. Contact with the containment team has been lost. Reinforcements are on their way.",
     "rat_tot": "A member of the council has fallen. This has never happened before.",
 }
 SAY = {"Rēsh-1": "Resh one", "Ará Orún": "Ara Oroon", "E.F.N.O.G.L.P.": "Evolved from Naturally Occurring Gears, Levers and Pulleys", "Jäeger Bombers": "Yayger Bombers", "Beta-777": "Beta seven seven seven", "GRU Division P": "G R U Division P"}

@@ -12,6 +12,8 @@ const Citizen := preload("res://city_resident.gd")
 const Catalog := preload("res://weapon_catalog.gd")
 const Aims := preload("res://facility/aims.gd")
 const Kits := preload("res://facility/kits.gd")
+const Breeds := preload("res://facility/breeds.gd")
+const Response := preload("res://facility/response.gd")
 const KINDS := [&"anlage_forscher",&"anlage_objekt",&"anlage_einheit",&"anlage_gruppe",&"anlage_wache",&"anlage_rat",&"anlage_dklasse"]
 const HIT := {&"smg":9,&"bullpup":11,&"pistol":15,&"revolver":26,&"pump":30,&"tube":24,&"break":36,&"carbine":14,&"rifle":17,&"lever":28,&"bolt":44,&"belt":10,&"mounted":16}
 const CRY := {
@@ -57,6 +59,8 @@ var facility: Node3D
 ## Augen, Kopf auf: id -> 0..1, auf jedem Rechner weich nachgezogen
 var _open := {}
 var aims := Aims.new()
+var breeds := Breeds.new()
+var response := Response.new()
 var _peek := {}
 
 
@@ -65,6 +69,8 @@ func setup(owner: Node3D, home: Node3D) -> void:
 	facility = home
 	name = "Besatzung"
 	aims.setup(world,facility,self)
+	breeds.setup(world,facility,self)
+	response.setup(world,facility,self)
 	for kind: StringName in KINDS:
 		world.extras.brains[kind] = _think
 		world.extras.deaths[kind] = _dead
@@ -97,6 +103,11 @@ func _spawn(kind: StringName, side: String, level: int, at: Vector3, row: Dictio
 	var meta := {"stash_guard":true,"villain":true,"canal":true,"anlage":str(extra.get("id",side))}
 	if extra.has("wesen"):
 		meta.wesen = extra.wesen
+	if kind in [&"anlage_objekt",&"anlage_einheit",&"anlage_gruppe",&"anlage_rat"] and side!="klein":
+		# Sonst kippt jeder nach dem ersten Treffer um, egal wie viel Leben in teams.gd steht (city_resident.gd receive_shot)
+		meta.tough = true
+	if str(extra.get("id",""))=="objekt/457":
+		meta.fireproof = true
 	if "schild" in row.get("traits",[]):
 		meta.front_shield = true
 	# Kleidung und Ausrüstung zieht kits.gd an; die Zufallszahl bestimmt, welches Mitglied des Trupps es ist.
@@ -116,7 +127,10 @@ func object(id: String, level: int, at: Vector3) -> Dictionary:
 	if row.is_empty():
 		return {}
 	var extra := {"id":"objekt/"+id,"wesen":row.size,"appearance":{},"voice":["mann_1","mann_2","frau_1","frau_2"].pick_random()}
-	return _spawn(&"anlage_objekt","objekt",level,at,row,extra)
+	var made := _spawn(&"anlage_objekt","objekt",level,at,row,extra)
+	if not made.is_empty():
+		breeds.born(made,id)
+	return made
 
 
 ## 131: zwei harmlose Äuglein, die einem nachlaufen und 173 anstarren
@@ -274,6 +288,8 @@ func walk(record: Dictionary, delta: float, goal: Vector3, speed: float, label: 
 	var target := goal
 	if data.side not in ["objekt","klein"]:
 		speed = _pace(data,speed,delta,now)
+	elif response.bound(data) and data.id.trim_prefix("objekt/") not in Breeds.IDS:
+		speed *= 0.4
 	if here.distance_to(goal)>2.4:
 		if now>=float(data.get("repath",0.0)) or data.get("path",PackedVector3Array()).is_empty():
 			data.repath = now+0.7+randf()*0.5
@@ -336,7 +352,7 @@ func _doors(record: Dictionary, there: Plan, path: PackedVector3Array, now: floa
 			return
 		if int(data.get("breaking",-1))!=int(door.id):
 			data.breaking = door.id
-			data.broken_at = now+(0.9 if data.id in ["objekt/682","objekt/096"] else 2.6 if int(door.card)==0 and door.kind!="halt" else 6.0)
+			data.broken_at = now+(0.9 if data.id in ["objekt/682","objekt/096","objekt/250"] else 2.6 if int(door.card)==0 and door.kind!="halt" else 6.0)
 			data.bang = 0.0
 		if now>float(data.bang):
 			data.bang = now+0.9
@@ -396,7 +412,10 @@ func _think(record: Dictionary, delta: float) -> void:
 	if data.has("frozen") and world.clock.seconds()<float(data.frozen):
 		return
 	if data.side=="klein":
-		_follow(record,delta)
+		if data.id=="klein/131":
+			_follow(record,delta)
+		else:
+			breeds.small(record,delta)
 	elif record.kind==&"anlage_objekt":
 		_object(record,delta)
 	else:
@@ -444,6 +463,8 @@ func _human(record: Dictionary, delta: float) -> void:
 			world.extras.stand(record,delta,"")
 			return
 		data.jailed = false
+	if data.has("task") and response.work(record,delta,now,foe):
+		return
 	if data.side in ["d","forscher"] and aims.led(record,delta,now,foe):
 		return
 	if data.side=="d" and aims.party(record,delta,now,foe):
@@ -946,12 +967,19 @@ func _object(record: Dictionary, delta: float) -> void:
 		data.foe = null
 	var there := _feet(foe) if foe else Vector3.INF
 	var gap := actor.global_position.distance_to(there) if foe else INF
-	match str(data.id).trim_prefix("objekt/"):
+	var kind := str(data.id).trim_prefix("objekt/")
+	if kind in Breeds.IDS:
+		breeds.think(record,kind,delta,foe,there,gap,now)
+		return
+	if kind in ["173","106"] and response.bound(data):
+		world.extras.stand(record,delta,"")
+		return
+	match kind:
 		"096":
 			_all_eyes(record,delta,now)
 			return
 		"173":
-			if _watched(actor.global_position+Vector3.UP*1.2,0.45,40.0) or facility.near(actor.global_position,20.0).any(func(other): return other.data.get("side","")=="klein" and other.actor.health>0 and _clear(other.actor.global_position+Vector3.UP*0.4,actor.global_position+Vector3.UP*1.2)):
+			if _watched(actor.global_position+Vector3.UP*1.2,0.45,40.0) or facility.near(actor.global_position,20.0).any(func(other): return other.data.get("id","")=="klein/131" and other.actor.health>0 and _clear(other.actor.global_position+Vector3.UP*0.4,actor.global_position+Vector3.UP*1.2)):
 				# Kein pose(): Sie friert mitten in der Bewegung ein.
 				data.still = true
 				return
@@ -1401,6 +1429,7 @@ func _dead(record: Dictionary, killer: int) -> void:
 		return
 	aims.witnessed(record,killer)
 	aims.mourn(record,killer)
+	breeds.fallen(record,killer,at)
 	for loot: Array in data.get("sack",[]):
 		world.field_site.spawn_collectible(loot[0],loot[1],loot[2],at+Vector3(randf_range(-0.4,0.4),0.4,randf_range(-0.4,0.4)))
 	if data.get("staged",false):
@@ -1540,6 +1569,10 @@ func _animal(record: Dictionary, actor: Citizen, id: String, delta: float, view:
 	var open: Array = _open.get_or_add(record.id,[0.0,0.0])
 	open[0] = move_toward(open[0],open[1],delta*2.0)
 	beast.rage = open[0]
+	if is_instance_valid(actor.body) and actor.body.visible:
+		# Betäubte und Erstarrte rufen pose() nicht auf, dort stünde sonst ein Mensch in der Kreatur
+		actor.body.hide()
+	beast.swell(facility.perils.size_of(record.id),delta)
 	if actor.strike>0.24:
 		beast.strike()
 	var gap := view.global_position.distance_to(actor.global_position) if view else 0.0
@@ -1549,6 +1582,8 @@ func _animal(record: Dictionary, actor: Citizen, id: String, delta: float, view:
 		if gap<1.6:
 			# Einen Meter vor einem sieht man ihn auch ohne Lampe
 			beast.visible = true
+	elif id=="990":
+		beast.visible = record.label!="weg" and gap<62.0
 	elif id=="035":
 		beast.visible = open[1]>0.5 and gap<62.0
 		_disguise(record,actor,open[1]<0.5)
