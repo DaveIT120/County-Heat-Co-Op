@@ -1,5 +1,5 @@
 extends RefCounted
-## Zu jeder Kreatur gehört eine Einheit, die weiß, wie man sie wieder einsperrt. Ausgewürfelt werden die Kreaturen, und danach
+## Zu jeder Kreatur gehört eine Einheit, die weiß, wie man sie wieder einsperrt. Das kann schiefgehen. Ausgewürfelt werden die Kreaturen, und danach
 ## richtet sich, wer anrückt (facility.gd _schedule). Ein solcher Trupp schießt nicht auf sein Ziel, er hält es mit seinem
 ## Gerät fest (bind), bis es im Behälter steckt. Fällt der Trupp, kommt Verstärkung. Nur der Host.
 
@@ -33,9 +33,13 @@ const SAME := 0.75
 const FRIENDS := {"1360":"Anderson Robotics","217":"Church of the Broken God"}
 ## Was eine Kreatur in die Welt setzt, gehört mit zum Auftrag
 const YOUNG := {"822":"klein/822k","3199":"klein/3199e"}
-const MOST := 5
-## Länger als so viele Sekunden nach dem Ausbruch wartet keine Einheit
-const PATIENCE := 300.0
+const MOST := 8
+## Fangen ist schwer: so viel länger als in EXPERTS dauert es, und die Kreatur wehrt sich die ganze Zeit
+const HARD := 3.0
+## Wer den Trupp von allein schnell tötet, braucht weniger, wer sich kaum wehrt, mehr
+const EFFORT := {"457":2.3,"3199":2.5,"173":2.0,"096":2.0,"250":0.6,"066":5.0,"1360":2.6,"008":8.0,"610":13.0,"217":6.0,"035":6.0,"822":5.0,"009":4.5}
+## Fällt dabei einer aus dem Trupp, ist dieser Teil der Arbeit wieder verloren
+const SETBACK := 0.3
 
 var world: Node3D
 var facility: Node3D
@@ -78,19 +82,7 @@ static func label(id: String) -> String:
 	return {"079":"079 · Der Rechner","087":"087 · Das Treppenhaus"}.get(id,id)
 
 
-## Solange noch Zellen zu sind und eine freie Kreatur sie aufbrechen kann, rückt keine Einheit an. Sonst wäre die erste
-## gefangen, bevor sie die anderen herausgeholt hat.
-func waits() -> bool:
-	var run: Dictionary = facility.run
-	if facility.now()>float(run.get("breach",0.0))+PATIENCE or not run.get("cells",{}).keys().any(func(door): return not facility.is_open(1,door)):
-		return false
-	return crew.locals().any(func(record): return is_instance_valid(record.actor) and record.actor.health>0 and crew.aims.freeing(record,facility.now()))
-
-
 func _send(id: String) -> void:
-	if waits():
-		facility.later(6.0,_send.bind(id))
-		return
 	if facility.now()<_soon:
 		facility.later(_soon-facility.now()+0.1,_send.bind(id))
 		return
@@ -200,6 +192,27 @@ func bound(data: Dictionary) -> bool:
 	return world.clock.seconds()<float(data.get("bound",0.0))
 
 
+## Solange sie am Strahl hängt, schlägt sie nach denen, die ihn halten. Bewegen und angreifen kann sie wie sonst auch.
+func _fight_back(prey: Dictionary, job: Dictionary, now: float) -> void:
+	if now<float(job.get("lash",0.0)):
+		return
+	var first: bool = not job.has("lash")
+	job.lash = now+(randf_range(0.8,1.4) if first else randf_range(1.5,2.5))
+	if first:
+		return
+	var at: Vector3 = prey.actor.global_position
+	var near: Array = job.hands.keys().filter(func(id): return now-float(job.hands[id])<0.5).map(func(id): return world.extras.all.get(id,{})).filter(func(other): return not other.is_empty() and is_instance_valid(other.actor) and other.actor.health>0 and other.actor.global_position.distance_to(at)<9.0)
+	if near.is_empty():
+		return
+	var victim: Dictionary = near.pick_random()
+	prey.actor.strike = 0.3
+	world.extras.flash(prey,8)
+	facility.noise(&"facility_bang",at,30.0,0.0)
+	victim.actor.suffer(clampi(int(prey.data.row.damage),35,60),at,0)
+	if victim.actor.health<=0:
+		job.done = float(job.done)*(1.0-SETBACK)
+
+
 ## true: arbeitet am Auftrag. Gerufen aus crew.gd _human, bevor geschossen wird.
 func work(record: Dictionary, delta: float, now: float, foe: Node3D) -> bool:
 	var data: Dictionary = record.data
@@ -256,7 +269,11 @@ func _bind(record: Dictionary, quarry: Node3D, delta: float, now: float, skill: 
 	var prey: Dictionary = world.extras.all.get(key,{})
 	if prey.is_empty():
 		return
-	prey.data.bound = now+0.5
+	# Der Strahl bremst, mehr nicht (crew.gd walk)
+	prey.data.tugged = now+0.5
+	if str(prey.data.id) in ["objekt/009","objekt/990"]:
+		# Eis und Traum: Das eine taut zurück, das andere kann solange nicht verschwinden
+		prey.data.bound = now+0.5
 	var job: Dictionary = _work.get_or_add(key,{"done":0.0,"at":now,"hands":{},"told":0.0})
 	if now-float(job.at)>4.0:
 		job.done = maxf(0.0,float(job.done)-(now-float(job.at)))
@@ -271,7 +288,9 @@ func _bind(record: Dictionary, quarry: Node3D, delta: float, now: float, skill: 
 		if now>float(job.get("hiss",0.0)):
 			job.hiss = now+1.3
 			facility.noise(&"facility_foam",quarry.global_position,28.0,0.0)
-	var need := 1.2 if small else float(skill[3])
+	if not small:
+		_fight_back(prey,job,now)
+	var need := 1.2 if small else float(skill[3])*float(EFFORT.get(str(prey.data.id).trim_prefix("objekt/"),HARD))
 	if quarry.health<int(prey.look.health)*0.5:
 		need *= 0.6
 	if float(job.done)>=need:
@@ -364,4 +383,4 @@ func watch(delta: float) -> void:
 		var name := next_unit(id)
 		facility.announce("lost",{"id":id,"who":name})
 		_visits += 1
-		facility.later(randf_range(16.0,32.0),func(): facility._happen({"do":"unit","pick":number(Teams.UNITS,name),"for":id}))
+		facility.later(randf_range(60.0,110.0),func(): facility._happen({"do":"unit","pick":number(Teams.UNITS,name),"for":id}))

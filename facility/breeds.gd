@@ -68,13 +68,13 @@ func think(record: Dictionary, id: String, delta: float, foe: Node3D, there: Vec
 
 
 func _chase(record: Dictionary, delta: float, there: Vector3, now: float, speed: float) -> void:
-	crew.walk(record,delta,there if now-float(record.data.get("lost",0.0))<1.0 else record.data.trail,speed*(0.38 if crew.response.bound(record.data) else 1.0),"")
+	crew.walk(record,delta,there if now-float(record.data.get("lost",0.0))<1.0 else record.data.trail,speed,"")
 
 
 func _hit(record: Dictionary, foe: Node3D, damage: int, pause: float, sound: StringName) -> bool:
 	if world.clock.seconds()<float(record.data.next):
 		return false
-	crew._strike(record,foe,damage,pause*(1.5 if crew.response.bound(record.data) else 1.0))
+	crew._strike(record,foe,damage,pause)
 	record.actor.strike = 0.3
 	facility.noise(sound,record.actor.global_position,24.0,1.0)
 	return true
@@ -184,7 +184,7 @@ func _ball(record: Dictionary, delta: float, now: float) -> void:
 		return
 	var friend: Node3D = crew.nearest_soul(record,12.0 if crew.aims.freeing(record,now) else 32.0)
 	var gap := at.distance_to(friend.global_position) if friend else INF
-	if gap>32.0 or now<float(data.get("rest",0.0)) or crew.response.bound(data):
+	if gap>32.0 or now<float(data.get("rest",0.0)):
 		crew._roam(record,delta)
 		return
 	if gap<4.6 and crew._clear(at+Vector3.UP*0.5,friend.global_position+Vector3.UP*0.3):
@@ -230,7 +230,7 @@ func _bones(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: 
 		facility.noise(&"facility_stomp",actor.global_position,36.0,1.0)
 	if foe and gap<2.9:
 		if now>float(data.next):
-			data.next = now+(2.2 if crew.response.bound(data) else 1.4)
+			data.next = now+1.4
 			actor.strike = 0.3
 			world.extras.flash(record,8)
 			facility.noise(&"facility_crack",actor.global_position,34.0,5.0)
@@ -251,7 +251,7 @@ func _bones(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap: 
 func _cactus(record: Dictionary, delta: float, now: float) -> void:
 	var data: Dictionary = record.data
 	world.extras.stand(record,delta,"")
-	if now<float(data.get("sprout",0.0)) or now<float(facility.run.get("breach",INF)) or crew.response.bound(data):
+	if now<float(data.get("sprout",0.0)) or now<float(facility.run.get("breach",INF)):
 		return
 	data.sprout = now+(2.5 if _count("klein/822k")<6 else 12.0)
 	if _count("klein/822k")>=MINES:
@@ -394,7 +394,7 @@ func _android(record: Dictionary, delta: float, foe: Node3D, there: Vector3, gap
 		_hit(record,foe,int(data.row.damage),0.75,&"facility_scissors_2")
 		world.extras.stand(record,delta,"")
 	elif foe:
-		if gap>4.0 and gap<13.0 and now>float(data.get("dash",0.0)) and now-float(data.lost)<0.5 and not crew.response.bound(data):
+		if gap>4.0 and gap<13.0 and now>float(data.get("dash",0.0)) and now-float(data.lost)<0.5:
 			data.dash = now+randf_range(5.0,8.0)
 			data.dashing = now+0.65
 			facility.noise(&"facility_servo",actor.global_position,40.0,7.0)

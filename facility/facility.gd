@@ -569,11 +569,7 @@ func _happen(event: Dictionary) -> void:
 			noise(&"facility_bang",site.place(site.doors[int(event.door)].cell),60.0,4.0)
 		"unit":
 			if not event.has("pick"):
-				if crew.response.waits():
-					# Nicht, solange die Kreaturen noch dabei sind, einander herauszuholen
-					later(20.0,func(): _happen({"do":"unit"}))
-				else:
-					crew.response.stray()
+				crew.response.stray()
 				return
 			var row: Dictionary = Teams.UNITS[event.pick]
 			var job: String = event.get("for","")

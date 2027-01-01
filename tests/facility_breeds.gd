@@ -83,12 +83,12 @@ func run() -> void:
 		if id=="173": p.godmode = true
 		f._happen({"do":"unit","pick":Response.number(Teams.UNITS,Response.expert(id)[0]),"for":id}); var crowd: Array = f.crew.locals().filter(func(r): return r.data.has("task"))
 		for r in crowd: r.actor.global_position = near(0,2)
-		var ok := await until(func(): return id in f.run.held,120.0); check(ok and not f.crew.response.open_case(id),"%s sperren %s ein (%d von %d leben noch)" % [Response.expert(id)[0],Response.label(id),crowd.filter(func(r): return is_instance_valid(r.actor) and r.actor.health>0).size(),crowd.size()])
+		var ok := await until(func(): return id in f.run.held or crowd.all(func(r): return not is_instance_valid(r.actor) or r.actor.health<=0),150.0); check(ok and (id in f.run.held)!=f.crew.response.open_case(id),"%s gegen %s: %s (%d von %d leben noch)" % [Response.expert(id)[0],Response.label(id),"eingesperrt" if id in f.run.held else "gescheitert",crowd.filter(func(r): return is_instance_valid(r.actor) and r.actor.health>0).size(),crowd.size()])
 		if not ok: print("     noch da: ",of("objekt/"+id).map(func(r): return [r.actor.health,r.data.get("bound",0.0)-f.now(),f.crew.response._work.get(r.id)])," Trupp ",crowd.filter(func(r): return is_instance_valid(r.actor)).map(func(r): return [r.actor.health,r.actor.global_position.distance_to(a.actor.global_position) if is_instance_valid(a.actor) else -1,r.data.get("task"),r.data.get("foe")]))
 		await frames(20)
 	# Verstärkung
 	await clear(); await stand(site.spots.spawn[0]); a = f.crew.object("250",1,near(5,3)); f._happen({"do":"unit","pick":Response.number(Teams.UNITS,"Clever Girls"),"for":"250"}); for r in f.crew.locals(): if r.data.has("task"): r.actor.suffer(9999,r.actor.global_position,0)
-	check(await until(func(): return f.crew.locals().any(func(r): return r.data.get("task","")=="250" and r.actor.health>0),50.0),"Trupp gefallen: Verstärkung kommt (%s)" % str(f.crew.locals().filter(func(r): return r.data.has("task")).map(func(r): return r.data.row.name).slice(0,1)))
+	check(await until(func(): return f.crew.locals().any(func(r): return r.data.get("task","")=="250" and r.actor.health>0),125.0),"Trupp gefallen: Verstärkung kommt (%s)" % str(f.crew.locals().filter(func(r): return r.data.has("task")).map(func(r): return r.data.row.name).slice(0,1)))
 	# Bild vom Fangen
 	await clear(); await stand(hall); a = f.crew.object("457",1,near(2,1)); f._happen({"do":"unit","pick":Response.number(Teams.UNITS,"Fire Eaters"),"for":"457"}); for r in f.crew.locals(): if r.data.has("task"): r.actor.global_position = near(1,1)
 	await until(func(): return not f.perils._rays.is_empty(),20.0); await frames(30); look(a.actor.global_position+Vector3.UP*1.1); await frames(3); await shot("fangen"); await until(func(): return "457" in f.run.held,60.0); if not f.perils._crates.is_empty(): look(f.perils._crates[0].global_position+Vector3.UP); await frames(50); await shot("behaelter")

@@ -300,8 +300,8 @@ func walk(record: Dictionary, delta: float, goal: Vector3, speed: float, label: 
 	var target := goal
 	if data.side not in ["objekt","klein"]:
 		speed = _pace(data,speed,delta,now)
-	elif response.bound(data) and data.id.trim_prefix("objekt/") not in Breeds.IDS:
-		speed *= 0.4
+	elif now<float(data.get("tugged",0.0)):
+		speed *= 0.55
 	if here.distance_to(goal)>2.4:
 		if now>=float(data.get("repath",0.0)) or data.get("path",PackedVector3Array()).is_empty():
 			data.repath = now+0.7+randf()*0.5
@@ -1010,9 +1010,6 @@ func _object(record: Dictionary, delta: float) -> void:
 	var kind := str(data.id).trim_prefix("objekt/")
 	if kind in Breeds.IDS:
 		breeds.think(record,kind,delta,foe,there,gap,now)
-		return
-	if kind in ["173","106"] and response.bound(data):
-		world.extras.stand(record,delta,"")
 		return
 	match kind:
 		"096":

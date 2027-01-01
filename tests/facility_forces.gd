@@ -86,8 +86,8 @@ func run() -> void:
 		await begin(602,["682",id,"009","822"]); f._events.clear(); f.run.breach = f.now()-60.0; await only(func(r): return r.data.id=="objekt/"+id); var me: Dictionary = f.crew.locals()[0]
 		var mine: int = f.run.cells.find_key(id); f.open_door(1,mine,"kaputt"); f._later.clear(); p.teleport_on_foot(f.plan(2).place(f.plan(2).spots.lift)+Vector3.UP); await frames(3)
 		var ok := await until(func(): return f.run.cells.keys().filter(func(k): return f.is_open(1,k)).size()>1,120.0); check(ok,"%s holt eine andere heraus" % id); if not ok: print("   ",me.data.get("cage"),me.data.get("shut")," ",site.cell_of(me.actor.global_position)," bound ",me.data.get("bound",0))
-	# ---- Zeitschaltung, und die Einheiten warten so lange
-	await begin(607,["682","939","049","1360"]); f._events = f._events.filter(func(e): return e.do in ["breach","halt"]); await until(func(): return f.now()>f.run.breach+1.6,15.0); check(f.crew.response.waits(),"Einheiten warten, solange noch befreit wird"); await only(func(r): return r.data.side!="objekt" and false); check(not f.crew.response.waits(),"aber nicht, wenn keine Kreatur mehr dafür da ist")
+	# ---- Zeitschaltung
+	await begin(607,["682","939","049","1360"]); f._events = f._events.filter(func(e): return e.do in ["breach","halt"]); await until(func(): return f.now()>f.run.breach+1.6,15.0); await only(func(r): return r.data.side!="objekt" and false)
 	p.teleport_on_foot(f.plan(2).place(f.plan(2).spots.lift)+Vector3.UP); t = f.now(); check(await until(func(): return f.run.cells.keys().all(func(id): return f.is_open(1,id)),285.0),"ohne Hilfe gehen alle Zellen von selbst auf (nach %d s)" % roundi(f.now()-t))
 	# ---- Spieler sind nur ein Ziel von vielen
 	await begin(603,["682","939","049","1360"]); f._events.clear(); f.run.breach = f.now()-60.0; for k in f.run.cells: f.opened[1][k] = "kaputt"

@@ -997,7 +997,7 @@ func freeing(record: Dictionary, now: float) -> bool:
 ## Bricht die nächste verschlossene Zelle auf. Immer das Erste, was eine freie Kreatur tut.
 func rampage(record: Dictionary, delta: float, now: float) -> bool:
 	var data: Dictionary = record.data
-	if not freeing(record,now) or crew.response.bound(data):
+	if not freeing(record,now):
 		return false
 	var there: Plan = facility.plan(1)
 	var here: Vector3 = record.actor.global_position
